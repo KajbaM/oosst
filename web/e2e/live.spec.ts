@@ -798,3 +798,30 @@ test('FR-SET-001 app settings patch is validated and persisted', async ({ reques
   expect(after.settings.gate.min_confidence).toBe(0.65);
   await request.patch('/api/v1/settings/app', { data: { gate: { min_confidence: null } } });
 });
+
+test('FR-SET-004 tracking tolerances are edited in Settings and reach the station', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const panel = page.getByRole('region', { name: 'Tracking and detection' });
+  const radius = panel.getByLabel('Radius tolerance (%)');
+  await expect(radius).toHaveValue('8');
+  await expect(radius).toHaveAttribute('max', '50');
+  await radius.fill('15');
+  await panel.getByLabel('Automatic gap bridging').uncheck();
+  await panel.getByLabel('Bridge gaps up to (ms)').fill('150');
+  await panel.getByRole('button', { name: 'Apply tolerances' }).click();
+  await expect(panel.getByRole('button', { name: 'Apply tolerances' })).toBeDisabled();
+  const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
+    settings: { gate: { radius_pct: number }; trace: { gap_break_ms: number | string } };
+  };
+  expect(saved.settings.gate.radius_pct).toBe(15);
+  expect(saved.settings.trace.gap_break_ms).toBe(150);
+  await panel.getByRole('button', { name: 'Reset to defaults' }).click();
+  await expect(radius).toHaveValue('8');
+  await expect(panel.getByLabel('Automatic gap bridging')).toBeChecked();
+  const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
+  expect(reset.settings.trace.gap_break_ms).toBe('auto');
+});

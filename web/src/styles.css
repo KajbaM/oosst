@@ -1851,3 +1851,47 @@ td {
     grid-column: 1;
   }
 }
+.tracking-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px 18px;
+  color: #b8c0b9;
+  font-size: 11px;
+}
+.tracking-settings-grid label {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+.tracking-settings-grid input[type='number'] {
+  width: 110px;
+  min-height: 32px;
+  padding: 6px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  color: #e8e9e3;
+  background: #171c19;
+}
+.tracking-settings-grid small {
+  color: #8d968f;
+  line-height: 1.35;
+}
+.tracking-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tracking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.tracking-diagnostics {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  color: #b8c0b9;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

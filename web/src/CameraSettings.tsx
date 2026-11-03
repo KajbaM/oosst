@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import AudioSettings from './AudioSettings';
 import TraceSettings from './TraceSettings';
+import TrackingSettings from './TrackingSettings';
 import { requestJson } from './api';
 import type {
   CameraCalibration,
@@ -402,6 +403,7 @@ export default function CameraSettings() {
       </header>
 
       <TraceSettings />
+      <TrackingSettings />
       <section className="settings-band">
         <div className="settings-section-heading">
           <span className="settings-section-icon">
