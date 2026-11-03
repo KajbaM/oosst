@@ -8,9 +8,13 @@
 
 mod circle;
 pub mod d2;
+pub mod d3;
+pub mod fusion;
 pub mod synth;
 #[cfg(test)]
 mod testutil;
+#[cfg(test)]
+mod timing_tests;
 pub mod types;
 
 pub use types::*;
