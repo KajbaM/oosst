@@ -1,79 +1,261 @@
-import { useEffect,useMemo,useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { RotateCcw } from 'lucide-react';
 import type { Shot } from './types';
-import type { ShiftPoint,TimelinePoint } from './analysisPreferences';
+import type { ShiftPoint, TimelinePoint } from './analysisPreferences';
 import { useAnalysisPreferences } from './analysisPreferences';
 
-interface PlotData {x:number[];series:{label:string;color:string;values:(number|null)[]}[];times?:number[];shotNumbers?:number[]}
-function Chart({label,xLabel,yLabel,data,scoreAxis=false,onSeek,onShot}:{label:string;xLabel:string;yLabel:string;data:PlotData;scoreAxis?:boolean;onSeek?:(at:number)=>void;onShot?:(number:number)=>void}) {
-  const host=useRef<HTMLDivElement>(null);
-  const instance=useRef<uPlot|null>(null);
-  const callbacks=useRef({onSeek,onShot});callbacks.current={onSeek,onShot};
-  useEffect(()=> {
+interface PlotData {
+  x: number[];
+  series: { label: string; color: string; values: (number | null)[] }[];
+  times?: number[];
+  shotNumbers?: number[];
+}
+function Chart({
+  label,
+  xLabel,
+  yLabel,
+  data,
+  scoreAxis = false,
+  onSeek,
+  onShot,
+}: {
+  label: string;
+  xLabel: string;
+  yLabel: string;
+  data: PlotData;
+  scoreAxis?: boolean;
+  onSeek?: (at: number) => void;
+  onShot?: (number: number) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const instance = useRef<uPlot | null>(null);
+  const callbacks = useRef({ onSeek, onShot });
+  callbacks.current = { onSeek, onShot };
+  useEffect(() => {
     if (!host.current || !data.x.length) return;
-    const arrays:uPlot.AlignedData=[data.x,...data.series.map((series)=>series.values)];
-    const plot=new uPlot({width:Math.max(240,host.current.clientWidth),height:230,
-      scales:{x:{time:false}},legend:{show:true},cursor:{drag:{x:true,y:false,setScale:true}},
-      axes:[{label:xLabel,stroke:'#98a797',grid:{show:false},values:(_plot,values)=>values.map((value)=>value.toFixed(1))},
-        {label:yLabel,stroke:'#98a797',grid:{stroke:'#344037',width:1},values:(_plot,values)=>values.map((value)=>(scoreAxis?value/10:value).toFixed(1))}],
-      series:[{},...data.series.map((series)=>({label:series.label,stroke:series.color,width:1.6,spanGaps:false,
-        points:{show:data.x.length<80,size:5},value:(_plot:uPlot,value:number|null)=>value===null?'--':(scoreAxis?value/10:value).toFixed(2)}))],
-      hooks:{draw:[(plot)=> {
-        if(!data.times || !data.x.length || data.x[0]>0 || data.x[data.x.length-1]<0)return;
-        const x=plot.valToPos(0,'x',true);const context=plot.ctx;
-        context.save();context.strokeStyle='#7f897d';context.lineWidth=1;context.setLineDash([4,4]);
-        context.beginPath();context.moveTo(x,plot.bbox.top);context.lineTo(x,plot.bbox.top+plot.bbox.height);context.stroke();context.restore();
-      }],setCursor:[(plot)=> {
-        const index=plot.cursor.idx;
-        if (index!==null && index!==undefined && data.times?.[index]!==undefined) callbacks.current.onSeek?.(data.times[index]);
-      }],ready:[(plot)=> {
-        plot.over.addEventListener('click',()=> {
-          const index=plot.cursor.idx;
-          if (index!==null && index!==undefined && data.shotNumbers?.[index]!==undefined) callbacks.current.onShot?.(data.shotNumbers[index]);
-        });
-      }]},
-    },arrays,host.current);
-    instance.current=plot;
-    const observer=new ResizeObserver(()=> {if(host.current)plot.setSize({width:Math.max(240,host.current.clientWidth),height:230});});
+    const arrays: uPlot.AlignedData = [data.x, ...data.series.map((series) => series.values)];
+    const plot = new uPlot(
+      {
+        width: Math.max(240, host.current.clientWidth),
+        height: 230,
+        scales: { x: { time: false } },
+        legend: { show: true },
+        cursor: { drag: { x: true, y: false, setScale: true } },
+        axes: [
+          {
+            label: xLabel,
+            stroke: '#98a797',
+            grid: { show: false },
+            values: (_plot, values) => values.map((value) => value.toFixed(1)),
+          },
+          {
+            label: yLabel,
+            stroke: '#98a797',
+            grid: { stroke: '#344037', width: 1 },
+            values: (_plot, values) => values.map((value) => (scoreAxis ? value / 10 : value).toFixed(1)),
+          },
+        ],
+        series: [
+          {},
+          ...data.series.map((series) => ({
+            label: series.label,
+            stroke: series.color,
+            width: 1.6,
+            spanGaps: false,
+            points: { show: data.x.length < 80, size: 5 },
+            value: (_plot: uPlot, value: number | null) =>
+              value === null ? '--' : (scoreAxis ? value / 10 : value).toFixed(2),
+          })),
+        ],
+        hooks: {
+          draw: [
+            (plot) => {
+              if (!data.times || !data.x.length || data.x[0] > 0 || data.x[data.x.length - 1] < 0) return;
+              const x = plot.valToPos(0, 'x', true);
+              const context = plot.ctx;
+              context.save();
+              context.strokeStyle = '#7f897d';
+              context.lineWidth = 1;
+              context.setLineDash([4, 4]);
+              context.beginPath();
+              context.moveTo(x, plot.bbox.top);
+              context.lineTo(x, plot.bbox.top + plot.bbox.height);
+              context.stroke();
+              context.restore();
+            },
+          ],
+          setCursor: [
+            (plot) => {
+              const index = plot.cursor.idx;
+              if (index !== null && index !== undefined && data.times?.[index] !== undefined)
+                callbacks.current.onSeek?.(data.times[index]);
+            },
+          ],
+          ready: [
+            (plot) => {
+              plot.over.addEventListener('click', () => {
+                const index = plot.cursor.idx;
+                if (index !== null && index !== undefined && data.shotNumbers?.[index] !== undefined)
+                  callbacks.current.onShot?.(data.shotNumbers[index]);
+              });
+            },
+          ],
+        },
+      },
+      arrays,
+      host.current,
+    );
+    instance.current = plot;
+    const observer = new ResizeObserver(() => {
+      if (host.current) plot.setSize({ width: Math.max(240, host.current.clientWidth), height: 230 });
+    });
     observer.observe(host.current);
-    return ()=>{observer.disconnect();instance.current=null;plot.destroy();};
-  },[data,label,xLabel,yLabel,scoreAxis]);
-  return <section className="analysis-graph" aria-label={`${label} graph`} data-graph-points={data.x.length}>
-    <header><h3>{label}</h3><span>{xLabel} / {yLabel}</span><button className="button button-secondary icon-button" aria-label={`Reset ${label} graph zoom`} title="Reset graph zoom" onClick={()=>instance.current?.setData([data.x,...data.series.map((series)=>series.values)],true)}><RotateCcw size={14} /></button></header>
-    {data.x.length ? <div ref={host} className="plot-host" role="img" aria-label={`${label} plotted data`} /> : <p className="history-empty">No recorded samples in this interval.</p>}
-  </section>;
+    return () => {
+      observer.disconnect();
+      instance.current = null;
+      plot.destroy();
+    };
+  }, [data, label, xLabel, yLabel, scoreAxis]);
+  return (
+    <section className="analysis-graph" aria-label={`${label} graph`} data-graph-points={data.x.length}>
+      <header>
+        <h3>{label}</h3>
+        <span>
+          {xLabel} / {yLabel}
+        </span>
+        <button
+          className="button button-secondary icon-button"
+          aria-label={`Reset ${label} graph zoom`}
+          title="Reset graph zoom"
+          onClick={() =>
+            instance.current?.setData([data.x, ...data.series.map((series) => series.values)], true)
+          }
+        >
+          <RotateCcw size={14} />
+        </button>
+      </header>
+      {data.x.length ? (
+        <div ref={host} className="plot-host" role="img" aria-label={`${label} plotted data`} />
+      ) : (
+        <p className="history-empty">No recorded samples in this interval.</p>
+      )}
+    </section>
+  );
 }
 
-export default function AnalysisGraphs({shots,timeline,shift,onSeek,onShot}:{shots:Shot[];timeline?:TimelinePoint[];shift?:ShiftPoint[];onSeek?:(at:number)=>void;onShot?:(number:number)=>void}) {
-  const [preferences]=useAnalysisPreferences();
-  const sessionSignature=shots.map((shot)=>`${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');
-  const graphs=useMemo(()=> {
-    const session:PlotData={x:shots.map((shot)=>shot.t_us/1_000_000),series:[{label:'Shot score',color:'#e4b54e',values:shots.map((shot)=>shot.score_tenths)}],shotNumbers:shots.map((shot)=>shot.number)};
-    const interval:PlotData={x:shots.slice(1).map((shot)=>shot.t_us/1_000_000),series:[{label:'Interval',color:'#8bcbb3',values:shots.slice(1).map((shot,index)=>(shot.t_us-shots[index].t_us)/1_000_000)}],shotNumbers:shots.slice(1).map((shot)=>shot.number)};
-    const make=(definitions:{key:keyof TimelinePoint;label:string;color:string}[]):PlotData=> {
-      const data:PlotData={x:[],times:[],series:definitions.map((definition)=>({label:definition.label,color:definition.color,values:[]}))};
-      for (const [index,point] of (timeline ?? []).entries()) {
-        if(index>0&&point.break_before){data.x.push(point.relative_s);data.times?.push(point.t_us);for(const series of data.series)series.values.push(null);}
-        data.x.push(point.relative_s);data.times?.push(point.t_us);
-        definitions.forEach((definition,index)=>{const value=point[definition.key];data.series[index].values.push(typeof value==='number'?value:null);});
+export default function AnalysisGraphs({
+  shots,
+  timeline,
+  shift,
+  onSeek,
+  onShot,
+}: {
+  shots: Shot[];
+  timeline?: TimelinePoint[];
+  shift?: ShiftPoint[];
+  onSeek?: (at: number) => void;
+  onShot?: (number: number) => void;
+}) {
+  const [preferences] = useAnalysisPreferences();
+  const sessionSignature = shots.map((shot) => `${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');
+  const graphs = useMemo(() => {
+    const session: PlotData = {
+      x: shots.map((shot) => shot.t_us / 1_000_000),
+      series: [{ label: 'Shot score', color: '#e4b54e', values: shots.map((shot) => shot.score_tenths) }],
+      shotNumbers: shots.map((shot) => shot.number),
+    };
+    const interval: PlotData = {
+      x: shots.slice(1).map((shot) => shot.t_us / 1_000_000),
+      series: [
+        {
+          label: 'Interval',
+          color: '#8bcbb3',
+          values: shots.slice(1).map((shot, index) => (shot.t_us - shots[index].t_us) / 1_000_000),
+        },
+      ],
+      shotNumbers: shots.slice(1).map((shot) => shot.number),
+    };
+    const make = (definitions: { key: keyof TimelinePoint; label: string; color: string }[]): PlotData => {
+      const data: PlotData = {
+        x: [],
+        times: [],
+        series: definitions.map((definition) => ({
+          label: definition.label,
+          color: definition.color,
+          values: [],
+        })),
+      };
+      for (const [index, point] of (timeline ?? []).entries()) {
+        if (index > 0 && point.break_before) {
+          data.x.push(point.relative_s);
+          data.times?.push(point.t_us);
+          for (const series of data.series) series.values.push(null);
+        }
+        data.x.push(point.relative_s);
+        data.times?.push(point.t_us);
+        definitions.forEach((definition, index) => {
+          const value = point[definition.key];
+          data.series[index].values.push(typeof value === 'number' ? value : null);
+        });
       }
       return data;
     };
-    return {score_time:session,intervals:interval,
-      distance:make([{key:'distance_mm',label:'Distance',color:'#8bcbb3'}]),speed:make([{key:'speed_mm_s',label:'Raw sample speed',color:'#64a9f5'}]),
-      xy:make([{key:'x_mm',label:'X',color:'#64a9f5'},{key:'y_mm',label:'Y',color:'#e4b54e'}]),
-      score:make([{key:'score_tenths',label:'Aim score',color:'#a7cf75'}]),
-      shift:{x:(shift??[]).map((point)=>point.offset_ms),series:[{label:'Score at shifted release',color:'#d99bd8',values:(shift??[]).map((point)=>point.score_tenths)}]}} as Record<string,PlotData>;
+    return {
+      score_time: session,
+      intervals: interval,
+      distance: make([{ key: 'distance_mm', label: 'Distance', color: '#8bcbb3' }]),
+      speed: make([{ key: 'speed_mm_s', label: 'Raw sample speed', color: '#64a9f5' }]),
+      xy: make([
+        { key: 'x_mm', label: 'X', color: '#64a9f5' },
+        { key: 'y_mm', label: 'Y', color: '#e4b54e' },
+      ]),
+      score: make([{ key: 'score_tenths', label: 'Aim score', color: '#a7cf75' }]),
+      shift: {
+        x: (shift ?? []).map((point) => point.offset_ms),
+        series: [
+          {
+            label: 'Score at shifted release',
+            color: '#d99bd8',
+            values: (shift ?? []).map((point) => point.score_tenths),
+          },
+        ],
+      },
+    } as Record<string, PlotData>;
     // `sessionSignature` is the value-equality key for `shots`; the parent
     // passes a new array on every poll even when no shot changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[sessionSignature,timeline,shift]);
-  const definitions=[['score_time','Score vs time','Session time (s)','Score',true],['intervals','Shot intervals','Session time (s)','Interval (s)',false],
-    ['distance','Distance from center','Time from shot (s)','Distance (mm)',false],['speed','Speed','Time from shot (s)','Speed (mm/s)',false],
-    ['xy','X / Y position','Time from shot (s)','Position (mm)',false],['score','Aim score','Time from shot (s)','Score',true],
-    ['shift','Shot timing shift','Release offset (ms)','Score',true]] as const;
-  return <div className="analysis-graphs">{definitions.filter(([key])=>preferences.visible_graphs.includes(key) && (key==='score_time'||key==='intervals'||timeline)).map(([key,label,xLabel,yLabel,scoreAxis])=>
-    <Chart key={key} label={label} xLabel={xLabel} yLabel={yLabel} data={graphs[key]} scoreAxis={scoreAxis} onSeek={key==='shift'?undefined:onSeek} onShot={onShot} />)}</div>;
+  }, [sessionSignature, timeline, shift]);
+  const definitions = [
+    ['score_time', 'Score vs time', 'Session time (s)', 'Score', true],
+    ['intervals', 'Shot intervals', 'Session time (s)', 'Interval (s)', false],
+    ['distance', 'Distance from center', 'Time from shot (s)', 'Distance (mm)', false],
+    ['speed', 'Speed', 'Time from shot (s)', 'Speed (mm/s)', false],
+    ['xy', 'X / Y position', 'Time from shot (s)', 'Position (mm)', false],
+    ['score', 'Aim score', 'Time from shot (s)', 'Score', true],
+    ['shift', 'Shot timing shift', 'Release offset (ms)', 'Score', true],
+  ] as const;
+  return (
+    <div className="analysis-graphs">
+      {definitions
+        .filter(
+          ([key]) =>
+            preferences.visible_graphs.includes(key) &&
+            (key === 'score_time' || key === 'intervals' || timeline),
+        )
+        .map(([key, label, xLabel, yLabel, scoreAxis]) => (
+          <Chart
+            key={key}
+            label={label}
+            xLabel={xLabel}
+            yLabel={yLabel}
+            data={graphs[key]}
+            scoreAxis={scoreAxis}
+            onSeek={key === 'shift' ? undefined : onSeek}
+            onShot={onShot}
+          />
+        ))}
+    </div>
+  );
 }

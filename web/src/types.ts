@@ -50,7 +50,7 @@ export interface TraceRender {
   phase: 'idle' | 'tracking' | 'held' | 'waiting_for_exit' | 'outside_dwell' | 'waiting_for_return';
   ghost_segments: { from: TracePoint; to: TracePoint; color: string }[];
   ghost_points: number;
-  segments: { from: TracePoint; to: TracePoint; color: string; end_color?:string }[];
+  segments: { from: TracePoint; to: TracePoint; color: string; end_color?: string }[];
   points: number;
   first_t_us: number | null;
   last_t_us: number | null;

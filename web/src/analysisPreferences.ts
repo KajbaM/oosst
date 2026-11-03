@@ -1,30 +1,70 @@
-import { useEffect,useState } from 'react';
-import { analysis_settings_json,metric_definitions_json } from '../pkg/oosst_wasm';
-export interface AnalysisPreferences {control_ms:number;visible_metrics:string[];visible_graphs:string[];show_group_stats:boolean;show_timing_stats:boolean;show_raw_metrics:boolean}
-export interface MetricDefinition {key:string;label:string;unit:string}
-export type MetricValues=Record<string,number|boolean|null>;
-export interface MetricCollection {control_ms:number;definitions:MetricDefinition[];rows:{number:number;metrics:MetricValues}[]}
-export interface TimelinePoint {t_us:number;relative_s:number;x_mm:number;y_mm:number;distance_mm:number;speed_mm_s:number|null;score_tenths:number;break_before:boolean}
-export interface ShiftPoint {offset_ms:number;score_tenths:number|null}
-const key='oosst.v1.view.analysis.preferences';
-const read=():AnalysisPreferences=> {
-  try {return JSON.parse(analysis_settings_json(localStorage.getItem(key) ?? '')) as AnalysisPreferences;}
-  catch {return JSON.parse(analysis_settings_json('')) as AnalysisPreferences;}
-};
-export const metricDefinitions=()=>JSON.parse(metric_definitions_json()) as MetricDefinition[];
-export function useAnalysisPreferences() {
-  const [settings,setSettings]=useState(read);
-  useEffect(()=> {
-    const update=()=>setSettings(read());
-    window.addEventListener('oosst-analysis-preferences',update);window.addEventListener('storage',update);
-    return ()=>{window.removeEventListener('oosst-analysis-preferences',update);window.removeEventListener('storage',update);};
-  },[]);
-  const update=(patch:Partial<AnalysisPreferences>)=> {
-    const next=JSON.parse(analysis_settings_json(JSON.stringify({...settings,...patch}))) as AnalysisPreferences;
-    localStorage.setItem(key,JSON.stringify(next));setSettings(next);window.dispatchEvent(new Event('oosst-analysis-preferences'));
-  };
-  return [settings,update] as const;
+import { useEffect, useState } from 'react';
+import { analysis_settings_json, metric_definitions_json } from '../pkg/oosst_wasm';
+export interface AnalysisPreferences {
+  control_ms: number;
+  visible_metrics: string[];
+  visible_graphs: string[];
+  show_group_stats: boolean;
+  show_timing_stats: boolean;
+  show_raw_metrics: boolean;
 }
-export function formatMetric(value:unknown,unit:string) {
-  return typeof value==='number' && Number.isFinite(value) ? `${value.toFixed(unit==='%'?1:2)}${unit?` ${unit}`:''}` : '--';
+export interface MetricDefinition {
+  key: string;
+  label: string;
+  unit: string;
+}
+export type MetricValues = Record<string, number | boolean | null>;
+export interface MetricCollection {
+  control_ms: number;
+  definitions: MetricDefinition[];
+  rows: { number: number; metrics: MetricValues }[];
+}
+export interface TimelinePoint {
+  t_us: number;
+  relative_s: number;
+  x_mm: number;
+  y_mm: number;
+  distance_mm: number;
+  speed_mm_s: number | null;
+  score_tenths: number;
+  break_before: boolean;
+}
+export interface ShiftPoint {
+  offset_ms: number;
+  score_tenths: number | null;
+}
+const key = 'oosst.v1.view.analysis.preferences';
+const read = (): AnalysisPreferences => {
+  try {
+    return JSON.parse(analysis_settings_json(localStorage.getItem(key) ?? '')) as AnalysisPreferences;
+  } catch {
+    return JSON.parse(analysis_settings_json('')) as AnalysisPreferences;
+  }
+};
+export const metricDefinitions = () => JSON.parse(metric_definitions_json()) as MetricDefinition[];
+export function useAnalysisPreferences() {
+  const [settings, setSettings] = useState(read);
+  useEffect(() => {
+    const update = () => setSettings(read());
+    window.addEventListener('oosst-analysis-preferences', update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener('oosst-analysis-preferences', update);
+      window.removeEventListener('storage', update);
+    };
+  }, []);
+  const update = (patch: Partial<AnalysisPreferences>) => {
+    const next = JSON.parse(
+      analysis_settings_json(JSON.stringify({ ...settings, ...patch })),
+    ) as AnalysisPreferences;
+    localStorage.setItem(key, JSON.stringify(next));
+    setSettings(next);
+    window.dispatchEvent(new Event('oosst-analysis-preferences'));
+  };
+  return [settings, update] as const;
+}
+export function formatMetric(value: unknown, unit: string) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? `${value.toFixed(unit === '%' ? 1 : 2)}${unit ? ` ${unit}` : ''}`
+    : '--';
 }

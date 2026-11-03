@@ -6,189 +6,543 @@ import { formatScore } from './score';
 import TargetView from './TargetView';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
-import { formatMetric,metricDefinitions,useAnalysisPreferences } from './analysisPreferences';
-import type {MetricCollection,MetricValues,ShiftPoint,TimelinePoint} from './analysisPreferences';
+import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
+import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
 import type { Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
 
 interface GroupAnalysis {
-  r50_mm:number|null;sd_x_mm:number|null;sd_y_mm:number|null;sd_radial_mm:number|null;score_sd_tenths:number|null;
-  shots: number; total_int: number; total_tenths: number; average_tenths: number | null;
-  inner_tens: number; mpi_x_mm: number | null; mpi_y_mm: number | null;
-  extreme_spread_mm: number | null; mean_radius_mm: number | null; series_tenths: number[];
+  r50_mm: number | null;
+  sd_x_mm: number | null;
+  sd_y_mm: number | null;
+  sd_radial_mm: number | null;
+  score_sd_tenths: number | null;
+  shots: number;
+  total_int: number;
+  total_tenths: number;
+  average_tenths: number | null;
+  inner_tens: number;
+  mpi_x_mm: number | null;
+  mpi_y_mm: number | null;
+  extreme_spread_mm: number | null;
+  mean_radius_mm: number | null;
+  series_tenths: number[];
 }
 interface SessionSummary {
-  id: string; title: string; target_id: string; input_mode: string; status: string;
-  elapsed_us: number; started_utc: string; updated_utc: string; analysis: GroupAnalysis;
+  id: string;
+  title: string;
+  target_id: string;
+  input_mode: string;
+  status: string;
+  elapsed_us: number;
+  started_utc: string;
+  updated_utc: string;
+  analysis: GroupAnalysis;
 }
-interface SessionDetail { snapshot: Snapshot; target: Target; analysis: GroupAnalysis; started_utc: string; updated_utc: string;
-  timing:{duration_s:number;average_interval_s:number|null;interval_sd_s:number|null;interval_stability_pct:number|null;intervals_s:number[]} }
+interface SessionDetail {
+  snapshot: Snapshot;
+  target: Target;
+  analysis: GroupAnalysis;
+  started_utc: string;
+  updated_utc: string;
+  timing: {
+    duration_s: number;
+    average_interval_s: number | null;
+    interval_sd_s: number | null;
+    interval_stability_pct: number | null;
+    intervals_s: number[];
+  };
+}
 interface ShotDetail {
-  shot: Shot; points: TracePoint[]; complete: boolean;
-  metrics:MetricValues;timeline:TimelinePoint[];shift:ShiftPoint[];
-  analysis: {samples:number; distance_mm:number; pre_shot_coverage_pct:number; raw_path_1s_mm:number;
-    raw_speed_1s_mm_s:number | null; average_aim_x_mm:number | null; average_aim_y_mm:number | null; release_deviation_mm:number | null};
+  shot: Shot;
+  points: TracePoint[];
+  complete: boolean;
+  metrics: MetricValues;
+  timeline: TimelinePoint[];
+  shift: ShiftPoint[];
+  analysis: {
+    samples: number;
+    distance_mm: number;
+    pre_shot_coverage_pct: number;
+    raw_path_1s_mm: number;
+    raw_speed_1s_mm_s: number | null;
+    average_aim_x_mm: number | null;
+    average_aim_y_mm: number | null;
+    release_deviation_mm: number | null;
+  };
 }
 
-const metric = (value: number | null | undefined, unit = ' mm') => value == null ? '--' : `${value.toFixed(2)}${unit}`;
+const metric = (value: number | null | undefined, unit = ' mm') =>
+  value == null ? '--' : `${value.toFixed(2)}${unit}`;
 
-export default function HistoryView({ initialSessionId, initialShotNumber }: {initialSessionId:string | null; initialShotNumber:number | null}) {
-  const [preferences]=useAnalysisPreferences();
-  const [metricRows,setMetricRows]=useState<MetricCollection|null>(null);
-  const [seekAt,setSeekAt]=useState<number|null>(null);
-  const [sessions,setSessions] = useState<SessionSummary[]>([]);
-  const [sessionId,setSessionId] = useState<string | null>(initialSessionId);
-  const [shotNumber,setShotNumber] = useState<number | null>(initialShotNumber);
-  const [detail,setDetail] = useState<SessionDetail | null>(null);
-  const [shot,setShot] = useState<ShotDetail | null>(null);
-  const [trace,setTrace] = useState<TraceRender | null>(null);
-  const [filter,setFilter] = useState('');
-  const [reload,setReload] = useState(0);
-  const [error,setError] = useState('');
+export default function HistoryView({
+  initialSessionId,
+  initialShotNumber,
+}: {
+  initialSessionId: string | null;
+  initialShotNumber: number | null;
+}) {
+  const [preferences] = useAnalysisPreferences();
+  const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
+  const [seekAt, setSeekAt] = useState<number | null>(null);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
+  const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
+  const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [shot, setShot] = useState<ShotDetail | null>(null);
+  const [trace, setTrace] = useState<TraceRender | null>(null);
+  const [filter, setFilter] = useState('');
+  const [reload, setReload] = useState(0);
+  const [error, setError] = useState('');
   const model = useRef<LiveTrace | null>(null);
   const autoSelect = useRef(true);
   const classic = localStorage.getItem('oosst.v1.view.live.trace_palette') === 'classic';
 
   useEffect(() => {
     let active = true;
-    void requestJson<SessionSummary[]>('/api/v1/history/sessions').then((sessions) => {
-      if (!active) return;
-      setSessions(sessions); setSessionId((id) => id ?? sessions[0]?.id ?? null);
-    }).catch((reason: unknown) => {if (active) setError(reason instanceof Error ? reason.message : 'Could not load history');});
-    return () => {active = false;};
+    void requestJson<SessionSummary[]>('/api/v1/history/sessions')
+      .then((sessions) => {
+        if (!active) return;
+        setSessions(sessions);
+        setSessionId((id) => id ?? sessions[0]?.id ?? null);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load history');
+      });
+    return () => {
+      active = false;
+    };
   }, [reload]);
 
   useEffect(() => {
     if (!sessionId) return;
     let active = true;
     let timer: number | undefined;
-    setError(''); setDetail(null);
+    setError('');
+    setDetail(null);
     async function poll() {
       try {
-        const detail = await requestJson<SessionDetail>(`/api/v1/history/sessions/${encodeURIComponent(sessionId!)}`);
+        const detail = await requestJson<SessionDetail>(
+          `/api/v1/history/sessions/${encodeURIComponent(sessionId!)}`,
+        );
         if (!active) return;
         setDetail(detail);
         if (autoSelect.current) {
-          setShotNumber(initialShotNumber && detail.snapshot.shots.some((shot) => shot.number === initialShotNumber)
-            ? initialShotNumber : detail.snapshot.shots.at(-1)?.number ?? null);
+          setShotNumber(
+            initialShotNumber && detail.snapshot.shots.some((shot) => shot.number === initialShotNumber)
+              ? initialShotNumber
+              : (detail.snapshot.shots.at(-1)?.number ?? null),
+          );
           autoSelect.current = false;
         }
-        if (detail.snapshot.status === 'running' || detail.snapshot.status === 'paused') timer = window.setTimeout(() => void poll(),1000);
-      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : 'Could not load session'); }
+        if (detail.snapshot.status === 'running' || detail.snapshot.status === 'paused')
+          timer = window.setTimeout(() => void poll(), 1000);
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load session');
+      }
     }
     void poll();
-    return () => {active = false; window.clearTimeout(timer);};
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
     // `initialShotNumber` only seeds the first automatic selection of a newly
     // opened session; changing it must not restart polling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId,reload]);
+  }, [sessionId, reload]);
 
   const targetJson = detail ? JSON.stringify(detail.target) : null;
   const selectedShotTime = detail?.snapshot.shots.find((shot) => shot.number === shotNumber)?.t_us;
-  const recordingRevision = detail?.snapshot.status === 'running' && selectedShotTime !== undefined
-    ? Math.min(detail.snapshot.elapsed_us,selectedShotTime + 1_500_001) : 0;
-  const shotCount=detail?.snapshot.shots.length ?? 0;
-  const sessionStatus=detail?.snapshot.status;
-  useEffect(()=> {
-    setSeekAt(null);
-  },[sessionId,shotNumber]);
-  useEffect(()=> {
-    if(!sessionId)return;
-    let active=true;
-    void requestJson<MetricCollection>(`/api/v1/history/sessions/${encodeURIComponent(sessionId)}/metrics?control_ms=${preferences.control_ms}`)
-      .then((metrics)=>{if(active)setMetricRows(metrics);})
-      .catch((reason:unknown)=>{if(active)setError(reason instanceof Error?reason.message:'Recorded metrics unavailable');});
-    return ()=>{active=false;};
-  },[sessionId,preferences.control_ms,shotCount,sessionStatus,recordingRevision,reload]);
+  const recordingRevision =
+    detail?.snapshot.status === 'running' && selectedShotTime !== undefined
+      ? Math.min(detail.snapshot.elapsed_us, selectedShotTime + 1_500_001)
+      : 0;
+  const shotCount = detail?.snapshot.shots.length ?? 0;
+  const sessionStatus = detail?.snapshot.status;
   useEffect(() => {
-    setShot(null); setTrace(null);
+    setSeekAt(null);
+  }, [sessionId, shotNumber]);
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    void requestJson<MetricCollection>(
+      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/metrics?control_ms=${preferences.control_ms}`,
+    )
+      .then((metrics) => {
+        if (active) setMetricRows(metrics);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Recorded metrics unavailable');
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionId, preferences.control_ms, shotCount, sessionStatus, recordingRevision, reload]);
+  useEffect(() => {
+    setShot(null);
+    setTrace(null);
     if (!sessionId || !shotNumber || !targetJson) return;
     let active = true;
     let loaded: LiveTrace | null = null;
-    void requestJson<ShotDetail>(`/api/v1/history/sessions/${encodeURIComponent(sessionId)}/shots/${shotNumber}?control_ms=${preferences.control_ms}`).then((shot) => {
-      if (!active) return;
-      loaded = new LiveTrace(); loaded.configure_target_json(targetJson);
-      loaded.load_recorded_json(JSON.stringify(shot.points),shot.shot.t_us);
-      model.current = loaded;
-      const render = JSON.parse(loaded.render_json(classic)) as TraceRender;
-      if (!shot.complete) {render.finished = false;render.phase = 'tracking';}
-      setTrace(render); setShot(shot);
-    }).catch((reason: unknown) => {if (active) setError(reason instanceof Error ? reason.message : 'Could not load shot trace');});
-    return () => {active = false; if (model.current === loaded) model.current = null; loaded?.free();};
-  }, [sessionId,shotNumber,targetJson,recordingRevision,classic,preferences.control_ms]);
+    void requestJson<ShotDetail>(
+      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/shots/${shotNumber}?control_ms=${preferences.control_ms}`,
+    )
+      .then((shot) => {
+        if (!active) return;
+        loaded = new LiveTrace();
+        loaded.configure_target_json(targetJson);
+        loaded.load_recorded_json(JSON.stringify(shot.points), shot.shot.t_us);
+        model.current = loaded;
+        const render = JSON.parse(loaded.render_json(classic)) as TraceRender;
+        if (!shot.complete) {
+          render.finished = false;
+          render.phase = 'tracking';
+        }
+        setTrace(render);
+        setShot(shot);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load shot trace');
+      });
+    return () => {
+      active = false;
+      if (model.current === loaded) model.current = null;
+      loaded?.free();
+    };
+  }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms]);
 
-  const shown = sessions.filter((session) => `${session.title} ${session.target_id} ${session.input_mode} ${session.status}`.toLowerCase().includes(filter.toLowerCase()));
+  const shown = sessions.filter((session) =>
+    `${session.title} ${session.target_id} ${session.input_mode} ${session.status}`
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
+  );
   const analysis = detail?.analysis;
-  const columns=metricDefinitions().filter((metric)=>preferences.visible_metrics.includes(metric.key));
-  const metricsByNumber=new Map(metricRows?.rows.map((row)=>[row.number,row.metrics]));
-  return <main className="history-page">
-    <header className="history-heading"><div><span className="eyebrow">TRAINING LIBRARY</span><h1>Session history</h1></div>
-      <button className="button button-secondary" onClick={() => setReload((value) => value + 1)}><RefreshCw size={15} /> Refresh history</button></header>
-    {error && <div className="settings-warning" role="alert">{error}</div>}
-    <div className="history-layout">
-      <aside className="history-library" aria-label="Saved sessions">
-        <label className="history-filter">Filter sessions<input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} /></label>
-        {shown.length === 0 && <p className="history-empty">{sessions.length ? 'No matching sessions.' : 'No saved sessions yet.'}</p>}
-        <ul>{shown.map((session) => <li key={session.id}><button className={session.id === sessionId ? 'history-session selected' : 'history-session'}
-          aria-pressed={session.id === sessionId} onClick={() => {autoSelect.current = true;setSessionId(session.id);setShotNumber(null);setShot(null);setTrace(null);}}>
-          <strong>{session.title}</strong><time>{new Date(session.started_utc).toLocaleString()}</time>
-          <span>{session.analysis.shots} shots · {formatScore(session.analysis.total_tenths)} · {session.status}</span>
-          <small>{session.target_id.split('_').join(' ')} · {session.input_mode}</small>
-        </button></li>)}</ul>
-      </aside>
-      <section className="history-analysis" aria-label="Session analysis">
-        {detail && analysis ? <>
-          <header className="history-session-heading"><div><span className="eyebrow">{detail.snapshot.input_mode.toUpperCase()} · {detail.snapshot.status.toUpperCase()}</span>
-            <h2>{detail.snapshot.title}</h2><p>{new Date(detail.started_utc).toLocaleString()} · {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} min · {detail.target.name}</p></div>
-            <button className="button button-secondary" aria-pressed={shotNumber === null} onClick={() => {setShotNumber(null);setShot(null);setTrace(null);}}><Crosshair size={15} /> Shot group</button></header>
-          <AnalysisOptions />
-          {preferences.show_group_stats && <dl className="analysis-stats" aria-label="Session statistics">
-            <div><dt>Shots</dt><dd>{analysis.shots}</dd></div><div><dt>Decimal total</dt><dd>{formatScore(analysis.total_tenths)}</dd></div>
-            <div><dt>Integer total</dt><dd>{analysis.total_int}</dd></div><div><dt>Average</dt><dd>{analysis.average_tenths === null ? '--' : (analysis.average_tenths / 10).toFixed(2)}</dd></div>
-            <div><dt>Inner tens</dt><dd>{analysis.inner_tens}</dd></div><div><dt>Group size, centers</dt><dd>{metric(analysis.extreme_spread_mm)}</dd></div>
-            <div><dt>Mean radius</dt><dd>{metric(analysis.mean_radius_mm)}</dd></div>
-            <div><dt>MPI X / Y</dt><dd>{metric(analysis.mpi_x_mm)} / {metric(analysis.mpi_y_mm)}</dd></div>
-            <div><dt>R50</dt><dd>{metric(analysis.r50_mm)}</dd></div><div><dt>SD X / Y</dt><dd>{metric(analysis.sd_x_mm)} / {metric(analysis.sd_y_mm)}</dd></div>
-            <div><dt>Radial SD</dt><dd>{metric(analysis.sd_radial_mm)}</dd></div><div><dt>Score SD</dt><dd>{metric(analysis.score_sd_tenths===null?null:analysis.score_sd_tenths/10,'')}</dd></div>
-          </dl>}
-          {preferences.show_timing_stats && <dl className="analysis-stats" aria-label="Session timing analysis">
-            <div><dt>First to last shot</dt><dd>{metric(detail.timing.duration_s,' s')}</dd></div>
-            <div><dt>Mean shot interval</dt><dd>{metric(detail.timing.average_interval_s,' s')}</dd></div>
-            <div><dt>Interval SD</dt><dd>{metric(detail.timing.interval_sd_s,' s')}</dd></div>
-            <div><dt>Interval stability</dt><dd>{metric(detail.timing.interval_stability_pct,' %')}</dd></div>
-          </dl>}
-          <div className="analysis-series" aria-label="Ten-shot series">{analysis.series_tenths.map((score,index) => <span key={index}>Series {index + 1}<strong>{formatScore(score)}</strong></span>)}</div>
-          <div className="history-target-band">
-            <div className="history-replay-heading"><h3>{shotNumber ? `Shot ${shotNumber} replay` : 'Session shot group'}</h3>
-              <span>{shot?.shot.timing_approx ? 'APPROXIMATE A/V TIMING' : shot && !shot.complete ? 'RECORDING FOLLOW-THROUGH' : 'RECORDED DATA'}</span></div>
-            {shot && shot.points.length === 0 && <div className="history-empty">No recorded trace is available for this shot.</div>}
-            <TargetView key={`${sessionId}:${shotNumber ?? 'group'}`} target={detail.target} trace={trace} recorded
-              selectedShotNumber={shotNumber} shots={detail.snapshot.shots}
-              externalPlayhead={seekAt}
-              renderStyled={(settings,at,x,y)=>model.current ? JSON.parse(model.current.render_styled_json(JSON.stringify(detail.target),JSON.stringify(settings),classic,x,y,at ?? -1)) as TraceRender : null}
-              renderReplay={(at) => model.current ? JSON.parse(model.current.replay_json(classic,at)) as TraceRender : null} />
-          </div>
-          {shot && columns.length>0 && <dl className="analysis-stats" aria-label="Selected shot metrics">{columns.map((metric)=><div key={metric.key}>
-            <dt>{metric.label}</dt><dd>{formatMetric(shot.metrics[metric.key],metric.unit)}</dd></div>)}</dl>}
-          {shot?.metrics.low_coverage===true && <div className="calibration-warning" role="status">Low metric coverage: {formatMetric(shot.metrics.coverage_pct,'%')}</div>}
-          <AnalysisGraphs shots={detail.snapshot.shots} timeline={shot?.timeline} shift={shot?.shift} onSeek={setSeekAt} onShot={setShotNumber} />
-          {shot && preferences.show_raw_metrics && <dl className="analysis-stats" aria-label="Shot trace analysis">
-            <div><dt>Recorded samples</dt><dd>{shot.analysis.samples}</dd></div><div><dt>Distance to center</dt><dd>{metric(shot.analysis.distance_mm)}</dd></div>
-            <div><dt>Pre-shot coverage, 1 s</dt><dd>{shot.analysis.pre_shot_coverage_pct.toFixed(1)}%</dd></div>
-            <div><dt>Raw path, last 1 s</dt><dd>{metric(shot.analysis.raw_path_1s_mm)}</dd></div>
-            <div><dt>Raw speed, last 1 s</dt><dd>{metric(shot.analysis.raw_speed_1s_mm_s,' mm/s')}</dd></div>
-            <div><dt>Time-weighted aim X / Y</dt><dd>{metric(shot.analysis.average_aim_x_mm)} / {metric(shot.analysis.average_aim_y_mm)}</dd></div>
-            <div><dt>Release deviation</dt><dd>{metric(shot.analysis.release_deviation_mm)}</dd></div>
-          </dl>}
-          {shot && shot.analysis.pre_shot_coverage_pct < 80 && <div className="calibration-warning" role="status">Limited pre-shot coverage: {shot.analysis.pre_shot_coverage_pct.toFixed(1)}%</div>}
-          <div className="table-scroll"><table className="history-shots"><thead><tr><th>Shot</th><th>Score</th><th>Time</th><th>X</th><th>Y</th><th>Inner ten</th>{columns.map((metric)=><th key={metric.key}>{metric.label}</th>)}<th>Replay</th></tr></thead>
-            <tbody>{detail.snapshot.shots.map((shot) => <tr key={shot.number} className={shot.number === shotNumber ? 'selected' : ''}>
-              <td>{shot.number}</td><td>{formatScore(shot.score_tenths)}</td><td>{(shot.t_us / 1_000_000).toFixed(2)} s</td>
-              <td>{shot.x_mm.toFixed(2)} mm</td><td>{shot.y_mm.toFixed(2)} mm</td><td>{shot.inner_ten ? 'X' : '--'}</td>
-              {columns.map((metric)=><td key={metric.key}>{formatMetric(metricsByNumber.get(shot.number)?.[metric.key],metric.unit)}</td>)}
-              <td><button className="button button-secondary icon-button" aria-label={`Replay shot ${shot.number}`} title={`Replay shot ${shot.number}`} onClick={() => setShotNumber(shot.number)}><Play size={14} /></button></td>
-            </tr>)}</tbody></table></div>
-        </> : <p className="history-empty">{sessionId ? 'Loading saved session...' : 'Select a saved session.'}</p>}
-      </section>
-    </div>
-  </main>;
+  const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
+  const metricsByNumber = new Map(metricRows?.rows.map((row) => [row.number, row.metrics]));
+  return (
+    <main className="history-page">
+      <header className="history-heading">
+        <div>
+          <span className="eyebrow">TRAINING LIBRARY</span>
+          <h1>Session history</h1>
+        </div>
+        <button className="button button-secondary" onClick={() => setReload((value) => value + 1)}>
+          <RefreshCw size={15} /> Refresh history
+        </button>
+      </header>
+      {error && (
+        <div className="settings-warning" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="history-layout">
+        <aside className="history-library" aria-label="Saved sessions">
+          <label className="history-filter">
+            Filter sessions
+            <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          </label>
+          {shown.length === 0 && (
+            <p className="history-empty">
+              {sessions.length ? 'No matching sessions.' : 'No saved sessions yet.'}
+            </p>
+          )}
+          <ul>
+            {shown.map((session) => (
+              <li key={session.id}>
+                <button
+                  className={session.id === sessionId ? 'history-session selected' : 'history-session'}
+                  aria-pressed={session.id === sessionId}
+                  onClick={() => {
+                    autoSelect.current = true;
+                    setSessionId(session.id);
+                    setShotNumber(null);
+                    setShot(null);
+                    setTrace(null);
+                  }}
+                >
+                  <strong>{session.title}</strong>
+                  <time>{new Date(session.started_utc).toLocaleString()}</time>
+                  <span>
+                    {session.analysis.shots} shots · {formatScore(session.analysis.total_tenths)} ·{' '}
+                    {session.status}
+                  </span>
+                  <small>
+                    {session.target_id.split('_').join(' ')} · {session.input_mode}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <section className="history-analysis" aria-label="Session analysis">
+          {detail && analysis ? (
+            <>
+              <header className="history-session-heading">
+                <div>
+                  <span className="eyebrow">
+                    {detail.snapshot.input_mode.toUpperCase()} · {detail.snapshot.status.toUpperCase()}
+                  </span>
+                  <h2>{detail.snapshot.title}</h2>
+                  <p>
+                    {new Date(detail.started_utc).toLocaleString()} ·{' '}
+                    {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} min · {detail.target.name}
+                  </p>
+                </div>
+                <button
+                  className="button button-secondary"
+                  aria-pressed={shotNumber === null}
+                  onClick={() => {
+                    setShotNumber(null);
+                    setShot(null);
+                    setTrace(null);
+                  }}
+                >
+                  <Crosshair size={15} /> Shot group
+                </button>
+              </header>
+              <AnalysisOptions />
+              {preferences.show_group_stats && (
+                <dl className="analysis-stats" aria-label="Session statistics">
+                  <div>
+                    <dt>Shots</dt>
+                    <dd>{analysis.shots}</dd>
+                  </div>
+                  <div>
+                    <dt>Decimal total</dt>
+                    <dd>{formatScore(analysis.total_tenths)}</dd>
+                  </div>
+                  <div>
+                    <dt>Integer total</dt>
+                    <dd>{analysis.total_int}</dd>
+                  </div>
+                  <div>
+                    <dt>Average</dt>
+                    <dd>
+                      {analysis.average_tenths === null ? '--' : (analysis.average_tenths / 10).toFixed(2)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Inner tens</dt>
+                    <dd>{analysis.inner_tens}</dd>
+                  </div>
+                  <div>
+                    <dt>Group size, centers</dt>
+                    <dd>{metric(analysis.extreme_spread_mm)}</dd>
+                  </div>
+                  <div>
+                    <dt>Mean radius</dt>
+                    <dd>{metric(analysis.mean_radius_mm)}</dd>
+                  </div>
+                  <div>
+                    <dt>MPI X / Y</dt>
+                    <dd>
+                      {metric(analysis.mpi_x_mm)} / {metric(analysis.mpi_y_mm)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>R50</dt>
+                    <dd>{metric(analysis.r50_mm)}</dd>
+                  </div>
+                  <div>
+                    <dt>SD X / Y</dt>
+                    <dd>
+                      {metric(analysis.sd_x_mm)} / {metric(analysis.sd_y_mm)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Radial SD</dt>
+                    <dd>{metric(analysis.sd_radial_mm)}</dd>
+                  </div>
+                  <div>
+                    <dt>Score SD</dt>
+                    <dd>
+                      {metric(analysis.score_sd_tenths === null ? null : analysis.score_sd_tenths / 10, '')}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {preferences.show_timing_stats && (
+                <dl className="analysis-stats" aria-label="Session timing analysis">
+                  <div>
+                    <dt>First to last shot</dt>
+                    <dd>{metric(detail.timing.duration_s, ' s')}</dd>
+                  </div>
+                  <div>
+                    <dt>Mean shot interval</dt>
+                    <dd>{metric(detail.timing.average_interval_s, ' s')}</dd>
+                  </div>
+                  <div>
+                    <dt>Interval SD</dt>
+                    <dd>{metric(detail.timing.interval_sd_s, ' s')}</dd>
+                  </div>
+                  <div>
+                    <dt>Interval stability</dt>
+                    <dd>{metric(detail.timing.interval_stability_pct, ' %')}</dd>
+                  </div>
+                </dl>
+              )}
+              <div className="analysis-series" aria-label="Ten-shot series">
+                {analysis.series_tenths.map((score, index) => (
+                  <span key={index}>
+                    Series {index + 1}
+                    <strong>{formatScore(score)}</strong>
+                  </span>
+                ))}
+              </div>
+              <div className="history-target-band">
+                <div className="history-replay-heading">
+                  <h3>{shotNumber ? `Shot ${shotNumber} replay` : 'Session shot group'}</h3>
+                  <span>
+                    {shot?.shot.timing_approx
+                      ? 'APPROXIMATE A/V TIMING'
+                      : shot && !shot.complete
+                        ? 'RECORDING FOLLOW-THROUGH'
+                        : 'RECORDED DATA'}
+                  </span>
+                </div>
+                {shot && shot.points.length === 0 && (
+                  <div className="history-empty">No recorded trace is available for this shot.</div>
+                )}
+                <TargetView
+                  key={`${sessionId}:${shotNumber ?? 'group'}`}
+                  target={detail.target}
+                  trace={trace}
+                  recorded
+                  selectedShotNumber={shotNumber}
+                  shots={detail.snapshot.shots}
+                  externalPlayhead={seekAt}
+                  renderStyled={(settings, at, x, y) =>
+                    model.current
+                      ? (JSON.parse(
+                          model.current.render_styled_json(
+                            JSON.stringify(detail.target),
+                            JSON.stringify(settings),
+                            classic,
+                            x,
+                            y,
+                            at ?? -1,
+                          ),
+                        ) as TraceRender)
+                      : null
+                  }
+                  renderReplay={(at) =>
+                    model.current ? (JSON.parse(model.current.replay_json(classic, at)) as TraceRender) : null
+                  }
+                />
+              </div>
+              {shot && columns.length > 0 && (
+                <dl className="analysis-stats" aria-label="Selected shot metrics">
+                  {columns.map((metric) => (
+                    <div key={metric.key}>
+                      <dt>{metric.label}</dt>
+                      <dd>{formatMetric(shot.metrics[metric.key], metric.unit)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {shot?.metrics.low_coverage === true && (
+                <div className="calibration-warning" role="status">
+                  Low metric coverage: {formatMetric(shot.metrics.coverage_pct, '%')}
+                </div>
+              )}
+              <AnalysisGraphs
+                shots={detail.snapshot.shots}
+                timeline={shot?.timeline}
+                shift={shot?.shift}
+                onSeek={setSeekAt}
+                onShot={setShotNumber}
+              />
+              {shot && preferences.show_raw_metrics && (
+                <dl className="analysis-stats" aria-label="Shot trace analysis">
+                  <div>
+                    <dt>Recorded samples</dt>
+                    <dd>{shot.analysis.samples}</dd>
+                  </div>
+                  <div>
+                    <dt>Distance to center</dt>
+                    <dd>{metric(shot.analysis.distance_mm)}</dd>
+                  </div>
+                  <div>
+                    <dt>Pre-shot coverage, 1 s</dt>
+                    <dd>{shot.analysis.pre_shot_coverage_pct.toFixed(1)}%</dd>
+                  </div>
+                  <div>
+                    <dt>Raw path, last 1 s</dt>
+                    <dd>{metric(shot.analysis.raw_path_1s_mm)}</dd>
+                  </div>
+                  <div>
+                    <dt>Raw speed, last 1 s</dt>
+                    <dd>{metric(shot.analysis.raw_speed_1s_mm_s, ' mm/s')}</dd>
+                  </div>
+                  <div>
+                    <dt>Time-weighted aim X / Y</dt>
+                    <dd>
+                      {metric(shot.analysis.average_aim_x_mm)} / {metric(shot.analysis.average_aim_y_mm)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Release deviation</dt>
+                    <dd>{metric(shot.analysis.release_deviation_mm)}</dd>
+                  </div>
+                </dl>
+              )}
+              {shot && shot.analysis.pre_shot_coverage_pct < 80 && (
+                <div className="calibration-warning" role="status">
+                  Limited pre-shot coverage: {shot.analysis.pre_shot_coverage_pct.toFixed(1)}%
+                </div>
+              )}
+              <div className="table-scroll">
+                <table className="history-shots">
+                  <thead>
+                    <tr>
+                      <th>Shot</th>
+                      <th>Score</th>
+                      <th>Time</th>
+                      <th>X</th>
+                      <th>Y</th>
+                      <th>Inner ten</th>
+                      {columns.map((metric) => (
+                        <th key={metric.key}>{metric.label}</th>
+                      ))}
+                      <th>Replay</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.snapshot.shots.map((shot) => (
+                      <tr key={shot.number} className={shot.number === shotNumber ? 'selected' : ''}>
+                        <td>{shot.number}</td>
+                        <td>{formatScore(shot.score_tenths)}</td>
+                        <td>{(shot.t_us / 1_000_000).toFixed(2)} s</td>
+                        <td>{shot.x_mm.toFixed(2)} mm</td>
+                        <td>{shot.y_mm.toFixed(2)} mm</td>
+                        <td>{shot.inner_ten ? 'X' : '--'}</td>
+                        {columns.map((metric) => (
+                          <td key={metric.key}>
+                            {formatMetric(metricsByNumber.get(shot.number)?.[metric.key], metric.unit)}
+                          </td>
+                        ))}
+                        <td>
+                          <button
+                            className="button button-secondary icon-button"
+                            aria-label={`Replay shot ${shot.number}`}
+                            title={`Replay shot ${shot.number}`}
+                            onClick={() => setShotNumber(shot.number)}
+                          >
+                            <Play size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="history-empty">
+              {sessionId ? 'Loading saved session...' : 'Select a saved session.'}
+            </p>
+          )}
+        </section>
+      </div>
+    </main>
+  );
 }

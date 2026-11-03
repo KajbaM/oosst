@@ -8,7 +8,6 @@ describe('microphone level meter', () => {
   });
 
   it('ignores non-finite samples', () => {
-    expect(peakDbfs(new Float32Array([Number.NaN, Number.POSITIVE_INFINITY, 0.25])))
-      .toBeCloseTo(-12.04, 1);
+    expect(peakDbfs(new Float32Array([Number.NaN, Number.POSITIVE_INFINITY, 0.25]))).toBeCloseTo(-12.04, 1);
   });
 });
