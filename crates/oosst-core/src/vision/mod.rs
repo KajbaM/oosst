@@ -7,9 +7,12 @@
 //! D1–D3 detectors.
 
 pub mod aiming;
+pub mod binary;
 pub mod gaps;
 pub mod kalman;
+pub mod luma;
 pub mod prototype;
+pub mod select;
 pub mod synth;
 pub mod tracker;
 mod tracker_io;
