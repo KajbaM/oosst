@@ -1,9 +1,16 @@
 //! Vision pipeline (docs/08). `types` is the shared detector contract,
-//! `synth` the deterministic synthetic image generator. `detect_dark_circle`
+//! `synth` the deterministic synthetic image generator, `d2`/`d3` the
+//! radial-edge and Hough detectors and `fusion` combines detectors
+//! (single/cascade/consensus). Raw image coordinates follow docs/10 §2:
+//! the centre of pixel (x, y) is (x, y). `detect_dark_circle`
 //! is the pre-M2 setup prototype still used by the station's camera
 //! settings; it is superseded by the D1–D3 detectors.
 
+mod circle;
+pub mod d2;
 pub mod synth;
+#[cfg(test)]
+mod testutil;
 pub mod types;
 
 pub use types::*;
