@@ -782,3 +782,19 @@ test('M0 serves the settings JSON Schema with appendix-A metadata', async ({ req
   expect(port).toMatchObject({ default: 8080, minimum: 1024, maximum: 65535 });
   expect(schema.$defs.StationSettings).toMatchObject({ 'x-scope': 'app', 'x-apply': 'restart' });
 });
+
+test('FR-SET-001 app settings patch is validated and persisted', async ({ request }) => {
+  const initial = (await (await request.get('/api/v1/settings/app')).json()) as {
+    settings: { gate: { min_confidence: number } };
+    load_error: string | null;
+  };
+  expect(initial.load_error).toBeNull();
+  const rejected = await request.patch('/api/v1/settings/app', { data: { gate: { min_confidence: 2 } } });
+  expect(rejected.status()).toBe(400);
+  expect(((await rejected.json()) as { errors: string[] }).errors.join(' ')).toContain('maximum');
+  const accepted = await request.patch('/api/v1/settings/app', { data: { gate: { min_confidence: 0.65 } } });
+  expect(accepted.ok()).toBe(true);
+  const after = (await (await request.get('/api/v1/settings/app')).json()) as typeof initial;
+  expect(after.settings.gate.min_confidence).toBe(0.65);
+  await request.patch('/api/v1/settings/app', { data: { gate: { min_confidence: null } } });
+});

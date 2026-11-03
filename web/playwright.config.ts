@@ -22,6 +22,7 @@ export default defineConfig({
       OOSST_PORT: '18080',
       OOSST_SETTINGS_PATH: fixtureSettings,
       OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}.db`),
+      OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}-app.json`),
     },
     reuseExistingServer: false,
     timeout: 120_000,

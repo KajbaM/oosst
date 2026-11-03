@@ -24,6 +24,7 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 
+mod app_settings;
 mod audio;
 mod camera;
 mod cli;
@@ -39,6 +40,7 @@ struct AppState {
     commands: mpsc::Sender<Command>,
     events: broadcast::Sender<ServerEvent>,
     camera_settings: Arc<camera::CameraSettingsStore>,
+    app_settings: Arc<app_settings::AppSettingsStore>,
     audio: Arc<audio::AudioService>,
 }
 
@@ -253,6 +255,7 @@ async fn main() -> anyhow::Result<()> {
         commands,
         events,
         camera_settings,
+        app_settings: Arc::new(app_settings::AppSettingsStore::load()),
         audio: Arc::new(audio::AudioService::new()),
     };
     tokio::spawn(run_inputs(state.clone()));
@@ -264,6 +267,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/audio/stop", post(audio_stop))
         .route("/api/v1/settings", get(settings))
         .route("/api/v1/settings/schema", get(settings_schema))
+        .route(
+            "/api/v1/settings/app",
+            get(app_settings_get).patch(app_settings_patch),
+        )
         .route("/api/v1/settings/camera", put(select_camera))
         .route(
             "/api/v1/settings/trace",
@@ -391,6 +398,35 @@ async fn cameras() -> Json<Value> {
 /// The JSON Schema of every setting (docs/14 §6, docs/17 §4.2).
 async fn settings_schema() -> Json<Value> {
     Json(oosst_core::settings::Settings::schema())
+}
+
+/// Effective station-wide settings plus any load problem (A10).
+async fn app_settings_get(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "settings": *state.app_settings.current(),
+        "load_error": state.app_settings.load_error(),
+    }))
+}
+
+/// Validated RFC 7386 merge patch (docs/17 §4.2); invalid patches change
+/// nothing and return every violation.
+async fn app_settings_patch(
+    State(state): State<AppState>,
+    Json(patch): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let store = Arc::clone(&state.app_settings);
+    let result = tokio::task::spawn_blocking(move || store.patch(&patch))
+        .await
+        .map_err(|error| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"errors": [error.to_string()]})),
+            )
+        })?;
+    match result {
+        Ok(settings) => Ok(Json(json!({"settings": *settings}))),
+        Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
+    }
 }
 
 async fn settings(State(state): State<AppState>) -> Json<Value> {
@@ -1733,6 +1769,9 @@ mod tests {
             commands: commands.clone(),
             events,
             camera_settings: Arc::new(camera::CameraSettingsStore::with_audio_test_history(at)),
+            app_settings: Arc::new(app_settings::AppSettingsStore::load_from(
+                std::env::temp_dir().join(format!("oosst-test-{}.json", uuid::Uuid::now_v7())),
+            )),
             audio: audio.clone(),
         };
         let inputs = tokio::spawn(run_inputs(state));
