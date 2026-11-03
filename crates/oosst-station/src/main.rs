@@ -250,12 +250,14 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("loading trace settings")?
         .map_err(anyhow::Error::msg)?;
+    let app_settings = Arc::new(app_settings::AppSettingsStore::load());
+    camera_settings.tracking.app.store(app_settings.current());
     let state = AppState {
         history: Some(history_store),
         commands,
         events,
         camera_settings,
-        app_settings: Arc::new(app_settings::AppSettingsStore::load()),
+        app_settings,
         audio: Arc::new(audio::AudioService::new()),
     };
     tokio::spawn(run_inputs(state.clone()));
@@ -424,7 +426,15 @@ async fn app_settings_patch(
             )
         })?;
     match result {
-        Ok(settings) => Ok(Json(json!({"settings": *settings}))),
+        Ok(settings) => {
+            // Live settings reach the vision worker on its next frame.
+            state
+                .camera_settings
+                .tracking
+                .app
+                .store(Arc::clone(&settings));
+            Ok(Json(json!({"settings": *settings})))
+        }
         Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
     }
 }
@@ -1023,6 +1033,16 @@ async fn run_inputs(state: AppState) {
         let Ok(snapshot) = result.await else { break };
         let selected = state.camera_settings.snapshot().selected_device_id;
         let active = snapshot.status == "running" && snapshot.input_mode == "camera";
+        // The session target selects the calibration that locks the
+        // tracker's expected radius (docs/08 §3, §6.1).
+        let tracking_target = active.then(|| snapshot.target_id.clone());
+        if state.camera_settings.tracking.target_id.load().as_deref() != tracking_target.as_ref() {
+            state
+                .camera_settings
+                .tracking
+                .target_id
+                .store(tracking_target.map(Arc::new));
+        }
         if active {
             if let Some(id) = selected.as_ref() {
                 state.camera_settings.stop_other_session_captures(id);

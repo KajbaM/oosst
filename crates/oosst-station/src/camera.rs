@@ -37,6 +37,8 @@ struct PipelineCounters {
     processing_us: AtomicU64,
     last_processed_sequence: AtomicU64,
     last_driver_timestamp_us: AtomicI64,
+    /// Latest tracker counters (gating, spikes, drops), for diagnostics.
+    tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
 }
 
 impl Default for PipelineCounters {
@@ -61,15 +63,44 @@ impl Default for PipelineCounters {
             processing_us: AtomicU64::new(0),
             last_processed_sequence: AtomicU64::new(0),
             last_driver_timestamp_us: AtomicI64::new(0),
+            tracker: arc_swap::ArcSwapOption::empty(),
         }
     }
 }
 
 struct TimedDetection {
     at: Instant,
-    circle: Option<oosst_core::vision::CircleDetection>,
+    /// The tracker's released sample (docs/08 §8.1); only VALID samples
+    /// carry a usable centre.
+    sample: oosst_core::vision::AimSample,
     width: u32,
     height: u32,
+}
+
+impl TimedDetection {
+    /// Raw-image centre of a valid sample (docs/10 §2 coordinates).
+    fn centre(&self) -> Option<(f64, f64)> {
+        self.sample
+            .is_valid()
+            .then(|| (f64::from(self.sample.u_px), f64::from(self.sample.v_px)))
+    }
+}
+
+/// A valid tracker sample for tests that inject camera history.
+#[cfg(test)]
+fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
+    oosst_core::vision::AimSample {
+        t_us: 0,
+        seq,
+        x_mm: f32::NAN,
+        y_mm: f32::NAN,
+        u_px: u as f32,
+        v_px: v as f32,
+        r_px: r as f32,
+        conf: 230,
+        methods: oosst_core::vision::Method::D1.bit(),
+        flags: oosst_core::vision::flags::VALID,
+    }
 }
 
 impl PipelineCounters {
@@ -92,6 +123,7 @@ impl PipelineCounters {
             "preview_sent": self.preview_sent.load(Ordering::Relaxed),
             "processing_mean_us": self.processing_us.load(Ordering::Relaxed) / processed.max(1),
             "detections": self.detected.load(Ordering::Relaxed),
+            "tracker": self.tracker.load_full().map(|counters| *counters),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
             "decode_errors": self.decode_errors.load(Ordering::Relaxed),
@@ -134,6 +166,12 @@ pub struct CameraCalibration {
     pub zero_y_mm: f64,
     #[serde(default)]
     pub quality_warning: Option<String>,
+    /// Black-disk radius observed at scale lock, px (R_ref · s); drives the
+    /// tracker's expected radius and radius gate. `None` for calibrations
+    /// saved before it was recorded: tracking then runs with the radius
+    /// unlocked.
+    #[serde(default)]
+    pub radius_px: Option<f64>,
 }
 
 pub struct CameraCircleObservation {
@@ -158,7 +196,18 @@ impl Default for CameraSettings {
     }
 }
 
+/// Lock-free inputs the vision worker re-reads every frame (A4).
+#[derive(Default)]
+pub struct TrackingInputs {
+    /// Detector, gate, tracking and trace settings (`/api/v1/settings/app`).
+    pub app: arc_swap::ArcSwap<oosst_core::settings::Settings>,
+    /// Target of the running camera session; selects the calibration whose
+    /// radius locks the tracker. `None` outside camera sessions.
+    pub target_id: arc_swap::ArcSwapOption<String>,
+}
+
 pub struct CameraSettingsStore {
+    pub tracking: TrackingInputs,
     vision_thresholds: RwLock<BTreeMap<String, u8>>,
     capture_start: Mutex<()>,
     path: PathBuf,
@@ -186,9 +235,11 @@ impl CameraSettingsStore {
                 zero_x_mm: 0.0,
                 zero_y_mm: 0.0,
                 quality_warning: None,
+                radius_px: None,
             },
         );
         let store = Self {
+            tracking: TrackingInputs::default(),
             vision_thresholds: RwLock::new(BTreeMap::new()),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
@@ -203,13 +254,7 @@ impl CameraSettingsStore {
                 at: started + std::time::Duration::from_millis(index as u64 * 10),
                 width: 96,
                 height: 96,
-                circle: Some(oosst_core::vision::CircleDetection {
-                    center_x_px: 47.5 + index as f64 - 50.0,
-                    center_y_px: 47.5,
-                    radius_px: 20.0,
-                    confidence: 0.9,
-                    area_px: 1256,
-                }),
+                sample: valid_test_sample(index as u64, 47.5 + index as f64 - 50.0, 47.5, 20.0),
             })));
         }
         counters
@@ -231,6 +276,7 @@ impl CameraSettingsStore {
             Err(error) => (CameraSettings::default(), Some(error.to_string())),
         };
         Self {
+            tracking: TrackingInputs::default(),
             vision_thresholds: RwLock::new(BTreeMap::new()),
             capture_start: Mutex::new(()),
             path,
@@ -306,13 +352,13 @@ impl CameraSettingsStore {
         if sample.at.elapsed() > std::time::Duration::from_millis(100) {
             return None;
         }
-        let circle = sample.circle.filter(|circle| circle.confidence >= 0.5)?;
+        let (u, v) = sample.centre()?;
         if sample.width != calibration.image_width || sample.height != calibration.image_height {
             return None;
         }
         let aim = oosst_core::camera_to_aim(
-            circle.center_x_px,
-            circle.center_y_px,
+            u,
+            v,
             sample.width,
             sample.height,
             calibration.px_per_nominal_mm,
@@ -355,17 +401,14 @@ impl CameraSettingsStore {
             .find(|sample| sample.at >= at)
             .ok_or("Waiting for camera samples around trigger")?;
         let valid = |sample: &TimedDetection| -> Result<oosst_core::AimPosition, String> {
-            let circle = sample
-                .circle
-                .filter(|circle| circle.confidence >= 0.5)
-                .ok_or("Target not visible at trigger")?;
+            let (u, v) = sample.centre().ok_or("Target not visible at trigger")?;
             if sample.width != calibration.image_width || sample.height != calibration.image_height
             {
                 return Err("Camera mode changed; lock scale again".to_owned());
             }
             oosst_core::camera_to_aim(
-                circle.center_x_px,
-                circle.center_y_px,
+                u,
+                v,
                 sample.width,
                 sample.height,
                 calibration.px_per_nominal_mm,
@@ -1047,6 +1090,51 @@ mod platform {
             .map_err(|error| error.to_string())?
     }
 
+    /// Nominal frame period of a camera mode, µs (1/30 s when the driver
+    /// reports a degenerate interval).
+    fn nominal_period_us(mode: &CameraModeSetting) -> i64 {
+        let period = 1_000_000.0 * f64::from(mode.interval_numerator)
+            / f64::from(mode.interval_denominator.max(1));
+        if period.is_finite() && period >= 1.0 {
+            period.round() as i64
+        } else {
+            33_333
+        }
+    }
+
+    /// Tracker configuration from the app settings and, during a camera
+    /// session, the session target's calibration (radius lock, scale).
+    fn tracker_config(
+        settings: &CameraSettingsStore,
+        device_id: &str,
+        app: &oosst_core::settings::Settings,
+        target_id: Option<&String>,
+        period_us: i64,
+        (width, height): (u32, u32),
+    ) -> oosst_core::vision::TrackerConfig {
+        let scale = target_id
+            .and_then(|target| settings.calibration_for(device_id, target))
+            .filter(|c| c.image_width == width && c.image_height == height)
+            .map(|c| oosst_core::vision::ScaleHints {
+                r_expected: c.radius_px,
+                radius_locked: c.radius_px.is_some(),
+                px_per_mm: Some(c.px_per_nominal_mm),
+            })
+            .unwrap_or_default();
+        oosst_core::vision::TrackerConfig::from_settings(app, period_us, scale)
+            .or_else(|error| {
+                tracing::warn!(?error, "invalid tracking settings; using defaults");
+                oosst_core::vision::TrackerConfig::from_settings(
+                    &oosst_core::settings::Settings::default(),
+                    period_us,
+                    scale,
+                )
+            })
+            // Invariant: default settings with a positive period are valid
+            // (nominal_period_us never returns < 1).
+            .expect("default tracker configuration")
+    }
+
     fn stream_pipeline(
         id: &str,
         settings: &CameraSettingsStore,
@@ -1129,7 +1217,21 @@ mod platform {
             let captured = &captured;
             let preview = &preview;
             let fourcc = &selected_mode.fourcc;
+            let period_us = nominal_period_us(&selected_mode);
             scope.spawn(move || {
+                let mut app = settings.tracking.app.load_full();
+                let mut target = settings.tracking.target_id.load_full();
+                let mut tracker = oosst_core::vision::Tracker::new(tracker_config(
+                    settings,
+                    id,
+                    &app,
+                    target.as_deref(),
+                    period_us,
+                    (format.width, format.height),
+                ));
+                // Released samples lag one frame (spike look-ahead); map
+                // their sequence back to the frame's arrival time.
+                let mut arrivals = std::collections::VecDeque::with_capacity(8);
                 while running.load(Ordering::Acquire) || !captured.is_empty() {
                     let Some(frame) = captured.pop() else {
                         std::thread::park_timeout(Duration::from_millis(1));
@@ -1149,31 +1251,73 @@ mod platform {
                             continue;
                         }
                     };
-                    let circle = oosst_core::vision::detect_dark_circle(
-                        &luma,
-                        format.width,
-                        format.height,
-                        counters.detection_threshold.load(Ordering::Relaxed),
+                    let (now_app, now_target) = (
+                        settings.tracking.app.load_full(),
+                        settings.tracking.target_id.load_full(),
                     );
-                    if circle.is_some() {
-                        counters.detected.fetch_add(1, Ordering::Relaxed);
+                    if !std::sync::Arc::ptr_eq(&now_app, &app) || now_target != target {
+                        (app, target) = (now_app, now_target);
+                        tracker.set_config(tracker_config(
+                            settings,
+                            id,
+                            &app,
+                            target.as_deref(),
+                            period_us,
+                            (format.width, format.height),
+                        ));
                     }
+                    let Some(luma_frame) =
+                        oosst_core::vision::LumaFrame::packed(format.width, format.height, &luma)
+                    else {
+                        counters.decode_errors.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    };
+                    let sequence = u64::from(frame.sequence);
+                    let t_us = i64::try_from(
+                        frame
+                            .arrived_at
+                            .saturating_duration_since(started_at)
+                            .as_micros(),
+                    )
+                    .unwrap_or(i64::MAX);
+                    arrivals.push_back((sequence, frame.arrived_at));
+                    while arrivals.len() > 8 {
+                        arrivals.pop_front();
+                    }
+                    // Temporary until the D1+D2 cascade lands (M2).
+                    let detector = oosst_core::vision::prototype::PrototypeDetector {
+                        threshold: counters.detection_threshold.load(Ordering::Relaxed),
+                    };
+                    let released = tracker.process(&luma_frame, t_us, sequence, &detector, None);
                     counters.processing_us.fetch_add(
                         processing_started_at.elapsed().as_micros() as u64,
                         Ordering::Relaxed,
                     );
                     counters.processed.fetch_add(1, Ordering::Relaxed);
-                    counters.history[frame.sequence as usize % counters.history.len()].store(Some(
-                        std::sync::Arc::new(super::TimedDetection {
-                            at: frame.arrived_at,
-                            circle,
-                            width: format.width,
-                            height: format.height,
-                        }),
-                    ));
+                    for item in released.iter() {
+                        let sample = item.sample;
+                        let at = arrivals
+                            .iter()
+                            .find(|(seq, _)| *seq == sample.seq)
+                            .map_or(frame.arrived_at, |(_, at)| *at);
+                        if sample.is_valid() {
+                            counters.detected.fetch_add(1, Ordering::Relaxed);
+                        }
+                        counters.history[sample.seq as usize % counters.history.len()].store(Some(
+                            std::sync::Arc::new(super::TimedDetection {
+                                at,
+                                sample,
+                                width: format.width,
+                                height: format.height,
+                            }),
+                        ));
+                        counters
+                            .last_processed_sequence
+                            .store(sample.seq, Ordering::Relaxed);
+                    }
                     counters
-                        .last_processed_sequence
-                        .store(u64::from(frame.sequence), Ordering::Relaxed);
+                        .tracker
+                        .store(Some(std::sync::Arc::new(*tracker.counters())));
                     counters
                         .last_driver_timestamp_us
                         .store(frame.driver_timestamp_us, Ordering::Relaxed);
@@ -1346,6 +1490,7 @@ mod platform {
             zero_x_mm: 0.0,
             zero_y_mm: 0.0,
             quality_warning: scale_quality_warning(&observation),
+            radius_px: Some(observation.radius_px),
         };
         settings.save_calibration(id, calibration.clone())?;
         Ok(calibration)
@@ -1804,6 +1949,7 @@ mod platform {
                         zero_x_mm: 0.0,
                         zero_y_mm: 0.0,
                         quality_warning: None,
+                        radius_px: None,
                     },
                 );
             let counters = settings
@@ -1817,13 +1963,12 @@ mod platform {
                 counters.history[index].store(Some(std::sync::Arc::new(
                     super::super::TimedDetection {
                         at: started + std::time::Duration::from_millis(index as u64 * 10),
-                        circle: Some(oosst_core::vision::CircleDetection {
-                            center_x_px: 47.5 + index as f64 - 30.0,
-                            center_y_px: 47.5,
-                            radius_px: 20.0,
-                            confidence: 0.9,
-                            area_px: 1256,
-                        }),
+                        sample: super::super::valid_test_sample(
+                            index as u64,
+                            47.5 + index as f64 - 30.0,
+                            47.5,
+                            20.0,
+                        ),
                         width: 96,
                         height: 96,
                     },
@@ -1851,6 +1996,7 @@ mod platform {
         }
         fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
             let settings = super::CameraSettingsStore {
+                tracking: super::super::TrackingInputs::default(),
                 vision_thresholds: std::sync::RwLock::new(std::collections::BTreeMap::new()),
                 capture_start: std::sync::Mutex::new(()),
                 path: std::path::PathBuf::new(),

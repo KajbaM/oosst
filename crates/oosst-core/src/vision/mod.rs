@@ -9,6 +9,7 @@
 pub mod aiming;
 pub mod gaps;
 pub mod kalman;
+pub mod prototype;
 pub mod synth;
 pub mod tracker;
 mod tracker_io;
