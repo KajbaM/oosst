@@ -10,9 +10,18 @@ pub mod aiming;
 pub mod gaps;
 pub mod kalman;
 pub mod synth;
+pub mod tracker;
+mod tracker_io;
 pub mod types;
 
+#[cfg(test)]
+mod tracker_tests;
+
 pub use aiming::{AimingConfig, AimingMachine, AimingState, EpisodeEndReason, EpisodeEvent};
+pub use tracker::{
+    fill_mm, FrameReport, Released, ScaleHints, SearchMode, TrackedSample, Tracker, TrackerConfig,
+    TrackerCounters,
+};
 pub use types::*;
 
 use std::f64::consts::PI;
