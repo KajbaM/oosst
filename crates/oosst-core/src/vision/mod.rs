@@ -1,14 +1,21 @@
 //! Vision pipeline (docs/08). `types` is the shared detector contract,
-//! `synth` the deterministic synthetic image generator, `tracker` the
+//! `synth` the deterministic synthetic image generator; `d1`, `d2`, `d3`
+//! the threshold-moments, radial-edge and Hough detectors; `fusion`
+//! combines detectors (single/cascade/consensus); `tracker` is the
 //! per-frame temporal pipeline (gates, spikes, Kalman ROI) built on
 //! `kalman`, `aiming` (state machine, episodes) and `gaps` (metric
-//! interpolation). `detect_dark_circle` is the pre-M2 setup prototype
-//! still used by the station's camera settings; it is superseded by the
-//! D1–D3 detectors.
+//! interpolation). Raw image coordinates follow docs/10 §2: the centre of
+//! pixel (x, y) is (x, y). `detect_dark_circle` is the pre-M2 setup
+//! prototype still used by the station's setup probes; it is superseded
+//! by the D1–D3 detectors.
 
 pub mod aiming;
 pub mod binary;
+mod circle;
 pub mod d1;
+pub mod d2;
+pub mod d3;
+pub mod fusion;
 pub mod gaps;
 pub mod kalman;
 pub mod live_d1;
@@ -16,6 +23,10 @@ pub mod luma;
 pub mod prototype;
 pub mod select;
 pub mod synth;
+#[cfg(test)]
+mod testutil;
+#[cfg(test)]
+mod timing_tests;
 pub mod tracker;
 mod tracker_io;
 pub mod types;

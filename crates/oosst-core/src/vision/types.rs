@@ -119,6 +119,11 @@ pub struct Quality {
     pub border_touch: bool,
     /// D2 inlier count, used for its fusion variance.
     pub inliers: Option<u32>,
+    /// Method bitmask behind a fused candidate (D1=1, D2=2, D3=4, D4=8;
+    /// docs/08 §5, §8.1). Set by `fusion::FusedDetector`; 0 on a single
+    /// detector's own candidates.
+    #[serde(default)]
+    pub methods: u8,
 }
 
 /// One circle hypothesis in raw image pixels (docs/08 §4).
