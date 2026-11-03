@@ -32,8 +32,8 @@ pub struct Hole {
 pub struct SynthParams {
     pub width: u32,
     pub height: u32,
-    /// Disk centre in pixel coordinates (pixel (x, y) covers
-    /// [x, x+1) × [y, y+1); its centre is (x + 0.5, y + 0.5)).
+    /// Disk centre in raw image coordinates (docs/10 §2): the centre of
+    /// pixel (x, y) is (x, y), so the pixel covers [x−½, x+½) × [y−½, y+½).
     pub u: f64,
     pub v: f64,
     pub r: f64,
@@ -120,7 +120,7 @@ impl SynthParams {
 
     /// Fraction of the pixel (px, py) that is black, in [0, 1].
     fn coverage(&self, px: u32, py: u32) -> f64 {
-        let (cx, cy) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
+        let (cx, cy) = (f64::from(px), f64::from(py));
         if !self.near_edge(cx, cy) {
             return if self.is_black(cx, cy) { 1.0 } else { 0.0 };
         }
@@ -128,8 +128,8 @@ impl SynthParams {
         let mut hits = 0u32;
         for sy in 0..SUPERSAMPLE {
             for sx in 0..SUPERSAMPLE {
-                let x = f64::from(px) + (f64::from(sx) + 0.5) * step;
-                let y = f64::from(py) + (f64::from(sy) + 0.5) * step;
+                let x = f64::from(px) - 0.5 + (f64::from(sx) + 0.5) * step;
+                let y = f64::from(py) - 0.5 + (f64::from(sy) + 0.5) * step;
                 hits += u32::from(self.is_black(x, y));
             }
         }
@@ -259,7 +259,7 @@ mod tests {
         let (mut m0, mut mx, mut my) = (0.0, 0.0, 0.0);
         for (i, &level) in image.iter().enumerate() {
             let weight = (255.0 - f64::from(level)) / 255.0;
-            let (x, y) = ((i % 64) as f64 + 0.5, (i / 64) as f64 + 0.5);
+            let (x, y) = ((i % 64) as f64, (i / 64) as f64);
             m0 += weight;
             mx += weight * x;
             my += weight * y;
