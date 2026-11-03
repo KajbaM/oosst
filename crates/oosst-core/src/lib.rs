@@ -8,6 +8,7 @@ pub mod display;
 pub mod geometry;
 pub mod group;
 pub mod metrics;
+pub mod session;
 pub mod settings;
 pub mod stream;
 pub mod targets;
