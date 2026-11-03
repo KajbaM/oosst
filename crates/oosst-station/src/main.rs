@@ -155,16 +155,8 @@ struct CameraSelectionRequest {
 }
 
 #[derive(Deserialize)]
-struct DetectionQuery {
-    #[serde(default = "default_detection_threshold")]
-    threshold: u8,
-}
-
-#[derive(Deserialize)]
 struct ScaleLockRequest {
     target_id: String,
-    #[serde(default = "default_detection_threshold")]
-    threshold: u8,
 }
 
 #[derive(Deserialize)]
@@ -172,12 +164,6 @@ struct ZeroCalibrationRequest {
     target_id: String,
     zero_x_mm: f64,
     zero_y_mm: f64,
-}
-
-#[derive(Deserialize)]
-struct CameraShotRequest {
-    #[serde(default = "default_detection_threshold")]
-    threshold: u8,
 }
 
 #[derive(Deserialize)]
@@ -195,10 +181,6 @@ fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
         .with_control_ms(control_ms)
         .map(|_| ())
         .map_err(|message| (StatusCode::BAD_REQUEST, message))
-}
-
-fn default_detection_threshold() -> u8 {
-    oosst_core::settings::D1Settings::default().threshold
 }
 
 fn default_title() -> String {
@@ -585,9 +567,8 @@ async fn camera_preview(State(state): State<AppState>, Path(id): Path<String>) -
 async fn camera_detection(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    Query(query): Query<DetectionQuery>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let detection = camera::detect_target(&id, query.threshold, &state.camera_settings)
+    let detection = camera::detect_target(&id, &state.camera_settings)
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))?;
     Ok(Json(match detection {
         Some(circle) => json!({
@@ -614,7 +595,6 @@ async fn camera_lock_scale(
         &id,
         &request.target_id,
         target.black.diameter_mm,
-        request.threshold,
         &state.camera_settings,
     )
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
@@ -643,7 +623,6 @@ async fn camera_set_zero(
 
 async fn camera_shot(
     State(state): State<AppState>,
-    Json(request): Json<CameraShotRequest>,
 ) -> Result<Json<Snapshot>, (StatusCode, String)> {
     let current = session(State(state.clone()))
         .await
@@ -671,13 +650,8 @@ async fn camera_shot(
                 "Select a camera in Settings first".to_owned(),
             )
         })?;
-    let aim = camera::capture_aim(
-        &camera_id,
-        &current.target_id,
-        request.threshold,
-        &state.camera_settings,
-    )
-    .map_err(|error| (StatusCode::CONFLICT, error))?;
+    let aim = camera::capture_aim(&camera_id, &current.target_id, &state.camera_settings)
+        .map_err(|error| (StatusCode::CONFLICT, error))?;
     let (reply, result) = oneshot::channel();
     state
         .commands

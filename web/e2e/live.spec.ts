@@ -596,9 +596,7 @@ test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }
     }),
   );
   let previewRequests = 0;
-  let detectionThreshold: string | null = null;
-  await page.route(`**/api/v1/devices/cameras/${deviceId}/detection?*`, (route) => {
-    detectionThreshold = new URL(route.request().url()).searchParams.get('threshold');
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/detection`, (route) => {
     return route.fulfill({
       json: {
         found: true,
@@ -656,7 +654,17 @@ test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }
   await expect(pipelinePerformance).toContainText('Vision 100.0 fps');
   await expect(pipelinePerformance).toContainText('Preview 25.0 fps');
   await expect(pipelinePerformance).toContainText('Pipeline drops 0');
-  await page.locator('.detection-threshold input').press('ArrowRight');
+  // The threshold applies only in Fixed mode and is saved to the station
+  // settings without restarting the preview.
+  await page.getByLabel('Threshold mode').selectOption('fixed');
+  const thresholdSaved = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/v1/settings/app') &&
+      request.method() === 'PATCH' &&
+      (request.postDataJSON() as { d1?: { threshold?: number } }).d1?.threshold === 81,
+  );
+  await page.getByLabel('Dark threshold').press('ArrowRight');
+  await thresholdSaved;
   const stable = await image.evaluate((element: HTMLImageElement) => {
     const source = element.getAttribute('src');
     const startedAt = performance.now();
@@ -679,7 +687,6 @@ test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }
   if (!originalImage) throw new Error('Preview image missing');
   await page.getByRole('button', { name: 'Find target' }).click();
   await expect(page.locator('.detection-result')).toContainText('90% confidence');
-  expect(detectionThreshold).toBe('81');
   expect(await originalImage.evaluate((element) => element.isConnected)).toBe(true);
   expect(previewRequests).toBe(1);
   await page.getByRole('button', { name: 'Lock scale' }).click();

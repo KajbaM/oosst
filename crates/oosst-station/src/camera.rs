@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
         Arc, Mutex, RwLock,
     },
     time::Instant,
@@ -18,7 +18,6 @@ struct LatestLumaFrame {
 }
 
 struct PipelineCounters {
-    detection_threshold: AtomicU8,
     session_capture: AtomicBool,
     history: Vec<arc_swap::ArcSwapOption<TimedDetection>>,
     latest_frame: arc_swap::ArcSwapOption<LatestLumaFrame>,
@@ -44,7 +43,6 @@ struct PipelineCounters {
 impl Default for PipelineCounters {
     fn default() -> Self {
         Self {
-            detection_threshold: AtomicU8::new(80),
             session_capture: AtomicBool::new(false),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
             latest_frame: arc_swap::ArcSwapOption::empty(),
@@ -221,7 +219,6 @@ pub struct LiveAims {
 
 pub struct CameraSettingsStore {
     pub tracking: TrackingInputs,
-    vision_thresholds: RwLock<BTreeMap<String, u8>>,
     capture_start: Mutex<()>,
     path: PathBuf,
     settings: RwLock<CameraSettings>,
@@ -253,7 +250,6 @@ impl CameraSettingsStore {
         );
         let store = Self {
             tracking: TrackingInputs::default(),
-            vision_thresholds: RwLock::new(BTreeMap::new()),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
             settings: RwLock::new(settings),
@@ -290,7 +286,6 @@ impl CameraSettingsStore {
         };
         Self {
             tracking: TrackingInputs::default(),
-            vision_thresholds: RwLock::new(BTreeMap::new()),
             capture_start: Mutex::new(()),
             path,
             settings: RwLock::new(settings),
@@ -328,23 +323,6 @@ impl CameraSettingsStore {
             if id != selected_id {
                 counters.session_capture.store(false, Ordering::Release);
             }
-        }
-    }
-
-    fn configure_threshold(&self, id: &str, threshold: u8) {
-        self.vision_thresholds
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id.to_owned(), threshold);
-        if let Some(counters) = self
-            .performance
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(id)
-        {
-            counters
-                .detection_threshold
-                .store(threshold, Ordering::Relaxed);
         }
     }
 
@@ -551,16 +529,6 @@ impl CameraSettingsStore {
 
     fn start_performance(&self, device_id: &str) -> Arc<PipelineCounters> {
         let counters = Arc::new(PipelineCounters::default());
-        if let Some(threshold) = self
-            .vision_thresholds
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(device_id)
-        {
-            counters
-                .detection_threshold
-                .store(*threshold, Ordering::Relaxed);
-        }
         self.performance
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -1155,6 +1123,24 @@ mod platform {
             .map_err(|error| error.to_string())?
     }
 
+    /// The configured detector fusion (docs/08 §5; default cascade: D1
+    /// detects, D2 refines, D3 when D1 finds nothing).
+    fn build_detector(
+        app: &oosst_core::settings::Settings,
+    ) -> oosst_core::vision::fusion::FusedDetector {
+        oosst_core::vision::fusion::FusedDetector::new(
+            app.detector.clone(),
+            vec![
+                Box::new(oosst_core::vision::live_d1::LiveD1::new(
+                    app.d1.clone(),
+                    None,
+                )),
+                Box::new(oosst_core::vision::d2::D2::from_settings(app)),
+                Box::new(oosst_core::vision::d3::D3::from_settings(app)),
+            ],
+        )
+    }
+
     /// Nominal frame period of a camera mode, µs (1/30 s when the driver
     /// reports a degenerate interval).
     fn nominal_period_us(mode: &CameraModeSetting) -> i64 {
@@ -1294,6 +1280,7 @@ mod platform {
                     period_us,
                     (format.width, format.height),
                 ));
+                let mut detector = build_detector(&app);
                 // Released samples lag one frame (spike look-ahead); map
                 // their sequence back to the frame's arrival time.
                 let mut arrivals = std::collections::VecDeque::with_capacity(8);
@@ -1321,6 +1308,9 @@ mod platform {
                         settings.tracking.target_id.load_full(),
                     );
                     if !std::sync::Arc::ptr_eq(&now_app, &app) || now_target != target {
+                        if !std::sync::Arc::ptr_eq(&now_app, &app) {
+                            detector = build_detector(&now_app);
+                        }
                         (app, target) = (now_app, now_target);
                         tracker.set_config(tracker_config(
                             settings,
@@ -1349,10 +1339,6 @@ mod platform {
                     while arrivals.len() > 8 {
                         arrivals.pop_front();
                     }
-                    // Temporary until the D1+D2 cascade lands (M2).
-                    let detector = oosst_core::vision::prototype::PrototypeDetector {
-                        threshold: counters.detection_threshold.load(Ordering::Relaxed),
-                    };
                     let released = tracker.process(&luma_frame, t_us, sequence, &detector, None);
                     counters.processing_us.fetch_add(
                         processing_started_at.elapsed().as_micros() as u64,
@@ -1492,12 +1478,13 @@ mod platform {
         result
     }
 
+    /// Full-frame search with the configured detector cascade (the same
+    /// detectors and settings as live tracking, so the radius recorded at
+    /// scale lock matches what the tracker measures).
     pub fn detect_target(
         id: &str,
-        threshold: u8,
         settings: &CameraSettingsStore,
     ) -> Result<Option<CameraCircleObservation>, String> {
-        settings.configure_threshold(id, threshold);
         let frame = match settings.active_frame_for(id)? {
             Some(frame) => frame,
             None => {
@@ -1513,20 +1500,21 @@ mod platform {
                 })
             }
         };
-        let Some(circle) = oosst_core::vision::detect_dark_circle(
-            &frame.luma,
-            frame.width,
-            frame.height,
-            threshold,
-        ) else {
-            return Ok(None);
-        };
-        Ok(Some(CameraCircleObservation {
+        let luma = oosst_core::vision::LumaFrame::packed(frame.width, frame.height, &frame.luma)
+            .ok_or("Camera frame has an unexpected size")?;
+        let app = settings.tracking.app.load_full();
+        let found = oosst_core::vision::Detector::detect(
+            &build_detector(&app),
+            &luma,
+            &luma.full_roi(),
+            &oosst_core::vision::Hints::default(),
+        );
+        Ok(found.first().map(|circle| CameraCircleObservation {
             image_width: frame.width,
             image_height: frame.height,
-            center_x_px: circle.center_x_px,
-            center_y_px: circle.center_y_px,
-            radius_px: circle.radius_px,
+            center_x_px: circle.u,
+            center_y_px: circle.v,
+            radius_px: circle.r,
             confidence: circle.confidence,
         }))
     }
@@ -1535,14 +1523,14 @@ mod platform {
         id: &str,
         target_id: &str,
         black_diameter_mm: f64,
-        threshold: u8,
         settings: &CameraSettingsStore,
     ) -> Result<CameraCalibration, String> {
         if !black_diameter_mm.is_finite() || black_diameter_mm <= 0.0 {
             return Err("Target black diameter must be positive".to_owned());
         }
-        let observation = detect_target(id, threshold, settings)?.ok_or_else(|| {
-            "No dark circular target found; adjust lighting or threshold".to_owned()
+        let observation = detect_target(id, settings)?.ok_or_else(|| {
+            "No dark circular target found; adjust lighting, focus or the detection threshold"
+                .to_owned()
         })?;
         let px_per_nominal_mm =
             oosst_core::scale_from_black_diameter(observation.radius_px, black_diameter_mm)
@@ -1574,22 +1562,22 @@ mod platform {
     pub fn capture_aim(
         id: &str,
         target_id: &str,
-        threshold: u8,
         settings: &CameraSettingsStore,
     ) -> Result<oosst_core::AimPosition, String> {
         let calibration = settings
             .calibration_for(id, target_id)
             .ok_or_else(|| "Lock the camera scale for this target first".to_owned())?;
-        let observation = detect_target(id, threshold, settings)?
+        let observation = detect_target(id, settings)?
             .ok_or_else(|| "No dark target circle detected".to_owned())?;
+        let min_confidence = settings.tracking.app.load().gate.min_confidence;
         if observation.image_width != calibration.image_width
             || observation.image_height != calibration.image_height
         {
             return Err("Camera mode changed; lock the scale again".to_owned());
         }
-        if observation.confidence < 0.5 {
+        if observation.confidence < min_confidence {
             return Err(format!(
-                "Target confidence {:.2} is below the 0.50 tracking gate",
+                "Target confidence {:.2} is below the {min_confidence:.2} tracking gate",
                 observation.confidence
             ));
         }
@@ -2062,7 +2050,6 @@ mod platform {
         fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
             let settings = super::CameraSettingsStore {
                 tracking: super::super::TrackingInputs::default(),
-                vision_thresholds: std::sync::RwLock::new(std::collections::BTreeMap::new()),
                 capture_start: std::sync::Mutex::new(()),
                 path: std::path::PathBuf::new(),
                 settings: std::sync::RwLock::new(super::super::CameraSettings::default()),
@@ -2094,23 +2081,31 @@ mod platform {
         #[test]
         fn fr_det_001_find_target_reuses_live_luma_without_opening_device() {
             let settings = settings_with_frame(std::time::Instant::now());
-            let circle = super::detect_target("not-a-connected-camera", 80, &settings)
+            let circle = super::detect_target("not-a-connected-camera", &settings)
                 .expect("cached detection without device access")
                 .expect("disk");
             assert!((circle.center_x_px - 48.0).abs() < 0.1);
             assert!((circle.radius_px - 20.0).abs() < 1.0);
-            assert!(
-                super::detect_target("not-a-connected-camera", 20, &settings)
-                    .expect("requested threshold applied")
-                    .is_none()
-            );
+            // With D1 alone and a fixed threshold below the disk level the
+            // probe finds nothing: it uses the configured detector settings.
+            // (The default cascade would fall back to D3, which needs no
+            // threshold.)
+            let fixed = oosst_core::settings::Settings::default()
+                .apply_patch(
+                    &serde_json::json!({"detector": {"fusion": "single", "primary": "D1"}, "d1": {"threshold_mode": "fixed", "threshold": 20}}),
+                )
+                .expect("valid settings");
+            settings.tracking.app.store(std::sync::Arc::new(fixed));
+            assert!(super::detect_target("not-a-connected-camera", &settings)
+                .expect("configured threshold applied")
+                .is_none());
         }
 
         #[test]
         fn fr_det_001_find_target_rejects_stale_live_frames_without_reopening() {
             let settings =
                 settings_with_frame(std::time::Instant::now() - std::time::Duration::from_secs(1));
-            let error = super::detect_target("not-a-connected-camera", 80, &settings)
+            let error = super::detect_target("not-a-connected-camera", &settings)
                 .err()
                 .expect("stale frame rejected");
             assert!(error.contains("falling behind"));
@@ -2223,7 +2218,6 @@ mod platform {
 
     pub fn detect_target(
         _id: &str,
-        _threshold: u8,
         _settings: &CameraSettingsStore,
     ) -> Result<Option<CameraCircleObservation>, String> {
         Err("Camera target detection is not implemented for this platform yet".to_owned())
@@ -2233,7 +2227,6 @@ mod platform {
         _id: &str,
         _target_id: &str,
         _black_diameter_mm: f64,
-        _threshold: u8,
         _settings: &CameraSettingsStore,
     ) -> Result<CameraCalibration, String> {
         Err("Camera calibration is not implemented for this platform yet".to_owned())
@@ -2252,7 +2245,6 @@ mod platform {
     pub fn capture_aim(
         _id: &str,
         _target_id: &str,
-        _threshold: u8,
         _settings: &CameraSettingsStore,
     ) -> Result<oosst_core::AimPosition, String> {
         Err("Camera aim detection is not implemented for this platform yet".to_owned())

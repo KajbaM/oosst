@@ -45,6 +45,8 @@ function preferredMode(modes: CameraModes): CameraModeSetting | null {
   return null;
 }
 
+type ThresholdMode = 'otsu' | 'adaptive' | 'fixed';
+
 export default function CameraSettings() {
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
@@ -58,7 +60,10 @@ export default function CameraSettings() {
   const [loading, setLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [pipelinePerformance, setPipelinePerformance] = useState<CameraPerformance | null>(null);
-  const [threshold, setThreshold] = useState(80);
+  // D1 threshold settings live in the station settings document (A3).
+  const [threshold, setThreshold] = useState<number | null>(null);
+  const [thresholdMode, setThresholdMode] = useState<ThresholdMode | null>(null);
+  const thresholdTimer = useRef<number | undefined>(undefined);
   const [detection, setDetection] = useState<CameraDetection | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [calibration, setCalibration] = useState<CameraCalibration | null>(null);
@@ -106,6 +111,26 @@ export default function CameraSettings() {
     } finally {
       setLoading(false);
     }
+  }
+
+  useEffect(() => {
+    void requestJson<{ settings: { d1: { threshold: number; threshold_mode: ThresholdMode } } }>(
+      '/api/v1/settings/app',
+    )
+      .then(({ settings }) => {
+        setThreshold(settings.d1.threshold);
+        setThresholdMode(settings.d1.threshold_mode);
+      })
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : 'Detection settings are unavailable.'),
+      );
+  }, []);
+
+  function saveD1(patch: { threshold?: number; threshold_mode?: ThresholdMode }) {
+    void requestJson('/api/v1/settings/app', { method: 'PATCH', body: JSON.stringify({ d1: patch }) }).catch(
+      (reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : 'Detection settings could not be saved.'),
+    );
   }
 
   useEffect(() => {
@@ -259,7 +284,7 @@ export default function CameraSettings() {
     setError('');
     try {
       const result = await requestJson<CameraDetection>(
-        `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/detection?threshold=${threshold}`,
+        `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/detection`,
       );
       setDetection(result);
       setPreviewing(true);
@@ -277,7 +302,7 @@ export default function CameraSettings() {
     try {
       const result = await requestJson<CameraCalibration>(
         `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/calibration/scale`,
-        { method: 'POST', body: JSON.stringify({ target_id: targetId, threshold }) },
+        { method: 'POST', body: JSON.stringify({ target_id: targetId }) },
       );
       setCalibration(result);
       setSavedSettings((current) =>
@@ -457,15 +482,37 @@ export default function CameraSettings() {
             <h2>Camera preview</h2>
           </div>
           <label className="detection-threshold">
-            Dark threshold
+            Threshold
+            <select
+              aria-label="Threshold mode"
+              value={thresholdMode ?? ''}
+              disabled={thresholdMode === null}
+              onChange={(event) => {
+                const mode = event.target.value as ThresholdMode;
+                setThresholdMode(mode);
+                saveD1({ threshold_mode: mode });
+              }}
+            >
+              <option value="otsu">Automatic</option>
+              <option value="adaptive">Adaptive (uneven light)</option>
+              <option value="fixed">Fixed</option>
+            </select>
             <input
               type="range"
+              aria-label="Dark threshold"
               min="1"
               max="254"
-              value={threshold}
-              onChange={(event) => setThreshold(Number(event.target.value))}
+              value={threshold ?? 0}
+              disabled={thresholdMode !== 'fixed' || threshold === null}
+              title={thresholdMode === 'fixed' ? undefined : 'Used only in Fixed mode'}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                setThreshold(value);
+                window.clearTimeout(thresholdTimer.current);
+                thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
+              }}
             />
-            <output>{threshold}</output>
+            <output>{thresholdMode === 'fixed' ? threshold : 'auto'}</output>
           </label>
           <button
             className="button button-secondary"

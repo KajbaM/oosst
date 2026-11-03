@@ -20,6 +20,8 @@ pub mod gaps;
 pub mod kalman;
 pub mod live_d1;
 pub mod luma;
+#[cfg(test)]
+mod pipeline_tests;
 pub mod prototype;
 pub mod select;
 pub mod synth;
