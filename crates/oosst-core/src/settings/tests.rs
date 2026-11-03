@@ -1,0 +1,153 @@
+use super::*;
+use serde_json::json;
+
+fn leaf(key: &str) -> SettingLeaf {
+    Settings::leaves()
+        .into_iter()
+        .find(|l| l.key == key)
+        .unwrap_or_else(|| panic!("missing leaf {key}"))
+}
+
+fn patch_err(patch: Value) -> String {
+    Settings::default()
+        .apply_patch(&patch)
+        .expect_err("patch should be rejected")
+        .to_string()
+}
+
+#[test]
+fn m0_defaults_are_valid_against_their_own_schema() {
+    let defaults = serde_json::to_value(Settings::default()).unwrap();
+    assert_eq!(Settings::validate_json(&defaults), Ok(()));
+}
+
+#[test]
+fn m0_schema_generation_is_deterministic() {
+    assert_eq!(Settings::schema(), Settings::schema());
+    assert_eq!(Settings::leaves(), Settings::leaves());
+}
+
+#[test]
+fn m0_every_leaf_has_a_scope_and_apply_mode() {
+    let leaves = Settings::leaves();
+    assert!(leaves.len() > 150, "only {} leaves", leaves.len());
+    for leaf in &leaves {
+        assert!(
+            ["app", "equip", "calib", "session", "client"].contains(&leaf.scope.as_str()),
+            "{} has scope `{}`",
+            leaf.key,
+            leaf.scope
+        );
+        assert!(
+            ["live", "restart"].contains(&leaf.apply.as_str()),
+            "{} has apply `{}`",
+            leaf.key,
+            leaf.apply
+        );
+    }
+}
+
+#[test]
+fn m0_leaf_metadata_and_defaults_follow_appendix_a() {
+    let port = leaf("station.port");
+    assert_eq!(
+        (port.scope.as_str(), port.apply.as_str()),
+        ("app", "restart")
+    );
+    assert_eq!(port.default, json!(8080));
+    assert_eq!(leaf("station.log_level").apply, "live");
+    assert_eq!(leaf("av_offset_us").scope, "calib");
+    assert_eq!(leaf("calibration.nudge_step_mm").scope, "client");
+    assert_eq!(leaf("calibration.hole_detection.enabled").scope, "equip");
+    assert_eq!(leaf("trace.gap_break_ms").default, json!("auto"));
+    assert_eq!(leaf("trace.gap_break_ms").scope, "equip");
+    assert_eq!(leaf("trace.post_shot_ms").scope, "session");
+    assert_eq!(leaf("trace.outside_hold_ms").default, json!(1500));
+    assert_eq!(leaf("shot.gates.dry.G7").default, json!(false));
+    assert_eq!(leaf("shot.gates.cartridge.G7").default, json!(true));
+    assert_eq!(leaf("shot.delay_us.air").scope, "calib");
+    assert_eq!(
+        leaf("audio.save_snippets").default,
+        json!("accepted+rejected")
+    );
+    assert_eq!(leaf("display.zoom").default, json!("fit_black"));
+    assert_eq!(
+        leaf("display.group_overlay").default,
+        json!(["mpi", "enclosing_circle"])
+    );
+    // Object-valued settings stay single leaves.
+    assert_eq!(leaf("metrics.release_quality_weights").scope, "app");
+    assert_eq!(leaf("display.trace_colors").default, Value::Null);
+    assert!(Settings::leaves()
+        .iter()
+        .all(|l| !l.key.starts_with("metrics.release_quality_weights.")));
+}
+
+#[test]
+fn m0_patch_applies_valid_changes_and_null_resets_to_default() {
+    let changed = Settings::default()
+        .apply_patch(&json!({"d1": {"threshold": 120}, "trace": {"gap_break_ms": 60}}))
+        .unwrap();
+    assert_eq!(changed.d1.threshold, 120);
+    assert_eq!(changed.trace.gap_break_ms, AutoOr::Value(60));
+    assert_eq!(changed.d2, D2Settings::default());
+    let reset = changed
+        .apply_patch(&json!({"d1": {"threshold": null}}))
+        .unwrap();
+    assert_eq!(reset.d1.threshold, 80);
+    assert_eq!(reset.trace.gap_break_ms, AutoOr::Value(60));
+}
+
+#[test]
+fn m0_patch_rejects_out_of_range_unknown_and_malformed_values() {
+    assert!(patch_err(json!({"trace": {"outside_hold_ms": 99}})).contains("minimum"));
+    assert!(patch_err(json!({"station": {"port": 80}})).contains("minimum"));
+    assert!(patch_err(json!({"audio": {"abs_threshold_db": -90}})).contains("minimum"));
+    assert!(patch_err(json!({"d1": {"threshold": 300}})).contains("u8"));
+    assert!(patch_err(json!({"d1": {"thresold": 1}})).contains("unknown field"));
+    assert!(patch_err(json!({"trace": {"gap_break_ms": 5}})).contains("auto"));
+    assert!(patch_err(json!({"calibration": {"zero_mm": [0.0, 600.0]}})).contains("maximum"));
+    assert!(patch_err(json!({"metrics": {"da_mode": "nope"}})).contains("unknown variant"));
+}
+
+#[test]
+fn m0_patch_enforces_enum_odd_and_colour_extensions() {
+    assert!(patch_err(json!({"orientation": {"rotate": 45}})).contains("not one of"));
+    assert!(Settings::default()
+        .apply_patch(&json!({"orientation": {"rotate": 270}}))
+        .is_ok());
+    assert!(patch_err(json!({"d1": {"k_open": 4}})).contains("odd"));
+    assert!(patch_err(json!({"d1": {"k_close": 4}})).contains("odd"));
+    assert!(Settings::default()
+        .apply_patch(&json!({"d1": {"k_close": 5}}))
+        .is_ok());
+    // Numeric enum compares by value: integer 1 matches 1.0.
+    assert!(Settings::default()
+        .apply_patch(&json!({"calibration": {"nudge_step_mm": 1}}))
+        .is_ok());
+    assert!(patch_err(json!({"calibration": {"nudge_step_mm": 0.3}})).contains("not one of"));
+    let colors = json!({"display": {"trace_colors": {"before": "#00ff00", "after": "#ff00ff",
+        "intervals": [{"begin_ms": -1000, "end_ms": 0, "color": "yellow"}]}}});
+    assert!(patch_err(colors).contains("#rrggbb"));
+    assert!(patch_err(json!({"display": {"language": "sl"}})).contains("not one of"));
+}
+
+#[test]
+fn m0_rejected_patch_leaves_settings_unchanged() {
+    let settings = Settings::default();
+    let before = settings.clone();
+    assert!(settings.apply_patch(&json!({"kf": {"q": 0.0}})).is_err());
+    assert_eq!(settings, before);
+}
+
+#[test]
+fn m0_validate_leaf_uses_schema_ranges() {
+    assert!(Settings::validate_leaf("trace.outside_hold_ms", &json!(1500)).is_ok());
+    let error = Settings::validate_leaf("trace.outside_hold_ms", &json!(99)).unwrap_err();
+    assert!(
+        error.to_string().starts_with("trace.outside_hold_ms:"),
+        "{error}"
+    );
+    assert!(Settings::validate_leaf("trace.nope", &json!(1)).is_err());
+    assert!(Settings::validate_leaf("trace.gap_break_ms", &json!("auto")).is_ok());
+}

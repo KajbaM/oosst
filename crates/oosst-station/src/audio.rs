@@ -173,7 +173,7 @@ impl AudioService {
     }
 
     pub fn start(&self, config: AudioConfig) -> Result<(), String> {
-        config.detector.validate().map_err(str::to_owned)?;
+        config.detector.validate()?;
         if !config.av_offset_ms.is_finite() || !(-200.0..=200.0).contains(&config.av_offset_ms) {
             return Err("A/V offset must be between -200 and 200 ms".to_owned());
         }
@@ -285,7 +285,7 @@ fn capture(
     let device = Device::new(Some(context), &config).map_err(|error| error.to_string())?;
     let rate = device.sample_rate();
     run.sample_rate.store(rate, Ordering::Relaxed);
-    let mut detector = ThresholdDetector::new(run.config.detector, rate).map_err(str::to_owned)?;
+    let mut detector = ThresholdDetector::new(run.config.detector, rate)?;
     device.start().map_err(|error| error.to_string())?;
     let _ = ready.send(Ok(()));
     while run.running.load(Ordering::Acquire) {

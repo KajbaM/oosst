@@ -471,7 +471,7 @@ impl CameraSettingsStore {
         &self,
         trace: oosst_core::trace::TraceSettings,
     ) -> Result<(), String> {
-        trace.validate().map_err(str::to_owned)?;
+        trace.validate()?;
         self.update(|settings| settings.trace = trace)
     }
 

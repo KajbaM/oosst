@@ -767,3 +767,18 @@ test('FR-SES-001 camera sessions require a selected scale calibration', async ({
   });
   expect(response.status()).toBe(409);
 });
+
+test('M0 serves the settings JSON Schema with appendix-A metadata', async ({ request }) => {
+  const response = await request.get('/api/v1/settings/schema');
+  expect(response.ok()).toBe(true);
+  const schema = (await response.json()) as {
+    $schema: string;
+    properties: Record<string, unknown>;
+    $defs: Record<string, { properties?: Record<string, Record<string, unknown>> }>;
+  };
+  expect(schema.$schema).toContain('json-schema.org');
+  expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(['station', 'trace', 'display']));
+  const port = schema.$defs.StationSettings.properties?.port;
+  expect(port).toMatchObject({ default: 8080, minimum: 1024, maximum: 65535 });
+  expect(schema.$defs.StationSettings).toMatchObject({ 'x-scope': 'app', 'x-apply': 'restart' });
+});

@@ -7,24 +7,34 @@ pub struct ThresholdSettings {
     pub refractory_ms: u32,
 }
 
+/// Defaults and ranges come from `audio.abs_threshold_db` and
+/// `audio.refractory_ms` in the settings schema (A3).
 impl Default for ThresholdSettings {
     fn default() -> Self {
+        let audio = crate::settings::AudioSettings::default();
         Self {
-            threshold_dbfs: -30.0,
-            refractory_ms: 500,
+            threshold_dbfs: audio.abs_threshold_db,
+            refractory_ms: audio.refractory_ms,
         }
     }
 }
 
 impl ThresholdSettings {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        if !self.threshold_dbfs.is_finite() || !(-96.0..=0.0).contains(&self.threshold_dbfs) {
-            return Err("Threshold must be between -96 and 0 dBFS");
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.threshold_dbfs.is_finite() {
+            return Err("audio.abs_threshold_db: must be a finite number".into());
         }
-        if !(50..=5000).contains(&self.refractory_ms) {
-            return Err("Refractory interval must be between 50 and 5000 ms");
-        }
-        Ok(())
+        crate::settings::Settings::validate_leaf(
+            "audio.abs_threshold_db",
+            &serde_json::json!(self.threshold_dbfs),
+        )
+        .and_then(|()| {
+            crate::settings::Settings::validate_leaf(
+                "audio.refractory_ms",
+                &serde_json::json!(self.refractory_ms),
+            )
+        })
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -36,10 +46,10 @@ pub struct ThresholdDetector {
 }
 
 impl ThresholdDetector {
-    pub fn new(settings: ThresholdSettings, sample_rate: u32) -> Result<Self, &'static str> {
+    pub fn new(settings: ThresholdSettings, sample_rate: u32) -> Result<Self, String> {
         settings.validate()?;
         if sample_rate == 0 {
-            return Err("Audio sample rate must be positive");
+            return Err("Audio sample rate must be positive".into());
         }
         Ok(Self {
             threshold: libm::pow(10.0, settings.threshold_dbfs / 20.0) as f32,

@@ -3,6 +3,9 @@
 //! - `ci`   Rust quality gates of docs/19 §1 (fmt, clippy, tests, deny, schema).
 //! - `web`  Web gates (prettier, eslint, typecheck, vitest).
 //! - `all`  Both.
+//! - `schema` Regenerate `web/src/generated/settings.schema.json`.
+
+mod settings_check;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -14,8 +17,9 @@ fn main() -> ExitCode {
         "ci" => rust_gates(&root),
         "web" => web_gates(&root),
         "all" => rust_gates(&root).and_then(|()| web_gates(&root)),
+        "schema" => settings_check::write_schema(&root),
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema>");
             return ExitCode::from(2);
         }
     };
@@ -67,6 +71,9 @@ fn rust_gates(root: &Path) -> Result<(), String> {
         ],
     )?;
     run(root, "cargo", &["test", "--workspace"])?;
+    eprintln!("xtask: settings schema file and appendix A sync");
+    settings_check::check_schema(root)?;
+    settings_check::check_appendix(root)?;
     if tool_available("cargo", &["deny", "--version"]) {
         run(root, "cargo", &["deny", "check"])?;
     } else {

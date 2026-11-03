@@ -6,3 +6,5 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+oosst-core = { path = "../crates/oosst-core" }
+serde_json.workspace = true

@@ -10,20 +10,23 @@ pub struct TraceSettings {
     pub outside_hold_ms: u32,
 }
 
+/// Default and range come from `trace.outside_hold_ms` in the settings
+/// schema (A3).
 impl Default for TraceSettings {
     fn default() -> Self {
         Self {
-            outside_hold_ms: 1500,
+            outside_hold_ms: crate::settings::TraceSettings::default().outside_hold_ms,
         }
     }
 }
 
 impl TraceSettings {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        if !(100..=10_000).contains(&self.outside_hold_ms) {
-            return Err("Outside duration must be between 100 and 10000 ms");
-        }
-        Ok(())
+    pub fn validate(&self) -> Result<(), String> {
+        crate::settings::Settings::validate_leaf(
+            "trace.outside_hold_ms",
+            &serde_json::json!(self.outside_hold_ms),
+        )
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -175,7 +178,7 @@ impl LiveTrace {
         }
     }
 
-    pub fn set_settings(&mut self, settings: TraceSettings) -> Result<(), &'static str> {
+    pub fn set_settings(&mut self, settings: TraceSettings) -> Result<(), String> {
         settings.validate()?;
         if self.settings.outside_hold_ms != settings.outside_hold_ms {
             self.outside_since = self.outside_since.map(|_| self.clock_us);

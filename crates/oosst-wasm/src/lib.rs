@@ -48,7 +48,7 @@ impl LiveTrace {
             .set_settings(oosst_core::trace::TraceSettings {
                 outside_hold_ms: milliseconds,
             })
-            .map_err(JsValue::from_str)
+            .map_err(|e| JsValue::from_str(&e))
     }
     pub fn advance(&mut self, t_us: f64) {
         if t_us.is_finite() {

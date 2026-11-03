@@ -204,10 +204,11 @@ fn default_input_mode() -> String {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
+    let defaults = oosst_core::settings::Settings::default();
     let options = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),
-        true,
+        defaults.station.open_browser,
     ) {
         Ok(cli::Parsed::Run(options)) => options,
         Ok(cli::Parsed::Help) => {
@@ -254,6 +255,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/audio/start", post(audio_start))
         .route("/api/v1/audio/stop", post(audio_stop))
         .route("/api/v1/settings", get(settings))
+        .route("/api/v1/settings/schema", get(settings_schema))
         .route("/api/v1/settings/camera", put(select_camera))
         .route(
             "/api/v1/settings/trace",
@@ -309,7 +311,7 @@ async fn main() -> anyhow::Result<()> {
 
     let mut bound = None;
     let mut last_error = None;
-    for port in cli::candidate_ports(options.port, 8080) {
+    for port in cli::candidate_ports(options.port, defaults.station.port) {
         match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
             Ok(listener) => {
                 bound = Some(listener);
@@ -376,6 +378,11 @@ async fn info() -> Json<Value> {
 
 async fn cameras() -> Json<Value> {
     Json(serde_json::to_value(camera::enumerate()).unwrap_or(Value::Array(Vec::new())))
+}
+
+/// The JSON Schema of every setting (docs/14 §6, docs/17 §4.2).
+async fn settings_schema() -> Json<Value> {
+    Json(oosst_core::settings::Settings::schema())
 }
 
 async fn settings(State(state): State<AppState>) -> Json<Value> {
@@ -1129,7 +1136,7 @@ async fn run_actor_with_history(
             command = commands.recv() => match command {
                 Some(Command::TraceSettings {settings,reply}) => {
                     actor.refresh_elapsed(); actor.trace_gate.advance(actor.snapshot.elapsed_us);
-                    let result = actor.trace_gate.set_settings(settings).map_err(str::to_owned);
+                    let result = actor.trace_gate.set_settings(settings);
                     if result.is_ok() {
                         actor.trace_settings = settings; actor.state_seq += 1;
                         let _ = actor.events.send(ServerEvent {kind:"trace_settings",ch:"state",seq:actor.state_seq,
@@ -1252,9 +1259,7 @@ impl Actor {
         let json = target_data(&target_id).ok_or_else(|| "Unknown target id".to_owned())?;
         self.target = Some(serde_json::from_str(json).map_err(|error| error.to_string())?);
         self.trace_gate = oosst_core::trace::LiveTrace::default();
-        self.trace_gate
-            .set_settings(self.trace_settings)
-            .map_err(str::to_owned)?;
+        self.trace_gate.set_settings(self.trace_settings)?;
         if let Some(target) = self.target.as_ref() {
             self.trace_gate.configure_target(target);
         }
