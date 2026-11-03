@@ -41,3 +41,12 @@ pub use summary::{
     WindowView,
 };
 pub use validate::{PhaseProblem, PresetError, PresetProblem};
+
+#[cfg(test)]
+mod tests_engine;
+#[cfg(test)]
+mod tests_presets;
+#[cfg(test)]
+mod tests_props;
+#[cfg(test)]
+mod tests_support;
