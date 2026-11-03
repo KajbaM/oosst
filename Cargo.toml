@@ -21,3 +21,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync",
 # Workspace crates stay at opt-level 0 for debugging.
 [profile.dev.package."*"]
 opt-level = 3
+
+# The pure core runs per camera frame (detection, tracking); unoptimised it
+# cannot keep up with 100 fps in `cargo run`, which dropped most frames and
+# broke traces. Debug assertions and overflow checks stay on.
+[profile.dev.package.oosst-core]
+opt-level = 3

@@ -94,6 +94,8 @@ impl Default for Snapshot {
 }
 
 enum Command {
+    /// Explicit `trace.gap_break_ms` (µs) for live traces; `None` = auto.
+    GapBreak(Option<i64>),
     TraceSettings {
         settings: oosst_core::trace::TraceSettings,
         reply: oneshot::Sender<Result<(), String>>,
@@ -252,6 +254,12 @@ async fn main() -> anyhow::Result<()> {
         .map_err(anyhow::Error::msg)?;
     let app_settings = Arc::new(app_settings::AppSettingsStore::load());
     camera_settings.tracking.app.store(app_settings.current());
+    commands
+        .send(Command::GapBreak(gap_break_override(
+            &app_settings.current(),
+        )))
+        .await
+        .context("initializing trace gap")?;
     let state = AppState {
         history: Some(history_store),
         commands,
@@ -402,6 +410,14 @@ async fn settings_schema() -> Json<Value> {
     Json(oosst_core::settings::Settings::schema())
 }
 
+/// `trace.gap_break_ms` as an explicit live-trace gap (µs), or `None` for auto.
+fn gap_break_override(settings: &oosst_core::settings::Settings) -> Option<i64> {
+    match settings.trace.gap_break_ms {
+        oosst_core::settings::AutoOr::Value(ms) => Some(i64::from(ms) * 1000),
+        oosst_core::settings::AutoOr::Auto => None,
+    }
+}
+
 /// Effective station-wide settings plus any load problem (A10).
 async fn app_settings_get(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
@@ -433,6 +449,10 @@ async fn app_settings_patch(
                 .tracking
                 .app
                 .store(Arc::clone(&settings));
+            let _ = state
+                .commands
+                .send(Command::GapBreak(gap_break_override(&settings)))
+                .await;
             Ok(Json(json!({"settings": *settings})))
         }
         Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
@@ -1003,6 +1023,7 @@ struct Actor {
     recorded_points: Vec<history::RecordedPoint>,
     trace_settings: oosst_core::trace::TraceSettings,
     trace_gate: oosst_core::trace::LiveTrace,
+    gap_break_us: Option<i64>,
     camera_state_tick: u32,
     accept_audio_after: Option<Instant>,
     snapshot: Snapshot,
@@ -1064,22 +1085,33 @@ async fn run_inputs(state: AppState) {
                             .record_event(json!({"accepted":false,"reason":error}));
                     }
                 }
-                if let Some((sequence, at, aim)) =
-                    state.camera_settings.live_aim(id, &snapshot.target_id)
-                {
+                // Forward every valid sample since the last poll, in order
+                // and at its own time (A6). Short detection dropouts become
+                // small time gaps that the trace bridges; tracking is lost
+                // only after no valid sample for `trace.gap_break_ms`.
+                let aims = state.camera_settings.live_aims_since(
+                    id,
+                    &snapshot.target_id,
+                    last_camera_sequence,
+                );
+                last_camera_sequence = aims.latest_seq;
+                if !aims.samples.is_empty() {
                     camera_visible = true;
-                    if last_camera_sequence != Some(sequence) {
-                        last_camera_sequence = Some(sequence);
-                        let _ = state
-                            .commands
-                            .send(Command::CameraAim {
-                                at,
-                                x_mm: aim.x_mm,
-                                y_mm: aim.y_mm,
-                            })
-                            .await;
-                    }
-                } else if camera_visible {
+                }
+                for (_, at, aim) in aims.samples {
+                    let _ = state
+                        .commands
+                        .send(Command::CameraAim {
+                            at,
+                            x_mm: aim.x_mm,
+                            y_mm: aim.y_mm,
+                        })
+                        .await;
+                }
+                let lost = aims
+                    .last_valid_at
+                    .is_none_or(|at| at.elapsed() > aims.gap_break);
+                if camera_visible && lost {
                     camera_visible = false;
                     let _ = state.commands.send(Command::TrackingLost).await;
                 }
@@ -1188,6 +1220,10 @@ async fn run_actor_with_history(
     loop {
         tokio::select! {
             command = commands.recv() => match command {
+                Some(Command::GapBreak(gap_break_us)) => {
+                    actor.gap_break_us = gap_break_us;
+                    actor.trace_gate.set_gap_break_us(gap_break_us);
+                }
                 Some(Command::TraceSettings {settings,reply}) => {
                     actor.refresh_elapsed(); actor.trace_gate.advance(actor.snapshot.elapsed_us);
                     let result = actor.trace_gate.set_settings(settings);
@@ -1283,6 +1319,7 @@ impl Actor {
             recorded_points: Vec::new(),
             trace_settings: oosst_core::trace::TraceSettings::default(),
             trace_gate: oosst_core::trace::LiveTrace::default(),
+            gap_break_us: None,
             camera_state_tick: 0,
             accept_audio_after: None,
             snapshot: Snapshot::default(),
@@ -1313,6 +1350,7 @@ impl Actor {
         let json = target_data(&target_id).ok_or_else(|| "Unknown target id".to_owned())?;
         self.target = Some(serde_json::from_str(json).map_err(|error| error.to_string())?);
         self.trace_gate = oosst_core::trace::LiveTrace::default();
+        self.trace_gate.set_gap_break_us(self.gap_break_us);
         self.trace_gate.set_settings(self.trace_settings)?;
         if let Some(target) = self.target.as_ref() {
             self.trace_gate.configure_target(target);

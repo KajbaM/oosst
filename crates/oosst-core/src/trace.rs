@@ -95,6 +95,9 @@ pub struct LiveTrace {
     shot_t_us: Option<i64>,
     end_pending: bool,
     break_pending: bool,
+    /// Explicit `trace.gap_break_ms` in µs; `None` = auto from the observed
+    /// sample interval.
+    gap_break_us: Option<i64>,
 }
 
 pub fn time_color(t_us: i64, shot_t_us: Option<i64>, classic: bool) -> &'static str {
@@ -179,6 +182,12 @@ impl LiveTrace {
             self.canvas_half_width = half_width;
             self.canvas_half_height = half_height;
         }
+    }
+
+    /// Sets an explicit gap-break time (`trace.gap_break_ms`); `None`
+    /// restores the automatic rule. Gaps up to this long are bridged.
+    pub fn set_gap_break_us(&mut self, gap_break_us: Option<i64>) {
+        self.gap_break_us = gap_break_us.filter(|gap| *gap > 0);
     }
 
     pub fn set_settings(&mut self, settings: TraceSettings) -> Result<(), String> {
@@ -316,7 +325,12 @@ impl LiveTrace {
         let mut periods: Vec<_> = self.intervals.iter().copied().collect();
         periods.sort_unstable();
         let nominal = periods.get(periods.len() / 2).copied().unwrap_or(33_333);
-        let max_gap = 40_000.max(nominal.saturating_mul(7) / 2);
+        // Auto: max(40 ms, 3.5 × the observed sample interval) (appendix A
+        // `trace.gap_break_ms`), measured rather than nominal because the
+        // processed rate can be below the camera rate.
+        let max_gap = self
+            .gap_break_us
+            .unwrap_or_else(|| 40_000.max(nominal.saturating_mul(7) / 2));
         let break_before = self.points.is_empty()
             || self.break_pending
             || previous.is_some_and(|last| {
@@ -518,6 +532,22 @@ impl LiveTrace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_live_002_gap_break_setting_bridges_short_detection_dropouts() {
+        // 10 ms samples, then an 80 ms dropout (e.g. a few rejected frames).
+        let run = |gap: Option<i64>| {
+            let mut trace = LiveTrace::default();
+            trace.set_gap_break_us(gap);
+            for (k, t) in [0, 10, 20, 30, 110, 120].into_iter().enumerate() {
+                trace.push(0.1 * k as f64, 0.0, t * 1000, k as u64 + 1);
+            }
+            trace.points.iter().filter(|p| p.break_before).count()
+        };
+        assert_eq!(run(None), 2, "auto (40 ms) breaks at the dropout");
+        assert_eq!(run(Some(150_000)), 1, "150 ms bridges it");
+        assert_eq!(run(Some(0)), 2, "non-positive means auto");
+    }
 
     #[test]
     fn fr_par_002_time_colors_follow_exact_interval_boundaries() {

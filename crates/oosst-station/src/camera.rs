@@ -206,6 +206,19 @@ pub struct TrackingInputs {
     pub target_id: arc_swap::ArcSwapOption<String>,
 }
 
+/// Result of [`CameraSettingsStore::live_aims_since`].
+#[derive(Default)]
+pub struct LiveAims {
+    /// Valid calibrated samples newer than the requested sequence.
+    pub samples: Vec<(u64, Instant, oosst_core::AimPosition)>,
+    /// Newest processed sequence (valid or not).
+    pub latest_seq: Option<u64>,
+    /// Arrival time of the newest valid sample.
+    pub last_valid_at: Option<Instant>,
+    /// Gap without valid samples after which tracking is lost.
+    pub gap_break: std::time::Duration,
+}
+
 pub struct CameraSettingsStore {
     pub tracking: TrackingInputs,
     vision_thresholds: RwLock<BTreeMap<String, u8>>,
@@ -335,38 +348,85 @@ impl CameraSettingsStore {
         }
     }
 
-    pub fn live_aim(
-        &self,
-        id: &str,
-        target_id: &str,
-    ) -> Option<(u64, Instant, oosst_core::AimPosition)> {
-        let calibration = self.calibration_for(id, target_id)?;
-        let counters = self
+    /// Every valid tracker sample newer than `after_seq`, in sequence order
+    /// (A6: nothing between polls is skipped), plus the time of the newest
+    /// valid sample and the gap after which tracking counts as lost.
+    pub fn live_aims_since(&self, id: &str, target_id: &str, after_seq: Option<u64>) -> LiveAims {
+        let mut result = LiveAims {
+            gap_break: self.gap_break(id),
+            ..LiveAims::default()
+        };
+        let Some(calibration) = self.calibration_for(id, target_id) else {
+            return result;
+        };
+        let Some(counters) = self
             .performance
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(id)?
-            .clone();
-        let sequence = counters.last_processed_sequence.load(Ordering::Relaxed);
-        let sample = counters.history[sequence as usize % counters.history.len()].load_full()?;
-        if sample.at.elapsed() > std::time::Duration::from_millis(100) {
-            return None;
+            .get(id)
+            .cloned()
+        else {
+            return result;
+        };
+        let mut history: Vec<_> = counters
+            .history
+            .iter()
+            .filter_map(|slot| slot.load_full())
+            .collect();
+        history.sort_by_key(|sample| sample.sample.seq);
+        let newest = history.last().map(|sample| sample.sample.seq);
+        // A restarted pipeline starts its sequence again; start over then.
+        let after_seq = after_seq.filter(|after| newest.is_some_and(|newest| newest >= *after));
+        result.latest_seq = newest.or(after_seq);
+        result.last_valid_at = history
+            .iter()
+            .filter(|sample| sample.sample.is_valid())
+            .map(|sample| sample.at)
+            .max();
+        let fresh = |sample: &TimedDetection| match after_seq {
+            Some(after) => sample.sample.seq > after,
+            // First poll: only samples from the last gap-break interval.
+            None => sample.at.elapsed() <= result.gap_break,
+        };
+        for sample in history.iter().filter(|sample| fresh(sample)) {
+            let Some((u, v)) = sample.centre() else {
+                continue;
+            };
+            if sample.width != calibration.image_width || sample.height != calibration.image_height
+            {
+                continue;
+            }
+            if let Ok(aim) = oosst_core::camera_to_aim(
+                u,
+                v,
+                sample.width,
+                sample.height,
+                calibration.px_per_nominal_mm,
+                calibration.zero_x_mm,
+                calibration.zero_y_mm,
+            ) {
+                result.samples.push((sample.sample.seq, sample.at, aim));
+            }
         }
-        let (u, v) = sample.centre()?;
-        if sample.width != calibration.image_width || sample.height != calibration.image_height {
-            return None;
-        }
-        let aim = oosst_core::camera_to_aim(
-            u,
-            v,
-            sample.width,
-            sample.height,
-            calibration.px_per_nominal_mm,
-            calibration.zero_x_mm,
-            calibration.zero_y_mm,
-        )
-        .ok()?;
-        Some((sequence, sample.at, aim))
+        result
+    }
+
+    /// `trace.gap_break_ms` resolved for the device's camera mode.
+    fn gap_break(&self, id: &str) -> std::time::Duration {
+        let period_us = self
+            .mode_for(id)
+            .map(|mode| {
+                (1_000_000.0 * f64::from(mode.interval_numerator)
+                    / f64::from(mode.interval_denominator.max(1)))
+                .round() as i64
+            })
+            .filter(|period| *period >= 1)
+            .unwrap_or(33_333);
+        let settings = self.tracking.app.load();
+        let gap_us = oosst_core::geometry::InterpolationLimits::resolve(&settings.trace, period_us)
+            .map(|limits| limits.gap_break_us)
+            .unwrap_or(40_000);
+        std::time::Duration::from_micros(gap_us.max(0) as u64)
     }
 
     pub fn aim_at(
