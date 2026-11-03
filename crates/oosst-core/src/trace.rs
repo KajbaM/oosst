@@ -1,0 +1,696 @@
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+const POST_SHOT_US: i64 = 1_500_000;
+const MAX_POINTS: usize = 20_000;
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(default)]
+pub struct TraceSettings {
+    pub outside_hold_ms: u32,
+}
+
+impl Default for TraceSettings {
+    fn default() -> Self {
+        Self {
+            outside_hold_ms: 1500,
+        }
+    }
+}
+
+impl TraceSettings {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(100..=10_000).contains(&self.outside_hold_ms) {
+            return Err("Outside duration must be between 100 and 10000 ms");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub struct TracePoint {
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub t_us: i64,
+    pub seq: u64,
+    pub break_before: bool,
+}
+
+#[derive(Serialize)]
+pub struct TraceSegment {
+    pub from: TracePoint,
+    pub to: TracePoint,
+    pub color: String,
+    pub end_color: String,
+}
+
+#[derive(Serialize)]
+pub struct LegendEntry {
+    pub label: &'static str,
+    pub color: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct TraceRender {
+    pub ghost_shot_t_us: Option<i64>,
+    pub outside_elapsed_us: i64,
+    pub outside_required_us: i64,
+    pub canvas_half_width_mm: f64,
+    pub canvas_half_height_mm: f64,
+    pub finished: bool,
+    pub phase: &'static str,
+    pub ghost_segments: Vec<TraceSegment>,
+    pub ghost_points: usize,
+    pub segments: Vec<TraceSegment>,
+    pub points: usize,
+    pub first_t_us: Option<i64>,
+    pub last_t_us: Option<i64>,
+    pub shot_t_us: Option<i64>,
+    pub head: Option<TracePoint>,
+    pub head_color: String,
+    pub legend: Vec<LegendEntry>,
+}
+
+#[derive(Default)]
+pub struct LiveTrace {
+    episode_start_us: Option<i64>,
+    canvas_half_width: f64,
+    canvas_half_height: f64,
+    settings: TraceSettings,
+    outside_since: Option<i64>,
+    currently_outside: bool,
+    clock_us: i64,
+    finished: bool,
+    left_target: bool,
+    last_input: Option<(i64, u64)>,
+    ghost: Option<Box<LiveTrace>>,
+    points: VecDeque<TracePoint>,
+    intervals: VecDeque<i64>,
+    shot_t_us: Option<i64>,
+    end_pending: bool,
+    break_pending: bool,
+}
+
+pub fn time_color(t_us: i64, shot_t_us: Option<i64>, classic: bool) -> &'static str {
+    let Some(shot) = shot_t_us else {
+        return "#29a34a";
+    };
+    let relative = t_us.saturating_sub(shot);
+    if relative < -1_000_000 {
+        "#29a34a"
+    } else if relative < if classic { -200_000 } else { -250_000 } {
+        "#f2c230"
+    } else if relative < 0 {
+        "#2687ed"
+    } else if classic || relative < 1_000_000 {
+        "#ed3939"
+    } else {
+        "#d83bd2"
+    }
+}
+
+impl LiveTrace {
+    pub fn episode_start_us(&self) -> Option<i64> {
+        self.episode_start_us
+    }
+    pub fn latest_point(&self) -> Option<TracePoint> {
+        self.points.back().copied()
+    }
+
+    pub fn load_recorded(
+        &mut self,
+        points: Vec<TracePoint>,
+        shot_us: i64,
+    ) -> Result<(), &'static str> {
+        if points
+            .iter()
+            .any(|point| !point.x_mm.is_finite() || !point.y_mm.is_finite() || point.t_us < 0)
+            || points
+                .windows(2)
+                .any(|pair| pair[1].t_us < pair[0].t_us || pair[1].seq <= pair[0].seq)
+            || shot_us < 0
+        {
+            return Err("Invalid recorded trace");
+        }
+        self.reset();
+        self.episode_start_us = points.first().map(|point| point.t_us);
+        self.points = points
+            .into_iter()
+            .rev()
+            .take(MAX_POINTS)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        self.shot_t_us = Some(shot_us);
+        self.finished = true;
+        self.last_input = self.points.back().map(|point| (point.t_us, point.seq));
+        Ok(())
+    }
+    pub fn set_target_radius(&mut self, radius: f64) {
+        if radius.is_finite() && radius > 0.0 {
+            self.set_canvas_bounds(radius, radius);
+        }
+    }
+
+    pub fn configure_target(&mut self, target: &crate::Target) {
+        let half_extent = target
+            .rings
+            .iter()
+            .map(|ring| ring.diameter_mm / 2.0)
+            .fold(0.0, f64::max)
+            * 800.0
+            / 520.0;
+        self.set_canvas_bounds(half_extent, half_extent);
+    }
+
+    pub fn set_canvas_bounds(&mut self, half_width: f64, half_height: f64) {
+        if half_width.is_finite()
+            && half_height.is_finite()
+            && half_width > 0.0
+            && half_height > 0.0
+        {
+            self.canvas_half_width = half_width;
+            self.canvas_half_height = half_height;
+        }
+    }
+
+    pub fn set_settings(&mut self, settings: TraceSettings) -> Result<(), &'static str> {
+        settings.validate()?;
+        if self.settings.outside_hold_ms != settings.outside_hold_ms {
+            self.outside_since = self.outside_since.map(|_| self.clock_us);
+            self.left_target = false;
+        }
+        self.settings = settings;
+        Ok(())
+    }
+
+    pub fn reset(&mut self) {
+        let bounds = (self.canvas_half_width, self.canvas_half_height);
+        let settings = self.settings;
+        *self = Self::default();
+        self.canvas_half_width = bounds.0;
+        self.canvas_half_height = bounds.1;
+        self.settings = settings;
+    }
+
+    pub fn end_episode(&mut self) {
+        self.finished = true;
+        self.ghost = None;
+        self.end_pending = self.shot_t_us.is_none();
+    }
+
+    pub fn observe_absence(&mut self, t_us: i64) {
+        if !self.points.is_empty() && self.shot_t_us.is_none_or(|shot| t_us >= shot) {
+            self.outside_since.get_or_insert(t_us);
+            self.currently_outside = true;
+        }
+        self.advance(t_us);
+        self.break_path();
+    }
+
+    pub fn advance(&mut self, t_us: i64) {
+        self.clock_us = self.clock_us.max(t_us);
+        if self.outside_since.is_some_and(|start| {
+            t_us.saturating_sub(start) >= i64::from(self.settings.outside_hold_ms) * 1000
+        }) {
+            self.left_target = true;
+            if self.shot_t_us.is_none() && self.currently_outside && !self.points.is_empty() {
+                self.end_episode();
+            }
+        }
+        if self
+            .shot_t_us
+            .is_some_and(|shot| t_us > shot.saturating_add(POST_SHOT_US))
+        {
+            self.finished = true;
+            self.ghost = None;
+        }
+    }
+
+    pub fn can_shoot_at(&self, t_us: i64) -> bool {
+        !self.finished
+            && !self.currently_outside
+            && self.shot_t_us.is_none()
+            && self.points.front().is_some_and(|point| point.t_us <= t_us)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
+    fn start_next(&mut self) {
+        let bounds = (self.canvas_half_width, self.canvas_half_height);
+        let settings = self.settings;
+        let mut previous = std::mem::take(self);
+        previous.ghost = None;
+        self.canvas_half_width = bounds.0;
+        self.canvas_half_height = bounds.1;
+        self.settings = settings;
+        if !previous.points.is_empty() {
+            self.ghost = Some(Box::new(previous));
+        }
+    }
+
+    pub fn break_path(&mut self) {
+        self.break_pending = true;
+    }
+
+    pub fn shot(&mut self, t_us: i64) {
+        if t_us < 0 || self.points.is_empty() || self.finished || self.shot_t_us.is_some() {
+            return;
+        }
+        if self.points.front().is_some_and(|first| t_us < first.t_us) {
+            return;
+        }
+        self.shot_t_us = Some(t_us);
+    }
+
+    pub fn push(&mut self, x_mm: f64, y_mm: f64, t_us: i64, seq: u64) {
+        if !x_mm.is_finite() || !y_mm.is_finite() || t_us < 0 {
+            return;
+        }
+        let previous = self.points.back().copied();
+        if self
+            .last_input
+            .is_some_and(|(last_t, last_seq)| t_us < last_t || seq <= last_seq)
+        {
+            return;
+        }
+        self.last_input = Some((t_us, seq));
+        let outside = self.canvas_half_width > 0.0
+            && self.canvas_half_height > 0.0
+            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height);
+        self.currently_outside = outside;
+        if !self.points.is_empty() && outside {
+            self.outside_since.get_or_insert(t_us);
+        }
+        self.advance(t_us);
+        if !outside {
+            if let Some(start) = self.outside_since.take() {
+                self.left_target =
+                    t_us.saturating_sub(start) >= i64::from(self.settings.outside_hold_ms) * 1000;
+                if self.left_target && self.shot_t_us.is_none() {
+                    self.end_episode();
+                }
+            }
+        }
+        if outside && self.shot_t_us.is_none() {
+            self.break_path();
+            return;
+        }
+        if self.finished && self.shot_t_us.is_some() {
+            if outside || !self.left_target {
+                return;
+            }
+            self.start_next();
+        } else if self.end_pending {
+            self.start_next();
+        }
+        let mut periods: Vec<_> = self.intervals.iter().copied().collect();
+        periods.sort_unstable();
+        let nominal = periods.get(periods.len() / 2).copied().unwrap_or(33_333);
+        let max_gap = 40_000.max(nominal.saturating_mul(7) / 2);
+        let break_before = self.points.is_empty()
+            || self.break_pending
+            || previous.is_some_and(|last| {
+                seq != last.seq + 1 || t_us.saturating_sub(last.t_us) > max_gap
+            });
+        if !break_before {
+            if let Some(last) = previous {
+                let interval = t_us - last.t_us;
+                if interval > 0 {
+                    self.intervals.push_back(interval);
+                    if self.intervals.len() > 31 {
+                        self.intervals.pop_front();
+                    }
+                }
+            }
+        }
+        self.break_pending = false;
+        self.last_input = Some((t_us, seq));
+        if self.points.is_empty() {
+            self.episode_start_us = Some(t_us);
+        }
+        self.points.push_back(TracePoint {
+            x_mm,
+            y_mm,
+            t_us,
+            seq,
+            break_before,
+        });
+        if self.points.len() > MAX_POINTS {
+            self.points.pop_front();
+        }
+    }
+
+    pub fn render(&self, classic: bool) -> TraceRender {
+        let mut segments = Vec::new();
+        let mut previous: Option<TracePoint> = None;
+        for point in self.points.iter().copied() {
+            if let Some(start) = previous.filter(|_| !point.break_before) {
+                let mut from = start;
+                if let Some(shot) = self.shot_t_us {
+                    for boundary in [
+                        -1_000_000,
+                        if classic { -200_000 } else { -250_000 },
+                        0,
+                        1_000_000,
+                    ] {
+                        let at = shot.saturating_add(boundary);
+                        if start.t_us < at && at < point.t_us {
+                            let fraction =
+                                (at - start.t_us) as f64 / (point.t_us - start.t_us) as f64;
+                            let to = TracePoint {
+                                x_mm: start.x_mm + (point.x_mm - start.x_mm) * fraction,
+                                y_mm: start.y_mm + (point.y_mm - start.y_mm) * fraction,
+                                t_us: at,
+                                ..point
+                            };
+                            segments.push(TraceSegment {
+                                from,
+                                to,
+                                color: time_color(from.t_us, self.shot_t_us, classic).to_owned(),
+                                end_color: time_color(from.t_us, self.shot_t_us, classic)
+                                    .to_owned(),
+                            });
+                            from = to;
+                        }
+                    }
+                }
+                segments.push(TraceSegment {
+                    from,
+                    to: point,
+                    color: time_color(from.t_us, self.shot_t_us, classic).to_owned(),
+                    end_color: time_color(from.t_us, self.shot_t_us, classic).to_owned(),
+                });
+            }
+            previous = Some(point);
+        }
+        let legend = if classic {
+            vec![
+                LegendEntry {
+                    label: "Before",
+                    color: "#29a34a",
+                },
+                LegendEntry {
+                    label: "-1 to -0.2 s",
+                    color: "#f2c230",
+                },
+                LegendEntry {
+                    label: "-0.2 to 0 s",
+                    color: "#2687ed",
+                },
+                LegendEntry {
+                    label: "After",
+                    color: "#ed3939",
+                },
+            ]
+        } else {
+            vec![
+                LegendEntry {
+                    label: "Before",
+                    color: "#29a34a",
+                },
+                LegendEntry {
+                    label: "-1 to -0.25 s",
+                    color: "#f2c230",
+                },
+                LegendEntry {
+                    label: "-0.25 to 0 s",
+                    color: "#2687ed",
+                },
+                LegendEntry {
+                    label: "0 to +1 s",
+                    color: "#ed3939",
+                },
+                LegendEntry {
+                    label: "After +1 s",
+                    color: "#d83bd2",
+                },
+            ]
+        };
+        TraceRender {
+            ghost_shot_t_us: self.ghost.as_ref().and_then(|ghost| ghost.shot_t_us),
+            outside_elapsed_us: self
+                .outside_since
+                .map_or(0, |start| self.clock_us.saturating_sub(start)),
+            outside_required_us: i64::from(self.settings.outside_hold_ms) * 1000,
+            canvas_half_width_mm: self.canvas_half_width,
+            canvas_half_height_mm: self.canvas_half_height,
+            finished: self.finished,
+            phase: if self.points.is_empty() {
+                "idle"
+            } else if self.outside_since.is_some() && !self.left_target {
+                "outside_dwell"
+            } else if self.finished && self.shot_t_us.is_some() {
+                if self.left_target {
+                    "waiting_for_return"
+                } else if self.outside_since.is_some() {
+                    "outside_dwell"
+                } else {
+                    "waiting_for_exit"
+                }
+            } else if self.finished {
+                "held"
+            } else {
+                "tracking"
+            },
+            ghost_segments: self
+                .ghost
+                .as_ref()
+                .map_or_else(Vec::new, |ghost| ghost.render(classic).segments),
+            ghost_points: self.ghost.as_ref().map_or(0, |ghost| ghost.points.len()),
+            segments,
+            points: self.points.len(),
+            first_t_us: self.points.front().map(|point| point.t_us),
+            last_t_us: self.points.back().map(|point| point.t_us),
+            shot_t_us: self.shot_t_us,
+            head: self.points.back().copied(),
+            head_color: time_color(
+                self.points.back().map_or(0, |point| point.t_us),
+                self.shot_t_us,
+                classic,
+            )
+            .to_owned(),
+            legend,
+        }
+    }
+
+    pub fn render_at(&self, classic: bool, playhead_us: i64) -> TraceRender {
+        let mut render = self.render(classic);
+        render.segments.retain_mut(|segment| {
+            if segment.from.t_us > playhead_us {
+                return false;
+            }
+            if segment.to.t_us > playhead_us && segment.to.t_us > segment.from.t_us {
+                let fraction = (playhead_us - segment.from.t_us) as f64
+                    / (segment.to.t_us - segment.from.t_us) as f64;
+                segment.to.x_mm =
+                    segment.from.x_mm + (segment.to.x_mm - segment.from.x_mm) * fraction;
+                segment.to.y_mm =
+                    segment.from.y_mm + (segment.to.y_mm - segment.from.y_mm) * fraction;
+                segment.to.t_us = playhead_us;
+            }
+            true
+        });
+        render.head = render
+            .segments
+            .last()
+            .map(|segment| segment.to)
+            .or_else(|| {
+                self.points
+                    .front()
+                    .copied()
+                    .filter(|point| point.t_us <= playhead_us)
+            });
+        render.head_color = time_color(playhead_us, self.shot_t_us, classic).to_owned();
+        render
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_par_002_time_colors_follow_exact_interval_boundaries() {
+        let shot = Some(2_000_000);
+        for (at, color) in [
+            (999_999, "#29a34a"),
+            (1_000_000, "#f2c230"),
+            (1_750_000, "#2687ed"),
+            (2_000_000, "#ed3939"),
+            (3_000_000, "#d83bd2"),
+        ] {
+            assert_eq!(time_color(at, shot, false), color);
+        }
+        assert_eq!(time_color(1_799_999, shot, true), "#f2c230");
+        assert_eq!(time_color(1_800_000, shot, true), "#2687ed");
+        assert_eq!(time_color(4_000_000, shot, true), "#ed3939");
+        assert_eq!(time_color(4_000_000, None, false), "#29a34a");
+    }
+
+    #[test]
+    fn fr_par_002_splits_segments_at_color_interval_edges() {
+        let mut trace = LiveTrace::default();
+        trace.push(0.0, 0.0, 1_740_000, 1);
+        trace.push(2.0, 0.0, 1_760_000, 2);
+        trace.shot(2_000_000);
+        let render = trace.render(false);
+        assert_eq!(render.segments.len(), 2);
+        assert_eq!(render.segments[0].color, "#f2c230");
+        assert_eq!(render.segments[1].color, "#2687ed");
+        assert_eq!(render.segments[0].to.t_us, 1_750_000);
+        assert_eq!(render.segments[0].to.x_mm, 1.0);
+        assert_eq!(render.segments[1].from.x_mm, 1.0);
+    }
+
+    #[test]
+    fn fr_live_002_recolors_pre_shot_and_retains_followthrough_before_reset() {
+        let mut trace = LiveTrace::default();
+        for index in 0..=70 {
+            trace.push(index as f64, 0.0, index * 50_000, index as u64 + 1);
+        }
+        trace.shot(2_000_000);
+        let render = trace.render(false);
+        for color in ["#29a34a", "#f2c230", "#2687ed", "#ed3939", "#d83bd2"] {
+            assert!(render.segments.iter().any(|segment| segment.color == color));
+        }
+        assert_eq!(render.points, 71);
+        trace.push(71.0, 0.0, 3_550_000, 72);
+        let render = trace.render(false);
+        assert_eq!(render.points, 71);
+        assert_eq!(render.shot_t_us, Some(2_000_000));
+        assert_eq!(render.phase, "waiting_for_exit");
+        trace.set_target_radius(100.0);
+        trace.push(110.0, 0.0, 3_600_000, 73);
+        trace.push(110.0, 0.0, 5_100_000, 74);
+        assert_eq!(trace.render(false).phase, "waiting_for_return");
+        trace.push(50.0, 0.0, 5_150_000, 75);
+        let render = trace.render(false);
+        assert_eq!(render.points, 1);
+        assert_eq!(render.ghost_points, 71);
+        assert_eq!(render.shot_t_us, None);
+        trace.shot(5_150_000);
+        trace.advance(6_700_000);
+        assert_eq!(trace.render(false).ghost_points, 0);
+    }
+
+    #[test]
+    fn fr_live_002_unshot_trace_stays_opaque_until_return() {
+        let mut trace = LiveTrace::default();
+        trace.set_target_radius(10.0);
+        trace.push(0.0, 0.0, 0, 1);
+        trace.push(1.0, 0.0, 30_000, 2);
+        trace.push(20.0, 0.0, 60_000, 3);
+        trace.push(20.0, 0.0, 90_000, 4);
+        let held = trace.render(false);
+        assert_eq!(held.points, 2);
+        assert_eq!(held.ghost_points, 0);
+        trace.push(0.0, 0.0, 120_000, 5);
+        assert_eq!(trace.render(false).points, 3);
+        trace.push(20.0, 0.0, 150_000, 6);
+        trace.push(20.0, 0.0, 1_650_000, 7);
+        assert_eq!(trace.render(false).points, 3);
+        trace.push(0.0, 0.0, 1_700_000, 8);
+        let next = trace.render(false);
+        assert_eq!(next.points, 1);
+        assert_eq!(next.ghost_points, 3);
+    }
+
+    #[test]
+    fn fr_par_001_replay_clips_at_playhead_without_mutating_held_trace() {
+        let mut trace = LiveTrace::default();
+        trace.push(0.0, 0.0, 0, 1);
+        trace.push(10.0, 0.0, 100_000, 2);
+        trace.shot(100_000);
+        trace.advance(1_700_000);
+        let replay = trace.render_at(false, 50_000);
+        assert_eq!(replay.head.expect("head").x_mm, 5.0);
+        assert_eq!(trace.render(false).head.expect("held head").x_mm, 10.0);
+        assert!(!trace.can_shoot_at(2_000_000));
+        trace.observe_absence(2_000_000);
+        trace.advance(3_500_000);
+        trace.push(0.0, 0.0, 3_600_000, 3);
+        assert!(trace.can_shoot_at(3_600_000));
+    }
+
+    #[test]
+    fn fr_live_002_rearm_requires_continuous_time_outside_entire_rectangular_canvas() {
+        let target: crate::Target = serde_json::from_str(include_str!(
+            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+        ))
+        .expect("target");
+        let mut trace = LiveTrace::default();
+        trace.configure_target(&target);
+        let scoring_radius = target
+            .rings
+            .iter()
+            .map(|ring| ring.diameter_mm / 2.0)
+            .fold(0.0, f64::max);
+        let edge = trace.canvas_half_width;
+        trace.push(0.0, 0.0, 0, 1);
+        trace.shot(0);
+        trace.advance(2_000_000);
+        trace.push(scoring_radius * 1.1, 0.0, 2_100_000, 2);
+        trace.push(edge * 0.9, edge * 0.9, 4_000_000, 3);
+        assert_eq!(trace.render(false).phase, "waiting_for_exit");
+        trace.push(edge + 1.0, 0.0, 4_100_000, 4);
+        trace.push(0.0, 0.0, 5_000_000, 5);
+        assert!(!trace.can_shoot_at(5_000_000));
+        trace.push(0.0, edge + 1.0, 5_100_000, 6);
+        trace.push(0.0, edge + 1.0, 6_599_999, 7);
+        assert_eq!(trace.render(false).phase, "outside_dwell");
+        trace.push(0.0, 0.0, 6_600_000, 8);
+        assert!(trace.can_shoot_at(6_600_000));
+        assert_eq!(trace.render(false).ghost_points, 1);
+    }
+
+    #[test]
+    fn fr_live_002_rearm_duration_is_configurable_and_checked() {
+        let mut trace = LiveTrace::default();
+        trace.set_canvas_bounds(10.0, 20.0);
+        assert!(trace
+            .set_settings(TraceSettings {
+                outside_hold_ms: 99
+            })
+            .is_err());
+        trace
+            .set_settings(TraceSettings {
+                outside_hold_ms: 2000,
+            })
+            .expect("settings");
+        trace.push(0.0, 0.0, 0, 1);
+        trace.shot(0);
+        trace.observe_absence(2_000_000);
+        trace.advance(3_999_999);
+        assert_eq!(trace.render(false).phase, "outside_dwell");
+        trace.advance(4_000_000);
+        assert_eq!(trace.render(false).phase, "waiting_for_return");
+        trace.push(0.0, 0.0, 4_100_000, 2);
+        assert!(trace.can_shoot_at(4_100_000));
+        trace.reset();
+        assert_eq!(trace.render(false).outside_required_us, 2_000_000);
+    }
+
+    #[test]
+    fn fr_live_002_pause_loss_and_sequence_gaps_never_connect_unrelated_traces() {
+        let mut trace = LiveTrace::default();
+        trace.push(0.0, 0.0, 0, 1);
+        trace.push(1.0, 0.0, 33_333, 2);
+        trace.break_path();
+        trace.push(2.0, 0.0, 66_666, 3);
+        assert_eq!(trace.render(false).segments.len(), 1);
+        trace.push(3.0, 0.0, 99_999, 5);
+        assert_eq!(trace.render(false).segments.len(), 1);
+        trace.end_episode();
+        assert_eq!(trace.render(false).points, 4);
+        trace.push(4.0, 0.0, 133_332, 6);
+        assert_eq!(trace.render(false).points, 1);
+        trace.push(5.0, 0.0, 1_700_000, 7);
+        assert_eq!(trace.render(false).points, 2);
+        trace.reset();
+        assert_eq!(trace.render(false).points, 0);
+    }
+}

@@ -1,0 +1,62 @@
+# 21 — Open Questions and Assumptions
+
+These items are **not yet decided** or **not verified**. For each, the spec defines a documented default, and the implementation must keep the item **configurable**. When an item is resolved, update this file and the affected documents, and note the decision in the change.
+
+**Status values:** **Open** (needs a decision), **Verify** (decided by default; must be validated with data or sources), **Later** (deliberately deferred).
+
+## 1. Decisions needed from the project owner
+
+| ID | Question | Default in spec | Status |
+|---|---|---|---|
+| Q-LIC-1 | Which licence? | None chosen. Recommendation: **MIT OR Apache-2.0** (dual, common in Rust) for maximum reuse, or GPL-3.0/AGPL-3.0 to keep derivatives open. Must be decided before the first public commit. | Open |
+| Q-UX-1 | Visual design direction | Tokens and guidelines in `13` §12; to be refined with real screens | Open |
+| Q-UX-2 | Default trace colour preset | "OOSST default" (user brief: blue from −0.25 s, red 0…+1 s, magenta after). Alternative: "SCATT classic" (blue from −0.2 s, red after). | Verify |
+| Q-MET-1 | DA definition default | `center_to_shot` (user brief and SCATT Expert wording); `aap_to_shot` is always available as `aap_dev` | Verify with coaches |
+| Q-MET-2 | Centre of the "absolute ten" (10a0) | `mpi_session` (recomputed as shots are added) | Verify |
+| Q-MET-3 | Aiming-zone start for T | `card` (SCATT: "from entering the target") | Verify |
+| Q-MET-4 | Speed (S1/S2) smoothing | 20 ms centred moving average. Absolute values differ slightly from SCATT; see §3 validation. | Verify |
+| Q-SEN-1 | First sensor | Standard BLE Heart Rate: Garmin Venu 4 broadcast (BPM only) **and** chest straps. Polar H10 recommended for RR/cardiac phase. | Later (M11) |
+| Q-PLAT-1 | macOS support | Not a release target. The core and UI are portable; adapters would be needed (AVFoundation, CoreAudio). | Later |
+| Q-I18N-1 | When to add Slovenian | After v1.0 (M15) | Later |
+| Q-DATA-1 | Record short debug video clips around shots | Off by default (attachment kind `preview_clip`) | Verify |
+
+## 2. Rules and data to verify
+
+| ID | Question | Default in spec | Status |
+|---|---|---|---|
+| Q-SCO-1 | How ESTs subdivide the 10 ring into decimals on **25 m targets**, where S10 ≠ ring width | `decimal.model = linear` (10.9 for d ≤ 5.3 mm precision, ≤ 16.8 mm rapid fire). Pistol qualification uses integers, so impact is limited. | Verify (ISSF paper-scoring annex / EST vendor) |
+| Q-SCO-2 | Inner-ten mechanism for 50 m Rifle (5 mm ring) and the exact AP mechanism | `touch`: AP d ≤ 4.75 mm, 50 m rifle d ≤ 5.3 mm (inferred) | Verify |
+| Q-SCO-3 | Target face used in the 25 m Pistol rapid (duel) stage | **Resolved:** the rapid-fire face. Rule 6.3.4.4: "for the 25m Rapid-Fire Pistol event and the Rapid-Fire stages of the 25m Centre Fire and 25m Pistol events". Precision series are 240 s (rule 8.7.6.4); preparation is 3 min (rule 8.7.6.1). | Decided |
+| Q-SCO-4 | Official gauge diameters | Equal to the nominal calibre (4.5 mm air, 5.6 mm .22); centre fire per equipment | Verify |
+| Q-MOD-1 | Finals: simulate eliminations? | Informative elimination markers only (no opponents). Future: reference-score ladders. | Later |
+| Q-MOD-2 | 10 m qualification display series size | 10 (display convention, not an ISSF rule) | Decided |
+| Q-MOD-3 | 25 m Rapid Fire uses 5 targets; OOSST uses one | Single-target simplification. Future option: **multi-target strip detection** (5 discs; the nearest disc becomes the active target), also useful for static biathlon. | Later |
+| Q-PAR-1 | Meaning and units of SCATT's "F coefficient" (default 12) | Not used by default. `shot.velocity_lead_ms` = 0. | Open |
+| Q-PAR-2 | Importing SCATT session files (for example elite shooters' public archive) | Not supported: the format is undocumented. Re-evaluate if SCATT offers a documented export. | Later |
+
+## 3. Technical assumptions to validate early (M6)
+
+| ID | Item | Plan |
+|---|---|---|
+| Q-HW-1 | Which UVC formats the user's camera offers (GREY? MJPEG at 100 fps?) | Run the station's device report (or `v4l2-ctl --list-formats-ext` / the Windows device query). This only affects the feasibility of the experimental browser-only mode. |
+| Q-HW-2 | Windows KS controls for cheap UVC modules: are `IAMCameraControl` and `IAMVideoProcAmp` both present? | Device report on the reference camera. If a control is missing, the UI shows it as unavailable. |
+| Q-SHOT-1 | Default per-fire-mode shot delay of 0 ms | Validate with live-fire hole detection (M10) and the tap test: look for a systematic offset between the click and the impact at high wobble speeds. |
+| Q-SHOT-2 | Audio default thresholds (−30 dBFS, 20 dB SNR, 1 kHz high-pass) | Tune with recorded snippet corpora (dry, air, .22, neighbours, handling). |
+| Q-VAL-1 | **Cross-validation against SCATT.** The user has access to SCATT. | If feasible, mount both sensors and shoot a session recorded by both systems (or compare metric distributions over comparable sessions). Calibrate the conventions for T, S1/S2 smoothing, 10a0 and DA, and record the findings here. |
+| Q-PERF-1 | WASM core performance in browsers (for the later browser-only mode) | Benchmark core-wasm vision on the reference laptop in Chrome, Edge and Firefox at M2. |
+| Q-NET-1 | Coach devices over plain LAN HTTP | No secure-context APIs are needed for viewing or control. HTTPS stays optional (needed only for a future browser sensor bridge). |
+
+## 4. Assumptions
+
+| ID | Assumption |
+|---|---|
+| A-01 | One target is in the camera's field of view, and its black aiming disc is visible while aiming. |
+| A-02 | The camera is rigidly mounted to the gun, with no relative motion. |
+| A-03 | The target plane is perpendicular to the line of sight (small angles; perspective is ignored). |
+| A-04 | The station runs on a 4-core-class laptop or PC (Windows 10/11 or Linux). The local UI uses a Chromium-based browser (other browsers work for viewing). |
+| A-05 | One shooter per station. Multiple stations come later. |
+| A-06 | The microphone is on or near the gun, so the user's own shots are clearly louder than neighbours'. |
+| A-07 | Practice distances are 2.5–50 m with adequate, preferably flicker-free, lighting. |
+| A-08 | In dry fire, the click marks the shot moment. |
+| A-09 | The reference rules are the ISSF Rule Book, Edition 2025 (effective 19 October 2026). Rule changes are handled by updating the data files (targets, presets), not code. |
+| A-10 | No internet connection is required for any function. |

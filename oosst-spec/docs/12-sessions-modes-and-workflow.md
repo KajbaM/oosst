@@ -1,0 +1,174 @@
+# 12 — Sessions, Modes and Workflow
+
+This document defines the session lifecycle, phases and series, shot classification, timed modes and drills, and the built-in mode presets. Presets are data (`data/presets/*.json`, schema `oosst.preset.v1`). Users can copy and edit them.
+
+Rules data is from the ISSF Rule Book, Edition 2025 (effective 19 October 2026): rules 6.11 (competition procedures), 6.17 (finals), and 8.7/8.11 (pistol events).
+
+---
+
+## 1. Concepts
+
+| Term | Meaning |
+|---|---|
+| **Session** | One training or competition-simulation run by one shooter with one equipment profile and one target. **A session never starts automatically**; the user starts it from the New session dialog. |
+| **Phase** | A stage of the session with its own rules: preparation, sighting, match, final stage, timed series, free training, calibration, break. A session runs its phases in order. |
+| **Series** | A group of shots for display and totals (for example 10 shots, or 5 in 25 m events). Phases or a fixed series size define the boundaries. |
+| **Shot kind** | `match`, `sighter`, `practice` (free training) or `calibration`. Derived from the phase; can be changed later (with an audit entry). |
+| **Shot status** | `valid`, `deleted` (undo/delete; recoverable), `unscored` (no position), `excluded` (user-excluded from statistics). Separately, the flag **`out_of_window`** marks shots fired outside an allowed timing window; its effect is set by the phase policy (§3.1). |
+| **Episode** | One continuous aiming period (`08-vision-pipeline.md` §7). It ends with a shot or without one ("aimed, not fired"). |
+
+## 2. Session lifecycle
+
+```
+                 session.new                    first phase starts (auto or "Start")
+  [no session] ─────────────▶ CREATED ─────────────────────────────────▶ RUNNING ◀──┐
+                                 │ cancel                                  │  │       │ resume
+                                 ▼                                         │  └──▶ PAUSED
+                              (deleted)                       session.end │ / last phase complete (auto_end)
+                                                                           ▼
+                                                     ENDED ──(discard + confirm)──▶ deleted
+  on startup: RUNNING/PAUSED from a crash ──▶ RECOVERED (shown as ended, flagged)
+```
+
+- **CREATED:** settings are fixed and the calibration check runs. The first phase starts automatically (`start: auto`) or when the shooter presses **Start** (`start: manual`). Match presets wait for Start.
+- **RUNNING:** shots are accepted according to the active phase.
+- **PAUSED:**
+  - No shots are accepted; sounds are logged with reason `paused`.
+  - The session's active time stops.
+  - Phase timers stop when `pause_stops_timer = true`. This is the default for every preset. When a timed **match** phase is paused, the summary marks it "paused, not ISSF-conform".
+- **ENDED:** everything has already been persisted continuously. **Discard** deletes the session permanently after a confirmation. A 10-second undo toast is shown before the deletion commits.
+- The session timer shows active time, excluding pauses.
+- **Preview mode** (FR-PAR-008) is a toggle available in CREATED and RUNNING. Tracking, the trace display and episodes run normally, but **no shots are registered**: sounds are logged with reason `preview`, and timers keep running. Typical uses are camera and lighting setup, hold practice, and demonstrations. Episodes recorded in preview mode are stored as non-shot episodes with the flag `preview`.
+
+## 3. Phases
+
+### 3.1 Phase definition (`oosst.preset.v1` → `phases[]`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | enum | `free`, `calibration`, `preparation`, `sighting`, `preparation_sighting`, `match`, `timed_series`, `duel`, `final_stage`, `break` |
+| `label` | string | Shown in the top bar |
+| `duration_s` | number? | Phase time limit (null = unlimited) |
+| `max_shots` | int? | The phase completes when this many shots of its kind are valid |
+| `series_size` | int? | Display and totals grouping |
+| `shot_kind` | enum | Kind assigned to shots in this phase |
+| `accept_shots` | bool | `false` for pure preparation (dry handling): sounds are logged and ignored |
+| `windows` | object? | For `timed_series` / `duel` / `final_stage` (§3.2) |
+| `end_when` | string[] | Any of `time`, `shots`, `manual` |
+| `out_of_window_policy` | enum | `flag` (**training default**): the shot is valid, counts with its real score, and is marked. `zero` (ISSF behaviour): the shot is valid and shown with its real score, but counts as 0 in totals (`counted_tenths = counted_int = 0`). `reject`: no shot is created; the sound event is rejected with reason `out_of_window`. |
+| `target_id` | id? | Target face for this phase. Default: the session target. The session's initial target defaults to the **first phase's** `target_id` (no swap before the first phase). When a later phase's target differs from the previous phase, the station inserts a **target-swap break** (§3.4). |
+| `signals` | array | Voice, beep and light cues (§3.3) |
+
+### 3.2 Window types
+
+| Type | Parameters | Behaviour |
+|---|---|---|
+| `series` | `count`, `shots`, `ready_s`, `attention_delay_s`, `open_s`, `between_s` | Repeats `count` times: "READY", wait `ready_s`, "ATTENTION", wait `attention_delay_s`, **window opens** (green or "target faces") for `open_s`, then closes (red). Shots inside the window are valid; others follow `out_of_window_policy`. Then `between_s` until the next series. |
+| `duel` | `series`, `shots_per_series`, `hidden_s` (7.0), `visible_s` (3.0), `ready_s`, `attention_delay_s`, `between_series_s` | Each series: "READY" → "ATTENTION" → 5 cycles of hidden 7 s and visible 3 s. **One shot per visible window.** A second shot in the same window is out of window. |
+| `final_series` | `stages[]` (each `{shots, time_s}`), `load_to_start_s` (5), `between_s`, optional `elimination_after_shots[]` | For each stage: "LOAD" → +`load_to_start_s` → "START" → `time_s` → "STOP" → `between_s`. The 10 m finals use 2 × {5 shots, 250 s}, then 14 × {1 shot, 50 s}. The elimination points are informative markers (no opponents). |
+
+The following fields may be given as `{"random": [min_s, max_s]}`: `series.ready_s`, `series.attention_delay_s`, `series.open_s`, `series.between_s`, `duel.ready_s`, `duel.attention_delay_s` and `duel.between_series_s`. All other durations are fixed numbers: phase `duration_s`, `duel.hidden_s`, `duel.visible_s` and all `final_series` fields. The station draws a uniform value per occurrence (seeded PRNG, `14` §1) and records it in the session.
+
+**Windowed-phase rules:**
+- **Implicit cues.** Each window type emits its standard cues automatically, so presets do not list them in `signals`:
+  - `series`: voice `ready` at series start, voice `attention` when `ready_s` ends, light green and beep `short` at window open, light red at window close.
+  - `duel`: voice `ready`, then voice `attention`, then per cycle light red (hidden) and light green (visible).
+  - `final_series`: voice `load`, voice `start` at window open, voice `stop` at window close.
+- **End and quota.** In phases with `windows`, `end_when: time` means "the window schedule has completed", and `duration_s` must be null. The phase's shot quota is `max_shots`, or the sum of the windows' shot counts if `max_shots` is null.
+- **Extra shots.** Shots beyond a window's shot count, and shots while no window is open, are out-of-window shots, handled by the policy.
+
+The preset `discipline` field accepts an exact discipline id, a list of ids, a prefix wildcard (for example `10m_*`), or `*` for any discipline. `shot_kind` may be `null` when `accept_shots` is false.
+
+### 3.3 Signals
+- A signal is `{at, offset_s, type, value}`.
+  - `at` is one of `phase_start`, `phase_end` (negative offsets count down to the end), `window_open`, `window_close` or `series_start`.
+  - `type` is `voice`, `beep` or `light`.
+  - `value` is a voice clip id, a beep pattern or a light colour.
+- **Voice:** prerecorded clips ("Load", "Start", "Stop", "Ready", "Attention", "Preparation time begins", "Sighting time", "Match begins", "Thirty seconds") are shipped with the UI. Speech synthesis is the fallback.
+- **Light:** a full-window frame in green or red, plus a large text label.
+- Signals play on the **shooter display client** by default. Each client can choose: play, mute, or visual only.
+- **Voice clip ids** (English text). The repository ships the clips, or generates them with text-to-speech at build time. If a clip is missing, speech synthesis is used at runtime:
+
+  | Clip id | Text |
+  |---|---|
+  | `load` | "Load" |
+  | `start` | "Start" |
+  | `stop` | "Stop" |
+  | `unload` | "Unload" |
+  | `ready` | "Ready" |
+  | `attention` | "Attention" |
+  | `preparation_begins` | "Preparation time begins" |
+  | `preparation_and_sighting_begins` | "Preparation and sighting time begins" |
+  | `sighting_begins` | "Sighting time begins" |
+  | `match_begins` | "Match begins" |
+  | `ten_minutes` | "Ten minutes remaining" |
+  | `five_minutes` | "Five minutes remaining" |
+  | `one_minute` | "One minute remaining" |
+  | `thirty_seconds` | "Thirty seconds" |
+  | `change_target` | "Change target" |
+  | `end_of_hold` | "End of hold" |
+
+- **Beep pattern ids:** `short` (100 ms at 1 kHz), `long` (500 ms at 1 kHz), `double` (2 × 100 ms, 100 ms gap), `triple`.
+
+### 3.4 Target-swap break
+When a phase's `target_id` differs from the current target (for example the 25 m Pistol precision → rapid stage), the station does the following before the phase starts:
+1. Inserts a `target_swap` break with voice `change_target`, asking the shooter to replace the target face.
+2. Loads the calibration profile for (equipment, new target, distance).
+3. Prompts a 1-second steady aim to **re-lock the scale**, because the reference diameter changes (500 mm vs 200 mm).
+4. Continues when the shooter confirms (or with `timer.skip`).
+
+Every shot stores its own `target_id`.
+- The station sends a `signal.cue {type, value, t_us}` message on the `timer` channel ≥ 200 ms in advance (`17` §3.5). Each client schedules it on its own clock, using the ping/pong offset (`17` §3.8), so cues are synchronised within ±20 ms.
+
+## 4. Shots, series and numbering
+- **Numbering:**
+  - Match shots are numbered 1…N in time order among `valid` match shots. Sighters are numbered S1…Sn. Practice shots are numbered 1…N within the session.
+  - Deleted shots keep their row (shown with "show deleted") but take no number.
+- **Series assignment:**
+  - In **windowed phases** (`timed_series`, `duel`, `final_stage`) each window is one series: `series_index = window_index`.
+  - Otherwise series are count-based: `series_index = floor((n−1)/series_size) + 1`, where n counts valid shots of the phase.
+  - A new phase starts a new series. Series rows (`16` §4.3) are derived by the session actor.
+- **Sighter toggle** in free training: a button or shortcut marks subsequent shots as sighters until it is switched off. This mirrors the electronic-target "sighting" switch.
+- **Undo** soft-deletes the last valid shot (any kind). **Restore** reverses it. **Delete** works on any shot.
+- **Kind changes** after the fact are allowed, with an audit entry, for example a sighter recorded as a match shot.
+- **Per-shot rescoring** happens automatically on recalibration, scoring-model change or target change (target change only with an explicit confirmation; rarely needed).
+
+## 5. Built-in presets
+
+The data is in `data/presets/`. **Timing values follow ISSF; everything is editable.**
+
+| Preset id | Phases (summary) | Totals |
+|---|---|---|
+| `free_training` | `free` (unlimited, series 10, sighter toggle) | Discipline default |
+| `quick_zero_then_free` | `calibration` (5 shots, then MPI zero proposed) → `free` | — |
+| `issf_10m_ap_qualification` | `preparation_sighting` 15 min (unlimited sighters) → `match` 60 shots / 75 min (series of 10 for display), no sighters after match start | Integer |
+| `issf_10m_ar_qualification` | As above | **Decimal** |
+| `issf_10m_final` (AR/AP) | `preparation_sighting` 5 min → `final_stage`: 2 × 5 shots in 250 s each ("LOAD" +5 s "START" … "STOP") → `final_stage`: 14 × 1 shot in 50 s each. Elimination-point markers after shots 12, 14, …, 24 (informative; no opponents). | Decimal |
+| `issf_25m_pistol_precision_stage` | `preparation` 3 min (no live shots) → `sighting` 1 series of 5 shots in 240 s → `timed_series` 6 × 5 shots in 240 s each | Integer |
+| `issf_25m_pistol_rapid_stage` | `preparation` 3 min → `sighting` 1 duel series (5 shots) → `duel` 6 series × 5 shots (hidden 7.0 s / visible 3.0 s, ISSF rule 8.7.6.4) on the **rapid-fire target face** (`target_id`) | Integer |
+| `issf_25m_pistol_full` | Precision stage (precision face) + target-swap break + rapid stage (rapid-fire face) | Integer |
+| `issf_25m_rapid_fire_single_target` | Per stage (×2): `preparation` 3 min → `sighting` 5 shots in 8 s → `timed_series` 2 × 8 s, 2 × 6 s, 2 × 4 s (5 shots each). **Single-target simplification:** ISSF uses 5 targets per series; the camera sees one, so all 5 shots go to the same target. | Integer |
+| `issf_25m_standard_pistol` | `preparation` 3 min → `sighting` 5 shots in 150 s (once) → `timed_series` 4 × 5 in 150 s → 4 × 5 in 20 s → 4 × 5 in 10 s | Integer |
+| `issf_50m_pistol_qualification` | `preparation_sighting` 15 min → `match` 60 shots in 90 min (series of 10) | Integer (inner-ten count shown) |
+| `drill_shot_after_beep` | 10 × {random wait 4–8 s → beep → window 10 s, one shot} | Discipline default |
+| `drill_hold_no_shot` | 10 × {aim 8 s holding (no shot expected) → beep → rest 10 s}. Analyses non-shot episodes: hold stability. | — |
+| `drill_duel_cycles` | Practice duel cycles: hidden 7 / visible 3 × 5, repeated 6 times | Integer |
+
+Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (women). The 25 m finals use hit/miss scoring (hit ≥ 10.2 for 25 m Pistol, ≥ 9.7 for RFP; `07-targets-and-scoring.md` §4.6). A preset `issf_25m_finals_hit_miss` can be added later; it is not required for v1.
+
+## 6. Custom presets and drills
+- The **preset editor** (Settings → Presets) edits every field of §3: phases, windows and signals.
+- A timeline preview shows the total duration and the signal times.
+- Validation catches problems such as a window shorter than 1 s or missing shot limits.
+- Presets are exported and imported as JSON.
+
+## 7. Session summary (at end, and in Replay)
+- Totals per phase and series (integer and decimal), X count, and count per ring.
+- Average score per shot; best and worst series.
+- Group statistics per series and session (`11-metrics-and-analytics.md`).
+- Metric averages: T, 10.0, 10a0, S1, S2, DA, …
+- Counts: non-shot episodes, deleted shots, rejected sounds by reason, out-of-window shots.
+- Active time, pause time, and an ISSF-conformity flag (paused or modified timing).
+
+## 8. Requirements cross-reference
+FR-SES-* and FR-MOD-* in `04-functional-requirements.md`, and FR-PAR-008 in `03-scatt-feature-parity.md`, implement this document.

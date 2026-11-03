@@ -1,0 +1,191 @@
+# 19 — Testing and Quality
+
+Earlier prototypes regressed between versions because tests were missing or not built. This document defines the test strategy, the simulator, the golden datasets, the quality gates and the definition of done. **No milestone is complete until its tests pass in CI on Windows and Linux.**
+
+---
+
+## 1. Quality gates (every pull request)
+
+| Gate | Tooling (recommended) | Threshold |
+|---|---|---|
+| Formatting | `rustfmt`, `prettier` | No diff |
+| Lint | `clippy -D warnings`, `eslint` (TypeScript strict) | 0 warnings |
+| Unit + property tests | `cargo test`, `vitest` | 100 % pass |
+| Golden regression | `cargo test -p oosst-station --test golden` | Within tolerances (§3) |
+| E2E | Playwright against the station in simulator mode | 100 % pass |
+| Benchmarks | `criterion` (core vision and audio) | No regression > 20 % against the main branch |
+| Dependency and licence audit | `cargo-deny`, `npm audit --omit=dev` | No critical advisories; licences on the allow-list |
+| Docs | Spec updated when behaviour changes | Reviewer check |
+
+Other rules:
+- `oosst-core` must contain `#![forbid(unsafe_code)]`.
+- `unsafe` in adapters is allowed only in small modules that document their invariants.
+
+## 2. Test pyramid
+
+### 2.1 Unit tests (core)
+- Every formula in `07`, `10`, `11` and `09` has a unit test with the **test vectors** from `appendix-b-test-vectors.md`.
+- The test name carries the requirement id, for example `fr_sco_003_decimal_score_ar_vectors`.
+
+### 2.2 Property-based tests (core)
+| Area | Property |
+|---|---|
+| Scoring | Score is non-increasing as distance from the centre increases. `floor(decimal) == integer` for all d where both scores are ≥ 1 (and 10.x ↔ 10). Inner ten implies 10. |
+| Transforms | orient → inverse-orient is the identity. Roll by φ then −φ is the identity. Zero offset is additive. |
+| Interpolation | The position at a sample time equals that sample. Interpolation stays inside the segment. |
+| Metrics | Percentages lie in [0, 100], speeds ≥ 0, path length ≥ displacement. Metrics do not change when samples are appended after the window. |
+| Session state | For any random sequence of commands (shots, undo, restore, delete, pause, phase changes): totals = sum of valid shots; series numbering is consistent; no shot is accepted while paused. |
+| Streams | encode → decode round-trips exactly (bitwise for integers; exact for f32). Chunk boundaries do not change the decoded data. |
+| Calibration | Retroactive recalibration followed by its inverse restores the original scores exactly. |
+
+### 2.3 Vision accuracy tests (synthetic images)
+These implement the table in `08-vision-pipeline.md` §10.
+- The generator renders discs with sub-pixel anti-aliasing (16×16 supersampling), ring lines, holes, noise, blur, gradients and MJPEG compression. The parameters are part of the test case.
+- Every detector (D1–D4) and every fusion mode is tested.
+
+### 2.4 Audio tests
+- Synthetic clicks, thumps, neighbour shots and noise beds, at 44.1 and 48 kHz (`09-shot-detection-and-av-sync.md` §11).
+- Recorded snippet corpus in `testdata/audio/`: dry-fire clicks, air pistol, .22, handling noise and neighbours. Each file has expected decisions.
+
+### 2.5 Golden-dataset regression (station level)
+See §3.
+
+### 2.6 End-to-end tests (UI + station)
+These run Playwright against `oosst-station --simulate <scenario>` with a temporary data directory. They must cover:
+
+| ID | Scenario |
+|---|---|
+| E2E-01 | New session → 10 simulated shots → shot list, scores and totals are correct |
+| E2E-02 | **Two clients** (shooter + coach contexts) receive **identical** aim sample sets (same seqs, no gaps) for a 60 s session. This is the regression test for the destructive-drain defect. |
+| E2E-03 | Client disconnects for 5 s and reconnects. The trace is complete after recovery (no missing segment). |
+| E2E-04 | Undo, restore, delete and promote, with totals and the audit log updated |
+| E2E-05 | Pause stops the timer and rejects sounds (reason `paused`) |
+| E2E-06 | Calibration nudge, last-shot correction with "current series" scope, MPI zero. Scores are recomputed. |
+| E2E-07 | **Every setting**: change it in the UI and verify its effect or its persisted value through the API (§6) |
+| E2E-08 | Camera controls: the simulated camera exposes controls of every type. The UI renders them, and set and read-back work. |
+| E2E-09 | Match preset: preparation → sighting → match → end; time limits; an out-of-window shot is flagged (`flag`) or counted as 0 (`zero`); 25 m full preset performs the target-swap break |
+| E2E-10 | Export `.oosst`, delete the session, import it: identical data |
+| E2E-11 | Pairing a coach with a PIN; viewer role cannot run commands |
+| E2E-12 | Replay of a shot: progressive trace, ghost, speed change, colour modes |
+| E2E-13 | Camera disconnect fault injection: banner shown, auto-recovery, session continues |
+| E2E-14 | Neighbour-shot and handling-noise scenario: only own shots accepted, reasons shown |
+| E2E-15 | Preview mode: tracking runs and the trace is shown; simulated shots are rejected with reason `preview` |
+| E2E-16 | Auto-replay after a shot starts after the configured pause, and is interrupted by a new aiming episode |
+| E2E-17 | Trace colour presets ("OOSST default", "SCATT classic", custom interval) recolour the last second at the shot (visual regression) |
+
+### 2.7 Soak and performance
+- **Soak:** a 2-hour simulated session at 250 fps with two clients connected. Resident memory growth < 50 MB. No dropped frames in track mode. No accumulating latency (p95 at the end ≤ 1.1 × p95 at the start).
+- **Benchmarks** (criterion): luma extraction, D1, D2, D3, the full cascade, audio onset per 256-sample block, stream encoding, and scoring of 10⁶ shots.
+
+## 3. Golden datasets
+
+### 3.1 Format
+```
+testdata/golden/<name>/
+  manifest.json      ← device info, format, fps, target, calibration, scenario notes, licence
+  frames.raw.zst     ← zstd stream of little-endian records {i64 t_us, u64 seq, u32 w, u32 h, u8 fmt, u32 exposure_us, u32 len, u8[len] bytes}
+                       fmt: 0 GREY8, 1 Y16, 2 YUYV, 3 UYVY, 4 NV12, 5 I420, 6 MJPEG (bytes as captured)
+  audio.flac         ← mono, with sample-accurate start time t_us in the manifest
+  expected.json      ← expected shots (t_shot, x, y, score_tenths, decisions of sound events), episode list,
+                       summary metrics, plus tolerances
+```
+
+### 3.2 Creation
+- `oosst-station record-raw --out <dir> --duration <s>` records raw frames and audio from real devices, together with all device and settings info.
+- `oosst-station replay <dir> --emit expected.json` produces outputs. A human reviews them in the Replay UI, which can load raw datasets, and approves them. This is *approval testing*.
+- Synthetic datasets are produced by the simulator with a fixed seed. Their expected values come from the scenario ground truth, not from the implementation.
+
+### 3.3 Tolerances (defaults)
+| Quantity | Tolerance |
+|---|---|
+| Shot time | ±0.5 ms |
+| Shot position | ±0.05 nominal mm (synthetic), ±0.1 mm (real data, regression only) |
+| Decimal score | Exact (if the position is within tolerance and not on a 0.1 boundary) |
+| Sound decisions | Exact |
+| Per-shot metrics | ±1 % relative or ±0.1 absolute |
+
+### 3.4 Minimum set before release 1.0
+1. Synthetic: steady hold, 10 shots, AP target, 100 fps MJPEG.
+2. Synthetic: partial-circle edge cases and spikes.
+3. Synthetic: neighbour shots and handling noise.
+4. Real: dry-fire AP at 5 m with a scaled target, 20 shots, 100 fps.
+5. Real: dry-fire AR, 20 shots.
+6. Real: live air pistol, 10 shots.
+7. Real: live .22 pistol at 25 m, 10 shots (recoil).
+8. Real: poor lighting and auto-exposure-priority off, to check drops.
+
+## 4. Simulator
+
+The simulator is a station device, not a test-only mock. Developers, CI and demos all use it.
+
+### 4.1 Scenario file (JSON)
+```json
+{
+  "seed": 42, "duration_s": 300, "fps": 100, "format": "MJPEG", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7, "orientation": {"rotate": 180},
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500, "mjpeg_quality": 80,
+  "shooter": {"skill": "national", "hold_sigma_mm": 4.0, "tremor_hz": 9.5, "tremor_mm": 0.15,
+              "pulse_mm": 0.3, "breath_mm": 3.0, "flinch_mm": 0.8, "aim_time_s": [4, 9]},
+  "shots": {"count": 20, "fire_mode": "air", "recoil": false},
+  "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 14.0},
+  "events": [{"t_s": 35.2, "type": "neighbour_shot", "db": -30},
+             {"t_s": 60.0, "type": "handling_noise"},
+             {"t_s": 120.0, "type": "camera_disconnect", "duration_s": 3}]
+}
+```
+
+### 4.2 Aim trajectory model
+Each shot cycle consists of:
+1. **Off-target** (reload, 3–8 s, target invisible).
+2. **Approach** (1–2 s, from outside the frame to the centre, ease-out).
+3. **Hold.** The position is the sum of these components:
+   - Ornstein–Uhlenbeck drift: θ = 0.8 s⁻¹, with σ chosen so the stationary SD equals `hold_sigma_mm`.
+   - Physiological tremor: `tremor_mm` × sin(2π·f·t + φ), f ∈ `tremor_hz` ± 1.
+   - Pulse: `pulse_mm` along a fixed random direction, at the heart rate (60–90 bpm).
+   - Breathing drift: vertical, at 0.25 Hz, decreasing during the breath hold.
+   - Occasional corrections (step-like, 0.2 s).
+4. **Shot** at a time drawn from `aim_time_s`. A flinch is a displacement over [−30, +30] ms around the shot, with magnitude `flinch_mm` in a random direction.
+5. **Follow-through** for 1.5 s. In **recoil mode** the muzzle flips upward by 300–1500 nominal mm within 20–40 ms (10–40 m/s; the target usually leaves the frame), then returns over 300–600 ms. This stresses gating, G7 and re-acquisition realistically.
+
+The ground truth (exact aim position at every µs and the exact shot time) is exported for tests.
+
+### 4.3 Frame and audio synthesis
+- **Frames:** anti-aliased disc of the target's black area with white ring lines and numbers. Lighting gradient, Gaussian noise, motion blur integrated over the exposure, optional MJPEG compression, frame drops (probability) and timestamp jitter (σ).
+- **Audio:** the shot click is a 0.5 ms impulse plus a band-limited decaying noise burst (τ = 8 ms). Handling noise is a low-frequency thump plus rustle. Neighbour shots are attenuated with a different spectral tilt. The background is pink noise. A/V offset injection is supported.
+
+## 5. Requirement traceability
+- Every requirement in `04-functional-requirements.md` and `05-non-functional-requirements.md` must be covered by at least one automated test, or by a manual test in the release checklist (§8). The mapping is kept in a generated `docs/traceability.md`.
+- CI produces a traceability report listing uncovered requirement ids. A milestone cannot close while it has uncovered **Must** requirements.
+
+## 6. Settings coverage rule
+Every key in the settings schema must have:
+1. A UI control, or an explicit `ui: hidden` annotation with a reason.
+2. An end-to-end check that changing it through the UI changes the effective value: through the API for App, Equip, Calib and Session keys; through localStorage (`oosst.v1.view.*`) for Client keys.
+3. For behavioural settings, a test showing the behaviour changes. Example: raising `audio.abs_threshold_db` above the click level makes the simulator's shots rejected.
+
+A generated test iterates over the schema to guarantee (1) and (2).
+
+## 7. Latency measurement
+- **Pipeline latency** (station-internal): `t_emitted − t_capture_us` (capture latency) and `t_emitted − t_arrival_us` (arrival latency) per sample. Both are shown as p50/p95 in `perf`.
+- **End-to-end latency** (capture → render):
+  - The client estimates the clock offset to the station with `ping/pong` (four timestamps, NTP style, every 5 s; keep the best of the last 8 by round-trip time).
+  - On every rendered aim batch, it computes `render_time − t_capture`. It reports p50/p95 back in a `client.perf` message, which the footer shows.
+- **Glass-to-glass check (manual, release checklist):** the camera, on a tripod, looks at a screen. A dark disc on the screen jumps between two positions every 500 ms. A photodiode or a 240 fps phone video verifies the displayed trace transition time. Target: ≤ 60 ms on the local display.
+
+## 8. Release checklist (manual, hardware in the loop)
+- [ ] Windows 11 + reference mono camera: 100 fps sustained for 10 min, 0 pipeline drops, latency p95 ≤ 10 ms (arrival → socket), ≤ 25 ms (capture → socket) and ≤ 50 ms (end-to-end).
+- [ ] Linux (Ubuntu LTS) with the same camera: same checks.
+- [ ] Camera controls enumerate fully on both OSes. Exposure, gain and auto-priority are effective, and persisted after unplug and replug.
+- [ ] The tap test gives MAD ≤ 3 ms. The offset is stable between runs (±2 ms).
+- [ ] 60-shot dry-fire session with a coach tablet connected: no missing trace segments; scores plausible against a visual check.
+- [ ] Live .22 session: recoil confirmation works; a neighbour lane shooting simultaneously is rejected ≥ 95 % of the time.
+- [ ] Export/import round-trip. Backup and restore.
+- [ ] PDF report and target print verified at 100 % scale with a ruler.
+
+## 9. Definition of done (per feature)
+1. The requirement ids are implemented and the spec is updated if the behaviour was refined.
+2. Unit, property and e2e tests are added and pass on Windows and Linux CI.
+3. No new warnings. Benchmarks are within budget.
+4. User-visible text is in the i18n catalogue (English).
+5. The feature is usable from the UI. It is never "backend only" without a UI, unless it is marked as API-only in the spec.

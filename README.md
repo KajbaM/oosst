@@ -1,0 +1,87 @@
+# OOSST
+
+OOSST is an open optical sport-shooting trainer. This workspace contains the specification in [`oosst-spec/`](oosst-spec/), a Rust scoring core, a Rust station, a WASM wrapper, and a React live-training interface.
+
+## Try the simulator
+
+Requirements: stable Rust, Node.js 18+, `wasm-pack`, and Chromium for browser tests.
+
+```sh
+cargo install wasm-pack --locked
+npm ci --prefix web
+npm --prefix web run build
+cargo run -p oosst-station
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Create a session, choose an ISSF target, start it, and use **Simulate shot**. The live trace follows a smooth deterministic target-scaled path with periodic off-target movement and reacquisition. Manual and automatic simulated shots use that same trajectory at the exact shot time, publishing the matching trace point before the shot event. Automatic shot attempts run about every five seconds, but a completed trace must exit/re-enter before another shot is accepted; manual shots do not advance that cadence. Pause, resume, and end are available from the live screen.
+
+## Live trace behavior
+
+Simulator and camera input use the same Rust/WASM episode and time-color model, and the station enforces the same shot re-arm rule. A shot immediately recolors the preceding trace and records 1.5 seconds of follow-through. The completed trace stays unchanged until aim is continuously outside the **whole rectangular target canvas** (or lost) for the configured duration, then returns. Leaving the scoring rings or black disk alone does not count. Configure **Settings -> Trace behavior -> Outside canvas (seconds)**; default 1.5 seconds, range 0.1-10 seconds. Short exits cancel their countdown, and changes persist across station restarts and reach all open pages. The boundary is the full fit-canvas footprint; zoom/pan cannot alter shot eligibility. Pausing/resuming does not bypass this latch. Session and target changes reset the trace; sequence/time gaps are not joined.
+
+**Trace colors** selects a per-browser preset: OOSST default is green before -1 s, yellow from -1 to -0.25 s, blue to the shot, red for the first post-shot second, then magenta. SCATT classic uses a -0.2 s blue boundary and red throughout follow-through. Shot markers use true projectile diameter and shot numbers. The **Ghost trace** checkbox overlays the previous trace at 30% opacity during the next one, then removes it when that next trace ends. Each retained trace is bounded at 20,000 points.
+
+The target toolbar has manual play/pause, scrub, playback speed (0.25x-4x) and complete-trace controls. **Auto replay** starts one second after shot follow-through completes; new live acquisition interrupts playback. Zoom supports buttons, a slider, mouse wheel, touch pinch and drag-to-pan; **Fit target** or double-click resets zoom/pan. Ghost, automatic replay, replay speed, palette and zoom are per-browser settings. The same renderer now replays saved shots in History, including a full-trace ghost and a shot marker that appears at shot time.
+
+**Display options** in the target view controls trace line width, score labels, scoring-ring visibility, a custom paper color with neutral/warm/yellow/white swatches, and shot scope (all session shots, a series, last shot or a selected shot). Trace colors can use time, movement speed, score zone or distance from the scoped group's MPI. **Fade between colors** enables linear color transitions (100 ms around time boundaries); speed uses a blue-to-red scale with a configurable maximum in rings/s. Core/WASM applies these rules identically to Live, replay and ghosts. These display-only browser preferences do not change scoring, saved measurements or the canvas re-arm boundary.
+
+## Saved sessions and analysis
+
+Open **History** to browse/filter saved sessions, select a session and replay any numbered shot. The play button in the live shot table jumps directly to that shot's recorded trace. A running session continues while you inspect an earlier shot; the follow-through recording completes in the background. **Shot group** displays the session's impacts together. History remains available after browser reload and station restart.
+
+**Metrics & graphs** selects visible shot-list columns, shot-detail metrics and graphs in Live/History; group, timing and raw diagnostic sections can be hidden separately. Choices and the control window (0.25-5 s) persist per browser. The default shows five shot metrics and only score/time plus distance plots rather than every measurement at once.
+
+Available metrics now include aiming time in the target card; time-weighted 10.0/10.5 hold percentages and absolute-ten percentages around the session MPI; 20 ms centered-smoothed S1/S2 speeds; control-window/L250 path lengths; target-center distance; weighted average aim/release deviation; shot intervals; coverage; and early follow-through displacement. Group/session statistics include totals, series, MPI, extreme spread, mean radius, R50, sample SD X/Y/radial, score SD, mean/SD shot intervals and interval stability. Core tests include the specification's stationary, offset, linear/circular motion, missing-frame, group and timing vectors. Missing data remains uncovered, low coverage is flagged, and fractional window boundaries use valid bracketing interpolation. The optional old **raw diagnostic** section retains its interpolation-based AAP/path measurements for comparison, not as the SCATT values.
+
+Interactive graphs include shot score versus actual session time, shot intervals, distance, X/Y position, instantaneous sample speed, aim score and a -1000..+100 ms release-time shift curve. Relative-time graphs mark shot time, preserve gaps, support time-axis zoom/reset and let their cursor seek the recorded trace. Session score/time points select shots. Instantaneous graph speed is deliberately labeled raw; it is not the fixed-window smoothed S1/S2 metric.
+
+The SQLite library lives at `$XDG_DATA_HOME/oosst/oosst.db` (default `~/.local/share/oosst/oosst.db`). Set `OOSST_HISTORY_PATH` to isolate a library. A dedicated writer uses WAL and full synchronization; shot/lifecycle changes commit before publication, and accepted trace samples flush at least once per second in normal operation. Interrupted sessions are listed as **recovered** on the next startup. Session IDs are UUIDs, target definitions and core version are retained, and old sessions remain readable when a new one starts.
+
+Only data recorded by this build onward is available: the earlier memory-only sessions and their lost traces cannot be reconstructed. This library stores accepted/published aim samples and scores, not all rejected camera detections or audio snippets. Recorded traces are displayed up to 20,000 points per replay. The implemented metric subset has a shared core registry; the full profile/audit/stream-chunk schema, backups, exports/imports, non-shot episode browser, multi-session overlays, enclosing-circle/frequency metrics, correlations, probability analysis and the full metric/plugin registry remain pending. No storage/analysis milestone is marked complete.
+
+## Try real camera hardware
+
+On Linux, open **Settings**, choose a capture-capable `/dev/video*` device, apply a driver-reported format/resolution/FPS, adjust live controls, and start the camera preview. Put the paper target in view, use **Find target**, then **Lock scale** for the selected ISSF target. Adjust the X/Y zero offsets if needed. Create a session with **Camera** input; while it is running, **Capture camera shot** records one detected position and scores it. If no dark circle is reported, check focus, lighting, framing, and the threshold. Windows camera adapters are not implemented yet.
+
+Find target, Lock scale and manual camera shots reuse the active pipeline's latest decoded luma frame without stopping or reopening the camera. Live setup probes reject frames older than 100 ms and ask for a retry if a running pipeline has not delivered a recent frame. With no running pipeline, the existing one-shot capture path is used.
+
+The microphone panel now controls **native station audio**, not a browser-local meter. Choose the camera microphone, set the dBFS threshold and refractory interval, then use **Start capture**. Capture continues when switching to Live. Start a calibrated **Camera** session: capture remains active without a preview, the real aiming trace is displayed, and a threshold crossing can record a scored shot when at least 300 ms of valid camera history and bracketing detections are available. Pause/end and capture-stop gates reject candidates, with the most recent decision shown in Settings. Stop audio explicitly with **Stop capture**.
+
+This is an experimental absolute-threshold detector with re-arm hysteresis, not the complete shot classifier. Callback-estimated audio times and camera arrival times share the host monotonic clock; manual A/V offset is supported, but ADC/driver clock models and tap-test calibration are not. Camera shots carry `timing_approx: true`. Handling/neighbor noise can still trigger candidates; there is no high-pass/adaptive noise-floor/fingerprint stage yet. Input IDs are enumeration-scoped, selection/settings are in memory, and audio snippets/events are not durably stored.
+
+Hardware smoke test: WN Camera VGA microphone, mono 48 kHz, about 138,000 samples in three seconds, zero dropped samples. At a deliberately sensitive -50 dBFS setting six candidates were observed and rejected because no camera session was running. A synthetic threshold-to-actor test verifies accepted scoring at interpolated aim and paused-trigger rejection; a real fired-shot/A-V accuracy test remains required.
+
+Capture, setup vision, and preview now run on separate workers. Capture and vision have no software FPS cap; only preview is capped at 25 fps. Bounded lock-free queues drop the oldest pending frame rather than blocking capture. The Settings performance row reports capture, vision and preview FPS separately, plus driver gaps, pipeline drops, decode errors and average processing time.
+
+Use `cargo run --release -p oosst-station` for hardware throughput testing. A ten-second WN Camera VGA MJPEG 640×480/100 fps check processed 968 frames: about 98 fps including startup, approximately 100 fps over steady-state two-second intervals, zero driver gaps/pipeline drops/decode errors, and about 5.6 ms mean decode-plus-prototype-detection time. Preview remained near 25 fps. This is not the ten-minute performance acceptance or the complete D1/D2 detector benchmark. Running camera sessions now retain capture independently of preview and keep a bounded timestamped detection history for trigger interpolation; capture timestamp normalization and full tracking gates remain incomplete.
+
+All network access is local to `127.0.0.1`. The browser UI is embedded into the station at build time. For UI development, keep the station running and start Vite in another terminal:
+
+```sh
+npm --prefix web run dev
+```
+
+Vite runs at [http://127.0.0.1:5173](http://127.0.0.1:5173) and proxies API/WebSocket requests to the station.
+
+## Checks
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+npm --prefix web test
+npx --prefix web playwright install chromium
+npm --prefix web run e2e
+```
+
+The production build compiles `oosst-core` to WebAssembly and imports its version in the UI. The e2e command builds the UI, starts the station on port 18080 using `OOSST_PORT`, and uses an isolated SQLite library plus a temporary copy of camera settings. Tests cover live scoring, camera/audio setup, trace lifecycle, and a real two-shot recording/history/replay/analysis flow on desktop/mobile. Hardware tests still require exclusive camera access; stop any normal station preview before running them.
+
+## Current scope
+
+The station can now use real Linux V4L2 cameras for device discovery, driver-reported controls and mode/FPS selection, persisted settings, and a continuous setup preview across MJPEG and common luma formats. Settings can find a dark target circle and lock scale from the selected built-in target's official black diameter. The setup detector uses connected-component occupancy rather than internal-edge perimeter for confidence, so scoring-ring markings do not dominate the score; robust D1/D2 detection is still unimplemented. During a running camera session, **Capture camera shot** records and scores one detected target position using that camera/target calibration. Camera settings live in `${XDG_CONFIG_HOME:-~/.config}/oosst/station-settings.v1.json`; set `OOSST_SETTINGS_PATH` to use another file. The integrated camera was verified in MJPEG and YUYV at 640×480/30 fps, and an attached external USB camera in MJPEG at 640×480/30 fps, including live control read-back, mode application, JPEG preview, and settings reapplication after station restart. Higher-rate training capture and sustained-throughput acceptance remain unverified.
+
+The live scored session has two explicit input modes. Simulator mode produces a smooth target-sized trace and synthetic shots. Camera mode suppresses synthetic input, streams real detected aim, supports native threshold-triggered shots, and retains **Capture camera shot** for manual checks. Sessions, scores and accepted trace samples are now persisted in SQLite and available through History. Native microphone capture and basic automatic scoring are implemented, but precise A/V calibration, the full shot classifier, robust D1/D2 tracking and release soak/accuracy gates remain incomplete.
+
+**Real hardware is required for the intended product and release.** The simulator only enables development and early UI testing; it does not replace camera/microphone adapters, hardware calibration, or the real-device acceptance checks in M6 and the release checklist.
+
+Windows Media Foundation, full vision/audio processing, full storage/profile/audit schema, calibration wizards, match presets, advanced analytics, coach pairing, exports, and complete replay timeline/overlay tools remain roadmap work. The simulator does not yet synthesize camera frames or audio, consume scenario files, or export ground truth. See [`oosst-spec/docs/20-roadmap-and-milestones.md`](oosst-spec/docs/20-roadmap-and-milestones.md) for the complete implementation sequence.

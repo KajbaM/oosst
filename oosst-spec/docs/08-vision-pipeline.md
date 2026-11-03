@@ -1,0 +1,323 @@
+# 08 — Vision Pipeline (Capture → Detection → Aim Samples)
+
+This document specifies how camera frames become **aim samples**: time-stamped, calibrated aim-point positions. It covers acquisition, detection methods, fusion, sub-pixel refinement, temporal gating and filtering, and the aiming-state machine. Coordinate transforms are defined in `10-coordinates-and-calibration.md`.
+
+Design goals, from the user requirements and the lessons in `02-legacy-analysis-and-lessons.md`:
+- **Clean live trace.** No spikes, no lag, no missing pieces.
+- **Selectable detection methods with fusion.** The user explicitly wants to keep this.
+- **Sub-pixel accuracy and a deterministic implementation.** The same input gives the same output on every platform, including WASM.
+- **≤ 2 ms per frame** at 640×480, so the pipeline sustains 100–250 fps.
+
+---
+
+## 1. Frame contract
+
+Every frame delivered by a camera adapter (`14-system-architecture.md`) has:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `seq` | u64 | Driver or adapter sequence number. Gaps mean dropped frames. |
+| `t_arrival_us` | i64 | Host time when the adapter dequeued the frame (session clock). Used for the arrival-latency figure (NFR-LAT-001). |
+| `t_capture_us` | i64 | **Mid-exposure time** on the session clock. It is computed from the driver timestamp: V4L2 buffer timestamp (CLOCK_MONOTONIC) or Media Foundation sample time (QPC). The adapter corrects to mid-exposure when the driver reports start-of-frame or end-of-frame and the exposure time is known. |
+| `width`, `height`, `stride` | u32 | Frame geometry |
+| `format` | enum | GREY8, Y16, YUYV, UYVY, NV12, I420, MJPEG |
+| `luma` | u8 plane | 8-bit luminance plane (§2). For uncompressed formats the camera adapter extracts it. For MJPEG the adapter passes the compressed bytes and the vision worker decodes the luma, so the capture thread stays minimal. |
+| `exposure_us` | u32? | Current exposure time if known |
+
+Rules:
+- The adapter must **never block** the driver queue. The driver buffer count is minimal (2–4). If processing falls behind, the **oldest unprocessed** frame is dropped and counted (`frames_dropped_pipeline`). Lag must never accumulate.
+- Timestamps must be monotonic. A non-monotonic timestamp is replaced by `prev + nominal_period`, and the frame is flagged `ts_repaired`.
+
+## 2. Luma extraction
+
+| Format | Extraction |
+|---|---|
+| GREY8 | Use the plane directly |
+| Y16 | `y8 = y16 >> (bits − 8)`, where bits comes from the camera (default 10 → shift 2) |
+| YUYV / UYVY | Take every Y byte (stride 2) |
+| NV12 / I420 | Use the Y plane |
+| MJPEG | Decode **luma only** (grayscale decode, for example libjpeg-turbo `TJPF_GRAY` or an equivalent Rust decoder). Budget ≤ 1.5 ms at 640×480. |
+
+Colour cameras are supported through the same path: only luma is used.
+
+## 3. Search strategy
+
+The detector works in one of three modes:
+
+| Mode | When | Search area |
+|---|---|---|
+| **Acquire** | No valid detection in the last `acquire_after_ms` (default 100 ms) | Full frame, optionally downscaled ×2 (`acquire_downscale`, default 2) |
+| **Track** | Recent valid detection | ROI = square centred on the predicted centre, with side `roi_factor × r_expected × 2`. Default `roi_factor` = 2.0 (ROI side = 4 radii). Clipped to the frame. |
+| **Re-acquire** | Track mode failed on this frame | Full-frame search on the same frame, if the time budget allows; otherwise on the next frame |
+
+The predicted centre comes from a constant-velocity predictor, the Kalman filter in §6.4, using the frame's own timestamp.
+
+## 4. Detection methods
+
+All methods implement the same interface:
+
+```
+detect(luma, roi, hints) -> Vec<Candidate>
+Candidate { u, v, r, confidence ∈ [0,1], method, quality: { circularity?, residual_px?, coverage?, contrast?, border_touch } }
+```
+
+`hints` carries `r_expected` (from the locked scale and R_ref), the predicted centre, and the threshold state.
+
+Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **D4** is optional.
+
+### 4.1 D1 — Threshold blob with weighted moments (fast; default primary)
+1. **Threshold value T** (`d1.threshold_mode`):
+   - `fixed`: T = `d1.threshold` (0–255, default 80).
+   - `otsu` (**default**): Otsu's method on the ROI histogram. The value is held with hysteresis: T updates only when the new Otsu value differs by > 3, and it is smoothed with EMA α = 0.2.
+   - `adaptive`: T(p) = local mean over a box of side `2·r_expected` − `d1.adaptive_c` (default 7).
+2. Binary mask M = (I < T). Dark pixels are 1.
+3. **Morphological close** with a disk of diameter `k_close`. This fills the white ring lines and numbers inside the black area.
+   - `auto` (**default**): k_close = max(3, ceil(2.5 × ring_line_width_px)), where ring_line_width_px = ring line width in nominal mm (from the target definition) × s.
+   - Fallback when the scale is unknown: 5 px.
+4. **Morphological open** with a disk of diameter `k_open` (default 3) to remove specks.
+5. **Connected components** (8-connectivity) with stats: area A, bounding box, first and second moments, perimeter P (from the contour) and a border-touch flag.
+6. **Candidate filters.** All thresholds are configurable:
+   - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_px`/`r_max_px`, or **automatically ±25 % around r_expected** once the scale is locked.
+   - Circularity 4πA/P² ≥ `d1.min_circularity` (default 0.75). Border-touching blobs are exempt; see step 8.
+   - Eccentricity from second moments ≤ `d1.max_eccentricity` (default 0.6).
+7. **Sub-pixel centre (weighted moments).**
+   - Estimate the background level I_bg as the median of an annulus [1.2r, 1.5r] and the foreground level I_fg as the median of the disk [0, 0.6r].
+   - For pixels in the blob's bounding box expanded by 2 px, compute the weight w(p) = clamp((I_bg − I(p)) / (I_bg − I_fg), 0, 1). This is the fractional coverage of each pixel by the black disk.
+   - Pixels inside the closed mask region get w = 1. This prevents white ring lines from reducing the area.
+   - Centre = Σ w·p / Σ w, and r = sqrt(Σw / π).
+8. **Border handling.** If the blob touches the ROI or frame border, D1 marks `border_touch = true` and lowers its confidence. The final centre is then taken from **D2 with a fixed radius** (§4.2), which is unbiased for partial circles.
+9. **Confidence** = circularity_score × contrast_score × size_score. Each factor is in [0, 1]:
+   - contrast_score = clamp((I_bg − I_fg)/60, 0, 1).
+   - size_score = 1 − min(1, |r − r_expected| / (0.25·r_expected)), or 1 if r_expected is unknown.
+
+### 4.2 D2 — Radial edge sampling with robust circle fit (precise; default refinement)
+1. **Initial estimate** (c0, r0) from D1, the predictor, or D3.
+2. Cast `d2.rays` rays (default 90) at angles θ_k = 2πk/N from c0. Sample the intensity profile along each ray from r0·(1−δ) to r0·(1+δ), with δ = `d2.search_band` (default 0.35), in 0.5 px steps using bilinear interpolation.
+3. **Edge point per ray.** Compute the profile derivative. Find the **dark→light** transition (positive gradient going outward) with the **largest magnitude nearest to r0**. Refine it to sub-sample precision with parabolic interpolation of the gradient peak.
+   - Reject the ray if the peak magnitude < `d2.min_gradient` (default 8 levels/px).
+   - Reject the ray if it leaves the frame.
+   - Reject the ray if its profile has two peaks within 70 % of each other's magnitude and closer together than 0.15·r0. These are ambiguous: ring lines, pellet holes or printing defects.
+4. **Robust fit.**
+   - RANSAC with `d2.ransac_iters` (default 40) random 3-point circle hypotheses. A point is an inlier if its residual is ≤ `d2.inlier_tol_px` (default 1.0).
+   - Then refine with an algebraic Taubin fit on the inliers.
+   - Then 3 Gauss–Newton iterations of geometric least squares that minimise Σ(‖p_i − c‖ − r)².
+   - **Fixed-radius mode** (`d2.fixed_radius`, default `auto` = on when the scale is locked): fit only the centre, with r = r_expected. This is required for partial circles.
+5. **Quality.**
+   - inlier_fraction.
+   - residual_px (RMS).
+   - coverage: the fraction of the 360° angular range that has inliers, in 10° bins.
+   - Confidence = inlier_fraction × clamp(coverage/0.6, 0, 1) × clamp(1 − residual_px/1.5, 0, 1).
+6. **Minimum requirements** for a valid D2 result: ≥ 12 inliers, and coverage ≥ 0.35 in fixed-radius mode (≥ 0.6 with a free radius).
+
+### 4.3 D3 — Gradient Hough circle (acquisition and validation)
+- Runs on a ×2 downscaled frame.
+- Uses Sobel gradients; only pixels with gradient magnitude ≥ `d3.min_gradient` (default 20) vote.
+- Each edge pixel votes along its gradient direction **towards darker intensity** for radii in [r_min, r_max] into a centre accumulator. The accumulator is smoothed with a 3×3 box filter.
+- For the top `d3.max_peaks` (default 5) centre peaks, a radius histogram picks the best r.
+- **Dark-interior validation:** the median interior intensity must be lower than the median of the annulus [1.1r, 1.4r] by at least `d3.min_contrast` (default 25 levels).
+- Output: candidates with confidence = normalised votes × contrast factor.
+- Used as follows:
+  1. As the acquisition fallback when D1 finds no candidate.
+  2. Optionally as a validator in `consensus` fusion.
+
+### 4.4 D4 — Normalised cross-correlation with a disk template (optional)
+- Template: an anti-aliased dark disk of radius r_expected on a light background, with an annulus margin of 0.5r.
+- Computed on the ROI (downscaled if r_expected > 60 px), using FFT or integral-image NCC.
+- The sub-pixel peak comes from a 2D quadratic fit on the 3×3 neighbourhood.
+- Robust to blur and noise. It is slower and needs a known scale.
+
+## 5. Fusion
+
+`detector.fusion` selects how the methods combine. Every output sample records a **method bitmask** and the per-method results, for the debug view.
+
+| Strategy | Behaviour |
+|---|---|
+| `single` | Run only `detector.primary` (D1, D2, D3 or D4). D2 alone uses the previous result or the prediction as its initial estimate. |
+| `cascade` (**default**) | D1 (or D3 if D1 fails) gives the initial estimate. D2 refines it. Output is the D2 centre if D2 is valid; otherwise the D1 centre with reduced confidence. |
+| `consensus` | Run the configured set, for example {D1, D2, D3}. Compute the median centre. Discard candidates farther than τ = max(1.5 px, 0.03·r) from it. Output is the inverse-variance weighted mean of the remaining candidates. Variances: D1 σ² = (0.5/√(2πr))² + 0.01; D2 σ² = residual²/inliers; D3 σ² = 1.0; D4 σ² = 0.25 (all px²). If fewer than 2 candidates agree, the output confidence is halved. |
+
+**Candidate selection when several blobs qualify** (for example target numbers, a frame holder or shadows):
+
+`score = 0.4·confidence + 0.3·size_score + 0.3·proximity_score`
+
+where proximity_score = 1 − min(1, ‖c − c_pred‖ / (2·r_expected)), or 0.5 when there is no prediction. The highest score wins.
+
+## 6. Temporal gating, spike suppression and gaps
+
+These rules are the direct fix for the "spikes, lag, missing pieces" defects.
+
+### 6.1 Validity gates (per sample)
+A fused detection becomes a **valid sample** only if **all** of these hold:
+1. confidence ≥ `gate.min_confidence` (default 0.5).
+2. If the scale is locked: |r − r_expected| / r_expected ≤ `gate.radius_pct` (default 8 %).
+3. Jump gate: ‖c − c_pred‖ ≤ max(`gate.jump_px` (default 6 px), `gate.v_max_mm_s` (default 2000) × Δt × s).
+
+A sample that fails any gate is stored with flag `rejected` and the reason bits. It is **never drawn and never used in metrics**.
+
+### 6.2 Spike suppression (one-frame look-ahead)
+With `gate.spike_filter` = on (default), sample k is classified using samples k−1 and k+1. Sample k is marked `spike` and treated as rejected when all of these hold:
+- ‖c_k − c_{k−1}‖ > J
+- ‖c_{k+1} − c_k‖ > J
+- ‖c_{k+1} − c_{k−1}‖ < J/2
+
+J = max(3 px, 4 × the median inter-frame step over the last 0.5 s).
+
+This adds exactly one frame of latency (10 ms at 100 fps). The live view may draw sample k provisionally and **must** retract it when it is reclassified (protocol message `aim.retract`, `17-api-and-protocol.md`). Alternatively, the live view waits one frame (`display.spike_delay`, default on).
+
+### 6.3 Gaps
+- `gap_break_ms` (default `max(40, 3.5 × frame_period)`): if consecutive valid samples are farther apart than this, the trace polyline **breaks**. No connecting line is drawn.
+- `interp_max_ms` (default `2.5 × frame_period`): gaps up to this length are filled by linear interpolation for **metric** computations only. Filled samples are flagged `interpolated`. The live and replay views draw them dashed (`display.show_interpolated`, default dashed).
+- Every gap is counted. The status footer shows `tracking quality = valid_samples / expected_samples` over the last 10 s.
+
+### 6.4 Prediction filter
+A 2D constant-velocity Kalman filter in **pixel space** predicts the next centre, for ROI placement and the jump gate.
+- State [u, v, du, dv].
+- Process noise q = `kf.q` (default 50 px²/s³, white acceleration).
+- Measurement noise R = (confidence-scaled) 0.05 px².
+- **It is not used to smooth the output by default.** Raw positions are the truth. Optional display smoothing (§6.5) is separate.
+
+### 6.5 Optional display smoothing
+`display.smoothing` ∈ {`off` (default), `one_euro`}. The One-Euro filter has min_cutoff = 8 Hz and β = 0.02 by default. It affects **only** rendering, never stored or scored data. This keeps metrics comparable across users.
+
+## 7. Aiming state machine
+
+States are evaluated per frame. **t** is the frame time.
+
+```
+NO_TARGET ──(valid sample ×acq_frames)──▶ TRACKING
+TRACKING ──(no valid sample > gap_break_ms)──▶ HOLD_LOST
+HOLD_LOST ──(valid sample)──▶ TRACKING
+HOLD_LOST ──(no valid sample > trace_gap_ms)──▶ NO_TARGET   [aiming episode ends]
+```
+
+- `acq_frames` (default 3): consecutive valid samples needed to enter TRACKING.
+- `trace_gap_ms` (default 1500): invisibility time that ends an aiming **episode**.
+
+**Aiming episode** (the stored "trace"): a continuous period of target visibility, bridged by HOLD_LOST gaps.
+- **Starts** at the first valid sample after NO_TARGET.
+- **Ends** at whichever comes first:
+  1. NO_TARGET.
+  2. The end of the post-shot window (`post_shot_ms`, default 1500 ms) after an accepted shot.
+  3. Session pause or end.
+- After a shot's post-shot window ends, the episode is held and **shot acquisition does not re-arm while aim remains inside the whole target canvas**. The boundary is the full rectangular 800x800 fit-canvas footprint in nominal coordinates (the outer scoring diameter spans 520 units), not the scoring circle or black disk. Zoom/pan do not change this acquisition boundary. Aim must remain continuously outside that rectangle (or the detected target must remain lost) for `trace.outside_hold_ms`, default 1500 ms, before returning to start another episode/shot. A short return inside cancels an incomplete countdown. The station-wide duration is configurable in Settings -> Trace behavior and persisted; allowed range 100-10000 ms. It also governs unshot visibility exits; a stream gap alone does not prove a canvas exit. Camera capture/detection continues to observe visibility while the displayed completed trace remains latched. This supersedes the earlier immediate/scoring-area exit rule per the user's 2026-11-03 clarification.
+- Episodes without a shot are **non-shot episodes** (aimed but not fired). They are stored if their duration ≥ `trace_min_duration_ms` (default 2000) and discarded otherwise. Discarded episodes are counted in session statistics.
+- **Display rule:** the completed episode remains fully visible until the next episode starts. During that next episode, the previous trace may be drawn as a 30%-opacity ghost, controlled by a per-client checkbox. That ghost is removed when the new episode ends; only one previous episode is retained for the live ghost. Replay of a held trace is non-destructive and is interrupted immediately when a new episode starts.
+
+The **aiming zone** and the **aiming time (T)** start rule are defined in `11-metrics-and-analytics.md`.
+
+## 8. Outputs
+
+### 8.1 Aim sample (per processed frame)
+```
+AimSample {
+  t_us: i64            // session clock, mid-exposure
+  seq: u64             // frame sequence
+  x_mm, y_mm: f32      // calibrated aim point (nominal mm), NaN if not valid
+  u_px, v_px, r_px: f32// fused raw detection in raw-image coords (pre-orientation)
+  conf: u8             // confidence × 255
+  methods: u8          // bitmask D1=1, D2=2, D3=4, D4=8
+  flags: u16           // bit table below
+  calib_ver: u32       // calibration version id (stored per chunk, not per sample)
+}
+```
+
+**Flag bits (normative; persisted in `aim.v1` and sent in the live `aim` channel):**
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 0 | `VALID` | Sample passed all gates; x and y are set |
+| 1 | `REJECTED` | Failed a gate (see bits 8–11). x and y are NaN. |
+| 2 | `SPIKE` | Reclassified as a spike (§6.2) |
+| 3 | `INTERPOLATED` | Synthesised to fill a short gap (metrics only) |
+| 4 | `BORDER` | Detection touched the ROI or frame border |
+| 5 | `ACQUIRE` | Produced in acquire (full-frame) mode |
+| 6 | `TS_REPAIRED` | Timestamp was repaired (§1) |
+| 7 | `SCALE_UNLOCKED` | Scale mode was not `locked` |
+| 8 | `REJ_CONFIDENCE` | Gate: confidence |
+| 9 | `REJ_RADIUS` | Gate: radius |
+| 10 | `REJ_JUMP` | Gate: jump |
+| 11 | `REJ_NO_CANDIDATE` | No candidate found (target not visible) |
+| 12–15 | reserved | Must be 0 |
+Storage encoding: `16-data-model-and-storage.md`.
+
+### 8.2 Preview and debug channel
+- Preview frames are produced **only while a client subscribes**.
+  - Downscaled to ≤ 640 px wide, JPEG quality 70, at ≤ `preview.max_fps` (default 25).
+  - Encoded on a separate low-priority thread from a copy of the latest luma. The vision thread is **never** blocked by preview work.
+- **Overlay data is sent as vectors**, never burned into the image. The client draws the overlay over the preview:
+  - Detected circle.
+  - ROI.
+  - Calibrated centre crosshair (reference pixel p0 adjusted for Z).
+  - Optional D2 edge points with inlier/outlier colouring.
+  - Optional threshold-mask thumbnail (PNG, on demand, ≤ 5 fps).
+- Debug view modes: `raw`, `mask`, `edges+fit`, `roi`, `all`.
+
+## 9. Performance budgets
+
+These apply to the reference laptop (4-core x86-64, 2018 or newer; for example an Intel i5-8250U), at 640×480 and 100 fps:
+
+| Stage | p50 | p95 |
+|---|---|---|
+| Luma extraction (MJPEG decode) | 0.8 ms | 1.5 ms |
+| Track-mode detection (cascade D1+D2) | 0.5 ms | 1.0 ms |
+| Acquire-mode detection (full frame) | 2.5 ms | 6 ms |
+| Gating, prediction, transform | < 0.05 ms | 0.1 ms |
+| **End-to-end vision per frame (track)** | **1.5 ms** | **2.5 ms** |
+
+The pipeline must sustain the camera rate up to 250 fps at 640×480 without dropping frames in track mode.
+
+## 10. Accuracy requirements (verified with synthetic images, `19-testing-and-quality.md`)
+
+| Case | Requirement |
+|---|---|
+| Full disk r = 50 px, blur σ = 1 px, Gaussian noise σ = 4 levels | Centre RMS error ≤ 0.03 px (cascade), ≤ 0.08 px (D1 only) |
+| As above with white ring lines (2 px wide) inside the disk | Bias ≤ 0.05 px |
+| 40 % of the disk outside the frame, locked radius | Centre error ≤ 0.2 px |
+| MJPEG compression quality 70 | Centre RMS error ≤ 0.1 px |
+| One-frame impostor blob 30 px away (spike) | Rejected; never appears in output |
+| Uneven illumination (linear gradient of 40 levels across the frame) | Otsu or adaptive mode keeps detection; bias ≤ 0.1 px |
+| Pellet hole (white disk r = 0.04R) inside the black area | Bias ≤ 0.05 px (D2 rejects the inner edge; D1 masks it via close) |
+
+At s = 1.7 px/mm, 0.05 px equals 0.03 nominal mm. That is well below the 0.1 mm decimal-scoring resolution on the 10 m Air Pistol target.
+
+## 11. Parameters (summary)
+
+All parameters are live-adjustable in Settings → Detection. They are persisted at the **scope given in `appendix-a-configuration-reference.md`**: detection parameters per equipment profile, `trace.*` per session, display options per client.
+
+| Key | Default |
+|---|---|
+| `detector.fusion` | `cascade` |
+| `detector.primary` | `D1` |
+| `d1.threshold_mode` | `otsu` |
+| `d1.threshold` | 80 |
+| `d1.adaptive_c` | 7 |
+| `d1.k_close` | `auto` |
+| `d1.k_open` | 3 |
+| `d1.min_circularity` | 0.75 |
+| `d1.max_eccentricity` | 0.6 |
+| `d1.r_min_px` | 10 |
+| `d1.r_max_px` | 300 |
+| `d2.rays` | 90 |
+| `d2.search_band` | 0.35 |
+| `d2.min_gradient` | 8 |
+| `d2.ransac_iters` | 40 |
+| `d2.inlier_tol_px` | 1.0 |
+| `d2.fixed_radius` | `auto` |
+| `d3.min_gradient` | 20 |
+| `d3.max_peaks` | 5 |
+| `d3.min_contrast` | 25 |
+| `gate.min_confidence` | 0.5 |
+| `gate.radius_pct` | 8 |
+| `gate.jump_px` | 6 |
+| `gate.v_max_mm_s` | 2000 |
+| `gate.spike_filter` | on |
+| `trace.gap_break_ms` | auto |
+| `trace.interp_max_ms` | auto |
+| `trace.trace_gap_ms` | 1500 |
+| `trace.trace_min_duration_ms` | 2000 |
+| `trace.post_shot_ms` | 1500 |
+| `tracking.roi_factor` | 2.0 |
+| `tracking.acquire_after_ms` | 100 |
+| `tracking.acq_frames` | 3 |
+| `preview.max_fps` | 25 |
+| `display.smoothing` | `off` |

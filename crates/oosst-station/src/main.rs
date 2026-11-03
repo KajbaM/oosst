@@ -1,0 +1,1963 @@
+use anyhow::Context;
+use axum::{
+    body::Body,
+    extract::{
+        ws::{Message, WebSocket},
+        Path, Query, State, WebSocketUpgrade,
+    },
+    http::{header, HeaderValue, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post, put},
+    Json, Router,
+};
+use oosst_core::{score_shot, Target};
+use rust_embed::RustEmbed;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::{
+    net::TcpListener,
+    sync::{broadcast, mpsc, oneshot},
+    time::{self, MissedTickBehavior},
+};
+
+mod audio;
+mod camera;
+mod history;
+
+#[derive(RustEmbed)]
+#[folder = "../../web/dist/"]
+struct WebAssets;
+
+#[derive(Clone)]
+struct AppState {
+    history: Option<Arc<history::HistoryStore>>,
+    commands: mpsc::Sender<Command>,
+    events: broadcast::Sender<ServerEvent>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    audio: Arc<audio::AudioService>,
+}
+
+#[derive(Clone, Serialize)]
+struct ServerEvent {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    ch: &'static str,
+    seq: u64,
+    t_us: i64,
+    data: Value,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct ShotView {
+    #[serde(default)]
+    episode_start_us: i64,
+    t_us: i64,
+    timing_approx: bool,
+    number: usize,
+    x_mm: f64,
+    y_mm: f64,
+    score_int: u8,
+    score_tenths: u16,
+    inner_ten: bool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct Snapshot {
+    session_id: Option<String>,
+    status: String,
+    title: String,
+    target_id: String,
+    input_mode: String,
+    elapsed_us: i64,
+    shots: Vec<ShotView>,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self {
+            session_id: None,
+            status: "idle".to_owned(),
+            title: String::new(),
+            target_id: "issf_10m_air_pistol".to_owned(),
+            input_mode: "simulator".to_owned(),
+            elapsed_us: 0,
+            shots: Vec::new(),
+        }
+    }
+}
+
+enum Command {
+    TraceSettings {
+        settings: oosst_core::trace::TraceSettings,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    TrackingLost,
+    CameraAim {
+        at: Instant,
+        x_mm: f64,
+        y_mm: f64,
+    },
+    AudioShot {
+        at: Instant,
+        aim: Result<oosst_core::AimPosition, String>,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    Snapshot(oneshot::Sender<Snapshot>),
+    NewSession {
+        title: String,
+        target_id: String,
+        input_mode: String,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    Action {
+        name: String,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    CameraShot {
+        x_mm: f64,
+        y_mm: f64,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+}
+
+#[derive(Deserialize)]
+struct NewSessionRequest {
+    #[serde(default = "default_title")]
+    title: String,
+    #[serde(default = "default_target")]
+    target_id: String,
+    #[serde(default = "default_input_mode")]
+    input_mode: String,
+}
+
+#[derive(Deserialize)]
+struct ActionRequest {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct CameraControlRequest {
+    value: Value,
+}
+
+#[derive(Deserialize)]
+struct CameraSelectionRequest {
+    device_id: String,
+}
+
+#[derive(Deserialize)]
+struct DetectionQuery {
+    #[serde(default = "default_detection_threshold")]
+    threshold: u8,
+}
+
+#[derive(Deserialize)]
+struct ScaleLockRequest {
+    target_id: String,
+    #[serde(default = "default_detection_threshold")]
+    threshold: u8,
+}
+
+#[derive(Deserialize)]
+struct ZeroCalibrationRequest {
+    target_id: String,
+    zero_x_mm: f64,
+    zero_y_mm: f64,
+}
+
+#[derive(Deserialize)]
+struct CameraShotRequest {
+    #[serde(default = "default_detection_threshold")]
+    threshold: u8,
+}
+
+#[derive(Deserialize)]
+struct AnalysisQuery {
+    #[serde(default = "default_control_ms")]
+    control_ms: u32,
+}
+fn default_control_ms() -> u32 {
+    oosst_core::metrics::DEFAULT_CONTROL_MS
+}
+
+fn default_detection_threshold() -> u8 {
+    80
+}
+
+fn default_title() -> String {
+    "Practice session".to_owned()
+}
+
+fn default_target() -> String {
+    "issf_10m_air_pistol".to_owned()
+}
+
+fn default_input_mode() -> String {
+    "simulator".to_owned()
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt::init();
+    let (commands, command_rx) = mpsc::channel(128);
+    let (events, _) = broadcast::channel(2048);
+    let (history_store, history_writer) =
+        history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
+    tokio::spawn(run_actor_with_history(
+        command_rx,
+        events.clone(),
+        Some(history_writer),
+    ));
+
+    let camera_settings = Arc::new(camera::CameraSettingsStore::load());
+    let (reply, result) = oneshot::channel();
+    commands
+        .send(Command::TraceSettings {
+            settings: camera_settings.snapshot().trace,
+            reply,
+        })
+        .await
+        .context("initializing trace settings")?;
+    result
+        .await
+        .context("loading trace settings")?
+        .map_err(anyhow::Error::msg)?;
+    let state = AppState {
+        history: Some(history_store),
+        commands,
+        events,
+        camera_settings,
+        audio: Arc::new(audio::AudioService::new()),
+    };
+    tokio::spawn(run_inputs(state.clone()));
+    let app = Router::new()
+        .route("/api/v1/info", get(info))
+        .route("/api/v1/devices/audio", get(audio_devices))
+        .route("/api/v1/audio", get(audio_status))
+        .route("/api/v1/audio/start", post(audio_start))
+        .route("/api/v1/audio/stop", post(audio_stop))
+        .route("/api/v1/settings", get(settings))
+        .route("/api/v1/settings/camera", put(select_camera))
+        .route(
+            "/api/v1/settings/trace",
+            get(trace_settings).put(update_trace_settings),
+        )
+        .route("/api/v1/devices/cameras", get(cameras))
+        .route("/api/v1/devices/cameras/{id}/modes", get(camera_modes))
+        .route("/api/v1/devices/cameras/{id}/mode", put(camera_set_mode))
+        .route("/api/v1/devices/cameras/{id}/preview", get(camera_preview))
+        .route(
+            "/api/v1/devices/cameras/{id}/performance",
+            get(camera_performance),
+        )
+        .route(
+            "/api/v1/devices/cameras/{id}/detection",
+            get(camera_detection),
+        )
+        .route(
+            "/api/v1/devices/cameras/{id}/calibration/scale",
+            post(camera_lock_scale),
+        )
+        .route(
+            "/api/v1/devices/cameras/{id}/calibration/zero",
+            put(camera_set_zero),
+        )
+        .route(
+            "/api/v1/devices/cameras/{id}/controls",
+            get(camera_controls),
+        )
+        .route(
+            "/api/v1/devices/cameras/{id}/controls/{control_id}",
+            put(camera_set_control),
+        )
+        .route("/api/v1/targets", get(targets))
+        .route("/api/v1/targets/{id}", get(target))
+        .route("/api/v1/session", get(session).post(new_session))
+        .route("/api/v1/history/sessions", get(history_sessions))
+        .route("/api/v1/history/sessions/{id}", get(history_session))
+        .route(
+            "/api/v1/history/sessions/{id}/metrics",
+            get(history_metrics),
+        )
+        .route(
+            "/api/v1/history/sessions/{id}/shots/{number}",
+            get(history_shot),
+        )
+        .route("/api/v1/session/action", post(action))
+        .route("/api/v1/session/camera-shot", post(camera_shot))
+        .route("/api/v1/ws", get(websocket))
+        .route("/", get(index))
+        .route("/{*path}", get(static_asset))
+        .with_state(state);
+
+    let port = std::env::var("OOSST_PORT")
+        .unwrap_or_else(|_| "8080".to_owned())
+        .parse::<u16>()
+        .context("OOSST_PORT must be a valid TCP port")?;
+    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
+        .await
+        .context("binding OOSST to the local station port")?;
+    let address = listener.local_addr()?;
+    println!("OOSST station ready at http://{address}");
+    axum::serve(listener, app).await.context("serving station")
+}
+
+async fn audio_devices() -> Result<Json<Value>, (StatusCode, String)> {
+    tokio::task::spawn_blocking(audio::devices)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map(Json)
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
+}
+
+async fn audio_status(State(state): State<AppState>) -> Json<Value> {
+    Json(state.audio.status())
+}
+
+async fn audio_start(
+    State(state): State<AppState>,
+    Json(config): Json<audio::AudioConfig>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let audio = Arc::clone(&state.audio);
+    tokio::task::spawn_blocking(move || audio.start(config))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    Ok(Json(state.audio.status()))
+}
+
+async fn audio_stop(State(state): State<AppState>) -> Result<Json<Value>, StatusCode> {
+    let audio = Arc::clone(&state.audio);
+    tokio::task::spawn_blocking(move || audio.stop())
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(state.audio.status()))
+}
+
+async fn info() -> Json<Value> {
+    Json(json!({"name":"OOSST", "version":env!("CARGO_PKG_VERSION"), "simulator":true}))
+}
+
+async fn cameras() -> Json<Value> {
+    Json(serde_json::to_value(camera::enumerate()).unwrap_or(Value::Array(Vec::new())))
+}
+
+async fn settings(State(state): State<AppState>) -> Json<Value> {
+    Json(serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null))
+}
+
+async fn trace_settings(State(state): State<AppState>) -> Json<oosst_core::trace::TraceSettings> {
+    Json(state.camera_settings.snapshot().trace)
+}
+
+async fn update_trace_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<oosst_core::trace::TraceSettings>,
+) -> Result<Json<oosst_core::trace::TraceSettings>, (StatusCode, String)> {
+    state
+        .camera_settings
+        .save_trace_settings(settings)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    let (reply, result) = oneshot::channel();
+    state
+        .commands
+        .send(Command::TraceSettings { settings, reply })
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    result
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    Ok(Json(settings))
+}
+
+async fn select_camera(
+    State(state): State<AppState>,
+    Json(request): Json<CameraSelectionRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    camera::select_device(&state.camera_settings, &request.device_id)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    Ok(Json(
+        serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
+    ))
+}
+
+async fn camera_modes(Path(id): Path<String>) -> Result<Json<Value>, (StatusCode, String)> {
+    camera::modes(&id)
+        .map(Json)
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
+}
+
+async fn camera_set_mode(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(mode): Json<camera::CameraModeSetting>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let actual = camera::set_mode(&id, &mode, &state.camera_settings)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    serde_json::to_value(actual)
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+async fn camera_controls(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    camera::controls(&id, &state.camera_settings)
+        .and_then(|controls| serde_json::to_value(controls).map_err(|error| error.to_string()))
+        .map(Json)
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
+}
+
+async fn camera_set_control(
+    State(state): State<AppState>,
+    Path((id, control_id)): Path<(String, String)>,
+    Json(request): Json<CameraControlRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    camera::set_control(&id, &control_id, &request.value, &state.camera_settings)
+        .map(Json)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))
+}
+
+async fn camera_performance(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
+    Json(
+        state
+            .camera_settings
+            .performance_for(&id)
+            .unwrap_or(Value::Null),
+    )
+}
+
+async fn camera_preview(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    let (frames, mut receiver) = mpsc::channel::<Result<Vec<u8>, String>>(2);
+    let settings = Arc::clone(&state.camera_settings);
+    tokio::task::spawn_blocking(move || {
+        if let Err(error) = camera::stream_preview(&id, &settings, frames.clone()) {
+            tracing::warn!(camera = id, %error, "Camera pipeline failed");
+            let _ = frames.try_send(Err(error));
+        }
+    });
+    let stream = async_stream::stream! {
+        while let Some(frame) = receiver.recv().await {
+            match frame {
+                Ok(frame) => {
+                    let header = format!("--oosst-frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n", frame.len());
+                    yield Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::from(header));
+                    yield Ok(bytes::Bytes::from(frame));
+                    yield Ok(bytes::Bytes::from_static(b"\r\n"));
+                }
+                Err(error) => {
+                    yield Err(std::io::Error::other(error));
+                    break;
+                }
+            }
+        }
+    };
+    let mut response = Response::new(Body::from_stream(stream));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("multipart/x-mixed-replace; boundary=oosst-frame"),
+    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn camera_detection(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<DetectionQuery>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let detection = camera::detect_target(&id, query.threshold, &state.camera_settings)
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))?;
+    Ok(Json(match detection {
+        Some(circle) => json!({
+            "found": true,
+            "center_x_px": circle.center_x_px,
+            "center_y_px": circle.center_y_px,
+            "radius_px": circle.radius_px,
+            "confidence": circle.confidence,
+        }),
+        None => json!({"found": false}),
+    }))
+}
+
+async fn camera_lock_scale(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<ScaleLockRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let target_json = target_data(&request.target_id)
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "Unknown target id".to_owned()))?;
+    let target: oosst_core::Target = serde_json::from_str(target_json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    let calibration = camera::lock_scale(
+        &id,
+        &request.target_id,
+        target.black.diameter_mm,
+        request.threshold,
+        &state.camera_settings,
+    )
+    .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    serde_json::to_value(calibration)
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+async fn camera_set_zero(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<ZeroCalibrationRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let calibration = camera::set_zero(
+        &id,
+        &request.target_id,
+        request.zero_x_mm,
+        request.zero_y_mm,
+        &state.camera_settings,
+    )
+    .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    serde_json::to_value(calibration)
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+async fn camera_shot(
+    State(state): State<AppState>,
+    Json(request): Json<CameraShotRequest>,
+) -> Result<Json<Snapshot>, (StatusCode, String)> {
+    let current = session(State(state.clone()))
+        .await
+        .map_err(|status| (status, "Could not read session".to_owned()))?
+        .0;
+    if current.status != "running" {
+        return Err((
+            StatusCode::CONFLICT,
+            "Start a session before recording a camera shot".to_owned(),
+        ));
+    }
+    if current.input_mode != "camera" {
+        return Err((
+            StatusCode::CONFLICT,
+            "Choose Camera input when creating this session".to_owned(),
+        ));
+    }
+    let camera_id = state
+        .camera_settings
+        .snapshot()
+        .selected_device_id
+        .ok_or_else(|| {
+            (
+                StatusCode::CONFLICT,
+                "Select a camera in Settings first".to_owned(),
+            )
+        })?;
+    let aim = camera::capture_aim(
+        &camera_id,
+        &current.target_id,
+        request.threshold,
+        &state.camera_settings,
+    )
+    .map_err(|error| (StatusCode::CONFLICT, error))?;
+    let (reply, result) = oneshot::channel();
+    state
+        .commands
+        .send(Command::CameraShot {
+            x_mm: aim.x_mm,
+            y_mm: aim.y_mm,
+            reply,
+        })
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Station is unavailable".to_owned(),
+            )
+        })?;
+    result
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Station is unavailable".to_owned(),
+            )
+        })?
+        .map_err(|message| (StatusCode::CONFLICT, message))?;
+    session(State(state))
+        .await
+        .map_err(|status| (status, "Could not read session".to_owned()))
+}
+
+async fn targets() -> Json<Value> {
+    Json(json!([
+        {"id":"issf_10m_air_pistol", "name":"10 m Air Pistol"},
+        {"id":"issf_10m_air_rifle", "name":"10 m Air Rifle"},
+        {"id":"issf_25m_precision_pistol", "name":"25 m Precision Pistol"},
+        {"id":"issf_25m_rapid_fire_pistol", "name":"25 m Rapid Fire Pistol"},
+        {"id":"issf_50m_rifle", "name":"50 m Rifle"}
+    ]))
+}
+
+async fn target(Path(id): Path<String>) -> Result<Json<Value>, StatusCode> {
+    let source = match id.as_str() {
+        "issf_10m_air_pistol" => {
+            include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json")
+        }
+        "issf_10m_air_rifle" => {
+            include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json")
+        }
+        "issf_25m_precision_pistol" => {
+            include_str!("../../../oosst-spec/data/targets/issf_25m_precision_pistol.json")
+        }
+        "issf_25m_rapid_fire_pistol" => {
+            include_str!("../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json")
+        }
+        "issf_50m_rifle" => include_str!("../../../oosst-spec/data/targets/issf_50m_rifle.json"),
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    serde_json::from_str(source)
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+async fn history_sessions(
+    State(state): State<AppState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.sessions())
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
+}
+
+async fn history_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.session(&id))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+        .map(Json)
+        .ok_or((StatusCode::NOT_FOUND, "Session not found".to_owned()))
+}
+
+async fn history_shot(
+    State(state): State<AppState>,
+    Path((id, number)): Path<(String, usize)>,
+    Query(query): Query<AnalysisQuery>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    if !(250..=5000).contains(&query.control_ms) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Control window must be 250-5000 ms".into(),
+        ));
+    }
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.shot_with_control(&id, number, query.control_ms))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+        .map(Json)
+        .ok_or((StatusCode::NOT_FOUND, "Shot not found".to_owned()))
+}
+
+async fn history_metrics(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<AnalysisQuery>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    if !(250..=5000).contains(&query.control_ms) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Control window must be 250-5000 ms".into(),
+        ));
+    }
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".into(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.session_metrics(&id, query.control_ms))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+        .map(Json)
+        .ok_or((StatusCode::NOT_FOUND, "Session not found".into()))
+}
+
+async fn session(State(state): State<AppState>) -> Result<Json<Snapshot>, StatusCode> {
+    let (reply, result) = oneshot::channel();
+    state
+        .commands
+        .send(Command::Snapshot(reply))
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    result
+        .await
+        .map(Json)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+}
+
+async fn new_session(
+    State(state): State<AppState>,
+    Json(request): Json<NewSessionRequest>,
+) -> Result<Json<Snapshot>, (StatusCode, String)> {
+    if target_data(&request.target_id).is_none() {
+        return Err((StatusCode::BAD_REQUEST, "Unknown target id".to_owned()));
+    }
+    match request.input_mode.as_str() {
+        "simulator" => {}
+        "camera" => {
+            let settings = state.camera_settings.snapshot();
+            let camera_id = settings.selected_device_id.ok_or_else(|| {
+                (
+                    StatusCode::CONFLICT,
+                    "Select a camera in Settings first".to_owned(),
+                )
+            })?;
+            if !settings
+                .calibrations
+                .contains_key(&format!("{camera_id}|{}", request.target_id))
+            {
+                return Err((
+                    StatusCode::CONFLICT,
+                    "Lock the camera scale for this target in Settings first".to_owned(),
+                ));
+            }
+        }
+        _ => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Input mode must be simulator or camera".to_owned(),
+            ))
+        }
+    }
+    let (reply, result) = oneshot::channel();
+    state
+        .commands
+        .send(Command::NewSession {
+            title: request.title,
+            target_id: request.target_id,
+            input_mode: request.input_mode,
+            reply,
+        })
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Station is unavailable".to_owned(),
+            )
+        })?;
+    result
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Station is unavailable".to_owned(),
+            )
+        })?
+        .map_err(|message| (StatusCode::CONFLICT, message))?;
+    session(State(state))
+        .await
+        .map_err(|status| (status, "Could not read session".to_owned()))
+}
+
+async fn action(
+    State(state): State<AppState>,
+    Json(request): Json<ActionRequest>,
+) -> Result<Json<Snapshot>, (StatusCode, String)> {
+    let (reply, result) = oneshot::channel();
+    state
+        .commands
+        .send(Command::Action {
+            name: request.name,
+            reply,
+        })
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Station is unavailable".to_owned(),
+            )
+        })?;
+    result
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Station is unavailable".to_owned(),
+            )
+        })?
+        .map_err(|message| (StatusCode::CONFLICT, message))?;
+    session(State(state))
+        .await
+        .map_err(|status| (status, "Could not read session".to_owned()))
+}
+
+async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> impl IntoResponse {
+    upgrade.on_upgrade(move |socket| stream_events(socket, state))
+}
+
+async fn stream_events(mut socket: WebSocket, state: AppState) {
+    let mut receiver = state.events.subscribe();
+    let (reply, result) = oneshot::channel();
+    if state.commands.send(Command::Snapshot(reply)).await.is_ok() {
+        if let Ok(snapshot) = result.await {
+            let welcome = json!({"type":"state", "ch":"state", "seq":0, "t_us":snapshot.elapsed_us, "data":snapshot});
+            if socket
+                .send(Message::Text(welcome.to_string().into()))
+                .await
+                .is_err()
+            {
+                return;
+            }
+        }
+    }
+    let trace_settings =
+        json!({"type":"trace_settings","ch":"state","data":state.camera_settings.snapshot().trace});
+    if socket
+        .send(Message::Text(trace_settings.to_string().into()))
+        .await
+        .is_err()
+    {
+        return;
+    }
+    loop {
+        tokio::select! {
+            event = receiver.recv() => match event {
+                Ok(event) => {
+                    if socket.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; }
+                }
+                Err(broadcast::error::RecvError::Lagged(count)) => {
+                    let gap = json!({"type":"gap", "ch":"aim", "data":{"dropped":count}});
+                    if socket.send(Message::Text(gap.to_string().into())).await.is_err() { break; }
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            },
+            incoming = socket.recv() => match incoming {
+                Some(Ok(Message::Close(_))) | None => break,
+                Some(Ok(Message::Ping(payload))) => {
+                    if socket.send(Message::Pong(payload)).await.is_err() { break; }
+                }
+                Some(Err(_)) => break,
+                _ => {}
+            }
+        }
+    }
+}
+
+async fn index() -> Response {
+    asset_response("index.html")
+}
+
+async fn static_asset(Path(path): Path<String>) -> Response {
+    asset_response(&path)
+}
+
+fn asset_response(path: &str) -> Response {
+    let path = if path.is_empty() { "index.html" } else { path };
+    let content = WebAssets::get(path).or_else(|| WebAssets::get("index.html"));
+    match content {
+        Some(file) => {
+            let mime = mime_guess::from_path(path).first_or_octet_stream();
+            let mut response = Response::new(Body::from(file.data));
+            *response.status_mut() = StatusCode::OK;
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_str(mime.as_ref())
+                    .unwrap_or(HeaderValue::from_static("application/octet-stream")),
+            );
+            response
+        }
+        None => (
+            StatusCode::NOT_FOUND,
+            "Web app assets are missing. Run `npm --prefix web run build`.",
+        )
+            .into_response(),
+    }
+}
+
+fn target_data(id: &str) -> Option<&'static str> {
+    match id {
+        "issf_10m_air_pistol" => Some(include_str!(
+            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+        )),
+        "issf_10m_air_rifle" => Some(include_str!(
+            "../../../oosst-spec/data/targets/issf_10m_air_rifle.json"
+        )),
+        "issf_25m_precision_pistol" => Some(include_str!(
+            "../../../oosst-spec/data/targets/issf_25m_precision_pistol.json"
+        )),
+        "issf_25m_rapid_fire_pistol" => Some(include_str!(
+            "../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json"
+        )),
+        "issf_50m_rifle" => Some(include_str!(
+            "../../../oosst-spec/data/targets/issf_50m_rifle.json"
+        )),
+        _ => None,
+    }
+}
+
+struct Actor {
+    recording: bool,
+    recorded_points: Vec<history::RecordedPoint>,
+    trace_settings: oosst_core::trace::TraceSettings,
+    trace_gate: oosst_core::trace::LiveTrace,
+    camera_state_tick: u32,
+    accept_audio_after: Option<Instant>,
+    snapshot: Snapshot,
+    target: Option<Target>,
+    session_started: Option<Instant>,
+    paused_at: Option<Instant>,
+    paused_total: Duration,
+    aim_seq: u64,
+    shot_seq: u64,
+    state_seq: u64,
+    simulator_ticks: u64,
+    events: broadcast::Sender<ServerEvent>,
+}
+
+async fn run_inputs(state: AppState) {
+    let mut ticker = time::interval(Duration::from_millis(20));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut pending = Vec::<audio::SoundCandidate>::new();
+    let mut last_camera_sequence = None;
+    let mut camera_visible = false;
+    let mut retry_at = Instant::now();
+    loop {
+        ticker.tick().await;
+        let (reply, result) = oneshot::channel();
+        if state.commands.send(Command::Snapshot(reply)).await.is_err() {
+            break;
+        }
+        let Ok(snapshot) = result.await else { break };
+        let selected = state.camera_settings.snapshot().selected_device_id;
+        let active = snapshot.status == "running" && snapshot.input_mode == "camera";
+        if active {
+            if let Some(id) = selected.as_ref() {
+                state.camera_settings.stop_other_session_captures(id);
+                let running = state
+                    .camera_settings
+                    .performance_for(id)
+                    .is_some_and(|stats| stats["running"] == true);
+                if running || Instant::now() >= retry_at {
+                    let settings = Arc::clone(&state.camera_settings);
+                    let camera_id = id.clone();
+                    let started = tokio::task::spawn_blocking(move || {
+                        camera::ensure_session_capture(camera_id, settings)
+                    })
+                    .await;
+                    if let Ok(Err(error)) = started {
+                        retry_at = Instant::now() + Duration::from_secs(1);
+                        state
+                            .audio
+                            .record_event(json!({"accepted":false,"reason":error}));
+                    }
+                }
+                if let Some((sequence, at, aim)) =
+                    state.camera_settings.live_aim(id, &snapshot.target_id)
+                {
+                    camera_visible = true;
+                    if last_camera_sequence != Some(sequence) {
+                        last_camera_sequence = Some(sequence);
+                        let _ = state
+                            .commands
+                            .send(Command::CameraAim {
+                                at,
+                                x_mm: aim.x_mm,
+                                y_mm: aim.y_mm,
+                            })
+                            .await;
+                    }
+                } else if camera_visible {
+                    camera_visible = false;
+                    let _ = state.commands.send(Command::TrackingLost).await;
+                }
+            }
+        } else {
+            state.camera_settings.stop_session_capture();
+            last_camera_sequence = None;
+            camera_visible = false;
+        }
+        while let Some(candidate) = state.audio.pop_candidate() {
+            pending.push(candidate);
+        }
+        let mut remaining = Vec::new();
+        for candidate in pending.drain(..) {
+            let aim = if !candidate.is_active() {
+                Err("Audio capture stopped or changed before decision".to_owned())
+            } else if active {
+                selected
+                    .as_ref()
+                    .ok_or_else(|| "No camera selected".to_owned())
+                    .and_then(|id| {
+                        state
+                            .camera_settings
+                            .aim_at(id, &snapshot.target_id, candidate.at)
+                    })
+            } else {
+                Err("No running camera session".to_owned())
+            };
+            if active
+                && aim
+                    .as_ref()
+                    .is_err_and(|error| error.contains("Waiting for camera samples"))
+                && Instant::now() < candidate.at + Duration::from_millis(75)
+            {
+                remaining.push(candidate);
+                continue;
+            }
+            let (reply, result) = oneshot::channel();
+            if state
+                .commands
+                .send(Command::AudioShot {
+                    at: candidate.at,
+                    aim,
+                    reply,
+                })
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let decision = match result.await {
+                Ok(Ok(())) => {
+                    json!({"accepted":true,"reason":"shot recorded","level_dbfs":candidate.level_dbfs})
+                }
+                Ok(Err(error)) => {
+                    json!({"accepted":false,"reason":error,"level_dbfs":candidate.level_dbfs})
+                }
+                Err(_) => return,
+            };
+            state.audio.record_event(decision);
+        }
+        pending = remaining;
+    }
+}
+
+#[cfg(test)]
+async fn run_actor(commands: mpsc::Receiver<Command>, events: broadcast::Sender<ServerEvent>) {
+    run_actor_with_history(commands, events, None).await;
+}
+
+async fn commit_history(
+    actor: &mut Actor,
+    writer: Option<&history::HistoryWriter>,
+    saved: &mut Snapshot,
+) -> Result<(), String> {
+    if let Some(writer) = writer {
+        let points = std::mem::take(&mut actor.recorded_points);
+        if let Err(error) = writer.save(actor.snapshot.clone(), points.clone()).await {
+            actor.recorded_points = points;
+            actor.snapshot = saved.clone();
+            if actor.snapshot.status == "running" || actor.snapshot.status == "paused" {
+                actor.snapshot.status = "paused".to_owned();
+                actor.paused_at = Some(Instant::now());
+            } else {
+                actor.session_started = None;
+            }
+            return Err(format!("History write failed; session stopped: {error}"));
+        }
+        *saved = actor.snapshot.clone();
+    }
+    Ok(())
+}
+
+async fn run_actor_with_history(
+    mut commands: mpsc::Receiver<Command>,
+    events: broadcast::Sender<ServerEvent>,
+    writer: Option<history::HistoryWriter>,
+) {
+    let (pending_events, mut pending) = broadcast::channel(2048);
+    let mut actor = Actor::new(pending_events);
+    actor.recording = writer.is_some();
+    let mut saved = actor.snapshot.clone();
+    let mut last_flush = Instant::now();
+    let mut ticker = time::interval(Duration::from_millis(33));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            command = commands.recv() => match command {
+                Some(Command::TraceSettings {settings,reply}) => {
+                    actor.refresh_elapsed(); actor.trace_gate.advance(actor.snapshot.elapsed_us);
+                    let result = actor.trace_gate.set_settings(settings).map_err(str::to_owned);
+                    if result.is_ok() {
+                        actor.trace_settings = settings; actor.state_seq += 1;
+                        let _ = actor.events.send(ServerEvent {kind:"trace_settings",ch:"state",seq:actor.state_seq,
+                            t_us:actor.snapshot.elapsed_us,data:json!(settings)});
+                    }
+                    let _ = reply.send(result);
+                }
+                Some(Command::TrackingLost) => {
+                    actor.refresh_elapsed(); actor.trace_gate.observe_absence(actor.snapshot.elapsed_us);
+                    let _ = actor.events.send(ServerEvent {kind:"tracking_lost",ch:"aim",seq:actor.aim_seq,
+                        t_us:actor.snapshot.elapsed_us,data:json!({})});
+                }
+                Some(Command::CameraAim { at,x_mm,y_mm }) => {
+                    if actor.snapshot.status == "running" && actor.snapshot.input_mode == "camera" {
+                        actor.refresh_elapsed(); actor.aim_seq += 1;
+                        let t_us = actor.session_started.and_then(|started| at.checked_duration_since(started))
+                            .unwrap_or_default().saturating_sub(actor.paused_total).as_micros() as i64;
+                        actor.trace_gate.push(x_mm,y_mm,t_us,actor.aim_seq);
+                        actor.record_trace_point();
+                        let _ = actor.events.send(ServerEvent { kind:"aim", ch:"aim", seq:actor.aim_seq,
+                            t_us, data:json!({"x_mm":x_mm,"y_mm":y_mm}) });
+                    }
+                }
+                Some(Command::AudioShot { at,aim,reply }) => {
+                    let mut result = actor.record_audio_shot(at,aim);
+                    if result.is_ok() { result = commit_history(&mut actor,writer.as_ref(),&mut saved).await; }
+                    if result.is_err() { while pending.try_recv().is_ok() {} actor.publish_state(); }
+                    let _ = reply.send(result);
+                }
+                Some(Command::Snapshot(reply)) => { actor.refresh_elapsed(); let _ = reply.send(actor.snapshot.clone()); }
+                Some(Command::NewSession { title, target_id, input_mode, reply }) => {
+                    let mut result = commit_history(&mut actor,writer.as_ref(),&mut saved).await;
+                    if result.is_ok() { result = actor.new_session(title, target_id, input_mode); }
+                    if result.is_ok() { result = commit_history(&mut actor,writer.as_ref(),&mut saved).await; }
+                    let _ = reply.send(result);
+                    actor.publish_state();
+                }
+                Some(Command::Action { name, reply }) => {
+                    let mut result = actor.action(&name);
+                    if result.is_ok() { result = commit_history(&mut actor,writer.as_ref(),&mut saved).await; }
+                    if result.is_err() { while pending.try_recv().is_ok() {} }
+                    let _ = reply.send(result);
+                    actor.publish_state();
+                }
+                Some(Command::CameraShot { x_mm, y_mm, reply }) => {
+                    let mut result = actor.record_camera_shot(x_mm, y_mm);
+                    if result.is_ok() { result = commit_history(&mut actor,writer.as_ref(),&mut saved).await; }
+                    if result.is_err() { while pending.try_recv().is_ok() {} }
+                    let _ = reply.send(result);
+                    actor.publish_state();
+                }
+                None => { let _ = commit_history(&mut actor,writer.as_ref(),&mut saved).await; break; },
+            },
+            _ = ticker.tick() => actor.tick(),
+        }
+        let mut outgoing = Vec::new();
+        while let Ok(event) = pending.try_recv() {
+            outgoing.push(event);
+        }
+        if (outgoing.iter().any(|event| event.kind == "shot")
+            && actor.snapshot.shots.len() != saved.shots.len())
+            || last_flush.elapsed() >= Duration::from_secs(1)
+        {
+            match commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                Ok(()) => last_flush = Instant::now(),
+                Err(error) => {
+                    outgoing.retain(|event| event.kind != "shot");
+                    outgoing.retain(|event| event.kind != "state");
+                    let _ = events.send(ServerEvent {
+                        kind: "error",
+                        ch: "state",
+                        seq: actor.state_seq,
+                        t_us: actor.snapshot.elapsed_us,
+                        data: json!({"message":error}),
+                    });
+                    actor.publish_state();
+                }
+            }
+        }
+        for event in outgoing {
+            let _ = events.send(event);
+        }
+    }
+}
+
+impl Actor {
+    fn new(events: broadcast::Sender<ServerEvent>) -> Self {
+        Self {
+            recording: false,
+            recorded_points: Vec::new(),
+            trace_settings: oosst_core::trace::TraceSettings::default(),
+            trace_gate: oosst_core::trace::LiveTrace::default(),
+            camera_state_tick: 0,
+            accept_audio_after: None,
+            snapshot: Snapshot::default(),
+            target: None,
+            session_started: None,
+            paused_at: None,
+            paused_total: Duration::ZERO,
+            aim_seq: 0,
+            shot_seq: 0,
+            state_seq: 0,
+            simulator_ticks: 0,
+            events,
+        }
+    }
+
+    fn new_session(
+        &mut self,
+        title: String,
+        target_id: String,
+        input_mode: String,
+    ) -> Result<(), String> {
+        if self.snapshot.status == "running" || self.snapshot.status == "paused" {
+            return Err("End the active session before creating another".to_owned());
+        }
+        if input_mode != "simulator" && input_mode != "camera" {
+            return Err("Input mode must be simulator or camera".to_owned());
+        }
+        let json = target_data(&target_id).ok_or_else(|| "Unknown target id".to_owned())?;
+        self.target = Some(serde_json::from_str(json).map_err(|error| error.to_string())?);
+        self.trace_gate = oosst_core::trace::LiveTrace::default();
+        self.trace_gate
+            .set_settings(self.trace_settings)
+            .map_err(str::to_owned)?;
+        if let Some(target) = self.target.as_ref() {
+            self.trace_gate.configure_target(target);
+        }
+        self.snapshot = Snapshot {
+            session_id: Some(uuid::Uuid::now_v7().to_string()),
+            status: "created".to_owned(),
+            title,
+            target_id,
+            input_mode,
+            elapsed_us: 0,
+            shots: Vec::new(),
+        };
+        self.session_started = None;
+        self.accept_audio_after = None;
+        self.paused_at = None;
+        self.paused_total = Duration::ZERO;
+        self.aim_seq = 0;
+        self.shot_seq = 0;
+        self.simulator_ticks = 0;
+        self.recorded_points.clear();
+        Ok(())
+    }
+
+    fn action(&mut self, name: &str) -> Result<(), String> {
+        match name {
+            "session.start" if self.snapshot.status == "created" => {
+                self.snapshot.status = "running".to_owned();
+                self.session_started = Some(Instant::now());
+                self.accept_audio_after = self.session_started;
+                self.paused_total = Duration::ZERO;
+                Ok(())
+            }
+            "session.pause" if self.snapshot.status == "running" => {
+                self.paused_at = Some(Instant::now());
+                self.refresh_elapsed();
+                self.snapshot.status = "paused".to_owned();
+                self.trace_gate.end_episode();
+                Ok(())
+            }
+            "session.resume" if self.snapshot.status == "paused" => {
+                if let Some(paused_at) = self.paused_at.take() {
+                    self.paused_total += paused_at.elapsed();
+                }
+                self.snapshot.status = "running".to_owned();
+                self.accept_audio_after = Some(Instant::now());
+                Ok(())
+            }
+            "session.end"
+                if self.snapshot.status == "running" || self.snapshot.status == "paused" =>
+            {
+                self.refresh_elapsed();
+                self.snapshot.status = "ended".to_owned();
+                self.trace_gate.end_episode();
+                self.paused_at = None;
+                Ok(())
+            }
+            "sim.shot"
+                if self.snapshot.status == "running" && self.snapshot.input_mode == "simulator" =>
+            {
+                self.refresh_elapsed();
+                self.add_shot()
+            }
+            "sim.shot" => {
+                Err("Start a simulator session before firing a simulated shot".to_owned())
+            }
+            _ => Err(format!(
+                "Action {name} is not valid while the session is {}",
+                self.snapshot.status
+            )),
+        }
+    }
+
+    fn tick(&mut self) {
+        if self.snapshot.status != "running" {
+            return;
+        }
+        self.refresh_elapsed();
+        self.trace_gate.advance(self.snapshot.elapsed_us);
+        if self.snapshot.input_mode == "camera" {
+            self.camera_state_tick += 1;
+            if self.camera_state_tick.is_multiple_of(30) {
+                self.publish_state();
+            }
+            return;
+        }
+        self.simulator_ticks += 1;
+        if self.simulator_ticks.is_multiple_of(150) {
+            let _ = self.add_shot();
+        } else {
+            self.publish_simulator_aim();
+        }
+        if self.simulator_ticks.is_multiple_of(30) {
+            self.publish_state();
+        }
+    }
+
+    fn publish_simulator_aim(&mut self) -> Option<oosst_core::AimPosition> {
+        let target = self.target.as_ref()?;
+        let aim = oosst_core::simulator_aim(target, self.snapshot.elapsed_us);
+        self.aim_seq += 1;
+        self.trace_gate
+            .push(aim.x_mm, aim.y_mm, self.snapshot.elapsed_us, self.aim_seq);
+        self.record_trace_point();
+        let sample = json!({
+            "x_mm": aim.x_mm,
+            "y_mm": aim.y_mm,
+        });
+        let _ = self.events.send(ServerEvent {
+            kind: "aim",
+            ch: "aim",
+            seq: self.aim_seq,
+            t_us: self.snapshot.elapsed_us,
+            data: sample,
+        });
+        Some(aim)
+    }
+
+    fn record_trace_point(&mut self) {
+        if !self.recording {
+            return;
+        }
+        if let (Some(point), Some(episode_start_us)) = (
+            self.trace_gate.latest_point(),
+            self.trace_gate.episode_start_us(),
+        ) {
+            if point.seq == self.aim_seq
+                && self
+                    .recorded_points
+                    .last()
+                    .is_none_or(|last| last.point.seq != point.seq)
+            {
+                self.recorded_points.push(history::RecordedPoint {
+                    episode_start_us,
+                    point,
+                });
+            }
+        }
+    }
+
+    fn add_shot(&mut self) -> Result<(), String> {
+        if let Some(aim) = self.publish_simulator_aim() {
+            self.add_shot_at(aim.x_mm, aim.y_mm)
+        } else {
+            Err("No simulator target selected".to_owned())
+        }
+    }
+
+    fn record_camera_shot(&mut self, x_mm: f64, y_mm: f64) -> Result<(), String> {
+        if self.snapshot.status != "running" {
+            return Err("Start a session before recording a camera shot".to_owned());
+        }
+        self.refresh_elapsed();
+        self.add_shot_at(x_mm, y_mm)
+    }
+
+    fn record_audio_shot(
+        &mut self,
+        at: Instant,
+        aim: Result<oosst_core::AimPosition, String>,
+    ) -> Result<(), String> {
+        if self.snapshot.status != "running" || self.snapshot.input_mode != "camera" {
+            return Err("No running camera session".to_owned());
+        }
+        let started = self.session_started.ok_or("Session clock is unavailable")?;
+        let accepting_since = self
+            .accept_audio_after
+            .ok_or("Session audio gate is unavailable")?;
+        if at < accepting_since + Duration::from_millis(300) {
+            return Err("Need 300 ms tracking after start or resume".to_owned());
+        }
+        if at < started {
+            return Err("Audio trigger predates this session".to_owned());
+        }
+        let aim = aim?;
+        let t_us = at
+            .duration_since(started)
+            .saturating_sub(self.paused_total)
+            .as_micros() as i64;
+        self.add_shot_at_time(aim.x_mm, aim.y_mm, t_us)
+    }
+
+    fn add_shot_at(&mut self, x_mm: f64, y_mm: f64) -> Result<(), String> {
+        self.add_shot_at_time(x_mm, y_mm, self.snapshot.elapsed_us)
+    }
+
+    fn add_shot_at_time(&mut self, x_mm: f64, y_mm: f64, t_us: i64) -> Result<(), String> {
+        if self.trace_gate.is_empty() {
+            self.aim_seq += 1;
+            self.trace_gate.push(x_mm, y_mm, t_us, self.aim_seq);
+            self.record_trace_point();
+            let _ = self.events.send(ServerEvent {
+                kind: "aim",
+                ch: "aim",
+                seq: self.aim_seq,
+                t_us,
+                data: json!({"x_mm":x_mm,"y_mm":y_mm}),
+            });
+        }
+        if !self.trace_gate.can_shoot_at(t_us) {
+            return Err("Move aim outside the target and return before the next shot".to_owned());
+        }
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
+        let score = score_shot(target, x_mm, y_mm, target.default_projectile_diameter_mm)
+            .map_err(|error| format!("Could not score shot: {error:?}"))?;
+        let number = self.snapshot.shots.len() + 1;
+        self.trace_gate.shot(t_us);
+        let shot = ShotView {
+            episode_start_us: self.trace_gate.episode_start_us().unwrap_or(t_us),
+            t_us,
+            timing_approx: self.snapshot.input_mode == "camera",
+            number,
+            x_mm,
+            y_mm,
+            score_int: score.score_int,
+            score_tenths: score.score_tenths,
+            inner_ten: score.inner_ten,
+        };
+        self.snapshot.shots.push(shot.clone());
+        self.shot_seq += 1;
+        let _ = self.events.send(ServerEvent {
+            kind: "shot",
+            ch: "shot",
+            seq: self.shot_seq,
+            t_us,
+            data: serde_json::to_value(shot).unwrap_or(Value::Null),
+        });
+        self.publish_state();
+        Ok(())
+    }
+
+    fn refresh_elapsed(&mut self) {
+        if let Some(started) = self.session_started {
+            let paused =
+                self.paused_total + self.paused_at.map_or(Duration::ZERO, |at| at.elapsed());
+            self.snapshot.elapsed_us = started.elapsed().saturating_sub(paused).as_micros() as i64;
+        }
+    }
+
+    fn publish_state(&mut self) {
+        self.state_seq += 1;
+        let _ = self.events.send(ServerEvent {
+            kind: "state",
+            ch: "state",
+            seq: self.state_seq,
+            t_us: self.snapshot.elapsed_us,
+            data: serde_json::to_value(&self.snapshot).unwrap_or(Value::Null),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn fr_data_002_published_shots_are_already_committed_with_trace() {
+        let path =
+            std::env::temp_dir().join(format!("oosst-actor-history-{}.db", uuid::Uuid::now_v7()));
+        let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+        let (commands, receiver) = mpsc::channel(16);
+        let (events, mut subscriber) = broadcast::channel(64);
+        let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::NewSession {
+                title: "Committed shot".into(),
+                target_id: default_target(),
+                input_mode: "simulator".into(),
+                reply,
+            })
+            .await
+            .expect("new session");
+        result.await.expect("reply").expect("created");
+        for name in ["session.start", "sim.shot"] {
+            let (reply, result) = oneshot::channel();
+            commands
+                .send(Command::Action {
+                    name: name.into(),
+                    reply,
+                })
+                .await
+                .expect("action");
+            result.await.expect("reply").expect("accepted");
+        }
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Snapshot(reply))
+            .await
+            .expect("snapshot");
+        let snapshot = result.await.expect("snapshot reply");
+        let shot_event = time::timeout(Duration::from_secs(1), async {
+            loop {
+                let event = subscriber.recv().await.expect("event");
+                if event.kind == "shot" {
+                    break event;
+                }
+            }
+        })
+        .await
+        .expect("shot published");
+        let recorded = store
+            .shot(snapshot.session_id.as_deref().expect("ID"), 1)
+            .expect("read")
+            .expect("committed before publish");
+        assert_eq!(
+            recorded["shot"]["score_tenths"],
+            shot_event.data["score_tenths"]
+        );
+        assert!(!recorded["points"].as_array().expect("trace").is_empty());
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "session.end".into(),
+                reply,
+            })
+            .await
+            .expect("end");
+        result.await.expect("reply").expect("ended");
+        drop(commands);
+        actor.await.expect("actor stops");
+        drop(store);
+        std::fs::remove_file(path).expect("cleanup");
+    }
+
+    #[tokio::test]
+    async fn fr_data_002_storage_failure_pauses_without_publishing_uncommitted_shot() {
+        let (commands, receiver) = mpsc::channel(16);
+        let (events, mut subscriber) = broadcast::channel(64);
+        let actor = tokio::spawn(run_actor_with_history(
+            receiver,
+            events,
+            Some(history::HistoryWriter::reject_shot_writes()),
+        ));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::NewSession {
+                title: "Failure test".into(),
+                target_id: default_target(),
+                input_mode: "simulator".into(),
+                reply,
+            })
+            .await
+            .expect("new");
+        result.await.expect("reply").expect("session");
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "session.start".into(),
+                reply,
+            })
+            .await
+            .expect("start");
+        result.await.expect("reply").expect("started");
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "sim.shot".into(),
+                reply,
+            })
+            .await
+            .expect("shot");
+        assert!(result
+            .await
+            .expect("reply")
+            .expect_err("failed write")
+            .contains("History write failed"));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Snapshot(reply))
+            .await
+            .expect("snapshot");
+        let snapshot = result.await.expect("reply");
+        assert_eq!(snapshot.status, "paused");
+        assert!(snapshot.shots.is_empty());
+        while let Ok(event) = subscriber.try_recv() {
+            assert_ne!(event.kind, "shot");
+        }
+        drop(commands);
+        actor.await.expect("actor stops");
+    }
+
+    #[test]
+    fn fr_shot_004_trace_must_leave_and_return_before_another_shot() {
+        let (events, _) = broadcast::channel(32);
+        let mut actor = Actor::new(events);
+        actor.trace_settings = oosst_core::trace::TraceSettings {
+            outside_hold_ms: 2000,
+        };
+        actor
+            .new_session("rearm".into(), default_target(), "camera".into())
+            .expect("session");
+        actor.action("session.start").expect("start");
+        actor.add_shot_at_time(0.0, 0.0, 0).expect("first shot");
+        actor.trace_gate.advance(2_000_000);
+        assert!(actor.add_shot_at_time(0.0, 0.0, 2_000_000).is_err());
+        actor.trace_gate.push(1000.0, 0.0, 2_100_000, 2);
+        assert!(actor.add_shot_at_time(1000.0, 0.0, 2_100_000).is_err());
+        actor.trace_gate.push(0.0, 0.0, 3_600_000, 3);
+        assert!(actor.add_shot_at_time(0.0, 0.0, 3_600_000).is_err());
+        actor.trace_gate.push(1000.0, 0.0, 3_700_000, 4);
+        actor.trace_gate.push(0.0, 0.0, 5_700_000, 5);
+        actor
+            .add_shot_at_time(0.0, 0.0, 5_700_000)
+            .expect("rearmed shot");
+        assert_eq!(actor.snapshot.shots.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn fr_live_002_trace_settings_are_validated_and_broadcast() {
+        let (commands, receiver) = mpsc::channel(8);
+        let (events, mut subscriber) = broadcast::channel(16);
+        let actor = tokio::spawn(run_actor(receiver, events));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::TraceSettings {
+                settings: oosst_core::trace::TraceSettings {
+                    outside_hold_ms: 2000,
+                },
+                reply,
+            })
+            .await
+            .expect("settings command");
+        result.await.expect("reply").expect("settings accepted");
+        let event = subscriber.recv().await.expect("settings event");
+        assert_eq!(event.kind, "trace_settings");
+        assert_eq!(event.data["outside_hold_ms"], 2000);
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::TraceSettings {
+                settings: oosst_core::trace::TraceSettings { outside_hold_ms: 0 },
+                reply,
+            })
+            .await
+            .expect("invalid settings command");
+        assert!(result.await.expect("reply").is_err());
+        assert!(subscriber.try_recv().is_err());
+        drop(commands);
+        actor.await.expect("actor stops");
+    }
+
+    #[tokio::test]
+    async fn fr_shot_001_threshold_candidate_scores_bracketed_camera_aim() {
+        let (commands, receiver) = mpsc::channel(128);
+        let (events, _) = broadcast::channel(128);
+        let actor = tokio::spawn(run_actor(receiver, events.clone()));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::NewSession {
+                title: "Threshold integration".to_owned(),
+                target_id: "issf_10m_air_pistol".to_owned(),
+                input_mode: "camera".to_owned(),
+                reply,
+            })
+            .await
+            .expect("session command");
+        result.await.expect("reply").expect("session");
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "session.start".to_owned(),
+                reply,
+            })
+            .await
+            .expect("start command");
+        result.await.expect("reply").expect("start");
+        time::sleep(Duration::from_millis(350)).await;
+        let at = Instant::now();
+        let audio = Arc::new(audio::AudioService::new());
+        audio.inject_threshold_sample(0.2, at);
+        let state = AppState {
+            history: None,
+            commands: commands.clone(),
+            events,
+            camera_settings: Arc::new(camera::CameraSettingsStore::with_audio_test_history(at)),
+            audio: audio.clone(),
+        };
+        let inputs = tokio::spawn(run_inputs(state));
+        let snapshot = time::timeout(Duration::from_secs(1), async {
+            loop {
+                let (reply, result) = oneshot::channel();
+                commands
+                    .send(Command::Snapshot(reply))
+                    .await
+                    .expect("snapshot command");
+                let snapshot = result.await.expect("snapshot");
+                if !snapshot.shots.is_empty() {
+                    break snapshot;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("automatic threshold shot");
+        assert_eq!(snapshot.shots.len(), 1);
+        assert!((snapshot.shots[0].x_mm + 0.5).abs() < 0.001);
+        assert_eq!(snapshot.shots[0].score_int, 10);
+        assert!(snapshot.shots[0].t_us >= 300_000);
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "session.pause".to_owned(),
+                reply,
+            })
+            .await
+            .expect("pause command");
+        result.await.expect("reply").expect("pause");
+        audio.inject_threshold_sample(0.2, Instant::now());
+        time::timeout(Duration::from_secs(1), async {
+            while audio.status()["last_event"]["accepted"] != false {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("paused trigger rejected");
+        inputs.abort();
+        actor.abort();
+        audio.stop();
+    }
+
+    #[test]
+    fn fr_shot_001_audio_shots_require_running_camera_session_and_valid_aim() {
+        let (events, _) = broadcast::channel(16);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session(
+                "Audio test".to_owned(),
+                "issf_10m_air_pistol".to_owned(),
+                "camera".to_owned(),
+            )
+            .expect("session");
+        assert!(actor
+            .record_audio_shot(
+                Instant::now(),
+                Ok(oosst_core::AimPosition {
+                    x_mm: 1.0,
+                    y_mm: 2.0
+                })
+            )
+            .is_err());
+        actor.action("session.start").expect("start");
+        let started = Instant::now() - Duration::from_secs(1);
+        actor.session_started = Some(started);
+        actor.accept_audio_after = Some(started);
+        actor
+            .record_audio_shot(
+                started + Duration::from_millis(500),
+                Ok(oosst_core::AimPosition {
+                    x_mm: 1.0,
+                    y_mm: 2.0,
+                }),
+            )
+            .expect("shot");
+        assert_eq!(actor.snapshot.shots[0].t_us, 500_000);
+        assert_eq!(actor.snapshot.shots[0].x_mm, 1.0);
+        assert!(actor
+            .record_audio_shot(Instant::now(), Err("not aiming".to_owned()))
+            .is_err());
+        actor.action("session.pause").expect("pause");
+        assert!(actor
+            .record_audio_shot(
+                Instant::now(),
+                Ok(oosst_core::AimPosition {
+                    x_mm: 1.0,
+                    y_mm: 2.0
+                })
+            )
+            .is_err());
+        actor.action("session.resume").expect("resume");
+        assert!(actor
+            .record_audio_shot(
+                started + Duration::from_millis(500),
+                Ok(oosst_core::AimPosition {
+                    x_mm: 1.0,
+                    y_mm: 2.0
+                })
+            )
+            .is_err());
+        assert_eq!(actor.snapshot.shots.len(), 1);
+    }
+    use super::*;
+
+    #[tokio::test]
+    async fn fr_sim_001_session_requires_explicit_start_and_scores_simulated_shot() {
+        let (commands, command_rx) = mpsc::channel(16);
+        let (events, _) = broadcast::channel(16);
+        tokio::spawn(run_actor(command_rx, events));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::NewSession {
+                title: "test".into(),
+                target_id: default_target(),
+                input_mode: "simulator".to_owned(),
+                reply,
+            })
+            .await
+            .expect("actor accepts new session");
+        assert!(result.await.expect("new session result").is_ok());
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "sim.shot".into(),
+                reply,
+            })
+            .await
+            .expect("actor accepts command");
+        assert!(result.await.expect("action result").is_err());
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "session.start".into(),
+                reply,
+            })
+            .await
+            .expect("actor accepts command");
+        assert!(result.await.expect("action result").is_ok());
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Action {
+                name: "sim.shot".into(),
+                reply,
+            })
+            .await
+            .expect("actor accepts command");
+        assert!(result.await.expect("action result").is_ok());
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::Snapshot(reply))
+            .await
+            .expect("actor accepts snapshot request");
+        let snapshot = result.await.expect("snapshot response");
+        assert_eq!(snapshot.shots.len(), 1);
+        assert_eq!(snapshot.status, "running");
+        assert!((0..=109).contains(&snapshot.shots[0].score_tenths));
+    }
+
+    #[test]
+    fn fr_sim_001_manual_and_automatic_shots_match_trace_at_shot_time() {
+        for target_id in ["issf_10m_air_pistol", "issf_10m_air_rifle"] {
+            for automatic in [false, true] {
+                let (events, mut receiver) = broadcast::channel(128);
+                let mut actor = Actor::new(events);
+                actor
+                    .new_session("trace shot".into(), target_id.into(), "simulator".into())
+                    .expect("session");
+                actor.action("session.start").expect("start");
+                actor.session_started = Some(Instant::now() - Duration::from_secs(5));
+                if automatic {
+                    actor.simulator_ticks = 149;
+                    actor.tick();
+                } else {
+                    actor.action("sim.shot").expect("manual shot");
+                }
+                let shot = &actor.snapshot.shots[0];
+                let target = actor.target.as_ref().expect("target");
+                let expected = oosst_core::simulator_aim(target, shot.t_us);
+                assert_eq!((shot.x_mm, shot.y_mm), (expected.x_mm, expected.y_mm));
+                let mut trace = None;
+                while let Ok(event) = receiver.try_recv() {
+                    if event.kind == "aim" {
+                        trace = Some(event);
+                    } else if event.kind == "shot" {
+                        let point = trace.as_ref().expect("trace precedes shot");
+                        assert_eq!(point.t_us, event.t_us);
+                        assert_eq!(point.data["x_mm"], event.data["x_mm"]);
+                        assert_eq!(point.data["y_mm"], event.data["y_mm"]);
+                    }
+                }
+                assert_eq!(actor.aim_seq, 1);
+                let expected_score = score_shot(
+                    target,
+                    expected.x_mm,
+                    expected.y_mm,
+                    target.default_projectile_diameter_mm,
+                )
+                .expect("score");
+                assert_eq!(shot.score_tenths, expected_score.score_tenths);
+            }
+        }
+    }
+
+    #[test]
+    fn fr_sim_001_manual_shots_do_not_advance_automatic_shot_cadence() {
+        let (events, _) = broadcast::channel(128);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session("cadence".into(), default_target(), "simulator".into())
+            .expect("session");
+        actor.action("session.start").expect("start");
+        actor.simulator_ticks = 149;
+        actor.action("sim.shot").expect("manual shot");
+        assert_eq!(actor.simulator_ticks, 149);
+        actor.tick();
+        assert_eq!(actor.snapshot.shots.len(), 1);
+        assert_eq!(actor.aim_seq, 2);
+    }
+
+    #[test]
+    fn fr_live_001_camera_coordinate_is_scored_and_stored() {
+        let (events, _) = broadcast::channel(16);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session(
+                "camera shot test".into(),
+                default_target(),
+                "camera".to_owned(),
+            )
+            .expect("built-in target loads");
+        assert!(actor.record_camera_shot(8.0, 0.0).is_err());
+        actor.action("session.start").expect("session starts");
+        actor
+            .record_camera_shot(8.0, 0.0)
+            .expect("camera position is recorded");
+
+        let shot = &actor.snapshot.shots[0];
+        assert_eq!((shot.x_mm, shot.y_mm), (8.0, 0.0));
+        assert_eq!(shot.score_int, 10);
+        assert_eq!(shot.score_tenths, 100);
+    }
+
+    #[test]
+    fn fr_ses_001_camera_session_does_not_inject_simulated_aim_or_shots() {
+        let (events, _) = broadcast::channel(16);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session(
+                "camera mode test".into(),
+                default_target(),
+                "camera".to_owned(),
+            )
+            .expect("camera session created");
+        actor.action("session.start").expect("session starts");
+        actor.tick();
+        assert!(actor.action("sim.shot").is_err());
+        assert!(actor.snapshot.shots.is_empty());
+        assert_eq!(actor.snapshot.input_mode, "camera");
+    }
+}

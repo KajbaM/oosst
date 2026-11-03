@@ -1,0 +1,75 @@
+{
+  "id": "issf_50m_rifle",
+  "name": "50 m Rifle (ISSF)",
+  "source": "ISSF Rule Book, Edition 2025 (Third Print 10/2026, effective 19 Oct 2026), rule 6.3.4.2",
+  "card": {
+    "width_mm": 250,
+    "height_mm": 250,
+    "min_visible_mm": 250
+  },
+  "rings": [
+    {
+      "score": 10,
+      "diameter_mm": 10.4
+    },
+    {
+      "score": 9,
+      "diameter_mm": 26.4
+    },
+    {
+      "score": 8,
+      "diameter_mm": 42.4
+    },
+    {
+      "score": 7,
+      "diameter_mm": 58.4
+    },
+    {
+      "score": 6,
+      "diameter_mm": 74.4
+    },
+    {
+      "score": 5,
+      "diameter_mm": 90.4
+    },
+    {
+      "score": 4,
+      "diameter_mm": 106.4
+    },
+    {
+      "score": 3,
+      "diameter_mm": 122.4
+    },
+    {
+      "score": 2,
+      "diameter_mm": 138.4
+    },
+    {
+      "score": 1,
+      "diameter_mm": 154.4
+    }
+  ],
+  "ring_tolerance_mm": "10-9: 0.1, 8: 0.2, 7-1: 0.5",
+  "ring_line_width_mm": 0.25,
+  "black": {
+    "diameter_mm": 112.4,
+    "covers": "rings 4-10 and the inner part of ring 3"
+  },
+  "white_center_dot": false,
+  "inner_ten": {
+    "rule": "touch",
+    "reference_diameter_mm": 5.0,
+    "uncertain": true
+  },
+  "default_projectile_diameter_mm": 5.6,
+  "gauging": "outward",
+  "decimal": {
+    "model": "linear",
+    "max_tenths": 109
+  },
+  "detection_reference": {
+    "feature": "black_disk",
+    "diameter_mm": 112.4
+  },
+  "schema": "oosst.target.v1"
+}

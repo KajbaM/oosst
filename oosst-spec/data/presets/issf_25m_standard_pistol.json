@@ -1,0 +1,125 @@
+{
+  "schema": "oosst.preset.v1",
+  "id": "issf_25m_standard_pistol",
+  "name": "ISSF 25 m Standard Pistol",
+  "discipline": "25m_standard_pistol",
+  "scoring_totals": "integer",
+  "start": "manual",
+  "pause_stops_timer": true,
+  "auto_end": true,
+  "phases": [
+    {
+      "kind": "preparation",
+      "label": "Preparation (dry only)",
+      "shot_kind": null,
+      "duration_s": 180,
+      "max_shots": null,
+      "series_size": null,
+      "accept_shots": false,
+      "windows": null,
+      "end_when": [
+        "time",
+        "manual"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    },
+    {
+      "kind": "sighting",
+      "label": "Sighting series 150 s",
+      "shot_kind": "sighter",
+      "duration_s": null,
+      "max_shots": 5,
+      "series_size": 5,
+      "accept_shots": true,
+      "windows": {
+        "type": "series",
+        "count": 1,
+        "shots": 5,
+        "ready_s": 20,
+        "attention_delay_s": 7,
+        "open_s": 150,
+        "between_s": 0
+      },
+      "end_when": [
+        "shots",
+        "time"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    },
+    {
+      "kind": "timed_series",
+      "label": "150 s series",
+      "shot_kind": "match",
+      "duration_s": null,
+      "max_shots": 20,
+      "series_size": 5,
+      "accept_shots": true,
+      "windows": {
+        "type": "series",
+        "count": 4,
+        "shots": 5,
+        "ready_s": 20,
+        "attention_delay_s": 7,
+        "open_s": 150,
+        "between_s": 60
+      },
+      "end_when": [
+        "shots",
+        "time"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    },
+    {
+      "kind": "timed_series",
+      "label": "20 s series",
+      "shot_kind": "match",
+      "duration_s": null,
+      "max_shots": 20,
+      "series_size": 5,
+      "accept_shots": true,
+      "windows": {
+        "type": "series",
+        "count": 4,
+        "shots": 5,
+        "ready_s": 20,
+        "attention_delay_s": 7,
+        "open_s": 20,
+        "between_s": 60
+      },
+      "end_when": [
+        "shots",
+        "time"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    },
+    {
+      "kind": "timed_series",
+      "label": "10 s series",
+      "shot_kind": "match",
+      "duration_s": null,
+      "max_shots": 20,
+      "series_size": 5,
+      "accept_shots": true,
+      "windows": {
+        "type": "series",
+        "count": 4,
+        "shots": 5,
+        "ready_s": 20,
+        "attention_delay_s": 7,
+        "open_s": 10,
+        "between_s": 60
+      },
+      "end_when": [
+        "shots",
+        "time"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    }
+  ],
+  "notes": "ISSF Rule Book Ed. 2025 (eff. 19 Oct 2026), rules 6.11, 6.17, 8.7 6.11.9.9: 4x5@150 s, 4x5@20 s, 4x5@10 s; only one sighting series for the whole match."
+}

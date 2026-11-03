@@ -1,0 +1,341 @@
+# 13 — UI/UX Specification
+
+The UI is a **web single-page application** (`oosst-web`). The station serves it, and any modern browser on the same machine or the LAN can open it. This document specifies the views, components, interactions, rendering rules and visual-design guidelines.
+
+---
+
+## 1. Principles
+
+1. **Readable at a distance.** The shooter looks at the laptop screen from the shooting position, 1–3 m away. The Live view has a **Distance mode**: score digits ≥ 72 px, the target canvas ≥ 60 % of the screen, minimal chrome.
+2. **Information density for coaches.** The Coach and Analysis views are professional tools, comparable to SCATT, with dense tables and synchronised graphs.
+3. **Every visible control works.** No dummy controls. Every setting is validated against the server schema (`14-system-architecture.md` §6).
+4. **Per-client view settings.** Colour mode, zoom, scope, panel layout, decimal/integer display and theme are stored per browser in localStorage under keys `oosst.v1.view.<view>.<key>`. They never change other clients.
+5. **Timing honesty.** The trace is drawn from sample timestamps. Gaps are shown as gaps. Interpolated pieces are dashed. Latency is shown in the footer.
+6. **Distinct visual identity.** Avoid the generic AI dashboard look (§12).
+7. **Accessibility.** Keyboard operable; WCAG 2.1 AA contrast; a colour-blind-safe trace palette option; all icons have labels or tooltips.
+8. **i18n-ready.** All strings in a message catalogue (ICU MessageFormat). English is the default. Units are metric. Number and date formats are locale-aware.
+
+## 2. Global layout
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◎ OOSST  [Live] [Coach] [Replay] [History] [Tools] [Settings]   Shooter: Ana ▾  ● REC 32:15 │  top bar
+│                                                  Phase: MATCH  45:12 left  Shots 23/60     │
+├────────────────────────────────────────────────────────────────────────────────────────────┤
+│                                    view content                                            │
+├────────────────────────────────────────────────────────────────────────────────────────────┤
+│ cam 100.0 fps · proc 100.0 · drop 0 · track 99.8% · lat 21/34 ms · cpu 18% · 🎤 ▂▃▅ · 🔗 2 │  footer
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Top bar:**
+  - View switcher.
+  - Shooter selector, disabled while a session is running.
+  - Session status: idle / running / paused, with the elapsed time.
+  - Mode phase and timer.
+  - Shot counter.
+  - Connection status and role badge (owner / coach / viewer).
+- **Footer (on every view):**
+  - Capture fps and processing fps.
+  - Dropped frames over the last 60 s.
+  - Tracking quality.
+  - Pipeline/end-to-end latency (p50/p95).
+  - CPU %.
+  - Audio level mini-meter.
+  - Number of connected clients.
+
+  Each item turns amber or red when it crosses its threshold (`appendix-a-configuration-reference.md`, `ui.footer.*`).
+- **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch.
+- **Toasts:** command results, rejected sounds (optional), pairing events.
+
+## 3. Home / start
+- Shooter cards (name, discipline, last session date and score), plus a "+ New shooter" button.
+- A large **New session** button. **Resume** is shown when a running or paused session exists. A **recovered** session (after a crash) is shown with a notice and an "Open in Replay" button. Recovered sessions are terminal.
+- Recent sessions (10), each with date, discipline, mode, score and shot count. Opening one goes to Replay.
+- **Readiness checklist** (live):
+  - Camera ✓ (fps)
+  - Microphone ✓
+  - Calibration ✓ (age; a warning if > 14 days old or the target changed)
+  - Disk space ✓
+
+  Each item links to its fix.
+
+## 4. New session dialog
+
+All fields are prefilled from the selected preset and the shooter's last session.
+
+| Section | Fields |
+|---|---|
+| Who and what | Shooter; equipment profile (shows camera and calibration status); discipline/target; practice distance and print scale (from the calibration profile); fire mode (dry / air / cartridge) |
+| Mode | Preset (Free training, ISSF match, ISSF final, Drills…, custom). Editable preset parameters (`12-sessions-modes-and-workflow.md`): shots per series, sighters, time limits, phases, signals. "Save as new preset". |
+| Scoring and metrics | Totals in decimal or integer (preset default); control-time window (default 1.0 s); aiming-zone rule |
+| Meta | Title, notes, tags, conditions (free text) |
+| Checks | Calibration age; "Quick zero (5 shots) first" checkbox |
+
+Actions: **Start**, Cancel.
+
+## 5. Live views
+
+### 5.1 Live (shooter) view
+**Layout, landscape, ≥ 1280 px wide:** left 62 % is the **Live target**; right 38 % is a column with:
+1. **Last-shot card:** score (decimal or integer per client), X badge, direction arrow and clock position, plus the key metrics T, 10.0, S1 and DA.
+2. **Series strip:** series total, shots n/N as dots coloured by score, session total, average, X count.
+3. **Shot list:** compact, last 10 rows, SCATT columns (§5.3).
+4. **Mini composite:** current series or session, with the group overlay.
+5. **Controls:** Pause/Resume, Undo, End, next phase (for example "Start match"), Preview-mode toggle, sighter toggle (free training), and a calibration nudge pad (collapsible).
+
+**Portrait or narrow screens:** the target goes on top and the cards below.
+
+**Distance mode** (toggle `F2` or a button): the target plus the giant last score, series total and timer only.
+
+**Live target component:**
+- The target is rendered from its definition (§10.1). Zoom levels: *fit card*, *fit scoring area*, *fit black*, *fit 9-ring*, *auto* (follows the current trace extent with hysteresis), plus pinch and wheel zoom with pan. Double-click resets.
+- The **current episode trace** is drawn live. Its colour mode is per client (§10.2). The legend is always visible.
+- **Persistence:** when the target is lost, the trace stays until the next episode starts. The previous shot's trace can optionally be shown as a faded ghost.
+- Shot markers: the last shot is highlighted. Previous shots of the series or session are shown per the "show shots" option (none / series / session).
+- An **on-target glow** appears while the aim point is inside the 10.0 zone (option).
+- A **running aiming-time** counter (T) appears while aiming (option).
+- A tracking-quality ring indicator is drawn around the canvas corner: green / amber / red.
+
+**Timer and signals** (modes): the phase name, a countdown in mm:ss with tenths under 10 s, and remaining shots. Signals use:
+- Sound: beeps or voice ("Start", "Stop", "Load") with configurable volume.
+- An optional full-window coloured frame: green = window open, red = stop. This is used for duel/rapid drills.
+
+**Keyboard shortcuts** (configurable; shown with `?`). Shortcuts familiar from SCATT are kept where browsers allow:
+
+| Key | Action |
+|---|---|
+| Space | Replay the last shot (SCATT: Space) |
+| 1…9, 0 | Zoom to ring 1…9; 0 = ring 10 (SCATT) |
+| Z | Cycle zoom modes |
+| P | Pause / resume |
+| U | Undo last shot |
+| N | Next phase |
+| V | Preview mode on/off (FR-PAR-008) |
+| K | Calibration panel (nudges with Shift+Arrows) |
+| C | Cycle colour mode |
+| G | Toggle group overlay |
+| S | Scope: series ↔ session |
+| D | Decimal ↔ integer display |
+| F2 | Distance mode |
+| Alt+N | New session |
+| Ctrl+O | Open a session (Replay) |
+| Ctrl+P | Print / PDF report |
+| F11 | Fullscreen (browser) |
+| Esc | Close overlay / reset zoom |
+| ? | Help |
+
+USB presenters and foot pedals that emulate keys work automatically.
+
+**Auto-replay after the shot** (FR-PAR-001, SCATT behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
+
+**Preview mode** (FR-PAR-008): tracking and trace display run normally, but shots are not registered. A "PREVIEW" badge is shown. Used for setup and hold practice.
+
+### 5.2 Coach view
+A **configurable grid** of panels. The layout is saved per client and includes two presets: "Tablet" and "Wide".
+- **Live target.** Same component as §5.1.
+- **Camera preview with overlay**, in raw / mask / edges / ROI modes. It shows the detected circle and the calibrated centre crosshair, plus fps and confidence. The preview is streamed only while this panel is visible.
+- **Composite.** Series n / session / custom selection. Overlays: MPI cross, enclosing circle, extreme-spread line, R50 circle (each a toggle).
+- **Shot table.** All columns (§5.3), sortable. Each row opens the shot detail drawer.
+- **Statistics.** Series and session aggregates (`11-metrics-and-analytics.md` §4).
+- **Live graphs.** Distance from centre vs time and speed vs time for the current episode, scrolling, with the shot marker and 10/9 ring reference lines.
+- **Notes.** Quick tags (configurable: "flinch", "good follow-through", "late", "breathing", "trigger") and free text. A note attaches to the selected shot or to the current time.
+- **Sound event log.** Candidates with their decision and reason, a mini waveform, and promote/reject buttons.
+- **Session controls.** Same as Live, plus phase management.
+- **Calibration panel.** Nudge, last-shot correction (click on the target), MPI zero, scope selection.
+
+**Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
+
+### 5.3 Shot table columns
+Default visible columns, in SCATT style (definitions in `11-metrics-and-analytics.md` and `03-scatt-feature-parity.md`):
+
+| Col | Content | Format |
+|---|---|---|
+| No | Shot number. Sighters are shown as "S1, S2…" or with a grey background. | int |
+| D | Direction arrow (8-way) | glyph |
+| R | Score | 10.6 / 10, with an X marker for inner ten |
+| T | Aiming time | s, 1 decimal |
+| 10.0 | % of time in the 10.0 zone during the control time | %, integer |
+| 10a0 | % of time in the "absolute 10" zone during the control time | %, integer |
+| S1 | Mean aim speed, last 1.0 s | mm/s, 1 decimal |
+| S2 | Mean aim speed, last 0.25 s | mm/s, 1 decimal |
+| DA | See the metrics doc | mm, 1 decimal |
+| L | Trace length, last 1.0 s (option) | mm |
+| Δt | Time since the previous shot (option) | s |
+
+Optional columns are added from the **metric registry** (`18-extensibility-and-future-sensors.md` §5) without code changes. Column visibility is per client.
+
+## 6. Replay and analysis view
+
+**Session selection:**
+- While a session is running, the view is **locked to the current session** by default. The rows update live.
+- An explicit "Browse other sessions" switch unlocks it for coaches.
+- When no session is running, the most recent session is opened, and any saved session can be chosen.
+
+### 6.1 Shot replay
+- The target canvas shows the **ghost** (the full episode trace, faded, α = 0.3) and the **progressive trace** up to the playhead, in the selected colour mode.
+- **Transport:** play/pause, step ±1 sample, ±100 ms, jump to shot, loop window (default −3 s … +1.5 s around the shot, editable), speeds 0.1×, 0.25×, 0.5×, 1×, 2× and 4×.
+- **Overlay compare:** select up to 10 shots and overlay their traces aligned at the shot time (each offset to its own shot point, or absolute). This is useful for comparing hold patterns.
+- **Non-shot episodes** ("aimed, not fired") have their own list and can be replayed the same way.
+
+### 6.2 Timeline lanes (synchronised with the playhead)
+- Distance from centre (with ring reference lines and score labels; the shot moment marked).
+- X(t) and Y(t).
+- Speed.
+- Audio envelope (with onset and decision markers).
+- Future sensor lanes (`18-extensibility-and-future-sensors.md` X6).
+
+Interactions:
+- Zoom and pan on the time axis.
+- **Brush selection** of a time window. It shows metrics for that window (mean distance, % in 10, speed, length) and highlights the window on the target.
+
+### 6.3 Analysis tabs
+Tabs (shortcuts Alt+1…Alt+9; SCATT F4–F11 equivalents; `11` §5):
+1. **Info**: the session info panel (FR-PAR-007).
+2. **Trace**: single trace or **All traces** (FR-PAR-004).
+3. **Distance**.
+4. **Coordination**.
+5. **Shift**.
+6. **Speed**.
+7. **Intervals**.
+8. **Probability**.
+9. **Correlation**.
+
+Trend and Score-by-aiming-time charts are also available. Every graph supports **Compare with model** (FR-PAR-006).
+
+- **Composite** with scope (series n, all match shots, sighters, custom selection, date range across sessions) and overlays as in §5.2. "Centre on MPI" is a display-only toggle (SCATT "coincide grouping with the centre").
+- **Statistics tables:**
+  - Per series and session: total, average, X count, count per ring.
+  - Metric means and SDs.
+  - Group metrics: MPI, extreme spread, mean radius, R50, SD x/y.
+- **Charts:**
+  - Score vs shot number, with a moving average and series boundaries.
+  - Metric vs shot number.
+  - Histograms (score, T, S1…).
+  - **Correlation scatter** of any metric vs any metric (default: X = T, Y = score), with a regression line, Pearson r, p-value and n.
+  - Time-between-shots vs score.
+  - Score by aiming-time buckets.
+- **Export:** CSV (shots, trace), PNG/SVG (target, charts), PDF report (§8), `.oosst`.
+
+## 7. Settings view
+
+### 7.1 Devices → Camera
+- Device list with name, USB id and status. A **Mode** picker (format, resolution, fps) shows the estimated bandwidth and warns if USB 2.0 is insufficient.
+- **Controls panel, generated dynamically** from the device's control enumeration (a user requirement; it worked well before):
+
+| Control type | Widget |
+|---|---|
+| int | Slider + numeric input + **min / max / default / current** labels + reset-to-default; unit shown when known (for example exposure in µs, with the native value in a tooltip) |
+| bool | Toggle |
+| menu / int-menu | Select |
+| button | Action button |
+| read-only / inactive | Disabled, with the reason shown (for example "inactive while auto-exposure is on") |
+
+  - Changes apply live, with a per-control debounce (independent timers), then a read-back. A mismatch shows an amber icon.
+  - Buttons: "Re-read from device", "Save to equipment profile", "Restore profile values".
+- Live preview with debug overlays and live stats: actual fps, exposure, mean brightness, contrast, sharpness index.
+
+### 7.2 Devices → Microphone
+- Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.
+- Thresholds and the gates G1–G7 per fire mode (`09-shot-detection-and-av-sync.md` §5).
+- **Learn my shot** fingerprint wizard.
+- Event log with **what-if** re-evaluation.
+- A/V offset with the tap-test wizard launcher.
+
+### 7.3 Detection
+- Fusion and method selection, shown as cards: D1 Threshold, D2 Edge fit, D3 Hough, D4 Template. Each card has a short description, its parameters and a live per-method result (centre, radius, confidence, time in ms).
+- The parameters of `08-vision-pipeline.md` §11, grouped as Basic or Advanced.
+- Live preview with debug modes. Radius stability graph (last 10 s). Rejection counters by reason.
+
+### 7.4 Other sections
+
+| Section | Content |
+|---|---|
+| Calibration | Profile list, current values and version history (diff view), the wizard, manual edit, scope rules |
+| Scoring and metrics | Defaults for decimal/integer, control time, aiming-zone rule, metric parameters |
+| Trace and display | Colour-mode thresholds, palette (default or CVD-safe), line width, shot marker (true calibre or fixed px), default zooms, smoothing, spike delay, theme (dark/light), language, shortcut editor |
+| Profiles | Shooters, equipment profiles |
+| Targets | Built-in list (read-only), **custom target editor** (rings, black area, inner ten, calibre, card size, preview, validation), import/export JSON |
+| Presets | Session mode presets editor |
+| Network | LAN access toggle, URLs and QR code, pairing (PIN), connected clients and their roles, revoke, HTTPS option |
+| Data | Location, backups (now/restore), export/import (settings, sessions), delete data |
+| About and diagnostics | Versions, licences, log level, diagnostics bundle, latency test |
+
+### 7.5 Calibration wizard and setup assistant
+This is a step-by-step flow, opened from Home, Settings → Calibration or the readiness checklist. Every step shows the live preview, pass/fail indicators and a short instruction. Every step can be run alone or skipped. Results become a new **calibration version**, with a diff against the previous version (`10-coordinates-and-calibration.md` §6, §8).
+
+| # | Step | Pass criterion |
+|---|---|---|
+| 1 | **Device and mode check:** format, resolution, measured fps; exposure manual; auto-exposure priority off; flicker check | Measured fps ≥ 95 % of requested; no flicker warning |
+| 2 | **Orientation:** "move the muzzle right… now up"; automatic mirror/rotation proposal | Both moves have the correct sign |
+| 3 | **Image quality:** focus ("turn the lens until the bar peaks"), exposure and gain suggestions; sharpness, contrast and blur estimate | Sharpness < 2 px edge width; contrast > 0.35 |
+| 4 | **Scale lock + setup assistant:** black Ø in px, px/mm, FOV in nominal mm, recommended range (60–250 px), link to the lens calculator | Radius IQR/median ≤ 2 % |
+| 5 | **Roll:** horizontal sweep, then vertical verification | φ found; vertical axis within 90° ± 5° |
+| 6 | **A/V tap test** (≥ 6 taps) | N ≥ 5 and MAD ≤ 3 ms |
+| 7 | **Zeroing:** MPI with N shots, or last-shot click, or skip | Zero stored |
+| 8 | *(optional)* **Learn my shot** (audio fingerprint) | ≥ 5 shots learned |
+
+The wizard ends with a summary, then **Save**: a new version, stored in the calibration profile.
+
+## 8. PDF session report
+Generated client-side from SVG renders, the same renderer used for printing.
+- **Header:** shooter, date, discipline, mode, equipment, total score and series scores.
+- Composite target per series and for the whole session (with MPI and extreme spread).
+- Shot table with the default columns.
+- Statistics and charts (score trend, one correlation chart chosen by the user).
+- Coach notes.
+
+## 9. Tools
+
+| Tool | Function |
+|---|---|
+| **Target print** | Select a target and practice distance (k is computed) or enter k directly. Paper A4/A3/Letter/custom; tiling with alignment marks; centre cross; a **100 mm verification ruler** (true) plus a 100 nominal-mm ruler; info footer (target, k, distance). **Style:** "full official target", or "**plain black disc**" (no ring lines or numbers inside the black area; recommended for detection, as SCATT recommends for camera sensors) (FR-PAR-010). Output: PDF or SVG, printed at 100 % ("Actual size" warning). |
+| **Height calculator** | `10-coordinates-and-calibration.md` §7. Inputs: eye height, real and practice distance, official height (from the discipline). Output: mount height and elevation angle. |
+| **Distance scaling calculator** | k, card size and black diameter at the practice distance |
+| **Lens calculator** | `06-hardware-and-physical-setup.md` §3 |
+| **Latency test** | `19-testing-and-quality.md` §7 |
+| **Tap test** | Shortcut to the A/V wizard |
+
+## 10. Rendering rules
+
+### 10.1 Target rendering
+- Geometry comes **only** from the target definition (`07-targets-and-scoring.md`). Ring lines are drawn at the defined line width (minimum 1 device px). The black aiming area has white ring lines inside it. Numbers are placed per the definition's `labels`, if present. The AR 10-dot is white. The inner-ten ring is a dashed thin line (option).
+- Shot marker: by default a circle of the **true calibre diameter**, scaled, with the shot number inside when it fits. Colour coding: last shot accent; earlier shots neutral; sighters hollow or grey; deleted shots hidden or striked out in "show deleted".
+- HiDPI-aware (devicePixelRatio). Layers: static target (cached bitmap per zoom), shots, trace (incremental), overlays. **The trace layer appends segments incrementally.** It does not redraw the whole trace on each new sample.
+- Performance: ≤ 4 ms per frame at 60 Hz on the reference laptop; ≥ 30 fps on a 2019 tablet.
+
+### 10.2 Trace colour modes
+These are the defaults; all thresholds are configurable in Settings → Trace and display.
+
+| Mode | Rule |
+|---|---|
+| **Time** (default) | **Colour-interval model** (FR-PAR-002): a *before-shot* colour, an *after-shot* colour, and an ordered list of intervals {begin, end, colour} relative to the shot time t_s. A later interval in the list wins where intervals overlap. **Preset "OOSST default"** (from the user's brief): green before; **yellow** [−1.0 s, −0.25 s); **blue** [−0.25 s, 0); **red** [0, +1.0 s); **magenta** after. **Preset "SCATT classic"**: green before; yellow [−1.0 s, −0.2 s); blue [−0.2 s, 0); red after. Before a shot exists in the live episode, the trace uses the before-shot colour. When the shot occurs, the last second is **recoloured** immediately. An optional **trace heading** highlights the newest `display.trace_heading_ms` of the live trace (SCATT: red, 100 ms; off by default). |
+| **Speed** | Continuous gradient from blue (0) to red (≥ v_max). v_max = `display.speed_max_rings_per_s` (default 6) × ring width (for example 48 mm/s on the AP target). |
+| **Score zone** ("distance from centre") | The colour of the score the aim point would get: ≥ 10 green, 9 lime, 8 yellow, 7 orange, ≤ 6 red. A continuous-gradient alternative is available. |
+| **Group distance** | Like score zone, but measured from the group centre (MPI) of the current scope, with zones of one ring width. The target centre is used when no shots exist in scope. |
+
+- A **CVD-safe palette** variant exists for every mode.
+- **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed.
+
+### 10.3 Number formats
+- Decimal scores: 1 decimal, truncated (never rounded up; `07-targets-and-scoring.md`). Totals of decimal scores: 1 decimal.
+- mm values: 1 decimal (2 in the detail drawer). Times: s with 1 decimal (detail: ms).
+- Percentages: integer % (detail: 1 decimal).
+
+## 11. Responsive targets
+
+| Device | Support |
+|---|---|
+| Laptop 1366×768 and up | Full support (primary) |
+| Desktop 1920×1080 | Full support |
+| Tablet 1024×768 / 1180×820, landscape and portrait | Coach and Live views fully usable with touch: pinch-zoom, larger hit targets ≥ 44 px |
+| Phone | Viewer-level support: live target, last shot, shot list |
+
+## 12. Visual design guidelines
+- **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. Semantic green, amber and red appear **only** for status.
+- **Typography:** a humanist UI sans (for example *Inter* or *IBM Plex Sans*) with **tabular numerals**. Scores and timers use a numeric face (for example *IBM Plex Mono* or *JetBrains Mono*) at large sizes.
+- **Iconography:** one consistent outline icon set (for example Lucide). No emoji in the product UI.
+- **Density:** 4 px spacing grid; tables use 28 px rows (compact) or 36 px (comfortable).
+- **Motion:** none on data (no animated chart transitions on live data); 120 ms fades for panels only.
+- A light theme with identical semantics is provided.
+- Design tokens are defined in one file (CSS custom properties) and documented in the repo, so the visual design can be changed without touching components.

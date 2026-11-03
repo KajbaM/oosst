@@ -1,0 +1,213 @@
+# 14 — System Architecture
+
+This document describes the system's components, runtime structure, data flows, threading, clocks, deployment topologies and repository layout. The technology choice and its rationale (including the WASM analysis) are recorded in `15-technology-decisions.md`.
+
+---
+
+## 1. Architectural principles
+
+1. **Pure core, thin adapters (hexagonal architecture).** All domain logic lives in one pure, deterministic library, **`oosst-core`**: detection, tracking, shot classification, timing, scoring, metrics, session rules and stream encoding. The core does no I/O, uses no OS threads and never reads the clock. It compiles to **native code** and to **WebAssembly**. Devices, storage and network are **adapters** around it.
+2. **One implementation of every rule.** Scoring, metrics and calibration math exist only in the core. The UI calls the same code through WASM when it needs client-side computation (replay recompute, what-if analysis, offline analysis). This removes the "bugs between versions/components" class of defect.
+3. **The real-time path never waits on anything slow.** Capture, vision and audio threads never block on the network, storage, encoding or locks held by slow code. Bounded lock-free queues sit between stages. When a stage falls behind, data is dropped *visibly* (counted) rather than queued, so lag cannot build up.
+4. **Single writer for session state.** One **session actor** owns all mutable session state and applies events in order. Everything else communicates with it through messages. This eliminates the data races seen in the prototypes.
+5. **Per-client, sequence-numbered streaming.** Live data is published to an append-only hub. Each client reads it with its own cursor (`17-api-and-protocol.md`).
+6. **Record raw, derive everything.** Raw detections and events are persisted; derived values can be recomputed (`16-data-model-and-storage.md`).
+7. **Simulation is first-class.** A simulator device (camera + microphone) is built in, for development, demos and end-to-end tests without hardware (`19-testing-and-quality.md`).
+8. **Determinism.** Core results must be identical on every platform (native x86-64 and WASM) for the same inputs and core version:
+   - IEEE-754 `f64` for computation.
+   - All transcendental functions (`sin`, `cos`, `atan2`, `exp`, `ln`, `log10`, `sqrt` is exact) come from the pure-Rust **`libm`** crate. Inherent `f64` methods for them are banned with clippy `disallowed_methods`.
+   - No fused-multiply-add (FMA) intrinsics.
+   - Randomness (RANSAC, Monte-Carlo, random preset durations, simulator) uses **`ChaCha8Rng`**, seeded from `(session_id, purpose, index)`. RANSAC is seeded with the frame `seq`.
+   - Iteration order is deterministic (no hash-map order in outputs).
+
+## 2. Components
+
+```
+┌──────────────────────────────── oosst-station (native executable) ────────────────────────────────┐
+│                                                                                                    │
+│  Device adapters                 Pipeline runtime                     Services                     │
+│  ┌──────────────┐  frames  ┌────────────────┐  AimSample  ┌──────────────────┐  events ┌──────────┐ │
+│  │ Camera (V4L2 │────────▶│ Vision worker  │────────────▶│                  │───────▶│ Stream   │ │
+│  │ / MediaFdn / │          │ (core::vision) │             │  Session actor   │        │ hub      │─┼─▶ WS clients
+│  │  Simulator)  │          └────────────────┘             │ (core::session,  │        └──────────┘ │
+│  ├──────────────┤ samples  ┌────────────────┐ SoundEvent  │  core::metrics,  │ persist ┌──────────┐ │
+│  │ Audio (cpal /│────────▶│ Audio DSP      │────────────▶│  core::scoring)  │───────▶│ Storage  │ │
+│  │  Simulator)  │          │ (core::audio)  │             │                  │        │ (SQLite) │ │
+│  ├──────────────┤          └────────────────┘   commands  └──────────────────┘        └──────────┘ │
+│  │ Sensors (BLE │──── future streams ──────────────────────────▲   ▲ timers                         │
+│  │  /Serial)    │                                              │   │                                │
+│  └──────────────┘    ┌────────────────────┐   REST/WS (axum)   │   │      ┌──────────────────────┐   │
+│                      │ HTTP/WS server     │────────────────────┘   └──────│ Clock & timer service │   │
+│                      │ + static web UI    │                               └──────────────────────┘   │
+│                      └────────────────────┘   Preview encoder (on demand) ◀── latest luma frame     │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌───────────── oosst-web (browser SPA, served by station; also installable PWA) ─────────────┐
+│ Views (Live/Coach/Replay/History/Settings/Wizards/Tools) · Renderers (Canvas2D/WebGL)      │
+│ Protocol client (WS + REST) · View-settings store (localStorage) · oosst-core.wasm         │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Component | Responsibility | Notes |
+|---|---|---|
+| **oosst-core** | Domain logic: `targets`, `scoring`, `geometry` (transforms), `vision` (D1–D4, fusion, gating), `tracking` (aiming state machine, Kalman), `audio` (filters, onset, features, fingerprint, gates), `sync` (clock models, interpolation), `metrics`, `stats`, `session` (state machine, modes, timers as pure functions of time), `streams` (encoders/decoders), `sim` (synthetic generators), `settings` (schema and defaults) | No I/O, no threads, no global state. Deterministic, using f64 math and stable iteration order. Compiles for native and `wasm32-unknown-unknown`. |
+| **oosst-wasm** | wasm-bindgen wrapper exposing selected core APIs to TypeScript | Built as an npm-style package consumed by oosst-web |
+| **oosst-station** | Native app: adapters, pipeline threads, session actor host, storage, server, discovery, CLI | One executable with the web UI embedded |
+| **oosst-web** | User interface | TypeScript, React, Vite (see ADR) |
+| **Tools** | `oosst-station replay` (runs recorded raw data through the pipeline), `oosst-station sim` (simulator), `oosst-station bench` | Subcommands of the station binary |
+
+## 3. Station runtime: threads, queues and priorities
+
+| Thread | Priority | Work | Input → output |
+|---|---|---|---|
+| **T1 camera** | High | Dequeue a driver buffer, stamp the time (mid-exposure), extract luma (or hand over MJPEG bytes), re-queue the buffer | Driver → `FrameQueue` (SPSC, capacity 3, **drop-oldest**, counts drops) |
+| **T2 vision** | High | MJPEG luma decode if needed, then `core::vision::process(frame)`: detection, fusion, gating, transform. The transform uses an **immutable calibration snapshot published by the session actor** (atomic pointer swap). Each sample is stamped with the snapshot's `calib_ver`. | `FrameQueue` → `AimSample` → `SessionInbox`; latest luma → preview slot |
+| **T3 audio callback** | Real-time (OS audio thread) | Copy samples plus the period timestamp into a lock-free ring buffer. **No allocation, no locks, no logging.** | Device → `AudioRing` (5 s) |
+| **T4 audio DSP** | High | Clock model, high-pass, envelope, onset, features, then the candidate | `AudioRing` → `SoundCandidate` → `SessionInbox` |
+| **T5 session actor** | Normal-high | Single writer. Applies AimSamples, SoundCandidates, Commands and Timer ticks to the session state. Decides shots (gates need vision context); interpolates positions; scores; computes metrics; manages episodes, phases and timers; emits events. | `SessionInbox` (MPSC, bounded 4096) → `Hub` events + `StorageQueue` ops |
+| **T6 storage** | Normal | SQLite transactions: shots and commands **immediately** (then an acknowledgement to the actor); events and small rows within ≤ 250 ms; stream chunks every `storage.stream_flush_ms` (default 1000 ms) | `StorageQueue` → SQLite (WAL) |
+| **T7 preview** | Low | Only while subscribed: downscale + JPEG-encode the latest luma at ≤ 25 fps | Preview slot → `Hub.preview` |
+| **Tokio pool** | Normal | HTTP, WebSocket and per-client sender tasks; REST queries use a read-only SQLite connection pool | `Hub` → clients; client commands → `SessionInbox` |
+
+Rules:
+- The SessionInbox is bounded. If it fills (pathological), AimSamples are dropped and counted. **SoundCandidates and Commands are never dropped.** They use a separate reserved capacity.
+- Thread priorities:
+  - Windows: `SetThreadPriority` (TIME_CRITICAL for T1 and T4; T3 is managed by WASAPI/MMCSS).
+  - Linux: `SCHED_FIFO` if permitted, otherwise nice −10. Failure to raise the priority is a warning, not an error.
+- Allocation in steady state is avoided on T1–T4. Buffers are pooled.
+- Data enters through source adapters (`18-extensibility-and-future-sensors.md` §2): camera frames go to T2, audio to T3/T4, low-rate sensor samples directly to T5. Only derived samples and events reach the session actor.
+
+## 4. Clocks and time
+
+- **Session clock:** the host monotonic clock, `CLOCK_MONOTONIC` on Linux and QPC on Windows, expressed as int64 µs relative to the session start (`t_us`). Between sessions, the station clock counts from station start.
+- **Adapters convert source timestamps to the host monotonic clock:**
+  - V4L2 buffer timestamps (check `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC` and the SOE/EOF flags).
+  - Media Foundation sample times (QPC-based 100 ns units).
+  - Audio clock model (`09-shot-detection-and-av-sync.md` §2.1).
+  - For future sensors, a per-stream clock model (`18-extensibility-and-future-sensors.md`).
+- **Timers** (match time, drill windows) are pure functions of `t_us` evaluated by the session actor. A 10 ms tick drives them, and the actor schedules exact deadlines. Clients render countdowns from `timer` messages (server time + local interpolation).
+- Wall-clock (UTC) time is used only for record metadata (`started_utc`).
+
+## 5. Key data flows
+
+### 5.1 Live aiming
+```
+T1 frame(t) → T2 detect → AimSample(t, x, y, flags) → T5 (episode state, metrics windows) → Hub.aim (seq++)
+→ per-client sender batches ≤16 ms → browser renderer draws segments by sample time
+```
+
+### 5.2 Shot
+```
+T4 onset t_on → SoundCandidate(features) → T5:
+   t_shot = t_on + av_offset + delay
+   wait until an aim sample with t ≥ t_shot (+ confirm_window_ms if G7) has arrived,
+        or timeout at t_shot + max(interp_max_ms, confirm_window_ms if G7) + 50 ms   (09 §5.2)
+   gates G1..G7 → accepted?
+     yes → interpolate position → score → immediate metrics
+           → Storage(commit) → ack → Shot(created) → Hub.shot       (commit before publish: NFR-REL-001)
+           → after post_shot_ms: follow-through metrics → Shot(updated)
+     no  → SoundEvent(rejected, reason) → Storage + Hub.sound
+```
+
+### 5.3 Command
+```
+Client → WS cmd → server task (role check) → SessionInbox → T5 apply → events → Hub (all clients) → ack to requester
+```
+
+## 6. Settings architecture
+
+- **One schema.** Settings are Rust structs (serde + JSON Schema generation) in `oosst-core::settings`. **Defaults are defined only there.**
+- The JSON Schema is served at `/api/v1/settings/schema`. The UI uses it for validation, ranges, units and help text, so a UI control can never disagree with the backend.
+- **Layering**, where later layers override earlier ones:
+  1. Built-in defaults.
+  2. App settings.
+  3. Equipment profile.
+  4. Calibration profile.
+  5. Session overrides.
+
+  The effective value and its source layer are visible in the UI.
+- Every setting is either **live** (applied immediately) or **restart-scoped** (camera mode changes reopen the device; the UI says so). No setting may be silently ignored. An end-to-end test covers every setting (`19-testing-and-quality.md` §6).
+
+## 7. Deployment topologies
+
+| Topology | Description | v1 |
+|---|---|---|
+| **A. Single laptop** | Camera and mic on the laptop. Station plus browser on the same machine (`localhost`). | Yes (primary) |
+| **B. Laptop + coach device** | As A, plus a tablet or phone or second laptop on the LAN. The coach pairs via QR code or PIN (`17-api-and-protocol.md` §2). | Yes |
+| **C. Multi-station dashboard** | Several lanes (each a laptop with a camera). A coach dashboard discovers stations via mDNS and shows a grid of live targets. | Later; designed for it via station id, discovery and a stateless UI |
+| **D. Offline analysis** | The web UI as a PWA, without a station. It opens `.oosst` files with sqlite-wasm and runs core-wasm for analysis and replay. | Later (M12) |
+| **E. Browser-only capture** | The UI captures camera and mic itself, using getUserMedia, MediaStreamTrackProcessor and AudioWorklet, with core-wasm in a Worker. For zero-install trials. Limited camera control. | Experimental, later (see ADR) |
+
+## 8. Platform adapters
+
+### 8.1 Camera, Linux (V4L2)
+- **Enumerate:**
+  - Formats, sizes and intervals: `VIDIOC_ENUM_FMT`, `VIDIOC_ENUM_FRAMESIZES`, `VIDIOC_ENUM_FRAMEINTERVALS`.
+  - Controls: `VIDIOC_QUERY_EXT_CTRL` with `V4L2_CTRL_FLAG_NEXT_CTRL | NEXT_COMPOUND`, and `VIDIOC_QUERYMENU`. All classes are included (user, camera and others).
+- **Set controls:** `VIDIOC_S_EXT_CTRLS`, then read back with `G_EXT_CTRLS`. Handle `EBUSY` and inactive flags. Auto modes are applied before manual values.
+- **Stream:** mmap with 4 buffers. The timestamp comes from `v4l2_buffer.timestamp`.
+- **Hot-plug:** watched with udev or a poll every 1 s. On reopen, all stored controls are re-applied (`16-data-model-and-storage.md` §4.7).
+
+### 8.2 Camera, Windows (Media Foundation)
+- **Capture:** Source Reader in asynchronous mode, or `IMFMediaSource`. Native media types are enumerated for format, size and frame rate. Sample times are QPC-based.
+- **Controls:** `IAMCameraControl` and `IAMVideoProcAmp` obtained from the media source (KS property sets). They cover exposure, gain, brightness, contrast, gamma, sharpness, white balance, focus, zoom, backlight compensation and power-line frequency. Each has range, step, default and auto/manual flags.
+- **Exposure units:** Windows reports exposure in log2 seconds (for example −7 ≈ 7.8 ms). The adapter shows both the native value and the derived µs.
+- The control model exposed to the UI is the same as on Linux: key, name, type, min, max, step, default, current, flags, unit and display conversion.
+
+### 8.3 Audio
+- A cross-platform audio library (cpal or equivalent): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
+- Requirements: ≤ 5.4 ms periods where the device allows it, and capture timestamps per callback.
+
+### 8.4 Simulator devices
+- **Simulated camera:** renders the configured target's black circle with sub-pixel anti-aliasing, noise and blur, moving along a synthetic aim trajectory, at a chosen fps and format.
+- **Simulated microphone:** produces shot clicks, handling noise and neighbour shots per a scenario script.
+- Selected with `--simulate <scenario.json>` or in Settings → Devices (dev mode).
+
+## 9. Security and privacy
+- By default the station binds to `127.0.0.1`. LAN access is opt-in, with pairing and roles (`17-api-and-protocol.md` §2).
+- Security headers: strict Content-Security-Policy (self only, `wasm-unsafe-eval` for WASM), `X-Content-Type-Options`, same-origin CORS only.
+- **Origin and Host checks.** CORS does not protect WebSockets.
+  - The station rejects WebSocket upgrades and state-changing HTTP requests whose `Origin` is not the station's own origin.
+  - It validates the `Host` header (localhost, 127.0.0.1, the station's LAN IPs, its mDNS name, configured names) to block DNS-rebinding attacks.
+  - The localhost `owner` role is granted only after these checks pass (`17-api-and-protocol.md` §2).
+- **No outbound network connections.** No telemetry, no update checks unless the user enables them explicitly.
+- Path handling uses ids, never user-supplied file paths. All inputs are validated with schemas.
+
+## 10. Reliability and recovery
+
+| Event | Behaviour |
+|---|---|
+| Camera unplugged | Status red, "camera lost" banner, retry every 1 s. On return: reopen, re-apply controls, resume. The session continues (pause recommended automatically). |
+| Audio device lost | Same pattern. No shots are accepted while the device is lost (warning banner). |
+| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in Replay). Up to the last flush (≤ 1 s of trace) is kept, and **all committed shots** are kept. |
+| Disk full or DB error | The session is paused, an alert is shown, and an export to another location is offered. |
+| Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
+
+## 11. Observability
+- Structured logging (`tracing`) to rotating files under the data directory. The level is adjustable at runtime.
+- The `perf` channel and the UI footer show capture fps, processing fps, dropped frames, rejected detections, tracking quality, pipeline latency p50/p95, CPU and the audio clock-model residual.
+- **Latency test mode:** the camera is pointed at the screen while the UI flashes a pattern. The station measures glass-to-glass latency (`19-testing-and-quality.md` §7).
+- **Diagnostics bundle** export (zip): logs, effective settings, device descriptions and control dumps, the last 30 s of raw samples and audio, and versions. Used for bug reports.
+
+## 12. Repository layout (monorepo)
+```
+/README.md, /AGENTS.md, /LICENSE
+/docs/                      ← this specification (kept up to date with the code)
+/crates/oosst-core/         ← pure domain library (+ unit/property tests, benches)
+/crates/oosst-wasm/         ← wasm-bindgen wrapper
+/crates/oosst-station/      ← native app (adapters, runtime, server, storage, CLI)
+/web/                       ← oosst-web (TypeScript/React/Vite), imports oosst-wasm
+/data/targets/*.json        ← built-in target definitions (from this spec)
+/data/presets/*.json        ← built-in session mode presets
+/testdata/                  ← small golden datasets in-repo; large ones fetched by script
+/tools/                     ← scripts (dataset recording, release, lint helpers)
+/.github/workflows/         ← CI (Windows + Linux), release packaging
+```
+
+## 13. Build and packaging
+- A Cargo workspace for the crates. The web app is built with Vite and **embedded** into the station executable (for example via `rust-embed`), so one file runs everything.
+- Release artefacts:
+  - **Windows:** portable `.zip` (exe + README) and an optional MSI installer.
+  - **Linux:** AppImage, `.deb` and `.tar.gz`.
+- A double-click starts the station, opens the default browser at `http://localhost:<port>/`, and shows a tray/console indicator.
+- CI matrix: `windows-latest` and `ubuntu-22.04`. It builds, then runs unit, property, golden and end-to-end tests (Playwright against the station in simulator mode), and packages.

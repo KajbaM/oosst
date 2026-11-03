@@ -1,0 +1,591 @@
+/// <reference types="node" />
+import { Buffer } from 'node:buffer';
+import { expect, test } from '@playwright/test';
+
+test('FR-LIVE-001 creates a session and receives a scored simulated shot', async ({ page }) => {
+  const trace = new Map<number, string>();
+  let shotMatchesTrace = false;
+  page.on('websocket', (socket) => socket.on('framereceived', ({ payload }) => {
+    const event = JSON.parse(typeof payload === 'string' ? payload : payload.toString()) as {
+      type: string; t_us: number; data: { x_mm: number; y_mm: number };
+    };
+    const position = JSON.stringify([event.data.x_mm, event.data.y_mm]);
+    if (event.type === 'aim') trace.set(event.t_us, position);
+    if (event.type === 'shot') shotMatchesTrace = trace.get(event.t_us) === position;
+  }));
+  await page.goto('/');
+  await expect(page.getByText('STATION CONNECTED')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-core-version', '0.1.0');
+  await expect(page.locator('canvas[aria-label="Target with live aiming trace and shot markers"]')).toBeVisible();
+  await page.getByRole('button', { name: 'New session' }).click();
+  await page.getByRole('button', { name: 'Create session' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Simulate shot' }).click();
+  await expect(page.getByText('Shots 1')).toBeVisible();
+  await expect.poll(() => shotMatchesTrace).toBe(true);
+  await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(1);
+  await expect(page.getByText('STREAMING')).toBeVisible();
+  await page.getByRole('button', { name: 'Pause session' }).click();
+  await expect(page.getByText('PAUSED')).toBeVisible();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByText('RUNNING')).toBeVisible();
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByText('ENDED')).toBeVisible();
+});
+
+test('FR-DATA-001 previous shots and session analysis survive browser reload', async ({ page, request }, testInfo) => {
+  test.setTimeout(45_000);
+  const configured = await request.put('/api/v1/settings/trace',{data:{outside_hold_ms:1000}});
+  expect(configured.ok()).toBe(true);
+  const created = await request.post('/api/v1/session',{data:{title:'Archived training test',target_id:'issf_10m_air_pistol',input_mode:'simulator'}});
+  expect(created.ok()).toBe(true);
+  const session = await created.json() as {session_id:string};
+  expect((await request.post('/api/v1/session/action',{data:{name:'session.start'}})).ok()).toBe(true);
+  await expect.poll(async () => (await (await request.get('/api/v1/session')).json() as {elapsed_us:number}).elapsed_us,
+    {timeout:4000}).toBeGreaterThan(1_000_000);
+  expect((await request.post('/api/v1/session/action',{data:{name:'sim.shot'}})).ok()).toBe(true);
+  await expect.poll(async () => (await (await request.get('/api/v1/session')).json() as {shots:unknown[]}).shots.length,
+    {timeout:16_000}).toBeGreaterThanOrEqual(2);
+  const running = await (await request.get('/api/v1/session')).json() as {shots:{number:number;t_us:number;score_tenths:number}[]};
+  const second = running.shots[1];
+  await expect.poll(async () => (await (await request.get('/api/v1/session')).json() as {elapsed_us:number}).elapsed_us,
+    {timeout:5000}).toBeGreaterThan(second.t_us + 1_500_000);
+  const detail = await (await request.get(`/api/v1/history/sessions/${session.session_id}`)).json() as {
+    snapshot:{shots:typeof running.shots}; analysis:{total_tenths:number;shots:number};
+  };
+  expect(detail.analysis.shots).toBe(detail.snapshot.shots.length);
+  expect(detail.analysis.total_tenths).toBe(detail.snapshot.shots.reduce((sum,shot) => sum + shot.score_tenths,0));
+  const firstReplay = await (await request.get(`/api/v1/history/sessions/${session.session_id}/shots/1`)).json() as {points:{t_us:number}[];complete:boolean};
+  expect(firstReplay.points.length).toBeGreaterThan(30);
+  expect(firstReplay.complete).toBe(true);
+  expect(firstReplay.points.some((point) => point.t_us > detail.snapshot.shots[0].t_us)).toBe(true);
+
+  await page.setViewportSize({width:1440,height:1000});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Replay shot 1',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'History'})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('heading',{name:'Shot 1 replay',exact:true})).toBeVisible();
+  const canvas = page.locator('canvas.target-canvas');
+  await expect.poll(async () => Number(await canvas.getAttribute('data-trace-points'))).toBeGreaterThan(30);
+  await page.getByLabel('Auto replay',{exact:true}).uncheck();
+  await expect(page.getByRole('button',{name:'Replay trace',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Replay trace',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-replay-active','true');
+  const firstSampleUs = Number(await canvas.getAttribute('data-trace-first-us'));
+  await expect.poll(async () => Number(await canvas.getAttribute('data-replay-us')) - firstSampleUs,{timeout:4000}).toBeGreaterThan(1_200_000);
+  await page.getByRole('button',{name:'Pause replay',exact:true}).click();
+  await page.getByLabel('Replay position').press('Home');
+  await page.getByLabel('Replay position').press('ArrowRight');
+  await expect(canvas).not.toHaveAttribute('data-replay-us','');
+  await expect(canvas).toHaveAttribute('data-visible-shots','0');
+  await expect.poll(async () => Number(await canvas.getAttribute('data-ghost-points'))).toBeGreaterThan(30);
+  await page.getByRole('button',{name:'Show complete trace'}).click();
+  await page.locator('.analysis-options > summary').click();
+  await page.getByLabel('Raw diagnostic metrics',{exact:true}).check();
+  await page.getByLabel('Timing statistics',{exact:true}).check();
+  for (const graph of ['Speed','X / Y position','Aim score','Shot timing shift','Shot intervals']) {
+    await page.getByLabel(`Show ${graph} graph`,{exact:true}).check();
+  }
+  await page.getByLabel('Show 10.5 hold',{exact:true}).check();
+  await page.getByLabel('Show Aiming time',{exact:true}).uncheck();
+  await page.getByLabel('Control window',{exact:true}).selectOption('2000');
+  await page.locator('.analysis-options > summary').click();
+  await expect(page.locator('[aria-label="Shot trace analysis"]')).toContainText('Raw speed');
+  await expect(page.locator('[aria-label="Selected shot metrics"]')).toContainText('10.5 hold');
+  await expect(page.locator('[aria-label="Selected shot metrics"]')).not.toContainText('Aiming time');
+  for (const graph of ['Score vs time','Distance from center','Speed','X / Y position','Aim score','Shot timing shift','Shot intervals']) {
+    await expect(page.getByRole('region',{name:`${graph} graph`,exact:true})).toBeVisible();
+  }
+  const speedGraph=page.getByRole('img',{name:'Speed plotted data'});
+  await speedGraph.scrollIntoViewIfNeeded();
+  const graphBounds=await speedGraph.boundingBox();
+  if(!graphBounds)throw new Error('Speed plot bounds missing');
+  await page.mouse.move(graphBounds.x+graphBounds.width*0.6,graphBounds.y+80);
+  await expect(canvas).not.toHaveAttribute('data-replay-us','');
+  await page.getByRole('button',{name:'Show complete trace'}).click();
+  await page.getByRole('button',{name:'Replay shot 2',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Shot 2 replay',exact:true})).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-trace-shot-us',String(second.t_us));
+  await page.getByRole('button',{name:'Replay shot 1',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-trace-shot-us',String(detail.snapshot.shots[0].t_us));
+  await expect(page.locator('[aria-label="Session statistics"]')).toContainText('Group size');
+  await page.screenshot({path:testInfo.outputPath('history-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('history-mobile.png'),fullPage:true});
+  await page.getByRole('button',{name:'Shot group',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Session shot group'})).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-trace-points','0');
+  await page.reload();
+  await page.getByRole('tab',{name:'History'}).click();
+  await page.locator('.analysis-options > summary').click();
+  await expect(page.getByLabel('Control window',{exact:true})).toHaveValue('2000');
+  await expect(page.getByLabel('Show Speed graph',{exact:true})).toBeChecked();
+  await expect(page.getByLabel('Show Aiming time',{exact:true})).not.toBeChecked();
+  await page.locator('.analysis-options > summary').click();
+  await expect(page.getByRole('heading',{name:'Archived training test',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Replay shot 1',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-trace-shot-us',String(detail.snapshot.shots[0].t_us));
+  const missing = await request.get(`/api/v1/history/sessions/${session.session_id}/shots/999`);
+  expect(missing.status()).toBe(404);
+  expect((await request.get(`/api/v1/history/sessions/${session.session_id}/metrics?control_ms=0`)).status()).toBe(400);
+  expect((await request.get(`/api/v1/history/sessions/${session.session_id}/shots/1?control_ms=5001`)).status()).toBe(400);
+  expect((await request.post('/api/v1/session/action',{data:{name:'session.end'}})).ok()).toBe(true);
+});
+
+test('FR-LIVE-002 visual settings change canvas and persist without changing shot data', async ({page},testInfo)=> {
+  const shots=Array.from({length:12},(_,index)=>({number:index+1,t_us:index*1_000_000,x_mm:index-6,y_mm:index%3,
+    score_int:9,score_tenths:95+index%10,inner_ten:false}));
+  const snapshot={session_id:'visual-fixture',status:'running',title:'Visual preferences',target_id:'issf_10m_air_pistol',input_mode:'simulator',elapsed_us:12_000_000,shots};
+  await page.route('**/api/v1/session',(route)=>route.fulfill({json:snapshot}));
+  let send:(event:object)=>void=()=>{};
+  await page.routeWebSocket('**/api/v1/ws',(socket)=>{send=(event)=>socket.send(JSON.stringify(event));send({type:'state',data:snapshot});});
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'Visual preferences',exact:true})).toBeVisible();
+  send({type:'aim',seq:1,t_us:12_000_000,data:{x_mm:-50,y_mm:0}});
+  send({type:'aim',seq:2,t_us:12_010_000,data:{x_mm:-50,y_mm:0}});
+  send({type:'aim',seq:3,t_us:12_020_000,data:{x_mm:-40,y_mm:0}});
+  const canvas=page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-trace-points','3');
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Trace line width',{exact:true}).fill('5.5');
+  await page.getByLabel('Show scores on target',{exact:true}).check();
+  const withRings=await canvas.evaluate((element:HTMLCanvasElement)=>element.toDataURL());
+  await page.getByLabel('Show scoring rings',{exact:true}).uncheck();
+  await expect(canvas).toHaveAttribute('data-show-rings','false');
+  expect(await canvas.evaluate((element:HTMLCanvasElement)=>element.toDataURL())).not.toBe(withRings);
+  await page.getByRole('button',{name:'Warm card paper',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-paper-color','#f4e7b5');
+  const pixel=await canvas.evaluate((element:HTMLCanvasElement)=>Array.from(element.getContext('2d')!.getImageData(0,0,1,1).data));
+  expect(pixel.slice(0,3)).toEqual([244,231,181]);
+  await page.getByLabel('Trace color mode',{exact:true}).selectOption('speed');
+  await expect(canvas).toHaveAttribute('data-trace-colors',/#2687ed/);
+  await expect(canvas).toHaveAttribute('data-trace-colors',/#ed3939/);
+  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('Slow');
+  await page.getByLabel('Fade between colors',{exact:true}).check();
+  await expect(canvas).toHaveAttribute('data-fade-colors','true');
+  await page.getByLabel('Show shots',{exact:true}).selectOption('last');
+  await expect(canvas).toHaveAttribute('data-visible-shots','1');
+  await page.getByLabel('Show shots',{exact:true}).selectOption('series');
+  await expect(canvas).toHaveAttribute('data-visible-shots','2');
+  await page.getByLabel('Series',{exact:true}).selectOption('1');
+  await expect(canvas).toHaveAttribute('data-visible-shots','10');
+  await page.getByLabel('Show shots',{exact:true}).selectOption('all');
+  await expect(canvas).toHaveAttribute('data-visible-shots','12');
+  await page.getByLabel('Show shots',{exact:true}).selectOption('selected');
+  await page.getByLabel('Selected shot',{exact:true}).selectOption('3');
+  await expect(canvas).toHaveAttribute('data-shot-numbers','3');
+  await page.getByLabel('Show shots',{exact:true}).selectOption('all');
+  await page.getByLabel('Trace color mode',{exact:true}).selectOption('score');
+  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('10');
+  await page.getByLabel('Trace color mode',{exact:true}).selectOption('speed');
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('display-options-mobile.png'),fullPage:true});
+  await page.reload();
+  await page.locator('.display-options > summary').click();
+  await expect(page.getByLabel('Trace line width',{exact:true})).toHaveValue('5.5');
+  await expect(page.getByLabel('Show scoring rings',{exact:true})).not.toBeChecked();
+  await expect(page.getByLabel('Show scores on target',{exact:true})).toBeChecked();
+  await expect(page.getByLabel('Fade between colors',{exact:true})).toBeChecked();
+  await expect(page.getByLabel('Trace color mode',{exact:true})).toHaveValue('speed');
+  await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(12);
+});
+
+test('FR-LIVE-002 trace lifecycle and shot colors', async ({ page }, testInfo) => {
+  const snapshot = { session_id:'trace-a',status:'running',title:'Trace lifecycle',target_id:'issf_10m_air_pistol',
+    input_mode:'simulator',elapsed_us:0,shots:[] as object[] };
+  await page.route('**/api/v1/settings/trace', (route) => route.fulfill({json:{outside_hold_ms:1500}}));
+  let releaseBootstrap = () => {};
+  const bootstrap = new Promise<void>((resolve) => { releaseBootstrap = resolve; });
+  await page.route('**/api/v1/session', async (route) => {
+    await bootstrap;
+    await route.fulfill({json:{...snapshot,session_id:'stale-bootstrap',title:'Stale bootstrap',status:'created'}});
+  });
+  let send: (event: object) => void = () => { throw new Error('WebSocket not connected'); };
+  await page.routeWebSocket('**/api/v1/ws', (socket) => {
+    send = (event) => socket.send(JSON.stringify(event));
+    send({type:'state',data:snapshot});
+    send({type:'trace_settings',data:{outside_hold_ms:1500}});
+  });
+  await page.setViewportSize({width:1440,height:1000});
+  await page.goto('/');
+  await expect(page.getByText('STATION CONNECTED')).toBeVisible();
+  await expect(page.getByText('Trace lifecycle',{exact:true})).toBeVisible();
+  await page.getByLabel('Auto replay',{exact:true}).uncheck();
+  const canvas = page.locator('canvas.target-canvas');
+  const aim = (index: number) => ({type:'aim',seq:index + 1,t_us:index * 50_000,
+    data:{x_mm:-50 + index * 1.4,y_mm:Math.sin(index * 0.18) * 20}});
+  send(aim(0));
+  await expect(canvas).toHaveAttribute('data-trace-points','1');
+  const bootstrapResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/session'));
+  releaseBootstrap();
+  await (await bootstrapResponse).finished();
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.getByText('Trace lifecycle',{exact:true})).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-trace-points','1');
+  for (let index = 0; index <= 40; index++) send(aim(index));
+  await expect(canvas).toHaveAttribute('data-trace-points','41');
+  await expect(canvas).toHaveAttribute('data-trace-colors','#29a34a');
+  const shot = {number:1,t_us:2_000_000,x_mm:6,y_mm:Math.sin(40 * 0.18) * 20,
+    score_int:8,score_tenths:80,inner_ten:false};
+  send({type:'shot',seq:1,t_us:shot.t_us,data:shot});
+  for (let index = 41; index <= 70; index++) send(aim(index));
+  await expect(canvas).toHaveAttribute('data-trace-points','71');
+  await expect(canvas).toHaveAttribute('data-trace-shot-us','2000000');
+  const colors = ['#29a34a','#f2c230','#2687ed','#ed3939','#d83bd2'];
+  for (const color of colors) await expect(canvas).toHaveAttribute('data-trace-colors',new RegExp(color));
+  const pixelCounts = await canvas.evaluate((element: HTMLCanvasElement, colors) => {
+    const context = element.getContext('2d');
+    if (!context) throw new Error('Missing canvas');
+    const pixels = context.getImageData(0,0,element.width,element.height).data;
+    return colors.map((color) => {
+      const rgb = [1,3,5].map((offset) => Number.parseInt(color.slice(offset,offset + 2),16));
+      let count = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] === rgb[0] && pixels[index + 1] === rgb[1] && pixels[index + 2] === rgb[2]) count++;
+      }
+      return count;
+    });
+  }, colors);
+  expect(pixelCounts.every((count) => count > 0)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('trace-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('trace-mobile.png'),fullPage:true});
+  await page.getByLabel('Trace colors').selectOption('classic');
+  await expect(canvas).not.toHaveAttribute('data-trace-colors',/#d83bd2/);
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.trace_palette'))).toBe('classic');
+  send(aim(71));
+  await expect(canvas).toHaveAttribute('data-trace-points','71');
+  await expect(canvas).toHaveAttribute('data-trace-first-us','0');
+  await expect(canvas).toHaveAttribute('data-trace-shot-us','2000000');
+  await expect(canvas).toHaveAttribute('data-trace-phase','waiting_for_exit');
+  await page.getByRole('button',{name:'Replay trace',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-replay-active','true');
+  await page.getByRole('button',{name:'Pause replay',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-replay-active','false');
+  await page.getByLabel('Replay position').press('Home');
+  await page.getByLabel('Replay position').press('ArrowRight');
+  await expect(canvas).toHaveAttribute('data-replay-us','1000');
+  await expect(canvas).toHaveAttribute('data-trace-points','71');
+  await page.getByRole('button',{name:'Show complete trace'}).click();
+  await expect(canvas).toHaveAttribute('data-replay-us','');
+  await page.getByLabel('Replay speed').selectOption('2');
+  await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  await expect(canvas).toHaveAttribute('data-zoom','1.25');
+  await canvas.hover();
+  await page.mouse.wheel(0,-100);
+  await expect.poll(async () => Number(await canvas.getAttribute('data-zoom'))).toBeGreaterThan(1.25);
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('Canvas bounds missing');
+  await page.mouse.move(bounds.x + bounds.width / 2,bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2 + 20,bounds.y + bounds.height / 2 + 10);
+  await page.mouse.up();
+  await expect.poll(async () => Number(await canvas.getAttribute('data-pan-x'))).not.toBe(0);
+  await page.getByRole('button',{name:'Fit target'}).click();
+  await expect(canvas).toHaveAttribute('data-zoom','1');
+  await expect(canvas).toHaveAttribute('data-pan-x','0');
+  send({type:'aim',seq:73,t_us:3_600_000,data:{x_mm:100,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-phase','waiting_for_exit');
+  send({type:'aim',seq:74,t_us:3_700_000,data:{x_mm:200,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-phase','outside_dwell');
+  send({type:'aim',seq:75,t_us:4_000_000,data:{x_mm:0,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-phase','waiting_for_exit');
+  send({type:'aim',seq:76,t_us:4_100_000,data:{x_mm:200,y_mm:0}});
+  send({type:'aim',seq:77,t_us:5_599_999,data:{x_mm:200,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-phase','outside_dwell');
+  await expect(canvas).toHaveAttribute('data-outside-elapsed-us','1499999');
+  send({type:'aim',seq:78,t_us:5_600_000,data:{x_mm:200,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-phase','waiting_for_return');
+  await page.getByRole('button',{name:'Replay trace',exact:true}).click();
+  send({type:'aim',seq:79,t_us:5_650_000,data:{x_mm:40,y_mm:-20}});
+  send({type:'aim',seq:80,t_us:5_700_000,data:{x_mm:42,y_mm:-18}});
+  await expect(canvas).toHaveAttribute('data-trace-first-us','5650000');
+  await expect(canvas).toHaveAttribute('data-replay-active','false');
+  await expect(canvas).toHaveAttribute('data-ghost-points','71');
+  const withGhost = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  await page.getByLabel('Ghost trace',{exact:true}).uncheck();
+  await expect(canvas).toHaveAttribute('data-ghost-points','0');
+  const withoutGhost = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  expect(withGhost).not.toBe(withoutGhost);
+  await page.getByLabel('Ghost trace',{exact:true}).check();
+  await expect(canvas).toHaveAttribute('data-ghost-points','71');
+  await page.setViewportSize({width:1440,height:1000});
+  await page.screenshot({path:testInfo.outputPath('ghost-zoom-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('ghost-zoom-mobile.png'),fullPage:true});
+  const secondShot = {...shot,number:2,t_us:5_700_000};
+  send({type:'shot',seq:2,t_us:secondShot.t_us,data:secondShot});
+  send({type:'aim',seq:81,t_us:7_250_000,data:{x_mm:0,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-ghost-points','0');
+  await expect(canvas).toHaveAttribute('data-trace-phase','waiting_for_exit');
+  await page.getByLabel('Auto replay',{exact:true}).check();
+  await expect.poll(async () => await canvas.getAttribute('data-replay-us')).not.toBe('');
+  await page.getByLabel('Auto replay',{exact:true}).uncheck();
+  await page.getByRole('button',{name:'Show complete trace'}).click();
+  send({type:'state',data:{...snapshot,status:'paused',elapsed_us:7_300_000,shots:[shot,secondShot]}});
+  await expect(page.getByText('PAUSED',{exact:true})).toBeVisible();
+  send({type:'state',data:{...snapshot,elapsed_us:7_300_000,shots:[shot,secondShot]}});
+  send({type:'aim',seq:82,t_us:7_400_000,data:{x_mm:0,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-first-us','5650000');
+  send({type:'tracking_lost',t_us:7_450_000,data:{}});
+  send({type:'aim',seq:83,t_us:7_500_000,data:{x_mm:0,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-first-us','5650000');
+  send({type:'tracking_lost',t_us:7_600_000,data:{}});
+  send({type:'state',data:{...snapshot,elapsed_us:9_100_000,shots:[shot,secondShot]}});
+  send({type:'aim',seq:84,t_us:9_150_000,data:{x_mm:0,y_mm:0}});
+  await expect(canvas).toHaveAttribute('data-trace-first-us','9150000');
+  send({type:'state',data:{...snapshot,session_id:'other-page',target_id:'issf_10m_air_rifle',input_mode:'camera'}});
+  await expect(canvas).toHaveAttribute('data-trace-points','0');
+  send({type:'aim',seq:1,t_us:10_000,data:{x_mm:1,y_mm:2}});
+  await expect(canvas).toHaveAttribute('data-trace-points','1');
+  await expect(canvas).toHaveAttribute('data-trace-first-us','10000');
+  await expect(page.getByRole('button',{name:'Simulate shot',exact:true})).toHaveCount(0);
+  send({type:'shot',seq:1,t_us:10_000,data:{...shot,t_us:10_000,x_mm:1,y_mm:2}});
+  send({type:'aim',seq:2,t_us:30_000,data:{x_mm:2,y_mm:3}});
+  await expect(canvas).toHaveAttribute('data-trace-colors','#ed3939');
+  await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  await page.reload();
+  await expect(page.getByLabel('Trace colors')).toHaveValue('classic');
+  await expect(page.getByLabel('Ghost trace',{exact:true})).toBeChecked();
+  await expect(page.getByLabel('Auto replay',{exact:true})).not.toBeChecked();
+  await expect(page.getByLabel('Replay speed')).toHaveValue('2');
+  await expect(canvas).toHaveAttribute('data-zoom','1.25');
+});
+
+test('FR-LIVE-002 outside canvas duration settings reach every page', async ({ page, context }) => {
+  let settings = {outside_hold_ms:1500};
+  const sockets: { send(data: string): void }[] = [];
+  await context.route('**/api/v1/settings/trace', async (route) => {
+    if (route.request().method() === 'PUT') {
+      settings = route.request().postDataJSON() as typeof settings;
+      for (const socket of sockets) socket.send(JSON.stringify({type:'trace_settings',data:settings}));
+    }
+    await route.fulfill({json:settings});
+  });
+  await context.route('**/api/v1/devices/cameras', (route) => route.fulfill({json:[]}));
+  await context.route('**/api/v1/devices/audio', (route) => route.fulfill({json:[]}));
+  await page.routeWebSocket('**/api/v1/ws', (socket) => {
+    sockets.push(socket); socket.send(JSON.stringify({type:'trace_settings',data:settings}));
+  });
+  const observer = await context.newPage();
+  await observer.routeWebSocket('**/api/v1/ws', (socket) => {
+    sockets.push(socket); socket.send(JSON.stringify({type:'trace_settings',data:settings}));
+  });
+  await observer.goto('/');
+  await expect(observer.locator('canvas.target-canvas')).toHaveAttribute('data-outside-required-us','1500000');
+  await page.goto('/');
+  await page.getByRole('tab',{name:'Settings'}).click();
+  await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('1.5');
+  await page.getByLabel('Outside canvas (seconds)').fill('2');
+  await page.getByRole('button',{name:'Apply trace settings'}).click();
+  await expect(page.getByRole('status',{name:'Saved trace settings'})).toContainText('2 s');
+  expect(settings.outside_hold_ms).toBe(2000);
+  await expect(observer.locator('canvas.target-canvas')).toHaveAttribute('data-outside-required-us','2000000');
+  await page.reload();
+  await page.getByRole('tab',{name:'Settings'}).click();
+  await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('2');
+  await observer.close();
+});
+
+test('FR-LIVE-002 rejects invalid outside durations without changing saved settings', async ({ request }) => {
+  const before = await (await request.get('/api/v1/settings/trace')).json() as {outside_hold_ms:number};
+  for (const outside_hold_ms of [0,99,10_001]) {
+    const response = await request.put('/api/v1/settings/trace',{data:{outside_hold_ms}});
+    expect(response.status()).toBe(400);
+  }
+  const after = await (await request.get('/api/v1/settings/trace')).json() as {outside_hold_ms:number};
+  expect(after).toEqual(before);
+});
+
+test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Camera setup' })).toBeVisible();
+  await expect(page.getByLabel('Device', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Microphone level' })).toBeVisible();
+  await expect(page.getByLabel('Input device')).toBeVisible();
+  if (await page.locator('#camera-device').inputValue()) {
+    await expect(page.getByRole('heading', { name: 'Capture mode' })).toBeVisible();
+    await expect(page.getByLabel('Pixel format')).toBeVisible();
+    await expect(page.getByLabel('Resolution')).toBeVisible();
+    await expect(page.getByLabel('Frame rate')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply mode' }).click();
+    await expect(page.locator('.active-mode-note')).toContainText('Active:');
+    await page.getByRole('button', { name: 'Find target' }).click();
+    const detectionResult = page.locator('.detection-result');
+    await expect(detectionResult).not.toHaveText('Target detection has not been run.');
+    if ((await detectionResult.textContent())?.startsWith('Dark circle')) {
+      await page.getByRole('button', { name: 'Lock scale' }).click();
+      await expect(page.locator('.scale-lock-value')).toContainText('px/mm');
+    }
+  }
+});
+
+test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }) => {
+  const deviceId = 'preview-fixture';
+  const mode = { fourcc: 'MJPG', width: 640, height: 480, interval_numerator: 1, interval_denominator: 25 };
+  const jpeg = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas context unavailable');
+    context.fillStyle = '#eeeeee';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#111111';
+    context.beginPath();
+    context.arc(320, 240, 80, 0, Math.PI * 2);
+    context.fill();
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  await page.route('**/api/v1/settings', (route) => route.fulfill({ json: {
+    schema_version: 1,
+    selected_device_id: deviceId,
+    controls: {},
+    modes: { [deviceId]: mode },
+    calibrations: {},
+  } }));
+  await page.route('**/api/v1/devices/cameras', (route) => route.fulfill({ json: [{
+    id: deviceId, name: 'Preview fixture', path: '/dev/preview-fixture', available: true,
+  }] }));
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/controls`, (route) => route.fulfill({ json: [] }));
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/modes`, (route) => route.fulfill({ json: {
+    id: deviceId,
+    formats: [{ fourcc: 'MJPG', description: 'Motion JPEG', sizes: [{
+      width: 640, height: 480, frame_rates: [{ interval_numerator: 1, interval_denominator: 25, fps: 25 }],
+    }] }],
+  } }));
+  let previewRequests = 0;
+  let detectionThreshold: string | null = null;
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/detection?*`, (route) => {
+    detectionThreshold = new URL(route.request().url()).searchParams.get('threshold');
+    return route.fulfill({ json: {
+      found: true, center_x_px: 320, center_y_px: 240, radius_px: 80, confidence: 0.9,
+    } });
+  });
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/calibration/scale`, (route) => route.fulfill({ json: {
+    target_id: 'issf_10m_air_pistol', px_per_nominal_mm: 2,
+    image_width: 640, image_height: 480, zero_x_mm: 0, zero_y_mm: 0, quality_warning: null,
+  } }));
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/performance`, (route) => route.fulfill({ json: {
+    running: true, elapsed_s: 2, captured: 200, processed: 200, preview_sent: 50,
+    capture_fps: 100, processing_fps: 100, preview_fps: 25, processing_mean_us: 1500,
+    driver_gaps: 0, pipeline_drops: 0, decode_errors: 0,
+  } }));
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/preview*`, (route) => {
+    previewRequests += 1;
+    return route.fulfill({ contentType: 'image/jpeg', body: Buffer.from(jpeg, 'base64') });
+  });
+
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  const image = page.getByRole('img', { name: 'Live frame from the selected camera' });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(640);
+  const pipelinePerformance = page.getByRole('status', { name: 'Camera pipeline performance' });
+  await expect(pipelinePerformance).toContainText('Capture 100.0 fps');
+  await expect(pipelinePerformance).toContainText('Vision 100.0 fps');
+  await expect(pipelinePerformance).toContainText('Preview 25.0 fps');
+  await expect(pipelinePerformance).toContainText('Pipeline drops 0');
+  await page.locator('.detection-threshold input').press('ArrowRight');
+  const stable = await image.evaluate((element: HTMLImageElement) => {
+    const source = element.getAttribute('src');
+    const startedAt = performance.now();
+    return new Promise<boolean>((resolve) => {
+      function sample() {
+        if (!element.isConnected || element.getAttribute('src') !== source || element.naturalWidth !== 640) {
+          resolve(false);
+        } else if (performance.now() - startedAt >= 3200) {
+          resolve(true);
+        } else {
+          requestAnimationFrame(sample);
+        }
+      }
+      sample();
+    });
+  });
+  expect(stable).toBe(true);
+  expect(previewRequests).toBe(1);
+  const originalImage = await image.elementHandle();
+  if (!originalImage) throw new Error('Preview image missing');
+  await page.getByRole('button', { name: 'Find target' }).click();
+  await expect(page.locator('.detection-result')).toContainText('90% confidence');
+  expect(detectionThreshold).toBe('81');
+  expect(await originalImage.evaluate((element) => element.isConnected)).toBe(true);
+  expect(previewRequests).toBe(1);
+  await page.getByRole('button', { name: 'Lock scale' }).click();
+  await expect(page.locator('.scale-lock-value')).toContainText('2.000 px/mm');
+  expect(await originalImage.evaluate((element) => element.isConnected)).toBe(true);
+  expect(previewRequests).toBe(1);
+  await page.getByRole('button', { name: 'Stop preview' }).click();
+  await expect(image).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  await expect.poll(() => previewRequests).toBe(2);
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(640);
+  await page.getByRole('button', { name: 'Stop preview' }).click();
+});
+
+test('FR-SHOT-001 configures native threshold capture and keeps it active across views', async ({ page }) => {
+  const config = { device_id:'default', threshold_dbfs:-30, refractory_ms:500, av_offset_ms:0 };
+  let current = { running:false, config, sample_rate:48000, captured_samples:48000, dropped_samples:0, candidates:1, level_dbfs:-20 };
+  await page.route('**/api/v1/devices/audio', (route) => route.fulfill({ json:[{id:'default',name:'Test station microphone'}] }));
+  await page.route('**/api/v1/audio', (route) => route.fulfill({json:current}));
+  await page.route('**/api/v1/audio/start', (route) => {
+    current = { ...current, running:true, config:route.request().postDataJSON() as typeof config };
+    return route.fulfill({json:current});
+  });
+  await page.route('**/api/v1/audio/stop', (route) => {
+    current = { ...current, running:false };
+    return route.fulfill({json:current});
+  });
+  await page.goto('/');
+  await page.getByRole('tab',{name:'Settings'}).click();
+  await expect(page.getByRole('button',{name:'Start capture'})).toBeEnabled();
+  await page.getByLabel('Threshold (dBFS)').press('ArrowRight');
+  await page.getByLabel('Refractory (ms)').fill('750');
+  await page.getByLabel('A/V offset (ms)').fill('12.5');
+  await page.getByRole('button',{name:'Start capture'}).click();
+  await expect(page.getByRole('status',{name:'Station audio diagnostics'})).toContainText('CAPTURING');
+  expect(current.config.threshold_dbfs).toBe(-29);
+  expect(current.config.refractory_ms).toBe(750);
+  expect(current.config.av_offset_ms).toBe(12.5);
+  await page.getByRole('tab',{name:'Live'}).click();
+  expect(current.running).toBe(true);
+  await page.getByRole('tab',{name:'Settings'}).click();
+  await page.getByRole('button',{name:'Stop capture'}).click();
+  await expect(page.getByRole('status',{name:'Station audio diagnostics'})).toContainText('STOPPED');
+});
+
+test('FR-SES-001 offers separate simulator and camera input modes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New session' }).click();
+  const simulator = page.getByRole('button', { name: 'Simulator' });
+  const camera = page.getByRole('button', { name: 'Camera', exact: true });
+  await expect(simulator).toHaveAttribute('aria-pressed', 'true');
+  await camera.click();
+  await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/timing is approximate until A\/V calibration/i)).toBeVisible();
+  await simulator.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('FR-SES-001 camera sessions require a selected scale calibration', async ({ request }) => {
+  const settingsResponse = await request.get('/api/v1/settings');
+  const settings = await settingsResponse.json() as {
+    selected_device_id: string | null;
+    calibrations: Record<string, unknown>;
+  };
+  const hasScale = settings.selected_device_id !== null
+    && Object.prototype.hasOwnProperty.call(settings.calibrations, `${settings.selected_device_id}|issf_10m_air_pistol`);
+  test.skip(hasScale, 'A saved scale calibration is available on this station.');
+
+  const response = await request.post('/api/v1/session', {
+    data: { title: 'Uncalibrated camera', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+  });
+  expect(response.status()).toBe(409);
+});

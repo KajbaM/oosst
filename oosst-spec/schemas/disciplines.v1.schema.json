@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oosst.example/schemas/disciplines.v1.json",
+  "title": "OOSST disciplines (oosst.disciplines.v1)",
+  "description": "Disciplines: target, nominal distance, height, projectile, scoring rules, presets. Semantics: docs/07 \u00a71, docs/12 \u00a75.",
+  "type": "object",
+  "required": [
+    "schema",
+    "disciplines"
+  ],
+  "properties": {
+    "schema": {
+      "const": "oosst.disciplines.v1"
+    },
+    "source": {
+      "type": "string"
+    },
+    "disciplines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "target_id",
+          "nominal_distance_m",
+          "center_height_m",
+          "projectile_diameter_mm",
+          "qualification_scoring",
+          "final_scoring",
+          "default_preset",
+          "presets"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "rapid_stage_target_id": {
+            "type": "string"
+          },
+          "nominal_distance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "center_height_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "projectile_diameter_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "qualification_scoring": {
+            "enum": [
+              "integer",
+              "decimal"
+            ]
+          },
+          "final_scoring": {
+            "enum": [
+              "integer",
+              "decimal",
+              "hit_miss",
+              "none"
+            ]
+          },
+          "final_hit_threshold_tenths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 109
+          },
+          "default_preset": {
+            "type": "string"
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "final_scoring": {
+                  "const": "hit_miss"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "final_hit_threshold_tenths": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

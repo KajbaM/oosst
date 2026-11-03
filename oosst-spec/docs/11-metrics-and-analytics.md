@@ -1,0 +1,183 @@
+# 11 — Metrics and Analytics
+
+This document defines every metric the system computes. It covers the SCATT-equivalent shot parameters, extended stability and release metrics, group and session statistics, the analysis graphs, and history aggregates. All metrics are implemented as **analyzers** registered in the core's metric registry (`18-extensibility-and-future-sensors.md` §5). The UI shows them generically.
+
+SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional, Basic) and scatt.com (see Appendix C). Where SCATT's own documents disagree, the conflict is noted and the behaviour is made **configurable**, with a documented default.
+
+---
+
+## 1. Conventions
+
+- **Inputs per shot:**
+  - The shot's episode aim samples: valid samples only, so spikes and rejected samples are excluded. Interpolated samples are used for metrics within `interp_max_ms`.
+  - The shot time t_s and the shot point P_s (`09-shot-detection-and-av-sync.md` §7).
+  - The target geometry: S10 and ring width w (`07-targets-and-scoring.md`).
+  - Previous shots.
+- **Windows** are relative to the shot. `W[a, b]` contains the samples with `t_s + a ≤ t ≤ t_s + b` (ms).
+- **Time weighting.** Each valid sample i represents the interval [t_i, t_{i+1}), clipped to the window, where t_{i+1} is the next valid sample's time. If t_{i+1} − t_i > `interp_max_ms`, the sample represents only `interp_max_ms`; the rest is *uncovered*. Durations always come from **µs timestamps**. Never assume a fixed frame period.
+- **Coverage** = covered time / window length. If coverage < 80 %, the metric gets the quality flag `low_coverage` but is still reported.
+- **Path length** uses positions smoothed by a centred moving average over `metrics.speed_smoothing_ms` (default 20 ms), **restricted to samples inside the metric window**. Near the window edges the kernel's half-width shrinks **symmetrically** to the distance from the edge, so edge samples are unsmoothed. Samples outside the window, for example after the shot, never influence a pre-shot metric. The smoothing suppresses measurement noise, which would otherwise inflate speeds. Segments across uncovered gaps are not counted.
+- **Percent-in-zone metrics** (`p10_0`, `p10a0`, `p10_5`, `p10a5`, `hold_ratio`) = 100 × (covered time inside the zone within the window) / (**covered** time within the window). Uncovered gaps reduce coverage (and can set `low_coverage`) but are never counted as "outside".
+- **Control interval C** = `metrics.control_time_ms` (default **1000 ms**, user-adjustable, as in SCATT). Changing it recomputes stored sessions on demand.
+- Units: mm (nominal), ms or s, mm/s, %.
+
+## 2. SCATT shot parameters (shot table columns)
+
+| Key | Column | Unit | Definition | Default visible |
+|---|---|---|---|---|
+| `no` | **No** | — | Shot number (`12` §4) | ✓ |
+| `dir` | **D** | glyph / deg | Direction of the shot from the target centre: θ = atan2(x, y) clockwise from 12 o'clock. Shown as an 8-way arrow; the detail view shows θ and the clock position. | ✓ |
+| `score` | **R** | ring | Score in the client's display mode (decimal/integer), with an X marker | ✓ |
+| `T_ms` | **T** | s | **Aiming time** (§2.1) | ✓ |
+| `p10_0` | **10.0** | % | Share of the **covered** control interval W[−C, 0] with the aim point inside the **10.0 zone**: d(t) ≤ S10, the region where a shot would score ≥ 10.0 | ✓ |
+| `p10a0` | **10a0** | % | Share of the **covered** control interval inside a circle of radius S10 centred on the **absolute-ten centre** c_a (§2.2) | ✓ |
+| `S1` | **S1** | mm/s | Mean aim-point speed over W[−1000, 0]: path length / covered time | ✓ |
+| `S2` | **S2** | mm/s | Mean aim-point speed over W[−250, 0] (`metrics.s2_window_ms`) | ✓ |
+| `DA` | **DA** | mm | Distance metric, configurable (§2.3). Default: distance between the **target centre and the shot** | ✓ |
+| `L` | **L** | mm | Trace length over the control interval W[−C, 0] | optional |
+| `L250` | L/250 | mm | Trace length over W[−250, 0] | optional |
+| `p10_5` | 10.5 | % | As 10.0, but the zone scores ≥ 10.5: d ≤ S10 − 0.5·w (AR 1.25 mm, AP 4.0 mm). This is SCATT's "steadiness in 10.5". | optional |
+| `p10a5` | 10a5 | % | As 10a0, with the 10.5 zone radius | optional |
+| `aap_dev` | AAPd | mm | Distance between the **average aiming point** (AAP, §2.4) and the shot point. This is SCATT Professional's "distance between average aiming point and shot hole", a release/trigger-control indicator. | optional |
+| `aap_off` | AAPc | mm | Distance from the AAP to the target centre ("accuracy of aiming" for this shot) | optional |
+| `dt_prev` | Δt | s | Time since the previous valid shot of any scoring kind | optional |
+
+### 2.1 Aiming time T
+`T = t_s − t_enter`. Here t_enter is the start of the **last continuous stay** of the aim point inside the **aiming zone** before t_s. Tracking gaps shorter than `trace_gap_ms` (HOLD_LOST) do not interrupt the stay.
+
+`metrics.aiming_zone` options:
+
+| Option | Zone |
+|---|---|
+| `card` (**default**, SCATT: "from entering the target") | The target card rectangle (`card.width_mm` × `card.height_mm`, centred) |
+| `scoring_area` | Circle of radius S_min (outermost scoring radius) |
+| `black_x2` | Circle of radius 2 × black radius |
+| `episode` | From the episode start (first visibility) |
+
+### 2.2 Absolute-ten centre c_a (10a0)
+SCATT describes 10a0 as the share of time inside an imaginary 10 ring drawn around the shooter's **average shot coordinate**, shown as a yellow cross. `metrics.ten_a_center` options:
+
+| Option | Centre |
+|---|---|
+| `mpi_session` (**default**) | MPI of all valid shots of the session in the same **kind group**, **including** this shot. Kind groups: (1) `match` and `practice` shots; (2) `sighter` shots; (3) `calibration` shots. Values are recomputed whenever the group's MPI changes, and broadcast as one batched `shot.metrics_patch` message (`17` §3.6), not per-shot updates. After the session ends, every value is consistent with the final MPI. |
+| `mpi_series` | MPI of the shot's series |
+| `mpi_causal` | MPI of the *previous* shots only (the target centre if none). Values never change after the shot; this was the behaviour of earlier prototypes. |
+| `aap` | The shot's own AAP. Pure hold steadiness, independent of sight offset. |
+
+### 2.3 DA
+SCATT's documents differ: the Expert manual says "distance between the centre of the target and the centre of the shot"; the Professional manual says "distance between average aiming point and shot hole". The user's earlier brief uses the Expert wording. `metrics.da_mode` options:
+
+| Option | Meaning |
+|---|---|
+| `center_to_shot` (**default**) | d = ‖P_s‖ |
+| `aap_to_shot` | Same as `aap_dev` |
+| `mpi_to_shot` | Distance from the shot to the session MPI |
+
+Both `aap_dev` and `aap_off` are always available as separate columns, so no information depends on the DA setting.
+
+### 2.4 Average aiming point (AAP)
+AAP = time-weighted mean of the aim positions over W[−C, 0]. It is stored as metrics `aap_x` and `aap_y`.
+
+### 2.5 Follow-through
+| Key | Definition |
+|---|---|
+| `ft_disp` | ‖mean(p over W[0, +250]) − P_s‖ (mm). Movement right after the release. |
+| `ft_speed` | Mean speed over W[0, +`metrics.followthrough_ms`] (default 500 ms) |
+| `ft_return` | ‖mean(p over W[+250, +followthrough_ms]) − AAP‖ (mm). Whether the aim returned to the hold area. |
+
+For live fire with recoil, follow-through metrics are flagged `recoil` and excluded from averages by default.
+
+## 3. Extended metrics (S priority; registered, optional columns)
+
+### 3.1 Hold stability over W[−C, 0], relative to the AAP
+| Key | Definition |
+|---|---|
+| `hold_mr` | Mean radius: mean ‖p − AAP‖ |
+| `hold_sd` | SD of that radius |
+| `hold_ellipse_area` | π·a·b with semi-axes a, b = 2·√λ₁, 2·√λ₂ (eigenvalues of the time-weighted position covariance; the 2σ ellipse) in mm² |
+| `hold_ellipse_angle` | Orientation of the major axis (deg) |
+| `hold_ratio` | Share of time within radius S10 of the AAP |
+| `hold_freq_hz` | Dominant sway frequency: FFT peak in 1–20 Hz of the detrended x and y (pooled), if C ≥ 1 s; zero-crossing estimate otherwise |
+| `settling` | mean‖p − AAP‖ over W[−3000, −1500] divided by the same over W[−1500, 0]. > 1 means the hold improves towards the shot. |
+
+### 3.2 Release analysis
+| Key | Definition |
+|---|---|
+| `rel_v` | Speed over the last 3 sample segments before t_s (mm/s) |
+| `rel_a` | Change of speed between the last two segments divided by the mean segment duration (mm/s²). Large values indicate a flinch. |
+| `rel_dir` | Direction of motion at release (deg, clockwise from up) |
+| `rel_inward` | 1 if the distance to the AAP is decreasing at release |
+| `rel_since_reversal_ms` | Time since the last sign change of the x or y velocity component (the more recent of the two) |
+| `coord_slope` | SCATT "coordination": slope of a linear regression of R(t) = ‖p(t)‖ over W[−200, 0] (mm/s). Faster growth means poorer release timing. |
+| `shift_best_ms`, `shift_best_score` | SCATT "shift curve": evaluate the decimal score of p(t_s + Δ) for Δ ∈ [−1000, +100] ms in 10 ms steps, and report the Δ that scores best and that score. A large gain at small negative Δ means a late release. |
+| `release_quality` (*experimental*) | `100 − min(30, 6·v_w) − min(20, 0.2·|a_w|) − min(20, 4·aapdev_w) + 5·inward − min(15, 3·mr_w)`, clamped to [0, 100], where the subscript _w means the value divided by ring width w (in rings, rings/s or rings/s²). The weights are configurable. |
+| `score_hold`, `score_aim`, `score_trigger` (*experimental*, FR-PAR-020) | Noptel-style decomposition, each in [0, 100]: `score_hold = 100·max(0, 1 − hold_mr/w)`, `score_aim = 100·max(0, 1 − aap_off/w)`, `score_trigger = 100·max(0, 1 − aap_dev/w)`. Group-level values are the means over the scope. |
+
+### 3.3 Ballistic lead (optional, SCATT "F coefficient")
+SCATT can shift the simulated impact along the barrel velocity at the release ("F coefficient", default 12, unit not documented). OOSST offers `shot.velocity_lead_ms` (default **0**, off): `P_impact = P_s + v(t_s) · lead`. When it is non-zero, both P_s and P_impact are stored, and scoring uses P_impact. This is open question Q-PAR-1.
+
+### 3.4 Non-shot episodes (holds without a shot)
+For every stored non-shot episode, the §3.1 metrics are computed over its last C ms (and over its whole duration). Its duration is also reported. The *hold drill* preset (`12` §5) uses these.
+
+## 4. Group and session statistics
+
+**Scope:** any set of valid shots (series n, phase, session, custom selection, kind filter).
+
+| Key | Definition | SCATT equivalent |
+|---|---|---|
+| `n` | Number of shots | Number of match shots |
+| `total_int`, `total_tenths` | Sums of counted values (`07` §4.5); tenths are integers | Integer result / Fractional result ("as in final") |
+| `avg_tenths`, `avg_int` | Means (avg_tenths is a real number in tenths, displayed /10 with 2 decimals) | Averaged shot result |
+| `ring_counts`, `x_count` | Count per ring; inner tens | — |
+| `mpi_x`, `mpi_y`, `mpi_off`, `mpi_dir` | Mean point of impact, its distance and direction from the centre | Result for the group relative to the target centre |
+| `es` | Extreme spread: max pairwise centre distance | Diametrical dispersion |
+| `mr` | Mean radius from the MPI | — |
+| `r50` | Median radius from the MPI | — |
+| `sd_x`, `sd_y`, `sd_r` | Sample SDs. Radial SD = √(sd_x² + sd_y²). | — |
+| `mec_r`, `mec_x`, `mec_y` | Minimum enclosing circle of the shot centres (Welzl). Drawn with radius + r_p. | Group circle |
+| `ef_shots` | (max x − min x)/(max y − min y) | Elliptical factor (shots) |
+| `ef_trace` | sd_x / sd_y of the pooled control-interval samples relative to each shot's AAP | Elliptical factor (tracings) |
+| `aim_stability` | Extreme spread of the AAPs of the shots | Stability of aiming |
+| `aim_accuracy` | ‖mean(AAP)‖ | Accuracy of shooting |
+| `avg_<metric>`, `sd_<metric>` | Mean and SD of each per-shot metric (T, p10_0, p10a0, S1, S2, DA, L, …) | Average steadiness in 10.0, average length of tracing, … |
+| `duration_s` | Time from the first to the last shot of the scope | Total shooting time |
+| `avg_time_per_shot_s` | duration / (n − 1) | Average time per shot |
+| `interval_stability_pct` | 100·max(0, 1 − SD(Δt)/mean(Δt)), using the sample SD of the time intervals between consecutive shots | Stability of time interval between shots |
+| `best_series`, `worst_series` | By total | — |
+
+## 5. Analyses and graphs
+
+| Graph | Content | SCATT equivalent |
+|---|---|---|
+| **Trace** | Target with the coloured trace (`13` §10.2), single shot or **all traces** of a scope overlaid | Trace (F5), All traces |
+| **Distance** | R(t), X(t), Y(t) versus time relative to the shot for the selected shot, with optional mean curves over the scope. Ring reference lines on R. | Distance curve (F6) |
+| **Coordination** | Mean R(t) over the scope's shots, aligned at t_s, over [−2 s, +0.5 s], with the last 0.2 s highlighted and `coord_slope` statistics | Coordination curve (F7) |
+| **Shift** | Mean decimal score of p(t_s + Δ) over the scope versus Δ ∈ [−1000, +100] ms | Shift curve (F8) |
+| **Speed** | Mean speed versus time relative to the shot (mm/s) | Speed curve (F9) |
+| **Intervals** | Bars: height = score, x position = shot time, so the spacing shows the pace. 10s are highlighted. | Intervals graph (F10) |
+| **Probability** | Monte-Carlo estimate of the expected score distribution. Each shot's aim point gets a Gaussian projectile dispersion (σ_ammo, mm, user input), with 10 000 samples per shot. Shows the expected total and the share of each score. | Probability graph (F11) |
+| **Correlation** | Scatter of any metric against any other (default T vs score). Pearson r, two-sided p-value (t-test, df = n − 2), regression line, n. Shown only when n ≥ 5. Spearman ρ is optional. | — (OOSST addition) |
+| **Sequence / trend** | Score (and any metric) versus shot number, with a moving average (window 5), series boundaries and first-half vs second-half means | — |
+| **Score by aiming time** | Average score per T bucket (default 2 s buckets) | — |
+| **Compare with model** | Overlay a second session ("model"; for example a best session or a coach's reference) on the Distance, Coordination, Shift and Speed graphs | Compare two trainings (Model) |
+
+## 6. History and progress (per shooter)
+- **Per-session aggregates** (cached in `session.summary_json`): average score per shot, totals for match presets, mean metrics and group statistics.
+- **Progress charts:** any aggregate versus date, grouped by session, week or month, filtered by discipline, preset and fire mode.
+- **Personal bests:** best total per preset (for example 60-shot qualification), best series, best average per 10 shots.
+- **Training volume:** shots per day (calendar heat-map) and dry vs live share.
+- **Comparison** of two sessions side by side, including the model overlay of §5.
+
+## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
+
+| ID | Trace (before shot; shot at the end) | Expected |
+|---|---|---|
+| MV1 | Stationary at (0, 0) for 2 s | p10_0 = 100, p10a0 = 100 (c_a = (0, 0)), S1 = S2 = 0, L = 0, AAP = (0, 0), DA = 0 |
+| MV2 | Stationary at (3, 0) for 2 s; the session MPI is (3, 0) | p10_0 = 0; p10a0 = 100 |
+| MV3 | Uniform circular motion, radius 1 mm, period 1 s, for 2 s | p10_0 = 100; S1 = 6.275 ± 0.06 mm/s (2π with 20 ms smoothing); L = 6.27 ± 0.06 mm; AAP ≈ (0, 0) ± 0.02; hold_mr = 1.00 ± 0.01 |
+| MV4 | Linear motion from (−5, 0) to (5, 0) over the last 1 s (100 samples, 0.1 mm per step, stationary before). Forward-hold weighting: the sample at t_s has zero weight. | AAP = (−0.050, 0) ± 0.005; S1 = 10.0 ± 0.2; S2 = 10.0 ± 0.2; aap_dev = 5.050 ± 0.005; p10_0 = 51.0 ± 0.5 |
+| MV5 | Aim enters the card area at t = −6.12 s and stays inside | T = 6120 ± 10 ms |
+| MV6 | Shots at 0, 30, 120, 150 s | interval_stability_pct = 30.72 ± 0.01 |
+| MV7 | Shots at (0, 0), (4, 0), (0, 3) | MPI (1.3333, 1.0); ES 5.0; MR 2.3061; R50 2.4037; MEC radius 2.5, centre (2, 1.5); ef_shots = 4/3 |
+| MV8 | Correlation x = [1, 2, 3, 4, 5], y = [2, 4, 5, 4, 5] | r = 0.7746, slope 0.6, intercept 2.2, p = 0.124 |
+| MV9 | MV1, but with two consecutive valid samples 50 ms apart (4 missing frames) inside the control interval; interp_max = 25 ms | coverage = 97.5 % (25 ms uncovered), no `low_coverage` flag; p10_0 = 100 |

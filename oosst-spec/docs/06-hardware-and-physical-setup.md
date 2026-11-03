@@ -1,0 +1,157 @@
+# 06 — Hardware and Physical Setup
+
+This document describes the physical system, the hardware requirements, how to choose a lens, and how to set up the target and camera. It applies to all supported fire modes: dry fire, live air gun and live .22 rimfire.
+
+---
+
+## 1. System overview
+
+```
+   paper target (scaled to practice distance)                     laptop / PC
+   ┌───────────┐                                                 ┌────────────────┐
+   │   ●  ◎    │  ◀──── line of sight ────  [gun]═[camera+lens]──USB──▶ OOSST station │──Wi-Fi/LAN──▶ coach tablet
+   └───────────┘                                   (built-in mic)  │  + browser UI  │
+        ▲ even lighting (optional IR flood)                        └────────────────┘
+```
+
+- A **USB UVC camera** with a narrow-angle lens is rigidly attached to the gun. It looks at the target along, or parallel to, the line of sight.
+- The camera's **built-in microphone** (or a separate USB microphone) hears the shot.
+- The **station** (OOSST engine) runs on a Windows or Linux laptop or PC. It processes video and audio and serves the web UI.
+- Any browser shows the UI: on the same laptop (shooter display) and/or on other devices on the LAN (coach).
+
+## 2. Camera requirements
+
+| ID | Requirement | Level |
+|---|---|---|
+| HW-CAM-01 | USB Video Class (UVC) compliant; works without vendor drivers on Windows 10/11 and Linux | Must |
+| HW-CAM-02 | Frame rate ≥ 60 fps at the working resolution. ≥ 100 fps recommended; up to 250 fps supported. | Must / Should |
+| HW-CAM-03 | **Global shutter.** Rolling-shutter cameras work, with reduced accuracy: the station shows a warning and applies no correction. | Should (strongly recommended) |
+| HW-CAM-04 | Manual exposure control, with exposure ≤ 2 ms achievable at the target's lighting level | Must |
+| HW-CAM-05 | Able to disable auto-exposure and "exposure auto priority" (otherwise the camera lowers fps in dim light) | Must |
+| HW-CAM-06 | Manual gain control | Should |
+| HW-CAM-07 | Monochrome sensor (better sensitivity, no demosaicing). Colour sensors are supported; only luma is used. | Should |
+| HW-CAM-08 | Interchangeable lens (M12 or CS mount) with lockable focus | Should |
+| HW-CAM-09 | Output format MJPEG, YUYV, GREY/Y8, NV12 or Y16 (all supported, `08-vision-pipeline.md` §2) | Must (one of) |
+| HW-CAM-10 | Built-in microphone, or a separate USB microphone | Must (one of) |
+| HW-CAM-11 | Low mass (≤ 60 g with lens for pistols) and a robust housing for .22 recoil | Should |
+
+Notes:
+- **USB 2.0 bandwidth:** 640×480 8-bit mono at 100 fps is 30.7 MB/s raw. That exceeds what USB 2.0 isochronous transfer can deliver (about 24 MB/s). Such cameras therefore typically deliver **MJPEG** at 100 fps, or use bulk transfer. The station handles every format, and the mode picker shows the bandwidth.
+- **Typical camera class used by the project:** a generic UVC global-shutter monochrome module, 640×480 at 100 fps. Sensors of this class include OmniVision OV7251 (0.3 MP) and OV9281 (1 MP). These are examples only; always check the actual UVC modes with the station's mode list.
+- The software must work with **any** UVC camera, lens and field of view. It calibrates its scale from the target itself (`10-coordinates-and-calibration.md` §4.2).
+
+## 3. Lens and field-of-view selection
+
+Symbols:
+- p: pixel pitch (mm).
+- f: focal length (mm).
+- D_nom: nominal discipline distance (mm).
+- s: px per nominal mm.
+
+Because the target is scaled with the distance (k = D/D_nom), the required focal length depends **only on the discipline**, not on the practice distance:
+
+```
+s = f / (D_nom · p)            ⇒   f = s · D_nom · p
+FOV_x (nominal mm) = W_px / s
+```
+
+The aim is a black aiming circle of **80–200 px** diameter (60–250 px is acceptable), so that the full black area stays in view during normal aiming wobble.
+
+Worked examples for p = 3 µm and W = 640 px. Equivalent setups: any distance with a correctly scaled target.
+
+| Discipline | Black Ø (nominal) | Target black Ø in px | s (px/mm) | f (mm) | FOV_x (nominal mm) |
+|---|---|---|---|---|---|
+| 10 m Air Pistol | 59.5 mm | 100 | 1.68 | ≈ 50 | 381 |
+| 10 m Air Rifle | 30.5 mm | 90 | 2.95 | ≈ 89 | 217 |
+| 25 m Precision / 50 m Pistol target at 25 m | 200 mm | 120 | 0.60 | ≈ 45 | 1067 |
+| 50 m Pistol (same target) at 50 m | 200 mm | 120 | 0.60 | ≈ 90 | 1067 |
+| 25 m Rapid Fire | 500 mm | 150 | 0.30 | ≈ 22 | 2133 |
+
+The setup assistant (`13-ui-ux-specification.md` §7.5) computes these values live from the detected circle. It also has a **lens calculator**: the inputs are pixel pitch, resolution, discipline and desired black Ø in px, and the output is the focal length.
+
+## 4. Mounting the camera
+
+| ID | Requirement |
+|---|---|
+| HW-MNT-01 | **Rigid, play-free** attachment to the gun: rail mount (11 mm dovetail, Weaver or Picatinny), barrel clamp, or a counterweight-rail adapter for pistols. Any play directly becomes aiming error. |
+| HW-MNT-02 | Camera optical axis roughly parallel to the line of sight (within ±1°). The residual is removed by zeroing. |
+| HW-MNT-03 | Any mounting orientation is allowed. The software corrects rotation in 90° steps, mirroring, and small roll angles (`10-coordinates-and-calibration.md` §3, §4.5). |
+| HW-MNT-04 | The cable is routed and strain-relieved so it does not pull the gun. A lightweight, flexible USB cable is recommended. |
+| HW-MNT-05 | For .22 live fire: secure the camera against recoil. Verify the zero after the first 5–10 shots (the live-fire drift monitor helps, `09-shot-detection-and-av-sync.md` §6.4). |
+
+**Parallax:** if the camera axis is parallel to the bore but offset by e mm, the recorded aim point is offset by e/k nominal mm. Zeroing absorbs this offset completely. It changes only if the practice distance changes, so zero again after changing distance.
+
+## 5. Target setup
+
+### 5.1 Printing
+- Use the built-in **Target print tool** (`13-ui-ux-specification.md` §9). It prints the discipline's official target scaled by k = D/D_nom, plus a 100 mm **verification ruler** (scaled and unscaled). Measure the ruler and adjust the printer scaling until it is within ±0.5 %.
+- Print with **carbon-based black** (laser printer toner) on matte white paper. Many dye-based inkjet inks are nearly transparent in near-infrared and appear white to IR-sensitive monochrome cameras.
+- Some disciplines need a target larger than the paper. The tool tiles the target over several sheets, with alignment marks.
+
+### 5.2 Height and position
+Official target-centre heights above the floor (ISSF General Technical Rules, rule 6.4.6.1):
+
+| Range | Height | Tolerance |
+|---|---|---|
+| 10 m | 1.40 m | ±0.05 m |
+| 25 m | 1.40 m | +0.10 / −0.20 m |
+| 50 m | 0.75 m | ±0.50 m |
+
+For a reduced distance, mount the scaled target so that the line of sight has the same elevation angle as on the real range:
+
+```
+h = h_eye + (H_official − h_eye) · D / D_nom
+```
+
+h_eye is the eye (sight-line) height of the shooter in the shooting position. The **height calculator** in the UI implements this formula.
+
+### 5.3 Lighting
+- Even, diffuse light on the target: ≥ 500 lux recommended, with no glare or shadows across the black area.
+- The detection contrast target is (paper − black) ≥ 35 % of full scale at the chosen exposure (`10-coordinates-and-calibration.md` §6.2).
+- Optional: an **850 nm IR flood light** at the target, plus an IR-pass filter on the lens. This makes detection independent of room lighting. Mono sensors without an IR-cut filter are well suited to it.
+- Avoid other dark, round objects near the target in the field of view. The detector handles them through candidate scoring, but they cost robustness.
+- **Flicker:** with short exposures (≤ 2 ms), lights driven from 50/60 Hz mains, or cheap LED drivers, cause frame-to-frame brightness changes. Use flicker-free (DC-driven) LED lighting where possible. Set the camera's **power-line-frequency** control. The station warns when it detects periodic brightness modulation (FR-PAR-011).
+- **Plain black disc:** for best detection, print the target in the "plain black disc" style (no ring lines or numbers inside the black area; FR-PAR-010). SCATT recommends this for its camera sensors as well. Scoring is unaffected, because it is computed from geometry, not from the printed rings.
+
+## 6. Microphone
+- The webcam's built-in microphone on the gun is the default and works well: your own shot is much louder than neighbouring lanes.
+- Disable OS "audio enhancements", AGC and noise suppression:
+  - Windows: Sound settings → device properties → disable enhancements.
+  - Linux (PipeWire/PulseAudio): no echo-cancel module on this source.
+- Set the input gain so that your own shot peaks between −12 and 0 dBFS. Brief clipping is acceptable.
+
+## 7. Computer
+
+| ID | Requirement |
+|---|---|
+| HW-PC-01 | Windows 10/11 x64, or Linux x86-64 (Ubuntu 22.04 or newer, or an equivalent with glibc ≥ 2.35, PipeWire or PulseAudio, V4L2) |
+| HW-PC-02 | 4 or more CPU cores (2018 or newer), 8 GB RAM, and ≥ 2 GB free disk space |
+| HW-PC-03 | A free USB 2.0/3.x port. Avoid hubs shared with other high-bandwidth devices. |
+| HW-PC-04 | Laptop on mains power, with a "high performance" power plan, for stable frame timing |
+| HW-PC-05 | Optional: Wi-Fi/LAN for a coach device (the laptop's own hotspot also works) |
+| HW-PC-06 | Optional, future: Bluetooth LE for sensors (heart rate and others) |
+
+Linux note: the user must have access to `/dev/video*` and audio devices. That usually means membership of the `video` and `audio` groups. The station reports missing permissions clearly.
+
+## 8. First-time setup checklist
+
+1. Print the scaled target. Verify the ruler. Mount the target at the correct height. Light it evenly.
+2. Mount the camera on the gun. Connect it to the laptop. Start the station; the browser opens automatically.
+3. Settings → Camera: choose the device and mode (for example 640×480 MJPEG at 100 fps).
+   - Set exposure to manual, about 1–2 ms. Set gain so the image is bright enough.
+   - Turn off auto-exposure priority.
+4. Run the **Calibration wizard**:
+   1. Orientation.
+   2. Focus and image quality (focus the lens until the sharpness indicator is green).
+   3. Scale lock.
+   4. Roll.
+   5. A/V tap test.
+   6. Zeroing (5 shots, MPI).
+5. Optional: run **Learn my shot** (audio fingerprint) for the fire mode.
+6. Create a shooter profile and an equipment profile. These are prefilled from steps 3–5.
+7. Start a session.
+
+## 9. Safety
+- Live fire only at authorised ranges, following all range rules. The camera does not change any firearm safety rule.
+- Dry fire: make sure the gun is unloaded, and that no ammunition is in the room.
+- Never point the gun at people, even when "just testing the camera".

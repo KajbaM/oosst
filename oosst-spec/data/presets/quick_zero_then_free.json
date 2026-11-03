@@ -1,0 +1,44 @@
+{
+  "schema": "oosst.preset.v1",
+  "id": "quick_zero_then_free",
+  "name": "Quick zero (5 shots) then free training",
+  "discipline": "*",
+  "scoring_totals": "discipline_default",
+  "start": "auto",
+  "pause_stops_timer": true,
+  "auto_end": true,
+  "phases": [
+    {
+      "kind": "calibration",
+      "label": "Zeroing",
+      "shot_kind": "calibration",
+      "duration_s": null,
+      "max_shots": 5,
+      "series_size": 5,
+      "accept_shots": true,
+      "windows": null,
+      "end_when": [
+        "shots",
+        "manual"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    },
+    {
+      "kind": "free",
+      "label": "Training",
+      "shot_kind": "practice",
+      "duration_s": null,
+      "max_shots": null,
+      "series_size": 10,
+      "accept_shots": true,
+      "windows": null,
+      "end_when": [
+        "manual"
+      ],
+      "out_of_window_policy": "flag",
+      "signals": []
+    }
+  ],
+  "notes": "After the calibration phase the MPI-zero dialog is shown (docs/10 \u00a76.6)."
+}

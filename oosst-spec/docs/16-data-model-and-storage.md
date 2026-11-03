@@ -1,0 +1,301 @@
+# 16 — Data Model and Storage
+
+This document defines the persistent data model, the storage layout, the binary encodings for high-rate time series, and the export and import formats. The model is **stream-based and event-sourced**. Future sensors (heart rate, breathing, accelerometer/vibration, trigger force) are added as new **stream kinds**, without changing the schema (`18-extensibility-and-future-sensors.md`).
+
+---
+
+## 1. Principles
+
+1. **Record everything; derive the rest.** Raw detections, audio events, and calibration and user actions are recorded. Scores, metrics and statistics are **derived** and can be recomputed.
+2. **One time base.** Every timestamp is `t_us`: int64 µs on the session's monotonic clock. Each session also stores the wall-clock (UTC) time of its start, with the monotonic origin.
+3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
+4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
+5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST").
+
+## 2. Storage locations
+
+| Mode | Location |
+|---|---|
+| Windows | `%LOCALAPPDATA%\OOSST\` |
+| Linux | `$XDG_DATA_HOME/oosst/` (default `~/.local/share/oosst/`) |
+| Portable | `./data/` next to the executable, if `--portable` is given or a file named `portable` exists beside the executable |
+
+Contents:
+- `oosst.db`: the library database, in WAL mode.
+- `backups/`: automatic daily online backups. The last 7 are kept.
+- `exports/`: the default export folder.
+- `logs/`: rotating log files.
+- `targets/`: optional custom target JSON files, also importable into the database.
+
+## 3. Entity overview
+
+```
+Shooter 1─* Session *─1 EquipmentProfile 1─* CalibrationProfile 1─* CalibrationVersion
+Session 1─* Phase, Series, Shot, Episode, SoundEvent, Annotation, AuditEntry, Stream, Attachment
+Stream 1─* StreamChunk
+Series 1─* Shot ; Episode 0..1─1 Shot
+TargetDefinition (built-in JSON + custom rows) ; ModePreset (built-in JSON + custom rows)
+```
+
+## 4. Tables (logical schema)
+
+The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so they sort by creation time. Timestamps named `*_utc` are ISO-8601 UTC text. `t_*_us` are session-clock integers.
+
+### 4.1 People and equipment
+**shooter**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| name | TEXT | |
+| handedness | TEXT | `right`/`left` |
+| dominant_eye | TEXT | |
+| birth_year | INT? | |
+| notes | TEXT | |
+| prefs_json | TEXT | Display preferences, default discipline |
+| created_utc | TEXT | |
+| archived | INT | |
+
+**equipment_profile**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| shooter_id | TEXT? | NULL = shared |
+| name | TEXT | |
+| gun_type | TEXT | `air_pistol`, `air_rifle`, `pistol_22`, `rifle_22`, `pistol_cf`, `other` |
+| camera_json | TEXT | Device identity (name, vendor:product, serial, bus path), format, resolution, fps, **control values** (§4.7) |
+| detection_json | TEXT | `08-vision-pipeline.md` §11 |
+| audio_json | TEXT | `09-shot-detection-and-av-sync.md` §10 |
+| fingerprints_json | TEXT | Per fire mode |
+| notes | TEXT | |
+| created_utc | TEXT | |
+| updated_utc | TEXT | |
+
+**calibration_profile**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| equipment_id | TEXT | |
+| target_id | TEXT | |
+| distance_m | REAL | |
+| print_scale | REAL | |
+| current_version_id | TEXT | |
+
+**calibration_version**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| profile_id | TEXT | |
+| created_utc | TEXT | |
+| reason | TEXT | `wizard`, `nudge`, `last_shot`, `mpi`, `hole`, `manual`, `import` |
+| params_json | TEXT | orientation, scale, roll, zero, av_offset, lens, reference_px |
+| parent_id | TEXT? | |
+
+### 4.2 Definitions
+**target_definition**: id, name, source (`builtin`\|`custom`), json (`07-targets-and-scoring.md` §3 schema), version.
+Built-ins live in the application bundle and are mirrored into this table read-only.
+
+**mode_preset**: id, name, source, json (`12-sessions-modes-and-workflow.md` schema).
+
+### 4.3 Sessions
+
+**session**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| shooter_id | TEXT | |
+| equipment_id | TEXT | |
+| calibration_profile_id | TEXT | |
+| discipline_id | TEXT | Discipline (`data/disciplines.json`); determines the nominal distance, projectile and presets |
+| target_id | TEXT | Initial target. Phases may switch targets (`12` §3.1); each shot stores its own `target_id`. |
+| distance_m | REAL | Practice distance (snapshot) |
+| print_scale | REAL | k = distance / nominal distance (snapshot) |
+| projectile_mm | REAL | Effective projectile diameter. Precedence: equipment override > discipline > target default. |
+| fire_mode | TEXT | `dry`, `air`, `cartridge` |
+| mode_preset_json | TEXT | Snapshot of the preset |
+| settings_json | TEXT | Snapshot of the relevant settings |
+| started_utc | TEXT | |
+| mono_origin_ns | INT | Host monotonic time at t=0 |
+| ended_utc | TEXT? | |
+| duration_us | INT? | Active time, excluding pauses |
+| status | TEXT | `created`, `running`, `paused`, `ended`, `recovered` (`12` §2; RECOVERED is terminal) |
+| preview | INT | Preview mode currently on (FR-PAR-008) |
+| discard_after_utc | TEXT? | Set when the user discards; the row is deleted after this time (10 s undo window). Expired rows are deleted at startup. |
+| title | TEXT | |
+| notes | TEXT | |
+| tags_json | TEXT | |
+| conditions_json | TEXT | Location, temperature, mood or sleep, free form |
+| summary_json | TEXT | Derived cache |
+| computed_with | TEXT | Core library version that computed the cache |
+
+**phase**: id, session_id, kind (exactly the `12` §3.1 enum: `free`, `calibration`, `preparation`, `sighting`, `preparation_sighting`, `match`, `timed_series`, `duel`, `final_stage`, `break`; plus `target_swap` for automatic target-change breaks), index, target_id, t_start_us, t_end_us, params_json.
+
+**pause_interval**: id, session_id, t_start_us, t_end_us (NULL while paused). Pauses are intervals, not phases.
+
+**series**: id, session_id, phase_id, index, kind (`match`, `sighter`, `practice`, `calibration`, the same enum as shot kinds), window_index (INT?; for windowed phases the series equals the window, `12` §4), t_start_us, t_end_us, summary_json. Series rows are derived by the session actor.
+
+**shot**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| session_id | TEXT | |
+| series_id | TEXT | |
+| episode_id | TEXT? | |
+| number | INT | Running number within its kind |
+| number_in_series | INT | |
+| kind | TEXT | `match`, `sighter`, `calibration`, `practice` |
+| status | TEXT | `valid`, `deleted`, `unscored`, `excluded` |
+| out_of_window | INT | 1 if fired outside an allowed timing window. The effect on totals follows the phase policy (`12` §3.1). |
+| target_id | TEXT | Target face this shot was scored on |
+| source | TEXT | `audio`, `promoted`, `manual` |
+| sound_event_id | TEXT? | |
+| t_shot_us | INT | |
+| t_onset_us | INT | |
+| av_offset_us | INT | |
+| interp_json | TEXT | Bracketing sample seqs, weight, `pos_approx` |
+| calib_version_id | TEXT | |
+| x_mm, y_mm | REAL | |
+| score_int | INT | |
+| score_tenths | INT | Decimal score in tenths, 0–109 (10.6 → 106). **Never stored as a float** (`07` §4.2). |
+| counted_tenths / counted_int | INT | Values used for totals: equal to the score, or 0 under the `zero` out-of-window policy, or 0 if not valid |
+| inner_ten | INT | |
+| ring | INT | |
+| direction_deg | REAL | |
+| dist_mm | REAL | |
+| created_utc | TEXT | |
+
+**shot_metric** (derived, key/value for extensibility): shot_id, key (for example `T_ms`, `p10_0`, `p10a0`, `S1`, `S2`, `DA`, `L250`, …, see `11-metrics-and-analytics.md`), value REAL, computed_with TEXT. The primary key is (shot_id, key).
+
+**episode**: id, session_id, t_start_us, t_end_us, shot_id?, kind (`shot`\|`nonshot`), stored INT, quality_json (valid fraction, gaps, rejected count).
+
+**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?.
+
+**annotation**: id, session_id, shot_id?, t_us?, author_role (`shooter`\|`coach`\|`viewer`), client_name, text, created_utc.
+
+**audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
+
+**calibration_event**: id, session_id, t_us, calib_version_id, scope (`from_now`\|`series`\|`session`), applied_utc.
+
+### 4.4 Streams (time series)
+**stream**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| session_id | TEXT | |
+| kind | TEXT | Registered kind, for example `aim.v1` (§5) |
+| source_json | TEXT | Device id, name, adapter, firmware |
+| layout | TEXT | `irregular`\|`uniform`\|`cbor` |
+| rate_hz | REAL? | Required for `uniform` |
+| meta_json | TEXT | Units, scale factors, channel names |
+| clock_json | TEXT | `{offset_us, drift_ppm, method, residual_us}`. Maps the source clock to the session clock. |
+| created_utc | TEXT | |
+
+**stream_chunk**: stream_id, chunk_index INT, t0_us INT, t1_us INT, n INT, codec (`raw`\|`zstd`), calib_version_id TEXT? (set for `aim.*` streams; a chunk never spans a calibration-version change), data BLOB. The primary key is (stream_id, chunk_index), with an index on (stream_id, t0_us).
+
+**attachment**: id, session_id, kind (`audio_snippet`, `preview_clip`, `debug_frame`, `report_pdf`, `image`), t_us?, mime, meta_json, data BLOB.
+
+### 4.5 Settings and system
+- **app_setting**: key, value_json, updated_utc. This holds global settings (`appendix-a-configuration-reference.md`).
+- **client_profile** (optional): client_id, name, role, last_seen_utc. Per-client *view* settings live in the browser (localStorage), not here.
+- **schema_migration**: version, applied_utc.
+
+### 4.6 Integrity rules
+- Every row that belongs to a session is deleted together with the session (`ON DELETE CASCADE`). Discarding a session is a hard delete after confirmation. The 10-second "undo discard" is implemented with `session.discard_after_utc`, as a deferred delete: the command `session.discard.undo` clears it. Rows whose time has expired are deleted immediately, and on startup.
+- `shot.status='deleted'` rows are excluded from all statistics but stay visible in "show deleted".
+- Changes to `shot.number` (renumbering after undo or delete) are derived. The stored `number` is assigned at creation; display numbering is recomputed from valid shots ordered by time.
+
+### 4.7 Camera control persistence
+`equipment_profile.camera_json.controls` is a map from stable control key to value. The key is the V4L2 control name normalised to snake_case, or the Media Foundation/DirectShow property name, plus the numeric id. When the device opens or reopens, the station **re-applies all stored controls in a defined order**: auto modes off first, then manual values. It then reads them back and reports any mismatch in the UI.
+
+## 5. Stream encodings
+
+### 5.1 Chunk container (all layouts)
+Each `stream_chunk.data` holds a 32-byte header followed by the payload. Everything is little-endian.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `OSC1` (0x4F 0x53 0x43 0x31) |
+| 4 | 2 | version = 1 |
+| 6 | 2 | record_size (0 for `cbor`) |
+| 8 | 4 | n (record count) |
+| 12 | 4 | flags (bit 0: payload zstd-compressed) |
+| 16 | 8 | t0_us (int64, session clock) |
+| 24 | 8 | reserved (0) |
+
+Chunk duration target: 1 s, or ≤ 512 records for irregular streams. The writer closes a chunk at 1 s, at an episode boundary, or at a session pause. A chunk never spans a calibration-version change.
+
+### 5.2 Layouts
+- **irregular**: each record starts with `dt_us: u32`, the offset from the chunk t0. This is not a delta from the previous record, so any record can be located directly. The kind-specific fields follow.
+- **uniform**: record i has time `t0_us + round(i·1e6/rate_hz)`. Records hold only the kind-specific fields.
+- **cbor**: the payload is a CBOR array of maps with key `t` (µs offset from t0). For low-rate or variable-length data (≤ 50 Hz).
+
+### 5.3 Registered kinds (v1)
+
+**`aim.v1`** (irregular, 28 bytes, one per processed camera frame):
+
+| Off | Type | Field |
+|---|---|---|
+| 0 | u32 | dt_us |
+| 4 | f32 | x_mm (as recorded; NaN if not valid) |
+| 8 | f32 | y_mm |
+| 12 | f32 | u_px (raw image) |
+| 16 | f32 | v_px |
+| 20 | u16 | r_px × 32 (fixed point; max 2047 px) |
+| 22 | u8 | conf × 255 |
+| 23 | u8 | methods bitmask |
+| 24 | u16 | flags (bit table in `08-vision-pipeline.md` §8.1) |
+| 26 | u16 | frame seq low 16 bits (for drop analysis) |
+
+At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typically reduces it by 2–3×.
+
+**`audio.env.v1`** (uniform, 500 Hz, 2 bytes): u16 envelope level, linear in full scale × 65535 (after the high-pass filter). Used for timeline lanes.
+
+**`sys.perf.v1`** (cbor, 1 Hz): `{cap_fps, proc_fps, drop, cpu, lat_ms_p50, lat_ms_p95, temp?}`. Diagnostics.
+
+**Reserved for future sensors** (`18-extensibility-and-future-sensors.md`). Defined now so the schema is proven:
+- `hr.bpm.v1` (irregular, 8 bytes): dt_us u32, bpm u16, flags u16 (contact, energy, etc.).
+- `hr.rr.v1` (irregular, 8 bytes): dt_us u32 (time of the beat), rr_ms f32.
+- `imu.v1` (uniform): ax, ay, az, gx, gy, gz as i16, with scales in meta_json (`acc_lsb_per_g`, `gyro_lsb_per_dps`).
+- `resp.v1` (uniform): f32 respiration signal (arbitrary units, or chest expansion in mm).
+- `trigger.force.v1` (uniform): f32 force in newtons.
+- `ecg.v1` (uniform): i16 µV.
+
+Readers **must** ignore unknown kinds gracefully. The generic timeline viewer can still plot any uniform or irregular numeric stream if its `meta_json` declares the channel names and scales.
+
+## 6. Recomputation
+
+The core library exposes deterministic, pure functions:
+- `effective_aim(session, t_range)`: applies the effective calibration timeline to the raw `aim.v1` samples (`10-coordinates-and-calibration.md` §8).
+- `score_shot(shot, target_def, scoring_mode)`: `07-targets-and-scoring.md`.
+- `shot_metrics(session, shot)` and `group_stats(shots)`: `11-metrics-and-analytics.md`.
+
+A **recompute job** re-derives all caches for a session. It runs after retroactive calibration, a scoring-mode change, metric-parameter changes (for example the control time), or a core version upgrade (`computed_with` differs). The result must be identical across platforms for the same core version. This is guaranteed by the determinism rules in `14-system-architecture.md` §1, principle 8: IEEE-754 f64 basic operations, the pure-Rust `libm` for all transcendental functions, seeded `ChaCha8` PRNGs, and deterministic iteration order.
+
+## 7. Export and import
+
+| Format | Content | Use |
+|---|---|---|
+| **`.oosst` session file** | SQLite file with the same schema, containing exactly one session and its dependencies: shooter (minimal), equipment snapshot, calibration versions, target definition, streams, attachments | Backup, sharing with a coach, loading in browser-only analysis mode |
+| **CSV (shots)** | One row per shot: session id, date, shooter, discipline, phase, series, number, kind, status, t_s, x_mm, y_mm, dist_mm, direction_deg, score_int, score_dec (formatted from tenths, for example "10.6"), inner_ten, out_of_window, and every metric key | Spreadsheets |
+| **CSV (trace)** | t_s, x_mm, y_mm, flags for the selected episode(s) | Ad-hoc analysis |
+| **JSON (summary)** | Session metadata, series, shots and metrics. No raw streams. | Integrations |
+| **PDF report** | Printable session report (`13-ui-ux-specification.md` §8) | Coaching records |
+| **PNG/SVG** | Target with shots and/or a trace | Sharing |
+| **Settings JSON** | Global settings + equipment profiles (optional) + presets | Settings import/export |
+
+Import:
+- `.oosst` files are merged into the library. A UUID conflict with an identical session is a no-op; a conflict with a different session prompts the user.
+- Settings JSON is validated against the schema before it is applied.
+
+## 8. Retention, backup, privacy
+- All data stays local. There is **no telemetry**.
+- Automatic daily backups (7 kept). "Backup now" and "Restore from backup" are in Settings → Data.
+- Session deletion is permanent after confirmation. Archiving hides a session from lists without deleting it.
+- Storage estimate: a 90-minute session at 100 fps is about 15 MB of aim data, plus ≤ 25 MB of audio snippets, plus small rows.

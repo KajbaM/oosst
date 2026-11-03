@@ -1,0 +1,499 @@
+use crate::{ShotView, Snapshot};
+use oosst_core::{
+    analysis::{group_analysis, shot_trace_analysis, AnalysisShot},
+    trace::TracePoint,
+};
+use rusqlite::{params, Connection, OpenFlags};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{path::PathBuf, sync::Arc, time::Duration};
+use tokio::sync::{mpsc, oneshot};
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct RecordedPoint {
+    pub episode_start_us: i64,
+    #[serde(flatten)]
+    pub point: TracePoint,
+}
+
+struct WriteRequest {
+    snapshot: Snapshot,
+    points: Vec<RecordedPoint>,
+    reply: oneshot::Sender<Result<(), String>>,
+}
+
+#[derive(Clone)]
+pub struct HistoryWriter {
+    sender: mpsc::Sender<WriteRequest>,
+}
+
+impl HistoryWriter {
+    #[cfg(test)]
+    pub fn reject_shot_writes() -> Self {
+        let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
+        std::thread::spawn(move || {
+            while let Some(request) = receiver.blocking_recv() {
+                let result = if request.snapshot.shots.is_empty() {
+                    Ok(())
+                } else {
+                    Err("test storage failure".to_owned())
+                };
+                let _ = request.reply.send(result);
+            }
+        });
+        Self { sender }
+    }
+    pub async fn save(&self, snapshot: Snapshot, points: Vec<RecordedPoint>) -> Result<(), String> {
+        let (reply, result) = oneshot::channel();
+        self.sender
+            .send(WriteRequest {
+                snapshot,
+                points,
+                reply,
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        result.await.map_err(|error| error.to_string())?
+    }
+}
+
+pub struct HistoryStore {
+    path: PathBuf,
+}
+
+pub fn default_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("OOSST_HISTORY_PATH") {
+        return PathBuf::from(path);
+    }
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .unwrap_or_else(std::env::temp_dir);
+    data.join("oosst/oosst.db")
+}
+
+impl HistoryStore {
+    pub fn open(path: PathBuf) -> Result<(Arc<Self>, HistoryWriter), String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let mut connection = Connection::open(&path).map_err(|error| error.to_string())?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|error| error.to_string())?;
+        let version: u32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|error| error.to_string())?;
+        let application: u32 = connection
+            .pragma_query_value(None, "application_id", |row| row.get(0))
+            .map_err(|error| error.to_string())?;
+        let tables: u32 = connection.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",[],|row| row.get(0)).map_err(|error| error.to_string())?;
+        if version > 1
+            || (application != 0 && application != 0x4F4F5354)
+            || (application == 0 && tables != 0)
+        {
+            return Err("Unsupported or unrelated history database; no changes made".to_owned());
+        }
+        if version == 1 {
+            connection
+                .prepare("SELECT snapshot_json,target_json,core_version FROM session LIMIT 0")
+                .map_err(|_| "Incompatible OOSST history schema; no changes made".to_owned())?;
+            connection
+                .prepare("SELECT episode_start_us,seq,break_before FROM aim_sample LIMIT 0")
+                .map_err(|_| "Incompatible OOSST history schema; no changes made".to_owned())?;
+        }
+        connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS session (
+                id TEXT PRIMARY KEY,title TEXT NOT NULL,target_id TEXT NOT NULL,input_mode TEXT NOT NULL,status TEXT NOT NULL,
+                started_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                duration_us INTEGER NOT NULL,snapshot_json TEXT NOT NULL,target_json TEXT NOT NULL,core_version TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS shot (session_id TEXT NOT NULL REFERENCES session(id),number INTEGER NOT NULL,
+                t_us INTEGER NOT NULL,episode_start_us INTEGER NOT NULL,snapshot_json TEXT NOT NULL,PRIMARY KEY(session_id,number));
+            CREATE TABLE IF NOT EXISTS aim_sample (session_id TEXT NOT NULL REFERENCES session(id),seq INTEGER NOT NULL,
+                t_us INTEGER NOT NULL,episode_start_us INTEGER NOT NULL,x_mm REAL NOT NULL,y_mm REAL NOT NULL,
+                break_before INTEGER NOT NULL,PRIMARY KEY(session_id,seq));
+            CREATE INDEX IF NOT EXISTS aim_episode_time ON aim_sample(session_id,episode_start_us,t_us);
+            PRAGMA application_id=1330598740; PRAGMA user_version=1; COMMIT;").map_err(|error| error.to_string())?;
+        let interrupted: Vec<(String,String)> = connection.prepare("SELECT id,snapshot_json FROM session WHERE status IN ('created','running','paused')")
+            .map_err(|error| error.to_string())?.query_map([],|row| Ok((row.get(0)?,row.get(1)?))).map_err(|error| error.to_string())?
+            .collect::<Result<_,_>>().map_err(|error| error.to_string())?;
+        for (id, text) in interrupted {
+            let mut snapshot: Snapshot =
+                serde_json::from_str(&text).map_err(|error| error.to_string())?;
+            snapshot.status = "recovered".to_owned();
+            connection
+                .execute(
+                    "UPDATE session SET status='recovered',snapshot_json=?1 WHERE id=?2",
+                    params![
+                        serde_json::to_string(&snapshot).map_err(|error| error.to_string())?,
+                        id
+                    ],
+                )
+                .map_err(|error| error.to_string())?;
+        }
+        let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
+        std::thread::spawn(move || {
+            while let Some(request) = receiver.blocking_recv() {
+                let result = save(&mut connection, &request.snapshot, &request.points);
+                let _ = request.reply.send(result);
+            }
+        });
+        Ok((Arc::new(Self { path }), HistoryWriter { sender }))
+    }
+
+    fn reader(&self) -> Result<Connection, String> {
+        let connection = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|error| error.to_string())?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|error| error.to_string())?;
+        Ok(connection)
+    }
+
+    pub fn sessions(&self) -> Result<Value, String> {
+        let connection = self.reader()?;
+        let mut statement = connection.prepare("SELECT snapshot_json,started_utc,updated_utc FROM session ORDER BY started_utc DESC,id DESC LIMIT 500").map_err(|error| error.to_string())?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(|error| error.to_string())?;
+        let mut sessions = Vec::new();
+        for row in rows {
+            let (text, started, updated) = row.map_err(|error| error.to_string())?;
+            let snapshot: Snapshot =
+                serde_json::from_str(&text).map_err(|error| error.to_string())?;
+            let analysis =
+                group_analysis(&snapshot.shots.iter().map(analysis_shot).collect::<Vec<_>>());
+            sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
+                "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
+                "started_utc":started,"updated_utc":updated,"analysis":analysis}));
+        }
+        Ok(json!(sessions))
+    }
+
+    pub fn session(&self, id: &str) -> Result<Option<Value>, String> {
+        let connection = self.reader()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT snapshot_json,target_json,started_utc,updated_utc FROM session WHERE id=?1",
+            )
+            .map_err(|error| error.to_string())?;
+        let mut rows = statement.query([id]).map_err(|error| error.to_string())?;
+        let Some(row) = rows.next().map_err(|error| error.to_string())? else {
+            return Ok(None);
+        };
+        let text: String = row.get(0).map_err(|error| error.to_string())?;
+        let snapshot: Snapshot = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        let target: Value =
+            serde_json::from_str(&row.get::<_, String>(1).map_err(|error| error.to_string())?)
+                .map_err(|error| error.to_string())?;
+        let started: String = row.get(2).map_err(|error| error.to_string())?;
+        let updated: String = row.get(3).map_err(|error| error.to_string())?;
+        let analysis =
+            group_analysis(&snapshot.shots.iter().map(analysis_shot).collect::<Vec<_>>());
+        Ok(Some(
+            json!({"snapshot":snapshot,"target":target,"analysis":analysis,
+                "timing":oosst_core::metrics::timing_analysis(&snapshot.shots.iter().map(|shot|shot.t_us).collect::<Vec<_>>()),
+                "started_utc":started,"updated_utc":updated}),
+        ))
+    }
+
+    pub fn session_metrics(&self, id: &str, control_ms: u32) -> Result<Option<Value>, String> {
+        let Some(detail) = self.session(id)? else {
+            return Ok(None);
+        };
+        let snapshot: Snapshot = serde_json::from_value(detail["snapshot"].clone())
+            .map_err(|error| error.to_string())?;
+        let target: oosst_core::Target =
+            serde_json::from_value(detail["target"].clone()).map_err(|error| error.to_string())?;
+        let center = (
+            detail["analysis"]["mpi_x_mm"].as_f64().unwrap_or(0.0),
+            detail["analysis"]["mpi_y_mm"].as_f64().unwrap_or(0.0),
+        );
+        let connection = self.reader()?;
+        let mut rows = Vec::new();
+        for (index, shot) in snapshot.shots.iter().enumerate() {
+            let points = read_points(&connection, id, shot)?;
+            let metrics = oosst_core::metrics::shot_metrics(
+                &points,
+                &target,
+                &analysis_shot(shot),
+                shot.t_us,
+                index
+                    .checked_sub(1)
+                    .map(|previous| snapshot.shots[previous].t_us),
+                center,
+                control_ms,
+            );
+            rows.push(json!({"number":shot.number,"metrics":metrics}));
+        }
+        Ok(Some(
+            json!({"control_ms":control_ms,"definitions":oosst_core::metrics::definitions(),"rows":rows}),
+        ))
+    }
+
+    #[cfg(test)]
+    pub fn shot(&self, id: &str, number: usize) -> Result<Option<Value>, String> {
+        self.shot_with_control(id, number, oosst_core::metrics::DEFAULT_CONTROL_MS)
+    }
+
+    pub fn shot_with_control(
+        &self,
+        id: &str,
+        number: usize,
+        control_ms: u32,
+    ) -> Result<Option<Value>, String> {
+        let Some(detail) = self.session(id)? else {
+            return Ok(None);
+        };
+        let snapshot: Snapshot = serde_json::from_value(detail["snapshot"].clone())
+            .map_err(|error| error.to_string())?;
+        let Some(shot) = snapshot.shots.iter().find(|shot| shot.number == number) else {
+            return Ok(None);
+        };
+        let connection = self.reader()?;
+        let points = read_points(&connection, id, shot)?;
+        let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
+        let target: oosst_core::Target =
+            serde_json::from_value(detail["target"].clone()).map_err(|error| error.to_string())?;
+        let center = (
+            detail["analysis"]["mpi_x_mm"].as_f64().unwrap_or(0.0),
+            detail["analysis"]["mpi_y_mm"].as_f64().unwrap_or(0.0),
+        );
+        let previous = snapshot
+            .shots
+            .iter()
+            .rev()
+            .find(|other| other.number < shot.number)
+            .map(|shot| shot.t_us);
+        let metrics = oosst_core::metrics::shot_metrics(
+            &points,
+            &target,
+            &analysis_shot(shot),
+            shot.t_us,
+            previous,
+            center,
+            control_ms,
+        );
+        let timeline = oosst_core::metrics::timeline(&points, &target, shot.t_us);
+        let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
+        let complete = snapshot.status != "running"
+            || snapshot.elapsed_us > shot.t_us.saturating_add(1_500_000);
+        Ok(Some(
+            json!({"shot":shot,"points":points,"analysis":analysis,"metrics":metrics,"timeline":timeline,"shift":shift,"complete":complete}),
+        ))
+    }
+}
+
+fn read_points(
+    connection: &Connection,
+    id: &str,
+    shot: &ShotView,
+) -> Result<Vec<TracePoint>, String> {
+    let mut statement = connection
+        .prepare(
+            "SELECT x_mm,y_mm,t_us,seq,break_before FROM aim_sample
+        WHERE session_id=?1 AND episode_start_us=?2 AND t_us<=?3 ORDER BY t_us,seq",
+        )
+        .map_err(|error| error.to_string())?;
+    let points = statement
+        .query_map(
+            params![
+                id,
+                shot.episode_start_us,
+                shot.t_us.saturating_add(1_500_000)
+            ],
+            |row| {
+                Ok(TracePoint {
+                    x_mm: row.get(0)?,
+                    y_mm: row.get(1)?,
+                    t_us: row.get(2)?,
+                    seq: row.get(3)?,
+                    break_before: row.get(4)?,
+                })
+            },
+        )
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(points)
+}
+
+fn analysis_shot(shot: &ShotView) -> AnalysisShot {
+    AnalysisShot {
+        x_mm: shot.x_mm,
+        y_mm: shot.y_mm,
+        score_int: shot.score_int,
+        score_tenths: shot.score_tenths,
+        inner_ten: shot.inner_ten,
+    }
+}
+
+fn save(
+    connection: &mut Connection,
+    snapshot: &Snapshot,
+    points: &[RecordedPoint],
+) -> Result<(), String> {
+    let Some(id) = snapshot.session_id.as_ref() else {
+        return Ok(());
+    };
+    let target =
+        crate::target_data(&snapshot.target_id).ok_or("Unknown target while saving history")?;
+    let text = serde_json::to_string(snapshot).map_err(|error| error.to_string())?;
+    let transaction = connection
+        .transaction()
+        .map_err(|error| error.to_string())?;
+    transaction.execute("INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,core_version)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO UPDATE SET title=excluded.title,
+        status=excluded.status,duration_us=excluded.duration_us,snapshot_json=excluded.snapshot_json,
+        updated_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')",params![id,snapshot.title,snapshot.target_id,snapshot.input_mode,
+            snapshot.status,snapshot.elapsed_us,text,target,env!("CARGO_PKG_VERSION")]).map_err(|error| error.to_string())?;
+    {
+        let mut insert = transaction.prepare("INSERT INTO shot(session_id,number,t_us,episode_start_us,snapshot_json) VALUES(?1,?2,?3,?4,?5)
+            ON CONFLICT(session_id,number) DO UPDATE SET snapshot_json=excluded.snapshot_json").map_err(|error| error.to_string())?;
+        for shot in &snapshot.shots {
+            insert
+                .execute(params![
+                    id,
+                    shot.number,
+                    shot.t_us,
+                    shot.episode_start_us,
+                    serde_json::to_string(shot).map_err(|error| error.to_string())?
+                ])
+                .map_err(|error| error.to_string())?;
+        }
+        let mut insert = transaction.prepare("INSERT OR IGNORE INTO aim_sample(session_id,seq,t_us,episode_start_us,x_mm,y_mm,break_before)
+            VALUES(?1,?2,?3,?4,?5,?6,?7)").map_err(|error| error.to_string())?;
+        for sample in points {
+            insert
+                .execute(params![
+                    id,
+                    sample.point.seq,
+                    sample.point.t_us,
+                    sample.episode_start_us,
+                    sample.point.x_mm,
+                    sample.point.y_mm,
+                    sample.point.break_before
+                ])
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    transaction.commit().map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fr_data_001_history_refuses_unrelated_databases_without_modifying_them() {
+        let path =
+            std::env::temp_dir().join(format!("oosst-unrelated-{}.db", uuid::Uuid::now_v7()));
+        let connection = Connection::open(&path).expect("database");
+        connection
+            .execute_batch(
+                "CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES('keep');",
+            )
+            .expect("fixture");
+        assert!(
+            matches!(HistoryStore::open(path.clone()),Err(error) if error.contains("unrelated"))
+        );
+        let value: String = connection
+            .query_row("SELECT value FROM unrelated", [], |row| row.get(0))
+            .expect("preserved");
+        assert_eq!(value, "keep");
+        let version: u32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("version");
+        assert_eq!(version, 0);
+        drop(connection);
+        std::fs::remove_file(path).expect("cleanup");
+    }
+    #[tokio::test]
+    async fn fr_data_001_history_survives_reopen_with_shots_traces_and_analysis() {
+        let path = std::env::temp_dir().join(format!("oosst-history-{}.db", uuid::Uuid::now_v7()));
+        let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let snapshot = Snapshot {
+            session_id: Some("saved-test".into()),
+            status: "running".into(),
+            title: "Saved test".into(),
+            target_id: "issf_10m_air_pistol".into(),
+            input_mode: "simulator".into(),
+            elapsed_us: 2_000_000,
+            shots: vec![ShotView {
+                episode_start_us: 0,
+                t_us: 1_000_000,
+                timing_approx: false,
+                number: 1,
+                x_mm: 1.0,
+                y_mm: 0.0,
+                score_int: 10,
+                score_tenths: 108,
+                inner_ten: true,
+            }],
+        };
+        let points = (0..=200)
+            .map(|index| RecordedPoint {
+                episode_start_us: 0,
+                point: TracePoint {
+                    x_mm: index as f64 / 100.0,
+                    y_mm: 0.0,
+                    t_us: index * 10_000,
+                    seq: index as u64 + 1,
+                    break_before: index == 0,
+                },
+            })
+            .collect();
+        writer.save(snapshot, points).await.expect("committed");
+        assert_eq!(
+            store.sessions().expect("list")[0]["analysis"]["total_tenths"],
+            108
+        );
+        let replay = store.shot("saved-test", 1).expect("shot").expect("exists");
+        assert_eq!(replay["points"].as_array().expect("points").len(), 201);
+        assert_eq!(replay["analysis"]["pre_shot_coverage_pct"], 100.0);
+        assert_eq!(replay["metrics"]["coverage_pct"], 100.0);
+        assert_eq!(replay["timeline"].as_array().expect("timeline").len(), 201);
+        assert_eq!(replay["shift"].as_array().expect("shift curve").len(), 111);
+        let configured = store
+            .shot_with_control("saved-test", 1, 500)
+            .expect("configured metrics")
+            .expect("shot");
+        assert_eq!(configured["metrics"]["control_ms"], 500);
+        let metrics = store
+            .session_metrics("saved-test", 1000)
+            .expect("session metrics")
+            .expect("session");
+        assert_eq!(metrics["rows"].as_array().expect("metric rows").len(), 1);
+        assert!(store.shot("saved-test", 2).expect("missing shot").is_none());
+        drop(writer);
+        drop(store);
+        let (reopened, writer) = HistoryStore::open(path.clone()).expect("reopen");
+        assert_eq!(
+            reopened
+                .session("saved-test")
+                .expect("session")
+                .expect("exists")["snapshot"]["status"],
+            "recovered"
+        );
+        assert_eq!(
+            reopened
+                .shot("saved-test", 1)
+                .expect("shot")
+                .expect("exists")["points"]
+                .as_array()
+                .expect("points")
+                .len(),
+            201
+        );
+        drop(writer);
+        drop(reopened);
+        std::fs::remove_file(path).expect("cleanup");
+    }
+}

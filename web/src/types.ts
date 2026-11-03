@@ -1,0 +1,169 @@
+export interface Target {
+  id: string;
+  name: string;
+  rings: { score: number; diameter_mm: number }[];
+  black: { diameter_mm: number };
+  inner_ten: { reference_diameter_mm: number };
+  card: { width_mm: number; height_mm: number };
+  default_projectile_diameter_mm: number;
+}
+
+export interface Shot {
+  episode_start_us?: number;
+  timing_approx?: boolean;
+  t_us: number;
+  number: number;
+  x_mm: number;
+  y_mm: number;
+  score_int: number;
+  score_tenths: number;
+  inner_ten: boolean;
+}
+
+export interface Snapshot {
+  session_id: string | null;
+  status: 'idle' | 'created' | 'running' | 'paused' | 'ended' | 'recovered';
+  title: string;
+  target_id: string;
+  input_mode: 'simulator' | 'camera';
+  elapsed_us: number;
+  shots: Shot[];
+}
+
+export interface AimPoint {
+  x_mm: number;
+  y_mm: number;
+}
+
+export interface TracePoint extends AimPoint {
+  t_us: number;
+  seq: number;
+  break_before: boolean;
+}
+
+export interface TraceRender {
+  outside_elapsed_us: number;
+  outside_required_us: number;
+  canvas_half_width_mm: number;
+  canvas_half_height_mm: number;
+  finished: boolean;
+  phase: 'idle' | 'tracking' | 'held' | 'waiting_for_exit' | 'outside_dwell' | 'waiting_for_return';
+  ghost_segments: { from: TracePoint; to: TracePoint; color: string }[];
+  ghost_points: number;
+  segments: { from: TracePoint; to: TracePoint; color: string; end_color?:string }[];
+  points: number;
+  first_t_us: number | null;
+  last_t_us: number | null;
+  shot_t_us: number | null;
+  head: TracePoint | null;
+  head_color: string;
+  legend: { label: string; color: string }[];
+}
+
+export interface WireEvent {
+  type: string;
+  ch?: string;
+  seq?: number;
+  t_us?: number;
+  data?: unknown;
+}
+
+export interface CameraPerformance {
+  running: boolean;
+  elapsed_s: number;
+  captured: number;
+  processed: number;
+  preview_sent: number;
+  capture_fps: number;
+  processing_fps: number;
+  preview_fps: number;
+  processing_mean_us: number;
+  driver_gaps: number;
+  pipeline_drops: number;
+  decode_errors: number;
+}
+
+export interface TraceSettingsConfig {
+  outside_hold_ms: number;
+}
+
+export interface CameraDevice {
+  id: string;
+  name: string;
+  path: string;
+  bus: string | null;
+  driver: string | null;
+  available: boolean;
+  diagnostic: string | null;
+}
+
+export interface CameraControl {
+  id: string;
+  name: string;
+  kind: string;
+  minimum: number;
+  maximum: number;
+  step: number;
+  default: number;
+  current: number | boolean | string | null;
+  read_only: boolean;
+  inactive: boolean;
+  grabbed: boolean;
+  menu: string[] | null;
+  saved_value: number | boolean | string | null;
+  reapply_error: string | null;
+}
+
+export interface CameraFormat {
+  fourcc: string;
+  description: string;
+  sizes: CameraSize[];
+}
+
+export interface CameraSize {
+  width: number;
+  height: number;
+  frame_rates: CameraFrameRate[];
+}
+
+export interface CameraFrameRate {
+  interval_numerator: number;
+  interval_denominator: number;
+  fps: number;
+  range?: string;
+}
+
+export interface CameraModeSetting {
+  fourcc: string;
+  width: number;
+  height: number;
+  interval_numerator: number;
+  interval_denominator: number;
+}
+
+export type CameraDetection =
+  | { found: false }
+  | { found: true; center_x_px: number; center_y_px: number; radius_px: number; confidence: number };
+
+export interface CameraModes {
+  id: string;
+  formats: CameraFormat[];
+}
+
+export interface CameraSettingsSnapshot {
+  schema_version: number;
+  selected_device_id: string | null;
+  controls: Record<string, Record<string, number | boolean | string | null>>;
+  modes: Record<string, CameraModeSetting>;
+  calibrations: Record<string, CameraCalibration>;
+}
+
+export interface CameraCalibration {
+  target_id: string;
+  px_per_nominal_mm: number;
+  image_width: number;
+  image_height: number;
+  zero_x_mm: number;
+  zero_y_mm: number;
+  quality_warning: string | null;
+}

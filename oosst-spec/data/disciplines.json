@@ -1,0 +1,160 @@
+{
+  "schema": "oosst.disciplines.v1",
+  "source": "ISSF Rule Book Ed. 2025 (eff. 19 Oct 2026), rules 6.3.4, 6.4.6.1, 6.11.9, 6.17, 7.4.6, 8.4.4, 8.7.6",
+  "disciplines": [
+    {
+      "id": "10m_air_pistol",
+      "name": "10 m Air Pistol",
+      "target_id": "issf_10m_air_pistol",
+      "nominal_distance_m": 10,
+      "center_height_m": 1.4,
+      "projectile_diameter_mm": 4.5,
+      "qualification_scoring": "integer",
+      "final_scoring": "decimal",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "quick_zero_then_free",
+        "issf_10m_ap_qualification",
+        "issf_10m_final"
+      ]
+    },
+    {
+      "id": "10m_air_rifle",
+      "name": "10 m Air Rifle",
+      "target_id": "issf_10m_air_rifle",
+      "nominal_distance_m": 10,
+      "center_height_m": 1.4,
+      "projectile_diameter_mm": 4.5,
+      "qualification_scoring": "decimal",
+      "final_scoring": "decimal",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "quick_zero_then_free",
+        "issf_10m_ar_qualification",
+        "issf_10m_final"
+      ]
+    },
+    {
+      "id": "25m_pistol",
+      "name": "25 m Pistol / Sport Pistol (precision + rapid)",
+      "target_id": "issf_25m_precision_pistol",
+      "nominal_distance_m": 25,
+      "center_height_m": 1.4,
+      "projectile_diameter_mm": 5.6,
+      "qualification_scoring": "integer",
+      "final_scoring": "hit_miss",
+      "final_hit_threshold_tenths": 102,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "issf_25m_pistol_precision_stage",
+        "issf_25m_pistol_rapid_stage",
+        "issf_25m_pistol_full",
+        "drill_duel_cycles"
+      ],
+      "rapid_stage_target_id": "issf_25m_rapid_fire_pistol"
+    },
+    {
+      "id": "25m_center_fire_pistol",
+      "name": "25 m Centre-Fire Pistol",
+      "target_id": "issf_25m_precision_pistol",
+      "nominal_distance_m": 25,
+      "center_height_m": 1.4,
+      "projectile_diameter_mm": 9.65,
+      "qualification_scoring": "integer",
+      "final_scoring": "none",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "issf_25m_pistol_precision_stage",
+        "issf_25m_pistol_rapid_stage",
+        "issf_25m_pistol_full"
+      ],
+      "rapid_stage_target_id": "issf_25m_rapid_fire_pistol",
+      "note": "Actual calibre 7.62-9.65 mm; set the projectile per equipment profile."
+    },
+    {
+      "id": "25m_standard_pistol",
+      "name": "25 m Standard Pistol",
+      "target_id": "issf_25m_precision_pistol",
+      "nominal_distance_m": 25,
+      "center_height_m": 1.4,
+      "projectile_diameter_mm": 5.6,
+      "qualification_scoring": "integer",
+      "final_scoring": "none",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "issf_25m_standard_pistol"
+      ]
+    },
+    {
+      "id": "25m_rapid_fire",
+      "name": "25 m Rapid Fire Pistol",
+      "target_id": "issf_25m_rapid_fire_pistol",
+      "nominal_distance_m": 25,
+      "center_height_m": 1.4,
+      "projectile_diameter_mm": 5.6,
+      "qualification_scoring": "integer",
+      "final_scoring": "hit_miss",
+      "final_hit_threshold_tenths": 97,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "issf_25m_rapid_fire_single_target"
+      ]
+    },
+    {
+      "id": "50m_pistol",
+      "name": "50 m Pistol",
+      "target_id": "issf_25m_precision_pistol",
+      "nominal_distance_m": 50,
+      "center_height_m": 0.75,
+      "projectile_diameter_mm": 5.6,
+      "qualification_scoring": "integer",
+      "final_scoring": "none",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training",
+        "issf_50m_pistol_qualification"
+      ]
+    },
+    {
+      "id": "50m_rifle_prone",
+      "name": "50 m Rifle Prone (not in v1 focus)",
+      "target_id": "issf_50m_rifle",
+      "nominal_distance_m": 50,
+      "center_height_m": 0.75,
+      "projectile_diameter_mm": 5.6,
+      "qualification_scoring": "decimal",
+      "final_scoring": "none",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training"
+      ]
+    },
+    {
+      "id": "50m_rifle_3p",
+      "name": "50 m Rifle 3 Positions (not in v1 focus)",
+      "target_id": "issf_50m_rifle",
+      "nominal_distance_m": 50,
+      "center_height_m": 0.75,
+      "projectile_diameter_mm": 5.6,
+      "qualification_scoring": "integer",
+      "final_scoring": "decimal",
+      "final_hit_threshold_tenths": null,
+      "default_preset": "free_training",
+      "presets": [
+        "free_training"
+      ]
+    }
+  ]
+}

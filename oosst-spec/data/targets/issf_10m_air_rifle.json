@@ -1,0 +1,75 @@
+{
+  "id": "issf_10m_air_rifle",
+  "name": "10 m Air Rifle (ISSF)",
+  "source": "ISSF Rule Book, Edition 2025 (Third Print 10/2026, effective 19 Oct 2026), rule 6.3.4.3",
+  "card": {
+    "width_mm": 170,
+    "height_mm": 170,
+    "min_visible_mm": 80
+  },
+  "rings": [
+    {
+      "score": 10,
+      "diameter_mm": 0.5
+    },
+    {
+      "score": 9,
+      "diameter_mm": 5.5
+    },
+    {
+      "score": 8,
+      "diameter_mm": 10.5
+    },
+    {
+      "score": 7,
+      "diameter_mm": 15.5
+    },
+    {
+      "score": 6,
+      "diameter_mm": 20.5
+    },
+    {
+      "score": 5,
+      "diameter_mm": 25.5
+    },
+    {
+      "score": 4,
+      "diameter_mm": 30.5
+    },
+    {
+      "score": 3,
+      "diameter_mm": 35.5
+    },
+    {
+      "score": 2,
+      "diameter_mm": 40.5
+    },
+    {
+      "score": 1,
+      "diameter_mm": 45.5
+    }
+  ],
+  "ring_tolerance_mm": 0.1,
+  "ring_line_width_mm": 0.15,
+  "black": {
+    "diameter_mm": 30.5,
+    "covers": "rings 4-9 (ring 10 is a white dot)"
+  },
+  "white_center_dot": true,
+  "inner_ten": {
+    "rule": "shot_out",
+    "reference_diameter_mm": 0.5,
+    "note": "Inner ten when the 10-ring dot is completely shot out (outward gauge): d <= r_p - 0.25"
+  },
+  "default_projectile_diameter_mm": 4.5,
+  "gauging": "outward",
+  "decimal": {
+    "model": "linear",
+    "max_tenths": 109
+  },
+  "detection_reference": {
+    "feature": "black_disk",
+    "diameter_mm": 30.5
+  },
+  "schema": "oosst.target.v1"
+}

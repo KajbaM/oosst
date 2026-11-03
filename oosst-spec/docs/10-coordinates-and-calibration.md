@@ -1,0 +1,266 @@
+# 10 — Coordinates, Transforms and Calibration
+
+This document defines every coordinate system, every transform from a camera detection to a scored aim point, and every calibration procedure. **All components must implement these formulas exactly. Implement them in exactly one place, the core library.**
+
+---
+
+## 1. Physical principle
+
+A camera is rigidly attached to the gun and looks at a paper target. When the gun's aim point moves by Δ on the target, the target's image moves by approximately **−Δ·s** pixels, where *s* is the scale in px per mm. It moves in the opposite direction because the camera turns with the gun. The software measures where the target's black aiming circle appears in the image. From that it computes where the gun points relative to the target centre.
+
+Assumptions (valid for all supported setups):
+- The target plane is perpendicular to the line of sight. Angles are small (< 2°), so perspective distortion is negligible.
+- The camera is fixed relative to the bore and sights. Any constant misalignment is removed by **zeroing** (§6).
+- The lens has low distortion near the image centre. Optional radial correction is described in §4.4.
+
+---
+
+## 2. Coordinate systems
+
+| Frame | Symbol | Units | Origin | Axes |
+|---|---|---|---|---|
+| **Raw image** | (u_r, v_r) | px (sub-pixel float) | Top-left pixel centre = (0,0) | u right, v down, as delivered by the camera |
+| **Oriented image** | (u, v) | px | Same, after the mounting orientation transform (§3) | +u = target-right, +v = target-down, as seen *through the camera* |
+| **Target (nominal)** | (x, y) | **nominal mm** | Centre of the target's 10 ring | +x = right, +y = up, as seen by the shooter |
+| **Session time** | t | µs (int64) | Session start (monotonic clock) | — |
+
+**Nominal mm** means millimetres on the *full-size official target*. A physically scaled target at a reduced distance prints the same pattern smaller (§7), but all software computations stay in nominal mm. That keeps scoring, metrics and stored data independent of the practice distance.
+
+Angles and directions:
+- **Shot direction angle** θ is in degrees, measured **clockwise from 12 o'clock** (up = 0°, right = 90°, down = 180°, left = 270°): `θ = atan2(x, y)`, normalised to [0, 360).
+- **Clock position** for display = `round(θ / 30)`, where 0 maps to 12. The 8-way arrow (↑ ↗ → ↘ ↓ ↙ ← ↖) = `round(θ / 45) mod 8`.
+
+---
+
+## 3. Mounting orientation transform
+
+The camera may be mounted rotated or mirrored, for example upside down under the barrel. The orientation setting maps raw detections into the oriented frame. It is **applied to detected coordinates, not to pixels.** The preview image is transformed for display on the client, using the same setting.
+
+Settings:
+- `orientation.rotate` ∈ {0, 90, 180, 270} (clockwise).
+- `orientation.mirror_h` (bool).
+- `orientation.mirror_v` (bool).
+
+With W, H the raw frame size and (u_r, v_r) a raw point, the transforms are applied in this order: mirror, then rotate.
+
+```
+mirror_h: u' = (W−1) − u_r            mirror_v: v' = (H−1) − v_r
+rotate 90 cw:  (u, v) = ((H'−1) − v', u')     frame becomes H'×W'
+rotate 180:    (u, v) = ((W'−1) − u', (H'−1) − v')
+rotate 270 cw: (u, v) = (v', (W'−1) − u')
+```
+
+Here W', H' are the frame dimensions before rotation. The oriented frame size (W_o, H_o) swaps width and height for 90° and 270°.
+
+**Orientation wizard requirement (FR-CAL-002):** the wizard asks the user to move the muzzle to the right, then up. It checks that the computed aim point moves +x, then +y. If not, it proposes the matching mirror and rotate setting.
+
+---
+
+## 4. From detection to aim point
+
+### 4.1 Inputs per frame
+The detector provides the following, in the **raw** image frame (§3 then maps them to the oriented frame):
+- Circle centre **c** = (u, v).
+- Radius **r** in px.
+- A confidence and quality flags (see `08-vision-pipeline.md`).
+
+### 4.2 Scale *s* (px per nominal mm)
+`s = r / R_ref`
+
+R_ref is the nominal radius of the detected reference feature, which is normally the **black aiming area** of the active target (for example, 29.75 mm for 10 m Air Pistol). It is defined per target in `07-targets-and-scoring.md`.
+
+Scale modes (`calibration.scale_mode`):
+
+| Mode | Behaviour |
+|---|---|
+| `locked` (**default after calibration**) | Use `s_locked`, measured by the scale step of the calibration wizard: the median of r over ≥ 1 s of steady aiming. Per-frame r is used only as a **plausibility gate**: detections whose r deviates more than `gate.radius_pct` (default 8 %, `08` §6.1) from `R_ref·s_locked` are rejected. |
+| `auto` | `s` is a robust running estimate: the median of the last 31 valid radii, or an EMA with α = `scale_ema_alpha` (default 0.05). It updates only from detections whose circle is fully inside the frame with high quality. Useful while setting up. |
+| `manual` | The user enters *s* directly (diagnostics only). |
+
+**Why locked is the default:** a per-frame scale makes every aim coordinate inherit radius noise. Radius noise is larger than centre noise, and it is biased when the circle is partially outside the frame. Locking removes both effects.
+
+### 4.3 Raw aim in the camera frame
+Let **p0** = (u0, v0) be the **reference pixel**. By default this is the oriented image centre, ((W_o−1)/2, (H_o−1)/2). It is not changed by zeroing; zeroing works in mm (§6).
+
+```
+a_cam.x = −(u − u0) / s
+a_cam.y = +(v − v0) / s
+```
+
+Sign check: if the gun turns right, the target appears further left (u decreases), so a_cam.x increases. If the gun turns up, the target appears lower (v increases), so a_cam.y increases. ✔
+
+### 4.4 Optional lens distortion correction (advanced, default off)
+If `lens.k1` ≠ 0, the detected centre is undistorted before §4.3. The image centre is the distortion centre, and the radial model is normalised by f_px = `lens.focal_px`:
+```
+xn = (u − cx)/f_px, yn = (v − cy)/f_px, r² = xn² + yn²
+xu = xn / (1 + k1·r²), yu = yn / (1 + k1·r²)   (single fixed-point iteration is sufficient)
+u_corr = cx + xu·f_px, v_corr = cy + yu·f_px
+```
+
+### 4.5 Roll correction
+The camera may be rotated around its optical axis by a small angle φ relative to the gun's vertical axis. This is the **camera roll**, not the shooter's cant.
+
+```
+a_rot = R(−φ) · a_cam,   R(α) = [[cos α, −sin α], [sin α, cos α]]
+```
+
+φ is in degrees, counter-clockwise positive, and is measured by the roll wizard (§6.4). The default is 0.
+
+### 4.6 Zero offset (calibration offset)
+```
+a = a_rot + Z
+```
+**Z** = (Zx, Zy) is in nominal mm. The final aim point **a** = (x, y) is the point scored and displayed.
+
+Convention: Z is *added*. A correction that moves the shots right by 2 mm adds +2 to Zx. (One old prototype subtracted the offset and had inverted left/right buttons; do not repeat that.)
+
+### 4.7 Complete formula (reference)
+```
+(u, v)   = orient(u_r, v_r)                     // §3
+(u, v)   = undistort(u, v)        [optional]    // §4.4
+a_cam    = (−(u−u0)/s, (v−v0)/s)                // §4.2–4.3
+a        = R(−φ)·a_cam + Z                      // §4.5–4.6
+```
+Each stored aim sample keeps the raw detection (u_r, v_r, r) **and** the calibration version. This allows the transform to be recomputed later (§8).
+
+---
+
+## 5. Physical scaling and optics (setup aids)
+
+Symbols:
+- D_nom: nominal distance of the discipline (for example, 10 m).
+- D: actual practice distance.
+- k = D / D_nom: the target print scale. A physical target printed at k × nominal size, viewed from D, subtends the same angle as the real target at D_nom.
+- f: lens focal length (mm).
+- p: sensor pixel pitch (mm, for example 0.003).
+- W_px: image width in px.
+
+Derived (all distances in mm):
+```
+px per nominal mm:            s_expected = f · k / (D · p)
+field of view (nominal mm):   FOV_x = W_px · p · D / (f · k)
+black diameter in px:         2 · R_black · s_expected
+```
+
+Example: 10 m Air Pistol at D = 5 m, k = 0.5, f = 50 mm, p = 3 µm, W = 640.
+- s = 50·0.5/(5000·0.003) = 1.67 px/mm.
+- FOV_x = 384 nominal mm.
+- Black diameter = 99 px.
+
+**Recommended working range (NFR-ACC-003):** a black circle diameter of 60–250 px in the image, with the full black circle visible while aiming at the 10 ring. The setup assistant shows the current values and warns when they are outside this range.
+
+Because focal length and pixel pitch are optional inputs, the camera, lens and FOV can be anything (a user requirement). The software calibrates the scale from the target itself (§4.2). Optics data is used only for the setup assistant and the lens calculator.
+
+---
+
+## 6. Calibration procedures
+
+All procedures are available in the **Calibration wizard** (`13-ui-ux-specification.md` §7.5). Each one can also be run individually. The results are stored in the active **calibration profile** (§9).
+
+### 6.1 Orientation (FR-CAL-002)
+See §3. The result is `orientation.*`.
+
+### 6.2 Image quality assistant (FR-CAL-003)
+The live preview shows:
+- **Sharpness index:** the mean edge width of the detected circle, measured as the 10–90 % rise distance in px along radial profiles. The target is < 2 px.
+- **Contrast:** (median background − median black) / 255. The target is > 0.35.
+- **Motion-blur estimate:** `blur_mm ≈ aim_speed_mm_s × exposure_s`. The assistant recommends an exposure time such that blur stays below 0.1 nominal mm at 50 mm/s, which means exposure ≤ 2 ms.
+- **Actual capture fps:** a warning if it is below the requested fps. This happens, for example, when auto-exposure priority lowers the frame rate.
+
+### 6.3 Scale lock (FR-CAL-004)
+1. The user aims steadily at the target, with the circle fully inside the frame.
+2. The system collects ≥ 100 valid detections in ≥ 1 s.
+3. It sets `s_locked = median(r) / R_ref`. It reports the spread (IQR of r). If IQR/median > 2 %, it warns about unstable detection and suggests improving lighting or focus.
+
+### 6.4 Roll (FR-CAL-005)
+1. The user slowly sweeps the muzzle horizontally left and right across the target for 3–5 s. The shooter keeps the gun level.
+2. The system computes the principal axis of the a_cam samples (PCA): `φ = atan2(e_y, e_x)` of the major eigenvector, folded into (−45°, 45°].
+3. The system sets `φ`. Then it asks for a vertical sweep and verifies that its principal axis is within 90° ± 5°.
+
+### 6.5 A/V offset (FR-CAL-006)
+Defined in `09-shot-detection-and-av-sync.md` §6 (tap test).
+
+### 6.6 Zeroing
+Zeroing sets **Z**. Four methods are available:
+
+| Method | Procedure | Formula |
+|---|---|---|
+| **Group (MPI) zero** (FR-CAL-010) | The user fires N calibration shots (default 5, range 3–20), aiming at the centre. These shots are flagged `calibration` and excluded from results. | `Z_new = Z_old + (P_aim − MPI)`, where MPI is the mean of the N shot positions and P_aim is the intended point (default (0,0)). |
+| **Last-shot correction** (FR-CAL-011) | The user clicks or taps the target where the last shot really landed (live fire: the actual hole) or should have landed. | `Z_new = Z_old + (p_click − p_last)` |
+| **Manual nudge** (FR-CAL-012) | Arrow buttons or keys in steps of `calibration.nudge_step_mm` (default 0.5; options 0.1, 0.25, 0.5, 1, 2), plus direct numeric entry of Zx and Zy. | `Z += step·dir`. Up = (0,+step), Right = (+step,0). |
+| **Live-fire hole detection** (FR-CAL-013, *optional, off by default, later milestone*) | After a live shot, the system compares steady frames before and after the shot within the target area and detects the new hole. The hole position in nominal mm is computed from the detected circle at the same moment. The difference (hole − recorded shot) is accumulated. | `Z_new = Z_old + λ·median(Δ over last K shots)`, with λ = 0.5 and K = 3. Applied only if the hole detection confidence is high. Every update is shown to the user. |
+
+Zeroing changes always create a new **calibration version** (§8).
+
+**Large-correction warning (FR-PAR-012):** if a single correction (last-shot, MPI or manual) moves the zero by more than the target's ring-8 scoring radius S_8, the UI warns that the camera mount may have shifted. It recommends re-running the calibration wizard rather than applying a large electronic correction (SCATT gives the same advice).
+
+### 6.7 Retroactive application (FR-CAL-014)
+When Z changes, the user chooses the scope:
+
+| Scope | Effect |
+|---|---|
+| **from now** (default) | Only future samples use the new Z. |
+| **current series** | All shots and traces of the current series are recomputed with the new Z. |
+| **whole session** | Everything in the session is recomputed with the new Z. |
+
+Recomputation uses the stored raw detections (§8). Scores and metrics are re-derived, and the audit log records the change.
+
+---
+
+## 7. Reduced-distance practice
+
+- Printed target scale is `k = D / D_nom`. The **Target print tool** (`13-ui-ux-specification.md` §9) generates the scaled target (PDF/SVG) and a 100 mm verification ruler, so the user can check the printer scale.
+- **Mounting height** of the target centre for the same angular elevation as on the real range:
+```
+h = h_eye + (H_target_real − h_eye) · D / D_nom
+```
+  Where:
+  - h_eye: the shooter's eye/muzzle height in the shooting position.
+  - H_target_real: the official centre height of the target on the real range.
+  - h: the height to mount the scaled target centre at the practice distance.
+- The projectile used for scoring is **not** scaled. Scoring works in nominal mm, so the nominal calibre applies automatically.
+
+---
+
+## 8. Calibration versions and recomputation
+
+- Every change to `orientation`, `s_locked`, `φ`, `Z`, `lens.*` or `p0` creates a new immutable **calibration version** record with a timestamp and reason.
+- Every aim sample is attributable to one calibration version, through version-change events in the session stream.
+- Raw detections (u_r, v_r, r, quality) are always stored. Therefore:
+  - a later correction can be applied retroactively (§6.7);
+  - analysis tools can compare raw and calibrated values;
+  - golden tests can rerun the transform deterministically.
+
+---
+
+## 9. Calibration profiles
+
+A **calibration profile** belongs to an *equipment profile* (gun + camera + mount) and a *range setup* (discipline/target and distance). It stores:
+
+| Field | Description |
+|---|---|
+| `orientation` | rotate, mirror_h, mirror_v |
+| `scale` | mode, s_locked, R_ref used, measured_at |
+| `roll_deg` | φ |
+| `zero_mm` | Z |
+| `av_offset_us` | A/V offset (see `09-shot-detection-and-av-sync.md`) |
+| `lens` | optional: focal_mm, pixel_pitch_mm, k1, focal_px |
+| `reference_px` | p0 (default image centre) |
+| `history[]` | previous versions with timestamps and reasons |
+
+When a session starts, the profile matching the selected equipment and range setup is loaded. If the target type changes, R_ref changes. A locked scale is then invalid, and the wizard prompts the user to re-lock the scale.
+
+---
+
+## 10. Acceptance tests (excerpt)
+
+| ID | Test | Expected |
+|---|---|---|
+| AT-CAL-01 | Synthetic: target displaced +10 px in u, s = 2 px/mm, φ = 0, Z = 0 | a = (−5.0, 0.0) mm |
+| AT-CAL-02 | Same with mirror_h = true | a = (+5.0, 0.0) mm |
+| AT-CAL-03 | Target displaced +10 px in v (down), s = 2 | a = (0, +5.0) mm |
+| AT-CAL-04 | φ = 10°, a_cam = (10, 0) | a_rot = (9.848, −1.736) |
+| AT-CAL-05 | Last-shot correction: last shot at (3, −1), click at (0, 0), Z_old = (0.5, 0.5) | Z_new = (−2.5, 1.5) |
+| AT-CAL-06 | MPI zero with shots (1,1), (3,1), (2,4) | Z_new = Z_old + (−2, −2) |
+| AT-CAL-07 | Retroactive "current series" | All series shots recomputed; earlier series unchanged; audit entry created |
+| AT-CAL-08 | Roll wizard on a synthetic sweep at 7° | φ = 7° ± 0.5° |

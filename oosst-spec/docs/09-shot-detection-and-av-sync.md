@@ -1,0 +1,219 @@
+# 09 — Shot Detection and Audio/Video Synchronisation
+
+This document specifies how the system decides that a shot was fired and determines its **exact time**. It also covers how that time is aligned with the camera's aim samples to find the **shot position**.
+
+User context:
+- In v1, the shot trigger is **audio only**. The microphone is normally the webcam's built-in microphone, which is mounted on the gun.
+- Detection worked well in earlier prototypes. However, **handling noise while off target** (reloading, cocking, putting the gun down) and **shots from neighbouring lanes** must be filtered, and the filtering must be configurable.
+- Fire modes are dry fire (click), live air gun (click/pop) and live .22 rimfire (bang plus recoil).
+
+---
+
+## 1. Pipeline overview
+
+```
+mic ─▶ capture adapter ─▶ ring buffer (5 s) ─▶ high-pass ─▶ envelope ─▶ trigger ─▶ onset refine
+                                      │                                             │
+                                      └──────────── snippet extraction ◀────────────┤
+                                                                                    ▼
+                         features ─▶ classifier (rules + fingerprint) ─▶ context gates ─▶ decision
+                                                                                    │
+                       aim samples ring buffer ─▶ interpolation at t_shot ◀─────────┘
+```
+
+## 2. Audio capture contract
+
+| Item | Requirement |
+|---|---|
+| Device | Any input device. Selectable by stable id, with the human-readable name shown. Default: the input that belongs to the selected camera (same USB device) if it can be identified, otherwise the system default. |
+| Sample rate | Device native; 48 000 Hz preferred, 44 100 Hz accepted. All parameters are given in ms and converted to samples. |
+| Channels | Mono processing. For stereo input use the channel with the higher RMS over the last 2 s, or average them (`audio.channel_mode` = `max`\|`mix`, default `max`). |
+| Period/buffer | ≤ 5.4 ms per period (for example 256 frames at 48 kHz). Total input latency ≤ 20 ms (NFR-LAT-003). |
+| Processing | System audio effects (AGC, noise suppression, echo cancellation) must be **off** where the OS or API allows it. |
+| Timestamps | Each period carries the host-clock capture time of its first sample: cpal `InputCallbackInfo::timestamp().capture`, ALSA `snd_pcm_status` htimestamp, or WASAPI `GetBuffer` QPC position. |
+
+### 2.1 Audio clock model
+The adapter maintains a linear mapping from sample index n to the session clock:
+
+`t(n) = a + b·n`
+
+It is fitted by robust least squares over a sliding window of the last 10 s of (period start index, host timestamp) pairs. Outliers more than 2 ms from the line are excluded. This removes scheduling jitter and tracks drift between the sound-card crystal and the host clock. **Model fit residual** (RMS) is exposed as a diagnostic and should be ≤ 0.5 ms.
+
+## 3. Onset detection
+
+1. **High-pass filter:** 2nd-order Butterworth at `audio.hp_hz` (default 1000 Hz; 0 disables it). This suppresses low-frequency handling thumps and wind.
+2. **Envelope:** e[n] = max(|y[n]|, e[n−1]·exp(−1/(τ·fs))) with τ = 5 ms. This is a peak follower with instantaneous attack.
+3. **Noise floor:** the 20th percentile of 10 ms envelope frames over the last 2 s, excluding frames within 300 ms after any candidate. It is expressed in dBFS (`nf_db`).
+4. **Trigger:** a candidate starts when `20·log10(e[n]) ≥ max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`.
+   - Defaults: `abs_threshold_db` = −30 dBFS, `snr_margin_db` = 20 dB.
+   - The UI shows the threshold as a line on the level meter, and also as the familiar 0–1 linear "threshold" (0.03 ≈ −30 dBFS).
+5. **Onset refinement:**
+   - Take the peak P of |y| at sample n_peak, within 10 ms after the trigger sample n_trig.
+   - The onset n0 is the **first sample in [n_trig − 5 ms, n_peak]** where |y| ≥ `audio.onset_fraction` × P (default 0.3).
+   - The window starts before the trigger because, for weak shots near the threshold, 0.3·P can be below the trigger level. Resolution is one sample (≈ 21 µs).
+6. **Onset time:** t_onset = t(n0) from the clock model (§2.1).
+
+## 4. Candidate features
+
+Computed over the window [n0 − 5 ms, n0 + 60 ms]:
+
+| Feature | Definition |
+|---|---|
+| `peak_db` | 20·log10(max \|y\|) |
+| `rise_ms` | Time from 10 % to 90 % of peak on the envelope |
+| `decay_ms` | Time from the peak until the envelope falls 20 dB below the peak (capped at 60 ms) |
+| `crest` | peak / RMS over the window |
+| `bands_db[5]` | Energy in octave-ish bands 0.5–1, 1–2, 2–4, 4–8 and 8–16 kHz (bands above Nyquist are omitted), relative to the total in dB |
+| `centroid_hz` | Spectral centroid |
+| `zcr` | Zero-crossing rate per ms |
+| `snr_db` | peak_db − nf_db |
+
+## 5. Classification and gating
+
+A candidate becomes an **accepted shot** only if it passes every **enabled** stage, in order. Each stage can be switched on or off per fire mode, with the defaults below. The first failing stage is recorded as the **rejection reason**.
+
+| # | Stage | Rule | Default dry / air / .22 |
+|---|---|---|---|
+| G1 | **Session state** | A session is running, not paused, not in **preview mode** (FR-PAR-008; reason `preview`), and not in a "no shooting" timer phase (for example a match preparation phase, if configured) | on / on / on |
+| G2 | **Level** | Passes §3 step 4. Also `rise_ms` ≤ `audio.max_rise_ms` (default 3 ms; impulsive sounds only) | on / on / on |
+| G3 | **Refractory** | t_onset − t_last_accepted ≥ `audio.refractory_ms` (default 500 ms). Repeated echoes of one shot are merged. | on / on / on |
+| G4 | **Aiming context** | The aiming state was TRACKING with valid samples for ≥ `shot.min_tracking_before_ms` (default 300 ms) before t_shot, and the target is still visible at t_shot (± `interp_max_ms`). **This rejects handling noise** (reloading while the gun points away from the target). | on / on / on |
+| G5 | **Relative level** | After ≥ 3 accepted shots in the session: `peak_db` ≥ median(peak_db of the last 5 accepted shots) − `audio.rel_margin_db` (default 12 dB). **This rejects quieter neighbour shots.** | on / on / on |
+| G6 | **Fingerprint** | If a shot fingerprint exists for the active equipment profile and fire mode: similarity ≥ `audio.fingerprint_min` (default 0.6) (§5.1). **This rejects sounds that are not your shot.** | on when trained |
+| G7 | **Motion confirmation** | Within [t_shot, t_shot + `shot.confirm_window_ms` (default 60 ms)] **either** (a) the maximum **raw** detection speed exceeds `shot.confirm_speed_mm_s` (default 300 mm/s), **or** (b) ≥ 2 consecutive frames are rejected or lost after ≥ 100 ms of continuous tracking. Raw means pre-gate: the jump gate of `08` §6.1 rejects samples moving faster than 2000 mm/s, and recoil can reach 10–30 m/s. Both are recoil signatures (the target jumps or leaves the frame). **This strongly rejects neighbour shots in live fire.** | off / optional / on |
+
+### 5.1 Shot fingerprint ("Learn my shot")
+- **Wizard:** the user fires 5–10 shots in the chosen fire mode. The features of the accepted candidates are recorded.
+- **Template:** the per-feature mean μ and standard deviation σ, using `peak_db` (optional), `rise_ms`, `decay_ms`, `crest`, `bands_db[*]` and `centroid_hz`. σ floor: max(σ, 1 dB) for dB features (`peak_db`, `bands_db`); max(σ, 0.1·|μ|) for all others.
+- **Similarity** = exp(−0.5 · mean_i(((f_i − μ_i)/σ_i)²)), which falls in (0, 1]. It is shown on every event in the event log.
+- Fingerprints are stored per **equipment profile × fire mode**. They can be retrained or deleted.
+
+### 5.1a Audio presets
+`audio.preset` selects a bundle of threshold defaults:
+
+| Preset | Bundle |
+|---|---|
+| `standard` (default) | §10 values |
+| `ultra_sensitive` | For very quiet dry-fire clicks (SCATT "ultra-sensitive trigger mode"; FR-PAR-009): `abs_threshold_db` −50, `snr_margin_db` 12, `max_rise_ms` 5. G4 (aiming context) and G6 (fingerprint, if trained) are forced on. |
+| `live_cartridge` | `abs_threshold_db` −20, `refractory_ms` 800, G7 on |
+
+Editing any value switches the preset to `custom`.
+
+### 5.2 Decision timing
+With `t_shot = t_onset + av_offset_us + shot_delay_us` (§6.1), the decision is made at whichever comes first:
+- **(a)** an aim sample with `t ≥ t_shot` has arrived. With G7 on, it must be `t ≥ t_shot + confirm_window_ms`. This guarantees that the bracketing frame for interpolation (§7) and the data for G4 and G7 exist.
+- **(b)** a timeout at `t_shot + max(interp_max_ms, confirm_window_ms if G7) + 50 ms` (for example when tracking was lost). The decision then uses the data available.
+
+The shot event reaches the UI ≤ 100 ms after **t_shot** (≤ 150 ms with G7) (NFR-LAT-004).
+
+### 5.3 Event log, rejection reasons and manual override (FR-SHOT-010..012)
+
+**Rejection reasons** (normative enum stored in `sound_event.reason`):
+
+| Stage / cause | Codes |
+|---|---|
+| G1 | `no_session`, `paused`, `preview`, `phase_closed` (only for phases with `accept_shots=false`) |
+| G2 | `level`, `rise` |
+| G3 | `refractory` |
+| G4 | `not_aiming` |
+| G5 | `relative_level` |
+| G6 | `fingerprint` |
+| G7 | `no_recoil` |
+| Policy / other | `out_of_window` (any shot rejected by the `reject` out-of-window policy, including when no window is open), `device_lost` (camera lost at decision time), `manual_reject` (an accepted shot later rejected by the user) |
+
+Every candidate is stored as a `SoundEvent` with its features, similarity, decision and reason, plus an optional audio snippet (§8). The UI event log shows the recent events. In it the user can:
+- **Promote** a rejected event to a shot. The position is computed as in §7 if aim samples exist; otherwise the shot is marked `unscored` and the user can place it by clicking.
+- **Reject** an accepted shot. This is the same as delete/undo: a soft delete with an audit entry.
+- **Tune** the thresholds. A "what-if" replay of the session's recent events shows which would be accepted with the new settings.
+
+## 6. A/V synchronisation
+
+### 6.1 Time base
+- All timestamps are on one **monotonic session clock**, in µs (`14-system-architecture.md` §4).
+- Video frames are stamped at **mid-exposure** (`08-vision-pipeline.md` §1).
+- Audio samples are mapped by the clock model in §2.1.
+- Residual constant delays differ between the two paths (USB isochronous scheduling, driver buffering, camera readout, mic acoustic path). They are corrected by one calibrated constant, **`av_offset_us`**, which is added to audio times:
+
+`t_shot = t_onset + av_offset_us + shot_delay_us[fire_mode]`
+
+`shot_delay_us` models a deliberate offset per fire mode. The default is 0 for all modes; the click or bang marks the release. It is user-adjustable (advanced), for example to approximate barrel time.
+
+### 6.2 Tap-test calibration (FR-CAL-006)
+1. The user aims at the target and **taps the gun or camera body** sharply with a hard object, 6–10 times, at least 1 s apart. Each tap produces a sharp sound and, **at the same physical instant**, a small, sudden image shake.
+2. **Video onset per tap:**
+   - Over the 200 ms before the tap, compute the mean and standard deviation σ of the aim position.
+   - The video onset is the first time the displacement from that mean exceeds max(6σ, 0.3 px ÷ s), in nominal mm, where s is px/mm.
+   - Use linear interpolation between the bracketing frame timestamps, to get resolution better than the frame period.
+3. **Audio onset per tap:** §3.
+4. **Estimate:** Δ_i = t_video_i − t_audio_i, and `av_offset_us` = median(Δ_i).
+   - Quality is reported as the MAD.
+   - The result is accepted only with N ≥ 5 taps and MAD ≤ 3 ms. Otherwise the wizard asks the user to repeat.
+5. The result is stored in the calibration profile with a timestamp.
+
+### 6.3 Manual adjustment
+- An A/V offset slider covers −200 to +200 ms in 0.5 ms steps.
+- While the slider is being moved, the **last shot is re-interpolated live** with the candidate offset. The user sees the shot marker move along the trace.
+
+### 6.4 Live-fire drift monitor (.22 and air, informative)
+- For each accepted live shot, the system estimates the recoil onset from the aim trace with the same method as §6.2 (video onset).
+- It tracks (recoil onset − t_shot). A recoil onset is expected 0–10 ms after the shot.
+- If the median over 10 shots drifts by > 5 ms from the value at calibration, the UI suggests re-running the tap test.
+
+## 7. Shot position
+
+1. Find the valid aim samples s_a and s_b with t_a ≤ t_shot ≤ t_b.
+2. **Normal case**, both present and t_b − t_a ≤ `gap_break_ms`: linear interpolation `p = s_a + (s_b − s_a)·(t_shot − t_a)/(t_b − t_a)`, computed on the **raw detections** (u, v), then transformed (`10-coordinates-and-calibration.md` §4.7).
+3. **Edge case**, a gap or only one side present: use the nearest valid sample within `interp_max_ms`. The shot gets the flag `pos_approx`.
+4. **No valid sample** within `interp_max_ms`: the shot is stored as `unscored` (normally prevented by G4). The UI prompts the user to delete it or place it manually.
+5. The shot record stores t_shot, t_onset, av_offset_us, the bracketing sample sequence numbers and the interpolation weight. This makes the result reproducible.
+
+## 8. Audio snippets (diagnostics and learning)
+- With `audio.save_snippets` = `accepted+rejected` (default; options `off`, `accepted`), a snippet of [t_onset − 200 ms, t_onset + 400 ms] is stored as 16-bit PCM for each candidate.
+- Rejected snippets are capped at 300 per session.
+- Snippets are used for the event-log waveform view, fingerprint training, the threshold what-if replay, and golden-dataset creation.
+
+## 9. Live audio indicators (UI)
+- Level meter (peak dBFS, 20 Hz updates).
+- Noise-floor marker, threshold line and peak-hold marker. A reset button clears the peak-hold.
+- A dot for each candidate, coloured by decision (green accepted, grey rejected, with a tooltip giving the reason).
+- In the Settings view, a 5 s scrolling envelope plot with markers at candidate onsets.
+
+## 10. Configuration summary
+
+Full ranges are in `appendix-a-configuration-reference.md`.
+
+| Key | Default | Notes |
+|---|---|---|
+| `audio.device_id` | auto | Stable id |
+| `audio.channel_mode` | `max` | `max` \| `mix` |
+| `audio.hp_hz` | 1000 | 0 = off |
+| `audio.abs_threshold_db` | −30 | dBFS |
+| `audio.snr_margin_db` | 20 | |
+| `audio.onset_fraction` | 0.3 | |
+| `audio.max_rise_ms` | 3 | |
+| `audio.refractory_ms` | 500 | |
+| `audio.rel_margin_db` | 12 | |
+| `audio.fingerprint_min` | 0.6 | |
+| `audio.save_snippets` | `accepted+rejected` | |
+| `shot.min_tracking_before_ms` | 300 | |
+| `shot.confirm_window_ms` | 60 | |
+| `shot.confirm_speed_mm_s` | 300 | |
+| `shot.gates.<fire_mode>.G1..G7` | see §5 | |
+| `shot.delay_us.<fire_mode>` | 0 | |
+| `av_offset_us` | 0 | Per calibration profile |
+
+## 11. Acceptance tests (excerpt)
+
+| ID | Scenario | Expected |
+|---|---|---|
+| AT-SHOT-01 | Synthetic click (1 ms rise, −10 dBFS) at a known sample, 48 kHz. The reference onset is the first sample where the **high-passed** synthetic waveform reaches 0.3·peak. | Onset error ≤ 1 sample |
+| AT-SHOT-02 | Low-frequency thump at 200 Hz, −10 dBFS | Rejected (hp + rise) |
+| AT-SHOT-03 | Click while the aiming state is NO_TARGET (reloading) | Rejected, reason `not_aiming` |
+| AT-SHOT-04 | Neighbour click 15 dB quieter than the median of the last 5 accepted shots | Rejected, reason `relative_level` |
+| AT-SHOT-05 | Second click 120 ms after an accepted shot | Rejected, reason `refractory` |
+| AT-SHOT-06 | Tap test with 8 synthetic taps (video onset = audio onset + 12.0 ms ± 1 ms jitter) | av_offset = 12.0 ± 0.5 ms |
+| AT-SHOT-07 | Shot time halfway between two samples at (0,0) and (1,0) mm | Position (0.5, 0) |
+| AT-SHOT-08 | Promote a rejected event | Shot created and scored, audit entry, statistics updated |
+| AT-SHOT-09 | Live .22 mode, bang without recoil motion (neighbour) | Rejected, reason `no_recoil` |
+| AT-SHOT-10 | Live .22 mode, own shot whose recoil throws the target out of the frame 8 ms after t_shot | Accepted (G7 condition b) |
+| AT-SHOT-11 | av_offset +14 ms, 100 fps: decision waits for the frame after t_shot | Shot not `pos_approx`; interpolated position error ≤ 0.05 mm on the synthetic trace |

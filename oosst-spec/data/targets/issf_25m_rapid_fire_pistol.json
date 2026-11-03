@@ -1,0 +1,65 @@
+{
+  "id": "issf_25m_rapid_fire_pistol",
+  "name": "25 m Rapid Fire Pistol (ISSF)",
+  "source": "ISSF Rule Book, Edition 2025 (Third Print 10/2026, effective 19 Oct 2026), rule 6.3.4.4",
+  "card": {
+    "width_mm": 550,
+    "height_mm": 550,
+    "min_visible_mm": 520
+  },
+  "rings": [
+    {
+      "score": 10,
+      "diameter_mm": 100
+    },
+    {
+      "score": 9,
+      "diameter_mm": 180
+    },
+    {
+      "score": 8,
+      "diameter_mm": 260
+    },
+    {
+      "score": 7,
+      "diameter_mm": 340
+    },
+    {
+      "score": 6,
+      "diameter_mm": 420
+    },
+    {
+      "score": 5,
+      "diameter_mm": 500
+    }
+  ],
+  "ring_tolerance_mm": "10: 0.4, 9: 0.6, 8-7: 1.0, 6-5: 2.0",
+  "ring_line_width_mm": 0.75,
+  "black": {
+    "diameter_mm": 500,
+    "covers": "whole scoring area (rings 5-10)"
+  },
+  "white_center_dot": false,
+  "white_aiming_lines": {
+    "length_mm": 125,
+    "width_mm": 5,
+    "note": "horizontal, left and right of centre"
+  },
+  "inner_ten": {
+    "rule": "touch",
+    "reference_diameter_mm": 50.0
+  },
+  "default_projectile_diameter_mm": 5.6,
+  "gauging": "outward",
+  "decimal": {
+    "model": "linear",
+    "max_tenths": 109,
+    "uncertain": true,
+    "note": "S10 != ring width on this target; the official 10.x subdivision is unverified (open question Q-SCO-1)"
+  },
+  "detection_reference": {
+    "feature": "black_disk",
+    "diameter_mm": 500
+  },
+  "schema": "oosst.target.v1"
+}

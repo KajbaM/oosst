@@ -1,0 +1,352 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oosst.example/schemas/preset.v1.json",
+  "title": "OOSST session mode preset (oosst.preset.v1)",
+  "description": "Session phases, timing windows and signals. Normative semantics: docs/12-sessions-modes-and-workflow.md.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "name",
+    "discipline",
+    "scoring_totals",
+    "phases"
+  ],
+  "properties": {
+    "schema": {
+      "const": "oosst.preset.v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "discipline": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      ],
+      "description": "Discipline id, list of ids, prefix wildcard like '10m_*', or '*'."
+    },
+    "scoring_totals": {
+      "enum": [
+        "integer",
+        "decimal",
+        "discipline_default"
+      ]
+    },
+    "start": {
+      "enum": [
+        "auto",
+        "manual"
+      ],
+      "default": "manual"
+    },
+    "pause_stops_timer": {
+      "type": "boolean",
+      "default": true
+    },
+    "auto_end": {
+      "type": "boolean",
+      "default": true
+    },
+    "notes": {
+      "type": "string"
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/phase"
+      }
+    }
+  },
+  "$defs": {
+    "duration": {
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "required": [
+            "random"
+          ],
+          "properties": {
+            "random": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      ]
+    },
+    "signal": {
+      "type": "object",
+      "required": [
+        "at",
+        "offset_s",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "at": {
+          "enum": [
+            "phase_start",
+            "phase_end",
+            "window_open",
+            "window_close",
+            "series_start"
+          ]
+        },
+        "offset_s": {
+          "type": "number"
+        },
+        "type": {
+          "enum": [
+            "voice",
+            "beep",
+            "light"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "phase": {
+      "type": "object",
+      "required": [
+        "kind",
+        "label",
+        "accept_shots",
+        "end_when"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "free",
+            "calibration",
+            "preparation",
+            "sighting",
+            "preparation_sighting",
+            "match",
+            "timed_series",
+            "duel",
+            "final_stage",
+            "break"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "shot_kind": {
+          "enum": [
+            "match",
+            "sighter",
+            "practice",
+            "calibration",
+            null
+          ]
+        },
+        "duration_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_shots": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "series_size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "accept_shots": {
+          "type": "boolean"
+        },
+        "windows": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "count",
+                "shots",
+                "open_s"
+              ],
+              "properties": {
+                "type": {
+                  "const": "series"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "shots": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "ready_s": {
+                  "$ref": "#/$defs/duration"
+                },
+                "attention_delay_s": {
+                  "$ref": "#/$defs/duration"
+                },
+                "open_s": {
+                  "$ref": "#/$defs/duration"
+                },
+                "between_s": {
+                  "$ref": "#/$defs/duration"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "series",
+                "shots_per_series",
+                "hidden_s",
+                "visible_s"
+              ],
+              "properties": {
+                "type": {
+                  "const": "duel"
+                },
+                "series": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "shots_per_series": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hidden_s": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "visible_s": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "ready_s": {
+                  "$ref": "#/$defs/duration"
+                },
+                "attention_delay_s": {
+                  "$ref": "#/$defs/duration"
+                },
+                "between_series_s": {
+                  "$ref": "#/$defs/duration"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "stages"
+              ],
+              "properties": {
+                "type": {
+                  "const": "final_series"
+                },
+                "load_to_start_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "between_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "stages": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "shots",
+                      "time_s"
+                    ],
+                    "properties": {
+                      "shots": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "time_s": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  }
+                },
+                "elimination_after_shots": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "end_when": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "time",
+              "shots",
+              "manual"
+            ]
+          }
+        },
+        "out_of_window_policy": {
+          "enum": [
+            "flag",
+            "zero",
+            "reject"
+          ],
+          "default": "flag"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/signal"
+          }
+        },
+        "target_id": {
+          "type": "string",
+          "description": "Target face for this phase (default: session target). A change inserts a target-swap break (docs/12 \u00a73.4)."
+        }
+      }
+    }
+  }
+}
