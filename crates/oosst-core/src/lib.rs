@@ -5,10 +5,16 @@ use serde::{Deserialize, Serialize};
 pub mod analysis;
 pub mod audio;
 pub mod display;
+pub mod geometry;
 pub mod metrics;
 pub mod settings;
 pub mod trace;
 pub mod vision;
+
+pub use geometry::{
+    camera_to_aim, interpolate_aim, scale_from_black_diameter, AimPosition, CalibrationError,
+    TransformError,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct Target {
@@ -68,34 +74,6 @@ pub enum ScoringError {
     InvalidCoordinate,
     InvalidProjectile,
     InvalidTarget,
-}
-
-#[derive(Debug, PartialEq)]
-pub struct AimPosition {
-    pub x_mm: f64,
-    pub y_mm: f64,
-}
-
-pub fn interpolate_aim(
-    before: &AimPosition,
-    after: &AimPosition,
-    offset_us: u64,
-    interval_us: u64,
-) -> Result<AimPosition, TransformError> {
-    if interval_us == 0
-        || offset_us > interval_us
-        || !before.x_mm.is_finite()
-        || !before.y_mm.is_finite()
-        || !after.x_mm.is_finite()
-        || !after.y_mm.is_finite()
-    {
-        return Err(TransformError::InvalidCoordinate);
-    }
-    let fraction = offset_us as f64 / interval_us as f64;
-    Ok(AimPosition {
-        x_mm: before.x_mm + (after.x_mm - before.x_mm) * fraction,
-        y_mm: before.y_mm + (after.y_mm - before.y_mm) * fraction,
-    })
 }
 
 pub fn simulator_aim(target: &Target, elapsed_us: i64) -> AimPosition {
@@ -167,56 +145,6 @@ mod simulator_motion_tests {
         assert!(max_y - min_y > radius * 1.7);
         assert!(left_target, "simulator must exercise exit/reacquisition");
     }
-}
-
-#[derive(Debug, PartialEq)]
-pub enum TransformError {
-    InvalidCoordinate,
-    InvalidScale,
-}
-
-#[derive(Debug, PartialEq)]
-pub enum CalibrationError {
-    InvalidRadius,
-    InvalidReferenceDiameter,
-}
-
-/// Locks image scale from the detected black-disk radius and target definition.
-pub fn scale_from_black_diameter(
-    radius_px: f64,
-    black_diameter_mm: f64,
-) -> Result<f64, CalibrationError> {
-    if !radius_px.is_finite() || radius_px <= 0.0 {
-        return Err(CalibrationError::InvalidRadius);
-    }
-    if !black_diameter_mm.is_finite() || black_diameter_mm <= 0.0 {
-        return Err(CalibrationError::InvalidReferenceDiameter);
-    }
-    Ok(radius_px * 2.0 / black_diameter_mm)
-}
-
-/// Converts a detected target centre to nominal aim coordinates using FR-CAL-001.
-pub fn camera_to_aim(
-    u_px: f64,
-    v_px: f64,
-    width_px: u32,
-    height_px: u32,
-    px_per_mm: f64,
-    zero_x_mm: f64,
-    zero_y_mm: f64,
-) -> Result<AimPosition, TransformError> {
-    if !u_px.is_finite() || !v_px.is_finite() || !zero_x_mm.is_finite() || !zero_y_mm.is_finite() {
-        return Err(TransformError::InvalidCoordinate);
-    }
-    if !px_per_mm.is_finite() || px_per_mm <= 0.0 || width_px == 0 || height_px == 0 {
-        return Err(TransformError::InvalidScale);
-    }
-    let center_u = (f64::from(width_px) - 1.0) / 2.0;
-    let center_v = (f64::from(height_px) - 1.0) / 2.0;
-    Ok(AimPosition {
-        x_mm: -(u_px - center_u) / px_per_mm + zero_x_mm,
-        y_mm: (v_px - center_v) / px_per_mm + zero_y_mm,
-    })
 }
 
 /// Scores one shot using integer micrometres as specified by FR-SCO-003.
