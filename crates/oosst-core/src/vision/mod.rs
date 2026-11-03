@@ -1,11 +1,18 @@
 //! Vision pipeline (docs/08). `types` is the shared detector contract,
-//! `synth` the deterministic synthetic image generator. `detect_dark_circle`
-//! is the pre-M2 setup prototype still used by the station's camera
-//! settings; it is superseded by the D1–D3 detectors.
+//! `synth` the deterministic synthetic image generator, `tracker` the
+//! per-frame temporal pipeline (gates, spikes, Kalman ROI) built on
+//! `kalman`, `aiming` (state machine, episodes) and `gaps` (metric
+//! interpolation). `detect_dark_circle` is the pre-M2 setup prototype
+//! still used by the station's camera settings; it is superseded by the
+//! D1–D3 detectors.
 
+pub mod aiming;
+pub mod gaps;
+pub mod kalman;
 pub mod synth;
 pub mod types;
 
+pub use aiming::{AimingConfig, AimingMachine, AimingState, EpisodeEndReason, EpisodeEvent};
 pub use types::*;
 
 use std::f64::consts::PI;
