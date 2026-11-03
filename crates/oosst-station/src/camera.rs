@@ -473,14 +473,19 @@ impl CameraSettingsStore {
         if counters.elapsed_us.load(Ordering::Acquire) != 0 {
             return Ok(None);
         }
-        let frame = counters
-            .latest_frame
-            .load_full()
-            .filter(|frame| frame.arrived_at.elapsed() <= std::time::Duration::from_millis(100))
-            .ok_or_else(|| {
-                "Camera pipeline has no recent frame yet; wait for live preview and retry"
-                    .to_owned()
-            })?;
+        let Some(frame) = counters.latest_frame.load_full() else {
+            return Err(
+                "Camera pipeline has no frame yet; wait for live preview and retry".to_owned(),
+            );
+        };
+        let age = frame.arrived_at.elapsed();
+        if age > std::time::Duration::from_millis(100) {
+            return Err(format!(
+                "Camera processing is falling behind (newest processed frame is {} ms old); \
+                 lower the frame rate or resolution, or run a release build",
+                age.as_millis()
+            ));
+        }
         Ok(Some(frame))
     }
 
@@ -2048,7 +2053,7 @@ mod platform {
             let error = super::detect_target("not-a-connected-camera", 80, &settings)
                 .err()
                 .expect("stale frame rejected");
-            assert!(error.contains("no recent frame"));
+            assert!(error.contains("falling behind"));
         }
 
         use super::{advance_preview_deadline, decode_luma, encode_luma_jpeg, push_latest};

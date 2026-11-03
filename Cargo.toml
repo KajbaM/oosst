@@ -14,3 +14,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+
+# Optimise third-party crates (JPEG decoding, SQLite, etc.) in dev builds:
+# unoptimised MJPEG decode takes ~33 ms per 640x480 frame, slower than the
+# camera, so `cargo run` fell behind and setup probes saw only stale frames.
+# Workspace crates stay at opt-level 0 for debugging.
+[profile.dev.package."*"]
+opt-level = 3
