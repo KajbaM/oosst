@@ -4,6 +4,7 @@
 //! - `web`  Web gates (prettier, eslint, typecheck, vitest).
 //! - `all`  Both.
 //! - `schema` Regenerate `web/src/generated/settings.schema.json`.
+//! - `coverage` oosst-core line coverage gate (docs/20 M1: ≥ 85 %).
 
 mod settings_check;
 
@@ -18,8 +19,9 @@ fn main() -> ExitCode {
         "web" => web_gates(&root),
         "all" => rust_gates(&root).and_then(|()| web_gates(&root)),
         "schema" => settings_check::write_schema(&root),
+        "coverage" => core_coverage(&root),
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage>");
             return ExitCode::from(2);
         }
     };
@@ -89,6 +91,29 @@ fn web_gates(root: &Path) -> Result<(), String> {
     run(&web, npm, &["run", "lint"])?;
     run(&web, npm, &["run", "typecheck"])?;
     run(&web, npm, &["test"])
+}
+
+/// docs/20 M1 acceptance: `oosst-core` line coverage ≥ 85 %.
+const CORE_COVERAGE_MIN_PCT: &str = "85";
+
+fn core_coverage(root: &Path) -> Result<(), String> {
+    if !tool_available("cargo", &["llvm-cov", "--version"]) {
+        return Err(
+            "cargo-llvm-cov is not installed (cargo install cargo-llvm-cov --locked)".into(),
+        );
+    }
+    run(
+        root,
+        "cargo",
+        &[
+            "llvm-cov",
+            "-p",
+            "oosst-core",
+            "--summary-only",
+            "--fail-under-lines",
+            CORE_COVERAGE_MIN_PCT,
+        ],
+    )
 }
 
 fn tool_available(program: &str, args: &[&str]) -> bool {
