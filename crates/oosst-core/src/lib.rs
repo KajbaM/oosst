@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod audio;
 pub mod display;
 pub mod metrics;
+pub mod session;
 pub mod settings;
 pub mod trace;
 pub mod vision;
