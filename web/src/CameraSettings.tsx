@@ -93,9 +93,10 @@ export default function CameraSettings() {
 
   useEffect(() => {
     void loadDevices();
+    const timers = controlTimers.current;
     return () => {
-      for (const timer of controlTimers.current.values()) window.clearTimeout(timer);
-      controlTimers.current.clear();
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
     };
   }, []);
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize, Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { useDisplayPreferences, type DisplayPreferences } from './displayPreferences';
@@ -42,9 +42,10 @@ export default function TargetView({ target, trace, shots, renderReplay, recorde
   const canReplay = Boolean(trace?.finished && trace.points > 1 && last > first);
   const selectedNumber=pickedShot || selectedShotNumber || shots.at(-1)?.number || 1;
   const currentSeries=series || Math.floor((selectedNumber-1)/10)+1;
-  const scopedShots=shots.filter((shot)=>display.shot_scope==='all' || display.shot_scope==='last' && shot.number===shots.at(-1)?.number
-    || display.shot_scope==='selected' && shot.number===selectedNumber || display.shot_scope==='series' && Math.floor((shot.number-1)/10)+1===currentSeries);
-  const group=JSON.parse(group_summary_json(JSON.stringify(scopedShots))) as {mpi_x_mm:number|null;mpi_y_mm:number|null};
+  const scopedShots=useMemo(()=>shots.filter((shot)=>display.shot_scope==='all' || display.shot_scope==='last' && shot.number===shots.at(-1)?.number
+    || display.shot_scope==='selected' && shot.number===selectedNumber || display.shot_scope==='series' && Math.floor((shot.number-1)/10)+1===currentSeries),
+  [shots,display.shot_scope,selectedNumber,currentSeries]);
+  const group=useMemo(()=>JSON.parse(group_summary_json(JSON.stringify(scopedShots))) as {mpi_x_mm:number|null;mpi_y_mm:number|null},[scopedShots]);
   const displayTrace = renderStyled?.(display,playhead,group.mpi_x_mm ?? 0,group.mpi_y_mm ?? 0)
     ?? (playhead === null ? trace : renderReplay(playhead) ?? trace);
 
@@ -104,6 +105,9 @@ export default function TargetView({ target, trace, shots, renderReplay, recorde
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
+    // Playback starts from the playhead at the moment Play is pressed; the
+    // animation itself advances the playhead, so it must not restart the loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing,first,last,speed]);
 
   useEffect(() => {
@@ -218,7 +222,7 @@ export default function TargetView({ target, trace, shots, renderReplay, recorde
     context.strokeStyle = '#80c94e';
     context.lineWidth = 1.5;
     context.stroke();
-  }, [displayTrace, shots, target,zoom,pan,showGhost,recorded,playhead,trace,display,series,selectedShotNumber]);
+  }, [displayTrace, shots, scopedShots, target,zoom,pan,showGhost,recorded,playhead,trace,display,series,selectedShotNumber]);
 
   return (
     <>

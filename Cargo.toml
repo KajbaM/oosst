@@ -1,10 +1,11 @@
 [workspace]
-members = ["crates/oosst-core", "crates/oosst-station", "crates/oosst-wasm"]
+members = ["crates/oosst-core", "crates/oosst-station", "crates/oosst-wasm", "xtask"]
 resolver = "2"
 
 [workspace.package]
 edition = "2021"
 license = "UNLICENSED"
+publish = false
 version = "0.1.0"
 
 [workspace.dependencies]

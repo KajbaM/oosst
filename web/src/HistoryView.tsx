@@ -77,6 +77,9 @@ export default function HistoryView({ initialSessionId, initialShotNumber }: {in
     }
     void poll();
     return () => {active = false; window.clearTimeout(timer);};
+    // `initialShotNumber` only seeds the first automatic selection of a newly
+    // opened session; changing it must not restart polling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId,reload]);
 
   const targetJson = detail ? JSON.stringify(detail.target) : null;

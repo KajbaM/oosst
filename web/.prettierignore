@@ -1,0 +1,6 @@
+dist
+pkg
+test-results
+playwright-report
+src/generated
+package-lock.json

@@ -66,6 +66,9 @@ export default function AnalysisGraphs({shots,timeline,shift,onSeek,onShot}:{sho
       xy:make([{key:'x_mm',label:'X',color:'#64a9f5'},{key:'y_mm',label:'Y',color:'#e4b54e'}]),
       score:make([{key:'score_tenths',label:'Aim score',color:'#a7cf75'}]),
       shift:{x:(shift??[]).map((point)=>point.offset_ms),series:[{label:'Score at shifted release',color:'#d99bd8',values:(shift??[]).map((point)=>point.score_tenths)}]}} as Record<string,PlotData>;
+    // `sessionSignature` is the value-equality key for `shots`; the parent
+    // passes a new array on every poll even when no shot changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[sessionSignature,timeline,shift]);
   const definitions=[['score_time','Score vs time','Session time (s)','Score',true],['intervals','Shot intervals','Session time (s)','Interval (s)',false],
     ['distance','Distance from center','Time from shot (s)','Distance (mm)',false],['speed','Speed','Time from shot (s)','Speed (mm/s)',false],

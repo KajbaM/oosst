@@ -26,6 +26,7 @@ use tokio::{
 
 mod audio;
 mod camera;
+mod cli;
 mod history;
 
 #[derive(RustEmbed)]
@@ -203,6 +204,18 @@ fn default_input_mode() -> String {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
+    let options = match cli::parse(
+        std::env::args_os().skip(1),
+        std::env::var("OOSST_PORT").ok(),
+        true,
+    ) {
+        Ok(cli::Parsed::Run(options)) => options,
+        Ok(cli::Parsed::Help) => {
+            print!("{}", cli::HELP);
+            return Ok(());
+        }
+        Err(message) => anyhow::bail!(message),
+    };
     let (commands, command_rx) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     let (history_store, history_writer) =
@@ -294,15 +307,34 @@ async fn main() -> anyhow::Result<()> {
         .route("/{*path}", get(static_asset))
         .with_state(state);
 
-    let port = std::env::var("OOSST_PORT")
-        .unwrap_or_else(|_| "8080".to_owned())
-        .parse::<u16>()
-        .context("OOSST_PORT must be a valid TCP port")?;
-    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
-        .await
-        .context("binding OOSST to the local station port")?;
+    let mut bound = None;
+    let mut last_error = None;
+    for port in cli::candidate_ports(options.port, 8080) {
+        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
+            Ok(listener) => {
+                bound = Some(listener);
+                break;
+            }
+            Err(error) => {
+                tracing::warn!(port, %error, "station port unavailable");
+                last_error = Some(error);
+            }
+        }
+    }
+    let listener = match (bound, last_error) {
+        (Some(listener), _) => listener,
+        (None, Some(error)) => {
+            return Err(error).context("binding OOSST to the local station port")
+        }
+        (None, None) => anyhow::bail!("no station port to bind"),
+    };
     let address = listener.local_addr()?;
     println!("OOSST station ready at http://{address}");
+    if options.open_browser {
+        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
+            tracing::warn!(%error, "could not open the browser; open the URL manually");
+        }
+    }
     axum::serve(listener, app).await.context("serving station")
 }
 

@@ -1,0 +1,48 @@
+# docs/19 §1: dependency and licence audit. The project licence is still open
+# (docs/21 Q-LIC-1), so only permissive licences compatible with both an
+# MIT/Apache-2.0 and a GPL-3.0 outcome are allowed.
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "BSL-1.0",
+]
+
+# IJG is permissive and FSF-free; limited to the JPEG preview encoder.
+exceptions = [{ crate = "jpeg-encoder", allow = ["IJG"] }]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    # ADR-006 / A13: no OpenCV (or similar heavy CV library) at runtime.
+    { crate = "opencv" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,110 @@
+//! Developer task runner (AGENTS.md §7): `cargo xtask <task>`.
+//!
+//! - `ci`   Rust quality gates of docs/19 §1 (fmt, clippy, tests, deny, schema).
+//! - `web`  Web gates (prettier, eslint, typecheck, vitest).
+//! - `all`  Both.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+fn main() -> ExitCode {
+    let task = std::env::args().nth(1).unwrap_or_default();
+    let root = workspace_root();
+    let result = match task.as_str() {
+        "ci" => rust_gates(&root),
+        "web" => web_gates(&root),
+        "all" => rust_gates(&root).and_then(|()| web_gates(&root)),
+        _ => {
+            eprintln!("usage: cargo xtask <ci|web|all>");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => {
+            eprintln!("xtask {task}: all gates passed");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("xtask {task}: FAILED: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn rust_gates(root: &Path) -> Result<(), String> {
+    run(root, "cargo", &["fmt", "--all", "--", "--check"])?;
+    run(
+        root,
+        "cargo",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    run(
+        root,
+        "cargo",
+        &[
+            "clippy",
+            "-p",
+            "oosst-core",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    run(root, "cargo", &["test", "--workspace"])?;
+    if tool_available("cargo", &["deny", "--version"]) {
+        run(root, "cargo", &["deny", "check"])?;
+    } else {
+        return Err("cargo-deny is not installed (cargo install cargo-deny --locked)".into());
+    }
+    Ok(())
+}
+
+fn web_gates(root: &Path) -> Result<(), String> {
+    let web = root.join("web");
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    run(&web, npm, &["run", "format:check"])?;
+    run(&web, npm, &["run", "lint"])?;
+    run(&web, npm, &["run", "typecheck"])?;
+    run(&web, npm, &["test"])
+}
+
+fn tool_available(program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn run(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
+    eprintln!("xtask: $ {program} {}", args.join(" "));
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .map_err(|e| format!("could not start `{program}`: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "`{program} {}` exited with {status}",
+            args.join(" ")
+        ))
+    }
+}
