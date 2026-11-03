@@ -50,7 +50,8 @@ impl Detector for Scripted {
     }
 }
 
-/// `detect_dark_circle` on the ROI crop, in synth pixel-centre convention.
+/// `detect_dark_circle` on the ROI crop, in raw-image coordinates (pixel
+/// centre = integer index, docs/10 §2), matching `synth`.
 struct DarkCircle;
 
 impl Detector for DarkCircle {
@@ -66,8 +67,8 @@ impl Detector for DarkCircle {
         detect_dark_circle(&crop, roi.width(), roi.height(), 110)
             .map(|d| {
                 let (u, v, r) = (
-                    d.center_x_px + f64::from(roi.x0) + 0.5,
-                    d.center_y_px + f64::from(roi.y0) + 0.5,
+                    d.center_x_px + f64::from(roi.x0),
+                    d.center_y_px + f64::from(roi.y0),
                     d.radius_px,
                 );
                 let border = u - r < f64::from(roi.x0) + 1.0
@@ -203,6 +204,26 @@ fn fr_det_009_scripted_one_frame_spike_is_reclassified_and_retracted() {
     let c = run.tracker.counters();
     assert_eq!((c.spikes, c.valid, c.rejected), (1, 22, 0));
     assert_counters_add_up(c);
+}
+
+#[test]
+fn fr_det_009_spike_during_steady_motion_is_caught() {
+    // 3 px/frame sway: the original §6.2 neighbour test (‖k+1 − k−1‖ <
+    // J/2 = 2·step) sat exactly on its boundary and missed this spike.
+    let mut run = Run::new(config(LOCKED, true));
+    for k in 0..12 {
+        let u = 300.0 + 3.0 * f64::from(k);
+        let u = if k == 8 { u + 25.0 } else { u };
+        run.frame(vec![cand(u, 200.0, 20.0, 0.9)]);
+    }
+    run.flush();
+    assert!(
+        run.sample(8).flags & flags::SPIKE != 0,
+        "{:?}",
+        run.sample(8)
+    );
+    let c = run.tracker.counters();
+    assert_eq!((c.spikes, c.valid), (1, 11));
 }
 
 #[test]

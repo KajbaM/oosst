@@ -156,11 +156,12 @@ A sample that fails any gate is stored with flag `rejected` and the reason bits.
 
 ### 6.2 Spike suppression (one-frame look-ahead)
 With `gate.spike_filter` = on (default), sample k is classified using samples k−1 and k+1. Sample k is marked `spike` and treated as rejected when all of these hold:
-- ‖c_k − c_{k−1}‖ > J
-- ‖c_{k+1} − c_k‖ > J
-- ‖c_{k+1} − c_{k−1}‖ < J/2
+- ‖c_k − ½(c_{k−1} + c_{k+1})‖ > J (k lies off the path between its neighbours)
+- ‖c_{k+1} − c_{k−1}‖ < J (the neighbours agree with each other)
 
 J = max(3 px, 4 × the median inter-frame step over the last 0.5 s).
+
+*Revised 2026-11-03.* The first version required ‖c_k − c_{k−1}‖ > J, ‖c_{k+1} − c_k‖ > J and ‖c_{k+1} − c_{k−1}‖ < J/2. Under steady motion of v px/frame the last test compares 2v with J/2 = 2·median ≈ 2v, so it sat on its own boundary and missed spikes whenever the aim moved faster than ≈ 0.75 px/frame. Measuring k against the midpoint of its neighbours is invariant to steady motion, and a real step that stays is still not a spike because then its neighbours disagree by more than J.
 
 This adds exactly one frame of latency (10 ms at 100 fps). The live view may draw sample k provisionally and **must** retract it when it is reclassified (protocol message `aim.retract`, `17-api-and-protocol.md`). Alternatively, the live view waits one frame (`display.spike_delay`, default on).
 

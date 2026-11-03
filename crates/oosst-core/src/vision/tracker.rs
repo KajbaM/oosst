@@ -417,9 +417,10 @@ impl Tracker {
         }
     }
 
-    /// docs/08 §6.2: the held sample k is a spike if it jumped away from
-    /// k−1 by more than J, this frame's candidate jumps back by more than
-    /// J, and k+1 lies within J/2 of k−1.
+    /// docs/08 §6.2: the held sample k is a spike if it lies more than J
+    /// from the midpoint of its neighbours k−1 and k+1, while the
+    /// neighbours lie within J of each other. Measuring against the
+    /// midpoint makes the rule invariant to steady motion (Q-TRK-2).
     fn is_spike(&mut self, next: &Candidate) -> bool {
         let Some(pending) = self.pending else {
             return false;
@@ -429,7 +430,8 @@ impl Tracker {
         };
         let j = self.spike_threshold();
         let k = pending.fix;
-        prev.dist(k.u, k.v) > j && k.dist(next.u, next.v) > j && prev.dist(next.u, next.v) < j / 2.0
+        let (mid_u, mid_v) = ((prev.u + next.u) * 0.5, (prev.v + next.v) * 0.5);
+        k.dist(mid_u, mid_v) > j && prev.dist(next.u, next.v) < j
     }
 
     /// J = max(3 px, 4 × median inter-frame step over the 0.5 s before the
