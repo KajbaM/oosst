@@ -19,6 +19,8 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-PLAT-1 | macOS support | Not a release target. The core and UI are portable; adapters would be needed (AVFoundation, CoreAudio). | Later |
 | Q-I18N-1 | When to add Slovenian | After v1.0 (M15) | Later |
 | Q-DATA-1 | Record short debug video clips around shots | Off by default (attachment kind `preview_clip`) | Verify |
+| Q-DATA-2 | Field types and units of `sys.perf.v1` (`16` §5.3 listed names only) | `t`, `drop` (cumulative dropped frames) unsigned integers; other fields float32: fps, CPU percent of one core, latency ms, temperature °C | Verify |
+| Q-DATA-3 | Chunk closing rule and uniform time base (`16` §5.1–§5.2) | Close before the first record ≥ `storage.chunk_target_ms` after `t0_us`, or at 512 records for irregular/CBOR kinds. Uniform chunk `t0_us` = exact time of its first record; decoded times are boundary-independent only for integer periods (500 Hz, 250 Hz …); other rates may differ by ±0.5 µs between chunkings | Verify |
 
 ## 2. Rules and data to verify
 

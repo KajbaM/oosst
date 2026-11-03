@@ -9,6 +9,7 @@ pub mod geometry;
 pub mod group;
 pub mod metrics;
 pub mod settings;
+pub mod stream;
 pub mod targets;
 pub mod trace;
 pub mod vision;
