@@ -33,6 +33,9 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-MOD-3 | 25 m Rapid Fire uses 5 targets; OOSST uses one | Single-target simplification. Future option: **multi-target strip detection** (5 discs; the nearest disc becomes the active target), also useful for static biathlon. | Later |
 | Q-PAR-1 | Meaning and units of SCATT's "F coefficient" (default 12) | Not used by default. `shot.velocity_lead_ms` = 0. | Open |
 | Q-PAR-2 | Importing SCATT session files (for example elite shooters' public archive) | Not supported: the format is undocumented. Re-evaluate if SCATT offers a documented export. | Later |
+| Q-CAL-1 | Roll wizard details (`10` §6.4): is the vertical-sweep check made before or after roll correction, and how is φ folded? | The vertical sweep is checked **after** applying R(−φ): its principal axis must be within 90° ± 5°. The horizontal axis angle (an axis, so modulo 180°) is folded modulo 90° into (−45°, 45°], so larger mount rotations are handled by `orientation.rotate`. | Verify |
+| Q-CAL-2 | Median of an even number of tap deltas (`09` §6.2) in integer µs | Midpoint of the two middle values, rounded toward −∞ to whole µs; MAD is unscaled (no 1.4826 factor), as in appendix B C3. | Verify |
+| Q-SHOT-3 | Shot-position edge rules (`09` §7) not fixed by the spec | Both limits are inclusive (`t_b − t_a ≤ gap_break`, distance ≤ `interp_max`). A tie for the nearest sample picks the earlier one. `auto` limits use the measured frame period and truncate to whole µs; the `auto` interp max is not clamped to the 0–200 ms range of an explicit value. | Verify |
 
 ## 3. Technical assumptions to validate early (M6)
 
