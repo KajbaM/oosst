@@ -8,6 +8,7 @@
 
 pub mod aiming;
 pub mod binary;
+pub mod d1;
 pub mod gaps;
 pub mod kalman;
 pub mod luma;

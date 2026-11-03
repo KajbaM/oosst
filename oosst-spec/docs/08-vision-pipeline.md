@@ -68,8 +68,8 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
 ### 4.1 D1 — Threshold blob with weighted moments (fast; default primary)
 1. **Threshold value T** (`d1.threshold_mode`):
    - `fixed`: T = `d1.threshold` (0–255, default 80).
-   - `otsu` (**default**): Otsu's method on the ROI histogram. The value is held with hysteresis: T updates only when the new Otsu value differs by > 3, and it is smoothed with EMA α = 0.2.
-   - `adaptive`: T(p) = local mean over a box of side `2·r_expected` − `d1.adaptive_c` (default 7).
+   - `otsu` (**default**): Otsu's method on the ROI histogram. The value is held with hysteresis: T updates only when the new Otsu value differs by > 3, and it is smoothed with EMA α = 0.2. If no candidate with confidence > 0 results, D1 retries once with Otsu of the darker class (pixels < T); this rescues full-frame acquisition under uneven light, where the disk is a tiny fraction of the histogram (Q-DET-6).
+   - `adaptive`: T(p) = local mean over a box of side `2·r_expected` − `d1.adaptive_c` (default 7). Without a known scale, `otsu` is used (Q-DET-4).
 2. Binary mask M = (I < T). Dark pixels are 1.
 3. **Morphological close** with a disk of diameter `k_close`. This fills the white ring lines and numbers inside the black area.
    - `auto` (**default**): k_close = max(3, ceil(2.5 × ring_line_width_px)), where ring_line_width_px = ring line width in nominal mm (from the target definition) × s.
@@ -81,12 +81,14 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
    - Circularity 4πA/P² ≥ `d1.min_circularity` (default 0.75). Border-touching blobs are exempt; see step 8.
    - Eccentricity from second moments ≤ `d1.max_eccentricity` (default 0.6).
 7. **Sub-pixel centre (weighted moments).**
-   - Estimate the background level I_bg as the median of an annulus [1.2r, 1.5r] and the foreground level I_fg as the median of the disk [0, 0.6r].
-   - For pixels in the blob's bounding box expanded by 2 px, compute the weight w(p) = clamp((I_bg − I(p)) / (I_bg − I_fg), 0, 1). This is the fractional coverage of each pixel by the black disk.
-   - Pixels inside the closed mask region get w = 1. This prevents white ring lines from reducing the area.
-   - Centre = Σ w·p / Σ w, and r = sqrt(Σw / π).
-8. **Border handling.** If the blob touches the ROI or frame border, D1 marks `border_touch = true` and lowers its confidence. The final centre is then taken from **D2 with a fixed radius** (§4.2), which is unbiased for partial circles.
+   - Fill the blob's holes (background regions not connected to the outside), so ring lines, pellet holes and a white centre dot that closing left open still count as black.
+   - Estimate the background level I_bg(p) as a robust plane over the annulus [1.2r, 1.5r] and the foreground level I_fg(p) as a robust plane over the disk [0, 0.6r]. The plane's constant term starts from the median; its slope removes the bias of a linear illumination gradient (Q-DET-1).
+   - For pixels within 3 px of the filled blob, compute the weight w(p) = clamp((I_bg(p) − I(p)) / (I_bg(p) − I_fg(p)), 0, 1). This is the fractional coverage of each pixel by the black disk.
+   - Pixels more than 3 px inside the filled blob get w = 1. This prevents white ring lines from reducing the area.
+   - Coordinates are raw image coordinates (`10` §2): the centre of pixel (x, y) is (x, y). Centre = Σ w·p / Σ w, and r = sqrt(Σw / π).
+8. **Border handling.** If the blob touches the ROI or frame border, D1 marks `border_touch = true`, exempts it from the circularity and eccentricity filters and multiplies its confidence by 0.5 (Q-DET-2). The final centre is then taken from **D2 with a fixed radius** (§4.2), which is unbiased for partial circles.
 9. **Confidence** = circularity_score × contrast_score × size_score. Each factor is in [0, 1]:
+   - circularity_score = min(1, circularity), with the perimeter from the 8-connected outer contour (Kulpa estimator); 1 for border blobs (Q-DET-2).
    - contrast_score = clamp((I_bg − I_fg)/60, 0, 1).
    - size_score = 1 − min(1, |r − r_expected| / (0.25·r_expected)), or 1 if r_expected is unknown.
 
@@ -140,7 +142,7 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
 
 `score = 0.4·confidence + 0.3·size_score + 0.3·proximity_score`
 
-where proximity_score = 1 − min(1, ‖c − c_pred‖ / (2·r_expected)), or 0.5 when there is no prediction. The highest score wins.
+where proximity_score = 1 − min(1, ‖c − c_pred‖ / (2·r_expected)), or 0.5 when there is no prediction. Without `r_expected` the candidate's own radius is used (Q-DET-3). The highest score wins; ties keep detector order.
 
 ## 6. Temporal gating, spike suppression and gaps
 
