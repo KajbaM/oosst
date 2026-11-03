@@ -1,0 +1,383 @@
+//! Target definition loading and validation (FR-SCO-001, docs/07 §3) and
+//! projectile-diameter precedence (FR-SCO-006, docs/07 §4).
+
+use crate::Target;
+use std::fmt;
+
+/// Uniform-step tolerance for `decimal.model = linear` (docs/07 §3).
+const LINEAR_STEP_TOLERANCE_UM: i64 = 50;
+
+/// Why a target definition was rejected. Each variant names the offending
+/// field so the custom-target editor can show it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TargetError {
+    Parse(String),
+    Schema(String),
+    Id(String),
+    Name,
+    Rings(String),
+    Black,
+    DetectionReference,
+    InnerTen(String),
+    Projectile,
+    Gauging(String),
+    Decimal(String),
+    Card,
+}
+
+impl fmt::Display for TargetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Parse(e) => write!(f, "target JSON: {e}"),
+            Self::Schema(s) => write!(f, "schema must be `oosst.target.v1`, got `{s}`"),
+            Self::Id(id) => write!(f, "id `{id}` must match ^[a-z0-9_]+$"),
+            Self::Name => f.write_str("name must not be empty"),
+            Self::Rings(why) => write!(f, "rings: {why}"),
+            Self::Black => f.write_str("black.diameter_mm must be a positive number"),
+            Self::DetectionReference => {
+                f.write_str("detection_reference must be a black_disk with a positive diameter_mm")
+            }
+            Self::InnerTen(why) => write!(f, "inner_ten: {why}"),
+            Self::Projectile => {
+                f.write_str("default_projectile_diameter_mm must be a positive number")
+            }
+            Self::Gauging(g) => write!(f, "gauging must be `outward` or `inward`, got `{g}`"),
+            Self::Decimal(why) => write!(f, "decimal: {why}"),
+            Self::Card => f.write_str("card dimensions must be positive numbers"),
+        }
+    }
+}
+
+impl std::error::Error for TargetError {}
+
+fn positive(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}
+
+fn radius_um(diameter_mm: f64) -> i64 {
+    (diameter_mm * 500.0).round() as i64
+}
+
+impl Target {
+    /// Parses and validates a target definition (built-in or custom).
+    /// Implements FR-SCO-001 (docs/07 §3).
+    pub fn load(json: &str) -> Result<Target, TargetError> {
+        let target: Target =
+            serde_json::from_str(json).map_err(|e| TargetError::Parse(e.to_string()))?;
+        target.validate()?;
+        Ok(target)
+    }
+
+    /// Checks every rule of docs/07 §3 and `schemas/target.v1.schema.json`
+    /// that serde's types do not already enforce.
+    pub fn validate(&self) -> Result<(), TargetError> {
+        if self.schema != "oosst.target.v1" {
+            return Err(TargetError::Schema(self.schema.clone()));
+        }
+        if self.id.is_empty()
+            || !self
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        {
+            return Err(TargetError::Id(self.id.clone()));
+        }
+        if self.name.trim().is_empty() {
+            return Err(TargetError::Name);
+        }
+        self.validate_rings()?;
+        if !positive(self.black.diameter_mm) {
+            return Err(TargetError::Black);
+        }
+        match &self.detection_reference {
+            Some(r) if r.feature == "black_disk" && positive(r.diameter_mm) => {}
+            _ => return Err(TargetError::DetectionReference),
+        }
+        self.validate_inner_ten()?;
+        if !positive(self.default_projectile_diameter_mm) {
+            return Err(TargetError::Projectile);
+        }
+        if !["outward", "inward"].contains(&self.gauging.as_str()) {
+            return Err(TargetError::Gauging(self.gauging.clone()));
+        }
+        self.validate_decimal()?;
+        let card = &self.card;
+        // An absent card deserializes as 0×0; a present one must be positive.
+        let absent = card.width_mm == 0.0 && card.height_mm == 0.0;
+        if !absent && !(positive(card.width_mm) && positive(card.height_mm)) {
+            return Err(TargetError::Card);
+        }
+        Ok(())
+    }
+
+    fn validate_rings(&self) -> Result<(), TargetError> {
+        let rings = &self.rings;
+        if rings.is_empty() {
+            return Err(TargetError::Rings("at least one ring is required".into()));
+        }
+        for ring in rings {
+            if !(1..=10).contains(&ring.score) {
+                return Err(TargetError::Rings(format!(
+                    "score {} is outside 1-10",
+                    ring.score
+                )));
+            }
+            if !positive(ring.diameter_mm) {
+                return Err(TargetError::Rings(format!(
+                    "ring {} needs a positive diameter",
+                    ring.score
+                )));
+            }
+        }
+        for pair in rings.windows(2) {
+            if pair[1].score >= pair[0].score {
+                return Err(TargetError::Rings(
+                    "scores must be strictly decreasing outwards".into(),
+                ));
+            }
+            if pair[1].diameter_mm <= pair[0].diameter_mm {
+                return Err(TargetError::Rings(
+                    "diameters must be strictly increasing outwards".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_inner_ten(&self) -> Result<(), TargetError> {
+        let inner = &self.inner_ten;
+        match inner.rule.as_str() {
+            "none" => Ok(()),
+            "touch" | "shot_out" if positive(inner.reference_diameter_mm) => Ok(()),
+            "touch" | "shot_out" => Err(TargetError::InnerTen(
+                "touch and shot_out need a positive reference_diameter_mm".into(),
+            )),
+            "decimal_threshold" => match inner.threshold_tenths {
+                Some(t) if (10..=109).contains(&t) => Ok(()),
+                _ => Err(TargetError::InnerTen(
+                    "decimal_threshold needs threshold_tenths in 10-109".into(),
+                )),
+            },
+            other => Err(TargetError::InnerTen(format!("unknown rule `{other}`"))),
+        }
+    }
+
+    fn validate_decimal(&self) -> Result<(), TargetError> {
+        let decimal = &self.decimal;
+        if !(10..=109).contains(&decimal.max_tenths) {
+            return Err(TargetError::Decimal("max_tenths must be in 10-109".into()));
+        }
+        match decimal.model.as_str() {
+            "linear" | "equal_tenths_of_10band" => {
+                if self.rings.len() < 2 {
+                    return Err(TargetError::Decimal(format!(
+                        "model `{}` needs at least two rings for the ring step",
+                        decimal.model
+                    )));
+                }
+                let radii: Vec<i64> = self
+                    .rings
+                    .iter()
+                    .map(|r| radius_um(r.diameter_mm))
+                    .collect();
+                let step = radii[1] - radii[0];
+                if radii
+                    .windows(2)
+                    .any(|p| ((p[1] - p[0]) - step).abs() > LINEAR_STEP_TOLERANCE_UM)
+                {
+                    return Err(TargetError::Decimal(
+                        "ring radius step is not uniform within ±0.05 mm; use model `per_band`"
+                            .into(),
+                    ));
+                }
+                Ok(())
+            }
+            "per_band" if self.rings.len() >= 2 => Ok(()),
+            "per_band" => Err(TargetError::Decimal(
+                "model `per_band` needs at least two rings".into(),
+            )),
+            other => Err(TargetError::Decimal(format!("unknown model `{other}`"))),
+        }
+    }
+}
+
+/// Effective projectile diameter: equipment override > discipline >
+/// target default (FR-SCO-006, docs/07 §4). Non-positive or non-finite
+/// overrides are ignored in favour of the next source.
+pub fn effective_projectile_mm(
+    target: &Target,
+    discipline_mm: Option<f64>,
+    equipment_mm: Option<f64>,
+) -> f64 {
+    equipment_mm
+        .filter(|v| positive(*v))
+        .or(discipline_mm.filter(|v| positive(*v)))
+        .unwrap_or(target.default_projectile_diameter_mm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::score_shot;
+    use serde_json::{json, Value};
+
+    const BUILT_IN: [&str; 5] = [
+        include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json"),
+        include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json"),
+        include_str!("../../../oosst-spec/data/targets/issf_25m_precision_pistol.json"),
+        include_str!("../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json"),
+        include_str!("../../../oosst-spec/data/targets/issf_50m_rifle.json"),
+    ];
+
+    fn custom() -> Value {
+        json!({
+            "schema": "oosst.target.v1", "id": "club_custom", "name": "Club custom",
+            "rings": [{"score": 10, "diameter_mm": 10.0}, {"score": 9, "diameter_mm": 30.0},
+                      {"score": 8, "diameter_mm": 60.0}],
+            "black": {"diameter_mm": 30.0},
+            "inner_ten": {"rule": "none"},
+            "default_projectile_diameter_mm": 4.5, "gauging": "outward",
+            "decimal": {"model": "per_band", "max_tenths": 109},
+            "detection_reference": {"feature": "black_disk", "diameter_mm": 30.0}
+        })
+    }
+
+    fn rejects(mutate: impl FnOnce(&mut Value)) -> TargetError {
+        let mut value = custom();
+        mutate(&mut value);
+        Target::load(&value.to_string()).expect_err("target should be rejected")
+    }
+
+    #[test]
+    fn fr_sco_001_all_built_in_targets_load_and_validate() {
+        for json in BUILT_IN {
+            let target = Target::load(json).unwrap_or_else(|e| panic!("{e}"));
+            assert!(target.detection_reference.is_some());
+        }
+    }
+
+    #[test]
+    fn fr_sco_001_custom_target_validation_rules() {
+        assert!(Target::load(&custom().to_string()).is_ok());
+        assert!(matches!(
+            rejects(|v| v["schema"] = json!("oosst.target.v2")),
+            TargetError::Schema(_)
+        ));
+        assert!(matches!(
+            rejects(|v| v["id"] = json!("Club-1")),
+            TargetError::Id(_)
+        ));
+        assert_eq!(rejects(|v| v["name"] = json!(" ")), TargetError::Name);
+        assert!(matches!(
+            rejects(|v| v["rings"][1]["score"] = json!(10)),
+            TargetError::Rings(m) if m.contains("decreasing")
+        ));
+        assert!(matches!(
+            rejects(|v| v["rings"][2]["diameter_mm"] = json!(20.0)),
+            TargetError::Rings(m) if m.contains("increasing")
+        ));
+        assert!(matches!(
+            rejects(|v| v["rings"] = json!([])),
+            TargetError::Rings(_)
+        ));
+        assert!(matches!(
+            rejects(|v| v["rings"][0]["score"] = json!(11)),
+            TargetError::Rings(_)
+        ));
+        assert_eq!(
+            rejects(|v| v["black"]["diameter_mm"] = json!(0.0)),
+            TargetError::Black
+        );
+        assert_eq!(
+            rejects(|v| v["detection_reference"]["diameter_mm"] = json!(-1.0)),
+            TargetError::DetectionReference
+        );
+        assert!(matches!(
+            rejects(|v| v["inner_ten"] = json!({"rule": "touch", "reference_diameter_mm": 0.0})),
+            TargetError::InnerTen(_)
+        ));
+        assert!(matches!(
+            rejects(|v| v["inner_ten"] =
+                json!({"rule": "decimal_threshold", "reference_diameter_mm": 0.0})),
+            TargetError::InnerTen(_)
+        ));
+        assert!(matches!(
+            rejects(|v| v["gauging"] = json!("sideways")),
+            TargetError::Gauging(_)
+        ));
+        assert_eq!(
+            rejects(|v| v["default_projectile_diameter_mm"] = json!(0.0)),
+            TargetError::Projectile
+        );
+        assert!(matches!(
+            rejects(|v| v["decimal"]["max_tenths"] = json!(110)),
+            TargetError::Decimal(_)
+        ));
+        assert!(matches!(
+            rejects(|v| v["decimal"]["model"] = json!("quadratic")),
+            TargetError::Decimal(_)
+        ));
+        assert_eq!(
+            rejects(|v| v["card"] = json!({"width_mm": 100.0, "height_mm": -1.0})),
+            TargetError::Card
+        );
+        assert!(matches!(
+            rejects(|v| v["black"] = json!(null)),
+            TargetError::Parse(_)
+        ));
+    }
+
+    #[test]
+    fn fr_sco_001_linear_model_requires_uniform_ring_step() {
+        // Radii 5, 15, 30 mm: steps 10 and 15 are not uniform.
+        let error = rejects(|v| v["decimal"]["model"] = json!("linear"));
+        assert!(matches!(error, TargetError::Decimal(m) if m.contains("per_band")));
+        // Within ±0.05 mm is accepted.
+        let mut uniform = custom();
+        uniform["decimal"]["model"] = json!("linear");
+        uniform["rings"][2]["diameter_mm"] = json!(50.08);
+        assert!(Target::load(&uniform.to_string()).is_ok());
+    }
+
+    #[test]
+    fn fr_sco_003_per_band_decimal_for_non_uniform_rings() {
+        // S10 = 7.25, S9 = 17.25, S8 = 32.25 mm (outward, r_p = 2.25).
+        let target = Target::load(&custom().to_string()).unwrap();
+        let tenths = |d: f64| score_shot(&target, d, 0.0, 4.5).unwrap().score_tenths;
+        assert_eq!(tenths(0.0), 107); // top ring borrows b = S9 − S10 = 10 mm
+        assert_eq!(tenths(7.25), 100);
+        assert_eq!(tenths(7.251), 99);
+        assert_eq!(tenths(12.25), 95); // 90 + floor(10·5/10)
+        assert_eq!(tenths(20.0), 88); // 80 + floor(10·12.25/15)
+        assert_eq!(tenths(32.25), 80);
+        assert_eq!(tenths(32.251), 0);
+    }
+
+    #[test]
+    fn fr_sco_003_equal_tenths_of_10band_splits_the_top_zone() {
+        // Q-SCO-1 alternative on the 25 m precision face: S10 = 25 + 2.8 = 27.8 mm.
+        let mut value: Value = serde_json::from_str(BUILT_IN[2]).unwrap();
+        value["decimal"]["model"] = json!("equal_tenths_of_10band");
+        let target = Target::load(&value.to_string()).unwrap();
+        let tenths = |d: f64| score_shot(&target, d, 0.0, 5.6).unwrap().score_tenths;
+        assert_eq!(tenths(0.0), 109);
+        assert_eq!(tenths(13.9), 105);
+        assert_eq!(tenths(27.8), 100);
+        // Outside the 10 zone the linear model applies (S9 = 52.8, w = 25).
+        assert_eq!(tenths(27.801), 99);
+        assert_eq!(tenths(52.8), 90);
+    }
+
+    #[test]
+    fn fr_sco_006_projectile_override_precedence() {
+        let target = Target::load(BUILT_IN[1]).unwrap();
+        assert_eq!(effective_projectile_mm(&target, None, None), 4.5);
+        assert_eq!(effective_projectile_mm(&target, Some(5.6), None), 5.6);
+        assert_eq!(
+            effective_projectile_mm(&target, Some(5.6), Some(9.65)),
+            9.65
+        );
+        assert_eq!(effective_projectile_mm(&target, Some(5.6), Some(0.0)), 5.6);
+        assert_eq!(effective_projectile_mm(&target, Some(f64::NAN), None), 4.5);
+    }
+}

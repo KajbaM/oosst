@@ -8,11 +8,15 @@ pub mod display;
 pub mod group;
 pub mod metrics;
 pub mod settings;
+pub mod targets;
 pub mod trace;
 pub mod vision;
 
 #[derive(Debug, Deserialize)]
 pub struct Target {
+    /// `oosst.target.v1`; empty for snapshots stored before validation existed.
+    #[serde(default)]
+    pub schema: String,
     #[serde(default)]
     pub card: TargetCard,
     pub id: String,
@@ -23,6 +27,15 @@ pub struct Target {
     pub default_projectile_diameter_mm: f64,
     pub gauging: String,
     pub decimal: DecimalScoring,
+    #[serde(default)]
+    pub detection_reference: Option<DetectionReference>,
+}
+
+/// The feature the vision pipeline locks scale on (docs/07 §3).
+#[derive(Debug, Deserialize)]
+pub struct DetectionReference {
+    pub feature: String,
+    pub diameter_mm: f64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -45,6 +58,8 @@ pub struct Ring {
 #[derive(Debug, Deserialize)]
 pub struct InnerTen {
     pub rule: String,
+    /// Required for `touch` and `shot_out` (checked by `Target::validate`).
+    #[serde(default)]
     pub reference_diameter_mm: f64,
     #[serde(default)]
     pub threshold_tenths: Option<u16>,
@@ -305,6 +320,9 @@ pub fn score_shot(
     })
 }
 
+/// Decimal score in integer tenths (docs/07 §4.2–§4.3), using integer
+/// micrometre arithmetic throughout. Rings are ordered innermost first, so
+/// ring `i`'s zone is (S_(i−1), S_i] and the top ring's zone is [0, S_0].
 fn decimal_score(
     target: &Target,
     integer_score: u8,
@@ -312,45 +330,46 @@ fn decimal_score(
     radii_um: &[i64],
     thresholds_um: &[i64],
 ) -> u16 {
-    let top_index = target
-        .rings
-        .iter()
-        .position(|ring| ring.score == 10)
-        .unwrap_or(0);
-    let next_index = target.rings.iter().position(|ring| ring.score == 9);
-    let Some(next_index) = next_index else {
-        return integer_score as u16 * 10;
-    };
-    let band_width_um = radii_um[next_index] - radii_um[top_index];
-    if band_width_um <= 0 {
-        return integer_score as u16 * 10;
+    let integer_tenths = u16::from(integer_score) * 10;
+    // Validated targets with a decimal model have at least two rings.
+    if radii_um.len() < 2 {
+        return integer_tenths;
     }
-
+    let n_top = i64::from(target.rings[0].score);
+    // Uniform ring radius step w (linear) and the borrowed top-band width
+    // b_top = S_1 − S_0 (per_band); equal for both gauging directions.
+    let step_um = radii_um[1] - radii_um[0];
+    if step_um <= 0 {
+        return integer_tenths;
+    }
+    let s_top = thresholds_um[0];
+    let linear = || (10 * n_top * step_um + 10 * (s_top - distance_um)).div_euclid(step_um);
     let tenths = match target.decimal.model.as_str() {
-        "equal_tenths_of_10band" if integer_score == 10 => {
-            100 + (10 * (thresholds_um[top_index] - distance_um) / thresholds_um[top_index].max(1))
-                as u16
+        // Q-SCO-1: the top zone [0, S_top] is split into ten equal parts.
+        "equal_tenths_of_10band" if i64::from(integer_score) == n_top => {
+            10 * n_top + (10 * (s_top - distance_um)).div_euclid(s_top.max(1)).min(9)
         }
+        "equal_tenths_of_10band" => linear(),
         "per_band" => {
             let index = target
                 .rings
                 .iter()
                 .position(|ring| ring.score == integer_score)
-                .unwrap_or(top_index);
+                .unwrap_or(0);
             let outer = thresholds_um[index];
-            let inner = if index + 1 < thresholds_um.len() {
-                thresholds_um[index + 1]
+            let width = if index == 0 {
+                step_um
             } else {
-                outer - band_width_um
+                outer - thresholds_um[index - 1]
             };
-            let width = (outer - inner).max(1);
-            integer_score as u16 * 10 + (10 * (outer - distance_um).max(0) / width) as u16
+            if width <= 0 {
+                return integer_tenths;
+            }
+            i64::from(integer_score) * 10 + (10 * (outer - distance_um)).div_euclid(width)
         }
-        _ => (100 * band_width_um + 10 * (thresholds_um[top_index] - distance_um))
-            .div_euclid(band_width_um) as u16,
+        _ => linear(),
     };
-
-    tenths.min(target.decimal.max_tenths)
+    tenths.clamp(0, i64::from(target.decimal.max_tenths)) as u16
 }
 
 #[cfg(test)]
