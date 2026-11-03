@@ -1,3 +1,13 @@
+//! Vision pipeline (docs/08). `types` is the shared detector contract,
+//! `synth` the deterministic synthetic image generator. `detect_dark_circle`
+//! is the pre-M2 setup prototype still used by the station's camera
+//! settings; it is superseded by the D1–D3 detectors.
+
+pub mod synth;
+pub mod types;
+
+pub use types::*;
+
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
