@@ -11,6 +11,7 @@ pub mod binary;
 pub mod d1;
 pub mod gaps;
 pub mod kalman;
+pub mod live_d1;
 pub mod luma;
 pub mod prototype;
 pub mod select;
