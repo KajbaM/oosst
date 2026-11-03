@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-const POST_SHOT_US: i64 = 1_500_000;
+/// Follow-through recorded after a shot (`trace.post_shot_ms`), in µs.
+pub fn post_shot_us() -> i64 {
+    i64::from(crate::settings::TraceSettings::default().post_shot_ms) * 1000
+}
 const MAX_POINTS: usize = 20_000;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -224,7 +227,7 @@ impl LiveTrace {
         }
         if self
             .shot_t_us
-            .is_some_and(|shot| t_us > shot.saturating_add(POST_SHOT_US))
+            .is_some_and(|shot| t_us > shot.saturating_add(post_shot_us()))
         {
             self.finished = true;
             self.ghost = None;

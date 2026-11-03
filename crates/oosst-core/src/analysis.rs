@@ -1,5 +1,7 @@
+use crate::group::{elliptical_factor, min_enclosing_circle, Circle};
 use crate::{interpolate_aim, trace::TracePoint, AimPosition};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct AnalysisShot {
@@ -27,6 +29,19 @@ pub struct GroupAnalysis {
     pub extreme_spread_mm: Option<f64>,
     pub mean_radius_mm: Option<f64>,
     pub series_tenths: Vec<u64>,
+    /// Mean integer score (`avg_int`).
+    pub average_int: Option<f64>,
+    /// Shots per integer ring, 0 = miss (`ring_counts`).
+    pub ring_counts: BTreeMap<u8, usize>,
+    /// Distance of the MPI from the centre (`mpi_off`).
+    pub mpi_off_mm: Option<f64>,
+    /// Minimum enclosing circle of the shot centres (`mec_*`).
+    pub enclosing_circle: Option<Circle>,
+    /// (max x − min x)/(max y − min y) (`ef_shots`).
+    pub elliptical_factor: Option<f64>,
+    /// 1-based display series with the highest/lowest decimal total.
+    pub best_series: Option<usize>,
+    pub worst_series: Option<usize>,
 }
 
 pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
@@ -81,7 +96,37 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
             radii[count / 2]
         }
     });
+    let centres: Vec<(f64, f64)> = shots.iter().map(|shot| (shot.x_mm, shot.y_mm)).collect();
+    let series_tenths: Vec<u64> = shots
+        .chunks(10)
+        .map(|series| series.iter().map(|shot| u64::from(shot.score_tenths)).sum())
+        .collect();
+    // Ties go to the earliest series; a single series is both best and worst.
+    let best_series = series_tenths
+        .iter()
+        .enumerate()
+        .rev()
+        .max_by_key(|(_, total)| **total)
+        .map(|(index, _)| index + 1);
+    let worst_series = series_tenths
+        .iter()
+        .enumerate()
+        .rev()
+        .min_by_key(|(_, total)| **total)
+        .map(|(index, _)| index + 1);
+    let mut ring_counts = BTreeMap::new();
+    for shot in shots {
+        *ring_counts.entry(shot.score_int).or_insert(0) += 1;
+    }
+    let total_int: u64 = shots.iter().map(|shot| u64::from(shot.score_int)).sum();
     GroupAnalysis {
+        average_int: (count > 0).then(|| total_int as f64 / count as f64),
+        ring_counts,
+        mpi_off_mm: center.map(|c| libm::sqrt(c.0 * c.0 + c.1 * c.1)),
+        enclosing_circle: min_enclosing_circle(&centres),
+        elliptical_factor: elliptical_factor(&centres),
+        best_series,
+        worst_series,
         r50_mm: r50,
         sd_x_mm: variance.map(|value| libm::sqrt(value.0)),
         sd_y_mm: variance.map(|value| libm::sqrt(value.1)),
@@ -100,7 +145,7 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
             )
         }),
         shots: count,
-        total_int: shots.iter().map(|shot| u64::from(shot.score_int)).sum(),
+        total_int,
         total_tenths,
         average_tenths: (count > 0).then(|| total_tenths as f64 / count as f64),
         inner_tens: shots.iter().filter(|shot| shot.inner_ten).count(),
@@ -118,10 +163,7 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
                 .sum::<f64>()
                 / count as f64
         }),
-        series_tenths: shots
-            .chunks(10)
-            .map(|series| series.iter().map(|shot| u64::from(shot.score_tenths)).sum())
-            .collect(),
+        series_tenths,
     }
 }
 
@@ -245,6 +287,13 @@ mod tests {
         assert_eq!(result.extreme_spread_mm, Some(6.0));
         assert_eq!(result.mean_radius_mm, Some(3.0));
         assert_eq!(result.series_tenths, [204]);
+        assert_eq!(result.average_int, Some(9.5));
+        assert_eq!(result.ring_counts, BTreeMap::from([(9, 1), (10, 1)]));
+        assert_eq!(result.mpi_off_mm, Some(0.0));
+        assert_eq!(
+            (result.best_series, result.worst_series),
+            (Some(1), Some(1))
+        );
         assert!(group_analysis(&[]).average_tenths.is_none());
         let triangle = [
             AnalysisShot {
@@ -263,9 +312,21 @@ mod tests {
                 ..shots[0].clone()
             },
         ];
+        // MV7 (docs/11 §7).
         let triangle = group_analysis(&triangle);
+        assert!((triangle.mpi_x_mm.expect("MPI x") - 4.0 / 3.0).abs() < 0.0001);
+        assert!((triangle.mpi_y_mm.expect("MPI y") - 1.0).abs() < 0.0001);
+        assert!((triangle.extreme_spread_mm.expect("ES") - 5.0).abs() < 1e-12);
         assert!((triangle.r50_mm.expect("R50") - 2.4037).abs() < 0.0001);
         assert!((triangle.mean_radius_mm.expect("MR") - 2.3061).abs() < 0.0001);
+        let mec = triangle.enclosing_circle.expect("MEC");
+        assert!(
+            (mec.r_mm - 2.5).abs() < 1e-9
+                && (mec.x_mm - 2.0).abs() < 1e-9
+                && (mec.y_mm - 1.5).abs() < 1e-9
+        );
+        assert!((triangle.elliptical_factor.expect("ef") - 4.0 / 3.0).abs() < 1e-12);
+        assert_eq!(triangle.ring_counts, BTreeMap::from([(10, 3)]));
     }
 
     #[test]

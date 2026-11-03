@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod analysis;
 pub mod audio;
 pub mod display;
+pub mod group;
 pub mod metrics;
 pub mod settings;
 pub mod trace;

@@ -1,9 +1,54 @@
+use crate::settings::{self, MetricsSettings, Settings};
 use crate::{
     analysis::AnalysisShot, interpolate_aim, score_shot, trace::TracePoint, AimPosition, Target,
 };
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_CONTROL_MS: u32 = 1000;
+/// Metric window parameters, derived from the settings schema so no window
+/// length is restated here (A3). Implements FR-MET-002 (docs/11 §2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MetricParams {
+    /// Control interval C before the shot (`metrics.control_time_ms`).
+    pub control_ms: u32,
+    /// S2 window (`metrics.s2_window_ms`).
+    pub s2_window_ms: u32,
+    /// Centred moving-average width for path/speed (`metrics.speed_smoothing_ms`).
+    pub speed_smoothing_ms: u32,
+    /// Invisible time that ends an aiming episode (`trace.trace_gap_ms`); used
+    /// to find where aiming time T starts.
+    pub episode_gap_ms: u32,
+}
+
+impl MetricParams {
+    pub fn from_settings(metrics: &MetricsSettings, trace: &settings::TraceSettings) -> Self {
+        Self {
+            control_ms: metrics.control_time_ms,
+            s2_window_ms: metrics.s2_window_ms,
+            speed_smoothing_ms: metrics.speed_smoothing_ms,
+            episode_gap_ms: trace.trace_gap_ms,
+        }
+    }
+
+    /// Returns these parameters with another control window, validated
+    /// against `metrics.control_time_ms` in the schema.
+    pub fn with_control_ms(self, control_ms: u32) -> Result<Self, String> {
+        Settings::validate_leaf("metrics.control_time_ms", &serde_json::json!(control_ms))
+            .map_err(|e| e.to_string())?;
+        Ok(Self { control_ms, ..self })
+    }
+}
+
+impl Default for MetricParams {
+    fn default() -> Self {
+        let defaults = Settings::default();
+        Self::from_settings(&defaults.metrics, &defaults.trace)
+    }
+}
+
+/// The default control window (`metrics.control_time_ms`).
+pub fn default_control_ms() -> u32 {
+    MetricsSettings::default().control_time_ms
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
@@ -18,7 +63,7 @@ pub struct AnalysisPreferences {
 impl Default for AnalysisPreferences {
     fn default() -> Self {
         Self {
-            control_ms: DEFAULT_CONTROL_MS,
+            control_ms: default_control_ms(),
             visible_metrics: [
                 "aiming_time_s",
                 "p10_0",
@@ -40,16 +85,14 @@ impl Default for AnalysisPreferences {
     }
 }
 impl AnalysisPreferences {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        if !(250..=5000).contains(&self.control_ms) {
-            return Err("Invalid control window");
-        }
+    pub fn validate(&self) -> Result<(), String> {
+        MetricParams::default().with_control_ms(self.control_ms)?;
         if self
             .visible_metrics
             .iter()
             .any(|key| !definitions().iter().any(|definition| definition.key == key))
         {
-            return Err("Invalid metric selection");
+            return Err("Invalid metric selection".into());
         }
         if self.visible_graphs.iter().any(|key| {
             ![
@@ -63,7 +106,7 @@ impl AnalysisPreferences {
             ]
             .contains(&key.as_str())
         }) {
-            return Err("Invalid graph selection");
+            return Err("Invalid graph selection".into());
         }
         Ok(())
     }
@@ -90,6 +133,7 @@ pub fn definitions() -> Vec<MetricDefinition> {
         ("da_mm", "Distance to center", "mm"),
         ("aap_dev_mm", "Release deviation", "mm"),
         ("aap_off_mm", "Average aim offset", "mm"),
+        ("hold_mr_mm", "Hold mean radius", "mm"),
         ("interval_s", "Shot interval", "s"),
         ("coverage_pct", "Control coverage", "%"),
         ("s2_coverage_pct", "S2 coverage", "%"),
@@ -116,6 +160,9 @@ pub struct ShotMetrics {
     pub aap_y_mm: Option<f64>,
     pub aap_dev_mm: Option<f64>,
     pub aap_off_mm: Option<f64>,
+    /// Mean radius of the control-interval hold around the AAP, using the
+    /// same duration weights as the AAP (docs/11 §3.1 `hold_mr`).
+    pub hold_mr_mm: Option<f64>,
     pub interval_s: Option<f64>,
     pub coverage_pct: f64,
     pub s2_coverage_pct: f64,
@@ -242,6 +289,35 @@ pub fn timing_analysis(times: &[i64]) -> TimingAnalysis {
     }
 }
 
+/// Duration-weighted mean distance from `center` over W[start, end], with
+/// the forward-hold weighting and gap rules used for the AAP.
+fn weighted_mean_distance(
+    points: &[TracePoint],
+    start: i64,
+    end: i64,
+    center: (f64, f64),
+) -> Option<f64> {
+    let gap = max_gap(points);
+    let mut covered = 0_i64;
+    let mut sum = 0.0;
+    for pair in points.windows(2) {
+        let (before, after) = (pair[0], pair[1]);
+        if after.t_us - before.t_us <= 0 {
+            continue;
+        }
+        let duration =
+            after.t_us.min(before.t_us.saturating_add(gap)).min(end) - before.t_us.max(start);
+        if duration <= 0 {
+            continue;
+        }
+        let dx = before.x_mm - center.0;
+        let dy = before.y_mm - center.1;
+        covered += duration;
+        sum += libm::sqrt(dx * dx + dy * dy) * duration as f64;
+    }
+    (covered > 0).then(|| sum / covered as f64)
+}
+
 fn max_gap(points: &[TracePoint]) -> i64 {
     let mut periods: Vec<_> = points
         .windows(2)
@@ -274,8 +350,10 @@ fn window(
     start: i64,
     end: i64,
     center: (f64, f64),
+    smoothing_ms: u32,
 ) -> Window {
     let gap = max_gap(points);
+    let smoothing_half_us = i64::from(smoothing_ms) * 500;
     let mut result = Window {
         covered: 0,
         path: 0.0,
@@ -328,7 +406,9 @@ fn window(
         .iter()
         .enumerate()
         .map(|(index, point)| {
-            let half = 10_000.min(point.t_us - start).min(end - point.t_us);
+            let half = smoothing_half_us
+                .min(point.t_us - start)
+                .min(end - point.t_us);
             let mut left = index;
             let mut right = index;
             while left > 0
@@ -419,19 +499,39 @@ pub fn shot_metrics(
     shot_us: i64,
     previous_us: Option<i64>,
     center: (f64, f64),
-    control_ms: u32,
+    params: &MetricParams,
 ) -> ShotMetrics {
-    let control_ms = control_ms.clamp(250, 5000);
+    let control_ms = params.control_ms;
+    let smoothing = params.speed_smoothing_ms;
     let control = window(
         points,
         target,
         shot_us - i64::from(control_ms) * 1000,
         shot_us,
         center,
+        smoothing,
     );
-    let s1 = window(points, target, shot_us - 1_000_000, shot_us, center);
-    let s2 = window(points, target, shot_us - 250_000, shot_us, center);
-    let follow = window(points, target, shot_us, shot_us + 250_000, center);
+    // S1 is defined over W[-1000, 0] (docs/11 §2.1).
+    let s1 = window(
+        points,
+        target,
+        shot_us - 1_000_000,
+        shot_us,
+        center,
+        smoothing,
+    );
+    let s2_us = i64::from(params.s2_window_ms) * 1000;
+    let s2 = window(points, target, shot_us - s2_us, shot_us, center, smoothing);
+    // ft_disp is defined over W[0, +250] (docs/11 §2.5).
+    let follow = window(
+        points,
+        target,
+        shot_us,
+        shot_us + 250_000,
+        center,
+        smoothing,
+    );
+    let episode_gap_us = i64::from(params.episode_gap_ms) * 1000;
     let aap = (control.covered > 0).then(|| {
         (
             control.x / control.covered as f64,
@@ -447,7 +547,7 @@ pub fn shot_metrics(
         if !inside {
             break;
         }
-        if entry.is_some_and(|last: i64| last - point.t_us > 1_500_000) {
+        if entry.is_some_and(|last: i64| last - point.t_us > episode_gap_us) {
             break;
         }
         entry = Some(point.t_us);
@@ -472,11 +572,19 @@ pub fn shot_metrics(
         aap_y_mm: aap.map(|value| value.1),
         aap_dev_mm: aap.map(|value| distance(value.0 - shot.x_mm, value.1 - shot.y_mm)),
         aap_off_mm: aap.map(|value| distance(value.0, value.1)),
+        hold_mr_mm: aap.and_then(|value| {
+            weighted_mean_distance(
+                points,
+                shot_us - i64::from(control_ms) * 1000,
+                shot_us,
+                value,
+            )
+        }),
         interval_s: previous_us
             .filter(|previous| *previous <= shot_us)
             .map(|previous| (shot_us - previous) as f64 / 1_000_000.0),
         coverage_pct: coverage,
-        s2_coverage_pct: s2.covered as f64 / 2500.0,
+        s2_coverage_pct: s2.covered as f64 / (f64::from(params.s2_window_ms) * 10.0),
         low_coverage: coverage < 80.0,
         control_ms,
         followthrough_mm: (follow.covered > 0).then(|| {
@@ -555,14 +663,37 @@ mod tests {
                 break_before: index == 0,
             })
             .collect();
-        let metrics = shot_metrics(&points, &target, &shot, 2_000_000, None, (0.0, 0.0), 1000);
+        let metrics = shot_metrics(
+            &points,
+            &target,
+            &shot,
+            2_000_000,
+            None,
+            (0.0, 0.0),
+            &MetricParams::default(),
+        );
+        // MV1: stationary at the centre.
         assert_eq!(metrics.p10_0, Some(100.0));
+        assert_eq!(metrics.p10a0, Some(100.0));
         assert_eq!(metrics.s1_mm_s, Some(0.0));
+        assert_eq!(metrics.s2_mm_s, Some(0.0));
+        assert_eq!(metrics.l_mm, 0.0);
+        assert_eq!((metrics.aap_x_mm, metrics.aap_y_mm), (Some(0.0), Some(0.0)));
+        assert_eq!(metrics.da_mm, 0.0);
+        assert_eq!(metrics.hold_mr_mm, Some(0.0));
         assert_eq!(metrics.coverage_pct, 100.0);
         for point in &mut points {
             point.x_mm = 3.0;
         }
-        let metrics = shot_metrics(&points, &target, &shot, 2_000_000, None, (3.0, 0.0), 1000);
+        let metrics = shot_metrics(
+            &points,
+            &target,
+            &shot,
+            2_000_000,
+            None,
+            (3.0, 0.0),
+            &MetricParams::default(),
+        );
         assert_eq!(metrics.p10_0, Some(0.0));
         assert_eq!(metrics.p10a0, Some(100.0));
         for point in &mut points {
@@ -575,10 +706,13 @@ mod tests {
             2_000_000,
             None,
             (0.0, 0.0),
-            1000,
+            &MetricParams::default(),
         );
+        // MV4: linear motion over the last second.
         assert!((metrics.aap_x_mm.expect("AAP") + 0.05).abs() < 0.005);
         assert!((metrics.s1_mm_s.expect("S1") - 10.0).abs() < 0.2);
+        assert!((metrics.s2_mm_s.expect("S2") - 10.0).abs() < 0.2);
+        assert!((metrics.aap_dev_mm.expect("aap_dev") - 5.050).abs() < 0.005);
         assert!((metrics.p10_0.expect("hold") - 51.0).abs() < 0.5);
     }
     #[test]
@@ -603,9 +737,22 @@ mod tests {
                 }
             })
             .collect();
-        let result = shot_metrics(&points, &target, &shot, 2_000_000, None, (0.0, 0.0), 1000);
+        let result = shot_metrics(
+            &points,
+            &target,
+            &shot,
+            2_000_000,
+            None,
+            (0.0, 0.0),
+            &MetricParams::default(),
+        );
+        // MV3: uniform circular motion.
+        assert_eq!(result.p10_0, Some(100.0));
         assert!((result.s1_mm_s.expect("S1") - 6.275).abs() < 0.06);
         assert!((result.l_mm - 6.27).abs() < 0.06);
+        assert!(result.aap_x_mm.expect("AAP x").abs() < 0.02);
+        assert!(result.aap_y_mm.expect("AAP y").abs() < 0.02);
+        assert!((result.hold_mr_mm.expect("hold_mr") - 1.0).abs() < 0.01);
         let stationary: Vec<_> = (0..=200)
             .filter(|index| !(150..154).contains(index))
             .map(|index| TracePoint {
@@ -623,11 +770,59 @@ mod tests {
             2_000_000,
             None,
             (0.0, 0.0),
-            1000,
+            &MetricParams::default(),
         );
         assert_eq!(result.coverage_pct, 97.5);
         assert_eq!(result.p10_0, Some(100.0));
         assert!(!result.low_coverage);
+    }
+
+    #[test]
+    fn fr_met_001_mv5_aiming_time_starts_when_aim_enters_the_card() {
+        let target = target();
+        let shot = AnalysisShot {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            score_int: 10,
+            score_tenths: 109,
+            inner_ten: true,
+        };
+        // Off the card until t = 3.88 s, then on it; shot at 10 s.
+        let points: Vec<_> = (0..=1000)
+            .map(|index| TracePoint {
+                x_mm: if index < 388 { 500.0 } else { 0.0 },
+                y_mm: 0.0,
+                t_us: index * 10_000,
+                seq: index as u64,
+                break_before: index == 0,
+            })
+            .collect();
+        let metrics = shot_metrics(
+            &points,
+            &target,
+            &shot,
+            10_000_000,
+            None,
+            (0.0, 0.0),
+            &MetricParams::default(),
+        );
+        assert!((metrics.aiming_time_s.expect("T") - 6.12).abs() < 0.010);
+    }
+
+    #[test]
+    fn fr_met_002_control_window_comes_from_the_schema_range() {
+        assert_eq!(
+            default_control_ms(),
+            MetricsSettings::default().control_time_ms
+        );
+        assert!(MetricParams::default().with_control_ms(200).is_ok());
+        assert!(MetricParams::default().with_control_ms(199).is_err());
+        assert!(MetricParams::default().with_control_ms(5001).is_err());
+        let preferences = AnalysisPreferences {
+            control_ms: 100,
+            ..Default::default()
+        };
+        assert!(preferences.validate().is_err());
     }
 
     #[test]
@@ -649,7 +844,15 @@ mod tests {
                 break_before: index == 0,
             })
             .collect();
-        let metrics = shot_metrics(&points, &target, &shot, 1_005_000, None, (0.0, 0.0), 1000);
+        let metrics = shot_metrics(
+            &points,
+            &target,
+            &shot,
+            1_005_000,
+            None,
+            (0.0, 0.0),
+            &MetricParams::default(),
+        );
         assert!((metrics.s1_mm_s.expect("S1") - 1.0).abs() < 0.001);
         assert!((metrics.s2_mm_s.expect("S2") - 1.0).abs() < 0.001);
         assert!((metrics.l_mm - 1.0).abs() < 0.001);

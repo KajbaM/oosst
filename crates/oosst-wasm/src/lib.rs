@@ -144,7 +144,7 @@ pub fn analysis_settings_json(input: &str) -> Result<String, JsValue> {
     } else {
         serde_json::from_str(input).map_err(|error| JsValue::from_str(&error.to_string()))?
     };
-    settings.validate().map_err(JsValue::from_str)?;
+    settings.validate().map_err(|e| JsValue::from_str(&e))?;
     serde_json::to_string(&settings).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 

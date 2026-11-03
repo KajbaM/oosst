@@ -182,11 +182,19 @@ struct AnalysisQuery {
     control_ms: u32,
 }
 fn default_control_ms() -> u32 {
-    oosst_core::metrics::DEFAULT_CONTROL_MS
+    oosst_core::metrics::default_control_ms()
+}
+
+/// Rejects control windows outside `metrics.control_time_ms` (schema range).
+fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
+    oosst_core::metrics::MetricParams::default()
+        .with_control_ms(control_ms)
+        .map(|_| ())
+        .map_err(|message| (StatusCode::BAD_REQUEST, message))
 }
 
 fn default_detection_threshold() -> u8 {
-    80
+    oosst_core::settings::D1Settings::default().threshold
 }
 
 fn default_title() -> String {
@@ -700,12 +708,7 @@ async fn history_shot(
     Path((id, number)): Path<(String, usize)>,
     Query(query): Query<AnalysisQuery>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    if !(250..=5000).contains(&query.control_ms) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Control window must be 250-5000 ms".into(),
-        ));
-    }
+    check_control_ms(query.control_ms)?;
     let store = state.history.ok_or((
         StatusCode::SERVICE_UNAVAILABLE,
         "History unavailable".to_owned(),
@@ -723,12 +726,7 @@ async fn history_metrics(
     Path(id): Path<String>,
     Query(query): Query<AnalysisQuery>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    if !(250..=5000).contains(&query.control_ms) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Control window must be 250-5000 ms".into(),
-        ));
-    }
+    check_control_ms(query.control_ms)?;
     let store = state.history.ok_or((
         StatusCode::SERVICE_UNAVAILABLE,
         "History unavailable".into(),

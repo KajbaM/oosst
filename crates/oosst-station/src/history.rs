@@ -217,6 +217,7 @@ impl HistoryStore {
             detail["analysis"]["mpi_x_mm"].as_f64().unwrap_or(0.0),
             detail["analysis"]["mpi_y_mm"].as_f64().unwrap_or(0.0),
         );
+        let params = oosst_core::metrics::MetricParams::default().with_control_ms(control_ms)?;
         let connection = self.reader()?;
         let mut rows = Vec::new();
         for (index, shot) in snapshot.shots.iter().enumerate() {
@@ -230,7 +231,7 @@ impl HistoryStore {
                     .checked_sub(1)
                     .map(|previous| snapshot.shots[previous].t_us),
                 center,
-                control_ms,
+                &params,
             );
             rows.push(json!({"number":shot.number,"metrics":metrics}));
         }
@@ -241,7 +242,7 @@ impl HistoryStore {
 
     #[cfg(test)]
     pub fn shot(&self, id: &str, number: usize) -> Result<Option<Value>, String> {
-        self.shot_with_control(id, number, oosst_core::metrics::DEFAULT_CONTROL_MS)
+        self.shot_with_control(id, number, oosst_core::metrics::default_control_ms())
     }
 
     pub fn shot_with_control(
@@ -280,12 +281,12 @@ impl HistoryStore {
             shot.t_us,
             previous,
             center,
-            control_ms,
+            &oosst_core::metrics::MetricParams::default().with_control_ms(control_ms)?,
         );
         let timeline = oosst_core::metrics::timeline(&points, &target, shot.t_us);
         let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
         let complete = snapshot.status != "running"
-            || snapshot.elapsed_us > shot.t_us.saturating_add(1_500_000);
+            || snapshot.elapsed_us > shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
         Ok(Some(
             json!({"shot":shot,"points":points,"analysis":analysis,"metrics":metrics,"timeline":timeline,"shift":shift,"complete":complete}),
         ))
@@ -308,7 +309,7 @@ fn read_points(
             params![
                 id,
                 shot.episode_start_us,
-                shot.t_us.saturating_add(1_500_000)
+                shot.t_us.saturating_add(oosst_core::trace::post_shot_us())
             ],
             |row| {
                 Ok(TracePoint {
