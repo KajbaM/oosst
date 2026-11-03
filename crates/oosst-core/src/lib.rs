@@ -7,6 +7,7 @@ pub mod audio;
 pub mod display;
 pub mod metrics;
 pub mod settings;
+pub mod stream;
 pub mod trace;
 pub mod vision;
 

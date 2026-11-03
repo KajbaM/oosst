@@ -16,7 +16,7 @@ The user's first candidate device is a **Garmin Venu 4** smartwatch.
 
 | # | Extension point | Where | v1 deliverable |
 |---|---|---|---|
-| X1 | **Stream registry**: stream kinds with layout, channels, units, scales, nominal rate and semantic tags | `oosst-core::streams` | Registry with `aim.v1`, `audio.env.v1` and `sys.perf.v1`, **plus** the reserved kinds `hr.bpm.v1`, `hr.rr.v1`, `ecg.v1`, `imu.v1`, `resp.v1` and `trigger.force.v1`, with encode/decode tests |
+| X1 | **Stream registry**: stream kinds with layout, channels, units, scales, nominal rate and semantic tags | `oosst-core::stream` | Registry with `aim.v1`, `audio.env.v1` and `sys.perf.v1`, **plus** the reserved kinds `hr.bpm.v1`, `hr.rr.v1`, `ecg.v1`, `imu.v1`, `resp.v1` and `trigger.force.v1`, with encode/decode tests |
 | X2 | **Generic storage of any stream** | `16-data-model-and-storage.md` §4.4, §5 | `stream` / `stream_chunk` tables used by v1 data. Unknown kinds round-trip through export/import. |
 | X3 | **Source adapter interface** | `oosst-station::sources` | The camera, audio and simulator adapters implement it, which proves the interface |
 | X4 | **Per-stream clock model** | `oosst-core::sync` | Used by audio in v1. Generic for other sources. |

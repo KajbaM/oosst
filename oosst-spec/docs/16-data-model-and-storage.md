@@ -231,9 +231,11 @@ Each `stream_chunk.data` holds a 32-byte header followed by the payload. Everyth
 
 Chunk duration target: 1 s, or ≤ 512 records for irregular streams. The writer closes a chunk at 1 s, at an episode boundary, or at a session pause. A chunk never spans a calibration-version change.
 
+The chunk duration target is `storage.chunk_target_ms`. The writer closes a chunk before the first record that is at least the target after the chunk's `t0_us`, or when an irregular or CBOR chunk holds 512 records, whichever comes first (Q-DATA-3). Compression is applied to the payload only, never to the header: the pure core (`oosst-core::stream`) encodes and decodes uncompressed payloads, and the station storage adapter compresses with zstd when `storage.compress = zstd`, sets flag bit 0 and stores `codec = zstd`. Readers decompress, clear the bit and decode. Readers reject unknown versions, unknown flag bits and a non-zero reserved field with a clear error (NFR-DATA-002).
+
 ### 5.2 Layouts
 - **irregular**: each record starts with `dt_us: u32`, the offset from the chunk t0. This is not a delta from the previous record, so any record can be located directly. The kind-specific fields follow.
-- **uniform**: record i has time `t0_us + round(i·1e6/rate_hz)`. Records hold only the kind-specific fields.
+- **uniform**: record i has time `t0_us + round(i·1e6/rate_hz)`. Records hold only the kind-specific fields. A chunk's `t0_us` is the exact time of its first record, so decoded times do not depend on chunk boundaries when `1e6/rate_hz` is an integer; otherwise they can differ by the ±0.5 µs rounding (Q-DATA-3).
 - **cbor**: the payload is a CBOR array of maps with key `t` (µs offset from t0). For low-rate or variable-length data (≤ 50 Hz).
 
 ### 5.3 Registered kinds (v1)
@@ -257,7 +259,7 @@ At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typic
 
 **`audio.env.v1`** (uniform, 500 Hz, 2 bytes): u16 envelope level, linear in full scale × 65535 (after the high-pass filter). Used for timeline lanes.
 
-**`sys.perf.v1`** (cbor, 1 Hz): `{cap_fps, proc_fps, drop, cpu, lat_ms_p50, lat_ms_p95, temp?}`. Diagnostics.
+**`sys.perf.v1`** (cbor, 1 Hz): `{t, cap_fps, proc_fps, drop, cpu, lat_ms_p50, lat_ms_p95, temp?}`. Diagnostics. Text keys; the writer emits them in this order. `t` and `drop` (dropped frames since session start, cumulative) are unsigned integers in shortest form. The other fields are float32: `cap_fps` and `proc_fps` in frames/s, `cpu` in percent of one core, latencies in ms, `temp` in °C (omitted or `null` when unknown). Readers accept any key order and float16/32/64 or integer numbers, and skip unknown keys. Indefinite lengths and duplicate keys are rejected. (Q-DATA-2)
 
 **Reserved for future sensors** (`18-extensibility-and-future-sensors.md`). Defined now so the schema is proven:
 - `hr.bpm.v1` (irregular, 8 bytes): dt_us u32, bpm u16, flags u16 (contact, energy, etc.).
