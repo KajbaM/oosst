@@ -1,0 +1,409 @@
+//! Inputs (events), outputs (effects), statuses and errors of the session
+//! engine (docs/12 §2–§4, docs/16 §4.3, docs/17 §3.5 command names).
+
+use super::preset::{PhaseKind, ShotKind, SignalType};
+use super::schedule::Schedule;
+use super::validate::PresetError;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// Session lifecycle states (docs/12 §2, FR-SES-002).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionStatus {
+    Created,
+    Running,
+    Paused,
+    Ended,
+    /// Terminal: found RUNNING/PAUSED after a crash (FR-SES-009).
+    Recovered,
+    /// Cancelled from CREATED; the session is deleted.
+    Cancelled,
+    /// Discard confirmed; the deletion commits when the undo window ends.
+    Discarded,
+    /// Discard committed.
+    Deleted,
+}
+
+/// Engine-level rejection reasons, a subset of docs/09 §5.3.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RejectReason {
+    NoSession,
+    Paused,
+    Preview,
+    PhaseClosed,
+    OutOfWindow,
+}
+
+/// Shot status (docs/12 §1). `excluded` is not produced by this engine yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShotStatus {
+    Valid,
+    Deleted,
+    Unscored,
+    Excluded,
+}
+
+/// Engine-assigned shot id (index in [`super::SessionState::shots`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ShotId(pub u32);
+
+/// A score computed by `oosst_core::score_shot` (integer tenths, A16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShotScore {
+    pub score_int: u8,
+    pub score_tenths: u16,
+    pub inner_ten: bool,
+}
+
+impl From<&crate::Score> for ShotScore {
+    fn from(s: &crate::Score) -> Self {
+        Self {
+            score_int: s.score_int,
+            score_tenths: s.score_tenths,
+            inner_ten: s.inner_ten,
+        }
+    }
+}
+
+/// An accepted sound decision with its (already computed) score. `None`
+/// score means no position was available: the shot is `unscored`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShotInput {
+    pub score: Option<ShotScore>,
+    pub position_mm: Option<[f64; 2]>,
+}
+
+/// One recorded shot (docs/16 §4.3 `shot`, session-rule fields only).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shot {
+    pub id: ShotId,
+    pub t_us: i64,
+    /// Index into [`super::SessionState::runs`].
+    pub run: usize,
+    /// Preset phase index.
+    pub phase_index: usize,
+    pub kind: ShotKind,
+    pub status: ShotStatus,
+    pub out_of_window: bool,
+    pub target_id: String,
+    pub score: Option<ShotScore>,
+    pub position_mm: Option<[f64; 2]>,
+    /// Running number within its kind; `None` while deleted (docs/12 §4).
+    pub number: Option<u32>,
+    pub series_index: u32,
+    pub number_in_series: Option<u32>,
+    /// Series (= window) index in windowed phases.
+    pub window_index: Option<u32>,
+    /// Schedule slot whose open period contains the shot time; whether it
+    /// is in the window or an extra is `out_of_window` (derived by rank).
+    pub slot: Option<usize>,
+    /// Values used for totals (docs/16 §4.3): the score, or 0 under the
+    /// `zero` policy, or 0 if not valid.
+    pub counted_int: u32,
+    pub counted_tenths: u32,
+}
+
+/// What a run of the plan is: a preset phase or an inserted target swap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepKind {
+    Phase(PhaseKind),
+    /// docs/12 §3.4; stored as phase kind `target_swap` (docs/16 §4.3).
+    TargetSwap,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhaseEndReason {
+    Time,
+    /// The window schedule completed (docs/12 §3.2).
+    ScheduleComplete,
+    Shots,
+    Manual,
+    Skipped,
+    TargetConfirmed,
+    SessionEnded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditAction {
+    Undo,
+    Delete,
+    Restore,
+    ChangeKind,
+}
+
+/// Why the session is not ISSF-conform (docs/12 §7, FR-MOD-007).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NonConformity {
+    /// A timed match phase was paused (docs/12 §2).
+    PausedTimedMatch {
+        step: usize,
+    },
+    TimeExtended {
+        step: usize,
+    },
+    WaitSkipped {
+        step: usize,
+    },
+}
+
+/// Commands and inputs (docs/17 §3.5 names in brackets).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Command {
+    /// `session.start`.
+    Start,
+    /// `session.cancel` (CREATED only).
+    Cancel,
+    Pause,
+    Resume,
+    /// `session.preview` (FR-PAR-008).
+    SetPreview {
+        on: bool,
+    },
+    /// `session.sighter` (free phases only).
+    SetSighter {
+        on: bool,
+    },
+    /// `session.phase.next`: ends a phase whose `end_when` lists `manual`.
+    NextPhase,
+    /// `timer.skip`: skips a non-shooting wait.
+    Skip,
+    /// Shooter confirms the new target face (docs/12 §3.4).
+    ConfirmTargetSwap,
+    /// `timer.extend`, in µs.
+    Extend {
+        added_us: i64,
+    },
+    End,
+    /// `session.discard` with `confirm: true`.
+    Discard {
+        confirm: bool,
+    },
+    /// `session.discard.undo`.
+    UndoDiscard,
+    /// Station startup found this session RUNNING/PAUSED (FR-SES-009).
+    MarkRecovered,
+    /// An accepted shot decision at the event's `t_us` (= `t_shot_us`).
+    Shot(ShotInput),
+    /// `shot.undo`.
+    Undo,
+    /// `shot.restore`.
+    Restore {
+        shot_id: ShotId,
+    },
+    /// `shot.delete`.
+    Delete {
+        shot_id: ShotId,
+    },
+    /// FR-SES-011.
+    ChangeKind {
+        shot_id: ShotId,
+        kind: ShotKind,
+    },
+}
+
+/// One persisted input of the event-sourced engine (docs/16 §4.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SessionEvent {
+    /// Session monotonic time, µs (A7).
+    pub t_us: i64,
+    pub command: Command,
+}
+
+impl SessionEvent {
+    pub fn new(t_us: i64, command: Command) -> Self {
+        Self { t_us, command }
+    }
+}
+
+/// Outputs of [`super::apply`] and [`super::tick`], in causal order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Effect {
+    StatusChanged {
+        from: SessionStatus,
+        to: SessionStatus,
+        t_us: i64,
+    },
+    PhaseStarted {
+        step: usize,
+        phase_index: Option<usize>,
+        kind: StepKind,
+        label: String,
+        target_id: String,
+        t_us: i64,
+    },
+    PhaseEnded {
+        step: usize,
+        reason: PhaseEndReason,
+        t_us: i64,
+    },
+    /// Resolved window schedule including drawn random durations.
+    ScheduleResolved {
+        step: usize,
+        schedule: Schedule,
+    },
+    /// docs/12 §3.4: load the calibration profile for `to` and re-lock scale.
+    TargetSwapRequired {
+        step: usize,
+        from: String,
+        to: String,
+        t_us: i64,
+    },
+    SeriesStarted {
+        step: usize,
+        series_index: u32,
+        t_us: i64,
+    },
+    WindowOpened {
+        step: usize,
+        series_index: u32,
+        cycle: u32,
+        capacity: u32,
+        t_us: i64,
+    },
+    WindowClosed {
+        step: usize,
+        series_index: u32,
+        cycle: u32,
+        t_us: i64,
+    },
+    /// A signal cue (`signal.cue`, docs/12 §3.3). Audio is the client's job.
+    Cue {
+        step: usize,
+        signal_type: SignalType,
+        value: String,
+        implicit: bool,
+        t_us: i64,
+    },
+    ShotCreated {
+        shot: Shot,
+    },
+    ShotRejected {
+        t_us: i64,
+        reason: RejectReason,
+    },
+    /// Renumbering, status or kind change of an existing shot.
+    ShotUpdated {
+        shot: Shot,
+    },
+    Audit {
+        action: AuditAction,
+        shot_id: ShotId,
+        t_us: i64,
+    },
+    /// Informative final elimination marker (FR-MOD-006).
+    EliminationPoint {
+        after_shot: u32,
+        t_us: i64,
+    },
+    PreviewChanged {
+        on: bool,
+        t_us: i64,
+    },
+    SighterChanged {
+        on: bool,
+        t_us: i64,
+    },
+    TimeExtended {
+        step: usize,
+        added_us: i64,
+        t_us: i64,
+    },
+    WaitSkipped {
+        step: usize,
+        skipped_us: i64,
+        t_us: i64,
+    },
+    DiscardScheduled {
+        delete_at_us: i64,
+    },
+    DiscardUndone {
+        t_us: i64,
+    },
+    DiscardCommitted {
+        t_us: i64,
+    },
+}
+
+/// Errors of the session engine. On error the state is unchanged.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SessionError {
+    InvalidPreset(PresetError),
+    /// The command is not allowed in this status (docs/12 §2).
+    InvalidTransition {
+        status: SessionStatus,
+        command: &'static str,
+    },
+    /// Commands and ticks must not go back in time.
+    TimeWentBackwards {
+        now_us: i64,
+        t_us: i64,
+    },
+    NoActivePhase,
+    ManualEndNotAllowed,
+    NotATargetSwap,
+    NothingToSkip,
+    NotExtendable,
+    InvalidExtension,
+    SighterToggleOutsideFree,
+    NothingToUndo,
+    UnknownShot(ShotId),
+    ShotNotDeleted(ShotId),
+    ShotAlreadyDeleted(ShotId),
+    /// Restoring the shot would exceed its window under the `reject` policy.
+    WindowFull(ShotId),
+    DiscardNotConfirmed,
+    DiscardWindowExpired,
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidPreset(e) => write!(f, "{e}"),
+            Self::InvalidTransition { status, command } => {
+                write!(
+                    f,
+                    "{command} is not allowed while the session is {status:?}"
+                )
+            }
+            Self::TimeWentBackwards { now_us, t_us } => {
+                write!(
+                    f,
+                    "event at {t_us} µs is before the engine time {now_us} µs"
+                )
+            }
+            Self::NoActivePhase => f.write_str("no phase is active"),
+            Self::ManualEndNotAllowed => {
+                f.write_str("the active phase cannot be ended manually (end_when lacks manual)")
+            }
+            Self::NotATargetSwap => f.write_str("no target swap is waiting for confirmation"),
+            Self::NothingToSkip => f.write_str("there is no non-shooting wait to skip"),
+            Self::NotExtendable => f.write_str("only phases with duration_s can be extended"),
+            Self::InvalidExtension => f.write_str("an extension must be positive"),
+            Self::SighterToggleOutsideFree => {
+                f.write_str("the sighter toggle is only available in free phases")
+            }
+            Self::NothingToUndo => f.write_str("there is no valid shot to undo"),
+            Self::UnknownShot(id) => write!(f, "unknown shot {}", id.0),
+            Self::ShotNotDeleted(id) => write!(f, "shot {} is not deleted", id.0),
+            Self::ShotAlreadyDeleted(id) => write!(f, "shot {} is already deleted", id.0),
+            Self::WindowFull(id) => write!(
+                f,
+                "restoring shot {} would exceed its window under the reject policy",
+                id.0
+            ),
+            Self::DiscardNotConfirmed => f.write_str("discard needs confirm: true"),
+            Self::DiscardWindowExpired => f.write_str("the discard undo window has expired"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}

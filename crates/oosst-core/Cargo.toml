@@ -10,6 +10,9 @@ libm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
+# Seeded PRNG for random preset durations (A15, docs/14 §1); no OS entropy.
+rand_chacha = { version = "0.9", default-features = false }
+rand_core = { version = "0.9", default-features = false }
 
 [dev-dependencies]
 proptest = "1"

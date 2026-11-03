@@ -1,14 +1,43 @@
 //! Session state machine and preset/phase engine (docs/12, milestone M1).
 //!
-//! This first part models `oosst.preset.v1` presets (docs/12 §3) with
-//! loading and semantic validation (FR-MOD-001/002/005).
+//! Pure and event-sourced (A1, docs/16 §4.3): [`SessionState::new`] handles
+//! `session.new`, [`apply`] maps `(state, event)` to `(state', effects)` and
+//! [`tick`] advances time, opening and closing windows, emitting cues and
+//! ending phases. Time is `i64` µs on the session monotonic clock (A7);
+//! random preset durations come from a ChaCha8 stream seeded at creation
+//! (A15). Scores arrive already computed by [`crate::score_shot`] as integer
+//! tenths (A16). The station owns one state inside its session actor (A5)
+//! and persists the events; audio and network are not handled here.
+//!
+//! Requirements: FR-SES-002/003/005/006/007/010/011, FR-MOD-001/002/003/
+//! 004/006/007/008/009, FR-SCO-005, FR-PAR-008 (engine parts).
 
+mod commands;
+mod engine;
+mod events;
 mod preset;
+mod schedule;
+mod shots;
+mod summary;
 mod validate;
 
+pub use engine::{
+    apply, tick, PauseInterval, PhaseRun, PlanStep, SessionConfig, SessionRules, SessionState,
+    TimeSkip,
+};
+pub use events::{
+    AuditAction, Command, Effect, NonConformity, PhaseEndReason, RejectReason, SessionError,
+    SessionEvent, SessionStatus, Shot, ShotId, ShotInput, ShotScore, ShotStatus, StepKind,
+};
 pub use preset::{
     DisciplineSelector, DuelWindows, DurationSpec, EndCondition, FinalSeriesWindows, FinalStage,
     Phase, PhaseKind, Preset, ScoringTotals, SeriesWindows, ShotKind, Signal, SignalAnchor,
     SignalType, StartMode, Windows, DEFAULT_LOAD_TO_START_S, MIN_WINDOW_S, PRESET_SCHEMA,
+};
+pub use schedule::{Schedule, WindowSlot};
+pub use summary::{
+    active_and_paused_us, phase_totals, series_rows, summary, timer_view, totals_by_kind,
+    upcoming_cues, PhaseTotals, SeriesRow, SessionSummary, TimerView, Totals, UpcomingCue,
+    WindowView,
 };
 pub use validate::{PhaseProblem, PresetError, PresetProblem};

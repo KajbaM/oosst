@@ -272,3 +272,8 @@ pub enum SignalType {
     Beep,
     Light,
 }
+
+/// Converts seconds to integer microseconds (A7).
+pub(crate) fn secs_to_us(seconds: f64) -> i64 {
+    (seconds * 1_000_000.0).round() as i64
+}
