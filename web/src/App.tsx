@@ -27,6 +27,7 @@ import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { formatScore } from './score';
+import SessionStats from './SessionStats';
 import TargetView from './TargetView';
 import type {
   AimPoint,
@@ -156,7 +157,7 @@ export default function App() {
   const [target, setTarget] = useState<Target | null>(null);
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const trace = liveView?.trace ?? null;
-  const [sideTab, setSideTab] = useState<'shots' | 'graphs'>('shots');
+  const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
   const traceRef = useRef<LiveTrace | null>(null);
@@ -665,6 +666,14 @@ export default function App() {
                   </button>
                   <button
                     role="tab"
+                    aria-selected={sideTab === 'stats'}
+                    className={sideTab === 'stats' ? 'side-tab active' : 'side-tab'}
+                    onClick={() => setSideTab('stats')}
+                  >
+                    Statistics
+                  </button>
+                  <button
+                    role="tab"
                     aria-selected={sideTab === 'graphs'}
                     className={sideTab === 'graphs' ? 'side-tab active' : 'side-tab'}
                     onClick={() => setSideTab('graphs')}
@@ -689,6 +698,15 @@ export default function App() {
                       metrics={liveMetrics}
                       running={snapshot.status === 'running'}
                       onReplay={(number) => {
+                        setHistorySelection({ id: snapshot.session_id, shot: number });
+                        setView('history');
+                      }}
+                    />
+                  ) : sideTab === 'stats' ? (
+                    <SessionStats
+                      shots={snapshot.shots}
+                      metrics={liveMetrics}
+                      onShot={(number) => {
                         setHistorySelection({ id: snapshot.session_id, shot: number });
                         setView('history');
                       }}

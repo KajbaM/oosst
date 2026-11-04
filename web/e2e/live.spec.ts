@@ -893,6 +893,10 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
   send({ type: 'shot', seq: 1, t_us: shot.t_us, data: shot });
   await expect(panel).toContainText('AT SHOT 1');
   await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('2.00');
+  // Session statistics are available beside the live target.
+  await page.getByRole('tab', { name: 'Statistics' }).click();
+  await expect(page.getByRole('figure', { name: 'Score trend' })).toBeVisible();
+  await page.getByRole('tab', { name: /^Shots/ }).click();
   // Older trace history can be dropped from the display.
   await page.locator('.display-options > summary').click();
   await page.getByLabel('Max trace length (s)', { exact: true }).fill('0.5');
