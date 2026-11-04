@@ -43,7 +43,7 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
   page,
   request,
 }, testInfo) => {
-  test.setTimeout(45_000);
+  test.setTimeout(60_000);
   const configured = await request.put('/api/v1/settings/trace', { data: { outside_hold_ms: 1000 } });
   expect(configured.ok()).toBe(true);
   const created = await request.post('/api/v1/session', {
@@ -60,11 +60,13 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
     )
     .toBeGreaterThan(1_000_000);
   expect((await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } })).ok()).toBe(true);
+  // The manual shot uses the first simulator cycle's trace; the second shot is
+  // the automatic one planned in the hold of the next 11 s cycle (~14-16 s).
   await expect
     .poll(
       async () =>
         ((await (await request.get('/api/v1/session')).json()) as { shots: unknown[] }).shots.length,
-      { timeout: 16_000 },
+      { timeout: 25_000 },
     )
     .toBeGreaterThanOrEqual(2);
   const running = (await (await request.get('/api/v1/session')).json()) as {

@@ -13,7 +13,7 @@ npm --prefix web run build
 cargo run -p oosst-station
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Create a session, choose an ISSF target, start it, and use **Simulate shot**. The live trace follows a smooth deterministic target-scaled path with periodic off-target movement and reacquisition. Manual and automatic simulated shots use that same trajectory at the exact shot time, publishing the matching trace point before the shot event. Automatic shot attempts run about every five seconds, but a completed trace must exit/re-enter before another shot is accepted; manual shots do not advance that cadence. Pause, resume, and end are available from the live screen.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Create a session, choose an ISSF target, start it, and use **Simulate shot**. The simulated shooter repeats an 11-second cycle: the aim waits above the target outside the canvas, is lowered onto the target, settles into a wobbling hold, fires an automatic shot at a planned moment in the hold, shows a small recoil and follow-through, then lifts off the canvas for more than the default 1.5-second re-arm time. Hold offset, wobble and timing vary per cycle, scaled to the target's ring width, so scores look like a trained shooter's (on the 10 m targets: mostly 8-10 with many tens and the occasional 10.5+). The motion is deterministic: manual and automatic simulated shots use the same trajectory at the exact shot time, publishing the matching trace point before the shot event. A manual shot uses up that cycle's trace, so its automatic shot is skipped; later cycles keep their schedule. Manual shots are refused while the aim is off the canvas. Pause, resume, and end are available from the live screen.
 
 ## Live trace behavior
 

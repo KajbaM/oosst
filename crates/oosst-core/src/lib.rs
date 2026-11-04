@@ -10,6 +10,7 @@ pub mod group;
 pub mod metrics;
 pub mod session;
 pub mod settings;
+pub mod simulator;
 pub mod stream;
 pub mod targets;
 pub mod trace;
@@ -19,6 +20,7 @@ pub use geometry::{
     camera_to_aim, interpolate_aim, scale_from_black_diameter, AimPosition, CalibrationError,
     TransformError,
 };
+pub use simulator::{simulator_aim, simulator_cycle, simulator_shot_due};
 
 #[derive(Debug, Deserialize)]
 pub struct Target {
@@ -94,25 +96,8 @@ pub enum ScoringError {
     InvalidTarget,
 }
 
-pub fn simulator_aim(target: &Target, elapsed_us: i64) -> AimPosition {
-    let outer_radius = target
-        .rings
-        .iter()
-        .map(|ring| ring.diameter_mm / 2.0)
-        .fold(0.0, f64::max);
-    let seconds = elapsed_us.max(0) as f64 / 1_000_000.0;
-    let lift = (1.0 + libm::cos((seconds - 7.5) * std::f64::consts::TAU / 10.0)) * 0.5;
-    let radius =
-        outer_radius * (0.65 + 0.30 * libm::sin(seconds * 0.17) + 2.20 * libm::pow(lift, 2.0));
-    let angle = seconds * 0.43 + 0.18 * libm::sin(seconds * 0.11);
-    AimPosition {
-        x_mm: radius * libm::cos(angle),
-        y_mm: radius * libm::sin(angle),
-    }
-}
-
 #[cfg(test)]
-mod simulator_motion_tests {
+mod interpolation_tests {
     #[test]
     fn fr_shot_008_interpolates_at_onset_not_at_the_next_frame() {
         let before = super::AimPosition {
@@ -128,40 +113,6 @@ mod simulator_motion_tests {
         assert_eq!(aim.y_mm, 2.5);
         assert!(super::interpolate_aim(&before, &after, 10_001, 10_000).is_err());
         assert!(super::interpolate_aim(&before, &after, 0, 0).is_err());
-    }
-    #[test]
-    fn fr_sim_001_motion_is_smooth_and_spans_the_selected_target() {
-        let target: super::Target = serde_json::from_str(include_str!(
-            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
-        ))
-        .expect("target");
-        let radius = target
-            .rings
-            .iter()
-            .map(|ring| ring.diameter_mm / 2.0)
-            .fold(0.0, f64::max);
-        let mut previous = super::simulator_aim(&target, 0);
-        let mut min_x = f64::INFINITY;
-        let mut max_x = f64::NEG_INFINITY;
-        let mut min_y = f64::INFINITY;
-        let mut max_y = f64::NEG_INFINITY;
-        let mut left_target = false;
-        for index in 0..12_000 {
-            let point = super::simulator_aim(&target, index * 10_000);
-            let distance_squared = point.x_mm * point.x_mm + point.y_mm * point.y_mm;
-            assert!(distance_squared <= radius * radius * 3.15 * 3.15);
-            left_target |= distance_squared > radius * radius;
-            assert!((point.x_mm - previous.x_mm).abs() < radius * 0.03);
-            assert!((point.y_mm - previous.y_mm).abs() < radius * 0.03);
-            min_x = min_x.min(point.x_mm);
-            max_x = max_x.max(point.x_mm);
-            min_y = min_y.min(point.y_mm);
-            max_y = max_y.max(point.y_mm);
-            previous = point;
-        }
-        assert!(max_x - min_x > radius * 1.7);
-        assert!(max_y - min_y > radius * 1.7);
-        assert!(left_target, "simulator must exercise exit/reacquisition");
     }
 }
 
