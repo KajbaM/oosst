@@ -2,6 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Version of the shared core, stamped on derived results (A9) and reported
+/// by station diagnostics.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod analysis;
 pub mod audio;
 pub mod display;

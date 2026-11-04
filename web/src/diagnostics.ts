@@ -1,0 +1,186 @@
+/** `GET /api/v1/diagnostics` document (`oosst.diagnostics.v1`). */
+export interface StationDiagnostics {
+  schema: string;
+  generated_unix_ms: number;
+  station: {
+    version: string;
+    core_version: string;
+    build_profile: string;
+    os: string;
+    arch: string;
+    uptime_s: number;
+  };
+  session:
+    | {
+        available: true;
+        session_id: string | null;
+        status: string;
+        input_mode: string;
+        elapsed_us: number;
+        shots: number;
+        trace_points_pending: number;
+        recording: boolean;
+        aim_events: number;
+        shot_events: number;
+        state_events: number;
+        events_broadcast: number;
+        internal_lagged_events: number;
+      }
+    | { available: false; error: string };
+  stream: {
+    clients_connected: number;
+    connections_total: number;
+    subscribers: number;
+    events_sent: number;
+    lag_occurrences: number;
+    lagged_events: number;
+    events_broadcast: number | null;
+  };
+  camera: {
+    selected_device_id: string | null;
+    performance: CameraPerformance | null;
+  };
+  audio: AudioDiagnostics;
+  history:
+    | {
+        available: true;
+        path: string;
+        size_bytes: number | null;
+        wal_bytes: number | null;
+        queued: number;
+        commits: number;
+        errors: number;
+        last_commit_unix_ms: number | null;
+        last_error: string | null;
+      }
+    | { available: false };
+  settings: { app_load_error: string | null; camera_load_error: string | null };
+}
+
+export interface CameraPerformance {
+  running: boolean;
+  elapsed_s: number;
+  captured: number;
+  processed: number;
+  capture_fps: number;
+  processing_fps: number;
+  preview_fps: number;
+  processing_mean_us: number;
+  detections: number;
+  tracker: Record<string, number> | null;
+  driver_gaps: number;
+  pipeline_drops: number;
+  decode_errors: number;
+  preview_errors: number;
+  backpressure_drops: number;
+  preview_superseded: number;
+}
+
+export interface AudioDiagnostics {
+  running: boolean;
+  sample_rate?: number;
+  captured_samples?: number;
+  dropped_samples?: number;
+  candidates?: number;
+  event_overruns?: number;
+  level_dbfs?: number;
+  peak_hold_dbfs?: number;
+  max_dbfs?: number;
+  error?: string | null;
+  last_event?: { accepted: boolean; reason: string } | null;
+}
+
+export type Health = 'ok' | 'warn' | 'error' | 'idle';
+
+export interface Assessment {
+  health: Health;
+  note: string;
+}
+
+const ok = (note = 'OK'): Assessment => ({ health: 'ok', note });
+
+export function sessionHealth(doc: StationDiagnostics): Assessment {
+  const session = doc.session;
+  if (!session.available) return { health: 'error', note: session.error };
+  if (session.internal_lagged_events > 0) {
+    return { health: 'warn', note: `${session.internal_lagged_events} events lost in the actor` };
+  }
+  return ok(session.status.toUpperCase());
+}
+
+export function streamHealth(doc: StationDiagnostics): Assessment {
+  if (doc.stream.lagged_events > 0) {
+    return { health: 'warn', note: `${doc.stream.lagged_events} events skipped by slow clients` };
+  }
+  return ok(`${doc.stream.clients_connected} client${doc.stream.clients_connected === 1 ? '' : 's'}`);
+}
+
+/** Drop and error counters of the camera pipeline (A10). */
+export function cameraDrops(performance: CameraPerformance): number {
+  return (
+    performance.pipeline_drops +
+    performance.decode_errors +
+    performance.driver_gaps +
+    performance.backpressure_drops +
+    performance.preview_errors
+  );
+}
+
+export function cameraHealth(doc: StationDiagnostics): Assessment {
+  if (!doc.camera.selected_device_id) return { health: 'idle', note: 'No camera selected' };
+  const performance = doc.camera.performance;
+  if (!performance) return { health: 'idle', note: 'Pipeline not started' };
+  const drops = cameraDrops(performance);
+  if (drops > 0) return { health: 'warn', note: `${drops} drops or errors` };
+  return performance.running ? ok('RUNNING') : { health: 'idle', note: 'Stopped' };
+}
+
+export function audioHealth(doc: StationDiagnostics): Assessment {
+  const audio = doc.audio;
+  if (audio.error) return { health: 'error', note: audio.error };
+  const dropped = (audio.dropped_samples ?? 0) + (audio.event_overruns ?? 0);
+  if (dropped > 0) return { health: 'warn', note: `${dropped} samples or events dropped` };
+  return audio.running ? ok('CAPTURING') : { health: 'idle', note: 'Not capturing' };
+}
+
+export function historyHealth(doc: StationDiagnostics): Assessment {
+  const history = doc.history;
+  if (!history.available) return { health: 'warn', note: 'History database unavailable' };
+  if (history.errors > 0 || history.last_error) {
+    return { health: 'error', note: history.last_error ?? `${history.errors} failed commits` };
+  }
+  if (history.queued > 2) return { health: 'warn', note: `${history.queued} writes queued` };
+  return ok();
+}
+
+export function settingsHealth(doc: StationDiagnostics): Assessment {
+  const error = doc.settings.app_load_error ?? doc.settings.camera_load_error;
+  return error ? { health: 'error', note: error } : ok();
+}
+
+export function stationHealth(doc: StationDiagnostics, wasmCoreVersion: string | null): Assessment {
+  if (wasmCoreVersion && wasmCoreVersion !== doc.station.core_version) {
+    return {
+      health: 'warn',
+      note: `Browser core ${wasmCoreVersion} differs from station core ${doc.station.core_version}`,
+    };
+  }
+  return ok(doc.station.build_profile.toUpperCase());
+}
+
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  if (hours > 0) return `${hours} h ${minutes} min`;
+  if (minutes > 0) return `${minutes} min ${rest} s`;
+  return `${rest} s`;
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return '--';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}

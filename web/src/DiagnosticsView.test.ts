@@ -1,0 +1,116 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import DiagnosticsView from './DiagnosticsView';
+
+vi.mock('../pkg/oosst_wasm', () => ({ core_version: () => '0.1.0' }));
+
+const doc = {
+  schema: 'oosst.diagnostics.v1',
+  generated_unix_ms: 0,
+  station: {
+    version: '0.1.0',
+    core_version: '0.1.0',
+    build_profile: 'debug',
+    os: 'linux',
+    arch: 'x86_64',
+    uptime_s: 65,
+  },
+  session: {
+    available: true,
+    session_id: null,
+    status: 'idle',
+    input_mode: 'simulator',
+    elapsed_us: 0,
+    shots: 3,
+    trace_points_pending: 0,
+    recording: true,
+    aim_events: 42,
+    shot_events: 3,
+    state_events: 5,
+    events_broadcast: 50,
+    internal_lagged_events: 0,
+  },
+  stream: {
+    clients_connected: 2,
+    connections_total: 3,
+    subscribers: 2,
+    events_sent: 90,
+    lag_occurrences: 1,
+    lagged_events: 6,
+    events_broadcast: 50,
+  },
+  camera: { selected_device_id: null, performance: null },
+  audio: { running: false },
+  history: {
+    available: true,
+    path: '/tmp/oosst.db',
+    size_bytes: 8192,
+    wal_bytes: null,
+    queued: 0,
+    commits: 4,
+    errors: 0,
+    last_commit_unix_ms: null,
+    last_error: null,
+  },
+  settings: { app_load_error: null, camera_load_error: null },
+};
+
+declare global {
+  // React's act() environment flag for non-RTL tests.
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+describe('FR-SET-010 diagnostics view', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(doc), { status: 200 }))),
+    );
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders station sections with badges and copies the JSON', async () => {
+    await act(async () => {
+      root.render(createElement(DiagnosticsView));
+    });
+    expect(fetch).toHaveBeenCalledWith('/api/v1/diagnostics', expect.anything());
+    const section = (title: string) => container.querySelector(`[aria-label="${title} diagnostics"]`);
+    expect(section('Station')?.textContent).toContain('1 min 5 s');
+    expect(section('Session')?.querySelector('.diag-badge')?.textContent).toBe('OK');
+    expect(section('Live stream')?.querySelector('.diag-badge')?.textContent).toBe('WARN');
+    expect(section('Live stream')?.textContent).toContain('6 events skipped by slow clients');
+    expect(section('Camera')?.querySelector('.diag-badge')?.textContent).toBe('IDLE');
+    expect(section('History')?.textContent).toContain('8.0 KiB');
+    expect(section('Browser')?.textContent).toContain('0.1.0');
+
+    const button = [...container.querySelectorAll('button')].find((item) =>
+      item.textContent?.includes('Copy diagnostics'),
+    );
+    await act(async () => {
+      button?.click();
+    });
+    expect(writeText).toHaveBeenCalledOnce();
+    const copied = JSON.parse(writeText.mock.calls[0][0]) as {
+      station: typeof doc;
+      browser: { wasm_core_version: string };
+    };
+    expect(copied.station.stream.lagged_events).toBe(6);
+    expect(copied.browser.wasm_core_version).toBe('0.1.0');
+    expect(button?.textContent).toContain('Copied');
+  });
+});

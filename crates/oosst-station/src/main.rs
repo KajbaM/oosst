@@ -28,6 +28,7 @@ mod app_settings;
 mod audio;
 mod camera;
 mod cli;
+mod diagnostics;
 mod history;
 
 #[derive(RustEmbed)]
@@ -42,6 +43,7 @@ struct AppState {
     camera_settings: Arc<camera::CameraSettingsStore>,
     app_settings: Arc<app_settings::AppSettingsStore>,
     audio: Arc<audio::AudioService>,
+    stats: Arc<diagnostics::StationStats>,
 }
 
 #[derive(Clone, Serialize)]
@@ -112,6 +114,7 @@ enum Command {
         reply: oneshot::Sender<Result<(), String>>,
     },
     Snapshot(oneshot::Sender<Snapshot>),
+    Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
     NewSession {
         title: String,
         target_id: String,
@@ -249,6 +252,7 @@ async fn main() -> anyhow::Result<()> {
         camera_settings,
         app_settings,
         audio: Arc::new(audio::AudioService::new()),
+        stats: Arc::new(diagnostics::StationStats::new()),
     };
     tokio::spawn(run_inputs(state.clone()));
     let app = Router::new()
@@ -257,6 +261,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/audio", get(audio_status))
         .route("/api/v1/audio/start", post(audio_start))
         .route("/api/v1/audio/stop", post(audio_stop))
+        .route("/api/v1/audio/threshold", put(audio_set_threshold))
+        .route("/api/v1/audio/peak/reset", post(audio_reset_peak))
+        .route("/api/v1/diagnostics", get(diagnostics::diagnostics))
         .route("/api/v1/settings", get(settings))
         .route("/api/v1/settings/schema", get(settings_schema))
         .route(
@@ -376,6 +383,39 @@ async fn audio_stop(State(state): State<AppState>) -> Result<Json<Value>, Status
     tokio::task::spawn_blocking(move || audio.stop())
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(state.audio.status()))
+}
+
+#[derive(Deserialize)]
+struct ThresholdRequest {
+    threshold_dbfs: f64,
+}
+
+/// Live threshold change of the running capture (FR-SHOT-013 calibration).
+async fn audio_set_threshold(
+    State(state): State<AppState>,
+    Json(request): Json<ThresholdRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    if !state.audio.is_running() {
+        return Err((
+            StatusCode::CONFLICT,
+            "Audio capture is not running".to_owned(),
+        ));
+    }
+    state
+        .audio
+        .set_threshold(request.threshold_dbfs)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    Ok(Json(state.audio.status()))
+}
+
+async fn audio_reset_peak(
+    State(state): State<AppState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    state
+        .audio
+        .reset_peak()
+        .map_err(|error| (StatusCode::CONFLICT, error))?;
     Ok(Json(state.audio.status()))
 }
 
@@ -893,6 +933,7 @@ async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> 
 }
 
 async fn stream_events(mut socket: WebSocket, state: AppState) {
+    let _client = state.stats.client();
     let mut receiver = state.events.subscribe();
     let (reply, result) = oneshot::channel();
     if state.commands.send(Command::Snapshot(reply)).await.is_ok() {
@@ -921,8 +962,10 @@ async fn stream_events(mut socket: WebSocket, state: AppState) {
             event = receiver.recv() => match event {
                 Ok(event) => {
                     if socket.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; }
+                    state.stats.event_sent();
                 }
                 Err(broadcast::error::RecvError::Lagged(count)) => {
+                    state.stats.lagged(count);
                     let gap = json!({"type":"gap", "ch":"aim", "data":{"dropped":count}});
                     if socket.send(Message::Text(gap.to_string().into())).await.is_err() { break; }
                 }
@@ -1189,6 +1232,8 @@ async fn run_actor_with_history(
     actor.recording = writer.is_some();
     let mut saved = actor.snapshot.clone();
     let mut last_flush = Instant::now();
+    let mut events_broadcast = 0_u64;
+    let mut internal_lagged = 0_u64;
     let mut ticker = time::interval(Duration::from_millis(33));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
@@ -1231,6 +1276,10 @@ async fn run_actor_with_history(
                     let _ = reply.send(result);
                 }
                 Some(Command::Snapshot(reply)) => { actor.refresh_elapsed(); let _ = reply.send(actor.snapshot.clone()); }
+                Some(Command::Diagnostics(reply)) => {
+                    actor.refresh_elapsed();
+                    let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
+                }
                 Some(Command::NewSession { title, target_id, input_mode, reply }) => {
                     let mut result = commit_history(&mut actor,writer.as_ref(),&mut saved).await;
                     if result.is_ok() { result = actor.new_session(title, target_id, input_mode); }
@@ -1257,8 +1306,13 @@ async fn run_actor_with_history(
             _ = ticker.tick() => actor.tick(),
         }
         let mut outgoing = Vec::new();
-        while let Ok(event) = pending.try_recv() {
-            outgoing.push(event);
+        loop {
+            match pending.try_recv() {
+                Ok(event) => outgoing.push(event),
+                // A10: count staging-queue overruns instead of skipping them.
+                Err(broadcast::error::TryRecvError::Lagged(count)) => internal_lagged += count,
+                Err(_) => break,
+            }
         }
         if (outgoing.iter().any(|event| event.kind == "shot")
             && actor.snapshot.shots.len() != saved.shots.len())
@@ -1281,12 +1335,34 @@ async fn run_actor_with_history(
             }
         }
         for event in outgoing {
+            events_broadcast += 1;
             let _ = events.send(event);
         }
     }
 }
 
 impl Actor {
+    fn diagnostics(
+        &self,
+        events_broadcast: u64,
+        internal_lagged_events: u64,
+    ) -> diagnostics::ActorDiagnostics {
+        diagnostics::ActorDiagnostics {
+            session_id: self.snapshot.session_id.clone(),
+            status: self.snapshot.status.clone(),
+            input_mode: self.snapshot.input_mode.clone(),
+            elapsed_us: self.snapshot.elapsed_us,
+            shots: self.snapshot.shots.len(),
+            trace_points_pending: self.recorded_points.len(),
+            recording: self.recording,
+            aim_events: self.aim_seq,
+            shot_events: self.shot_seq,
+            state_events: self.state_seq,
+            events_broadcast,
+            internal_lagged_events,
+        }
+    }
+
     fn new(events: broadcast::Sender<ServerEvent>) -> Self {
         Self {
             recording: false,
@@ -1805,6 +1881,7 @@ mod tests {
                 std::env::temp_dir().join(format!("oosst-test-{}.json", uuid::Uuid::now_v7())),
             )),
             audio: audio.clone(),
+            stats: Arc::new(diagnostics::StationStats::new()),
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {

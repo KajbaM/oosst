@@ -294,6 +294,11 @@ impl CameraSettingsStore {
         }
     }
 
+    /// Why the saved camera settings could not be read, if they could not.
+    pub fn load_error(&self) -> Option<&str> {
+        self.load_error.as_deref()
+    }
+
     pub fn performance_for(&self, device_id: &str) -> Option<Value> {
         self.performance
             .read()

@@ -59,6 +59,18 @@ impl ThresholdDetector {
         })
     }
 
+    /// Changes the trigger level without resetting the refractory state, so
+    /// calibration can adjust it while capture runs (FR-SHOT-013).
+    pub fn set_threshold_dbfs(&mut self, threshold_dbfs: f64) -> Result<(), String> {
+        ThresholdSettings {
+            threshold_dbfs,
+            ..ThresholdSettings::default()
+        }
+        .validate()?;
+        self.threshold = libm::pow(10.0, threshold_dbfs / 20.0) as f32;
+        Ok(())
+    }
+
     pub fn process(&mut self, sample: f32, sample_index: u64) -> bool {
         if !sample.is_finite() {
             return false;
@@ -75,6 +87,72 @@ impl ThresholdDetector {
             }
         }
         false
+    }
+}
+
+/// Window of the calibration meter's peak-hold marker (docs/09 §9): the
+/// largest sample magnitude of roughly the last 1.5 s, so a short shot
+/// transient stays visible between UI polls.
+pub const PEAK_HOLD_WINDOW_US: i64 = 1_500_000;
+
+const PEAK_HOLD_BUCKETS: usize = 30;
+
+/// Rolling maximum of |sample| over a time window (FR-SHOT-013).
+///
+/// Time is injected (A1, A7). The window is kept in fixed buckets of
+/// `window / 30`, so memory is constant and a peak expires between
+/// `window - bucket` and `window` after it was observed.
+#[derive(Clone, Debug)]
+pub struct PeakHold {
+    bucket_us: i64,
+    /// `(bucket index, max |sample|)`; a slot is stale when its index is
+    /// older than the window.
+    buckets: [(i64, f32); PEAK_HOLD_BUCKETS],
+}
+
+impl PeakHold {
+    pub fn new(window_us: i64) -> Result<Self, String> {
+        let buckets = PEAK_HOLD_BUCKETS as i64;
+        if window_us < buckets {
+            return Err(format!("Peak-hold window must be at least {buckets} µs"));
+        }
+        Ok(Self {
+            bucket_us: window_us / buckets,
+            buckets: [(i64::MIN, 0.0); PEAK_HOLD_BUCKETS],
+        })
+    }
+
+    fn slot(&self, t_us: i64) -> (i64, usize) {
+        let index = t_us.div_euclid(self.bucket_us);
+        (index, index.rem_euclid(PEAK_HOLD_BUCKETS as i64) as usize)
+    }
+
+    /// Records one sample (or a block peak) observed at `t_us`.
+    pub fn observe(&mut self, t_us: i64, sample: f32) {
+        if !sample.is_finite() {
+            return;
+        }
+        let (index, slot) = self.slot(t_us);
+        let bucket = &mut self.buckets[slot];
+        if bucket.0 != index {
+            *bucket = (index, 0.0);
+        }
+        bucket.1 = bucket.1.max(sample.abs());
+    }
+
+    /// Largest magnitude observed within the window ending at `now_us`.
+    pub fn hold(&self, now_us: i64) -> f32 {
+        let (now, _) = self.slot(now_us);
+        let oldest = now - PEAK_HOLD_BUCKETS as i64;
+        self.buckets
+            .iter()
+            .filter(|(index, _)| *index > oldest && *index <= now)
+            .map(|(_, peak)| *peak)
+            .fold(0.0, f32::max)
+    }
+
+    pub fn clear(&mut self) {
+        self.buckets = [(i64::MIN, 0.0); PEAK_HOLD_BUCKETS];
     }
 }
 
@@ -103,6 +181,41 @@ mod tests {
             assert!(detector.process(0.2, u64::from(rate)));
             assert!(!detector.process(f32::NAN, u64::from(rate) + 1));
         }
+    }
+
+    #[test]
+    fn fr_shot_013_peak_hold_keeps_the_window_maximum_and_expires_it() {
+        let mut hold = PeakHold::new(PEAK_HOLD_WINDOW_US).expect("window");
+        assert_eq!(hold.hold(0), 0.0);
+        hold.observe(10_000, -0.5);
+        hold.observe(20_000, 0.1);
+        hold.observe(30_000, f32::NAN);
+        assert_eq!(hold.hold(30_000), 0.5);
+        // Still held well inside the window, even with quieter samples.
+        hold.observe(1_000_000, 0.2);
+        assert_eq!(hold.hold(1_000_000), 0.5);
+        assert_eq!(hold.hold(1_400_000), 0.5);
+        // Expired once the window has passed; the later sample remains.
+        assert_eq!(hold.hold(1_510_000), 0.2);
+        assert_eq!(hold.hold(2_510_000), 0.0);
+        // A bucket slot reused after wrap-around starts from zero.
+        hold.observe(3_000_000, 0.05);
+        assert_eq!(hold.hold(3_000_000), 0.05);
+        hold.observe(3_010_000, 0.3);
+        hold.clear();
+        assert_eq!(hold.hold(3_010_000), 0.0);
+        assert!(PeakHold::new(10).is_err());
+    }
+
+    #[test]
+    fn fr_shot_013_threshold_changes_live_and_is_validated() {
+        let mut detector =
+            ThresholdDetector::new(ThresholdSettings::default(), 48_000).expect("detector");
+        assert!(!detector.process(0.02, 0));
+        detector.set_threshold_dbfs(-40.0).expect("valid threshold");
+        assert!(detector.process(0.02, 1));
+        assert!(detector.set_threshold_dbfs(-90.0).is_err());
+        assert!(detector.set_threshold_dbfs(f64::NAN).is_err());
     }
 
     #[test]

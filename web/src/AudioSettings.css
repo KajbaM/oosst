@@ -1,0 +1,89 @@
+/* Calibration meter (FR-SHOT-013): peak-hold marker, readouts, threshold editor.
+   Selectors are qualified so they win over styles.css regardless of bundle order. */
+.audio-threshold-controls .audio-threshold-editor {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 340px);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+.audio-threshold-controls .audio-threshold-editor input[type='range'] {
+  width: 100%;
+  accent-color: var(--lime);
+}
+.audio-threshold-controls .audio-threshold-editor .numeric-control {
+  width: 75px;
+}
+.audio-threshold-controls .audio-threshold-range {
+  grid-column: 2;
+  color: var(--muted);
+  font:
+    8px/1.3 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}
+.audio-meter-track .audio-meter-hold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--paper);
+  transition: left 70ms linear;
+}
+.audio-meter-scale {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 75px 120px;
+  gap: 12px;
+  margin-top: 3px;
+  color: var(--muted);
+  font:
+    8px/1 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}
+.audio-meter-scale > div {
+  display: flex;
+  justify-content: space-between;
+}
+.audio-peak-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 12px;
+  color: var(--soft);
+  font:
+    10px/1.3 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}
+.audio-peak-readouts strong {
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+}
+.audio-peak-readouts .audio-peak-reset {
+  margin-left: auto;
+}
+.audio-threshold-hint {
+  margin-top: 8px;
+  color: var(--lime);
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .audio-threshold-controls .audio-threshold-editor {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .audio-threshold-controls .audio-threshold-range {
+    grid-column: 1;
+  }
+  .audio-meter-scale {
+    grid-template-columns: minmax(80px, 1fr) 67px;
+    gap: 8px;
+  }
+  .audio-peak-readouts .audio-peak-reset {
+    margin-left: 0;
+  }
+}
