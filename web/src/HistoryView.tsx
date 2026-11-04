@@ -8,7 +8,8 @@ import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
-import type { Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
+import type { LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
+import { useTracePalette } from './displayPreferences';
 
 interface GroupAnalysis {
   r50_mm: number | null;
@@ -95,7 +96,9 @@ export default function HistoryView({
   const [error, setError] = useState('');
   const model = useRef<LiveTrace | null>(null);
   const autoSelect = useRef(true);
-  const classic = localStorage.getItem('oosst.v1.view.live.trace_palette') === 'classic';
+  const [palette] = useTracePalette();
+  const classic = palette === 'classic';
+  const [recordedLive, setRecordedLive] = useState<LiveMetrics | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -190,8 +193,13 @@ export default function HistoryView({
         if (!active) return;
         loaded = new LiveTrace();
         loaded.configure_target_json(targetJson);
+        loaded.set_control_ms(preferences.control_ms);
         loaded.load_recorded_json(JSON.stringify(shot.points), shot.shot.t_us);
         model.current = loaded;
+        // The AAP of the shot's control window, for the AAP cross.
+        setRecordedLive(
+          JSON.parse(loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm)) as LiveMetrics | null,
+        );
         const render = JSON.parse(loaded.render_json(classic)) as TraceRender;
         if (!shot.complete) {
           render.finished = false;
@@ -407,16 +415,17 @@ export default function HistoryView({
                   target={detail.target}
                   trace={trace}
                   recorded
+                  live={shot ? recordedLive : null}
                   selectedShotNumber={shotNumber}
                   shots={detail.snapshot.shots}
                   externalPlayhead={seekAt}
-                  renderStyled={(settings, at, x, y) =>
+                  renderStyled={(settings, at, x, y, classicColors) =>
                     model.current
                       ? (JSON.parse(
                           model.current.render_styled_json(
                             JSON.stringify(detail.target),
                             JSON.stringify(settings),
-                            classic,
+                            classicColors,
                             x,
                             y,
                             at ?? -1,
@@ -424,8 +433,10 @@ export default function HistoryView({
                         ) as TraceRender)
                       : null
                   }
-                  renderReplay={(at) =>
-                    model.current ? (JSON.parse(model.current.replay_json(classic, at)) as TraceRender) : null
+                  renderReplay={(at, classicColors) =>
+                    model.current
+                      ? (JSON.parse(model.current.replay_json(classicColors, at)) as TraceRender)
+                      : null
                   }
                 />
               </div>

@@ -206,7 +206,10 @@ export default function AnalysisGraphs({
       score_time: session,
       intervals: interval,
       distance: make([{ key: 'distance_mm', label: 'Distance', color: '#8bcbb3' }]),
-      speed: make([{ key: 'speed_mm_s', label: 'Raw sample speed', color: '#64a9f5' }]),
+      speed: make([
+        { key: 'speed_smooth_mm_s', label: 'Speed (smoothed)', color: '#64a9f5' },
+        { key: 'speed_mm_s', label: 'Raw sample speed', color: '#3f5f7f' },
+      ]),
       xy: make([
         { key: 'x_mm', label: 'X', color: '#64a9f5' },
         { key: 'y_mm', label: 'Y', color: '#e4b54e' },

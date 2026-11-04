@@ -26,6 +26,7 @@ export interface TimelinePoint {
   y_mm: number;
   distance_mm: number;
   speed_mm_s: number | null;
+  speed_smooth_mm_s: number | null;
   score_tenths: number;
   break_before: boolean;
 }
@@ -67,4 +68,8 @@ export function formatMetric(value: unknown, unit: string) {
   return typeof value === 'number' && Number.isFinite(value)
     ? `${value.toFixed(unit === '%' ? 1 : 2)}${unit ? ` ${unit}` : ''}`
     : '--';
+}
+/** A metric value without its unit (the unit is shown in the column header). */
+export function formatMetricValue(value: unknown, unit: string) {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(unit === '%' ? 1 : 2) : '--';
 }

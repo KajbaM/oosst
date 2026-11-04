@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize, Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json } from '../pkg/oosst_wasm';
-import { useDisplayPreferences, type DisplayPreferences } from './displayPreferences';
+import { useDisplayPreferences, useTracePalette, type DisplayPreferences } from './displayPreferences';
 import { formatScore } from './score';
-import type { AimPoint, Shot, Target, TraceRender } from './types';
+import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender } from './types';
 
 interface Props {
   target: Target | null;
   trace: TraceRender | null;
   shots: Shot[];
-  renderReplay: (at: number) => TraceRender | null;
+  renderReplay: (at: number, classic: boolean) => TraceRender | null;
   recorded?: boolean;
   selectedShotNumber?: number | null;
   renderStyled?: (
@@ -17,8 +17,39 @@ interface Props {
     at: number | null,
     centerX: number,
     centerY: number,
+    classic: boolean,
   ) => TraceRender | null;
   externalPlayhead?: number | null;
+  /** Control-window metrics: draws the average aiming point (AAP) cross. */
+  live?: LiveMetrics | null;
+}
+
+type GroupCenter = { mpi_x_mm: number | null; mpi_y_mm: number | null };
+const groupCenter = (shots: Shot[]) => JSON.parse(group_summary_json(JSON.stringify(shots))) as GroupCenter;
+
+function GradientBar({ gradient }: { gradient: GradientLegend }) {
+  const background = `linear-gradient(90deg, ${gradient.stops
+    .map((stop) => `${stop.color} ${(stop.offset * 100).toFixed(1)}%`)
+    .join(', ')})`;
+  return (
+    <span
+      className="gradient-legend"
+      aria-label={`${gradient.title} scale 0 to ${gradient.max.toFixed(1)} ${gradient.unit}`}
+    >
+      <span className="gradient-title">
+        {gradient.title} ({gradient.unit})
+      </span>
+      <span className="gradient-scale">
+        <span className="gradient-bar" style={{ background }} />
+        {gradient.ticks.map((tick) => (
+          <span key={tick.label} className="gradient-tick" style={{ left: `${tick.offset * 100}%` }}>
+            {tick.label}
+          </span>
+        ))}
+      </span>
+      <span className="gradient-max">max {gradient.max.toFixed(gradient.max < 10 ? 1 : 0)}</span>
+    </span>
+  );
 }
 
 export default function TargetView({
@@ -30,8 +61,12 @@ export default function TargetView({
   selectedShotNumber,
   renderStyled,
   externalPlayhead,
+  live,
 }: Props) {
   const [display, setDisplay] = useDisplayPreferences();
+  const [palette, setPalette] = useTracePalette();
+  const classic = palette === 'classic';
+  const [canvasSize, setCanvasSize] = useState(520);
   const [series, setSeries] = useState(0);
   const [pickedShot, setPickedShot] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -71,17 +106,17 @@ export default function TargetView({
       ),
     [shots, display.shot_scope, selectedNumber, currentSeries],
   );
+  // Group colouring uses the shown group; with markers hidden, the session.
   const group = useMemo(
-    () =>
-      JSON.parse(group_summary_json(JSON.stringify(scopedShots))) as {
-        mpi_x_mm: number | null;
-        mpi_y_mm: number | null;
-      },
-    [scopedShots],
+    () => groupCenter(display.shot_scope === 'none' ? shots : scopedShots),
+    [scopedShots, shots, display.shot_scope],
   );
+  // The MPI cross is the session MPI: the absolute-ten centre of 10a0.
+  const sessionGroup = useMemo(() => groupCenter(shots), [shots]);
   const displayTrace =
-    renderStyled?.(display, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0) ??
-    (playhead === null ? trace : (renderReplay(playhead) ?? trace));
+    renderStyled?.(display, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0, classic) ??
+    (playhead === null ? trace : (renderReplay(playhead, classic) ?? trace));
+  const colorChoice = display.color_mode === 'time' ? palette : display.color_mode;
 
   function changeZoom(next: number, anchor = { x: 0, y: 0 }) {
     const bounded = Math.max(0.5, Math.min(8, next));
@@ -121,6 +156,17 @@ export default function TargetView({
     };
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width > 0) setCanvasSize(width);
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -164,11 +210,12 @@ export default function TargetView({
     const context = canvas?.getContext('2d');
     if (!canvas || !context || !target) return;
 
+    // Drawing uses 800 logical units; the bitmap follows the displayed size.
     const size = 800;
-    const pixelRatio = window.devicePixelRatio || 1;
-    canvas.width = size * pixelRatio;
-    canvas.height = size * pixelRatio;
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    const pixels = Math.max(200, Math.round(canvasSize * (window.devicePixelRatio || 1)));
+    canvas.width = pixels;
+    canvas.height = pixels;
+    context.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
     context.clearRect(0, 0, size, size);
 
     const center = size / 2;
@@ -278,6 +325,56 @@ export default function TargetView({
       context.fill();
     }
 
+    const drawCross = (point: { x: number; y: number }, color: string, arm: number, diagonal = false) => {
+      context.save();
+      context.lineCap = 'round';
+      for (const [stroke, width] of [
+        ['rgba(12,15,13,0.85)', 4.5],
+        [color, 2.2],
+      ] as const) {
+        context.beginPath();
+        if (diagonal) {
+          context.moveTo(point.x - arm, point.y - arm);
+          context.lineTo(point.x + arm, point.y + arm);
+          context.moveTo(point.x - arm, point.y + arm);
+          context.lineTo(point.x + arm, point.y - arm);
+        } else {
+          context.moveTo(point.x - arm, point.y);
+          context.lineTo(point.x + arm, point.y);
+          context.moveTo(point.x, point.y - arm);
+          context.lineTo(point.x, point.y + arm);
+        }
+        context.strokeStyle = stroke;
+        context.lineWidth = width;
+        context.stroke();
+      }
+      context.restore();
+    };
+    if (display.show_mpi && sessionGroup.mpi_x_mm !== null && sessionGroup.mpi_y_mm !== null) {
+      drawCross(toCanvas({ x_mm: sessionGroup.mpi_x_mm, y_mm: sessionGroup.mpi_y_mm }), '#ffd23f', 11);
+    }
+    const aapVisible =
+      display.show_aap &&
+      live?.aap_x_mm != null &&
+      live.aap_y_mm != null &&
+      (playhead === null || playhead >= live.reference_t_us);
+    if (aapVisible && live?.aap_x_mm != null && live.aap_y_mm != null) {
+      const aap = toCanvas({ x_mm: live.aap_x_mm, y_mm: live.aap_y_mm });
+      if (live.at_shot && live.shot_x_mm !== null && live.shot_y_mm !== null) {
+        const shot = toCanvas({ x_mm: live.shot_x_mm, y_mm: live.shot_y_mm });
+        context.save();
+        context.setLineDash([5, 4]);
+        context.strokeStyle = '#19c3e6';
+        context.lineWidth = 1.6;
+        context.beginPath();
+        context.moveTo(aap.x, aap.y);
+        context.lineTo(shot.x, shot.y);
+        context.stroke();
+        context.restore();
+      }
+      drawCross(aap, '#19c3e6', 8, true);
+    }
+
     context.beginPath();
     context.moveTo(centerX - 9, centerY);
     context.lineTo(centerX + 9, centerY);
@@ -287,6 +384,9 @@ export default function TargetView({
     context.lineWidth = 1.5;
     context.stroke();
   }, [
+    canvasSize,
+    live,
+    sessionGroup,
     displayTrace,
     shots,
     scopedShots,
@@ -302,170 +402,74 @@ export default function TargetView({
     selectedShotNumber,
   ]);
 
+  const seriesCount = Math.max(1, Math.ceil((shots.at(-1)?.number ?? 1) / 10));
   return (
-    <>
-      <div className="legend trace-legend" aria-label="Trace color legend">
-        {displayTrace?.legend.map((entry) => (
-          <span key={entry.label}>
-            <i style={{ backgroundColor: entry.color }} />
-            {entry.label}
-          </span>
-        ))}
-      </div>
-      <details className="display-options">
-        <summary>Display options</summary>
-        <div className="display-options-grid">
-          <label>
-            Trace line width
-            <input
-              aria-label="Trace line width"
-              type="range"
-              min="0.5"
-              max="12"
-              step="0.1"
-              value={display.line_width}
-              onChange={(event) => setDisplay({ line_width: Number(event.target.value) })}
-            />
-            <output>{display.line_width.toFixed(1)} px</output>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={display.show_scores}
-              onChange={(event) => setDisplay({ show_scores: event.target.checked })}
-            />{' '}
-            Show scores on target
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={display.show_rings}
-              onChange={(event) => setDisplay({ show_rings: event.target.checked })}
-            />{' '}
-            Show scoring rings
-          </label>
-          <label>
-            Canvas paper color
-            <input
-              aria-label="Canvas paper color"
-              type="color"
-              value={display.paper_color}
-              onChange={(event) => setDisplay({ paper_color: event.target.value })}
-            />
-          </label>
-          <div className="paper-swatches" role="group" aria-label="Paper color presets">
-            {[
-              ['Neutral', '#edece5'],
-              ['Warm card', '#f4e7b5'],
-              ['Yellow card', '#eed68c'],
-              ['White', '#ffffff'],
-            ].map(([label, color]) => (
-              <button
-                key={color}
-                type="button"
-                title={label}
-                aria-label={`${label} paper`}
-                aria-pressed={display.paper_color === color}
-                style={{ backgroundColor: color }}
-                onClick={() => setDisplay({ paper_color: color })}
-              />
+    <div className="target-view">
+      <div className="target-tools target-tools-top" aria-label="Target view controls">
+        <label className="tool-select">
+          Trace colors
+          <select
+            aria-label="Trace colors"
+            value={colorChoice}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'oosst' || value === 'classic') {
+                setPalette(value);
+                setDisplay({ color_mode: 'time' });
+              } else setDisplay({ color_mode: value as DisplayPreferences['color_mode'] });
+            }}
+          >
+            <option value="oosst">Time · OOSST</option>
+            <option value="classic">Time · SCATT classic</option>
+            <option value="speed">Movement speed</option>
+            <option value="score">Score zone</option>
+            <option value="group">Distance from group center</option>
+          </select>
+        </label>
+        <label className="tool-select">
+          Shots
+          <select
+            aria-label="Show shots"
+            value={display.shot_scope}
+            onChange={(event) =>
+              setDisplay({ shot_scope: event.target.value as DisplayPreferences['shot_scope'] })
+            }
+          >
+            <option value="none">None</option>
+            <option value="last">Last shot</option>
+            <option value="series">Series</option>
+            <option value="all">All shots</option>
+            <option value="selected">Selected shot</option>
+          </select>
+        </label>
+        {display.shot_scope === 'series' && (
+          <select
+            aria-label="Series"
+            value={series}
+            onChange={(event) => setSeries(Number(event.target.value))}
+          >
+            <option value="0">Current series</option>
+            {Array.from({ length: seriesCount }, (_, index) => (
+              <option key={index} value={index + 1}>
+                Series {index + 1}
+              </option>
             ))}
-          </div>
-          <label>
-            Trace color mode
-            <select
-              aria-label="Trace color mode"
-              value={display.color_mode}
-              onChange={(event) =>
-                setDisplay({ color_mode: event.target.value as DisplayPreferences['color_mode'] })
-              }
-            >
-              <option value="time">Time before/after shot</option>
-              <option value="speed">Movement speed</option>
-              <option value="score">Score zone</option>
-              <option value="group">Distance from group center</option>
-            </select>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={display.fade_colors}
-              onChange={(event) => setDisplay({ fade_colors: event.target.checked })}
-            />{' '}
-            Fade between colors
-          </label>
-          {display.color_mode === 'speed' && (
-            <label>
-              Speed color maximum (rings/s)
-              <input
-                aria-label="Speed color maximum (rings/s)"
-                type="number"
-                min="0.5"
-                max="100"
-                step="0.5"
-                value={display.speed_max_rings_s}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (value >= 0.5 && value <= 100) setDisplay({ speed_max_rings_s: value });
-                }}
-              />
-            </label>
-          )}
-          <label>
-            Show shots
-            <select
-              aria-label="Show shots"
-              value={display.shot_scope}
-              onChange={(event) =>
-                setDisplay({ shot_scope: event.target.value as DisplayPreferences['shot_scope'] })
-              }
-            >
-              <option value="all">All shots in session</option>
-              <option value="series">Series</option>
-              <option value="last">Last shot</option>
-              <option value="selected">Selected shot</option>
-            </select>
-          </label>
-          {display.shot_scope === 'series' && (
-            <label>
-              Series
-              <select
-                aria-label="Series"
-                value={series}
-                onChange={(event) => setSeries(Number(event.target.value))}
-              >
-                <option value="0">Current series</option>
-                {Array.from(
-                  { length: Math.max(1, Math.ceil((shots.at(-1)?.number ?? 1) / 10)) },
-                  (_, index) => (
-                    <option key={index} value={index + 1}>
-                      Series {index + 1}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-          )}
-          {display.shot_scope === 'selected' && (
-            <label>
-              Shot
-              <select
-                aria-label="Selected shot"
-                value={selectedNumber}
-                onChange={(event) => setPickedShot(Number(event.target.value))}
-              >
-                {shots.map((shot) => (
-                  <option key={shot.number} value={shot.number}>
-                    Shot {shot.number}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      </details>
-      <div className="target-tools" aria-label="Target view controls">
-        <label>
+          </select>
+        )}
+        {display.shot_scope === 'selected' && (
+          <select
+            aria-label="Selected shot"
+            value={selectedNumber}
+            onChange={(event) => setPickedShot(Number(event.target.value))}
+          >
+            {shots.map((shot) => (
+              <option key={shot.number} value={shot.number}>
+                Shot {shot.number}
+              </option>
+            ))}
+          </select>
+        )}
+        <label title="Previous trace at 30% opacity">
           <input
             type="checkbox"
             checked={showGhost}
@@ -473,10 +477,10 @@ export default function TargetView({
               setShowGhost(event.target.checked);
               localStorage.setItem('oosst.v1.view.live.ghost', String(event.target.checked));
             }}
-          />{' '}
+          />
           Ghost trace
         </label>
-        <label>
+        <label title="Replay the trace one second after the follow-through">
           <input
             type="checkbox"
             checked={autoReplay}
@@ -484,9 +488,155 @@ export default function TargetView({
               setAutoReplay(event.target.checked);
               localStorage.setItem('oosst.v1.view.live.auto_replay', String(event.target.checked));
             }}
-          />{' '}
+          />
           Auto replay
         </label>
+        <label title="Average aiming point of the control window (cyan ×)">
+          <input
+            type="checkbox"
+            checked={display.show_aap}
+            onChange={(event) => setDisplay({ show_aap: event.target.checked })}
+          />
+          AAP
+        </label>
+        <label title="Session mean point of impact, the 10a0 centre (yellow +)">
+          <input
+            type="checkbox"
+            checked={display.show_mpi}
+            onChange={(event) => setDisplay({ show_mpi: event.target.checked })}
+          />
+          MPI
+        </label>
+        <details className="display-options">
+          <summary>Display options</summary>
+          <div className="display-options-grid">
+            <label>
+              Trace line width
+              <input
+                aria-label="Trace line width"
+                type="range"
+                min="0.5"
+                max="12"
+                step="0.1"
+                value={display.line_width}
+                onChange={(event) => setDisplay({ line_width: Number(event.target.value) })}
+              />
+              <output>{display.line_width.toFixed(1)} px</output>
+            </label>
+            <label title="Older parts of the trace are dropped; 0 keeps the whole trace">
+              Max trace length (s)
+              <input
+                aria-label="Max trace length (s)"
+                type="number"
+                min="0"
+                max="120"
+                step="0.5"
+                value={display.max_trace_s}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (event.target.value !== '' && value >= 0 && value <= 120)
+                    setDisplay({ max_trace_s: value });
+                }}
+              />
+              <output>{display.max_trace_s > 0 ? `last ${display.max_trace_s} s` : 'whole trace'}</output>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={display.fade_colors}
+                onChange={(event) => setDisplay({ fade_colors: event.target.checked })}
+              />
+              Fade between colors
+            </label>
+            {display.color_mode === 'speed' && (
+              <label>
+                Speed scale
+                <select
+                  aria-label="Speed scale"
+                  value={display.speed_scale}
+                  onChange={(event) =>
+                    setDisplay({ speed_scale: event.target.value as DisplayPreferences['speed_scale'] })
+                  }
+                >
+                  <option value="auto">Auto: fastest in this trace</option>
+                  <option value="fixed">Fixed maximum</option>
+                </select>
+              </label>
+            )}
+            {display.color_mode === 'speed' && display.speed_scale === 'fixed' && (
+              <label>
+                Speed color maximum (rings/s)
+                <input
+                  aria-label="Speed color maximum (rings/s)"
+                  type="number"
+                  min="0.5"
+                  max="100"
+                  step="0.5"
+                  value={display.speed_max_rings_s}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (value >= 0.5 && value <= 100) setDisplay({ speed_max_rings_s: value });
+                  }}
+                />
+              </label>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={display.show_scores}
+                onChange={(event) => setDisplay({ show_scores: event.target.checked })}
+              />
+              Show scores on target
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={display.show_rings}
+                onChange={(event) => setDisplay({ show_rings: event.target.checked })}
+              />
+              Show scoring rings
+            </label>
+            <label>
+              Canvas paper color
+              <input
+                aria-label="Canvas paper color"
+                type="color"
+                value={display.paper_color}
+                onChange={(event) => setDisplay({ paper_color: event.target.value })}
+              />
+            </label>
+            <div className="paper-swatches" role="group" aria-label="Paper color presets">
+              {[
+                ['Neutral', '#edece5'],
+                ['Warm card', '#f4e7b5'],
+                ['Yellow card', '#eed68c'],
+                ['White', '#ffffff'],
+              ].map(([label, color]) => (
+                <button
+                  key={color}
+                  type="button"
+                  title={label}
+                  aria-label={`${label} paper`}
+                  aria-pressed={display.paper_color === color}
+                  style={{ backgroundColor: color }}
+                  onClick={() => setDisplay({ paper_color: color })}
+                />
+              ))}
+            </div>
+          </div>
+        </details>
+      </div>
+      <div className="legend trace-legend" aria-label="Trace color legend">
+        {displayTrace?.gradient ? (
+          <GradientBar gradient={displayTrace.gradient} />
+        ) : (
+          displayTrace?.legend.map((entry) => (
+            <span key={entry.label}>
+              <i style={{ backgroundColor: entry.color }} />
+              {entry.label}
+            </span>
+          ))
+        )}
         <span className="target-trace-status" role="status" aria-label="Trace state">
           {recorded
             ? trace
@@ -502,6 +652,85 @@ export default function TargetView({
                     ? 'TRACE HELD'
                     : 'LIVE TRACE'}
         </span>
+      </div>
+      <div className="target-stage" aria-label="Live target and aim trace">
+        <canvas
+          ref={canvasRef}
+          className="target-canvas"
+          aria-label="Target with live aiming trace and shot markers"
+          onDoubleClick={fitTarget}
+          onPointerDown={(event) => {
+            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const previous = pointers.current.get(event.pointerId);
+            if (!previous) return;
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1];
+            if (other) {
+              const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+              const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+              if (before > 0)
+                changeZoom((zoomRef.current * after) / before, {
+                  x: (((event.clientX + other.x) / 2 - bounds.left) * 800) / bounds.width - 400,
+                  y: (((event.clientY + other.y) / 2 - bounds.top) * 800) / bounds.height - 400,
+                });
+            } else
+              setPan((pan) => ({
+                x: pan.x + ((event.clientX - previous.x) * 800) / bounds.width,
+                y: pan.y + ((event.clientY - previous.y) * 800) / bounds.height,
+              }));
+            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+          }}
+          onPointerUp={(event) => {
+            pointers.current.delete(event.pointerId);
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }}
+          onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
+          data-trace-points={trace?.points ?? 0}
+          data-trace-first-us={trace?.first_t_us ?? ''}
+          data-trace-last-us={trace?.last_t_us ?? ''}
+          data-trace-shot-us={trace?.shot_t_us ?? ''}
+          data-trace-phase={trace?.phase ?? 'idle'}
+          data-ghost-points={
+            showGhost
+              ? recorded && playhead !== null
+                ? (trace?.points ?? 0)
+                : (trace?.ghost_points ?? 0)
+              : 0
+          }
+          data-visible-shots={
+            playhead === null
+              ? scopedShots.length
+              : scopedShots.filter((shot) => shot.t_us <= playhead).length
+          }
+          data-shot-numbers={scopedShots.map((shot) => shot.number).join(',')}
+          data-line-width={display.line_width}
+          data-show-scores={display.show_scores}
+          data-show-rings={display.show_rings}
+          data-paper-color={display.paper_color}
+          data-color-mode={display.color_mode}
+          data-max-trace-s={display.max_trace_s}
+          data-aap-x={live?.aap_x_mm ?? ''}
+          data-aap-y={live?.aap_y_mm ?? ''}
+          data-fade-colors={display.fade_colors}
+          data-shot-scope={display.shot_scope}
+          data-outside-required-us={trace?.outside_required_us ?? 0}
+          data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}
+          data-replay-us={playhead ?? ''}
+          data-replay-active={playing}
+          data-zoom={zoom}
+          data-pan-x={pan.x}
+          data-pan-y={pan.y}
+          data-trace-colors={[...new Set(displayTrace?.segments.map((segment) => segment.color) ?? [])].join(
+            ',',
+          )}
+        />
+        <div className="target-axis target-axis-x">NOMINAL X / MM</div>
+        <div className="target-axis target-axis-y">NOMINAL Y / MM</div>
+      </div>
+      <div className="target-tools target-tools-bottom" aria-label="Replay and zoom controls">
         <button
           className="button button-secondary icon-button"
           title={playing ? 'Pause replay' : 'Replay trace'}
@@ -567,6 +796,7 @@ export default function TargetView({
             : (((playhead ?? last) - first) / 1_000_000).toFixed(1)}{' '}
           / {((last - first) / 1_000_000).toFixed(1)} s
         </output>
+        <span className="tool-spacer" />
         <button
           className="button button-secondary icon-button"
           title="Zoom out"
@@ -605,80 +835,6 @@ export default function TargetView({
           <Maximize size={15} />
         </button>
       </div>
-      <div className="target-stage" aria-label="Live target and aim trace">
-        <canvas
-          ref={canvasRef}
-          className="target-canvas"
-          aria-label="Target with live aiming trace and shot markers"
-          onDoubleClick={fitTarget}
-          onPointerDown={(event) => {
-            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const previous = pointers.current.get(event.pointerId);
-            if (!previous) return;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1];
-            if (other) {
-              const before = Math.hypot(previous.x - other.x, previous.y - other.y);
-              const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-              if (before > 0)
-                changeZoom((zoomRef.current * after) / before, {
-                  x: (((event.clientX + other.x) / 2 - bounds.left) * 800) / bounds.width - 400,
-                  y: (((event.clientY + other.y) / 2 - bounds.top) * 800) / bounds.height - 400,
-                });
-            } else
-              setPan((pan) => ({
-                x: pan.x + ((event.clientX - previous.x) * 800) / bounds.width,
-                y: pan.y + ((event.clientY - previous.y) * 800) / bounds.height,
-              }));
-            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          }}
-          onPointerUp={(event) => {
-            pointers.current.delete(event.pointerId);
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          }}
-          onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
-          data-trace-points={trace?.points ?? 0}
-          data-trace-first-us={trace?.first_t_us ?? ''}
-          data-trace-last-us={trace?.last_t_us ?? ''}
-          data-trace-shot-us={trace?.shot_t_us ?? ''}
-          data-trace-phase={trace?.phase ?? 'idle'}
-          data-ghost-points={
-            showGhost
-              ? recorded && playhead !== null
-                ? (trace?.points ?? 0)
-                : (trace?.ghost_points ?? 0)
-              : 0
-          }
-          data-visible-shots={
-            playhead === null
-              ? scopedShots.length
-              : scopedShots.filter((shot) => shot.t_us <= playhead).length
-          }
-          data-shot-numbers={scopedShots.map((shot) => shot.number).join(',')}
-          data-line-width={display.line_width}
-          data-show-scores={display.show_scores}
-          data-show-rings={display.show_rings}
-          data-paper-color={display.paper_color}
-          data-color-mode={display.color_mode}
-          data-fade-colors={display.fade_colors}
-          data-shot-scope={display.shot_scope}
-          data-outside-required-us={trace?.outside_required_us ?? 0}
-          data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}
-          data-replay-us={playhead ?? ''}
-          data-replay-active={playing}
-          data-zoom={zoom}
-          data-pan-x={pan.x}
-          data-pan-y={pan.y}
-          data-trace-colors={[...new Set(displayTrace?.segments.map((segment) => segment.color) ?? [])].join(
-            ',',
-          )}
-        />
-        <div className="target-axis target-axis-x">NOMINAL X / MM</div>
-        <div className="target-axis target-axis-y">NOMINAL Y / MM</div>
-      </div>
-    </>
+    </div>
   );
 }

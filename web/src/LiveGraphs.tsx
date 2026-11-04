@@ -1,0 +1,189 @@
+import { useEffect, useRef } from 'react';
+import uPlot from 'uplot';
+import 'uplot/dist/uPlot.min.css';
+import type { LiveGraphPoint } from './types';
+
+interface Props {
+  points: LiveGraphPoint[];
+  /** The series is relative to a shot (0 = shot) rather than to now. */
+  atShot: boolean;
+  controlMs: number;
+}
+
+const HEIGHT = 112;
+
+interface Overlay {
+  atShot: boolean;
+  controlMs: number;
+}
+
+function series(points: LiveGraphPoint[]): uPlot.AlignedData {
+  const x: number[] = [];
+  const distance: (number | null)[] = [];
+  const speed: (number | null)[] = [];
+  for (const [index, point] of points.entries()) {
+    if (index > 0 && point.break_before) {
+      x.push(point.relative_s);
+      distance.push(null);
+      speed.push(null);
+    }
+    x.push(point.relative_s);
+    distance.push(point.distance_mm);
+    speed.push(point.speed_mm_s);
+  }
+  return [x, distance, speed];
+}
+
+function makePlot(
+  host: HTMLDivElement,
+  label: string,
+  unit: string,
+  color: string,
+  index: 1 | 2,
+  overlay: { current: Overlay },
+  data: uPlot.AlignedData,
+) {
+  return new uPlot(
+    {
+      width: Math.max(200, host.clientWidth),
+      height: HEIGHT,
+      scales: { x: { time: false } },
+      legend: { show: false },
+      cursor: { sync: { key: 'oosst-live-graphs' }, drag: { x: false, y: false } },
+      padding: [6, 8, 0, 0],
+      axes: [
+        {
+          stroke: '#98a797',
+          grid: { show: false },
+          size: 22,
+          font: '10px ui-monospace, monospace',
+          values: (_plot, values, _axis, _space, increment) =>
+            values.map((value) =>
+              value.toFixed(Math.max(0, Math.min(3, -Math.floor(Math.log10(increment))))),
+            ),
+        },
+        {
+          label: `${label} (${unit})`,
+          labelSize: 14,
+          labelFont: '10px sans-serif',
+          stroke: '#98a797',
+          size: 40,
+          font: '10px ui-monospace, monospace',
+          grid: { stroke: '#2c352f', width: 1 },
+        },
+      ],
+      series: [
+        {},
+        {
+          label,
+          stroke: color,
+          width: 1.5,
+          spanGaps: false,
+          points: { show: false },
+          show: index === 1,
+        },
+        {
+          label,
+          stroke: color,
+          width: 1.5,
+          spanGaps: false,
+          points: { show: false },
+          show: index === 2,
+        },
+      ],
+      hooks: {
+        drawClear: [
+          (plot) => {
+            // Shade the control window W[-C, 0] (yellow, like the trace).
+            const context = plot.ctx;
+            const left = plot.valToPos(-overlay.current.controlMs / 1000, 'x', true);
+            const right = plot.valToPos(0, 'x', true);
+            const from = Math.max(plot.bbox.left, left);
+            const to = Math.min(plot.bbox.left + plot.bbox.width, right);
+            if (to <= from) return;
+            context.save();
+            context.fillStyle = 'rgba(242, 194, 48, 0.12)';
+            context.fillRect(from, plot.bbox.top, to - from, plot.bbox.height);
+            context.restore();
+          },
+        ],
+        draw: [
+          (plot) => {
+            if (!overlay.current.atShot) return;
+            const x = plot.valToPos(0, 'x', true);
+            if (x < plot.bbox.left || x > plot.bbox.left + plot.bbox.width) return;
+            const context = plot.ctx;
+            context.save();
+            context.strokeStyle = '#ed3939';
+            context.lineWidth = 1.5;
+            context.setLineDash([4, 3]);
+            context.beginPath();
+            context.moveTo(x, plot.bbox.top);
+            context.lineTo(x, plot.bbox.top + plot.bbox.height);
+            context.stroke();
+            context.restore();
+          },
+        ],
+      },
+    },
+    data,
+    host,
+  );
+}
+
+/**
+ * Real-time distance-from-center and speed of the current (or last) trace.
+ * The plots are created once and fed with `setData`, so they can follow the
+ * live trace every frame.
+ */
+export default function LiveGraphs({ points, atShot, controlMs }: Props) {
+  const distanceHost = useRef<HTMLDivElement>(null);
+  const speedHost = useRef<HTMLDivElement>(null);
+  const plots = useRef<uPlot[]>([]);
+  const overlay = useRef<Overlay>({ atShot, controlMs });
+  overlay.current = { atShot, controlMs };
+
+  useEffect(() => {
+    if (!distanceHost.current || !speedHost.current) return;
+    const empty: uPlot.AlignedData = [[], [], []];
+    plots.current = [
+      makePlot(distanceHost.current, 'Distance', 'mm', '#8bcbb3', 1, overlay, empty),
+      makePlot(speedHost.current, 'Speed', 'mm/s', '#64a9f5', 2, overlay, empty),
+    ];
+    const hosts = [distanceHost.current, speedHost.current];
+    const observer = new ResizeObserver(() => {
+      plots.current.forEach((plot, index) =>
+        plot.setSize({ width: Math.max(200, hosts[index].clientWidth), height: HEIGHT }),
+      );
+    });
+    hosts.forEach((host) => observer.observe(host));
+    return () => {
+      observer.disconnect();
+      plots.current.forEach((plot) => plot.destroy());
+      plots.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    const data = series(points);
+    for (const plot of plots.current) plot.setData(data);
+  }, [points, atShot, controlMs]);
+
+  return (
+    <section
+      className="live-graphs"
+      aria-label="Live distance and speed graphs"
+      data-graph-points={points.length}
+    >
+      <header>
+        <span className="eyebrow">{atShot ? 'LAST SHOT · 0 = SHOT' : 'CURRENT TRACE · 0 = NOW'}</span>
+        <span className="live-graphs-key">
+          <i className="key-distance" /> Distance <i className="key-speed" /> Speed{' '}
+          <i className="key-window" /> Control time
+        </span>
+      </header>
+      <div ref={distanceHost} className="live-plot" role="img" aria-label="Distance from center over time" />
+      <div ref={speedHost} className="live-plot" role="img" aria-label="Aim speed over time" />
+    </section>
+  );
+}

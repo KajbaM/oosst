@@ -227,10 +227,11 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
     Array.from(element.getContext('2d')!.getImageData(0, 0, 1, 1).data),
   );
   expect(pixel.slice(0, 3)).toEqual([244, 231, 181]);
-  await page.getByLabel('Trace color mode', { exact: true }).selectOption('speed');
-  await expect(canvas).toHaveAttribute('data-trace-colors', /#2687ed/);
-  await expect(canvas).toHaveAttribute('data-trace-colors', /#ed3939/);
-  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('Slow');
+  await page.getByLabel('Trace colors', { exact: true }).selectOption('speed');
+  // Auto scale: the fastest movement of this trace is the top (red) stop.
+  await expect(canvas).toHaveAttribute('data-trace-colors', /#e5383b/);
+  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('Speed (mm/s)');
+  await expect(page.locator('.gradient-tick').first()).toHaveText('0');
   await page.getByLabel('Fade between colors', { exact: true }).check();
   await expect(canvas).toHaveAttribute('data-fade-colors', 'true');
   await page.getByLabel('Show shots', { exact: true }).selectOption('last');
@@ -245,9 +246,12 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await page.getByLabel('Selected shot', { exact: true }).selectOption('3');
   await expect(canvas).toHaveAttribute('data-shot-numbers', '3');
   await page.getByLabel('Show shots', { exact: true }).selectOption('all');
-  await page.getByLabel('Trace color mode', { exact: true }).selectOption('score');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('none');
+  await expect(canvas).toHaveAttribute('data-visible-shots', '0');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Trace colors', { exact: true }).selectOption('score');
   await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('10');
-  await page.getByLabel('Trace color mode', { exact: true }).selectOption('speed');
+  await page.getByLabel('Trace colors', { exact: true }).selectOption('speed');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('display-options-mobile.png'), fullPage: true });
@@ -257,7 +261,7 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await expect(page.getByLabel('Show scoring rings', { exact: true })).not.toBeChecked();
   await expect(page.getByLabel('Show scores on target', { exact: true })).toBeChecked();
   await expect(page.getByLabel('Fade between colors', { exact: true })).toBeChecked();
-  await expect(page.getByLabel('Trace color mode', { exact: true })).toHaveValue('speed');
+  await expect(page.getByLabel('Trace colors', { exact: true })).toHaveValue('speed');
   await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(12);
 });
 
@@ -831,4 +835,69 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   await expect(panel.getByLabel('Automatic gap bridging')).toBeChecked();
   const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
   expect(reset.settings.trace.gap_break_ms).toBe('auto');
+});
+
+test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async ({ page }) => {
+  const snapshot = {
+    session_id: 'live-metrics-fixture',
+    status: 'running',
+    title: 'Live metrics',
+    target_id: 'issf_10m_air_pistol',
+    input_mode: 'simulator',
+    elapsed_us: 1_000_000,
+    shots: [] as object[],
+  };
+  await page.route('**/api/v1/session', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/v1/history/sessions/**', (route) =>
+    route.fulfill({ json: { control_ms: 1000, definitions: [], rows: [] } }),
+  );
+  let send: (event: object) => void = () => {};
+  await page.routeWebSocket('**/api/v1/ws', (socket) => {
+    send = (event) => socket.send(JSON.stringify(event));
+    send({ type: 'state', data: snapshot });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Live metrics', exact: true })).toBeVisible();
+  // 1.2 s stationary at (3, 0) mm, 100 Hz: inside the AP 10.0 zone.
+  for (let index = 0; index <= 120; index += 1)
+    send({ type: 'aim', seq: index + 1, t_us: 1_000_000 + index * 10_000, data: { x_mm: 3, y_mm: 0 } });
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-trace-points', '121');
+  const panel = page.getByRole('region', { name: 'Live control window metrics' });
+  await expect(panel.locator('[data-metric="p10_0"]')).toContainText('100');
+  await expect(panel.locator('[data-metric="speed"]')).toContainText('0.0');
+  await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('--');
+  await expect(canvas).toHaveAttribute('data-aap-x', '3');
+  await expect(page.getByRole('region', { name: 'Live distance and speed graphs' })).toHaveAttribute(
+    'data-graph-points',
+    '121',
+  );
+  // The yellow band follows the control time.
+  await panel.getByLabel('Control time').selectOption('2000');
+  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('-2 to -0.25 s');
+  // A shot scored at (5, 0): metrics freeze at the shot, AAP→shot = 2 mm.
+  const shot = {
+    t_us: 2_200_000,
+    number: 1,
+    x_mm: 5,
+    y_mm: 0,
+    score_int: 10,
+    score_tenths: 104,
+    inner_ten: false,
+  };
+  send({ type: 'shot', seq: 1, t_us: shot.t_us, data: shot });
+  await expect(panel).toContainText('AT SHOT 1');
+  await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('2.00');
+  // Older trace history can be dropped from the display.
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Max trace length (s)', { exact: true }).fill('0.5');
+  await expect(canvas).toHaveAttribute('data-max-trace-s', '0.5');
+  await page.locator('.display-options > summary').click();
+  // Metrics, graphs and controls fit the viewport without page scrolling.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Simulate shot', exact: true })).toBeInViewport();
+  await expect(panel).toBeInViewport();
 });

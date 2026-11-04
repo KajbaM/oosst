@@ -58,6 +58,49 @@ export interface TraceRender {
   head: TracePoint | null;
   head_color: string;
   legend: { label: string; color: string }[];
+  gradient: GradientLegend | null;
+  control_us: number;
+}
+
+export interface GradientLegend {
+  title: string;
+  unit: string;
+  max: number;
+  stops: { offset: number; color: string }[];
+  ticks: { value: number; offset: number; label: string }[];
+}
+
+/** Control-window metrics of the live trace (`oosst_core::live`). */
+export interface LiveMetrics {
+  reference_t_us: number;
+  window_start_us: number;
+  control_ms: number;
+  at_shot: boolean;
+  aap_x_mm: number | null;
+  aap_y_mm: number | null;
+  p10_0: number | null;
+  p10a0: number | null;
+  p10_5: number | null;
+  p10a5: number | null;
+  speed_mm_s: number | null;
+  s1_mm_s: number | null;
+  s2_mm_s: number | null;
+  l_mm: number;
+  hold_mr_mm: number | null;
+  aap_off_mm: number | null;
+  aap_dev_mm: number | null;
+  shot_x_mm: number | null;
+  shot_y_mm: number | null;
+  aiming_time_s: number | null;
+  coverage_pct: number;
+}
+
+export interface LiveGraphPoint {
+  relative_s: number;
+  t_us: number;
+  distance_mm: number;
+  speed_mm_s: number | null;
+  break_before: boolean;
 }
 
 export interface WireEvent {

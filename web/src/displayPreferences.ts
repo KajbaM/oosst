@@ -8,8 +8,12 @@ export interface DisplayPreferences {
   paper_color: string;
   color_mode: 'time' | 'speed' | 'score' | 'group';
   fade_colors: boolean;
+  speed_scale: 'auto' | 'fixed';
   speed_max_rings_s: number;
-  shot_scope: 'all' | 'series' | 'last' | 'selected';
+  shot_scope: 'none' | 'all' | 'series' | 'last' | 'selected';
+  max_trace_s: number;
+  show_aap: boolean;
+  show_mpi: boolean;
 }
 const key = 'oosst.v1.view.target.display';
 function read(): DisplayPreferences {
@@ -39,4 +43,33 @@ export function useDisplayPreferences() {
     window.dispatchEvent(new Event('oosst-display-preferences'));
   };
   return [settings, update] as const;
+}
+
+export type TracePalette = 'oosst' | 'classic';
+const paletteKey = 'oosst.v1.view.live.trace_palette';
+const readPalette = (): TracePalette => {
+  try {
+    return localStorage.getItem(paletteKey) === 'classic' ? 'classic' : 'oosst';
+  } catch {
+    return 'oosst';
+  }
+};
+/** Time-colour palette (OOSST default or SCATT classic), shared by Live and History. */
+export function useTracePalette() {
+  const [palette, setPalette] = useState(readPalette);
+  useEffect(() => {
+    const update = () => setPalette(readPalette());
+    window.addEventListener('oosst-trace-palette', update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener('oosst-trace-palette', update);
+      window.removeEventListener('storage', update);
+    };
+  }, []);
+  const update = (next: TracePalette) => {
+    localStorage.setItem(paletteKey, next);
+    setPalette(next);
+    window.dispatchEvent(new Event('oosst-trace-palette'));
+  };
+  return [palette, update] as const;
 }
