@@ -107,3 +107,12 @@ test('FR-SET-010 diagnostics endpoint aggregates station health', async ({ reque
   expect(doc.history.errors).toBe(0);
   expect(doc.settings).toHaveProperty('app_load_error');
 });
+
+test('FR-SET-010 diagnostics tab shows station sections', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Diagnostics' }).click();
+  await expect(page.getByRole('heading', { name: 'Diagnostics', level: 1 })).toBeVisible();
+  for (const section of ['Station', 'Stream', 'History', 'Browser'])
+    await expect(page.getByRole('region', { name: `${section} diagnostics` })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+});

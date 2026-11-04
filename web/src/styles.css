@@ -1683,8 +1683,17 @@ td {
   .local-badge {
     display: none;
   }
+  .view-switch {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
   .view-tab {
-    padding: 0 6px;
+    padding: 0 5px;
+    min-width: 0;
+    gap: 3px;
+  }
+  .view-tab svg {
+    display: none;
   }
   .session-bar {
     padding: 10px 14px;

@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { LiveTrace, group_summary_json } from '../pkg/oosst_wasm';
 import {
+  Activity,
   Camera,
   CircleDot,
   Crosshair,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { requestJson } from './api';
 import CameraSettings from './CameraSettings';
+import DiagnosticsView from './DiagnosticsView';
 import HistoryView from './HistoryView';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
@@ -163,7 +165,7 @@ export default function App() {
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const snapshotHandler = useRef<((snapshot: Snapshot) => void) | null>(null);
   const [connected, setConnected] = useState(false);
-  const [view, setView] = useState<'live' | 'settings' | 'history'>('live');
+  const [view, setView] = useState<'live' | 'settings' | 'history' | 'diagnostics'>('live');
   const [historySelection, setHistorySelection] = useState<{ id: string | null; shot: number | null }>({
     id: null,
     shot: null,
@@ -470,6 +472,14 @@ export default function App() {
             >
               <History size={14} /> History
             </button>
+            <button
+              role="tab"
+              aria-selected={view === 'diagnostics'}
+              className={view === 'diagnostics' ? 'view-tab active' : 'view-tab'}
+              onClick={() => setView('diagnostics')}
+            >
+              <Activity size={14} /> Diagnostics
+            </button>
           </div>
           <span className="topbar-divider" />
           <span className={`connection ${connected ? 'is-online' : ''}`}>
@@ -490,6 +500,8 @@ export default function App() {
 
       {view === 'settings' ? (
         <CameraSettings />
+      ) : view === 'diagnostics' ? (
+        <DiagnosticsView />
       ) : view === 'history' ? (
         <HistoryView initialSessionId={historySelection.id} initialShotNumber={historySelection.shot} />
       ) : (
