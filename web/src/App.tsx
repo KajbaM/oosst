@@ -6,6 +6,7 @@ import {
   CircleDot,
   Crosshair,
   History,
+  MousePointerClick,
   Pause,
   Play,
   Plus,
@@ -28,6 +29,7 @@ import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { formatScore } from './score';
 import SessionStats from './SessionStats';
+import ShotCorrection from './ShotCorrection';
 import TargetView from './TargetView';
 import type {
   AimPoint,
@@ -158,6 +160,8 @@ export default function App() {
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const trace = liveView?.trace ?? null;
   const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
+  // Shot placement correction: the corrected position of the last shot.
+  const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
   const traceRef = useRef<LiveTrace | null>(null);
@@ -282,6 +286,11 @@ export default function App() {
       } else if (event.type === 'trace_settings' && typeof event.data === 'object' && event.data !== null) {
         receivedTraceSettings = true;
         acceptTraceSettings(event.data as TraceSettingsConfig, event.t_us ?? 0);
+      } else if (event.type === 'correction' && typeof event.data === 'object' && event.data !== null) {
+        // FR-CAL-014: the station moved stored samples in scope; move ours too.
+        const plan = event.data as { dx_mm: number; dy_mm: number; from_us: number | null };
+        liveTrace.translate_from(plan.dx_mm, plan.dy_mm, plan.from_us ?? Number.NaN);
+        refreshTrace();
       } else if (event.type === 'tracking_lost') {
         liveTrace.observe_absence(event.t_us ?? 0);
         refreshTrace();
@@ -406,6 +415,8 @@ export default function App() {
   const lastShot = snapshot.shots.at(-1);
   const metricRevision = lastShot ? Math.min(snapshot.elapsed_us, lastShot.t_us + 1_500_001) : 0;
   const liveShotCount = snapshot.shots.length;
+  // A new shot (or session) changes which shot is "last": leave correction.
+  useEffect(() => setCorrectionPoint(null), [liveShotCount, snapshot.session_id]);
   useEffect(() => {
     if (!snapshot.session_id || !liveShotCount) {
       setLiveMetrics(null);
@@ -431,7 +442,14 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [snapshot.session_id, snapshot.status, liveShotCount, metricRevision, analysisPreferences.control_ms]);
+  }, [
+    snapshot.session_id,
+    snapshot.status,
+    liveShotCount,
+    metricRevision,
+    analysisPreferences.control_ms,
+    snapshot.corrections?.length,
+  ]);
   const totalTenths = snapshot.shots.reduce((total, shot) => total + shot.score_tenths, 0);
   const average = snapshot.shots.length ? (totalTenths / snapshot.shots.length / 10).toFixed(1) : '—';
   const targetName = targets.find((item) => item.id === snapshot.target_id)?.name ?? '10 m Air Pistol';
@@ -552,6 +570,15 @@ export default function App() {
                   <Plus size={16} /> New session
                 </button>
               ) : null}
+              {snapshot.session_id && lastShot && !correctionPoint && (
+                <button
+                  className="button button-secondary"
+                  title="Move the last shot to where it really landed and correct the calibration"
+                  onClick={() => setCorrectionPoint({ x_mm: lastShot.x_mm, y_mm: lastShot.y_mm })}
+                >
+                  <MousePointerClick size={16} /> Adjust last shot
+                </button>
+              )}
               {snapshot.status === 'created' && (
                 <button className="button button-primary" onClick={() => void command('session.start')}>
                   <Play size={16} /> Start
@@ -615,7 +642,26 @@ export default function App() {
 
           <section className="live-grid">
             <div className="target-panel">
+              {correctionPoint && lastShot && target && (
+                <ShotCorrection
+                  target={target}
+                  shots={snapshot.shots}
+                  inputMode={snapshot.input_mode}
+                  point={correctionPoint}
+                  onPoint={setCorrectionPoint}
+                  onCancel={() => setCorrectionPoint(null)}
+                  onApplied={(next) => {
+                    setCorrectionPoint(null);
+                    snapshotHandler.current?.(next);
+                  }}
+                />
+              )}
               <TargetView
+                correction={
+                  correctionPoint && lastShot
+                    ? { shotNumber: lastShot.number, point: correctionPoint, onPoint: setCorrectionPoint }
+                    : null
+                }
                 target={target}
                 trace={trace}
                 shots={snapshot.shots}

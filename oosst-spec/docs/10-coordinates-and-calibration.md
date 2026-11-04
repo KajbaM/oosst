@@ -205,6 +205,16 @@ When Z changes, the user chooses the scope:
 
 Recomputation uses the stored raw detections (§8). Scores and metrics are re-derived, and the audit log records the change.
 
+**Last-shot correction scopes.** For a last-shot correction (§6.6) "from now" would leave the corrected shot itself where it was, so the correction prompt offers instead (`oosst_core::correction::CorrectionScope`):
+
+| Scope | Effect |
+|---|---|
+| **from the corrected shot** (`from_shot`, default) | The corrected shot and its trace move; earlier shots keep their positions; every later sample uses the new Z. |
+| **current series** (`series`) | Every shot and trace of the corrected shot's series moves, and later samples use the new Z. |
+| **whole session** (`session`, "reposition") | Every shot and trace of the session moves. |
+
+Because Z is the last term of the transform (§4.6, `a = R·a_cam + Z`), a zero change Δ moves every aim point computed with it by exactly Δ. A zero-only correction is therefore applied retroactively by translating the stored shots and trace samples in scope (samples at or after the episode start of the first repositioned shot) and re-scoring the shots; this equals recomputation from raw detections. Corrections that change scale, roll or orientation still need the raw recomputation above. The session stores each applied correction (shot, scope, Δ, first moved shot, cut-off time, time applied) as its audit entry. Camera sessions update the camera calibration zero for the target, so later sessions use it; simulator sessions keep Z in the session.
+
 ---
 
 ## 7. Reduced-distance practice

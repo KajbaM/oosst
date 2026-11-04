@@ -46,6 +46,9 @@ struct AppState {
     stats: Arc<diagnostics::StationStats>,
 }
 
+/// Shots per series (matches the UI and `session_stats` default).
+const SERIES_SIZE: usize = 10;
+
 #[derive(Clone, Serialize)]
 struct ServerEvent {
     #[serde(rename = "type")]
@@ -79,6 +82,39 @@ struct Snapshot {
     input_mode: String,
     elapsed_us: i64,
     shots: Vec<ShotView>,
+    /// Session zero offset Z added to simulated aims (docs/10 §4.6); camera
+    /// sessions keep Z in the camera calibration instead.
+    #[serde(default)]
+    zero_x_mm: f64,
+    #[serde(default)]
+    zero_y_mm: f64,
+    /// Audit log of shot placement corrections (FR-CAL-014).
+    #[serde(default)]
+    corrections: Vec<CorrectionRecord>,
+}
+
+/// One applied shot placement correction (FR-CAL-011/014 audit entry).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct CorrectionRecord {
+    shot_number: usize,
+    scope: oosst_core::correction::CorrectionScope,
+    dx_mm: f64,
+    dy_mm: f64,
+    /// Samples at or after this session time moved; `None` = whole session.
+    from_us: Option<i64>,
+    /// First repositioned shot.
+    first_shot: usize,
+    /// Session time when the correction was applied.
+    applied_us: i64,
+    applied_unix_ms: u128,
+}
+
+#[derive(Deserialize)]
+struct CorrectShotRequest {
+    x_mm: f64,
+    y_mm: f64,
+    #[serde(default)]
+    scope: oosst_core::correction::CorrectionScope,
 }
 
 impl Default for Snapshot {
@@ -91,6 +127,9 @@ impl Default for Snapshot {
             input_mode: "simulator".to_owned(),
             elapsed_us: 0,
             shots: Vec::new(),
+            zero_x_mm: 0.0,
+            zero_y_mm: 0.0,
+            corrections: Vec::new(),
         }
     }
 }
@@ -129,6 +168,14 @@ enum Command {
         x_mm: f64,
         y_mm: f64,
         reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// Move the last shot to (x, y) and apply the zero change to `scope`
+    /// (FR-CAL-011, FR-CAL-014).
+    CorrectShot {
+        x_mm: f64,
+        y_mm: f64,
+        scope: oosst_core::correction::CorrectionScope,
+        reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
 }
 
@@ -318,6 +365,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/api/v1/session/action", post(action))
         .route("/api/v1/session/camera-shot", post(camera_shot))
+        .route("/api/v1/session/correct-shot", post(correct_shot))
         .route("/api/v1/ws", get(websocket))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
@@ -659,6 +707,65 @@ async fn camera_set_zero(
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+/// Shot placement correction (FR-CAL-011/014): moves the last shot to the
+/// given position; the zero change applies to `scope` and future shots. For
+/// camera sessions the camera calibration zero is updated as well.
+async fn correct_shot(
+    State(state): State<AppState>,
+    Json(request): Json<CorrectShotRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let unavailable = || {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Station is unavailable".to_owned(),
+        )
+    };
+    let (reply, result) = oneshot::channel();
+    state
+        .commands
+        .send(Command::CorrectShot {
+            x_mm: request.x_mm,
+            y_mm: request.y_mm,
+            scope: request.scope,
+            reply,
+        })
+        .await
+        .map_err(|_| unavailable())?;
+    let plan = result
+        .await
+        .map_err(|_| unavailable())?
+        .map_err(|message| (StatusCode::CONFLICT, message))?;
+    let current = session(State(state.clone()))
+        .await
+        .map_err(|status| (status, "Could not read session".to_owned()))?
+        .0;
+    let mut camera_zero = Value::Null;
+    if current.input_mode == "camera" {
+        // Z lives in the camera calibration: Z_new = Z_old + Δ (docs/10 §6.6).
+        let settings = state.camera_settings.snapshot();
+        if let Some(device) = settings.selected_device_id.as_deref() {
+            if let Some(calibration) = settings
+                .calibrations
+                .get(&format!("{device}|{}", current.target_id))
+            {
+                let updated = camera::set_zero(
+                    device,
+                    &current.target_id,
+                    calibration.zero_x_mm + plan.dx_mm,
+                    calibration.zero_y_mm + plan.dy_mm,
+                    &state.camera_settings,
+                )
+                .map_err(|error| (StatusCode::CONFLICT, error))?;
+                camera_zero =
+                    json!({"zero_x_mm": updated.zero_x_mm, "zero_y_mm": updated.zero_y_mm});
+            }
+        }
+    }
+    Ok(Json(
+        json!({"correction": plan, "camera_zero": camera_zero, "session": current}),
+    ))
 }
 
 async fn camera_shot(
@@ -1057,6 +1164,9 @@ struct Actor {
     simulator_last_us: i64,
     /// Planned automatic shots the trace gate refused (A10).
     simulator_skipped_shots: u64,
+    /// Corrections of samples already handed to the history writer, applied
+    /// with the next commit (FR-CAL-014).
+    pending_shifts: Vec<history::SampleShift>,
     events: broadcast::Sender<ServerEvent>,
 }
 
@@ -1211,8 +1321,13 @@ async fn commit_history(
 ) -> Result<(), String> {
     if let Some(writer) = writer {
         let points = std::mem::take(&mut actor.recorded_points);
-        if let Err(error) = writer.save(actor.snapshot.clone(), points.clone()).await {
+        let shifts = std::mem::take(&mut actor.pending_shifts);
+        if let Err(error) = writer
+            .save_with_shifts(actor.snapshot.clone(), points.clone(), shifts.clone())
+            .await
+        {
             actor.recorded_points = points;
+            actor.pending_shifts = shifts;
             actor.snapshot = saved.clone();
             if actor.snapshot.status == "running" || actor.snapshot.status == "paused" {
                 actor.snapshot.status = "paused".to_owned();
@@ -1296,6 +1411,16 @@ async fn run_actor_with_history(
                     let mut result = actor.action(&name);
                     if result.is_ok() { result = commit_history(&mut actor,writer.as_ref(),&mut saved).await; }
                     if result.is_err() { while pending.try_recv().is_ok() {} }
+                    let _ = reply.send(result);
+                    actor.publish_state();
+                }
+                Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {
+                    let mut result = actor.correct_last_shot(x_mm, y_mm, scope);
+                    if result.is_ok() {
+                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                            result = Err(error);
+                        }
+                    }
                     let _ = reply.send(result);
                     actor.publish_state();
                 }
@@ -1388,6 +1513,7 @@ impl Actor {
             simulator_ticks: 0,
             simulator_last_us: 0,
             simulator_skipped_shots: 0,
+            pending_shifts: Vec::new(),
             events,
         }
     }
@@ -1420,7 +1546,9 @@ impl Actor {
             input_mode,
             elapsed_us: 0,
             shots: Vec::new(),
+            ..Snapshot::default()
         };
+        self.pending_shifts.clear();
         self.session_started = None;
         self.accept_audio_after = None;
         self.paused_at = None;
@@ -1536,7 +1664,11 @@ impl Actor {
 
     fn publish_simulator_aim_at(&mut self, t_us: i64) -> Option<oosst_core::AimPosition> {
         let target = self.target.as_ref()?;
-        let aim = oosst_core::simulator_aim(target, t_us);
+        let motion = oosst_core::simulator_aim(target, t_us);
+        let aim = oosst_core::AimPosition {
+            x_mm: motion.x_mm + self.snapshot.zero_x_mm,
+            y_mm: motion.y_mm + self.snapshot.zero_y_mm,
+        };
         self.aim_seq += 1;
         self.trace_gate.push(aim.x_mm, aim.y_mm, t_us, self.aim_seq);
         self.record_trace_point();
@@ -1670,6 +1802,118 @@ impl Actor {
         });
         self.publish_state();
         Ok(())
+    }
+
+    /// Moves the last shot to the clicked position and applies the zero
+    /// change Δ to the shots and samples in `scope` and to all future
+    /// simulated aims (FR-CAL-011, FR-CAL-014, docs/10 §6.6–6.7).
+    fn correct_last_shot(
+        &mut self,
+        x_mm: f64,
+        y_mm: f64,
+        scope: oosst_core::correction::CorrectionScope,
+    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
+        use oosst_core::correction::{plan_last_shot_correction, rescore, CorrectionShot};
+        if self.snapshot.session_id.is_none() {
+            return Err("No session is active".to_owned());
+        }
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
+        let shots: Vec<_> = self
+            .snapshot
+            .shots
+            .iter()
+            .map(|shot| CorrectionShot {
+                number: shot.number,
+                episode_start_us: shot.episode_start_us,
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+            })
+            .collect();
+        let plan = plan_last_shot_correction(
+            target,
+            oosst_core::AimPosition {
+                x_mm: self.snapshot.zero_x_mm,
+                y_mm: self.snapshot.zero_y_mm,
+            },
+            &shots,
+            oosst_core::AimPosition { x_mm, y_mm },
+            scope,
+            SERIES_SIZE,
+        )
+        .map_err(|error| match error {
+            oosst_core::correction::CorrectionError::NoShot => "No shot to correct".to_owned(),
+            other => format!("Invalid correction: {other:?}"),
+        })?;
+        let mut moved = Vec::new();
+        for shot in self
+            .snapshot
+            .shots
+            .iter_mut()
+            .filter(|shot| plan.moves_shot(shot.number))
+        {
+            let position = plan.apply(oosst_core::AimPosition {
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+            });
+            let score = rescore(target, position)
+                .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
+            moved.push((shot.number, position, score));
+        }
+        for (number, position, score) in moved {
+            if let Some(shot) = self
+                .snapshot
+                .shots
+                .iter_mut()
+                .find(|shot| shot.number == number)
+            {
+                shot.x_mm = position.x_mm;
+                shot.y_mm = position.y_mm;
+                shot.score_int = score.score_int;
+                shot.score_tenths = score.score_tenths;
+                shot.inner_ten = score.inner_ten;
+            }
+        }
+        self.trace_gate
+            .translate_from(plan.dx_mm, plan.dy_mm, plan.from_us);
+        for recorded in &mut self.recorded_points {
+            if plan.moves_sample(recorded.point.t_us) {
+                recorded.point.x_mm += plan.dx_mm;
+                recorded.point.y_mm += plan.dy_mm;
+            }
+        }
+        self.pending_shifts.push(history::SampleShift {
+            from_us: plan.from_us,
+            dx_mm: plan.dx_mm,
+            dy_mm: plan.dy_mm,
+        });
+        if self.snapshot.input_mode != "camera" {
+            self.snapshot.zero_x_mm = plan.zero_x_mm;
+            self.snapshot.zero_y_mm = plan.zero_y_mm;
+        }
+        self.snapshot.corrections.push(CorrectionRecord {
+            shot_number: plan.shot_number,
+            scope: plan.scope,
+            dx_mm: plan.dx_mm,
+            dy_mm: plan.dy_mm,
+            from_us: plan.from_us,
+            first_shot: plan.first_shot,
+            applied_us: self.snapshot.elapsed_us,
+            applied_unix_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_millis()),
+        });
+        self.shot_seq += 1;
+        let _ = self.events.send(ServerEvent {
+            kind: "correction",
+            ch: "shot",
+            seq: self.shot_seq,
+            t_us: self.snapshot.elapsed_us,
+            data: serde_json::to_value(plan).unwrap_or(Value::Null),
+        });
+        Ok(plan)
     }
 
     fn refresh_elapsed(&mut self) {
@@ -2252,6 +2496,90 @@ mod tests {
         assert_eq!((shot.x_mm, shot.y_mm), (8.0, 0.0));
         assert_eq!(shot.score_int, 10);
         assert_eq!(shot.score_tenths, 100);
+    }
+
+    #[test]
+    fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
+        use oosst_core::correction::CorrectionScope;
+        let (events, mut received) = broadcast::channel(64);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session("correction".into(), default_target(), "simulator".into())
+            .expect("session");
+        assert!(actor
+            .correct_last_shot(0.0, 0.0, CorrectionScope::FromShot)
+            .is_err());
+        actor.snapshot.shots = (1..=3)
+            .map(|number| ShotView {
+                episode_start_us: (number as i64 - 1) * 10_000_000,
+                t_us: (number as i64 - 1) * 10_000_000 + 4_000_000,
+                timing_approx: false,
+                number,
+                x_mm: 3.0,
+                y_mm: -1.0,
+                score_int: 10,
+                score_tenths: 105,
+                inner_ten: true,
+            })
+            .collect();
+        actor.recorded_points = [5_000_000, 15_000_000, 25_000_000]
+            .into_iter()
+            .enumerate()
+            .map(|(index, t_us)| history::RecordedPoint {
+                episode_start_us: t_us - 5_000_000,
+                point: oosst_core::trace::TracePoint {
+                    x_mm: 3.0,
+                    y_mm: -1.0,
+                    t_us,
+                    seq: index as u64 + 1,
+                    break_before: index == 0,
+                },
+            })
+            .collect();
+        actor.trace_gate.push(3.0, -1.0, 24_000_000, 1);
+        // AT-CAL-05 geometry: last shot (3, −1) → (0, 0), Δ = (−3, +1).
+        let plan = actor
+            .correct_last_shot(0.0, 0.0, CorrectionScope::FromShot)
+            .expect("corrected");
+        assert_eq!((plan.dx_mm, plan.dy_mm), (-3.0, 1.0));
+        let shots = &actor.snapshot.shots;
+        assert_eq!((shots[2].x_mm, shots[2].y_mm), (0.0, 0.0));
+        assert_eq!(shots[2].score_tenths, 109);
+        assert_eq!((shots[1].x_mm, shots[1].score_tenths), (3.0, 105));
+        let moved: Vec<_> = actor
+            .recorded_points
+            .iter()
+            .map(|recorded| recorded.point.x_mm)
+            .collect();
+        assert_eq!(moved, [3.0, 3.0, 0.0]);
+        assert_eq!(actor.trace_gate.points()[0].x_mm, 0.0);
+        assert_eq!(actor.pending_shifts.len(), 1);
+        assert_eq!(actor.snapshot.corrections[0].first_shot, 3);
+        // The new zero applies to every later simulated aim.
+        assert_eq!(
+            (actor.snapshot.zero_x_mm, actor.snapshot.zero_y_mm),
+            (-3.0, 1.0)
+        );
+        let motion = oosst_core::simulator_aim(actor.target.as_ref().expect("target"), 30_000_000);
+        let aim = actor.publish_simulator_aim_at(30_000_000).expect("aim");
+        assert_eq!((aim.x_mm, aim.y_mm), (motion.x_mm - 3.0, motion.y_mm + 1.0));
+        let mut kinds = Vec::new();
+        while let Ok(event) = received.try_recv() {
+            kinds.push(event.kind);
+        }
+        assert!(kinds.contains(&"correction"));
+        // Whole session: every shot moves by the new Δ.
+        let plan = actor
+            .correct_last_shot(1.0, 0.0, CorrectionScope::Session)
+            .expect("session correction");
+        assert_eq!(plan.from_us, None);
+        let xs: Vec<_> = actor.snapshot.shots.iter().map(|shot| shot.x_mm).collect();
+        assert_eq!(xs, [4.0, 4.0, 1.0]);
+        assert_eq!(actor.snapshot.zero_x_mm, -2.0);
+        assert_eq!(actor.snapshot.corrections.len(), 2);
+        assert!(actor
+            .correct_last_shot(f64::NAN, 0.0, CorrectionScope::Session)
+            .is_err());
     }
 
     #[test]

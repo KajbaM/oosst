@@ -22,6 +22,8 @@ interface Props {
   externalPlayhead?: number | null;
   /** Control-window metrics: draws the average aiming point (AAP) cross. */
   live?: LiveMetrics | null;
+  /** Shot placement correction mode: clicks and drags move `point`. */
+  correction?: { shotNumber: number; point: AimPoint; onPoint: (point: AimPoint) => void } | null;
 }
 
 type GroupCenter = { mpi_x_mm: number | null; mpi_y_mm: number | null };
@@ -62,7 +64,11 @@ export default function TargetView({
   renderStyled,
   externalPlayhead,
   live,
+  correction,
 }: Props) {
+  // Drawing transform of the last frame, for canvas → target mm conversion.
+  const geometry = useRef({ centerX: 400, centerY: 400, scale: 1 });
+  const correcting = useRef(false);
   const [display, setDisplay] = useDisplayPreferences();
   const [palette, setPalette] = useTracePalette();
   const classic = palette === 'classic';
@@ -254,6 +260,7 @@ export default function TargetView({
       context.fill();
     }
 
+    geometry.current = { centerX, centerY, scale };
     const toCanvas = ({ x_mm, y_mm }: AimPoint) => ({
       x: centerX + x_mm * scale,
       y: centerY - y_mm * scale,
@@ -375,6 +382,38 @@ export default function TargetView({
       drawCross(aap, '#19c3e6', 8, true);
     }
 
+    if (correction) {
+      const original = shots.find((shot) => shot.number === correction.shotNumber);
+      const radius = Math.max(5, (target.default_projectile_diameter_mm * scale) / 2);
+      const to = toCanvas(correction.point);
+      context.save();
+      if (original) {
+        const from = toCanvas(original);
+        context.setLineDash([4, 3]);
+        context.strokeStyle = '#7b8580';
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.arc(from.x, from.y, radius, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
+        context.strokeStyle = '#19c3e6';
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+        context.stroke();
+      }
+      context.beginPath();
+      context.arc(to.x, to.y, radius, 0, Math.PI * 2);
+      context.fillStyle = 'rgba(25, 195, 230, 0.55)';
+      context.fill();
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 2;
+      context.stroke();
+      context.restore();
+      drawCross(to, '#19c3e6', radius + 7);
+    }
+
     context.beginPath();
     context.moveTo(centerX - 9, centerY);
     context.lineTo(centerX + 9, centerY);
@@ -385,6 +424,7 @@ export default function TargetView({
     context.stroke();
   }, [
     canvasSize,
+    correction,
     live,
     sessionGroup,
     displayTrace,
@@ -402,6 +442,14 @@ export default function TargetView({
     selectedShotNumber,
   ]);
 
+  /** Pointer position in nominal target millimetres. */
+  function toTarget(event: React.PointerEvent<HTMLCanvasElement>): AimPoint {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const { centerX, centerY, scale } = geometry.current;
+    const x = ((event.clientX - bounds.left) * 800) / bounds.width;
+    const y = ((event.clientY - bounds.top) * 800) / bounds.height;
+    return { x_mm: (x - centerX) / scale, y_mm: -(y - centerY) / scale };
+  }
   const seriesCount = Math.max(1, Math.ceil((shots.at(-1)?.number ?? 1) / 10));
   return (
     <div className="target-view">
@@ -656,16 +704,23 @@ export default function TargetView({
       <div className="target-stage" aria-label="Live target and aim trace">
         <canvas
           ref={canvasRef}
-          className="target-canvas"
+          className={correction ? 'target-canvas correcting' : 'target-canvas'}
           aria-label="Target with live aiming trace and shot markers"
-          onDoubleClick={fitTarget}
+          onDoubleClick={correction ? undefined : fitTarget}
           onPointerDown={(event) => {
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
             event.currentTarget.setPointerCapture(event.pointerId);
+            correcting.current = Boolean(correction) && pointers.current.size === 1;
+            if (correcting.current) correction?.onPoint(toTarget(event));
           }}
           onPointerMove={(event) => {
             const previous = pointers.current.get(event.pointerId);
             if (!previous) return;
+            if (correcting.current && pointers.current.size === 1) {
+              correction?.onPoint(toTarget(event));
+              return;
+            }
+            correcting.current = false;
             const bounds = event.currentTarget.getBoundingClientRect();
             const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1];
             if (other) {
@@ -684,6 +739,7 @@ export default function TargetView({
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
           }}
           onPointerUp={(event) => {
+            correcting.current = false;
             pointers.current.delete(event.pointerId);
             event.currentTarget.releasePointerCapture(event.pointerId);
           }}
@@ -712,6 +768,8 @@ export default function TargetView({
           data-paper-color={display.paper_color}
           data-color-mode={display.color_mode}
           data-max-trace-s={display.max_trace_s}
+          data-correction-x={correction?.point.x_mm ?? ''}
+          data-correction-y={correction?.point.y_mm ?? ''}
           data-aap-x={live?.aap_x_mm ?? ''}
           data-aap-y={live?.aap_y_mm ?? ''}
           data-fade-colors={display.fade_colors}

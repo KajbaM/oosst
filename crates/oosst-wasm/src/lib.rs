@@ -116,6 +116,12 @@ impl LiveTrace {
         serde_json::to_string(&self.inner.render_at(classic, playhead_us as i64))
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
+    /// Applies a broadcast shot correction: samples at or after `from_us`
+    /// (all when `from_us` is not finite) move by (dx, dy) (FR-CAL-014).
+    pub fn translate_from(&mut self, dx_mm: f64, dy_mm: f64, from_us: f64) {
+        self.inner
+            .translate_from(dx_mm, dy_mm, from_us.is_finite().then_some(from_us as i64));
+    }
     pub fn end_episode(&mut self) {
         self.inner.end_episode();
     }
@@ -240,6 +246,67 @@ pub fn metric_definitions_json() -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Preview of a last-shot correction (FR-CAL-011/014) for `shots_json`
+/// (station shots, number order): Δ, first repositioned shot, the
+/// large-correction warning and the corrected last-shot score. Uses the same
+/// core planner as the station.
+#[wasm_bindgen]
+pub fn shot_correction_preview_json(
+    target_json: &str,
+    shots_json: &str,
+    click_x_mm: f64,
+    click_y_mm: f64,
+    scope: &str,
+) -> Result<String, JsValue> {
+    use oosst_core::correction::{
+        large_correction_limit_mm, plan_last_shot_correction, rescore, CorrectionScope,
+        CorrectionShot,
+    };
+    let target: Target =
+        serde_json::from_str(target_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let values: Vec<serde_json::Value> =
+        serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let scope: CorrectionScope = serde_json::from_value(serde_json::Value::String(scope.into()))
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let shots = values
+        .iter()
+        .map(|shot| {
+            Some(CorrectionShot {
+                number: usize::try_from(shot["number"].as_u64()?).ok()?,
+                episode_start_us: shot["episode_start_us"].as_i64().unwrap_or(0),
+                x_mm: shot["x_mm"].as_f64()?,
+                y_mm: shot["y_mm"].as_f64()?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| JsValue::from_str("Invalid shot list"))?;
+    let click = oosst_core::AimPosition {
+        x_mm: click_x_mm,
+        y_mm: click_y_mm,
+    };
+    let plan = plan_last_shot_correction(
+        &target,
+        oosst_core::AimPosition {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        },
+        &shots,
+        click,
+        scope,
+        10,
+    )
+    .map_err(|error| JsValue::from_str(&format!("{error:?}")))?;
+    let score =
+        rescore(&target, click).map_err(|error| JsValue::from_str(&format!("{error:?}")))?;
+    serde_json::to_string(&serde_json::json!({
+        "plan": plan,
+        "score": score,
+        "moved_shots": shots.iter().filter(|shot| plan.moves_shot(shot.number)).count(),
+        "large_limit_mm": large_correction_limit_mm(&target),
+    }))
+    .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -347,6 +414,34 @@ mod tests {
         assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
         assert_eq!(stats["timing"]["duration_s"], 5.0);
         assert!(super::session_statistics_json(shots, "", None).is_ok());
+    }
+    #[test]
+    fn fr_cal_011_wasm_correction_preview_matches_the_core_planner() {
+        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+        let shots = r#"[{"number":1,"episode_start_us":0,"t_us":4000000,"x_mm":3,"y_mm":-1},
+            {"number":2,"episode_start_us":10000000,"t_us":14000000,"x_mm":3,"y_mm":-1}]"#;
+        let preview: serde_json::Value = serde_json::from_str(
+            &super::shot_correction_preview_json(target, shots, 0.0, 0.0, "from_shot")
+                .expect("preview"),
+        )
+        .expect("JSON");
+        assert_eq!(preview["plan"]["dx_mm"], -3.0);
+        assert_eq!(preview["plan"]["from_us"], 10_000_000);
+        assert_eq!(preview["moved_shots"], 1);
+        assert_eq!(preview["score"]["score_tenths"], 109);
+        assert_eq!(preview["plan"]["large"], false);
+        let session: serde_json::Value = serde_json::from_str(
+            &super::shot_correction_preview_json(target, shots, 0.0, 0.0, "session")
+                .expect("preview"),
+        )
+        .expect("JSON");
+        assert_eq!(session["moved_shots"], 2);
+        let mut trace = super::LiveTrace::new();
+        trace.push_sample(3.0, -1.0, 0.0, 1.0);
+        trace.translate_from(-3.0, 1.0, f64::NAN);
+        let render: serde_json::Value =
+            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+        assert_eq!(render["head"]["x_mm"], 0.0);
     }
     use super::score_json;
 

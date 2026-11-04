@@ -893,6 +893,9 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
   send({ type: 'shot', seq: 1, t_us: shot.t_us, data: shot });
   await expect(panel).toContainText('AT SHOT 1');
   await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('2.00');
+  // A broadcast shot correction moves the live trace (FR-CAL-014).
+  send({ type: 'correction', seq: 2, t_us: 2_300_000, data: { dx_mm: 1, dy_mm: 0, from_us: null } });
+  await expect(canvas).toHaveAttribute('data-aap-x', '4');
   // Session statistics are available beside the live target.
   await page.getByRole('tab', { name: 'Statistics' }).click();
   await expect(page.getByRole('figure', { name: 'Score trend' })).toBeVisible();
@@ -1163,4 +1166,71 @@ test('FR-SET-004 detection methods panel shows the measured cost per detector', 
   await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('1.50 ms');
   // D4 is not built, so it has no row.
   await expect(cost.getByRole('row', { name: /D4/ })).toHaveCount(0);
+});
+
+test('FR-CAL-011 last shot is adjusted on the target and the calibration change is scoped', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const created = await request.post('/api/v1/session', {
+    data: { title: 'Shot correction', target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+  });
+  expect(created.ok()).toBe(true);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.start' } })).ok()).toBe(true);
+  // Manual shots are refused while the simulated aim is off the target.
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return ((await (await request.get('/api/v1/session')).json()) as { shots: unknown[] }).shots.length;
+      },
+      { timeout: 20_000, intervals: [300] },
+    )
+    .toBeGreaterThan(0);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Adjust last shot' }).click();
+  const bar = page.getByRole('region', { name: 'Shot correction' });
+  await expect(bar).toBeVisible();
+  // Click the target centre: the corrected position is (0, 0).
+  const canvas = page.locator('canvas.target-canvas');
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect
+    .poll(async () => Math.abs(Number(await canvas.getAttribute('data-correction-x'))))
+    .toBeLessThan(0.5);
+  await bar.getByLabel('Nudge step').selectOption('0.5');
+  const before = Number(await canvas.getAttribute('data-correction-x'));
+  await bar.getByRole('button', { name: 'Nudge right' }).click();
+  await expect
+    .poll(async () => Number(await canvas.getAttribute('data-correction-x')) - before)
+    .toBeCloseTo(0.5, 6);
+  const corrected = {
+    x: Number(await canvas.getAttribute('data-correction-x')),
+    y: Number(await canvas.getAttribute('data-correction-y')),
+  };
+  await bar.getByRole('button', { name: 'Apply…' }).click();
+  const dialog = page.getByRole('form', { name: 'Apply shot correction' });
+  await expect(dialog).toContainText('Which shots should the new calibration apply to?');
+  await expect(dialog.getByLabel(/Last shot and following shots/)).toBeChecked();
+  await dialog.getByLabel(/All shots in this session/).check();
+  await dialog.getByRole('button', { name: 'Apply correction' }).click();
+  await expect(bar).toHaveCount(0);
+  const session = (await (await request.get('/api/v1/session')).json()) as {
+    shots: { x_mm: number; y_mm: number; score_tenths: number }[];
+    corrections: { scope: string; first_shot: number }[];
+  };
+  const last = session.shots.at(-1)!;
+  expect(last.x_mm).toBeCloseTo(corrected.x, 6);
+  expect(last.y_mm).toBeCloseTo(corrected.y, 6);
+  expect(last.score_tenths).toBeGreaterThanOrEqual(104);
+  expect(session.corrections).toEqual([expect.objectContaining({ scope: 'session', first_shot: 1 })]);
+  // The shot table shows the corrected score.
+  await expect(page.locator('.shots-section .table-scroll tbody tr').first()).toContainText(
+    (last.score_tenths / 10).toFixed(1),
+  );
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
 });

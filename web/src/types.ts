@@ -28,6 +28,20 @@ export interface Snapshot {
   input_mode: 'simulator' | 'camera';
   elapsed_us: number;
   shots: Shot[];
+  zero_x_mm?: number;
+  zero_y_mm?: number;
+  corrections?: CorrectionRecord[];
+}
+
+/** An applied shot placement correction (FR-CAL-011/014 audit entry). */
+export interface CorrectionRecord {
+  shot_number: number;
+  scope: 'from_shot' | 'series' | 'session';
+  dx_mm: number;
+  dy_mm: number;
+  from_us: number | null;
+  first_shot: number;
+  applied_us: number;
 }
 
 export interface AimPoint {

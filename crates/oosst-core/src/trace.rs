@@ -395,6 +395,24 @@ impl LiveTrace {
         }
     }
 
+    /// Moves the samples at or after `from_us` (all when `None`) by
+    /// (dx, dy), including the ghost trace: a zero correction applied
+    /// retroactively (FR-CAL-014, `crate::correction`).
+    pub fn translate_from(&mut self, dx_mm: f64, dy_mm: f64, from_us: Option<i64>) {
+        if !dx_mm.is_finite() || !dy_mm.is_finite() {
+            return;
+        }
+        for point in &mut self.points {
+            if from_us.is_none_or(|from| point.t_us >= from) {
+                point.x_mm += dx_mm;
+                point.y_mm += dy_mm;
+            }
+        }
+        if let Some(ghost) = self.ghost.as_mut() {
+            ghost.translate_from(dx_mm, dy_mm, from_us);
+        }
+    }
+
     pub fn break_path(&mut self) {
         self.break_pending = true;
     }
@@ -612,6 +630,27 @@ impl LiveTrace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_cal_014_translate_from_moves_samples_in_scope_and_the_ghost() {
+        let mut trace = LiveTrace::default();
+        trace.push(0.0, 0.0, 0, 1);
+        trace.push(1.0, 0.0, 10_000, 2);
+        trace.translate_from(2.0, -1.0, Some(10_000));
+        let points = trace.points();
+        assert_eq!((points[0].x_mm, points[0].y_mm), (0.0, 0.0));
+        assert_eq!((points[1].x_mm, points[1].y_mm), (3.0, -1.0));
+        trace.shot(10_000);
+        trace.observe_absence(2_000_000);
+        trace.advance(3_500_000);
+        trace.push(0.0, 0.0, 3_600_000, 3);
+        trace.translate_from(1.0, 1.0, None);
+        assert_eq!(trace.points()[0].x_mm, 1.0);
+        let ghost = trace.render(false).ghost_segments;
+        assert_eq!(ghost[0].from.x_mm, 1.0);
+        trace.translate_from(f64::NAN, 0.0, None);
+        assert_eq!(trace.points()[0].x_mm, 1.0);
+    }
 
     #[test]
     fn fr_live_002_gap_break_setting_bridges_short_detection_dropouts() {

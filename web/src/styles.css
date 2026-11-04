@@ -2112,3 +2112,116 @@ td {
 .live-side .score-pill + .x-mark {
   margin-left: 5px;
 }
+.target-canvas.correcting,
+.target-canvas.correcting:active {
+  cursor: crosshair;
+}
+.correction-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #19c3e666;
+  background: #16292c;
+  color: #c9e9ef;
+  font-size: 11px;
+}
+.correction-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.correction-heading strong {
+  color: #7fe1f4;
+  font-size: 13px;
+}
+.correction-heading span {
+  color: #9fc3ca;
+}
+.correction-readout {
+  display: flex;
+  gap: 12px;
+  font:
+    12px/1.2 ui-monospace,
+    SFMono-Regular,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+.correction-readout b {
+  color: #eef1ea;
+  font-weight: 600;
+}
+.correction-nudge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.correction-nudge .icon-button {
+  width: 30px;
+  min-height: 30px;
+}
+.correction-nudge select {
+  padding: 5px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  color: #e8e9e3;
+  background: #171c19;
+}
+.correction-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.correction-dialog {
+  width: min(520px, calc(100vw - 24px));
+}
+.correction-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 10px;
+  padding: 0;
+  border: 0;
+}
+.correction-scopes legend {
+  margin-bottom: 6px;
+  color: #9da79f;
+  font-size: 11px;
+}
+.correction-dialog .correction-scopes input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: #19c3e6;
+}
+.correction-dialog .correction-scopes label {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border: 1px solid #3a443d;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.correction-dialog .correction-scopes label.selected {
+  border-color: #19c3e6;
+  background: #16292c;
+}
+.correction-scopes label span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.correction-scopes strong {
+  font-size: 13px;
+}
+.correction-scopes small {
+  color: #a9b3aa;
+  font-size: 11px;
+  line-height: 1.35;
+}

@@ -228,6 +228,7 @@ CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for:
 - `/api/v1/presets`
 
 ### 4.4 Sessions
+- `POST /api/v1/session/correct-shot` `{x_mm, y_mm, scope: from_shot|series|session}` (FR-CAL-011/014, docs/10 §6.6–6.7): moves the current session's last shot to (x, y); Δ = (x, y) − last shot is applied to the shots and samples in `scope` and to Z for all later samples (camera sessions: the camera calibration zero). Returns `{correction, camera_zero, session}`; 409 when there is no shot or the coordinate is invalid. All clients receive a `correction` message on the `shot` channel with the plan (`dx_mm`, `dy_mm`, `from_us` — `null` for the whole session —, `first_shot`, `scope`, `large`) followed by `state`; they translate their live and ghost traces the same way.
 - `GET /api/v1/sessions?shooter_id=&discipline_id=&target_id=&from=&to=&q=&limit=&cursor=`
 - `GET /api/v1/sessions/{id}` (metadata + summary). `PATCH` updates title, notes, tags and conditions. `DELETE` deletes permanently.
 - `GET /api/v1/sessions/{id}/shots?include_deleted=` and `/series`, `/phases`, `/episodes`, `/sound-events`, `/annotations`, `/audit`

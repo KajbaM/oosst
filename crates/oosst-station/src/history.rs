@@ -23,9 +23,19 @@ pub struct RecordedPoint {
     pub point: TracePoint,
 }
 
+/// A retroactive zero correction of stored samples (FR-CAL-014): samples
+/// at or after `from_us` (all when `None`) move by (dx, dy).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SampleShift {
+    pub from_us: Option<i64>,
+    pub dx_mm: f64,
+    pub dy_mm: f64,
+}
+
 struct WriteRequest {
     snapshot: Snapshot,
     points: Vec<RecordedPoint>,
+    shifts: Vec<SampleShift>,
     reply: oneshot::Sender<Result<(), String>>,
 }
 
@@ -100,7 +110,18 @@ impl HistoryWriter {
         });
         Self { sender, stats }
     }
+    #[cfg(test)]
     pub async fn save(&self, snapshot: Snapshot, points: Vec<RecordedPoint>) -> Result<(), String> {
+        self.save_with_shifts(snapshot, points, Vec::new()).await
+    }
+    /// Commits the snapshot, applying `shifts` to already stored samples
+    /// before the new `points` are inserted (one transaction).
+    pub async fn save_with_shifts(
+        &self,
+        snapshot: Snapshot,
+        points: Vec<RecordedPoint>,
+        shifts: Vec<SampleShift>,
+    ) -> Result<(), String> {
         let (reply, result) = oneshot::channel();
         self.stats.queued.fetch_add(1, Ordering::Relaxed);
         if let Err(error) = self
@@ -108,6 +129,7 @@ impl HistoryWriter {
             .send(WriteRequest {
                 snapshot,
                 points,
+                shifts,
                 reply,
             })
             .await
@@ -202,7 +224,12 @@ impl HistoryStore {
         let thread_stats = Arc::clone(&stats);
         std::thread::spawn(move || {
             while let Some(request) = receiver.blocking_recv() {
-                let result = save(&mut connection, &request.snapshot, &request.points);
+                let result = save(
+                    &mut connection,
+                    &request.snapshot,
+                    &request.points,
+                    &request.shifts,
+                );
                 thread_stats.record(&result);
                 let _ = request.reply.send(result);
             }
@@ -428,6 +455,7 @@ fn save(
     connection: &mut Connection,
     snapshot: &Snapshot,
     points: &[RecordedPoint],
+    shifts: &[SampleShift],
 ) -> Result<(), String> {
     let Some(id) = snapshot.session_id.as_ref() else {
         return Ok(());
@@ -443,6 +471,14 @@ fn save(
         status=excluded.status,duration_us=excluded.duration_us,snapshot_json=excluded.snapshot_json,
         updated_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')",params![id,snapshot.title,snapshot.target_id,snapshot.input_mode,
             snapshot.status,snapshot.elapsed_us,text,target,env!("CARGO_PKG_VERSION")]).map_err(|error| error.to_string())?;
+    for shift in shifts {
+        transaction
+            .execute(
+                "UPDATE aim_sample SET x_mm=x_mm+?1,y_mm=y_mm+?2 WHERE session_id=?3 AND (?4 IS NULL OR t_us>=?4)",
+                params![shift.dx_mm, shift.dy_mm, id, shift.from_us],
+            )
+            .map_err(|error| error.to_string())?;
+    }
     {
         let mut insert = transaction.prepare("INSERT INTO shot(session_id,number,t_us,episode_start_us,snapshot_json) VALUES(?1,?2,?3,?4,?5)
             ON CONFLICT(session_id,number) DO UPDATE SET snapshot_json=excluded.snapshot_json").map_err(|error| error.to_string())?;
@@ -525,6 +561,7 @@ mod tests {
                 score_tenths: 108,
                 inner_ten: true,
             }],
+            ..Default::default()
         };
         let points = (0..=200)
             .map(|index| RecordedPoint {
@@ -538,7 +575,10 @@ mod tests {
                 },
             })
             .collect();
-        writer.save(snapshot, points).await.expect("committed");
+        writer
+            .save(snapshot.clone(), points)
+            .await
+            .expect("committed");
         assert_eq!(
             store.sessions().expect("list")[0]["analysis"]["total_tenths"],
             108
@@ -560,6 +600,24 @@ mod tests {
             .expect("session");
         assert_eq!(metrics["rows"].as_array().expect("metric rows").len(), 1);
         assert!(store.shot("saved-test", 2).expect("missing shot").is_none());
+        // FR-CAL-014: a retroactive correction moves stored samples in scope.
+        writer
+            .save_with_shifts(
+                snapshot.clone(),
+                Vec::new(),
+                vec![SampleShift {
+                    from_us: Some(1_000_000),
+                    dx_mm: 2.0,
+                    dy_mm: -1.0,
+                }],
+            )
+            .await
+            .expect("shift committed");
+        let shifted = store.shot("saved-test", 1).expect("shot").expect("exists");
+        assert_eq!(shifted["points"][99]["x_mm"], 0.99);
+        assert_eq!(shifted["points"][99]["y_mm"], 0.0);
+        assert_eq!(shifted["points"][100]["x_mm"], 3.0);
+        assert_eq!(shifted["points"][100]["y_mm"], -1.0);
         drop(writer);
         drop(store);
         let (reopened, writer) = HistoryStore::open(path.clone()).expect("reopen");
