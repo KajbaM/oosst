@@ -50,10 +50,43 @@ pub struct TraceSegment {
     pub end_color: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct LegendEntry {
-    pub label: &'static str,
-    pub color: &'static str,
+    pub label: String,
+    pub color: String,
+}
+
+impl LegendEntry {
+    pub fn new(label: impl Into<String>, color: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            color: color.into(),
+        }
+    }
+}
+
+/// A continuous colour scale legend (speed colouring, FR-LIVE-002): the
+/// colour stops over `[0, max]` and "nice" labelled ticks.
+#[derive(Clone, Serialize)]
+pub struct GradientLegend {
+    pub title: String,
+    pub unit: String,
+    pub max: f64,
+    pub stops: Vec<GradientStop>,
+    pub ticks: Vec<GradientTick>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct GradientStop {
+    pub offset: f64,
+    pub color: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct GradientTick {
+    pub value: f64,
+    pub offset: f64,
+    pub label: String,
 }
 
 #[derive(Serialize)]
@@ -75,6 +108,10 @@ pub struct TraceRender {
     pub head: Option<TracePoint>,
     pub head_color: String,
     pub legend: Vec<LegendEntry>,
+    /// Continuous legend when the trace uses a colour scale.
+    pub gradient: Option<GradientLegend>,
+    /// Control interval C (µs): the start of the yellow time band.
+    pub control_us: i64,
 }
 
 #[derive(Default)]
@@ -98,16 +135,82 @@ pub struct LiveTrace {
     /// Explicit `trace.gap_break_ms` in µs; `None` = auto from the observed
     /// sample interval.
     gap_break_us: Option<i64>,
+    /// Control interval C in µs (`metrics.control_time_ms`); `None` = 1 s.
+    control_us: Option<i64>,
+}
+
+/// Default control interval C (`metrics.control_time_ms`) in µs.
+fn default_control_us() -> i64 {
+    i64::from(crate::metrics::default_control_ms()) * 1000
+}
+
+/// Start of the blue "release" band before the shot, in µs.
+fn release_band_us(classic: bool) -> i64 {
+    if classic {
+        -200_000
+    } else {
+        -250_000
+    }
+}
+
+/// Seconds formatted without a trailing `.0` ("1", "2.5").
+fn seconds_label(us: i64) -> String {
+    let ms = (us.abs() + 500) / 1000;
+    let text = format!("{}.{:03}", ms / 1000, ms % 1000);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// Time-colour legend for a control interval (`control_us`, µs).
+pub fn time_legend(classic: bool, control_us: i64) -> Vec<LegendEntry> {
+    let control = seconds_label(control_us);
+    let release = seconds_label(release_band_us(classic));
+    let mut legend = vec![
+        LegendEntry::new("Before", "#29a34a"),
+        LegendEntry::new(format!("-{control} to -{release} s"), "#f2c230"),
+        LegendEntry::new(format!("-{release} to 0 s"), "#2687ed"),
+    ];
+    if classic {
+        legend.push(LegendEntry::new("After", "#ed3939"));
+    } else {
+        legend.push(LegendEntry::new("0 to +1 s", "#ed3939"));
+        legend.push(LegendEntry::new("After +1 s", "#d83bd2"));
+    }
+    legend
+}
+
+/// Boundaries (relative to the shot, µs) where the time colour changes.
+pub fn time_boundaries(classic: bool, control_us: i64) -> Vec<i64> {
+    let mut edges = vec![
+        -control_us.max(-release_band_us(classic)),
+        release_band_us(classic),
+        0,
+    ];
+    if !classic {
+        edges.push(1_000_000);
+    }
+    edges.dedup();
+    edges
 }
 
 pub fn time_color(t_us: i64, shot_t_us: Option<i64>, classic: bool) -> &'static str {
+    time_color_with(t_us, shot_t_us, classic, default_control_us())
+}
+
+/// Time colour with the yellow band starting at the control interval C
+/// (`control_us`) before the shot (FR-LIVE-002, docs/13).
+pub fn time_color_with(
+    t_us: i64,
+    shot_t_us: Option<i64>,
+    classic: bool,
+    control_us: i64,
+) -> &'static str {
     let Some(shot) = shot_t_us else {
         return "#29a34a";
     };
     let relative = t_us.saturating_sub(shot);
-    if relative < -1_000_000 {
+    if relative < -control_us {
         "#29a34a"
-    } else if relative < if classic { -200_000 } else { -250_000 } {
+    } else if relative < release_band_us(classic) {
         "#f2c230"
     } else if relative < 0 {
         "#2687ed"
@@ -124,6 +227,25 @@ impl LiveTrace {
     }
     pub fn latest_point(&self) -> Option<TracePoint> {
         self.points.back().copied()
+    }
+    /// The current trace's samples in time order.
+    pub fn points(&self) -> Vec<TracePoint> {
+        self.points.iter().copied().collect()
+    }
+    /// Time of the shot that ended the current trace, if any.
+    pub fn shot_t_us(&self) -> Option<i64> {
+        self.shot_t_us
+    }
+    /// Control interval C used for the time colours (µs).
+    pub fn control_us(&self) -> i64 {
+        self.control_us.unwrap_or_else(default_control_us)
+    }
+    /// Sets the control interval C (`metrics.control_time_ms`, validated
+    /// against the schema range) used for the yellow time band.
+    pub fn set_control_ms(&mut self, control_ms: u32) -> Result<(), String> {
+        crate::metrics::MetricParams::default().with_control_ms(control_ms)?;
+        self.control_us = Some(i64::from(control_ms) * 1000);
+        Ok(())
     }
 
     pub fn load_recorded(
@@ -203,10 +325,13 @@ impl LiveTrace {
     pub fn reset(&mut self) {
         let bounds = (self.canvas_half_width, self.canvas_half_height);
         let settings = self.settings;
+        let (control, gap) = (self.control_us, self.gap_break_us);
         *self = Self::default();
         self.canvas_half_width = bounds.0;
         self.canvas_half_height = bounds.1;
         self.settings = settings;
+        self.control_us = control;
+        self.gap_break_us = gap;
     }
 
     pub fn end_episode(&mut self) {
@@ -257,11 +382,14 @@ impl LiveTrace {
     fn start_next(&mut self) {
         let bounds = (self.canvas_half_width, self.canvas_half_height);
         let settings = self.settings;
+        let (control, gap) = (self.control_us, self.gap_break_us);
         let mut previous = std::mem::take(self);
         previous.ghost = None;
         self.canvas_half_width = bounds.0;
         self.canvas_half_height = bounds.1;
         self.settings = settings;
+        self.control_us = control;
+        self.gap_break_us = gap;
         if !previous.points.is_empty() {
             self.ghost = Some(Box::new(previous));
         }
@@ -365,18 +493,15 @@ impl LiveTrace {
     }
 
     pub fn render(&self, classic: bool) -> TraceRender {
+        let control_us = self.control_us();
+        let color_at = |t_us: i64| time_color_with(t_us, self.shot_t_us, classic, control_us);
         let mut segments = Vec::new();
         let mut previous: Option<TracePoint> = None;
         for point in self.points.iter().copied() {
             if let Some(start) = previous.filter(|_| !point.break_before) {
                 let mut from = start;
                 if let Some(shot) = self.shot_t_us {
-                    for boundary in [
-                        -1_000_000,
-                        if classic { -200_000 } else { -250_000 },
-                        0,
-                        1_000_000,
-                    ] {
+                    for boundary in time_boundaries(classic, control_us) {
                         let at = shot.saturating_add(boundary);
                         if start.t_us < at && at < point.t_us {
                             let fraction =
@@ -390,9 +515,8 @@ impl LiveTrace {
                             segments.push(TraceSegment {
                                 from,
                                 to,
-                                color: time_color(from.t_us, self.shot_t_us, classic).to_owned(),
-                                end_color: time_color(from.t_us, self.shot_t_us, classic)
-                                    .to_owned(),
+                                color: color_at(from.t_us).to_owned(),
+                                end_color: color_at(from.t_us).to_owned(),
                             });
                             from = to;
                         }
@@ -401,55 +525,13 @@ impl LiveTrace {
                 segments.push(TraceSegment {
                     from,
                     to: point,
-                    color: time_color(from.t_us, self.shot_t_us, classic).to_owned(),
-                    end_color: time_color(from.t_us, self.shot_t_us, classic).to_owned(),
+                    color: color_at(from.t_us).to_owned(),
+                    end_color: color_at(from.t_us).to_owned(),
                 });
             }
             previous = Some(point);
         }
-        let legend = if classic {
-            vec![
-                LegendEntry {
-                    label: "Before",
-                    color: "#29a34a",
-                },
-                LegendEntry {
-                    label: "-1 to -0.2 s",
-                    color: "#f2c230",
-                },
-                LegendEntry {
-                    label: "-0.2 to 0 s",
-                    color: "#2687ed",
-                },
-                LegendEntry {
-                    label: "After",
-                    color: "#ed3939",
-                },
-            ]
-        } else {
-            vec![
-                LegendEntry {
-                    label: "Before",
-                    color: "#29a34a",
-                },
-                LegendEntry {
-                    label: "-1 to -0.25 s",
-                    color: "#f2c230",
-                },
-                LegendEntry {
-                    label: "-0.25 to 0 s",
-                    color: "#2687ed",
-                },
-                LegendEntry {
-                    label: "0 to +1 s",
-                    color: "#ed3939",
-                },
-                LegendEntry {
-                    label: "After +1 s",
-                    color: "#d83bd2",
-                },
-            ]
-        };
+        let legend = time_legend(classic, control_us);
         TraceRender {
             ghost_shot_t_us: self.ghost.as_ref().and_then(|ghost| ghost.shot_t_us),
             outside_elapsed_us: self
@@ -487,13 +569,10 @@ impl LiveTrace {
             last_t_us: self.points.back().map(|point| point.t_us),
             shot_t_us: self.shot_t_us,
             head: self.points.back().copied(),
-            head_color: time_color(
-                self.points.back().map_or(0, |point| point.t_us),
-                self.shot_t_us,
-                classic,
-            )
-            .to_owned(),
+            head_color: color_at(self.points.back().map_or(0, |point| point.t_us)).to_owned(),
             legend,
+            gradient: None,
+            control_us,
         }
     }
 
@@ -524,7 +603,8 @@ impl LiveTrace {
                     .copied()
                     .filter(|point| point.t_us <= playhead_us)
             });
-        render.head_color = time_color(playhead_us, self.shot_t_us, classic).to_owned();
+        render.head_color =
+            time_color_with(playhead_us, self.shot_t_us, classic, self.control_us()).to_owned();
         render
     }
 }

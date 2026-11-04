@@ -64,16 +64,10 @@ impl Default for AnalysisPreferences {
     fn default() -> Self {
         Self {
             control_ms: default_control_ms(),
-            visible_metrics: [
-                "aiming_time_s",
-                "p10_0",
-                "s1_mm_s",
-                "s2_mm_s",
-                "coverage_pct",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            visible_metrics: ["aiming_time_s", "p10_0", "p10a0", "s1_mm_s", "aap_dev_mm"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
             visible_graphs: ["score_time", "distance"]
                 .into_iter()
                 .map(str::to_owned)
@@ -131,8 +125,8 @@ pub fn definitions() -> Vec<MetricDefinition> {
         ("l_mm", "L path", "mm"),
         ("l250_mm", "L250 path", "mm"),
         ("da_mm", "Distance to center", "mm"),
-        ("aap_dev_mm", "Release deviation", "mm"),
-        ("aap_off_mm", "Average aim offset", "mm"),
+        ("aap_dev_mm", "AAP to shot", "mm"),
+        ("aap_off_mm", "AAP to center", "mm"),
         ("hold_mr_mm", "Hold mean radius", "mm"),
         ("interval_s", "Shot interval", "s"),
         ("coverage_pct", "Control coverage", "%"),
@@ -179,6 +173,9 @@ pub struct TimelinePoint {
     pub y_mm: f64,
     pub distance_mm: f64,
     pub speed_mm_s: Option<f64>,
+    /// Display-smoothed path speed (`live::DISPLAY_SPEED_HALF_WINDOW_US`),
+    /// the same series the live graph and speed colours use.
+    pub speed_smooth_mm_s: Option<f64>,
     pub score_tenths: u16,
     pub break_before: bool,
 }
@@ -598,6 +595,19 @@ pub fn shot_metrics(
 
 pub fn timeline(points: &[TracePoint], target: &Target, shot_us: i64) -> Vec<TimelinePoint> {
     let gap = max_gap(points);
+    let vertices: Vec<_> = points
+        .iter()
+        .enumerate()
+        .map(|(index, point)| crate::live::SpeedVertex {
+            x_mm: point.x_mm,
+            y_mm: point.y_mm,
+            t_us: point.t_us,
+            break_before: point.break_before
+                || index == 0
+                || point.t_us - points[index - 1].t_us > gap,
+        })
+        .collect();
+    let smooth = crate::live::smoothed_speeds(&vertices, crate::live::DISPLAY_SPEED_HALF_WINDOW_US);
     points
         .iter()
         .enumerate()
@@ -622,6 +632,7 @@ pub fn timeline(points: &[TracePoint], target: &Target, shot_us: i64) -> Vec<Tim
                 y_mm: point.y_mm,
                 distance_mm: libm::sqrt(point.x_mm * point.x_mm + point.y_mm * point.y_mm),
                 speed_mm_s: speed,
+                speed_smooth_mm_s: smooth[index],
                 score_tenths: score_shot(
                     target,
                     point.x_mm,

@@ -7,6 +7,7 @@ pub mod audio;
 pub mod display;
 pub mod geometry;
 pub mod group;
+pub mod live;
 pub mod metrics;
 pub mod session;
 pub mod settings;

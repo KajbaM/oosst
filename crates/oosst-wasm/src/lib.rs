@@ -4,6 +4,8 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct LiveTrace {
     inner: oosst_core::trace::LiveTrace,
+    /// Target from `configure_target_json`, used by the live metrics.
+    target: Option<Target>,
 }
 
 impl Default for LiveTrace {
@@ -18,6 +20,7 @@ impl LiveTrace {
     pub fn new() -> Self {
         Self {
             inner: oosst_core::trace::LiveTrace::default(),
+            target: None,
         }
     }
 
@@ -41,7 +44,56 @@ impl LiveTrace {
         let target: Target = serde_json::from_str(target_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         self.inner.configure_target(&target);
+        self.target = Some(target);
         Ok(())
+    }
+    /// Sets the control interval C (ms) for the time colours and live
+    /// metrics; validated against `metrics.control_time_ms`.
+    pub fn set_control_ms(&mut self, control_ms: u32) -> Result<(), JsValue> {
+        self.inner
+            .set_control_ms(control_ms)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+    /// Control-window metrics of the current trace (`oosst_core::live`),
+    /// `null` when the trace is empty or no target is configured. Pass the
+    /// scored shot position when the trace's shot is known (NaN otherwise)
+    /// and the absolute-ten centre for 10a0.
+    pub fn live_metrics_json(
+        &self,
+        center_x: f64,
+        center_y: f64,
+        shot_x: f64,
+        shot_y: f64,
+    ) -> Result<String, JsValue> {
+        let Some(target) = self.target.as_ref() else {
+            return Ok("null".into());
+        };
+        let params = oosst_core::metrics::MetricParams::default()
+            .with_control_ms((self.inner.control_us() / 1000) as u32)
+            .map_err(|e| JsValue::from_str(&e))?;
+        let shot_position = (shot_x.is_finite() && shot_y.is_finite()).then_some((shot_x, shot_y));
+        let center = if center_x.is_finite() && center_y.is_finite() {
+            (center_x, center_y)
+        } else {
+            (0.0, 0.0)
+        };
+        let metrics = oosst_core::live::live_metrics(
+            &self.inner.points(),
+            target,
+            self.inner.shot_t_us().map(|t_us| (t_us, shot_position)),
+            center,
+            &params,
+        );
+        serde_json::to_string(&metrics).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+    /// Distance and smoothed speed series of the current trace relative to
+    /// its shot (or newest sample).
+    pub fn live_graph_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&oosst_core::live::live_graph(
+            &self.inner.points(),
+            self.inner.shot_t_us(),
+        ))
+        .map_err(|error| JsValue::from_str(&error.to_string()))
     }
     pub fn set_outside_hold_ms(&mut self, milliseconds: u32) -> Result<(), JsValue> {
         self.inner
@@ -102,10 +154,16 @@ impl LiveTrace {
         let settings: oosst_core::display::DisplaySettings = serde_json::from_str(settings_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         settings.validate().map_err(JsValue::from_str)?;
-        let render = if playhead_us.is_finite() && playhead_us >= 0.0 {
-            self.inner.render_at(classic, playhead_us as i64)
+        let (render, speed_max) = if playhead_us.is_finite() && playhead_us >= 0.0 {
+            // Replay keeps the complete trace's speed scale.
+            (
+                self.inner.render_at(classic, playhead_us as i64),
+                Some(oosst_core::display::trace_speed_max(
+                    &self.inner.render(classic),
+                )),
+            )
         } else {
-            self.inner.render(classic)
+            (self.inner.render(classic), None)
         };
         serde_json::to_string(&oosst_core::display::style_trace(
             render,
@@ -113,6 +171,7 @@ impl LiveTrace {
             &target,
             classic,
             (center_x, center_y),
+            speed_max,
         ))
         .map_err(|error| JsValue::from_str(&error.to_string()))
     }
@@ -206,6 +265,45 @@ mod tests {
             serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
         assert_eq!(render["points"], 1);
         assert_eq!(render["shot_t_us"], serde_json::Value::Null);
+    }
+    #[test]
+    fn fr_met_001_wasm_live_metrics_freeze_at_the_shot() {
+        let mut trace = super::LiveTrace::new();
+        assert_eq!(
+            trace
+                .live_metrics_json(0.0, 0.0, f64::NAN, f64::NAN)
+                .expect("json"),
+            "null"
+        );
+        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+        trace.configure_target_json(target).expect("target");
+        trace.set_control_ms(500).expect("control");
+        for index in 0..=100 {
+            trace.push_sample(
+                2.0,
+                0.0,
+                f64::from(index) * 10_000.0,
+                f64::from(index) + 1.0,
+            );
+        }
+        let live: serde_json::Value = serde_json::from_str(
+            &trace
+                .live_metrics_json(0.0, 0.0, f64::NAN, f64::NAN)
+                .expect("json"),
+        )
+        .expect("JSON");
+        assert_eq!(live["window_start_us"], 500_000);
+        assert_eq!(live["aap_dev_mm"], serde_json::Value::Null);
+        trace.observe_shot(1_000_000.0);
+        let live: serde_json::Value =
+            serde_json::from_str(&trace.live_metrics_json(0.0, 0.0, 5.0, 4.0).expect("json"))
+                .expect("JSON");
+        assert_eq!(live["at_shot"], true);
+        assert_eq!(live["aap_dev_mm"], 5.0);
+        let graph: serde_json::Value =
+            serde_json::from_str(&trace.live_graph_json().expect("graph")).expect("JSON");
+        assert_eq!(graph.as_array().expect("array").len(), 101);
+        assert_eq!(graph[100]["relative_s"], 0.0);
     }
     use super::score_json;
 
