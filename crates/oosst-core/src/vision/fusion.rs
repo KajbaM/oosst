@@ -6,9 +6,19 @@
 //! [`Method`] and is itself a [`Detector`], so the tracker treats it as one.
 //! [`FusedDetector::run`] also returns the method bitmask and every
 //! method's raw candidates for the debug view (docs/08 §8).
+//!
+//! The detector also keeps [`FusionStats`]: how often each method ran,
+//! found a candidate and contributed to the result, and — with an injected
+//! microsecond clock ([`FusedDetector::with_clock`]; the core reads no
+//! clock itself, AGENTS.md A1) — how long it took. The stats are plain
+//! counters owned by the caller's thread (no locks, AGENTS.md A4); the
+//! station publishes copies for the performance endpoint so the cost of a
+//! fusion choice is visible (FR-SET-004).
 
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi};
 use crate::settings::{DetectorId, DetectorSettings, Fusion};
+use serde::Serialize;
+use std::cell::RefCell;
 
 /// Confidence factor applied to the cascade's initial estimate when D2 does
 /// not give a valid refinement (docs/08 §5 "reduced confidence"; docs/21
@@ -51,12 +61,82 @@ pub struct FusionOutput {
     pub per_method: Vec<MethodResult>,
 }
 
+/// Work counters of one detection method under fusion (FR-SET-004).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct MethodStats {
+    /// Times the method ran.
+    pub runs: u64,
+    /// Runs that returned at least one candidate.
+    pub found: u64,
+    /// Fused results this method contributed to (its bit in `methods`).
+    pub used: u64,
+    /// Total time spent in the method, µs (0 without a clock).
+    pub busy_us: u64,
+    /// Times the settings asked for the method but no detector for it was
+    /// configured (for example D4); counted, never silent (AGENTS.md A10).
+    pub unavailable: u64,
+}
+
+impl MethodStats {
+    /// Mean time per run, µs.
+    pub fn mean_us(&self) -> f64 {
+        if self.runs == 0 {
+            0.0
+        } else {
+            self.busy_us as f64 / self.runs as f64
+        }
+    }
+}
+
+/// Counters of a [`FusedDetector`] since it was built or last reset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct FusionStats {
+    /// Fusion runs (detector calls; the tracker may call twice on one frame
+    /// when it re-acquires after a lost track).
+    pub calls: u64,
+    /// Calls that produced a fused candidate.
+    pub fused: u64,
+    /// Total time of all calls including fusion overhead, µs.
+    pub busy_us: u64,
+    pub d1: MethodStats,
+    pub d2: MethodStats,
+    pub d3: MethodStats,
+    pub d4: MethodStats,
+}
+
+impl FusionStats {
+    pub fn method(&self, method: Method) -> &MethodStats {
+        match method {
+            Method::D1 => &self.d1,
+            Method::D2 => &self.d2,
+            Method::D3 => &self.d3,
+            Method::D4 => &self.d4,
+        }
+    }
+
+    fn method_mut(&mut self, method: Method) -> &mut MethodStats {
+        match method {
+            Method::D1 => &mut self.d1,
+            Method::D2 => &mut self.d2,
+            Method::D3 => &mut self.d3,
+            Method::D4 => &mut self.d4,
+        }
+    }
+}
+
+/// A monotonic microsecond clock injected by the caller (the core reads no
+/// clock itself, AGENTS.md A1).
+pub type Clock = Box<dyn Fn() -> u64 + Send>;
+
 /// Runs a set of detectors under the `detector.*` fusion settings
 /// (FR-DET-005, docs/08 §5). Detectors are looked up by [`Method`]; a
-/// method that is configured but missing is skipped.
+/// method that is configured but missing is skipped and counted in
+/// [`MethodStats::unavailable`].
 pub struct FusedDetector {
     settings: DetectorSettings,
     detectors: Vec<Box<dyn Detector + Send>>,
+    clock: Option<Clock>,
+    stats: RefCell<FusionStats>,
 }
 
 impl FusedDetector {
@@ -64,11 +144,44 @@ impl FusedDetector {
         Self {
             settings,
             detectors,
+            clock: None,
+            stats: RefCell::new(FusionStats::default()),
         }
+    }
+
+    /// Times every method and call with `clock` (µs) in [`Self::stats`].
+    #[must_use]
+    pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.clock = Some(clock);
+        self
     }
 
     pub fn settings(&self) -> &DetectorSettings {
         &self.settings
+    }
+
+    /// Whether a detector for `method` is configured.
+    pub fn has(&self, method: Method) -> bool {
+        self.get(method).is_some()
+    }
+
+    /// Counters since construction or the last [`Self::reset_stats`].
+    pub fn stats(&self) -> FusionStats {
+        *self.stats.borrow()
+    }
+
+    pub fn reset_stats(&self) {
+        *self.stats.borrow_mut() = FusionStats::default();
+    }
+
+    /// Continues counting from earlier stats (for example after a rebuild
+    /// that kept the detection settings).
+    pub fn restore_stats(&self, stats: FusionStats) {
+        *self.stats.borrow_mut() = stats;
+    }
+
+    fn now(&self) -> u64 {
+        self.clock.as_ref().map_or(0, |clock| clock())
     }
 
     fn get(&self, method: Method) -> Option<&(dyn Detector + Send)> {
@@ -87,8 +200,20 @@ impl FusedDetector {
         hints: &Hints,
         out: &mut FusionOutput,
     ) -> Option<Candidate> {
-        let detector = self.get(method)?;
+        let Some(detector) = self.get(method) else {
+            self.stats.borrow_mut().method_mut(method).unavailable += 1;
+            return None;
+        };
+        let started = self.now();
         let candidates = detector.detect(frame, roi, hints);
+        let elapsed = self.now().saturating_sub(started);
+        {
+            let mut stats = self.stats.borrow_mut();
+            let entry = stats.method_mut(method);
+            entry.runs += 1;
+            entry.busy_us += elapsed;
+            entry.found += u64::from(!candidates.is_empty());
+        }
         let best = select(&candidates, hints);
         out.per_method.push(MethodResult { method, candidates });
         best
@@ -96,6 +221,7 @@ impl FusedDetector {
 
     /// Detects and fuses (docs/08 §5).
     pub fn run(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> FusionOutput {
+        let started = self.now();
         let mut out = FusionOutput::default();
         match self.settings.fusion {
             Fusion::Single => self.single(frame, roi, hints, &mut out),
@@ -105,6 +231,19 @@ impl FusedDetector {
         if let Some(fused) = out.fused.as_mut() {
             fused.quality.methods = out.methods;
         }
+        let elapsed = self.now().saturating_sub(started);
+        let mut stats = self.stats.borrow_mut();
+        stats.calls += 1;
+        stats.busy_us += elapsed;
+        if out.fused.is_some() {
+            stats.fused += 1;
+            for method in [Method::D1, Method::D2, Method::D3, Method::D4] {
+                if out.methods & method.bit() != 0 {
+                    stats.method_mut(method).used += 1;
+                }
+            }
+        }
+        drop(stats);
         out
     }
 
@@ -120,19 +259,29 @@ impl FusedDetector {
 
     /// `cascade`: D1, or D3 if D1 finds nothing, gives the initial
     /// estimate; D2 refines it. Output D2 if valid, else the initial
-    /// estimate with reduced confidence.
+    /// estimate with reduced confidence. `detector.cascade_fallback` and
+    /// `detector.cascade_refine` switch the D3 and D2 stages off; a
+    /// switched-off D2 is treated like an absent one (no confidence cut,
+    /// since nothing failed).
     fn cascade(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints, out: &mut FusionOutput) {
-        let initial = [Method::D1, Method::D3]
-            .into_iter()
-            .find_map(|m| self.run_one(m, frame, roi, hints, out));
+        let stages: &[Method] = if self.settings.cascade_fallback {
+            &[Method::D1, Method::D3]
+        } else {
+            &[Method::D1]
+        };
+        let initial = stages
+            .iter()
+            .find_map(|&m| self.run_one(m, frame, roi, hints, out));
         let Some(initial) = initial else { return };
         let refine_hints = Hints {
             initial: Some(initial),
             ..*hints
         };
-        let refined = self
-            .get(Method::D2)
-            .map(|_| self.run_one(Method::D2, frame, roi, &refine_hints, out));
+        if self.settings.cascade_refine && !self.has(Method::D2) {
+            self.stats.borrow_mut().d2.unavailable += 1;
+        }
+        let refined = (self.settings.cascade_refine && self.has(Method::D2))
+            .then(|| self.run_one(Method::D2, frame, roi, &refine_hints, out));
         match refined {
             Some(Some(d2)) => {
                 out.methods = initial.method.bit() | Method::D2.bit();
@@ -319,3 +468,7 @@ fn median(values: &mut [f64]) -> f64 {
 #[cfg(test)]
 #[path = "fusion_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fusion_config_tests.rs"]
+mod config_tests;

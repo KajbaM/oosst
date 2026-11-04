@@ -151,3 +151,46 @@ fn m0_validate_leaf_uses_schema_ranges() {
     assert!(Settings::validate_leaf("trace.nope", &json!(1)).is_err());
     assert!(Settings::validate_leaf("trace.gap_break_ms", &json!("auto")).is_ok());
 }
+
+#[test]
+fn fr_det_005_detector_selection_settings_validate() {
+    // Defaults: full cascade (docs/08 §5).
+    assert_eq!(leaf("detector.cascade_refine").default, json!(true));
+    assert_eq!(leaf("detector.cascade_fallback").default, json!(true));
+    assert_eq!(
+        (
+            leaf("detector.cascade_refine").scope.as_str(),
+            leaf("detector.cascade_fallback").apply.as_str()
+        ),
+        ("equip", "live")
+    );
+    let changed = Settings::default()
+        .apply_patch(
+            &json!({"detector": {"fusion": "consensus", "consensus_set": ["D3", "D1"],
+            "cascade_refine": false, "cascade_fallback": false}}),
+        )
+        .unwrap();
+    assert_eq!(changed.detector.fusion, Fusion::Consensus);
+    assert_eq!(
+        changed.detector.consensus_set,
+        [DetectorId::D1, DetectorId::D3].into()
+    );
+    assert!(!changed.detector.cascade_refine && !changed.detector.cascade_fallback);
+    // `null` restores the defaults.
+    let reset = changed
+        .apply_patch(&json!({"detector": {"cascade_refine": null, "consensus_set": null}}))
+        .unwrap();
+    assert!(reset.detector.cascade_refine);
+    assert_eq!(
+        reset.detector.consensus_set,
+        DetectorSettings::default().consensus_set
+    );
+    // An empty consensus set, a duplicate or an unknown method is rejected.
+    assert!(patch_err(json!({"detector": {"consensus_set": []}})).contains("at least 1"));
+    assert!(patch_err(json!({"detector": {"consensus_set": ["D1", "D5"]}})).contains("unknown"));
+    assert!(patch_err(json!({"detector": {"primary": "D9"}})).contains("unknown"));
+    assert!(patch_err(json!({"detector": {"fusion": "fastest"}})).contains("unknown"));
+    assert!(patch_err(json!({"detector": {"cascade_refine": "yes"}})).contains("bool"));
+    assert!(Settings::validate_leaf("detector.consensus_set", &json!([])).is_err());
+    assert!(Settings::validate_leaf("detector.consensus_set", &json!(["D2"])).is_ok());
+}

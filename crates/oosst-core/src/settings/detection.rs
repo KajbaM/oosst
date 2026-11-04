@@ -30,8 +30,17 @@ pub enum DetectorId {
 #[schemars(extend("x-scope" = "equip", "x-apply" = "live"))]
 pub struct DetectorSettings {
     pub fusion: Fusion,
+    /// The only method run in `single` fusion.
     pub primary: DetectorId,
+    /// Methods run and combined in `consensus` fusion; at least one.
+    #[schemars(length(min = 1))]
     pub consensus_set: BTreeSet<DetectorId>,
+    /// `cascade`: refine the initial estimate with D2 (docs/08 §5).
+    /// Off saves D2's cost at the price of sub-pixel precision.
+    pub cascade_refine: bool,
+    /// `cascade`: run D3 when D1 finds nothing (docs/08 §4.3 item 1).
+    /// Off saves D3's cost on frames without a D1 candidate.
+    pub cascade_fallback: bool,
 }
 
 impl Default for DetectorSettings {
@@ -40,6 +49,8 @@ impl Default for DetectorSettings {
             fusion: Fusion::Cascade,
             primary: DetectorId::D1,
             consensus_set: [DetectorId::D1, DetectorId::D2, DetectorId::D3].into(),
+            cascade_refine: true,
+            cascade_fallback: true,
         }
     }
 }

@@ -130,12 +130,12 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
 
 ## 5. Fusion
 
-`detector.fusion` selects how the methods combine. Every output sample records a **method bitmask** and the per-method results, for the debug view.
+`detector.fusion` selects how the methods combine. Every output sample records a **method bitmask** and the per-method results, for the debug view. The fused detector also counts, per method, how often it ran, found a candidate and contributed to the output, and its mean time per run (timed with a clock injected by the station; the core reads no clock). The station shows these in Settings → Detection methods so the accuracy/CPU trade-off of a choice is visible.
 
 | Strategy | Behaviour |
 |---|---|
 | `single` | Run only `detector.primary` (D1, D2, D3 or D4). D2 alone uses the previous result or the prediction as its initial estimate. |
-| `cascade` (**default**) | D1 (or D3 if D1 fails) gives the initial estimate. D2 refines it. Output is the D2 centre if D2 is valid; otherwise the D1 centre with reduced confidence. |
+| `cascade` (**default**) | D1 (or D3 if D1 fails) gives the initial estimate. D2 refines it. Output is the D2 centre if D2 is valid; otherwise the D1 centre with reduced confidence. Each stage can be switched off to save CPU: `detector.cascade_fallback` = false never runs D3 (no detection when D1 finds nothing); `detector.cascade_refine` = false skips D2 and outputs the initial estimate at its own confidence (D1 precision only). |
 | `consensus` | Run the configured set, for example {D1, D2, D3}. Compute the median centre. Discard candidates farther than τ = max(1.5 px, 0.03·r) from it. Output is the inverse-variance weighted mean of the remaining candidates. Variances: D1 σ² = (0.5/√(2πr))² + 0.01; D2 σ² = residual²/inliers; D3 σ² = 1.0; D4 σ² = 0.25 (all px²). If fewer than 2 candidates agree, the output confidence is halved. |
 
 **Candidate selection when several blobs qualify** (for example target numbers, a frame holder or shadows):
@@ -291,6 +291,7 @@ All parameters are live-adjustable in Settings → Detection. They are persisted
 |---|---|
 | `detector.fusion` | `cascade` |
 | `detector.primary` | `D1` |
+| `detector.cascade_refine` / `detector.cascade_fallback` | true / true |
 | `d1.threshold_mode` | `otsu` |
 | `d1.threshold` | 80 |
 | `d1.adaptive_c` | 7 |

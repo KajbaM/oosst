@@ -38,6 +38,64 @@ struct PipelineCounters {
     last_driver_timestamp_us: AtomicI64,
     /// Latest tracker counters (gating, spikes, drops), for diagnostics.
     tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
+    /// Latest per-method detector work counters (FR-SET-004), copied from
+    /// the vision worker's detector after each frame.
+    detection: arc_swap::ArcSwapOption<DetectionSnapshot>,
+}
+
+/// The vision worker's detector settings and work counters since those
+/// settings last changed (docs/08 §5, docs/17 performance endpoint).
+struct DetectionSnapshot {
+    settings: oosst_core::settings::DetectorSettings,
+    stats: oosst_core::vision::fusion::FusionStats,
+    /// Methods the station built a detector for (D1–D4).
+    available: [bool; 4],
+}
+
+const DETECTION_METHODS: [(&str, oosst_core::vision::Method); 4] = [
+    ("D1", oosst_core::vision::Method::D1),
+    ("D2", oosst_core::vision::Method::D2),
+    ("D3", oosst_core::vision::Method::D3),
+    ("D4", oosst_core::vision::Method::D4),
+];
+
+impl DetectionSnapshot {
+    fn of(detector: &oosst_core::vision::fusion::FusedDetector) -> Self {
+        Self {
+            settings: detector.settings().clone(),
+            stats: detector.stats(),
+            available: DETECTION_METHODS.map(|(_, method)| detector.has(method)),
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        let methods: serde_json::Map<String, Value> = DETECTION_METHODS
+            .iter()
+            .zip(self.available)
+            .map(|((name, method), available)| {
+                let m = self.stats.method(*method);
+                (
+                    (*name).to_owned(),
+                    serde_json::json!({
+                        "available": available,
+                        "runs": m.runs,
+                        "found": m.found,
+                        "used": m.used,
+                        "mean_us": m.mean_us(),
+                        "unavailable": m.unavailable,
+                    }),
+                )
+            })
+            .collect();
+        let calls = self.stats.calls;
+        serde_json::json!({
+            "detector": self.settings,
+            "calls": calls,
+            "fused": self.stats.fused,
+            "mean_us": if calls == 0 { 0.0 } else { self.stats.busy_us as f64 / calls as f64 },
+            "methods": methods,
+        })
+    }
 }
 
 impl Default for PipelineCounters {
@@ -62,6 +120,7 @@ impl Default for PipelineCounters {
             last_processed_sequence: AtomicU64::new(0),
             last_driver_timestamp_us: AtomicI64::new(0),
             tracker: arc_swap::ArcSwapOption::empty(),
+            detection: arc_swap::ArcSwapOption::empty(),
         }
     }
 }
@@ -122,6 +181,7 @@ impl PipelineCounters {
             "processing_mean_us": self.processing_us.load(Ordering::Relaxed) / processed.max(1),
             "detections": self.detected.load(Ordering::Relaxed),
             "tracker": self.tracker.load_full().map(|counters| *counters),
+            "detection": self.detection.load_full().map(|snapshot| snapshot.to_json()),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
             "decode_errors": self.decode_errors.load(Ordering::Relaxed),
@@ -703,7 +763,7 @@ pub struct CameraControl {
 mod platform {
     use super::{
         CameraCalibration, CameraCircleObservation, CameraControl, CameraDevice, CameraModeSetting,
-        CameraSettingsStore, LatestLumaFrame,
+        CameraSettingsStore, DetectionSnapshot, LatestLumaFrame,
     };
     use serde_json::{json, Value};
     use std::{
@@ -1124,10 +1184,12 @@ mod platform {
     }
 
     /// The configured detector fusion (docs/08 §5; default cascade: D1
-    /// detects, D2 refines, D3 when D1 finds nothing).
+    /// detects, D2 refines, D3 when D1 finds nothing). Each method is timed
+    /// with the monotonic clock for the performance endpoint (FR-SET-004).
     fn build_detector(
         app: &oosst_core::settings::Settings,
     ) -> oosst_core::vision::fusion::FusedDetector {
+        let base = std::time::Instant::now();
         oosst_core::vision::fusion::FusedDetector::new(
             app.detector.clone(),
             vec![
@@ -1139,6 +1201,21 @@ mod platform {
                 Box::new(oosst_core::vision::d3::D3::from_settings(app)),
             ],
         )
+        .with_clock(Box::new(move || {
+            u64::try_from(base.elapsed().as_micros()).unwrap_or(u64::MAX)
+        }))
+    }
+
+    /// Whether two settings documents configure the same detectors, so
+    /// detector work counters stay comparable across a rebuild.
+    fn same_detection(
+        left: &oosst_core::settings::Settings,
+        right: &oosst_core::settings::Settings,
+    ) -> bool {
+        left.detector == right.detector
+            && left.d1 == right.d1
+            && left.d2 == right.d2
+            && left.d3 == right.d3
     }
 
     /// Nominal frame period of a camera mode, µs (1/30 s when the driver
@@ -1309,7 +1386,13 @@ mod platform {
                     );
                     if !std::sync::Arc::ptr_eq(&now_app, &app) || now_target != target {
                         if !std::sync::Arc::ptr_eq(&now_app, &app) {
+                            let kept = same_detection(&now_app, &app).then(|| detector.stats());
                             detector = build_detector(&now_app);
+                            // Counters restart when the detection settings
+                            // change, so they show the new choice's cost.
+                            if let Some(stats) = kept {
+                                detector.restore_stats(stats);
+                            }
                         }
                         (app, target) = (now_app, now_target);
                         tracker.set_config(tracker_config(
@@ -1369,6 +1452,9 @@ mod platform {
                     counters
                         .tracker
                         .store(Some(std::sync::Arc::new(*tracker.counters())));
+                    counters
+                        .detection
+                        .store(Some(std::sync::Arc::new(DetectionSnapshot::of(&detector))));
                     counters
                         .last_driver_timestamp_us
                         .store(frame.driver_timestamp_us, Ordering::Relaxed);
@@ -2099,6 +2185,60 @@ mod platform {
             assert!(super::detect_target("not-a-connected-camera", &settings)
                 .expect("configured threshold applied")
                 .is_none());
+        }
+
+        #[test]
+        fn fr_set_004_detection_snapshot_reports_the_chosen_methods_and_their_cost() {
+            let mut luma = vec![220u8; 96 * 96];
+            for row in 0..96i32 {
+                for column in 0..96i32 {
+                    if (column - 48).pow(2) + (row - 48).pow(2) <= 400 {
+                        luma[(row * 96 + column) as usize] = 24;
+                    }
+                }
+            }
+            let frame = oosst_core::vision::LumaFrame::packed(96, 96, &luma).expect("frame");
+            let app = oosst_core::settings::Settings::default()
+                .apply_patch(&serde_json::json!({"detector": {"cascade_refine": false}}))
+                .expect("valid settings");
+            let detector = super::build_detector(&app);
+            for _ in 0..4 {
+                let out = detector.run(
+                    &frame,
+                    &frame.full_roi(),
+                    &oosst_core::vision::Hints::default(),
+                );
+                assert!(out.fused.is_some());
+            }
+            let json = super::DetectionSnapshot::of(&detector).to_json();
+            assert_eq!(json["detector"]["cascade_refine"], false);
+            assert_eq!(
+                (json["calls"].as_u64(), json["fused"].as_u64()),
+                (Some(4), Some(4))
+            );
+            let methods = &json["methods"];
+            assert_eq!(methods["D1"]["runs"], 4);
+            assert_eq!(methods["D1"]["used"], 4);
+            assert!(methods["D1"]["mean_us"].as_f64().expect("timed") > 0.0);
+            // D2 is switched off; D3 is not needed when D1 finds the disk.
+            assert_eq!(
+                (
+                    methods["D2"]["runs"].as_u64(),
+                    methods["D3"]["runs"].as_u64()
+                ),
+                (Some(0), Some(0))
+            );
+            assert_eq!(methods["D2"]["available"], true);
+            assert_eq!(methods["D4"]["available"], false);
+            // Only a change of the detection settings restarts the counters.
+            let trace_only = app
+                .apply_patch(&serde_json::json!({"trace": {"gap_break_ms": 80}}))
+                .expect("valid settings");
+            assert!(super::same_detection(&app, &trace_only));
+            assert!(!super::same_detection(
+                &app,
+                &oosst_core::settings::Settings::default()
+            ));
         }
 
         #[test]
