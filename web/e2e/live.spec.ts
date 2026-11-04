@@ -669,7 +669,7 @@ test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }
       request.method() === 'PATCH' &&
       (request.postDataJSON() as { d1?: { threshold?: number } }).d1?.threshold === 81,
   );
-  await page.getByLabel('Dark threshold').press('ArrowRight');
+  await page.getByLabel('Dark threshold', { exact: true }).press('ArrowRight');
   await thresholdSaved;
   const stable = await image.evaluate((element: HTMLImageElement) => {
     const source = element.getAttribute('src');
@@ -1006,10 +1006,10 @@ test('FR-SET-004 fixed dark threshold has a slider, a numeric input and a reset'
   await page.goto('/');
   await page.getByRole('tab', { name: 'Settings' }).click();
   // Only the Fixed mode uses (and shows) the threshold value.
-  await expect(page.getByLabel('Dark threshold')).toHaveCount(0);
+  await expect(page.getByLabel('Dark threshold', { exact: true })).toHaveCount(0);
   await page.getByLabel('Threshold mode').selectOption('fixed');
-  const slider = page.getByLabel('Dark threshold');
-  const value = page.getByLabel('Threshold value');
+  const slider = page.getByLabel('Dark threshold', { exact: true });
+  const value = page.getByLabel('Dark threshold value');
   // Range and default come from the settings schema (d1.threshold 0–255, 80).
   await expect(slider).toHaveAttribute('min', '0');
   await expect(slider).toHaveAttribute('max', '255');

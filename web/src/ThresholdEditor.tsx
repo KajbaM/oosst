@@ -48,7 +48,7 @@ export default function ThresholdEditor({ value, onChange }: Props) {
       <input
         className="numeric-control"
         type="number"
-        aria-label="Threshold value"
+        aria-label="Dark threshold value"
         min={BOUNDS.min}
         max={BOUNDS.max}
         step={1}
