@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Mic, MicOff, RefreshCw, Volume2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { requestJson } from './api';
+import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
+import './AudioSettings.css';
 
 interface AudioInput {
   id: string;
@@ -19,6 +21,9 @@ interface AudioStatus {
   config: AudioConfig;
   sample_rate?: number;
   level_dbfs?: number;
+  peak_hold_dbfs?: number;
+  peak_hold_window_ms?: number;
+  max_dbfs?: number;
   candidates?: number;
   captured_samples?: number;
   dropped_samples?: number;
@@ -26,12 +31,21 @@ interface AudioStatus {
   last_event?: { accepted: boolean; reason: string } | null;
 }
 
+/** Delay before a live threshold edit is sent, so a slider drag sends one request. */
+const LIVE_THRESHOLD_DEBOUNCE_MS = 120;
+
 export default function AudioSettings() {
+  const bounds = useMemo(thresholdBounds, []);
   const [devices, setDevices] = useState<AudioInput[]>([]);
   const [config, setConfig] = useState<AudioConfig | null>(null);
   const [status, setStatus] = useState<AudioStatus | null>(null);
+  const [thresholdText, setThresholdText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A live threshold edit that the station has not confirmed yet; polls must
+  // not move the slider back while it is pending.
+  const pendingThreshold = useRef<number | null>(null);
+  const liveTimer = useRef<number | undefined>(undefined);
 
   async function refreshInputs() {
     try {
@@ -51,7 +65,11 @@ export default function AudioSettings() {
         const current = await requestJson<AudioStatus>('/api/v1/audio');
         if (!active) return;
         setStatus(current);
-        setConfig((config) => (current.running ? current.config : (config ?? current.config)));
+        setConfig((config) => {
+          if (!current.running) return config ?? current.config;
+          const pending = pendingThreshold.current;
+          return pending === null ? current.config : { ...current.config, threshold_dbfs: pending };
+        });
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : 'Station audio is unavailable.');
       } finally {
@@ -62,6 +80,7 @@ export default function AudioSettings() {
     return () => {
       active = false;
       window.clearTimeout(timer);
+      window.clearTimeout(liveTimer.current);
     };
   }, []);
 
@@ -86,10 +105,48 @@ export default function AudioSettings() {
     }
   }
 
-  const level = status?.level_dbfs ?? -120;
-  const meterWidth = `${Math.max(0, Math.min(100, ((level + 60) / 60) * 100))}%`;
-  const thresholdPosition = `${Math.max(0, Math.min(100, (((config?.threshold_dbfs ?? -120) + 60) / 60) * 100))}%`;
-  const disabled = Boolean(status?.running || busy || !config);
+  async function sendLiveThreshold(value: number) {
+    try {
+      const next = await requestJson<AudioStatus>('/api/v1/audio/threshold', {
+        method: 'PUT',
+        body: JSON.stringify({ threshold_dbfs: value }),
+      });
+      setStatus(next);
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not change the threshold.');
+    } finally {
+      if (pendingThreshold.current === value) pendingThreshold.current = null;
+    }
+  }
+
+  function changeThreshold(value: number) {
+    setConfig((config) => (config ? { ...config, threshold_dbfs: value } : null));
+    if (!status?.running) return;
+    pendingThreshold.current = value;
+    window.clearTimeout(liveTimer.current);
+    liveTimer.current = window.setTimeout(() => void sendLiveThreshold(value), LIVE_THRESHOLD_DEBOUNCE_MS);
+  }
+
+  async function resetPeak() {
+    try {
+      setStatus(await requestJson<AudioStatus>('/api/v1/audio/peak/reset', { method: 'POST' }));
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not reset the peak meter.');
+    }
+  }
+
+  const running = Boolean(status?.running);
+  const threshold = config?.threshold_dbfs ?? bounds.defaultValue;
+  const level = status?.level_dbfs;
+  const peakHold = status?.peak_hold_dbfs;
+  const holdSeconds = ((status?.peak_hold_window_ms ?? 1500) / 1000).toFixed(1);
+  const percent = (dbfs: number | undefined) => `${meterPercent(dbfs, bounds.min, bounds.max)}%`;
+  // Device, refractory and offset need a restart; the threshold changes live.
+  const disabled = Boolean(running || busy || !config);
+  const thresholdDisabled = busy || !config;
+  const peakVisible = peakHold !== undefined && meterPercent(peakHold, bounds.min, bounds.max) > 0;
 
   return (
     <section className="settings-band audio-settings">
@@ -123,11 +180,11 @@ export default function AudioSettings() {
           ))}
         </select>
         <button
-          className={status?.running ? 'button button-danger' : 'button button-primary'}
+          className={running ? 'button button-danger' : 'button button-primary'}
           disabled={busy || !config}
           onClick={() => void toggleCapture()}
         >
-          {status?.running ? (
+          {running ? (
             <>
               <MicOff size={15} /> Stop capture
             </>
@@ -139,23 +196,56 @@ export default function AudioSettings() {
         </button>
       </div>
       <div className="audio-threshold-controls">
-        <label>
-          Threshold (dBFS)
-          <input
-            type="range"
-            min="-96"
-            max="0"
-            step="1"
-            value={config?.threshold_dbfs ?? -96}
-            disabled={disabled}
-            onChange={(event) =>
-              setConfig((config) =>
-                config ? { ...config, threshold_dbfs: Number(event.target.value) } : null,
-              )
-            }
-          />
-        </label>
-        <output>{config?.threshold_dbfs ?? '--'} dBFS</output>
+        <div className="audio-threshold-editor">
+          <label htmlFor="audio-threshold">Threshold (dBFS)</label>
+          <div className="range-editor">
+            <input
+              id="audio-threshold"
+              type="range"
+              min={bounds.min}
+              max={bounds.max}
+              step="1"
+              value={threshold}
+              disabled={thresholdDisabled}
+              onChange={(event) => {
+                setThresholdText(null);
+                changeThreshold(Number(event.target.value));
+              }}
+            />
+            <input
+              className="numeric-control"
+              type="number"
+              aria-label="Threshold value (dBFS)"
+              min={bounds.min}
+              max={bounds.max}
+              step="0.5"
+              value={thresholdText ?? String(threshold)}
+              disabled={thresholdDisabled}
+              onChange={(event) => {
+                setThresholdText(event.target.value);
+                const value = parseThreshold(event.target.value, bounds);
+                if (value !== null) changeThreshold(value);
+              }}
+              onBlur={() => setThresholdText(null)}
+            />
+            <button
+              className="reset-control"
+              title={`Reset to ${bounds.defaultValue}`}
+              aria-label="Reset threshold"
+              disabled={thresholdDisabled}
+              onClick={() => {
+                setThresholdText(null);
+                changeThreshold(bounds.defaultValue);
+              }}
+            >
+              Reset
+            </button>
+          </div>
+          <span className="audio-threshold-range">
+            {bounds.min} – {bounds.max} · default {bounds.defaultValue}
+            {running ? ' · applies live' : ''}
+          </span>
+        </div>
         <label>
           Refractory (ms)
           <input
@@ -189,18 +279,54 @@ export default function AudioSettings() {
       </div>
       <div className="audio-meter-row" aria-label="Station audio level">
         <div className="audio-meter-track">
-          <span style={{ width: meterWidth }} />
-          <i style={{ left: thresholdPosition }} />
+          <span style={{ width: percent(level) }} />
+          {peakVisible && (
+            <b
+              className="audio-meter-hold"
+              data-testid="audio-peak-hold-marker"
+              style={{ left: percent(peakHold) }}
+            />
+          )}
+          <i style={{ left: percent(threshold) }} />
         </div>
-        <strong>{level <= -119 ? '-inf' : level.toFixed(1)} dBFS</strong>
+        <strong>{formatDbfs(level)} dBFS</strong>
         <span>{status?.sample_rate ?? 0} Hz · MONO</span>
       </div>
+      <div className="audio-meter-scale" aria-hidden="true">
+        <div>
+          <span>{bounds.min}</span>
+          <span>{bounds.max} dBFS</span>
+        </div>
+      </div>
+      <div className="audio-peak-readouts" role="status" aria-label="Audio peak meter">
+        <span>
+          Peak ({holdSeconds} s) <strong>{formatDbfs(peakHold)}</strong> dBFS
+        </span>
+        <span>
+          Max <strong>{formatDbfs(status?.max_dbfs)}</strong> dBFS
+        </span>
+        <span>
+          Threshold <strong>{formatDbfs(threshold)}</strong> dBFS
+        </span>
+        <button
+          className="button button-secondary audio-peak-reset"
+          disabled={!running}
+          onClick={() => void resetPeak()}
+        >
+          <RotateCcw size={13} /> Reset peak
+        </button>
+      </div>
+      {running && (
+        <div className="audio-threshold-hint" role="status" aria-label="Threshold calibration hint">
+          {thresholdHint(peakHold, threshold)}
+        </div>
+      )}
       <div
         className="device-detail-row camera-performance"
         role="status"
         aria-label="Station audio diagnostics"
       >
-        <span>{status?.running ? 'CAPTURING' : 'STOPPED'}</span>
+        <span>{running ? 'CAPTURING' : 'STOPPED'}</span>
         <span>Samples {status?.captured_samples ?? 0}</span>
         <span>Threshold candidates {status?.candidates ?? 0}</span>
         <span>Dropped samples {status?.dropped_samples ?? 0}</span>
