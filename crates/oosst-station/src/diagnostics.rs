@@ -1,0 +1,273 @@
+//! `GET /api/v1/diagnostics`: one cheap snapshot of station health
+//! (docs/14 §11, FR-SET-010 partial). Every value comes from atomics, short
+//! read locks or one bounded actor request, so building it never blocks the
+//! session actor, the capture/vision threads or the audio callback (A4), and
+//! every drop/reject counter the station keeps is visible in one place (A10).
+
+use crate::{AppState, Command};
+use axum::{extract::State, Json};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tokio::sync::{mpsc, oneshot};
+
+/// Diagnostics document schema id (A12).
+pub const SCHEMA: &str = "oosst.diagnostics.v1";
+
+/// How long the endpoint waits for the session actor before reporting it as
+/// unavailable instead of hanging.
+const ACTOR_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// Process-wide counters owned by the web layer.
+pub struct StationStats {
+    started: Instant,
+    ws_connected: AtomicU64,
+    ws_connections_total: AtomicU64,
+    ws_events_sent: AtomicU64,
+    ws_lag_occurrences: AtomicU64,
+    ws_lagged_events: AtomicU64,
+}
+
+impl StationStats {
+    pub fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            ws_connected: AtomicU64::new(0),
+            ws_connections_total: AtomicU64::new(0),
+            ws_events_sent: AtomicU64::new(0),
+            ws_lag_occurrences: AtomicU64::new(0),
+            ws_lagged_events: AtomicU64::new(0),
+        }
+    }
+
+    /// Counts a WebSocket client for as long as the guard lives.
+    pub fn client(self: &Arc<Self>) -> ClientGuard {
+        self.ws_connected.fetch_add(1, Ordering::Relaxed);
+        self.ws_connections_total.fetch_add(1, Ordering::Relaxed);
+        ClientGuard(Arc::clone(self))
+    }
+
+    pub fn event_sent(&self) {
+        self.ws_events_sent.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A client fell behind the broadcast buffer and missed `count` events
+    /// (it receives an explicit `gap`, A6).
+    pub fn lagged(&self, count: u64) {
+        self.ws_lag_occurrences.fetch_add(1, Ordering::Relaxed);
+        self.ws_lagged_events.fetch_add(count, Ordering::Relaxed);
+    }
+}
+
+pub struct ClientGuard(Arc<StationStats>);
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.0.ws_connected.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Session-actor counters, answered by the actor itself (A5).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ActorDiagnostics {
+    pub session_id: Option<String>,
+    pub status: String,
+    pub input_mode: String,
+    pub elapsed_us: i64,
+    pub shots: usize,
+    /// Trace points buffered for the next history flush.
+    pub trace_points_pending: usize,
+    pub recording: bool,
+    /// Aim events published in this session (the aim sequence number).
+    pub aim_events: u64,
+    pub shot_events: u64,
+    pub state_events: u64,
+    /// Events forwarded to the WebSocket broadcast since start.
+    pub events_broadcast: u64,
+    /// Events lost inside the actor's own staging queue (should stay 0).
+    pub internal_lagged_events: u64,
+}
+
+async fn actor_snapshot(commands: &mpsc::Sender<Command>) -> Result<ActorDiagnostics, String> {
+    let (reply, result) = oneshot::channel();
+    commands
+        .try_send(Command::Diagnostics(reply))
+        .map_err(|error| format!("session actor queue: {error}"))?;
+    tokio::time::timeout(ACTOR_TIMEOUT, result)
+        .await
+        .map_err(|_| "session actor did not answer within 250 ms".to_owned())?
+        .map_err(|_| "session actor stopped".to_owned())
+}
+
+pub async fn diagnostics(State(state): State<AppState>) -> Json<Value> {
+    let actor = actor_snapshot(&state.commands).await;
+    Json(build(&state, actor))
+}
+
+fn unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+/// Assembles the diagnostics document from cheap snapshots.
+pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value {
+    let stats = &state.stats;
+    let session = match &actor {
+        Ok(actor) => {
+            let mut value = json!(actor);
+            value["available"] = json!(true);
+            value
+        }
+        Err(error) => json!({"available": false, "error": error}),
+    };
+    let camera_id = state.camera_settings.snapshot().selected_device_id;
+    let performance = camera_id
+        .as_deref()
+        .and_then(|id| state.camera_settings.performance_for(id));
+    let history = state.history.as_ref().map_or_else(
+        || json!({"available": false}),
+        |history| history.diagnostics(),
+    );
+    json!({
+        "schema": SCHEMA,
+        "generated_unix_ms": unix_ms(),
+        "station": {
+            "version": env!("CARGO_PKG_VERSION"),
+            "core_version": oosst_core::VERSION,
+            "build_profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "uptime_s": stats.started.elapsed().as_secs_f64(),
+        },
+        "session": session,
+        "stream": {
+            "clients_connected": stats.ws_connected.load(Ordering::Relaxed),
+            "connections_total": stats.ws_connections_total.load(Ordering::Relaxed),
+            "subscribers": state.events.receiver_count(),
+            "events_sent": stats.ws_events_sent.load(Ordering::Relaxed),
+            "lag_occurrences": stats.ws_lag_occurrences.load(Ordering::Relaxed),
+            "lagged_events": stats.ws_lagged_events.load(Ordering::Relaxed),
+            "events_broadcast": actor.as_ref().ok().map(|actor| actor.events_broadcast),
+        },
+        "camera": {
+            "selected_device_id": camera_id,
+            "performance": performance,
+        },
+        "audio": state.audio.status(),
+        "history": history,
+        "settings": {
+            "app_load_error": state.app_settings.load_error(),
+            "camera_load_error": state.camera_settings.load_error(),
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{app_settings, audio, camera, history, run_actor_with_history};
+    use tokio::sync::broadcast;
+
+    #[tokio::test]
+    async fn fr_set_010_diagnostics_document_aggregates_station_state() {
+        let id = uuid::Uuid::now_v7();
+        let path = std::env::temp_dir().join(format!("oosst-diagnostics-{id}.db"));
+        let (store, writer) = history::HistoryStore::open(path.clone()).expect("history");
+        let (commands, receiver) = mpsc::channel(16);
+        let (events, _) = broadcast::channel(16);
+        let actor = tokio::spawn(run_actor_with_history(
+            receiver,
+            events.clone(),
+            Some(writer),
+        ));
+        let (reply, result) = oneshot::channel();
+        commands
+            .send(Command::NewSession {
+                title: "Diagnostics".into(),
+                target_id: crate::default_target(),
+                input_mode: "simulator".into(),
+                reply,
+            })
+            .await
+            .expect("new session");
+        result.await.expect("reply").expect("session");
+        let state = AppState {
+            history: Some(Arc::clone(&store)),
+            commands: commands.clone(),
+            events,
+            camera_settings: Arc::new(camera::CameraSettingsStore::with_audio_test_history(
+                Instant::now(),
+            )),
+            app_settings: Arc::new(app_settings::AppSettingsStore::load_from(
+                std::env::temp_dir().join(format!("oosst-diagnostics-{id}.json")),
+            )),
+            audio: Arc::new(audio::AudioService::new()),
+            stats: Arc::new(StationStats::new()),
+        };
+        let client = state.stats.client();
+        state.stats.event_sent();
+        state.stats.lagged(7);
+
+        let Json(doc) = diagnostics(State(state.clone())).await;
+        assert_eq!(doc["schema"], SCHEMA);
+        assert_eq!(doc["station"]["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(doc["station"]["core_version"], oosst_core::VERSION);
+        assert!(doc["station"]["build_profile"].is_string());
+        assert_eq!(doc["station"]["os"], std::env::consts::OS);
+        assert!(doc["station"]["uptime_s"].as_f64().expect("uptime") >= 0.0);
+        assert_eq!(doc["session"]["available"], true);
+        assert_eq!(doc["session"]["status"], "created");
+        assert_eq!(doc["session"]["shots"], 0);
+        assert_eq!(doc["session"]["recording"], true);
+        for key in [
+            "aim_events",
+            "trace_points_pending",
+            "internal_lagged_events",
+        ] {
+            assert!(doc["session"][key].is_u64(), "session.{key}");
+        }
+        assert_eq!(doc["stream"]["clients_connected"], 1);
+        assert_eq!(doc["stream"]["events_sent"], 1);
+        assert_eq!(doc["stream"]["lag_occurrences"], 1);
+        assert_eq!(doc["stream"]["lagged_events"], 7);
+        assert!(doc["stream"]["events_broadcast"].is_u64());
+        assert_eq!(
+            doc["camera"]["selected_device_id"],
+            "synthetic-audio-camera"
+        );
+        assert!(doc["camera"]["performance"]["pipeline_drops"].is_u64());
+        assert_eq!(doc["audio"]["running"], false);
+        assert_eq!(doc["history"]["available"], true);
+        assert_eq!(doc["history"]["path"], path.display().to_string());
+        assert!(doc["history"]["size_bytes"].as_u64().expect("db size") > 0);
+        assert!(doc["history"]["commits"].as_u64().expect("commits") >= 1);
+        assert_eq!(doc["history"]["errors"], 0);
+        assert_eq!(doc["history"]["queued"], 0);
+        assert!(doc["history"]["last_commit_unix_ms"].is_u64());
+        assert!(doc["settings"]["app_load_error"].is_null());
+        assert!(doc["settings"]["camera_load_error"].is_null());
+
+        drop(client);
+        actor.abort();
+        let _ = actor.await;
+        // A stopped actor is reported, not waited for.
+        let Json(doc) = diagnostics(State(state.clone())).await;
+        assert_eq!(doc["stream"]["clients_connected"], 0);
+        assert_eq!(doc["stream"]["connections_total"], 1);
+        assert_eq!(doc["session"]["available"], false);
+        assert!(doc["session"]["error"].is_string());
+        assert!(doc["stream"]["events_broadcast"].is_null());
+        drop(state);
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+    }
+}

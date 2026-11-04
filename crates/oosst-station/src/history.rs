@@ -6,7 +6,14 @@ use oosst_core::{
 use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tokio::sync::{mpsc, oneshot};
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -22,15 +29,64 @@ struct WriteRequest {
     reply: oneshot::Sender<Result<(), String>>,
 }
 
+/// Writer-thread counters for diagnostics (A10: failed commits are counted
+/// and visible). Updated only by the writer thread and `HistoryWriter::save`.
+#[derive(Default)]
+pub struct HistoryStats {
+    queued: AtomicU64,
+    commits: AtomicU64,
+    errors: AtomicU64,
+    last_commit_unix_ms: AtomicU64,
+    last_error: Mutex<Option<String>>,
+}
+
+impl HistoryStats {
+    fn record(&self, result: &Result<(), String>) {
+        self.queued.fetch_sub(1, Ordering::Relaxed);
+        match result {
+            Ok(()) => {
+                self.commits.fetch_add(1, Ordering::Relaxed);
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |elapsed| {
+                        u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+                    });
+                self.last_commit_unix_ms.store(now, Ordering::Relaxed);
+            }
+            Err(error) => {
+                self.errors.fetch_add(1, Ordering::Relaxed);
+                *self
+                    .last_error
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.clone());
+            }
+        }
+    }
+
+    fn snapshot(&self) -> Value {
+        let last_commit = self.last_commit_unix_ms.load(Ordering::Relaxed);
+        json!({
+            "queued": self.queued.load(Ordering::Relaxed),
+            "commits": self.commits.load(Ordering::Relaxed),
+            "errors": self.errors.load(Ordering::Relaxed),
+            "last_commit_unix_ms": (last_commit > 0).then_some(last_commit),
+            "last_error": *self.last_error.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct HistoryWriter {
     sender: mpsc::Sender<WriteRequest>,
+    stats: Arc<HistoryStats>,
 }
 
 impl HistoryWriter {
     #[cfg(test)]
     pub fn reject_shot_writes() -> Self {
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
+        let stats = Arc::new(HistoryStats::default());
+        let thread_stats = Arc::clone(&stats);
         std::thread::spawn(move || {
             while let Some(request) = receiver.blocking_recv() {
                 let result = if request.snapshot.shots.is_empty() {
@@ -38,27 +94,35 @@ impl HistoryWriter {
                 } else {
                     Err("test storage failure".to_owned())
                 };
+                thread_stats.record(&result);
                 let _ = request.reply.send(result);
             }
         });
-        Self { sender }
+        Self { sender, stats }
     }
     pub async fn save(&self, snapshot: Snapshot, points: Vec<RecordedPoint>) -> Result<(), String> {
         let (reply, result) = oneshot::channel();
-        self.sender
+        self.stats.queued.fetch_add(1, Ordering::Relaxed);
+        if let Err(error) = self
+            .sender
             .send(WriteRequest {
                 snapshot,
                 points,
                 reply,
             })
             .await
-            .map_err(|error| error.to_string())?;
+        {
+            let error = error.to_string();
+            self.stats.record(&Err(error.clone()));
+            return Err(error);
+        }
         result.await.map_err(|error| error.to_string())?
     }
 }
 
 pub struct HistoryStore {
     path: PathBuf,
+    stats: Arc<HistoryStats>,
 }
 
 pub fn default_path() -> PathBuf {
@@ -134,13 +198,36 @@ impl HistoryStore {
                 .map_err(|error| error.to_string())?;
         }
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
+        let stats = Arc::new(HistoryStats::default());
+        let thread_stats = Arc::clone(&stats);
         std::thread::spawn(move || {
             while let Some(request) = receiver.blocking_recv() {
                 let result = save(&mut connection, &request.snapshot, &request.points);
+                thread_stats.record(&result);
                 let _ = request.reply.send(result);
             }
         });
-        Ok((Arc::new(Self { path }), HistoryWriter { sender }))
+        Ok((
+            Arc::new(Self {
+                path,
+                stats: Arc::clone(&stats),
+            }),
+            HistoryWriter { sender, stats },
+        ))
+    }
+
+    /// Path, file sizes and writer counters (diagnostics; one `stat` per
+    /// file, no database access).
+    pub fn diagnostics(&self) -> Value {
+        let size = |path: &std::path::Path| std::fs::metadata(path).ok().map(|meta| meta.len());
+        let mut wal = self.path.clone().into_os_string();
+        wal.push("-wal");
+        let mut value = self.stats.snapshot();
+        value["available"] = json!(true);
+        value["path"] = json!(self.path.display().to_string());
+        value["size_bytes"] = json!(size(&self.path));
+        value["wal_bytes"] = json!(size(std::path::Path::new(&wal)));
+        value
     }
 
     fn reader(&self) -> Result<Connection, String> {

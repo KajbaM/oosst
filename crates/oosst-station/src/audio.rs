@@ -1,6 +1,8 @@
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
-use oosst_core::audio::{peak_dbfs, ThresholdDetector, ThresholdSettings};
+use oosst_core::audio::{
+    peak_dbfs, PeakHold, ThresholdDetector, ThresholdSettings, PEAK_HOLD_WINDOW_US,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -60,13 +62,24 @@ struct AudioRun {
     event_overruns: AtomicU64,
     peak: AtomicU32,
     last_trigger: AtomicU32,
+    /// Live trigger level (f64 bits); the DSP worker applies changes on its
+    /// next sample, so calibration never restarts capture (FR-SHOT-013).
+    threshold_dbfs: AtomicU64,
+    /// Largest |sample| within `PEAK_HOLD_WINDOW_US` (f32 bits).
+    peak_hold: AtomicU32,
+    /// Largest |sample| since capture start or the last reset (f32 bits).
+    /// Non-negative f32 bit patterns order like their values, so
+    /// `fetch_max` on the bits is a lock-free float maximum.
+    max_peak: AtomicU32,
+    /// Incremented by a reset request; the worker clears its hold window
+    /// when it sees a new value.
+    peak_resets: AtomicU64,
     error: RwLock<Option<String>>,
 }
 
 impl AudioRun {
     fn new(config: AudioConfig) -> Self {
         Self {
-            config,
             running: AtomicBool::new(true),
             sample_rate: AtomicU32::new(0),
             captured: AtomicU64::new(0),
@@ -75,8 +88,83 @@ impl AudioRun {
             event_overruns: AtomicU64::new(0),
             peak: AtomicU32::new(0),
             last_trigger: AtomicU32::new(0),
+            threshold_dbfs: AtomicU64::new(config.detector.threshold_dbfs.to_bits()),
+            peak_hold: AtomicU32::new(0),
+            max_peak: AtomicU32::new(0),
+            peak_resets: AtomicU64::new(0),
+            config,
             error: RwLock::new(None),
         }
+    }
+
+    fn current_config(&self) -> AudioConfig {
+        let mut config = self.config.clone();
+        config.detector.threshold_dbfs =
+            f64::from_bits(self.threshold_dbfs.load(Ordering::Relaxed));
+        config
+    }
+}
+
+/// Per-sample DSP state of the capture worker (not the audio callback):
+/// threshold detection, live threshold changes and the peak-hold meter.
+/// It only touches atomics shared with the HTTP side (A4).
+struct SampleProcessor {
+    detector: ThresholdDetector,
+    rate: u64,
+    hold: PeakHold,
+    applied_threshold: u64,
+    applied_resets: u64,
+    published_hold: f32,
+    last_publish_index: u64,
+}
+
+/// Samples between peak-hold publications when the level is falling
+/// (5 ms at 48 kHz); a rising level is published immediately.
+const HOLD_PUBLISH_SAMPLES: u64 = 240;
+
+impl SampleProcessor {
+    fn new(run: &AudioRun, rate: u32) -> Result<Self, String> {
+        Ok(Self {
+            detector: ThresholdDetector::new(run.config.detector, rate)?,
+            rate: u64::from(rate.max(1)),
+            hold: PeakHold::new(PEAK_HOLD_WINDOW_US)?,
+            applied_threshold: run.config.detector.threshold_dbfs.to_bits(),
+            applied_resets: 0,
+            published_hold: 0.0,
+            last_publish_index: 0,
+        })
+    }
+
+    /// Returns whether this sample triggers a shot candidate.
+    fn process(&mut self, run: &AudioRun, value: f32, index: u64) -> bool {
+        let threshold = run.threshold_dbfs.load(Ordering::Relaxed);
+        if threshold != self.applied_threshold {
+            // Validated by `AudioService::set_threshold` before it is stored.
+            let _ = self.detector.set_threshold_dbfs(f64::from_bits(threshold));
+            self.applied_threshold = threshold;
+        }
+        let resets = run.peak_resets.load(Ordering::Acquire);
+        if resets != self.applied_resets {
+            self.applied_resets = resets;
+            self.hold.clear();
+            self.published_hold = 0.0;
+            run.peak_hold.store(0, Ordering::Relaxed);
+        }
+        let t_us = i64::try_from(index.saturating_mul(1_000_000) / self.rate).unwrap_or(i64::MAX);
+        if value.is_finite() {
+            let level = value.abs();
+            self.hold.observe(t_us, level);
+            run.max_peak.fetch_max(level.to_bits(), Ordering::Relaxed);
+            if level > self.published_hold
+                || index.saturating_sub(self.last_publish_index) >= HOLD_PUBLISH_SAMPLES
+            {
+                self.published_hold = self.hold.hold(t_us);
+                self.last_publish_index = index;
+                run.peak_hold
+                    .store(self.published_hold.to_bits(), Ordering::Relaxed);
+            }
+        }
+        self.detector.process(value, index)
     }
 }
 
@@ -106,7 +194,7 @@ impl AudioService {
             return json!({"running":false,"config":AudioConfig::default()});
         };
         json!({
-            "running":run.running.load(Ordering::Acquire), "config":run.config,
+            "running":run.running.load(Ordering::Acquire), "config":run.current_config(),
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
             "captured_samples":run.captured.load(Ordering::Relaxed),
             "dropped_samples":run.dropped.load(Ordering::Relaxed),
@@ -114,10 +202,52 @@ impl AudioService {
             "event_overruns":run.event_overruns.load(Ordering::Relaxed),
             "level_dbfs":peak_dbfs(f32::from_bits(run.peak.load(Ordering::Relaxed))),
             "last_trigger_dbfs":peak_dbfs(f32::from_bits(run.last_trigger.load(Ordering::Relaxed))),
+            "peak_hold_dbfs":peak_dbfs(f32::from_bits(run.peak_hold.load(Ordering::Relaxed))),
+            "peak_hold_window_ms":PEAK_HOLD_WINDOW_US / 1000,
+            "max_dbfs":peak_dbfs(f32::from_bits(run.max_peak.load(Ordering::Relaxed))),
+            "peak_resets":run.peak_resets.load(Ordering::Relaxed),
             "timestamp_kind":"callback_estimate",
             "last_event":*self.last_event.read().unwrap_or_else(std::sync::PoisonError::into_inner),
             "error":*run.error.read().unwrap_or_else(std::sync::PoisonError::into_inner),
         })
+    }
+
+    fn active_run(&self) -> Result<Arc<AudioRun>, String> {
+        self.current
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .filter(|run| run.running.load(Ordering::Acquire))
+            .map(Arc::clone)
+            .ok_or_else(|| "Audio capture is not running".to_owned())
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.active_run().is_ok()
+    }
+
+    /// Changes the trigger level of the running capture without restarting
+    /// it (FR-SHOT-013 calibration). The range is the schema's
+    /// `audio.abs_threshold_db` (A3).
+    pub fn set_threshold(&self, threshold_dbfs: f64) -> Result<(), String> {
+        let run = self.active_run()?;
+        ThresholdSettings {
+            threshold_dbfs,
+            ..run.config.detector
+        }
+        .validate()?;
+        run.threshold_dbfs
+            .store(threshold_dbfs.to_bits(), Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Clears the peak-hold marker and the session maximum (docs/09 §9).
+    pub fn reset_peak(&self) -> Result<(), String> {
+        let run = self.active_run()?;
+        run.max_peak.store(0, Ordering::Relaxed);
+        run.peak_hold.store(0, Ordering::Relaxed);
+        run.peak_resets.fetch_add(1, Ordering::Release);
+        Ok(())
     }
 
     pub fn pop_candidate(&self) -> Option<SoundCandidate> {
@@ -285,7 +415,7 @@ fn capture(
     let device = Device::new(Some(context), &config).map_err(|error| error.to_string())?;
     let rate = device.sample_rate();
     run.sample_rate.store(rate, Ordering::Relaxed);
-    let mut detector = ThresholdDetector::new(run.config.detector, rate)?;
+    let mut processor = SampleProcessor::new(run, rate)?;
     device.start().map_err(|error| error.to_string())?;
     let _ = ready.send(Ok(()));
     while run.running.load(Ordering::Acquire) {
@@ -293,7 +423,7 @@ fn capture(
             std::thread::park_timeout(Duration::from_millis(1));
             continue;
         };
-        if detector.process(sample.value, sample.index) {
+        if processor.process(run, sample.value, sample.index) {
             run.candidates.fetch_add(1, Ordering::Relaxed);
             run.last_trigger
                 .store(sample.value.abs().to_bits(), Ordering::Relaxed);
@@ -322,6 +452,62 @@ fn capture(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_shot_013_worker_tracks_peak_hold_session_max_and_live_threshold() {
+        let run = AudioRun::new(AudioConfig::default());
+        let mut processor = SampleProcessor::new(&run, 48_000).expect("processor");
+        let hold = || peak_dbfs(f32::from_bits(run.peak_hold.load(Ordering::Relaxed)));
+        let max = || peak_dbfs(f32::from_bits(run.max_peak.load(Ordering::Relaxed)));
+        // -30 dBFS default: a 0.02 (-34 dBFS) sample does not trigger.
+        assert!(!processor.process(&run, 0.02, 0));
+        assert!(processor.process(&run, 0.5, 1));
+        assert!((hold() + 6.02).abs() < 0.01);
+        // Quiet samples for one second: hold and max keep the transient.
+        for index in 2..48_000 {
+            processor.process(&run, 0.001, index);
+        }
+        assert!((hold() + 6.02).abs() < 0.01);
+        // After the 1.5 s window only the quiet level remains held.
+        for index in 48_000..80_000 {
+            processor.process(&run, 0.001, index);
+        }
+        assert!((hold() + 60.0).abs() < 0.01);
+        assert!((max() + 6.02).abs() < 0.01);
+        // Live threshold: -40 dBFS makes the same 0.02 sample a trigger.
+        run.threshold_dbfs
+            .store((-40.0_f64).to_bits(), Ordering::Relaxed);
+        assert!(processor.process(&run, 0.02, 200_000));
+        // Reset clears both meters; the next sample starts them again.
+        run.max_peak.store(0, Ordering::Relaxed);
+        run.peak_resets.fetch_add(1, Ordering::Release);
+        processor.process(&run, 0.01, 200_001);
+        assert!((hold() + 40.0).abs() < 0.01);
+        assert!((max() + 40.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn fr_shot_013_live_threshold_and_peak_reset_require_running_capture() {
+        let service = AudioService::new();
+        assert!(service.set_threshold(-20.0).is_err());
+        assert!(service.reset_peak().is_err());
+        service.inject_threshold_sample(0.2, Instant::now());
+        service.set_threshold(-20.0).expect("live threshold");
+        assert_eq!(service.status()["config"]["threshold_dbfs"], -20.0);
+        assert!(service
+            .set_threshold(-95.0)
+            .expect_err("out of range")
+            .contains("minimum"));
+        assert_eq!(service.status()["config"]["threshold_dbfs"], -20.0);
+        service.reset_peak().expect("reset");
+        assert_eq!(service.status()["peak_resets"], 1);
+        assert_eq!(service.status()["max_dbfs"], -120.0);
+        assert_eq!(service.status()["peak_hold_window_ms"], 1500);
+        service.stop();
+        assert!(service.set_threshold(-20.0).is_err());
+    }
+
     #[test]
     fn fr_shot_004_stopping_capture_invalidates_pending_candidates_across_restart() {
         let service = super::AudioService::new();
