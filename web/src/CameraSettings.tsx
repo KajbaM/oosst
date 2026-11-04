@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import AudioSettings from './AudioSettings';
+import DetectionSettings from './DetectionSettings';
+import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import { requestJson } from './api';
@@ -429,6 +431,7 @@ export default function CameraSettings() {
 
       <TraceSettings />
       <TrackingSettings />
+      <DetectionSettings deviceId={deviceId} />
       <section className="settings-band">
         <div className="settings-section-heading">
           <span className="settings-section-icon">
@@ -497,22 +500,18 @@ export default function CameraSettings() {
               <option value="adaptive">Adaptive (uneven light)</option>
               <option value="fixed">Fixed</option>
             </select>
-            <input
-              type="range"
-              aria-label="Dark threshold"
-              min="1"
-              max="254"
-              value={threshold ?? 0}
-              disabled={thresholdMode !== 'fixed' || threshold === null}
-              title={thresholdMode === 'fixed' ? undefined : 'Used only in Fixed mode'}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                setThreshold(value);
-                window.clearTimeout(thresholdTimer.current);
-                thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
-              }}
-            />
-            <output>{thresholdMode === 'fixed' ? threshold : 'auto'}</output>
+            {thresholdMode === 'fixed' && threshold !== null ? (
+              <ThresholdEditor
+                value={threshold}
+                onChange={(value) => {
+                  setThreshold(value);
+                  window.clearTimeout(thresholdTimer.current);
+                  thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
+                }}
+              />
+            ) : (
+              <output>auto</output>
+            )}
           </label>
           <button
             className="button button-secondary"

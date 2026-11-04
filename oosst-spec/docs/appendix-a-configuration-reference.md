@@ -69,7 +69,9 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 |---|---|---|---|---|---|
 | `detector.fusion` | enum | `cascade` | single, cascade, consensus | Equip | L |
 | `detector.primary` | enum | `D1` | D1, D2, D3, D4 | Equip | L |
-| `detector.consensus_set` | set | {D1, D2, D3} | | Equip | L |
+| `detector.consensus_set` | set | {D1, D2, D3} | at least one of D1–D4 | Equip | L |
+| `detector.cascade_refine` | bool | true | `cascade`: D2 refines the initial estimate; off = initial estimate at full confidence | Equip | L |
+| `detector.cascade_fallback` | bool | true | `cascade`: D3 runs when D1 finds nothing; off = no D3 | Equip | L |
 | `d1.threshold_mode` | enum | `otsu` | fixed, otsu, adaptive | Equip | L |
 | `d1.threshold` | int | 80 | 0–255 | Equip | L |
 | `d1.adaptive_c` | int | 7 | 0–50 | Equip | L |

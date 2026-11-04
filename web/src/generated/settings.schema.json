@@ -588,15 +588,27 @@
     "DetectorSettings": {
       "additionalProperties": false,
       "properties": {
+        "cascade_fallback": {
+          "default": true,
+          "description": "`cascade`: run D3 when D1 finds nothing (docs/08 §4.3 item 1).\nOff saves D3's cost on frames without a D1 candidate.",
+          "type": "boolean"
+        },
+        "cascade_refine": {
+          "default": true,
+          "description": "`cascade`: refine the initial estimate with D2 (docs/08 §5).\nOff saves D2's cost at the price of sub-pixel precision.",
+          "type": "boolean"
+        },
         "consensus_set": {
           "default": [
             "D1",
             "D2",
             "D3"
           ],
+          "description": "Methods run and combined in `consensus` fusion; at least one.",
           "items": {
             "$ref": "#/$defs/DetectorId"
           },
+          "minItems": 1,
           "type": "array",
           "uniqueItems": true
         },
@@ -606,7 +618,8 @@
         },
         "primary": {
           "$ref": "#/$defs/DetectorId",
-          "default": "D1"
+          "default": "D1",
+          "description": "The only method run in `single` fusion."
         }
       },
       "type": "object",
@@ -1944,6 +1957,8 @@
     "detector": {
       "$ref": "#/$defs/DetectorSettings",
       "default": {
+        "cascade_fallback": true,
+        "cascade_refine": true,
         "consensus_set": [
           "D1",
           "D2",

@@ -981,3 +981,182 @@ test('FR-MET-005 session statistics dashboard matches the recorded shots in Hist
   };
   expect(detail.analysis.total_tenths).toBe(liveTotal);
 });
+
+interface DetectorSettingsDoc {
+  fusion: string;
+  primary: string;
+  consensus_set: string[];
+  cascade_refine: boolean;
+  cascade_fallback: boolean;
+}
+
+async function appSettings(request: import('@playwright/test').APIRequestContext) {
+  return (
+    (await (await request.get('/api/v1/settings/app')).json()) as {
+      settings: { d1: { threshold: number; threshold_mode: string }; detector: DetectorSettingsDoc };
+    }
+  ).settings;
+}
+
+test('FR-SET-004 fixed dark threshold has a slider, a numeric input and a reset', async ({
+  page,
+  request,
+}) => {
+  await request.patch('/api/v1/settings/app', { data: { d1: { threshold_mode: null, threshold: null } } });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  // Only the Fixed mode uses (and shows) the threshold value.
+  await expect(page.getByLabel('Dark threshold')).toHaveCount(0);
+  await page.getByLabel('Threshold mode').selectOption('fixed');
+  const slider = page.getByLabel('Dark threshold');
+  const value = page.getByLabel('Threshold value');
+  // Range and default come from the settings schema (d1.threshold 0–255, 80).
+  await expect(slider).toHaveAttribute('min', '0');
+  await expect(slider).toHaveAttribute('max', '255');
+  await expect(value).toHaveValue('80');
+  await value.fill('123');
+  await expect(slider).toHaveValue('123');
+  await expect.poll(async () => (await appSettings(request)).d1.threshold).toBe(123);
+  // Out-of-range input is kept while typing and clamped on commit.
+  await value.fill('999');
+  await expect(value).toHaveValue('999');
+  await value.press('Enter');
+  await expect(value).toHaveValue('255');
+  await expect.poll(async () => (await appSettings(request)).d1.threshold).toBe(255);
+  // An empty field reverts to the current value on blur.
+  await value.fill('');
+  await value.blur();
+  await expect(value).toHaveValue('255');
+  await page.getByRole('button', { name: 'Reset threshold to default' }).click();
+  await expect(slider).toHaveValue('80');
+  await expect.poll(async () => (await appSettings(request)).d1.threshold).toBe(80);
+  expect((await appSettings(request)).d1.threshold_mode).toBe('fixed');
+  await page.getByLabel('Threshold mode').selectOption('otsu');
+  await expect(slider).toHaveCount(0);
+  await expect.poll(async () => (await appSettings(request)).d1.threshold_mode).toBe('otsu');
+});
+
+test('FR-DET-005 detection methods panel round-trips the detector settings', async ({ page, request }) => {
+  await request.patch('/api/v1/settings/app', { data: { detector: null } });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const panel = page.getByRole('region', { name: 'Detection methods' });
+  const detector = async () => (await appSettings(request)).detector;
+  await expect(panel.getByRole('radio', { name: /Cascade/ })).toBeChecked();
+  const refine = panel.getByRole('checkbox', { name: /Refine with D2/ });
+  const fallback = panel.getByRole('checkbox', { name: /Fall back to D3/ });
+  await expect(refine).toBeChecked();
+  await expect(fallback).toBeChecked();
+  await refine.uncheck();
+  await expect.poll(async () => (await detector()).cascade_refine).toBe(false);
+  await fallback.uncheck();
+  await expect.poll(async () => (await detector()).cascade_fallback).toBe(false);
+
+  await panel.getByRole('radio', { name: /Single detector/ }).check();
+  await expect.poll(async () => (await detector()).fusion).toBe('single');
+  await panel.getByRole('radio', { name: /D3 · circle search/ }).check();
+  await expect.poll(async () => (await detector()).primary).toBe('D3');
+  // D4 is not built by the station, so it is not offered.
+  await expect(panel.getByRole('radio', { name: /D4/ })).toHaveCount(0);
+
+  await panel.getByRole('radio', { name: /Consensus/ }).check();
+  await expect.poll(async () => (await detector()).fusion).toBe('consensus');
+  await panel.getByRole('checkbox', { name: /D2 · edge fit/ }).uncheck();
+  await expect.poll(async () => (await detector()).consensus_set).toEqual(['D1', 'D3']);
+  await panel.getByRole('checkbox', { name: /D1 · threshold blob/ }).uncheck();
+  await expect.poll(async () => (await detector()).consensus_set).toEqual(['D3']);
+  // The last voter cannot be removed (detector.consensus_set needs one).
+  await expect(panel.getByRole('checkbox', { name: /D3 · circle search/ })).toBeDisabled();
+
+  // Changes made through the API show up after a reload.
+  await request.patch('/api/v1/settings/app', { data: { detector: { fusion: 'cascade' } } });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(panel.getByRole('radio', { name: /Cascade/ })).toBeChecked();
+  await expect(refine).not.toBeChecked();
+  await expect(fallback).not.toBeChecked();
+
+  await panel.getByRole('button', { name: 'Reset to defaults' }).click();
+  await expect(refine).toBeChecked();
+  await expect(fallback).toBeChecked();
+  expect(await detector()).toEqual({
+    fusion: 'cascade',
+    primary: 'D1',
+    consensus_set: ['D1', 'D2', 'D3'],
+    cascade_refine: true,
+    cascade_fallback: true,
+  });
+});
+
+test('FR-SET-004 detection methods panel shows the measured cost per detector', async ({ page }) => {
+  const deviceId = 'detection-cost-fixture';
+  await page.route('**/api/v1/settings', (route) =>
+    route.fulfill({
+      json: { schema_version: 1, selected_device_id: deviceId, controls: {}, modes: {}, calibrations: {} },
+    }),
+  );
+  await page.route('**/api/v1/devices/cameras', (route) =>
+    route.fulfill({
+      json: [{ id: deviceId, name: 'Cost fixture', path: '/dev/cost-fixture', available: true }],
+    }),
+  );
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/controls`, (route) => route.fulfill({ json: [] }));
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/modes`, (route) =>
+    route.fulfill({ json: { id: deviceId, formats: [] } }),
+  );
+  const method = (runs: number, found: number, used: number, mean_us: number) => ({
+    available: true,
+    runs,
+    found,
+    used,
+    mean_us,
+    unavailable: 0,
+  });
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/performance`, (route) =>
+    route.fulfill({
+      json: {
+        running: true,
+        elapsed_s: 2,
+        captured: 200,
+        processed: 200,
+        preview_sent: 50,
+        capture_fps: 100,
+        processing_fps: 100,
+        preview_fps: 25,
+        processing_mean_us: 1500,
+        driver_gaps: 0,
+        pipeline_drops: 0,
+        decode_errors: 0,
+        detection: {
+          detector: {
+            fusion: 'cascade',
+            primary: 'D1',
+            consensus_set: ['D1', 'D2', 'D3'],
+            cascade_refine: true,
+            cascade_fallback: true,
+          },
+          calls: 200,
+          fused: 190,
+          mean_us: 640,
+          methods: {
+            D1: method(200, 180, 180, 210),
+            D2: method(190, 190, 190, 380),
+            D3: method(20, 10, 10, 1500),
+            D4: { ...method(0, 0, 0, 0), available: false },
+          },
+        },
+      },
+    }),
+  );
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const cost = page.getByRole('status', { name: 'Detection cost' });
+  await expect(cost).toContainText('Measured with cascade D1/D3 → D2 over 200 detection calls');
+  await expect(cost).toContainText('640 µs per call');
+  await expect(cost.getByRole('row', { name: /D1 · threshold blob/ })).toContainText('100 %');
+  await expect(cost.getByRole('row', { name: /D1 · threshold blob/ })).toContainText('210 µs');
+  await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('10 %');
+  await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('1.50 ms');
+  // D4 is not built, so it has no row.
+  await expect(cost.getByRole('row', { name: /D4/ })).toHaveCount(0);
+});

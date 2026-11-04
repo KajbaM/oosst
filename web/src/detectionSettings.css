@@ -1,0 +1,113 @@
+/* Detection methods panel and fixed-threshold editor (FR-SET-004). */
+
+.detection-threshold .threshold-editor {
+  grid-template-columns: 110px 64px auto;
+  gap: 6px;
+}
+.detection-threshold .threshold-editor input[type='range'] {
+  width: 100%;
+}
+.detection-threshold .threshold-editor .numeric-control {
+  width: 64px;
+  height: 27px;
+}
+
+.detection-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px 24px;
+  color: var(--soft);
+  font-size: 11px;
+}
+.detection-fieldset {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.detection-fieldset legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.detection-choice {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  cursor: pointer;
+}
+.detection-choice input {
+  margin: 2px 0 0;
+  accent-color: var(--lime);
+}
+.detection-choice span {
+  display: grid;
+  gap: 3px;
+}
+.detection-choice strong {
+  color: var(--paper);
+  font-weight: 600;
+}
+.detection-choice small,
+.detection-note,
+.detection-work small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.detection-note {
+  margin: 0;
+  font-size: 10px;
+}
+.detection-reset {
+  margin-left: auto;
+}
+.detection-work {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.detection-work p {
+  margin: 0;
+}
+.detection-work table {
+  width: 100%;
+  max-width: 640px;
+  border-collapse: collapse;
+}
+.detection-work th,
+.detection-work td {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.detection-work thead th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.detection-work tbody th {
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .detection-threshold {
+    flex-wrap: wrap;
+  }
+  .detection-threshold .threshold-editor {
+    flex: 1 1 100%;
+    grid-template-columns: minmax(60px, 1fr) 64px auto;
+  }
+  .detection-work {
+    overflow-x: auto;
+  }
+}
