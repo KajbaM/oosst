@@ -1,0 +1,688 @@
+//! Whole-session statistics (docs/11 §4 group and session statistics,
+//! §5 sequence/trend). Implements FR-MET-005 (series and session aggregates,
+//! ring counts, `avg_<metric>`/`sd_<metric>`) and FR-MET-007 (moving average,
+//! first vs second half).
+//!
+//! Pure and deterministic: the output depends only on the inputs, in shot
+//! order. Scores stay integer tenths (A16); only means and SDs are real.
+
+use crate::analysis::{group_analysis, AnalysisShot, GroupAnalysis};
+use crate::metrics::{definitions, timing_analysis, TimingAnalysis};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Shots per display series unless the caller chooses otherwise (ISSF series).
+pub const DEFAULT_SERIES_SIZE: usize = 10;
+/// Moving-average window of the sequence/trend analysis (docs/11 §5).
+pub const DEFAULT_TREND_WINDOW: usize = 5;
+
+/// One scored shot of the scope. Extra fields of the station's shot JSON
+/// are ignored, so `Shot[]` can be passed unchanged.
+#[derive(Clone, Debug, Deserialize)]
+pub struct SessionShot {
+    pub number: u32,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub score_int: u8,
+    pub score_tenths: u16,
+    pub inner_ten: bool,
+    /// Shot time; timing statistics need it on every shot.
+    #[serde(default)]
+    pub t_us: Option<i64>,
+}
+
+/// One row of `GET /api/v1/history/sessions/{id}/metrics`.
+#[derive(Clone, Debug, Deserialize)]
+pub struct MetricRow {
+    pub number: u32,
+    pub metrics: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SessionStatsOptions {
+    pub series_size: usize,
+    pub trend_window: usize,
+}
+
+impl Default for SessionStatsOptions {
+    fn default() -> Self {
+        Self {
+            series_size: DEFAULT_SERIES_SIZE,
+            trend_window: DEFAULT_TREND_WINDOW,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ScoreSummary {
+    pub mean_tenths: f64,
+    pub mean_int: f64,
+    pub median_tenths: f64,
+    /// Sample SD; `None` below two shots.
+    pub sd_tenths: Option<f64>,
+    pub best_tenths: u16,
+    /// Earliest shot with the best score.
+    pub best_shot: u32,
+    pub worst_tenths: u16,
+    pub worst_shot: u32,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct RingCount {
+    pub score: u8,
+    pub count: usize,
+}
+
+/// Half-point decimal bucket `[from_tenths, to_tenths]`; the top bucket is
+/// open (`to_tenths = None`, "10.5+").
+#[derive(Debug, PartialEq, Serialize)]
+pub struct DecimalBucket {
+    pub from_tenths: u16,
+    pub to_tenths: Option<u16>,
+    pub count: usize,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct SeriesStats {
+    /// 1-based series number.
+    pub number: usize,
+    pub first_shot: u32,
+    pub last_shot: u32,
+    pub shots: usize,
+    /// The series holds `series_size` shots.
+    pub complete: bool,
+    pub total_int: u64,
+    pub total_tenths: u64,
+    pub average_tenths: f64,
+    pub best_tenths: u16,
+    pub worst_tenths: u16,
+    pub inner_tens: usize,
+    pub mpi_x_mm: Option<f64>,
+    pub mpi_y_mm: Option<f64>,
+    pub mean_radius_mm: Option<f64>,
+    pub extreme_spread_mm: Option<f64>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct TrendPoint {
+    pub number: u32,
+    pub score_tenths: u16,
+    /// Trailing mean of the last `trend_window` shots (fewer at the start).
+    pub moving_avg_tenths: f64,
+    pub cumulative_avg_tenths: f64,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Trend {
+    pub window: usize,
+    pub points: Vec<TrendPoint>,
+    /// Mean of the first ⌊n/2⌋ shots; with odd n the middle shot is in
+    /// neither half.
+    pub first_half_avg_tenths: Option<f64>,
+    /// Mean of the last ⌊n/2⌋ shots.
+    pub second_half_avg_tenths: Option<f64>,
+}
+
+/// `avg_<metric>` / `sd_<metric>` with the range (docs/11 §4).
+#[derive(Debug, PartialEq, Serialize)]
+pub struct MetricAggregate {
+    pub key: String,
+    /// Shots with a finite numeric value for this metric.
+    pub n: usize,
+    pub mean: f64,
+    /// Sample SD; `None` below two values.
+    pub sd: Option<f64>,
+    pub min: f64,
+    pub max: f64,
+}
+
+#[derive(Serialize)]
+pub struct SessionStatistics {
+    pub shots: usize,
+    pub series_size: usize,
+    pub total_int: u64,
+    pub total_tenths: u64,
+    pub inner_tens: usize,
+    pub score: Option<ScoreSummary>,
+    /// Count per integer score, highest first, down to 0 (miss).
+    pub ring_counts: Vec<RingCount>,
+    /// Half-point buckets "10.5+", 10.0–10.4, 9.5–9.9, 9.0–9.4, then one
+    /// bucket for everything below 9.0 (0.0–8.9).
+    pub decimal_buckets: Vec<DecimalBucket>,
+    pub series: Vec<SeriesStats>,
+    /// 1-based series with the highest/lowest decimal total; ties go to the
+    /// earliest series.
+    pub best_series: Option<usize>,
+    pub worst_series: Option<usize>,
+    pub trend: Trend,
+    /// Registered metrics in registry order, then other keys alphabetically.
+    pub metrics: Vec<MetricAggregate>,
+    pub group: GroupAnalysis,
+    /// Present when every shot carries `t_us`.
+    pub timing: Option<TimingAnalysis>,
+}
+
+fn analysis_shot(shot: &SessionShot) -> AnalysisShot {
+    AnalysisShot {
+        x_mm: shot.x_mm,
+        y_mm: shot.y_mm,
+        score_int: shot.score_int,
+        score_tenths: shot.score_tenths,
+        inner_ten: shot.inner_ten,
+    }
+}
+
+fn mean(values: &[f64]) -> Option<f64> {
+    (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+}
+
+fn sample_sd(values: &[f64]) -> Option<f64> {
+    let average = mean(values)?;
+    (values.len() > 1).then(|| {
+        libm::sqrt(
+            values
+                .iter()
+                .map(|value| (value - average) * (value - average))
+                .sum::<f64>()
+                / (values.len() - 1) as f64,
+        )
+    })
+}
+
+fn tenths_mean(shots: &[SessionShot]) -> Option<f64> {
+    let values: Vec<f64> = shots
+        .iter()
+        .map(|shot| f64::from(shot.score_tenths))
+        .collect();
+    mean(&values)
+}
+
+fn score_summary(shots: &[SessionShot]) -> Option<ScoreSummary> {
+    let tenths: Vec<f64> = shots
+        .iter()
+        .map(|shot| f64::from(shot.score_tenths))
+        .collect();
+    let mean_tenths = mean(&tenths)?;
+    let mut sorted: Vec<u16> = shots.iter().map(|shot| shot.score_tenths).collect();
+    sorted.sort_unstable();
+    let middle = sorted.len() / 2;
+    let median_tenths = if sorted.len().is_multiple_of(2) {
+        (f64::from(sorted[middle - 1]) + f64::from(sorted[middle])) * 0.5
+    } else {
+        f64::from(sorted[middle])
+    };
+    // `max_by_key` returns the last maximum, so it runs in reverse;
+    // `min_by_key` returns the first minimum. Ties go to the earliest shot.
+    let best = shots.iter().rev().max_by_key(|shot| shot.score_tenths)?;
+    let worst = shots.iter().min_by_key(|shot| shot.score_tenths)?;
+    Some(ScoreSummary {
+        mean_tenths,
+        mean_int: shots
+            .iter()
+            .map(|shot| f64::from(shot.score_int))
+            .sum::<f64>()
+            / shots.len() as f64,
+        median_tenths,
+        sd_tenths: sample_sd(&tenths),
+        best_tenths: best.score_tenths,
+        best_shot: best.number,
+        worst_tenths: worst.score_tenths,
+        worst_shot: worst.number,
+    })
+}
+
+fn ring_counts(shots: &[SessionShot]) -> Vec<RingCount> {
+    let top = shots
+        .iter()
+        .map(|shot| shot.score_int)
+        .max()
+        .unwrap_or(10)
+        .max(10);
+    (0..=top)
+        .rev()
+        .map(|score| RingCount {
+            score,
+            count: shots.iter().filter(|shot| shot.score_int == score).count(),
+        })
+        .collect()
+}
+
+fn decimal_buckets(shots: &[SessionShot]) -> Vec<DecimalBucket> {
+    const TOP: u16 = 105;
+    const STEP: u16 = 5;
+    const FLOOR: u16 = 90;
+    let count = |range: std::ops::RangeInclusive<u16>| {
+        shots
+            .iter()
+            .filter(|shot| range.contains(&shot.score_tenths))
+            .count()
+    };
+    let mut buckets = vec![DecimalBucket {
+        from_tenths: TOP,
+        to_tenths: None,
+        count: count(TOP..=u16::MAX),
+    }];
+    let mut from = TOP;
+    while from > FLOOR {
+        from -= STEP;
+        buckets.push(DecimalBucket {
+            from_tenths: from,
+            to_tenths: Some(from + STEP - 1),
+            count: count(from..=from + STEP - 1),
+        });
+    }
+    // Everything below 9.0 in one bucket; `ring_counts` has the detail.
+    buckets.push(DecimalBucket {
+        from_tenths: 0,
+        to_tenths: Some(FLOOR - 1),
+        count: count(0..=FLOOR - 1),
+    });
+    buckets
+}
+
+fn series_stats(shots: &[SessionShot], series_size: usize) -> Vec<SeriesStats> {
+    shots
+        .chunks(series_size)
+        .enumerate()
+        .filter_map(|(index, chunk)| {
+            let first = chunk.first()?;
+            let last = chunk.last()?;
+            let analysis: Vec<_> = chunk.iter().map(analysis_shot).collect();
+            let group = group_analysis(&analysis);
+            Some(SeriesStats {
+                number: index + 1,
+                first_shot: first.number,
+                last_shot: last.number,
+                shots: chunk.len(),
+                complete: chunk.len() == series_size,
+                total_int: group.total_int,
+                total_tenths: group.total_tenths,
+                average_tenths: group.total_tenths as f64 / chunk.len() as f64,
+                best_tenths: chunk.iter().map(|shot| shot.score_tenths).max()?,
+                worst_tenths: chunk.iter().map(|shot| shot.score_tenths).min()?,
+                inner_tens: group.inner_tens,
+                mpi_x_mm: group.mpi_x_mm,
+                mpi_y_mm: group.mpi_y_mm,
+                mean_radius_mm: group.mean_radius_mm,
+                extreme_spread_mm: group.extreme_spread_mm,
+            })
+        })
+        .collect()
+}
+
+fn trend(shots: &[SessionShot], window: usize) -> Trend {
+    let mut running = 0_u64;
+    let points = shots
+        .iter()
+        .enumerate()
+        .map(|(index, shot)| {
+            running += u64::from(shot.score_tenths);
+            let start = (index + 1).saturating_sub(window);
+            TrendPoint {
+                number: shot.number,
+                score_tenths: shot.score_tenths,
+                moving_avg_tenths: tenths_mean(&shots[start..=index]).unwrap_or(0.0),
+                cumulative_avg_tenths: running as f64 / (index + 1) as f64,
+            }
+        })
+        .collect();
+    let half = shots.len() / 2;
+    Trend {
+        window,
+        points,
+        first_half_avg_tenths: (half > 0).then(|| tenths_mean(&shots[..half])).flatten(),
+        second_half_avg_tenths: (half > 0)
+            .then(|| tenths_mean(&shots[shots.len() - half..]))
+            .flatten(),
+    }
+}
+
+fn metric_aggregates(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<MetricAggregate> {
+    // One row per shot in scope; the first row wins if a number repeats.
+    let mut by_number: BTreeMap<u32, &MetricRow> = BTreeMap::new();
+    for row in rows {
+        by_number.entry(row.number).or_insert(row);
+    }
+    let mut values: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    for shot in shots {
+        let Some(row) = by_number.get(&shot.number) else {
+            continue;
+        };
+        for (key, value) in &row.metrics {
+            // Flags (`low_coverage`) and missing values (null) are not
+            // numeric metrics; non-finite numbers cannot occur in JSON.
+            if let Some(number) = value.as_f64().filter(|number| number.is_finite()) {
+                values.entry(key.as_str()).or_default().push(number);
+            }
+        }
+    }
+    let registry: Vec<&str> = definitions().iter().map(|metric| metric.key).collect();
+    let mut keys: Vec<&str> = registry
+        .iter()
+        .copied()
+        .filter(|key| values.contains_key(key))
+        .collect();
+    keys.extend(values.keys().copied().filter(|key| !registry.contains(key)));
+    keys.into_iter()
+        .filter_map(|key| {
+            let samples = values.get(key)?;
+            Some(MetricAggregate {
+                key: key.to_owned(),
+                n: samples.len(),
+                mean: mean(samples)?,
+                sd: sample_sd(samples),
+                min: samples.iter().copied().fold(f64::INFINITY, f64::min),
+                max: samples.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            })
+        })
+        .collect()
+}
+
+/// Statistics of the given shots (in shot order) and their per-shot metric
+/// rows. Rows for shots outside `shots` are ignored, so a filtered scope
+/// can pass the session's full metric collection.
+///
+/// # Errors
+/// Returns an error when `series_size` or `trend_window` is zero.
+pub fn session_statistics(
+    shots: &[SessionShot],
+    metric_rows: &[MetricRow],
+    options: &SessionStatsOptions,
+) -> Result<SessionStatistics, String> {
+    if options.series_size == 0 {
+        return Err("series_size must be at least 1".into());
+    }
+    if options.trend_window == 0 {
+        return Err("trend_window must be at least 1".into());
+    }
+    let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
+    let group = group_analysis(&analysis);
+    let series = series_stats(shots, options.series_size);
+    let best_series = series
+        .iter()
+        .rev()
+        .max_by_key(|series| series.total_tenths)
+        .map(|series| series.number);
+    let worst_series = series
+        .iter()
+        .min_by_key(|series| series.total_tenths)
+        .map(|series| series.number);
+    let times: Option<Vec<i64>> = shots.iter().map(|shot| shot.t_us).collect();
+    Ok(SessionStatistics {
+        shots: shots.len(),
+        series_size: options.series_size,
+        total_int: group.total_int,
+        total_tenths: group.total_tenths,
+        inner_tens: group.inner_tens,
+        score: score_summary(shots),
+        ring_counts: ring_counts(shots),
+        decimal_buckets: decimal_buckets(shots),
+        series,
+        best_series,
+        worst_series,
+        trend: trend(shots, options.trend_window),
+        metrics: metric_aggregates(shots, metric_rows),
+        timing: times
+            .filter(|times| !times.is_empty())
+            .map(|times| timing_analysis(&times)),
+        group,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shot(number: u32, x_mm: f64, y_mm: f64, score_int: u8, score_tenths: u16) -> SessionShot {
+        SessionShot {
+            number,
+            x_mm,
+            y_mm,
+            score_int,
+            score_tenths,
+            inner_ten: score_tenths >= 105,
+            t_us: Some(i64::from(number - 1) * 10_000_000),
+        }
+    }
+
+    /// Hand-computed vector: five shots, two-shot series, window 2.
+    fn vector() -> Vec<SessionShot> {
+        vec![
+            shot(1, 0.0, 0.0, 10, 109),
+            shot(2, 2.0, 0.0, 10, 104),
+            shot(3, 0.0, 2.0, 9, 96),
+            shot(4, -4.0, 0.0, 8, 88),
+            shot(5, 0.0, -6.0, 7, 75),
+        ]
+    }
+
+    fn options() -> SessionStatsOptions {
+        SessionStatsOptions {
+            series_size: 2,
+            trend_window: 2,
+        }
+    }
+
+    fn close(actual: Option<f64>, expected: f64) -> bool {
+        actual.is_some_and(|value| (value - expected).abs() < 1e-9)
+    }
+
+    #[test]
+    fn fr_met_005_session_score_summary_and_distributions() {
+        let stats = session_statistics(&vector(), &[], &options()).expect("stats");
+        assert_eq!(stats.shots, 5);
+        assert_eq!((stats.total_int, stats.total_tenths), (44, 472));
+        assert_eq!(stats.inner_tens, 1);
+        let score = stats.score.expect("score summary");
+        assert!(close(Some(score.mean_tenths), 94.4));
+        assert!(close(Some(score.mean_int), 8.8));
+        assert!(close(Some(score.median_tenths), 96.0));
+        // Deviations 14.6, 9.6, 1.6, −6.4, −19.4 → Σd² = 725.2; /4 = 181.3.
+        assert!(close(score.sd_tenths, libm::sqrt(181.3)));
+        assert_eq!((score.best_tenths, score.best_shot), (109, 1));
+        assert_eq!((score.worst_tenths, score.worst_shot), (75, 5));
+        let rings: Vec<_> = stats
+            .ring_counts
+            .iter()
+            .map(|ring| (ring.score, ring.count))
+            .collect();
+        assert_eq!(
+            rings,
+            [
+                (10, 2),
+                (9, 1),
+                (8, 1),
+                (7, 1),
+                (6, 0),
+                (5, 0),
+                (4, 0),
+                (3, 0),
+                (2, 0),
+                (1, 0),
+                (0, 0)
+            ]
+        );
+        let buckets: Vec<_> = stats
+            .decimal_buckets
+            .iter()
+            .map(|bucket| (bucket.from_tenths, bucket.to_tenths, bucket.count))
+            .collect();
+        assert_eq!(
+            buckets,
+            [
+                (105, None, 1),
+                (100, Some(104), 1),
+                (95, Some(99), 1),
+                (90, Some(94), 0),
+                (0, Some(89), 2)
+            ]
+        );
+        assert_eq!(stats.ring_counts.iter().map(|r| r.count).sum::<usize>(), 5);
+        assert_eq!(
+            stats.decimal_buckets.iter().map(|b| b.count).sum::<usize>(),
+            5
+        );
+    }
+
+    #[test]
+    fn fr_met_005_series_table_with_group_per_series() {
+        let stats = session_statistics(&vector(), &[], &options()).expect("stats");
+        assert_eq!(stats.series.len(), 3);
+        let first = &stats.series[0];
+        assert_eq!(
+            (
+                first.first_shot,
+                first.last_shot,
+                first.shots,
+                first.complete
+            ),
+            (1, 2, 2, true)
+        );
+        assert_eq!((first.total_int, first.total_tenths), (20, 213));
+        assert!(close(Some(first.average_tenths), 106.5));
+        assert_eq!((first.best_tenths, first.worst_tenths), (109, 104));
+        assert!(close(first.mpi_x_mm, 1.0) && close(first.mpi_y_mm, 0.0));
+        assert!(close(first.mean_radius_mm, 1.0));
+        assert!(close(first.extreme_spread_mm, 2.0));
+        let second = &stats.series[1];
+        assert_eq!((second.total_int, second.total_tenths), (17, 184));
+        assert!(close(Some(second.average_tenths), 92.0));
+        assert!(close(second.mpi_x_mm, -2.0) && close(second.mpi_y_mm, 1.0));
+        assert!(close(second.mean_radius_mm, libm::sqrt(5.0)));
+        assert!(close(second.extreme_spread_mm, libm::sqrt(20.0)));
+        let third = &stats.series[2];
+        assert_eq!(
+            (third.shots, third.complete, third.total_tenths),
+            (1, false, 75)
+        );
+        assert!(close(third.mean_radius_mm, 0.0));
+        assert_eq!((stats.best_series, stats.worst_series), (Some(1), Some(3)));
+        // Whole-session group reuses `group_analysis` (MPI −0.4/−0.8, ES 8).
+        assert!(close(stats.group.mpi_x_mm, -0.4) && close(stats.group.mpi_y_mm, -0.8));
+        assert!(close(stats.group.extreme_spread_mm, 8.0));
+        assert_eq!(stats.group.total_tenths, 472);
+    }
+
+    #[test]
+    fn fr_met_007_trend_moving_cumulative_and_halves() {
+        let stats = session_statistics(&vector(), &[], &options()).expect("stats");
+        let moving: Vec<_> = stats
+            .trend
+            .points
+            .iter()
+            .map(|point| point.moving_avg_tenths)
+            .collect();
+        assert_eq!(moving, [109.0, 106.5, 100.0, 92.0, 81.5]);
+        let cumulative: Vec<_> = stats
+            .trend
+            .points
+            .iter()
+            .map(|point| point.cumulative_avg_tenths)
+            .collect();
+        assert_eq!(cumulative, [109.0, 106.5, 103.0, 99.25, 94.4]);
+        assert_eq!(stats.trend.first_half_avg_tenths, Some(106.5));
+        assert_eq!(stats.trend.second_half_avg_tenths, Some(81.5));
+        assert_eq!(stats.trend.window, 2);
+        // The documented default window is 5 (docs/11 §5).
+        let default =
+            session_statistics(&vector(), &[], &SessionStatsOptions::default()).expect("stats");
+        assert_eq!(default.trend.window, 5);
+        assert!(close(
+            default.trend.points.last().map(|p| p.moving_avg_tenths),
+            94.4
+        ));
+        assert_eq!(default.series.len(), 1);
+    }
+
+    #[test]
+    fn fr_met_005_metric_aggregates_mean_sd_range_in_registry_order() {
+        let rows: Vec<MetricRow> = serde_json::from_str(
+            r#"[
+              {"number":1,"metrics":{"extra_key":2.0,"da_mm":1.0,"aiming_time_s":4.0,"low_coverage":false,"s1_mm_s":null}},
+              {"number":2,"metrics":{"aiming_time_s":6.0,"da_mm":3.0}},
+              {"number":3,"metrics":{"aiming_time_s":8.0}},
+              {"number":99,"metrics":{"aiming_time_s":100.0}}
+            ]"#,
+        )
+        .expect("rows");
+        let stats = session_statistics(&vector(), &rows, &options()).expect("stats");
+        let keys: Vec<_> = stats.metrics.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(keys, ["aiming_time_s", "da_mm", "extra_key"]);
+        let aiming = &stats.metrics[0];
+        assert_eq!(
+            (aiming.n, aiming.mean, aiming.min, aiming.max),
+            (3, 6.0, 4.0, 8.0)
+        );
+        assert!(close(aiming.sd, 2.0));
+        let da = &stats.metrics[1];
+        assert_eq!((da.n, da.mean, da.min, da.max), (2, 2.0, 1.0, 3.0));
+        assert!(close(da.sd, libm::sqrt(2.0)));
+        assert_eq!((stats.metrics[2].n, stats.metrics[2].sd), (1, None));
+    }
+
+    #[test]
+    fn fr_met_005_timing_empty_scope_and_invalid_options() {
+        let stats = session_statistics(&vector(), &[], &options()).expect("stats");
+        let timing = stats.timing.expect("timing");
+        assert!(close(Some(timing.duration_s), 40.0));
+        assert!(close(timing.average_interval_s, 10.0));
+        let mut untimed = vector();
+        untimed[2].t_us = None;
+        assert!(session_statistics(&untimed, &[], &options())
+            .expect("stats")
+            .timing
+            .is_none());
+
+        let empty = session_statistics(&[], &[], &SessionStatsOptions::default()).expect("empty");
+        assert_eq!((empty.shots, empty.total_tenths), (0, 0));
+        assert!(empty.score.is_none() && empty.timing.is_none());
+        assert!(empty.series.is_empty() && empty.trend.points.is_empty());
+        assert_eq!(empty.ring_counts.len(), 11);
+        assert_eq!(empty.decimal_buckets.len(), 5);
+        assert!(empty.trend.first_half_avg_tenths.is_none());
+
+        let zero_series = SessionStatsOptions {
+            series_size: 0,
+            ..SessionStatsOptions::default()
+        };
+        assert!(session_statistics(&vector(), &[], &zero_series).is_err());
+        let zero_window = SessionStatsOptions {
+            trend_window: 0,
+            ..SessionStatsOptions::default()
+        };
+        assert!(session_statistics(&vector(), &[], &zero_window).is_err());
+    }
+
+    #[test]
+    fn fr_met_005_decimal_bucket_edges_are_inclusive_tenths() {
+        let shots: Vec<_> = [109, 105, 104, 100, 99, 95, 94, 90, 89, 0]
+            .into_iter()
+            .zip(1..)
+            .map(|(tenths, number)| shot(number, 0.0, 0.0, (tenths / 10) as u8, tenths))
+            .collect();
+        let stats =
+            session_statistics(&shots, &[], &SessionStatsOptions::default()).expect("stats");
+        let counts: Vec<_> = stats.decimal_buckets.iter().map(|b| b.count).collect();
+        assert_eq!(counts, [2, 2, 2, 2, 2]);
+        assert_eq!(stats.ring_counts[0].count, 4);
+        assert_eq!(stats.ring_counts[10].count, 1);
+    }
+
+    #[test]
+    fn fr_met_005_ties_go_to_the_earliest_shot_and_series() {
+        let shots = [shot(1, 0.0, 0.0, 10, 100), shot(2, 1.0, 0.0, 10, 100)];
+        let stats = session_statistics(
+            &shots,
+            &[],
+            &SessionStatsOptions {
+                series_size: 1,
+                trend_window: 5,
+            },
+        )
+        .expect("stats");
+        let score = stats.score.expect("score");
+        assert_eq!((score.best_shot, score.worst_shot), (1, 1));
+        assert_eq!((stats.best_series, stats.worst_series), (Some(1), Some(1)));
+        assert!(close(Some(score.median_tenths), 100.0));
+    }
+}

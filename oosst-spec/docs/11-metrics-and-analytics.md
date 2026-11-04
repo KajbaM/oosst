@@ -144,6 +144,11 @@ For every stored non-shot episode, the §3.1 metrics are computed over its last 
 | `avg_time_per_shot_s` | duration / (n − 1) | Average time per shot |
 | `interval_stability_pct` | 100·max(0, 1 − SD(Δt)/mean(Δt)), using the sample SD of the time intervals between consecutive shots | Stability of time interval between shots |
 | `best_series`, `worst_series` | By total | — |
+| `median_tenths`, `best`, `worst` | Median decimal score; best and worst shot (ties: earliest shot) | — |
+| `decimal_buckets` | Shot counts in half-point decimal buckets 10.5+, 10.0–10.4, 9.5–9.9, 9.0–9.4 and one bucket below 9.0 | — |
+| `series[]` | Per series (default 10 shots, configurable): shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |
+
+The core computes all of these in one call (`session_stats::session_statistics`, WASM `session_statistics_json`). Metric aggregates include every finite numeric per-shot metric (booleans and nulls are skipped), in metric-registry order. The sequence/trend analysis (§5) uses a trailing moving average (fewer than 5 shots at the start), a cumulative average, and first-half vs second-half means over the first and last ⌊n/2⌋ shots.
 
 ## 5. Analyses and graphs
 

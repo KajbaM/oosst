@@ -108,10 +108,10 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         .rev()
         .max_by_key(|(_, total)| **total)
         .map(|(index, _)| index + 1);
+    // `min_by_key` already returns the first minimum.
     let worst_series = series_tenths
         .iter()
         .enumerate()
-        .rev()
         .min_by_key(|(_, total)| **total)
         .map(|(index, _)| index + 1);
     let mut ring_counts = BTreeMap::new();
@@ -327,6 +327,22 @@ mod tests {
         );
         assert!((triangle.elliptical_factor.expect("ef") - 4.0 / 3.0).abs() < 1e-12);
         assert_eq!(triangle.ring_counts, BTreeMap::from([(10, 3)]));
+    }
+
+    #[test]
+    fn fr_met_004_tied_series_resolve_to_the_earliest_for_best_and_worst() {
+        let shot = AnalysisShot {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            score_int: 10,
+            score_tenths: 100,
+            inner_ten: false,
+        };
+        let result = group_analysis(&vec![shot; 20]);
+        assert_eq!(
+            (result.best_series, result.worst_series),
+            (Some(1), Some(1))
+        );
     }
 
     #[test]

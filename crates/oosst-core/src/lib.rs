@@ -14,6 +14,7 @@ pub mod group;
 pub mod live;
 pub mod metrics;
 pub mod session;
+pub mod session_stats;
 pub mod settings;
 pub mod simulator;
 pub mod stream;

@@ -6,6 +6,7 @@ import { formatScore } from './score';
 import TargetView from './TargetView';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
+import SessionStats from './SessionStats';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
 import type { LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
@@ -164,6 +165,10 @@ export default function HistoryView({
   useEffect(() => {
     setSeekAt(null);
   }, [sessionId, shotNumber]);
+  useEffect(() => {
+    // Metric rows are matched by shot number; never mix two sessions.
+    setMetricRows(null);
+  }, [sessionId]);
   useEffect(() => {
     if (!sessionId) return;
     let active = true;
@@ -388,14 +393,10 @@ export default function HistoryView({
                   </div>
                 </dl>
               )}
-              <div className="analysis-series" aria-label="Ten-shot series">
-                {analysis.series_tenths.map((score, index) => (
-                  <span key={index}>
-                    Series {index + 1}
-                    <strong>{formatScore(score)}</strong>
-                  </span>
-                ))}
-              </div>
+              <details className="history-statistics" open>
+                <summary>Statistics</summary>
+                <SessionStats shots={detail.snapshot.shots} metrics={metricRows} onShot={setShotNumber} />
+              </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
                   <h3>{shotNumber ? `Shot ${shotNumber} replay` : 'Session shot group'}</h3>
