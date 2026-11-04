@@ -137,6 +137,33 @@ pub fn group_summary_json(shots_json: &str) -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Whole-session statistics (FR-MET-005, FR-MET-007): `shots_json` is the
+/// station's `Shot[]`, `metric_rows_json` the `rows` of a metric collection
+/// (`[]` or empty when unavailable). `series_size` defaults to the core's
+/// `DEFAULT_SERIES_SIZE` when omitted.
+#[wasm_bindgen]
+pub fn session_statistics_json(
+    shots_json: &str,
+    metric_rows_json: &str,
+    series_size: Option<u32>,
+) -> Result<String, JsValue> {
+    let shots: Vec<oosst_core::session_stats::SessionShot> =
+        serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let rows: Vec<oosst_core::session_stats::MetricRow> = if metric_rows_json.is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(metric_rows_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?
+    };
+    let mut options = oosst_core::session_stats::SessionStatsOptions::default();
+    if let Some(size) = series_size {
+        options.series_size = size as usize;
+    }
+    let statistics = oosst_core::session_stats::session_statistics(&shots, &rows, &options)
+        .map_err(|error| JsValue::from_str(&error))?;
+    serde_json::to_string(&statistics).map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 #[wasm_bindgen]
 pub fn analysis_settings_json(input: &str) -> Result<String, JsValue> {
     let settings: oosst_core::metrics::AnalysisPreferences = if input.is_empty() {
@@ -206,6 +233,21 @@ mod tests {
             serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
         assert_eq!(render["points"], 1);
         assert_eq!(render["shot_t_us"], serde_json::Value::Null);
+    }
+    #[test]
+    fn fr_met_005_wasm_session_statistics_accepts_station_shots() {
+        let shots = r#"[{"number":1,"t_us":0,"x_mm":0,"y_mm":0,"score_int":10,"score_tenths":109,"inner_ten":true,"timing_approx":false},
+            {"number":2,"t_us":5000000,"x_mm":3,"y_mm":0,"score_int":9,"score_tenths":95,"inner_ten":false}]"#;
+        let rows = r#"[{"number":2,"metrics":{"aiming_time_s":4.5,"low_coverage":false}}]"#;
+        let stats: serde_json::Value = serde_json::from_str(
+            &super::session_statistics_json(shots, rows, Some(10)).expect("stats"),
+        )
+        .expect("JSON");
+        assert_eq!(stats["total_tenths"], 204);
+        assert_eq!(stats["series"][0]["total_tenths"], 204);
+        assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
+        assert_eq!(stats["timing"]["duration_s"], 5.0);
+        assert!(super::session_statistics_json(shots, "", None).is_ok());
     }
     use super::score_json;
 

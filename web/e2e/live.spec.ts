@@ -832,3 +832,81 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
   expect(reset.settings.trace.gap_break_ms).toBe('auto');
 });
+
+test('FR-MET-005 session statistics dashboard matches the recorded shots in History', async ({
+  page,
+  request,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const created = await request.post('/api/v1/session', {
+    data: { title: 'Statistics dashboard test', target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+  });
+  expect(created.ok()).toBe(true);
+  const session = (await created.json()) as { session_id: string };
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.start' } })).ok()).toBe(true);
+  type LiveShot = { number: number; score_int: number; score_tenths: number; inner_ten: boolean };
+  const liveShots = async () =>
+    ((await (await request.get('/api/v1/session')).json()) as { shots: LiveShot[] }).shots;
+  // Manual shots are gated by the simulator's aim (exit/return); keep asking
+  // until three are recorded instead of depending on the motion model.
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return (await liveShots()).length;
+      },
+      { timeout: 60_000, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(3);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  const shots = await liveShots();
+  const liveTotal = shots.reduce((sum, shot) => sum + shot.score_tenths, 0);
+
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: /Statistics dashboard test/ }).click();
+  await expect(page.getByRole('heading', { name: 'Statistics dashboard test', exact: true })).toBeVisible();
+  const dashboard = page.getByRole('region', { name: 'Session statistics dashboard' });
+  await expect(dashboard).toHaveAttribute('data-shots', String(shots.length));
+  await expect(dashboard.locator('[data-stat="total"] dd')).toContainText((liveTotal / 10).toFixed(1));
+  await expect(dashboard.locator('[data-stat="inner-tens"] dd')).toContainText(
+    String(shots.filter((shot) => shot.inner_ten).length),
+  );
+  for (const histogram of ['Rings', 'Decimal']) {
+    const counts = await dashboard
+      .getByRole('figure', { name: histogram, exact: true })
+      .locator('[data-count]')
+      .evaluateAll((rows) => rows.map((row) => Number(row.getAttribute('data-count'))));
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(shots.length);
+  }
+  for (const ring of [10, 9, 8, 7]) {
+    await expect(dashboard.locator(`[aria-label="Rings"] [data-bucket="${ring}"]`)).toHaveAttribute(
+      'data-count',
+      String(shots.filter((shot) => shot.score_int === ring).length),
+    );
+  }
+  const seriesRows = dashboard.getByRole('table', { name: 'Series statistics' }).locator('tbody tr');
+  await expect(seriesRows).toHaveCount(Math.ceil(shots.length / 10));
+  await expect(seriesRows.first().locator('td').nth(2)).toHaveText((liveTotal / 10).toFixed(1));
+  await expect(dashboard.getByRole('figure', { name: 'Score trend' })).toHaveAttribute(
+    'data-trend-points',
+    String(shots.length),
+  );
+  await expect(
+    dashboard.getByRole('img', { name: 'Score trend plotted data' }).locator('canvas'),
+  ).toBeVisible();
+  const metricTable = dashboard.getByRole('table', { name: 'Metric averages' });
+  await expect(metricTable.locator('tr[data-metric="l_mm"]')).toBeVisible();
+  await expect(metricTable.locator('tr[data-metric="da_mm"] td').last()).toHaveText(String(shots.length));
+  // The best-shot link selects that shot's replay.
+  await dashboard.locator('[data-stat="best"] button').click();
+  await expect(page.getByRole('heading', { name: /^Shot \d+ replay$/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('session-statistics.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('session-statistics-mobile.png'), fullPage: true });
+  const detail = (await (await request.get(`/api/v1/history/sessions/${session.session_id}`)).json()) as {
+    analysis: { total_tenths: number };
+  };
+  expect(detail.analysis.total_tenths).toBe(liveTotal);
+});
