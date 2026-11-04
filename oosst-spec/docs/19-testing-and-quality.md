@@ -150,6 +150,17 @@ Each shot cycle consists of:
 
 The ground truth (exact aim position at every µs and the exact shot time) is exported for tests.
 
+#### 4.2.1 Built-in live simulator (no scenario file, current implementation)
+Until scenario files exist, simulator sessions use a built-in deterministic shooter (`oosst_core::simulator`). The aim is a **pure function of session time** so manual shots, automatic shots and replays read the same trajectory, and every per-cycle variation is drawn from a ChaCha8 stream keyed by the cycle index (A15).
+- **Cycle:** a fixed 11 s; session time 0 lies inside cycle 0's approach with the aim already on the canvas, so a manual shot right after start has a trace.
+- **Parked:** directly above the target at 1.75 outer-ring radii, outside the trace canvas half extent (800/520 ≈ 1.54 outer radii) for every built-in target.
+- **Approach:** 2.1–2.5 s, lowered from above onto a per-cycle hold centre with a fast-then-settling ease and a small lateral bow.
+- **Hold:** wobble is a sum of five incommensurate sinusoids per axis (0.13–6.1 Hz, the slowest acting as drift) with per-cycle phases; its amplitude starts 1.8–2.6× higher and settles with τ = 0.5–0.9 s. A per-cycle skill factor (0.65–1.35) scales the hold-centre offset (σ = 0.6 w per axis) and the wobble (σ = 0.65 w per axis), where w is the ring width (10-ring to 9-ring radius step). The OU/pulse/breathing components above remain for the scenario-driven model.
+- **Shot:** planned 1.4–2.8 s after the approach ends. The station fires the automatic shot at exactly that time if the trace gate accepts it; a refused attempt (manual shot already taken in that trace, or a re-arm time longer than the simulated exit) is skipped and counted, not retried.
+- **Follow-through:** 1.6 s on target with a small upward recoil kick (0.4–0.8 w, peak after 0.1 s) that settles back.
+- **Lift:** 1.8–2.2 s back to the park point; the aim stays continuously off the canvas for at least 2 s between shots, above the default `trace.outside_hold_ms` of 1.5 s.
+- **Expected scores (10 m air pistol and air rifle):** mean ≈ 9.8 decimal, about 45 % tens with regular 10.5+, about 98 % 8–10 and rare 7s (test `fr_sim_001_shot_scores_look_like_a_trained_shooter`).
+
 ### 4.3 Frame and audio synthesis
 - **Frames:** anti-aliased disc of the target's black area with white ring lines and numbers. Lighting gradient, Gaussian noise, motion blur integrated over the exposure, optional MJPEG compression, frame drops (probability) and timestamp jitter (σ).
 - **Audio:** the shot click is a 0.5 ms impulse plus a band-limited decaying noise burst (τ = 8 ms). Handling noise is a low-frequency thump plus rustle. Neighbour shots are attenuated with a different spectral tilt. The background is pink noise. A/V offset injection is supported.

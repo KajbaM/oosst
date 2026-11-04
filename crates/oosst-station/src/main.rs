@@ -1052,6 +1052,11 @@ struct Actor {
     shot_seq: u64,
     state_seq: u64,
     simulator_ticks: u64,
+    /// Session time of the last simulator step; automatic shots planned in
+    /// `(simulator_last_us, now]` fire at their planned time (FR-SIM-001).
+    simulator_last_us: i64,
+    /// Planned automatic shots the trace gate refused (A10).
+    simulator_skipped_shots: u64,
     events: broadcast::Sender<ServerEvent>,
 }
 
@@ -1381,6 +1386,8 @@ impl Actor {
             shot_seq: 0,
             state_seq: 0,
             simulator_ticks: 0,
+            simulator_last_us: 0,
+            simulator_skipped_shots: 0,
             events,
         }
     }
@@ -1421,6 +1428,8 @@ impl Actor {
         self.aim_seq = 0;
         self.shot_seq = 0;
         self.simulator_ticks = 0;
+        self.simulator_last_us = 0;
+        self.simulator_skipped_shots = 0;
         self.recorded_points.clear();
         Ok(())
     }
@@ -1487,23 +1496,49 @@ impl Actor {
             }
             return;
         }
+        self.simulator_step();
+    }
+
+    /// One simulator step at `snapshot.elapsed_us`: fires the automatic shot
+    /// planned for this interval at its exact planned time, then publishes
+    /// the current aim (FR-SIM-001).
+    fn simulator_step(&mut self) {
+        let now_us = self.snapshot.elapsed_us;
         self.simulator_ticks += 1;
-        if self.simulator_ticks.is_multiple_of(150) {
-            let _ = self.add_shot();
-        } else {
+        let due = oosst_core::simulator_shot_due(self.simulator_last_us, now_us);
+        if let Some(shot_us) = due {
+            if let Some(aim) = self.publish_simulator_aim_at(shot_us) {
+                // The gate refuses when a manual shot already used this
+                // trace or the re-arm time exceeds the simulated exit.
+                if let Err(reason) = self.add_shot_at_time(aim.x_mm, aim.y_mm, shot_us) {
+                    self.simulator_skipped_shots += 1;
+                    tracing::debug!(
+                        shot_us,
+                        skipped = self.simulator_skipped_shots,
+                        reason,
+                        "simulated automatic shot skipped"
+                    );
+                }
+            }
+        }
+        if due != Some(now_us) {
             self.publish_simulator_aim();
         }
+        self.simulator_last_us = self.simulator_last_us.max(now_us);
         if self.simulator_ticks.is_multiple_of(30) {
             self.publish_state();
         }
     }
 
     fn publish_simulator_aim(&mut self) -> Option<oosst_core::AimPosition> {
+        self.publish_simulator_aim_at(self.snapshot.elapsed_us)
+    }
+
+    fn publish_simulator_aim_at(&mut self, t_us: i64) -> Option<oosst_core::AimPosition> {
         let target = self.target.as_ref()?;
-        let aim = oosst_core::simulator_aim(target, self.snapshot.elapsed_us);
+        let aim = oosst_core::simulator_aim(target, t_us);
         self.aim_seq += 1;
-        self.trace_gate
-            .push(aim.x_mm, aim.y_mm, self.snapshot.elapsed_us, self.aim_seq);
+        self.trace_gate.push(aim.x_mm, aim.y_mm, t_us, self.aim_seq);
         self.record_trace_point();
         let sample = json!({
             "x_mm": aim.x_mm,
@@ -1513,7 +1548,7 @@ impl Actor {
             kind: "aim",
             ch: "aim",
             seq: self.aim_seq,
-            t_us: self.snapshot.elapsed_us,
+            t_us,
             data: sample,
         });
         Some(aim)
@@ -1542,6 +1577,8 @@ impl Actor {
     }
 
     fn add_shot(&mut self) -> Result<(), String> {
+        // Automatic shots planned before a manual shot never fire after it.
+        self.simulator_last_us = self.simulator_last_us.max(self.snapshot.elapsed_us);
         if let Some(aim) = self.publish_simulator_aim() {
             self.add_shot_at(aim.x_mm, aim.y_mm)
         } else {
@@ -2042,30 +2079,56 @@ mod tests {
         assert!((0..=109).contains(&snapshot.shots[0].score_tenths));
     }
 
+    /// A running simulator session on a session clock the test controls.
+    fn simulator_actor(target_id: &str) -> (Actor, broadcast::Receiver<ServerEvent>) {
+        let (events, receiver) = broadcast::channel(4096);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session("simulated".into(), target_id.into(), "simulator".into())
+            .expect("session");
+        actor.action("session.start").expect("start");
+        actor.session_started = None;
+        (actor, receiver)
+    }
+
+    /// Steps the simulator at the 30 Hz actor tick up to `until_us`.
+    fn run_simulator(actor: &mut Actor, until_us: i64) {
+        let mut now_us = actor.simulator_last_us;
+        while now_us < until_us {
+            now_us = (now_us + 33_333).min(until_us);
+            actor.snapshot.elapsed_us = now_us;
+            actor.trace_gate.advance(now_us);
+            actor.simulator_step();
+        }
+    }
+
     #[test]
     fn fr_sim_001_manual_and_automatic_shots_match_trace_at_shot_time() {
         for target_id in ["issf_10m_air_pistol", "issf_10m_air_rifle"] {
             for automatic in [false, true] {
-                let (events, mut receiver) = broadcast::channel(128);
-                let mut actor = Actor::new(events);
-                actor
-                    .new_session("trace shot".into(), target_id.into(), "simulator".into())
-                    .expect("session");
-                actor.action("session.start").expect("start");
-                actor.session_started = Some(Instant::now() - Duration::from_secs(5));
-                if automatic {
-                    actor.simulator_ticks = 149;
-                    actor.tick();
+                let (mut actor, mut receiver) = simulator_actor(target_id);
+                let planned = oosst_core::simulator_cycle(0).shot_us;
+                let expected_t = if automatic {
+                    actor.simulator_last_us = planned - 20_000;
+                    actor.snapshot.elapsed_us = planned + 13_333;
+                    actor.simulator_step();
+                    planned
                 } else {
+                    actor.snapshot.elapsed_us = planned - 300_000;
                     actor.action("sim.shot").expect("manual shot");
-                }
+                    planned - 300_000
+                };
+                assert_eq!(actor.snapshot.shots.len(), 1);
                 let shot = &actor.snapshot.shots[0];
+                assert_eq!(shot.t_us, expected_t);
                 let target = actor.target.as_ref().expect("target");
                 let expected = oosst_core::simulator_aim(target, shot.t_us);
                 assert_eq!((shot.x_mm, shot.y_mm), (expected.x_mm, expected.y_mm));
                 let mut trace = None;
+                let mut aims = Vec::new();
                 while let Ok(event) = receiver.try_recv() {
                     if event.kind == "aim" {
+                        aims.push(event.t_us);
                         trace = Some(event);
                     } else if event.kind == "shot" {
                         let point = trace.as_ref().expect("trace precedes shot");
@@ -2074,7 +2137,13 @@ mod tests {
                         assert_eq!(point.data["y_mm"], event.data["y_mm"]);
                     }
                 }
-                assert_eq!(actor.aim_seq, 1);
+                // Automatic: the shot-time sample, then the tick's own sample.
+                let expected_aims = if automatic {
+                    vec![planned, planned + 13_333]
+                } else {
+                    vec![expected_t]
+                };
+                assert_eq!(aims, expected_aims);
                 let expected_score = score_shot(
                     target,
                     expected.x_mm,
@@ -2088,19 +2157,78 @@ mod tests {
     }
 
     #[test]
+    fn fr_sim_001_automatic_shots_fire_in_the_hold_of_every_cycle() {
+        for target_id in [
+            "issf_10m_air_pistol",
+            "issf_10m_air_rifle",
+            "issf_50m_rifle",
+        ] {
+            let (mut actor, _receiver) = simulator_actor(target_id);
+            let cycles = 6;
+            run_simulator(&mut actor, oosst_core::simulator_cycle(cycles - 1).end_us);
+            assert_eq!(actor.simulator_skipped_shots, 0, "{target_id}");
+            assert_eq!(actor.snapshot.shots.len(), cycles as usize, "{target_id}");
+            let target = actor.target.as_ref().expect("target");
+            for (index, shot) in actor.snapshot.shots.iter().enumerate() {
+                let cycle = oosst_core::simulator_cycle(index as u64);
+                assert_eq!(shot.t_us, cycle.shot_us);
+                assert!(cycle.hold_start_us < shot.t_us && shot.t_us < cycle.lift_start_us);
+                let aim = oosst_core::simulator_aim(target, shot.t_us);
+                assert_eq!((shot.x_mm, shot.y_mm), (aim.x_mm, aim.y_mm));
+                assert!(shot.score_int >= 6, "{target_id}: {}", shot.score_tenths);
+            }
+        }
+    }
+
+    #[test]
     fn fr_sim_001_manual_shots_do_not_advance_automatic_shot_cadence() {
-        let (events, _) = broadcast::channel(128);
+        let (mut actor, _receiver) = simulator_actor("issf_10m_air_pistol");
+        let first = oosst_core::simulator_cycle(0);
+        run_simulator(&mut actor, first.hold_start_us + 200_000);
+        actor.action("sim.shot").expect("manual shot in the hold");
+        // The planned shot of the same trace is refused by the re-arm gate
+        // and skipped; later cycles keep their planned times.
+        run_simulator(&mut actor, oosst_core::simulator_cycle(2).end_us);
+        let times: Vec<_> = actor.snapshot.shots.iter().map(|shot| shot.t_us).collect();
+        assert_eq!(
+            times,
+            vec![
+                first.hold_start_us + 200_000,
+                oosst_core::simulator_cycle(1).shot_us,
+                oosst_core::simulator_cycle(2).shot_us,
+            ]
+        );
+        assert_eq!(actor.simulator_skipped_shots, 1);
+        // A manual shot while the aim is parked off the canvas is refused
+        // and does not disturb the cadence either.
+        run_simulator(
+            &mut actor,
+            oosst_core::simulator_cycle(3).start_us + 100_000,
+        );
+        assert!(actor.action("sim.shot").is_err());
+        run_simulator(&mut actor, oosst_core::simulator_cycle(3).end_us);
+        assert_eq!(
+            actor.snapshot.shots.last().map(|shot| shot.t_us),
+            Some(oosst_core::simulator_cycle(3).shot_us)
+        );
+    }
+
+    #[test]
+    fn fr_sim_001_long_rearm_skips_automatic_shots_without_errors() {
+        let (events, _receiver) = broadcast::channel(4096);
         let mut actor = Actor::new(events);
+        actor.trace_settings = oosst_core::trace::TraceSettings {
+            outside_hold_ms: 10_000,
+        };
         actor
-            .new_session("cadence".into(), default_target(), "simulator".into())
+            .new_session("long rearm".into(), default_target(), "simulator".into())
             .expect("session");
         actor.action("session.start").expect("start");
-        actor.simulator_ticks = 149;
-        actor.action("sim.shot").expect("manual shot");
-        assert_eq!(actor.simulator_ticks, 149);
-        actor.tick();
+        actor.session_started = None;
+        run_simulator(&mut actor, oosst_core::simulator_cycle(3).end_us);
         assert_eq!(actor.snapshot.shots.len(), 1);
-        assert_eq!(actor.aim_seq, 2);
+        assert_eq!(actor.simulator_skipped_shots, 3);
+        assert_eq!(actor.snapshot.status, "running");
     }
 
     #[test]
