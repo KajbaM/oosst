@@ -168,8 +168,14 @@ impl SampleProcessor {
     }
 }
 
+/// Trigger decisions kept for the status and diagnostics.
+const RECENT_EVENTS: usize = 10;
+
 pub struct AudioService {
     last_event: RwLock<Value>,
+    /// The latest trigger decisions, newest first (A10: rejected sounds
+    /// are visible with their reason).
+    recent_events: RwLock<std::collections::VecDeque<Value>>,
     current: RwLock<Option<Arc<AudioRun>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
     candidates: Arc<ArrayQueue<SoundCandidate>>,
@@ -182,6 +188,7 @@ impl AudioService {
             worker: Mutex::new(None),
             candidates: Arc::new(ArrayQueue::new(256)),
             last_event: RwLock::new(Value::Null),
+            recent_events: RwLock::new(std::collections::VecDeque::new()),
         }
     }
 
@@ -208,6 +215,7 @@ impl AudioService {
             "peak_resets":run.peak_resets.load(Ordering::Relaxed),
             "timestamp_kind":"callback_estimate",
             "last_event":*self.last_event.read().unwrap_or_else(std::sync::PoisonError::into_inner),
+            "recent_events":*self.recent_events.read().unwrap_or_else(std::sync::PoisonError::into_inner),
             "error":*run.error.read().unwrap_or_else(std::sync::PoisonError::into_inner),
         })
     }
@@ -273,6 +281,14 @@ impl AudioService {
     }
 
     pub fn record_event(&self, event: Value) {
+        {
+            let mut recent = self
+                .recent_events
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            recent.push_front(event.clone());
+            recent.truncate(RECENT_EVENTS);
+        }
         *self
             .last_event
             .write()
@@ -316,6 +332,10 @@ impl AudioService {
             .last_event
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Value::Null;
+        self.recent_events
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         let run = Arc::new(AudioRun::new(config));
         *self
             .current
@@ -485,6 +505,20 @@ mod tests {
         processor.process(&run, 0.01, 200_001);
         assert!((hold() + 40.0).abs() < 0.01);
         assert!((max() + 40.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn fr_shot_004_recent_trigger_decisions_keep_reasons_newest_first() {
+        let service = AudioService::new();
+        service.inject_threshold_sample(0.2, Instant::now());
+        for index in 0..12 {
+            service.record_event(json!({"accepted": false, "reason": format!("r{index}")}));
+        }
+        let status = service.status();
+        let recent = status["recent_events"].as_array().expect("recent");
+        assert_eq!(recent.len(), RECENT_EVENTS);
+        assert_eq!(recent[0]["reason"], "r11");
+        assert_eq!(status["last_event"]["reason"], "r11");
     }
 
     #[test]

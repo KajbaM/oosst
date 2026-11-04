@@ -180,6 +180,10 @@ export default function App() {
   const [inputMode, setInputMode] = useState<'simulator' | 'camera'>('simulator');
   const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
   const [error, setError] = useState('');
+  // The latest rejected audio trigger, shown briefly in the live view.
+  const [triggerNotice, setTriggerNotice] = useState<{ reason: string; level?: number; id: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -291,6 +295,14 @@ export default function App() {
         const plan = event.data as { dx_mm: number; dy_mm: number; from_us: number | null };
         liveTrace.translate_from(plan.dx_mm, plan.dy_mm, plan.from_us ?? Number.NaN);
         refreshTrace();
+      } else if (event.type === 'trigger' && typeof event.data === 'object' && event.data !== null) {
+        const decision = event.data as { accepted: boolean; reason: string; level_dbfs?: number };
+        if (!decision.accepted)
+          setTriggerNotice({
+            reason: decision.reason,
+            level: decision.level_dbfs,
+            id: event.seq ?? Date.now(),
+          });
       } else if (event.type === 'tracking_lost') {
         liveTrace.observe_absence(event.t_us ?? 0);
         refreshTrace();
@@ -415,6 +427,11 @@ export default function App() {
   const lastShot = snapshot.shots.at(-1);
   const metricRevision = lastShot ? Math.min(snapshot.elapsed_us, lastShot.t_us + 1_500_001) : 0;
   const liveShotCount = snapshot.shots.length;
+  useEffect(() => {
+    if (!triggerNotice) return;
+    const timer = window.setTimeout(() => setTriggerNotice(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [triggerNotice]);
   // A new shot (or session) changes which shot is "last": leave correction.
   useEffect(() => setCorrectionPoint(null), [liveShotCount, snapshot.session_id]);
   useEffect(() => {
@@ -631,6 +648,17 @@ export default function App() {
             </div>
           </section>
 
+          {triggerNotice && (
+            <div className="notice trigger-notice" role="status" aria-label="Rejected shot trigger">
+              Shot trigger rejected
+              {typeof triggerNotice.level === 'number'
+                ? ` (${triggerNotice.level.toFixed(1)} dBFS)`
+                : ''}: {triggerNotice.reason}
+              <button onClick={() => setTriggerNotice(null)} aria-label="Dismiss trigger message">
+                ×
+              </button>
+            </div>
+          )}
           {error && (
             <div className="notice" role="status">
               {error}

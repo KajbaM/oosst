@@ -2225,3 +2225,33 @@ td {
   font-size: 11px;
   line-height: 1.35;
 }
+.trigger-notice {
+  border-left-color: #e5383b;
+  background: #3a2422;
+  color: #f4b3a6;
+}
+.audio-decisions {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font:
+    10px/1.4 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}
+.audio-decisions li {
+  display: flex;
+  gap: 10px;
+  color: #a9b3aa;
+}
+.audio-decisions li span:first-child {
+  min-width: 64px;
+}
+.audio-decisions li.accepted span:first-child {
+  color: var(--lime);
+}
+.audio-decisions li.rejected span:first-child {
+  color: #f08c6e;
+}

@@ -71,6 +71,10 @@ struct ShotView {
     score_int: u8,
     score_tenths: u16,
     inner_ten: bool,
+    /// Position from the nearest sample, not bracketing interpolation
+    /// (docs/09 §7 `pos_approx`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pos_approx: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -149,7 +153,7 @@ enum Command {
     },
     AudioShot {
         at: Instant,
-        aim: Result<oosst_core::AimPosition, String>,
+        aim: Result<camera::TriggerAim, String>,
         reply: oneshot::Sender<Result<(), String>>,
     },
     Snapshot(oneshot::Sender<Snapshot>),
@@ -1174,6 +1178,7 @@ async fn run_inputs(state: AppState) {
     let mut ticker = time::interval(Duration::from_millis(20));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut pending = Vec::<audio::SoundCandidate>::new();
+    let mut trigger_seq = 0_u64;
     let mut last_camera_sequence = None;
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
@@ -1303,7 +1308,17 @@ async fn run_inputs(state: AppState) {
                 }
                 Err(_) => return,
             };
-            state.audio.record_event(decision);
+            state.audio.record_event(decision.clone());
+            // Every trigger decision reaches the clients, so a rejected shot
+            // and its reason are visible in the live view (A10).
+            trigger_seq += 1;
+            let _ = state.events.send(ServerEvent {
+                kind: "trigger",
+                ch: "audio",
+                seq: trigger_seq,
+                t_us: snapshot.elapsed_us,
+                data: decision,
+            });
         }
         pending = remaining;
     }
@@ -1729,7 +1744,7 @@ impl Actor {
     fn record_audio_shot(
         &mut self,
         at: Instant,
-        aim: Result<oosst_core::AimPosition, String>,
+        aim: Result<camera::TriggerAim, String>,
     ) -> Result<(), String> {
         if self.snapshot.status != "running" || self.snapshot.input_mode != "camera" {
             return Err("No running camera session".to_owned());
@@ -1744,12 +1759,16 @@ impl Actor {
         if at < started {
             return Err("Audio trigger predates this session".to_owned());
         }
-        let aim = aim?;
+        let trigger = aim?;
         let t_us = at
             .duration_since(started)
             .saturating_sub(self.paused_total)
             .as_micros() as i64;
-        self.add_shot_at_time(aim.x_mm, aim.y_mm, t_us)
+        self.add_shot_at_time(trigger.aim.x_mm, trigger.aim.y_mm, t_us)?;
+        if let Some(shot) = self.snapshot.shots.last_mut() {
+            shot.pos_approx = trigger.pos_approx;
+        }
+        Ok(())
     }
 
     fn add_shot_at(&mut self, x_mm: f64, y_mm: f64) -> Result<(), String> {
@@ -1790,6 +1809,7 @@ impl Actor {
             score_int: score.score_int,
             score_tenths: score.score_tenths,
             inner_ten: score.inner_ten,
+            pos_approx: false,
         };
         self.snapshot.shots.push(shot.clone());
         self.shot_seq += 1;
@@ -2221,9 +2241,12 @@ mod tests {
         assert!(actor
             .record_audio_shot(
                 Instant::now(),
-                Ok(oosst_core::AimPosition {
-                    x_mm: 1.0,
-                    y_mm: 2.0
+                Ok(camera::TriggerAim {
+                    aim: oosst_core::AimPosition {
+                        x_mm: 1.0,
+                        y_mm: 2.0
+                    },
+                    pos_approx: false,
                 })
             )
             .is_err());
@@ -2234,9 +2257,12 @@ mod tests {
         actor
             .record_audio_shot(
                 started + Duration::from_millis(500),
-                Ok(oosst_core::AimPosition {
-                    x_mm: 1.0,
-                    y_mm: 2.0,
+                Ok(camera::TriggerAim {
+                    aim: oosst_core::AimPosition {
+                        x_mm: 1.0,
+                        y_mm: 2.0,
+                    },
+                    pos_approx: false,
                 }),
             )
             .expect("shot");
@@ -2249,9 +2275,12 @@ mod tests {
         assert!(actor
             .record_audio_shot(
                 Instant::now(),
-                Ok(oosst_core::AimPosition {
-                    x_mm: 1.0,
-                    y_mm: 2.0
+                Ok(camera::TriggerAim {
+                    aim: oosst_core::AimPosition {
+                        x_mm: 1.0,
+                        y_mm: 2.0
+                    },
+                    pos_approx: false,
                 })
             )
             .is_err());
@@ -2259,9 +2288,12 @@ mod tests {
         assert!(actor
             .record_audio_shot(
                 started + Duration::from_millis(500),
-                Ok(oosst_core::AimPosition {
-                    x_mm: 1.0,
-                    y_mm: 2.0
+                Ok(camera::TriggerAim {
+                    aim: oosst_core::AimPosition {
+                        x_mm: 1.0,
+                        y_mm: 2.0
+                    },
+                    pos_approx: false,
                 })
             )
             .is_err());
@@ -2520,6 +2552,7 @@ mod tests {
                 score_int: 10,
                 score_tenths: 105,
                 inner_ten: true,
+                pos_approx: false,
             })
             .collect();
         actor.recorded_points = [5_000_000, 15_000_000, 25_000_000]

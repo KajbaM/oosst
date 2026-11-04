@@ -560,6 +560,7 @@ mod tests {
                 score_int: 10,
                 score_tenths: 108,
                 inner_ten: true,
+                pos_approx: false,
             }],
             ..Default::default()
         };

@@ -29,6 +29,7 @@ interface AudioStatus {
   dropped_samples?: number;
   error?: string | null;
   last_event?: { accepted: boolean; reason: string } | null;
+  recent_events?: { accepted: boolean; reason: string; level_dbfs?: number }[];
 }
 
 /** Delay before a live threshold edit is sent, so a slider drag sends one request. */
@@ -336,6 +337,17 @@ export default function AudioSettings() {
         <div className="audio-meter-note" role="status">
           {status.last_event.accepted ? 'SHOT ACCEPTED' : 'TRIGGER REJECTED'} · {status.last_event.reason}
         </div>
+      )}
+      {(status?.recent_events?.length ?? 0) > 1 && (
+        <ol className="audio-decisions" aria-label="Recent trigger decisions">
+          {status?.recent_events?.map((event, index) => (
+            <li key={index} className={event.accepted ? 'accepted' : 'rejected'}>
+              <span>{event.accepted ? 'ACCEPTED' : 'REJECTED'}</span>
+              {typeof event.level_dbfs === 'number' && <span>{event.level_dbfs.toFixed(1)} dBFS</span>}
+              <span>{event.reason}</span>
+            </li>
+          ))}
+        </ol>
       )}
       {(error || status?.error) && (
         <div className="settings-warning" role="alert">

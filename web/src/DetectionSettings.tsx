@@ -102,6 +102,10 @@ function errorText(reason: unknown, fallback: string): string {
 export default function DetectionSettings({ deviceId }: { deviceId: string }) {
   const [settings, setSettings] = useState<DetectorSettings | null>(null);
   const [work, setWork] = useState<DetectionWork | null>(null);
+  // Share of frames failing the tracker's confidence gate over the last
+  // poll interval (counters are cumulative, so successive polls are diffed).
+  const [confidenceRejects, setConfidenceRejects] = useState<number | null>(null);
+  const previousTracker = useRef<{ processed: number; rej_confidence: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
@@ -121,10 +125,22 @@ export default function DetectionSettings({ deviceId }: { deviceId: string }) {
     if (!deviceId) return;
     let active = true;
     const poll = () =>
-      void requestJson<{ running?: boolean; detection?: DetectionWork | null } | null>(
-        `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`,
-      )
-        .then((value) => active && setWork(value?.running ? (value.detection ?? null) : null))
+      void requestJson<{
+        running?: boolean;
+        detection?: DetectionWork | null;
+        tracker?: { processed: number; rej_confidence: number } | null;
+      } | null>(`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`)
+        .then((value) => {
+          if (!active) return;
+          setWork(value?.running ? (value.detection ?? null) : null);
+          const tracker = value?.running ? value.tracker : null;
+          const previous = previousTracker.current;
+          previousTracker.current = tracker ?? null;
+          if (!tracker || !previous || tracker.processed < previous.processed) return;
+          const processed = tracker.processed - previous.processed;
+          if (processed >= 10)
+            setConfidenceRejects((tracker.rej_confidence - previous.rej_confidence) / processed);
+        })
         .catch(() => active && setWork(null));
     poll();
     const timer = window.setInterval(poll, 1000);
@@ -353,6 +369,15 @@ export default function DetectionSettings({ deviceId }: { deviceId: string }) {
           </small>
         )}
       </div>
+      {work && confidenceRejects !== null && confidenceRejects > 0.3 && (
+        <div className="settings-warning" role="alert" aria-label="Detection confidence warning">
+          {Math.round(confidenceRejects * 100)} % of frames fail the tracker&apos;s minimum confidence, so the
+          trace breaks up and audio-triggered shots are rejected.
+          {settings && (settings.fusion !== 'cascade' || !settings.cascade_refine)
+            ? ' Without D2 refinement the confidence of D1 depends on image contrast: use Cascade with D2 refinement, or lower Minimum confidence in Tracking and detection.'
+            : ' Improve lighting or lower Minimum confidence in Tracking and detection.'}
+        </div>
+      )}
       {error && (
         <div className="settings-warning" role="alert">
           {error}

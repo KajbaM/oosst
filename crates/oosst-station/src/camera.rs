@@ -143,6 +143,15 @@ impl TimedDetection {
     }
 }
 
+/// Aim position at an audio trigger (docs/09 §7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TriggerAim {
+    pub aim: oosst_core::AimPosition,
+    /// Nearest-sample position instead of bracketing interpolation
+    /// (`pos_approx`).
+    pub pos_approx: bool,
+}
+
 /// A valid tracker sample for tests that inject camera history.
 #[cfg(test)]
 fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
@@ -456,28 +465,38 @@ impl CameraSettingsStore {
 
     /// `trace.gap_break_ms` resolved for the device's camera mode.
     fn gap_break(&self, id: &str) -> std::time::Duration {
-        let period_us = self
-            .mode_for(id)
+        let settings = self.tracking.app.load();
+        let gap_us = oosst_core::geometry::InterpolationLimits::resolve(
+            &settings.trace,
+            self.frame_period_us(id),
+        )
+        .map(|limits| limits.gap_break_us)
+        .unwrap_or(40_000);
+        std::time::Duration::from_micros(gap_us.max(0) as u64)
+    }
+
+    /// Nominal frame period of the device's camera mode, µs (1/30 s when
+    /// unknown).
+    fn frame_period_us(&self, id: &str) -> i64 {
+        self.mode_for(id)
             .map(|mode| {
                 (1_000_000.0 * f64::from(mode.interval_numerator)
                     / f64::from(mode.interval_denominator.max(1)))
                 .round() as i64
             })
             .filter(|period| *period >= 1)
-            .unwrap_or(33_333);
-        let settings = self.tracking.app.load();
-        let gap_us = oosst_core::geometry::InterpolationLimits::resolve(&settings.trace, period_us)
-            .map(|limits| limits.gap_break_us)
-            .unwrap_or(40_000);
-        std::time::Duration::from_micros(gap_us.max(0) as u64)
+            .unwrap_or(33_333)
     }
 
-    pub fn aim_at(
-        &self,
-        id: &str,
-        target_id: &str,
-        at: Instant,
-    ) -> Result<oosst_core::AimPosition, String> {
+    /// Aim position at an audio trigger (docs/09 §6–7, FR-SHOT-008).
+    ///
+    /// G4 (aiming context): valid samples cover `shot.min_tracking_before_ms`
+    /// before the trigger without a gap longer than `trace.gap_break_ms`.
+    /// Single rejected frames are gaps like dropped frames, not failures.
+    /// The position is core `shot_position` over the valid raw detections
+    /// (interpolated, or the nearest within `trace.interp_max_ms` as
+    /// `pos_approx`), then transformed (docs/10 §4.7).
+    pub fn aim_at(&self, id: &str, target_id: &str, at: Instant) -> Result<TriggerAim, String> {
         let calibration = self
             .calibration_for(id, target_id)
             .ok_or("Lock camera scale first")?;
@@ -494,73 +513,91 @@ impl CameraSettingsStore {
             .filter_map(|slot| slot.load_full())
             .collect();
         history.sort_by_key(|sample| sample.at);
-        let before = history
-            .iter()
-            .rev()
-            .find(|sample| sample.at <= at)
-            .ok_or("Waiting for camera samples around trigger")?;
-        let after = history
-            .iter()
-            .find(|sample| sample.at >= at)
-            .ok_or("Waiting for camera samples around trigger")?;
-        let valid = |sample: &TimedDetection| -> Result<oosst_core::AimPosition, String> {
-            let (u, v) = sample.centre().ok_or("Target not visible at trigger")?;
-            if sample.width != calibration.image_width || sample.height != calibration.image_height
-            {
-                return Err("Camera mode changed; lock scale again".to_owned());
+        // The bracketing frame after the trigger must have been processed
+        // (docs/09 §6 (a)); the caller retries briefly.
+        if !history.iter().any(|sample| sample.at >= at) {
+            return Err("Waiting for camera samples around trigger".to_owned());
+        }
+        let relative_us = |sample: &TimedDetection| -> i64 {
+            if sample.at >= at {
+                sample.at.duration_since(at).as_micros() as i64
+            } else {
+                -(at.duration_since(sample.at).as_micros() as i64)
             }
-            oosst_core::camera_to_aim(
-                u,
-                v,
-                sample.width,
-                sample.height,
-                calibration.px_per_nominal_mm,
-                calibration.zero_x_mm,
-                calibration.zero_y_mm,
-            )
-            .map_err(|error| format!("Invalid aim: {error:?}"))
         };
-        let tracking_start = at
-            .checked_sub(std::time::Duration::from_millis(300))
-            .ok_or("Insufficient tracking history")?;
-        let first = history
+        let mut mode_changed = false;
+        let valid: Vec<_> = history
             .iter()
-            .rev()
-            .find(|sample| sample.at <= tracking_start)
-            .ok_or("Need 300 ms of visible target before trigger")?;
-        let mut previous = first.at;
-        let max_gap = self
-            .mode_for(id)
-            .map(|mode| {
-                std::time::Duration::from_secs_f64(
-                    2.5 * f64::from(mode.interval_numerator)
-                        / f64::from(mode.interval_denominator.max(1)),
-                )
+            .filter_map(|sample| {
+                let (u, v) = sample.centre()?;
+                if sample.width != calibration.image_width
+                    || sample.height != calibration.image_height
+                {
+                    mode_changed = true;
+                    return None;
+                }
+                Some(oosst_core::geometry::TimedSample {
+                    seq: sample.sample.seq,
+                    t_us: relative_us(sample),
+                    x: u,
+                    y: v,
+                })
             })
-            .unwrap_or(std::time::Duration::from_millis(25))
-            .max(std::time::Duration::from_millis(25));
-        for sample in history
-            .iter()
-            .filter(|sample| sample.at >= first.at && sample.at <= after.at)
-        {
-            valid(sample)?;
-            if sample.at.duration_since(previous) > max_gap {
-                return Err("Camera tracking gap at trigger".to_owned());
-            }
-            previous = sample.at;
+            .collect();
+        if valid.is_empty() && mode_changed {
+            return Err("Camera mode changed; lock scale again".to_owned());
         }
-        let before_aim = valid(before)?;
-        let after_aim = valid(after)?;
-        if before.at == after.at {
-            return Ok(before_aim);
-        }
-        oosst_core::interpolate_aim(
-            &before_aim,
-            &after_aim,
-            at.duration_since(before.at).as_micros() as u64,
-            after.at.duration_since(before.at).as_micros() as u64,
+        let settings = self.tracking.app.load();
+        let limits = oosst_core::geometry::InterpolationLimits::resolve(
+            &settings.trace,
+            self.frame_period_us(id),
         )
-        .map_err(|error| format!("Interpolation failed: {error:?}"))
+        .map_err(|error| format!("Invalid interpolation limits: {error:?}"))?;
+        // G4: continuous valid tracking before the trigger.
+        let required_us = i64::from(settings.shot.min_tracking_before_ms) * 1000;
+        let last_before = valid
+            .iter()
+            .rposition(|sample| sample.t_us <= 0)
+            .ok_or("Target not visible before trigger")?;
+        let mut covered = false;
+        for index in (0..=last_before).rev() {
+            if valid[index].t_us <= -required_us {
+                covered = true;
+                break;
+            }
+            if index == 0 || valid[index].t_us - valid[index - 1].t_us > limits.gap_break_us {
+                break;
+            }
+        }
+        if !covered {
+            return Err(format!(
+                "Need {} ms of continuous tracking before trigger",
+                settings.shot.min_tracking_before_ms
+            ));
+        }
+        let (u, v, approx) = match oosst_core::geometry::shot_position(&valid, 0, limits)
+            .map_err(|error| format!("Interpolation failed: {error:?}"))?
+        {
+            oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => (x, y, false),
+            oosst_core::geometry::ShotPosition::Approx { x, y, .. } => (x, y, true),
+            oosst_core::geometry::ShotPosition::Unscored => {
+                return Err("Target not visible at trigger".to_owned())
+            }
+        };
+        let aim = oosst_core::camera_to_aim(
+            u,
+            v,
+            calibration.image_width,
+            calibration.image_height,
+            calibration.px_per_nominal_mm,
+            calibration.zero_x_mm,
+            calibration.zero_y_mm,
+        )
+        .map_err(|error| format!("Invalid aim: {error:?}"))?;
+        Ok(TriggerAim {
+            aim,
+            pos_approx: approx,
+        })
     }
 
     fn active_frame_for(&self, device_id: &str) -> Result<Option<Arc<LatestLumaFrame>>, String> {
@@ -2118,25 +2155,68 @@ mod platform {
                     },
                 )));
             }
-            let aim = settings
-                .aim_at(
-                    "not-a-connected-camera",
-                    "test",
-                    started + std::time::Duration::from_millis(305),
-                )
-                .expect("interpolated");
-            assert!((aim.x_mm + 0.5).abs() < 0.001);
-            for index in 15..18 {
-                counters.history[index].store(None);
+            let at = |ms: u64| started + std::time::Duration::from_millis(ms);
+            let trigger = |ms: u64| settings.aim_at("not-a-connected-camera", "test", at(ms));
+            let aim = trigger(305).expect("interpolated");
+            assert!((aim.aim.x_mm + 0.5).abs() < 0.001);
+            assert!(!aim.pos_approx);
+            let rejected = |index: usize| {
+                let mut sample = super::super::valid_test_sample(index as u64, 0.0, 0.0, 20.0);
+                sample.flags = 0;
+                counters.history[index].store(Some(std::sync::Arc::new(
+                    super::super::TimedDetection {
+                        at: at(index as u64 * 10),
+                        sample,
+                        width: 96,
+                        height: 96,
+                    },
+                )));
+            };
+            // Isolated rejected frames are gaps within `gap_break` (docs/09
+            // §7), not failures: the shot still interpolates.
+            for index in [12, 20, 25, 31] {
+                rejected(index);
             }
-            assert!(settings
-                .aim_at(
-                    "not-a-connected-camera",
-                    "test",
-                    started + std::time::Duration::from_millis(305)
-                )
-                .expect_err("gap")
-                .contains("tracking gap"));
+            let aim = trigger(305).expect("bridged rejected frames");
+            assert!((aim.aim.x_mm + 0.5).abs() < 0.001);
+            // A gap longer than `gap_break` (auto 116 ms at 30 fps) inside the
+            // 300 ms before the trigger fails the G4 aiming context.
+            for index in 5..20 {
+                rejected(index);
+            }
+            assert!(trigger(305)
+                .expect_err("G4")
+                .contains("continuous tracking"));
+            let valid_until = |last: usize| {
+                for index in 0..41 {
+                    if index <= last {
+                        counters.history[index].store(Some(std::sync::Arc::new(
+                            super::super::TimedDetection {
+                                at: at(index as u64 * 10),
+                                sample: super::super::valid_test_sample(
+                                    index as u64,
+                                    47.5,
+                                    47.5,
+                                    20.0,
+                                ),
+                                width: 96,
+                                height: 96,
+                            },
+                        )));
+                    } else {
+                        rejected(index);
+                    }
+                }
+            };
+            // Target lost at the trigger: the last valid sample is 145 ms
+            // before it, beyond interp_max (83 ms at 30 fps).
+            valid_until(25);
+            assert!(trigger(395).expect_err("lost").contains("not visible"));
+            // One-sided edge within interp_max: nearest sample, `pos_approx`.
+            valid_until(33);
+            let edge = trigger(360).expect("edge");
+            assert!(edge.pos_approx);
+            assert!(edge.aim.x_mm.abs() < 0.001);
         }
         fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
             let settings = super::CameraSettingsStore {

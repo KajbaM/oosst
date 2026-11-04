@@ -893,6 +893,16 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
   send({ type: 'shot', seq: 1, t_us: shot.t_us, data: shot });
   await expect(panel).toContainText('AT SHOT 1');
   await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('2.00');
+  // A rejected audio trigger is shown with its reason (A10).
+  send({
+    type: 'trigger',
+    seq: 1,
+    t_us: 2_250_000,
+    data: { accepted: false, reason: 'Target not visible at trigger', level_dbfs: -12.5 },
+  });
+  await expect(page.getByRole('status', { name: 'Rejected shot trigger' })).toContainText(
+    'Target not visible at trigger',
+  );
   // A broadcast shot correction moves the live trace (FR-CAL-014).
   send({ type: 'correction', seq: 2, t_us: 2_300_000, data: { dx_mm: 1, dy_mm: 0, from_us: null } });
   await expect(canvas).toHaveAttribute('data-aap-x', '4');
@@ -1119,10 +1129,14 @@ test('FR-SET-004 detection methods panel shows the measured cost per detector', 
     mean_us,
     unavailable: 0,
   });
-  await page.route(`**/api/v1/devices/cameras/${deviceId}/performance`, (route) =>
-    route.fulfill({
+  let polls = 0;
+  await page.route(`**/api/v1/devices/cameras/${deviceId}/performance`, (route) => {
+    polls += 1;
+    return route.fulfill({
       json: {
         running: true,
+        // 80 % of the frames since the last poll failed the confidence gate.
+        tracker: { processed: 200 * polls, rej_confidence: 160 * polls },
         elapsed_s: 2,
         captured: 200,
         processed: 200,
@@ -1153,8 +1167,8 @@ test('FR-SET-004 detection methods panel shows the measured cost per detector', 
           },
         },
       },
-    }),
-  );
+    });
+  });
   await page.goto('/');
   await page.getByRole('tab', { name: 'Settings' }).click();
   const cost = page.getByRole('status', { name: 'Detection cost' });
@@ -1166,6 +1180,10 @@ test('FR-SET-004 detection methods panel shows the measured cost per detector', 
   await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('1.50 ms');
   // D4 is not built, so it has no row.
   await expect(cost.getByRole('row', { name: /D4/ })).toHaveCount(0);
+  // Frames failing the confidence gate are called out (audio shots need them).
+  await expect(page.getByRole('alert', { name: 'Detection confidence warning' })).toContainText(
+    '80 % of frames fail',
+  );
 });
 
 test('FR-CAL-011 last shot is adjusted on the target and the calibration change is scoped', async ({
