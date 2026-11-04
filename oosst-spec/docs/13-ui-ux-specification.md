@@ -129,6 +129,8 @@ USB presenters and foot pedals that emulate keys work automatically.
 
 **Auto-replay after the shot** (FR-PAR-001, SCATT behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
 
+**Live control window** (FR-MET-001 live): beside the target, the SCATT control metrics of the live trace are evaluated continuously as if the shot were released now — 10.0, 10a0, 10.5, mean speed, S2, L, hold radius, AAP→centre, AAP→shot and aiming time — and freeze at the shot, so the shooter sees the release window they just shot. The values come from the same core metric functions as the shot table (`oosst_core::live`). Live distance-from-centre and speed graphs of the current/last trace sit below, with the control window shaded and the shot marked. On desktop the target, control metrics, graphs, shot log and session controls fit the viewport without page scrolling.
+
 **Preview mode** (FR-PAR-008): tracking and trace display run normally, but shots are not registered. A "PREVIEW" badge is shown. Used for setup and hold practice.
 
 ### 5.2 Coach view
@@ -309,11 +311,14 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 
 | Mode | Rule |
 |---|---|
-| **Time** (default) | **Colour-interval model** (FR-PAR-002): a *before-shot* colour, an *after-shot* colour, and an ordered list of intervals {begin, end, colour} relative to the shot time t_s. A later interval in the list wins where intervals overlap. **Preset "OOSST default"** (from the user's brief): green before; **yellow** [−1.0 s, −0.25 s); **blue** [−0.25 s, 0); **red** [0, +1.0 s); **magenta** after. **Preset "SCATT classic"**: green before; yellow [−1.0 s, −0.2 s); blue [−0.2 s, 0); red after. Before a shot exists in the live episode, the trace uses the before-shot colour. When the shot occurs, the last second is **recoloured** immediately. An optional **trace heading** highlights the newest `display.trace_heading_ms` of the live trace (SCATT: red, 100 ms; off by default). |
-| **Speed** | Continuous gradient from blue (0) to red (≥ v_max). v_max = `display.speed_max_rings_per_s` (default 6) × ring width (for example 48 mm/s on the AP target). |
+| **Time** (default) | **Colour-interval model** (FR-PAR-002): a *before-shot* colour, an *after-shot* colour, and an ordered list of intervals {begin, end, colour} relative to the shot time t_s. A later interval in the list wins where intervals overlap. **Preset "OOSST default"** (from the user's brief): green before; **yellow** [−C, −0.25 s), where C is the control time (`metrics.control_time_ms`, default 1.0 s), so the yellow and blue bands together always show the window the control metrics use; **blue** [−0.25 s, 0); **red** [0, +1.0 s); **magenta** after. **Preset "SCATT classic"**: green before; yellow [−C, −0.2 s); blue [−0.2 s, 0); red after. Before a shot exists in the live episode, the trace uses the before-shot colour. When the shot occurs, the last second is **recoloured** immediately. An optional **trace heading** highlights the newest `display.trace_heading_ms` of the live trace (SCATT: red, 100 ms; off by default). |
+| **Speed** | Continuous multi-stop gradient blue → cyan → green → yellow → red from 0 to v_max, on the display-smoothed path speed (centred ±40 ms window, `live::DISPLAY_SPEED_HALF_WINDOW_US`). **Auto scale** (default): v_max is the fastest movement observed in the current trace (the current shot), so the scale re-ranges live; replay keeps the complete trace's scale. **Fixed scale:** v_max = `speed_max_rings_s` (default 6) × ring width (for example 48 mm/s on the AP target). The legend is a gradient bar with "nice" ticks (1, 2, 2.5 or 5 × 10^k, about five steps) and the current maximum. |
 | **Score zone** ("distance from centre") | The colour of the score the aim point would get: ≥ 10 green, 9 lime, 8 yellow, 7 orange, ≤ 6 red. A continuous-gradient alternative is available. |
 | **Group distance** | Like score zone, but measured from the group centre (MPI) of the current scope, with zones of one ring width. The target centre is used when no shots exist in scope. |
 
+- **Trace history limit:** `max_trace_s` (per client, 0 = unlimited, ≤ 120 s) drops the parts of the drawn trace older than that before its newest point. Display only: recording, metrics and the canvas re-arm rule are unaffected.
+- **Shot markers:** none, last shot, current/selected series, all session shots, or one selected shot.
+- **Crosses:** the live **average aiming point** (AAP, cyan ×) of the control window, with a dashed AAP→shot line once the shot is known, and optionally the session **MPI** (yellow +, the 10a0 centre).
 - A **CVD-safe palette** variant exists for every mode.
 - **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed.
 
