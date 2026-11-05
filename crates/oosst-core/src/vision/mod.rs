@@ -9,6 +9,8 @@
 //! prototype still used by the station's setup probes; it is superseded
 //! by the D1–D3 detectors.
 
+#[cfg(test)]
+mod accuracy_tests;
 pub mod aiming;
 pub mod binary;
 mod circle;

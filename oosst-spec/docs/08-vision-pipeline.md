@@ -281,6 +281,8 @@ The pipeline must sustain the camera rate up to 250 fps at 640×480 without drop
 | Uneven illumination (linear gradient of 40 levels across the frame) | Otsu or adaptive mode keeps detection; bias ≤ 0.1 px |
 | Pellet hole (white disk r = 0.04R) inside the black area | Bias ≤ 0.05 px (D2 rejects the inner edge; D1 masks it via close) |
 
+The test module `oosst_core::vision::accuracy_tests` checks each row with the default cascade (`LiveD1`, `D2`, `D3` from the default settings) on 640×480 frames, with 20 seeded sub-pixel centres per row. Row 5 runs the tracker with the cascade. The detector unit tests check each method alone.
+
 At s = 1.7 px/mm, 0.05 px equals 0.03 nominal mm. That is well below the 0.1 mm decimal-scoring resolution on the 10 m Air Pistol target.
 
 ## 11. Parameters (summary)
