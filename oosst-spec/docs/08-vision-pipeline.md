@@ -255,6 +255,7 @@ Storage encoding: `16-data-model-and-storage.md`.
   - Optional D2 edge points with inlier/outlier colouring.
   - Optional threshold-mask thumbnail (PNG, on demand, ≤ 5 fps).
 - Debug view modes: `raw`, `mask`, `edges+fit`, `roi`, `all`.
+- Core interface (FR-DET-012): the station calls `FusedDetector::request_debug(DebugRequest)` before a frame and `take_debug()` after it. The result `DebugFrame` has one entry per detector call (the tracker can search a frame two times). Each entry has the ROI, the prediction, every method's candidates, the fused circle and the method bits. On request, it also has the D2 edge points with the inlier state and the D1 mask as a binary thumbnail (at most `mask_max_side` px, default 160). The station encodes the thumbnail as PNG. Without a request, the detectors do no debug work.
 
 ## 9. Performance budgets
 

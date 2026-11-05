@@ -15,11 +15,12 @@
 //! station publishes copies for the performance endpoint so the cost of a
 //! fusion choice is visible (FR-SET-004).
 
+use super::debug::{DebugFrame, DebugRequest, DetectionDebug, DetectorDebug, MethodDebug};
 use super::select;
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi};
 use crate::settings::{DetectorId, DetectorSettings, Fusion};
 use serde::Serialize;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// Confidence factor applied to the cascade's initial estimate when D2 does
 /// not give a valid refinement (docs/08 §5 "reduced confidence"; docs/21
@@ -132,6 +133,12 @@ pub struct FusedDetector {
     detectors: Vec<Box<dyn Detector + Send>>,
     clock: Option<Clock>,
     stats: RefCell<FusionStats>,
+    /// Armed by [`Self::request_debug`]; the per-frame path reads only
+    /// this flag (FR-DET-012).
+    debug_armed: Cell<bool>,
+    debug: RefCell<DebugFrame>,
+    /// Debug data of the methods of the current call, in run order.
+    debug_details: RefCell<Vec<DetectorDebug>>,
 }
 
 impl FusedDetector {
@@ -141,6 +148,9 @@ impl FusedDetector {
             detectors,
             clock: None,
             stats: RefCell::new(FusionStats::default()),
+            debug_armed: Cell::new(false),
+            debug: RefCell::new(DebugFrame::default()),
+            debug_details: RefCell::new(Vec::new()),
         }
     }
 
@@ -173,6 +183,27 @@ impl FusedDetector {
     /// that kept the detection settings).
     pub fn restore_stats(&self, stats: FusionStats) {
         *self.stats.borrow_mut() = stats;
+    }
+
+    /// Collects debug data on the next detector calls (FR-DET-012,
+    /// docs/08 §8.2) until [`Self::take_debug`]. A new request clears the
+    /// data that was not taken.
+    pub fn request_debug(&self, request: DebugRequest) {
+        *self.debug.borrow_mut() = DebugFrame {
+            request,
+            calls: Vec::new(),
+        };
+        self.debug_armed.set(true);
+    }
+
+    /// The debug data since [`Self::request_debug`], and stops the
+    /// collection. `None` if no request is active.
+    pub fn take_debug(&self) -> Option<DebugFrame> {
+        if !self.debug_armed.replace(false) {
+            return None;
+        }
+        self.debug_details.borrow_mut().clear();
+        Some(core::mem::take(&mut *self.debug.borrow_mut()))
     }
 
     fn now(&self) -> u64 {
@@ -210,6 +241,11 @@ impl FusedDetector {
             entry.found += u64::from(!candidates.is_empty());
         }
         let best = select(&candidates, hints);
+        if self.debug_armed.get() {
+            let request = self.debug.borrow().request;
+            let detail = detector.debug_detail(frame, roi, hints, &request);
+            self.debug_details.borrow_mut().push(detail);
+        }
         out.per_method.push(MethodResult { method, candidates });
         best
     }
@@ -227,6 +263,9 @@ impl FusedDetector {
             fused.quality.methods = out.methods;
         }
         let elapsed = self.now().saturating_sub(started);
+        if self.debug_armed.get() {
+            self.record_debug(roi, hints, &out);
+        }
         let mut stats = self.stats.borrow_mut();
         stats.calls += 1;
         stats.busy_us += elapsed;
@@ -240,6 +279,31 @@ impl FusedDetector {
         }
         drop(stats);
         out
+    }
+
+    fn record_debug(&self, roi: &Roi, hints: &Hints, out: &FusionOutput) {
+        let details = core::mem::take(&mut *self.debug_details.borrow_mut());
+        let per_method = out
+            .per_method
+            .iter()
+            .zip(
+                details
+                    .into_iter()
+                    .chain(core::iter::repeat_with(Default::default)),
+            )
+            .map(|(result, detail)| MethodDebug {
+                method: result.method,
+                candidates: result.candidates.clone(),
+                detail,
+            })
+            .collect();
+        self.debug.borrow_mut().calls.push(DetectionDebug {
+            roi: *roi,
+            predicted: hints.predicted,
+            fused: out.fused,
+            methods: out.methods,
+            per_method,
+        });
     }
 
     /// `single`: only `detector.primary`. D2 refines `hints.initial` (the

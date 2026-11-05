@@ -13,6 +13,7 @@
 //! radius.
 
 use super::circle::{self, Circle};
+use super::debug::{DebugRequest, DetectorDebug};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
 use crate::settings::{D2Settings, FixedRadius, Settings};
 use rand_chacha::ChaCha8Rng;
@@ -75,7 +76,7 @@ const RECAST_SHIFT_MIN_PX: f64 = 1.0;
 const RECAST_SHIFT_FRAC: f64 = 0.1;
 
 /// One accepted edge point (for the `edges+fit` debug view, docs/08 §8.2).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct EdgePoint {
     pub u: f64,
     pub v: f64,
@@ -511,6 +512,27 @@ impl Detector for D2 {
             .map(|fit| fit.candidate)
             .into_iter()
             .collect()
+    }
+
+    /// The edge points of the fit (FR-DET-012), valid or not. D2 is pure,
+    /// so a second fit with the same arguments gives the same points.
+    fn debug_detail(
+        &self,
+        frame: &LumaFrame<'_>,
+        roi: &Roi,
+        hints: &Hints,
+        request: &DebugRequest,
+    ) -> DetectorDebug {
+        DetectorDebug {
+            edges: if request.edges {
+                self.refine(frame, roi, hints)
+                    .map(|fit| fit.edges)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            },
+            mask: None,
+        }
     }
 }
 

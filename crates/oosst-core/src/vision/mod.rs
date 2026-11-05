@@ -17,6 +17,9 @@ mod circle;
 pub mod d1;
 pub mod d2;
 pub mod d3;
+pub mod debug;
+#[cfg(test)]
+mod debug_tests;
 pub mod fusion;
 pub mod gaps;
 pub mod kalman;
