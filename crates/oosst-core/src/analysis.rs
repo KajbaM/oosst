@@ -35,6 +35,9 @@ pub struct GroupAnalysis {
     pub ring_counts: BTreeMap<u8, usize>,
     /// Distance of the MPI from the centre (`mpi_off`).
     pub mpi_off_mm: Option<f64>,
+    /// Direction of the MPI from the centre, clockwise from 12 o'clock
+    /// (`mpi_dir`, the same convention as the shot `dir_deg`).
+    pub mpi_dir_deg: Option<f64>,
     /// Minimum enclosing circle of the shot centres (`mec_*`).
     pub enclosing_circle: Option<Circle>,
     /// (max x − min x)/(max y − min y) (`ef_shots`).
@@ -123,6 +126,7 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         average_int: (count > 0).then(|| total_int as f64 / count as f64),
         ring_counts,
         mpi_off_mm: center.map(|c| libm::sqrt(c.0 * c.0 + c.1 * c.1)),
+        mpi_dir_deg: center.map(|c| crate::geometry::direction_deg(c.0, c.1)),
         enclosing_circle: min_enclosing_circle(&centres),
         elliptical_factor: elliptical_factor(&centres),
         best_series,
@@ -164,6 +168,76 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
                 / count as f64
         }),
         series_tenths,
+    }
+}
+
+/// Per-shot trace values that the trace group statistics need: the AAP,
+/// the hold SDs about the AAP and the covered control time (the metric
+/// keys `aap_x_mm`, `aap_y_mm`, `hold_sd_x_mm`, `hold_sd_y_mm`,
+/// `coverage_pct` and the control window).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShotHold {
+    pub aap_x_mm: f64,
+    pub aap_y_mm: f64,
+    pub sd_x_mm: f64,
+    pub sd_y_mm: f64,
+    /// Covered control time, µs (the pooling weight).
+    pub covered_us: f64,
+}
+
+/// Group statistics from the aim traces (FR-MET-004, docs/11 §4).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct TraceGroupAnalysis {
+    /// Shots with a trace in the control interval.
+    pub shots: usize,
+    /// `ef_trace`: sd_x / sd_y of the pooled control-interval samples, each
+    /// relative to its shot's AAP. The pool weights each shot by its
+    /// covered time, so the result equals the SD ratio of all samples.
+    pub ef_trace: Option<f64>,
+    /// `aim_stability`: extreme spread of the AAPs.
+    pub aim_stability_mm: Option<f64>,
+    /// `aim_accuracy`: distance of the mean AAP from the target centre.
+    pub aim_accuracy_mm: Option<f64>,
+}
+
+/// Computes `ef_trace`, `aim_stability` and `aim_accuracy` (FR-MET-004,
+/// docs/11 §4) from per-shot hold values. Shots without a trace are not
+/// in `holds`.
+pub fn trace_group_analysis(holds: &[ShotHold]) -> TraceGroupAnalysis {
+    let n = holds.len();
+    if n == 0 {
+        return TraceGroupAnalysis::default();
+    }
+    let weight: f64 = holds.iter().map(|h| h.covered_us).sum();
+    let ef_trace = (weight > 0.0)
+        .then(|| {
+            let vx: f64 = holds
+                .iter()
+                .map(|h| h.covered_us * h.sd_x_mm * h.sd_x_mm)
+                .sum();
+            let vy: f64 = holds
+                .iter()
+                .map(|h| h.covered_us * h.sd_y_mm * h.sd_y_mm)
+                .sum();
+            (vy > 0.0).then(|| libm::sqrt(vx / vy))
+        })
+        .flatten();
+    let mut spread = 0.0_f64;
+    for (index, a) in holds.iter().enumerate() {
+        for b in &holds[index + 1..] {
+            spread = spread.max(libm::hypot(
+                a.aap_x_mm - b.aap_x_mm,
+                a.aap_y_mm - b.aap_y_mm,
+            ));
+        }
+    }
+    let mean_x = holds.iter().map(|h| h.aap_x_mm).sum::<f64>() / n as f64;
+    let mean_y = holds.iter().map(|h| h.aap_y_mm).sum::<f64>() / n as f64;
+    TraceGroupAnalysis {
+        shots: n,
+        ef_trace,
+        aim_stability_mm: Some(spread),
+        aim_accuracy_mm: Some(libm::hypot(mean_x, mean_y)),
     }
 }
 
@@ -290,6 +364,12 @@ mod tests {
         assert_eq!(result.average_int, Some(9.5));
         assert_eq!(result.ring_counts, BTreeMap::from([(9, 1), (10, 1)]));
         assert_eq!(result.mpi_off_mm, Some(0.0));
+        let low_left = group_analysis(&[AnalysisShot {
+            x_mm: -2.0,
+            y_mm: -2.0,
+            ..shots[0].clone()
+        }]);
+        assert_eq!(low_left.mpi_dir_deg, Some(225.0));
         assert_eq!(
             (result.best_series, result.worst_series),
             (Some(1), Some(1))
@@ -371,5 +451,33 @@ mod tests {
         let result = shot_trace_analysis(&points, &shot, 1_000_000);
         assert_eq!(result.pre_shot_coverage_pct, 99.0);
         assert!(result.raw_path_1s_mm < 10.0);
+    }
+
+    #[test]
+    fn fr_met_004_trace_group_pools_hold_spread_and_aap_statistics() {
+        let hold = |x: f64, y: f64, sd_x: f64, sd_y: f64, covered_us: f64| ShotHold {
+            aap_x_mm: x,
+            aap_y_mm: y,
+            sd_x_mm: sd_x,
+            sd_y_mm: sd_y,
+            covered_us,
+        };
+        assert_eq!(trace_group_analysis(&[]), TraceGroupAnalysis::default());
+        // Pooled variances: x (1·4 + 3·0) / 4 = 1, y (1·1 + 3·1) / 4 = 1.
+        let holds = [
+            hold(3.0, 0.0, 2.0, 1.0, 250_000.0),
+            hold(-3.0, 4.0, 0.0, 1.0, 750_000.0),
+            hold(0.0, 2.0, 1.0, 1.0, 0.0),
+        ];
+        let group = trace_group_analysis(&holds);
+        assert_eq!(group.shots, 3);
+        assert!((group.ef_trace.unwrap() - 1.0).abs() < 1e-12);
+        // The farthest AAPs are (3, 0) and (−3, 4): √(36 + 16).
+        assert!((group.aim_stability_mm.unwrap() - libm::sqrt(52.0)).abs() < 1e-12);
+        // Mean AAP (0, 2).
+        assert!((group.aim_accuracy_mm.unwrap() - 2.0).abs() < 1e-12);
+        // No vertical spread: the ratio is not defined.
+        let flat = trace_group_analysis(&[hold(0.0, 0.0, 1.0, 0.0, 1.0)]);
+        assert_eq!((flat.ef_trace, flat.aim_stability_mm), (None, Some(0.0)));
     }
 }
