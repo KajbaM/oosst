@@ -30,6 +30,7 @@ mod camera;
 mod cli;
 mod diagnostics;
 mod history;
+mod shot_decision;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist/"]
@@ -314,6 +315,13 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/audio/stop", post(audio_stop))
         .route("/api/v1/audio/threshold", put(audio_set_threshold))
         .route("/api/v1/audio/peak/reset", post(audio_reset_peak))
+        .route("/api/v1/audio/preset", put(audio_set_preset))
+        .route("/api/v1/audio/snippets/{id}", get(audio_snippet))
+        .route("/api/v1/audio/fingerprint", post(audio_train_fingerprint))
+        .route(
+            "/api/v1/audio/fingerprint/{fire_mode}",
+            axum::routing::delete(audio_delete_fingerprint),
+        )
         .route("/api/v1/diagnostics", get(diagnostics::diagnostics))
         .route("/api/v1/settings", get(settings))
         .route("/api/v1/settings/schema", get(settings_schema))
@@ -422,8 +430,12 @@ async fn audio_start(
     State(state): State<AppState>,
     Json(config): Json<audio::AudioConfig>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    let patch = config
+        .settings_patch()
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    let settings = patch_app_settings(&state, patch).await?;
     let audio = Arc::clone(&state.audio);
-    tokio::task::spawn_blocking(move || audio.start(config))
+    tokio::task::spawn_blocking(move || audio.start(config, settings))
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
@@ -458,7 +470,87 @@ async fn audio_set_threshold(
         .audio
         .set_threshold(request.threshold_dbfs)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    patch_app_settings(
+        &state,
+        json!({"audio": {"abs_threshold_db": request.threshold_dbfs}}),
+    )
+    .await?;
     Ok(Json(state.audio.status()))
+}
+
+/// Applies a validated settings patch, saves it and gives it to the audio
+/// service and the vision worker (A3: one settings document).
+async fn patch_app_settings(
+    state: &AppState,
+    patch: Value,
+) -> Result<Arc<oosst_core::settings::Settings>, (StatusCode, String)> {
+    let store = Arc::clone(&state.app_settings);
+    let settings = tokio::task::spawn_blocking(move || store.patch(&patch))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+    state
+        .camera_settings
+        .tracking
+        .app
+        .store(Arc::clone(&settings));
+    state.audio.apply_settings(Arc::clone(&settings));
+    Ok(settings)
+}
+
+#[derive(Deserialize)]
+struct PresetRequest {
+    preset: oosst_core::settings::AudioPreset,
+}
+
+/// Selects an audio preset and writes its bundle (docs/09 §5.1a).
+async fn audio_set_preset(
+    State(state): State<AppState>,
+    Json(request): Json<PresetRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let settings = patch_app_settings(
+        &state,
+        oosst_core::audio::gates::preset_patch(request.preset),
+    )
+    .await?;
+    Ok(Json(json!({"settings": *settings})))
+}
+
+/// The candidate's audio snippet as WAV (docs/09 §8, FR-SHOT-009).
+async fn audio_snippet(State(state): State<AppState>, Path(id): Path<u64>) -> Response {
+    match state.audio.snippet_wav(id) {
+        Some(bytes) => ([(header::CONTENT_TYPE, "audio/wav")], bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, "No snippet for this sound event").into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct FingerprintRequest {
+    fire_mode: oosst_core::audio::FireMode,
+    n_shots: usize,
+}
+
+/// "Learn my shot" from the last accepted shots (docs/09 §5.1).
+async fn audio_train_fingerprint(
+    State(state): State<AppState>,
+    Json(request): Json<FingerprintRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let print = state
+        .audio
+        .train_fingerprint(request.fire_mode, request.n_shots)
+        .map_err(|error| (StatusCode::CONFLICT, error))?;
+    Ok(Json(json!(print)))
+}
+
+async fn audio_delete_fingerprint(
+    State(state): State<AppState>,
+    Path(fire_mode): Path<oosst_core::audio::FireMode>,
+) -> StatusCode {
+    if state.audio.delete_fingerprint(fire_mode) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }
 
 async fn audio_reset_peak(
@@ -1177,8 +1269,7 @@ struct Actor {
 async fn run_inputs(state: AppState) {
     let mut ticker = time::interval(Duration::from_millis(20));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut pending = Vec::<audio::SoundCandidate>::new();
-    let mut trigger_seq = 0_u64;
+    let mut decider = shot_decision::ShotDecider::default();
     let mut last_camera_sequence = None;
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
@@ -1258,69 +1349,12 @@ async fn run_inputs(state: AppState) {
             last_camera_sequence = None;
             camera_visible = false;
         }
-        while let Some(candidate) = state.audio.pop_candidate() {
-            pending.push(candidate);
+        if !decider
+            .poll(&state, &snapshot, active, selected.as_deref())
+            .await
+        {
+            return;
         }
-        let mut remaining = Vec::new();
-        for candidate in pending.drain(..) {
-            let aim = if !candidate.is_active() {
-                Err("Audio capture stopped or changed before decision".to_owned())
-            } else if active {
-                selected
-                    .as_ref()
-                    .ok_or_else(|| "No camera selected".to_owned())
-                    .and_then(|id| {
-                        state
-                            .camera_settings
-                            .aim_at(id, &snapshot.target_id, candidate.at)
-                    })
-            } else {
-                Err("No running camera session".to_owned())
-            };
-            if active
-                && aim
-                    .as_ref()
-                    .is_err_and(|error| error.contains("Waiting for camera samples"))
-                && Instant::now() < candidate.at + Duration::from_millis(75)
-            {
-                remaining.push(candidate);
-                continue;
-            }
-            let (reply, result) = oneshot::channel();
-            if state
-                .commands
-                .send(Command::AudioShot {
-                    at: candidate.at,
-                    aim,
-                    reply,
-                })
-                .await
-                .is_err()
-            {
-                return;
-            }
-            let decision = match result.await {
-                Ok(Ok(())) => {
-                    json!({"accepted":true,"reason":"shot recorded","level_dbfs":candidate.level_dbfs})
-                }
-                Ok(Err(error)) => {
-                    json!({"accepted":false,"reason":error,"level_dbfs":candidate.level_dbfs})
-                }
-                Err(_) => return,
-            };
-            state.audio.record_event(decision.clone());
-            // Every trigger decision reaches the clients, so a rejected shot
-            // and its reason are visible in the live view (A10).
-            trigger_seq += 1;
-            let _ = state.events.send(ServerEvent {
-                kind: "trigger",
-                ch: "audio",
-                seq: trigger_seq,
-                t_us: snapshot.elapsed_us,
-                data: decision,
-            });
-        }
-        pending = remaining;
     }
 }
 
@@ -2172,7 +2206,7 @@ mod tests {
         time::sleep(Duration::from_millis(350)).await;
         let at = Instant::now();
         let audio = Arc::new(audio::AudioService::new());
-        audio.inject_threshold_sample(0.2, at);
+        audio.inject_candidate(oosst_core::audio::FireMode::Dry, -14.0, at);
         let state = AppState {
             history: None,
             commands: commands.clone(),
@@ -2214,7 +2248,7 @@ mod tests {
             .await
             .expect("pause command");
         result.await.expect("reply").expect("pause");
-        audio.inject_threshold_sample(0.2, Instant::now());
+        audio.inject_candidate(oosst_core::audio::FireMode::Dry, -14.0, Instant::now());
         time::timeout(Duration::from_secs(1), async {
             while audio.status()["last_event"]["accepted"] != false {
                 tokio::task::yield_now().await;

@@ -1,0 +1,617 @@
+//! Sound candidate to shot decision (docs/09 §5, §5.2, §6.1;
+//! FR-SHOT-004, FR-SHOT-006, FR-SHOT-007).
+//!
+//! The input loop calls [`ShotDecider::poll`] every tick. For each
+//! candidate the decider:
+//! 1. Calculates `t_shot = t_onset + av_offset_us + shot_delay_us[mode]`
+//!    with core `shot_time_us`.
+//! 2. Waits until an aim sample at or after `t_shot` exists (plus the G7
+//!    confirmation window), or until the timeout (core `DecisionTiming`).
+//! 3. Gets the G4 and G7 context from the camera history and evaluates
+//!    G1–G7 with core `gates::evaluate`.
+//! 4. Sends an accepted shot to the session actor. The actor can still
+//!    reject it (for example the trace re-arm rule).
+//! 5. Records the decision with its reason code and broadcasts it.
+
+use crate::{audio::SoundCandidate, AppState, Command, ServerEvent, Snapshot};
+use oosst_core::audio::{
+    evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, GateDecision,
+    GateInputs, GateParams, RejectReason, SessionGate,
+};
+use oosst_core::settings::{SaveSnippets, Settings};
+use serde_json::{json, Value};
+use std::{sync::Arc, time::Instant};
+use tokio::sync::oneshot;
+
+/// `trace.interp_max_ms` when no camera is selected (auto at 30 fps).
+const DEFAULT_INTERP_MAX_US: i64 = 83_333;
+
+struct Pending {
+    sound: SoundCandidate,
+    t_shot_us: i64,
+    timing: DecisionTiming,
+}
+
+/// Decides sound candidates; owns the session's accepted-shot history.
+#[derive(Default)]
+pub struct ShotDecider {
+    pending: Vec<Pending>,
+    history: AcceptedHistory,
+    session_id: Option<String>,
+    trigger_seq: u64,
+    synced: Option<Arc<Settings>>,
+}
+
+impl ShotDecider {
+    /// Decides the due candidates. Returns `false` when the session actor
+    /// stopped.
+    pub async fn poll(
+        &mut self,
+        state: &AppState,
+        snapshot: &Snapshot,
+        active: bool,
+        camera_id: Option<&str>,
+    ) -> bool {
+        let app = state.app_settings.current();
+        if self
+            .synced
+            .as_ref()
+            .is_none_or(|synced| !Arc::ptr_eq(synced, &app))
+        {
+            state.audio.apply_settings(Arc::clone(&app));
+            self.synced = Some(app);
+        }
+        if snapshot.session_id != self.session_id {
+            self.history.reset();
+            self.session_id.clone_from(&snapshot.session_id);
+        }
+        let settings = state.audio.settings();
+        while let Some(sound) = state.audio.pop_candidate() {
+            let params = GateParams::from_settings(&settings, sound.fire_mode);
+            let t_shot_us = oosst_core::geometry::shot_time_us(
+                sound.onset_us,
+                i64::from(settings.av_offset_us),
+                sound.fire_mode.delay_us(&settings),
+            );
+            let interp_max_us = camera_id.map_or(DEFAULT_INTERP_MAX_US, |id| {
+                state.camera_settings.interp_max_us(id)
+            });
+            let timing = DecisionTiming::new(
+                t_shot_us,
+                params.gates.g7,
+                i64::from(settings.shot.confirm_window_ms) * 1000,
+                interp_max_us,
+            );
+            self.pending.push(Pending {
+                sound,
+                t_shot_us,
+                timing,
+            });
+        }
+        let now_us = state.audio.us_since_epoch(Instant::now());
+        let latest_us = camera_id
+            .and_then(|id| state.camera_settings.latest_sample_at(id))
+            .map(|at| state.audio.us_since_epoch(at));
+        let mut index = 0;
+        while index < self.pending.len() {
+            let pending = &self.pending[index];
+            // Without a camera session nothing can arrive: decide now.
+            let trigger = if !active || !pending.sound.is_active() {
+                Some(None)
+            } else {
+                pending.timing.due(latest_us, now_us).map(Some)
+            };
+            let Some(trigger) = trigger else {
+                index += 1;
+                continue;
+            };
+            let pending = self.pending.remove(index);
+            if !self
+                .decide(state, snapshot, active, camera_id, pending, trigger)
+                .await
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    async fn decide(
+        &mut self,
+        state: &AppState,
+        snapshot: &Snapshot,
+        active: bool,
+        camera_id: Option<&str>,
+        pending: Pending,
+        trigger: Option<DecisionTrigger>,
+    ) -> bool {
+        let settings = state.audio.settings();
+        let sound = &pending.sound;
+        let params = GateParams::from_settings(&settings, sound.fire_mode);
+        let t_shot_at = state.audio.instant_at(pending.t_shot_us);
+        let session = match (snapshot.status.as_str(), snapshot.input_mode.as_str()) {
+            ("running", "camera") => SessionGate::Accepting,
+            ("paused", "camera") => SessionGate::Paused,
+            _ => SessionGate::NoSession,
+        };
+        let confirm = params.gates.g7.then(|| {
+            (
+                i64::from(settings.shot.confirm_window_ms) * 1000,
+                settings.shot.confirm_speed_mm_s,
+            )
+        });
+        let context = match (active, camera_id) {
+            (true, Some(id)) => {
+                state
+                    .camera_settings
+                    .shot_context(id, &snapshot.target_id, t_shot_at, confirm)
+            }
+            (true, None) => Err("No camera selected".to_owned()),
+            (false, _) => Err("No running camera session".to_owned()),
+        };
+        let (aiming, aim, motion, camera_detail) = match &context {
+            Ok(context) => {
+                let detail = context
+                    .aiming
+                    .as_ref()
+                    .err()
+                    .or(context.aim.as_ref().err())
+                    .cloned();
+                let aiming = if detail.is_none() {
+                    AimingContext::Aiming
+                } else {
+                    AimingContext::NotAiming
+                };
+                (aiming, context.aim.clone(), context.motion, detail)
+            }
+            Err(error) => (
+                AimingContext::DeviceLost,
+                Err(error.clone()),
+                None,
+                Some(error.clone()),
+            ),
+        };
+        let fingerprint = state.audio.fingerprint(sound.fire_mode);
+        let mut decision = evaluate(
+            &params,
+            &GateInputs {
+                session,
+                candidate: &sound.candidate,
+                onset_us: sound.onset_us,
+                history: &self.history,
+                fingerprint: fingerprint.as_ref(),
+                aiming,
+                motion,
+            },
+        );
+        if matches!(
+            decision.reason,
+            Some(RejectReason::NotAiming | RejectReason::DeviceLost)
+        ) {
+            if let Some(detail) = &camera_detail {
+                decision.detail.clone_from(detail);
+            }
+        }
+        if !sound.is_active() {
+            decision.reject(
+                RejectReason::DeviceLost,
+                "Audio capture stopped or changed before decision",
+            );
+        }
+        let mut pos_approx = None;
+        if decision.accepted() {
+            match aim {
+                Ok(trigger_aim) => {
+                    pos_approx = Some(trigger_aim.pos_approx);
+                    let (reply, result) = oneshot::channel();
+                    if state
+                        .commands
+                        .send(Command::AudioShot {
+                            at: t_shot_at,
+                            aim: Ok(trigger_aim),
+                            reply,
+                        })
+                        .await
+                        .is_err()
+                    {
+                        return false;
+                    }
+                    match result.await {
+                        Ok(Ok(())) => {}
+                        Ok(Err(error)) => {
+                            decision.reject(actor_reason(&error, snapshot), error);
+                        }
+                        Err(_) => return false,
+                    }
+                }
+                // G4 is off and the target is not visible: the station
+                // cannot store `unscored` shots yet (Q-SHOT-6).
+                Err(error) => decision.reject(RejectReason::NotAiming, error),
+            }
+        }
+        if decision.accepted() {
+            let features = sound.candidate.features;
+            self.history.record(sound.onset_us, features.peak_db);
+            state.audio.remember_accepted(sound.fire_mode, features);
+        }
+        let event = decision_event(&pending, &decision, &settings, trigger, pos_approx);
+        state.audio.record_event(event.clone());
+        // Every decision reaches the clients, so a rejected shot and its
+        // reason are visible in the live view (A10).
+        self.trigger_seq += 1;
+        let _ = state.events.send(ServerEvent {
+            kind: "trigger",
+            ch: "audio",
+            seq: self.trigger_seq,
+            t_us: snapshot.elapsed_us,
+            data: event,
+        });
+        true
+    }
+}
+
+/// Reason code of a rejection by the session actor.
+fn actor_reason(message: &str, snapshot: &Snapshot) -> RejectReason {
+    if message.contains("Move aim outside") || message.contains("tracking after start") {
+        // The aiming episode did not start again after the last shot, or
+        // tracking after start/resume is too short (Q-SHOT-6).
+        RejectReason::NotAiming
+    } else if snapshot.status == "paused" {
+        RejectReason::Paused
+    } else {
+        RejectReason::NoSession
+    }
+}
+
+/// The decision record kept in `/api/v1/audio` and sent as `trigger`.
+fn decision_event(
+    pending: &Pending,
+    decision: &GateDecision,
+    settings: &Settings,
+    trigger: Option<DecisionTrigger>,
+    pos_approx: Option<bool>,
+) -> Value {
+    let sound = &pending.sound;
+    let candidate = &sound.candidate;
+    let gates: serde_json::Map<String, Value> = GateDecision::NAMES
+        .iter()
+        .zip(decision.statuses)
+        .map(|(name, status)| ((*name).to_owned(), json!(status)))
+        .collect();
+    let accepted = decision.accepted();
+    let snippet = match settings.audio.save_snippets {
+        SaveSnippets::Off => false,
+        SaveSnippets::Accepted => accepted,
+        SaveSnippets::AcceptedAndRejected => true,
+    };
+    json!({
+        "id": sound.id,
+        "accepted": accepted,
+        "reason": if accepted { "Shot recorded".to_owned() } else { decision.detail.clone() },
+        "reason_code": decision.reason,
+        "level_dbfs": candidate.features.peak_db,
+        "fire_mode": sound.fire_mode,
+        "onset_us": sound.onset_us,
+        "t_shot_us": pending.t_shot_us,
+        "noise_floor_dbfs": candidate.noise_floor_db,
+        "threshold_dbfs": candidate.threshold_db,
+        "snr_db": candidate.features.snr_db,
+        "features": candidate.features,
+        "gates": gates,
+        "similarity": decision.similarity,
+        "timing": trigger.map_or(json!("immediate"), |trigger| json!(trigger)),
+        "pos_approx": pos_approx,
+        "snippet": snippet,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{app_settings, audio, camera, diagnostics};
+    use oosst_core::audio::FireMode;
+    use std::time::Duration;
+    use tokio::sync::{broadcast, mpsc};
+
+    const CAMERA: &str = "synthetic-audio-camera";
+
+    /// Frames every 10 ms; `frame(ms)` gives (u, v, valid) relative to `at`.
+    fn store(
+        at: Instant,
+        from_ms: i64,
+        to_ms: i64,
+        frame: impl Fn(i64) -> (f64, f64, bool),
+    ) -> camera::CameraSettingsStore {
+        let frames: Vec<_> = (from_ms / 10..=to_ms / 10)
+            .map(|k| {
+                let ms = k * 10;
+                let (u, v, valid) = frame(ms);
+                let arrival = if ms >= 0 {
+                    at + Duration::from_millis(ms as u64)
+                } else {
+                    at - Duration::from_millis(ms.unsigned_abs())
+                };
+                (arrival, u, v, valid)
+            })
+            .collect();
+        camera::CameraSettingsStore::with_test_frames(&frames)
+    }
+
+    fn steady(_ms: i64) -> (f64, f64, bool) {
+        (48.0, 48.0, true)
+    }
+
+    struct Harness {
+        state: AppState,
+        shots: Arc<std::sync::Mutex<Vec<Instant>>>,
+        snapshot: Snapshot,
+    }
+
+    fn harness(camera: camera::CameraSettingsStore, patch: Value) -> Harness {
+        let (commands, mut receiver) = mpsc::channel(16);
+        let shots = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&shots);
+        tokio::spawn(async move {
+            while let Some(command) = receiver.recv().await {
+                if let Command::AudioShot { at, reply, .. } = command {
+                    recorded.lock().expect("shots").push(at);
+                    let _ = reply.send(Ok(()));
+                }
+            }
+        });
+        let app_settings = app_settings::AppSettingsStore::load_from(
+            std::env::temp_dir().join(format!("oosst-decider-{}.json", uuid::Uuid::now_v7())),
+        );
+        app_settings.patch(&patch).expect("settings patch");
+        let (events, _) = broadcast::channel(64);
+        let state = AppState {
+            history: None,
+            commands,
+            events,
+            camera_settings: Arc::new(camera),
+            app_settings: Arc::new(app_settings),
+            audio: Arc::new(audio::AudioService::new()),
+            stats: Arc::new(diagnostics::StationStats::new()),
+        };
+        let snapshot = Snapshot {
+            session_id: Some("session".to_owned()),
+            status: "running".to_owned(),
+            input_mode: "camera".to_owned(),
+            ..Snapshot::default()
+        };
+        Harness {
+            state,
+            shots,
+            snapshot,
+        }
+    }
+
+    impl Harness {
+        async fn poll(&self, decider: &mut ShotDecider) {
+            assert!(
+                decider
+                    .poll(&self.state, &self.snapshot, true, Some(CAMERA))
+                    .await
+            );
+        }
+
+        fn events(&self) -> Vec<Value> {
+            let status = self.state.audio.status();
+            let mut events = status["recent_events"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            events.reverse();
+            events
+        }
+    }
+
+    #[tokio::test]
+    async fn fr_shot_006_decision_waits_for_the_frame_after_t_shot_or_times_out() {
+        // Frames stop 10 ms before the shot: the decision waits, then times
+        // out at t_shot + interp_max (83 ms at 30 fps) + 50 ms and uses
+        // the nearest sample (`pos_approx`).
+        let at = Instant::now();
+        let h = harness(store(at, -500, -10, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.poll(&mut decider).await;
+        assert!(h.events().is_empty(), "decided too early");
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["accepted"], true, "{}", events[0]);
+        assert_eq!(events[0]["timing"], "timeout");
+        assert_eq!(events[0]["pos_approx"], true);
+        // With the bracketing frame present it decides at once.
+        let h = harness(store(at, -500, 300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[0]["timing"], "aim_sample");
+        assert_eq!(events[0]["pos_approx"], false);
+        assert_eq!(events[0]["gates"]["G4"], "pass");
+        assert_eq!(events[0]["gates"]["G7"], "off");
+        assert_eq!(events[0]["reason"], "Shot recorded");
+        assert_eq!(events[0]["reason_code"], Value::Null);
+    }
+
+    /// AT-SHOT-03 in the station: a click while the target is not tracked.
+    #[tokio::test]
+    async fn fr_shot_004_at_shot_03_not_aiming_from_camera_history() {
+        let at = Instant::now();
+        // Only 100 ms of tracking before the click (300 ms needed).
+        let h = harness(store(at, -100, 300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[0]["accepted"], false);
+        assert_eq!(events[0]["reason_code"], "not_aiming");
+        assert!(events[0]["reason"]
+            .as_str()
+            .expect("detail")
+            .contains("continuous tracking"));
+        assert!(h.shots.lock().expect("shots").is_empty());
+        // No camera context at all: the decision times out as device_lost.
+        let h = harness(store(at, -500, 300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        for _ in 0..2 {
+            assert!(
+                decider
+                    .poll(&h.state, &h.snapshot, true, Some("other-camera"))
+                    .await
+            );
+            if h.events().is_empty() {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
+        let events = h.events();
+        assert_eq!(events[0]["reason_code"], "device_lost");
+        assert_eq!(events[0]["timing"], "timeout");
+    }
+
+    /// AT-SHOT-09 and AT-SHOT-10 in the station (G7, cartridge mode).
+    #[tokio::test]
+    async fn fr_shot_004_g7_recoil_from_camera_history() {
+        let at = Instant::now();
+        // Neighbour bang: the aim stays steady.
+        let h = harness(store(at, -500, 200, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state
+            .audio
+            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[0]["reason_code"], "no_recoil", "{}", events[0]);
+        assert_eq!(events[0]["gates"]["G7"], "fail");
+        // Own shot: the target leaves the frame 8 ms after the shot.
+        let h = harness(
+            store(at, -500, 200, |ms| {
+                if ms >= 10 {
+                    (f64::NAN, f64::NAN, false)
+                } else {
+                    (48.0, 48.0, true)
+                }
+            }),
+            json!({}),
+        );
+        let mut decider = ShotDecider::default();
+        h.state
+            .audio
+            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[0]["accepted"], true, "{}", events[0]);
+        assert_eq!(events[0]["gates"]["G7"], "pass");
+        // A raw jump faster than 300 mm/s also confirms (condition a).
+        let h = harness(
+            store(at, -500, 200, |ms| {
+                if ms == 20 {
+                    (78.0, 48.0, false)
+                } else {
+                    (48.0, 48.0, true)
+                }
+            }),
+            json!({}),
+        );
+        let mut decider = ShotDecider::default();
+        h.state
+            .audio
+            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.poll(&mut decider).await;
+        assert_eq!(h.events()[0]["accepted"], true);
+    }
+
+    /// G7 waits for the confirmation window before deciding.
+    #[tokio::test]
+    async fn fr_shot_006_g7_waits_for_the_confirmation_window() {
+        let at = Instant::now();
+        let h = harness(store(at, -500, 30, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state
+            .audio
+            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.poll(&mut decider).await;
+        assert!(h.events().is_empty());
+    }
+
+    /// FR-SHOT-007: the shot sent to the actor is at onset + A/V offset +
+    /// fire-mode delay. G3 and G5 use the session's accepted shots.
+    #[tokio::test]
+    async fn fr_shot_007_shot_time_adds_offset_and_delay_and_g3_g5_apply() {
+        let at = Instant::now();
+        let h = harness(
+            store(at, -500, 2_500, steady),
+            json!({"av_offset_us": 14_000, "shot": {"delay_us": {"dry": 1_000}}}),
+        );
+        let mut decider = ShotDecider::default();
+        let onset = at - Duration::from_millis(15);
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.poll(&mut decider).await;
+        let shots = h.shots.lock().expect("shots").clone();
+        assert_eq!(shots.len(), 1);
+        let error = shots[0].duration_since(onset).as_micros() as i64 - 15_000;
+        assert!(error.abs() <= 1, "t_shot error {error} µs");
+        // A second click 120 ms later: refractory (AT-SHOT-05).
+        h.state
+            .audio
+            .inject_candidate(FireMode::Dry, -10.0, onset + Duration::from_millis(120));
+        h.poll(&mut decider).await;
+        assert_eq!(h.events()[1]["reason_code"], "refractory");
+        // Two more shots, then a neighbour 15 dB quieter (AT-SHOT-04).
+        for ms in [600, 1_100] {
+            h.state
+                .audio
+                .inject_candidate(FireMode::Dry, -10.0, onset + Duration::from_millis(ms));
+        }
+        h.state
+            .audio
+            .inject_candidate(FireMode::Dry, -25.0, onset + Duration::from_millis(1_700));
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events.len(), 5);
+        assert_eq!(events[4]["reason_code"], "relative_level", "{}", events[4]);
+        // A new session clears the history: G5 is skipped again.
+        let mut next = Harness {
+            snapshot: Snapshot {
+                session_id: Some("next".to_owned()),
+                ..h.snapshot.clone()
+            },
+            ..h
+        };
+        next.state.audio.inject_candidate(
+            FireMode::Dry,
+            -25.0,
+            onset + Duration::from_millis(2_000),
+        );
+        next.poll(&mut decider).await;
+        let events = next.events();
+        assert_eq!(events[5]["accepted"], true, "{}", events[5]);
+        assert_eq!(events[5]["gates"]["G5"], "skipped");
+        next.snapshot.status = "paused".to_owned();
+        next.state.audio.inject_candidate(
+            FireMode::Dry,
+            -10.0,
+            onset + Duration::from_millis(2_100),
+        );
+        next.poll(&mut decider).await;
+        assert_eq!(next.events()[6]["reason_code"], "paused");
+    }
+
+    #[tokio::test]
+    async fn fr_shot_004_without_a_camera_session_candidates_are_no_session() {
+        let at = Instant::now();
+        let mut h = harness(store(at, -500, 300, steady), json!({}));
+        h.snapshot.input_mode = "simulator".to_owned();
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        assert!(decider.poll(&h.state, &h.snapshot, false, None).await);
+        let events = h.events();
+        assert_eq!(events[0]["reason_code"], "no_session");
+        assert_eq!(events[0]["timing"], "immediate");
+    }
+}
