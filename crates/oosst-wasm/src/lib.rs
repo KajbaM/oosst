@@ -129,6 +129,12 @@ impl LiveTrace {
         self.inner.break_path();
     }
 
+    /// Removes a provisional sample reclassified as a spike (`aim.retract`,
+    /// FR-DET-009). Returns whether it was drawn.
+    pub fn retract_sample(&mut self, seq: f64) -> bool {
+        seq.is_finite() && seq >= 0.0 && self.inner.retract(seq as u64)
+    }
+
     pub fn push_sample(&mut self, x_mm: f64, y_mm: f64, t_us: f64, seq: f64) {
         if t_us.is_finite() && seq.is_finite() && t_us >= 0.0 && seq >= 0.0 {
             self.inner.push(x_mm, y_mm, t_us as i64, seq as u64);
