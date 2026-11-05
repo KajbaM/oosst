@@ -343,5 +343,5 @@ fn fr_det_006_selection_prefers_size_and_proximity_to_the_prediction() {
     // Without hints the confidence decides (size 1, proximity 0.5 for all).
     let out = fused.run(&frame, &frame.full_roi(), &Hints::default());
     assert_eq!((out.fused.unwrap().u, out.fused.unwrap().v), (far.u, far.v));
-    assert!((selection_score(&far, &Hints::default()) - (0.36 + 0.3 + 0.15)).abs() < 1e-12);
+    assert!((select::selection_score(&far, &Hints::default()) - (0.36 + 0.3 + 0.15)).abs() < 1e-12);
 }

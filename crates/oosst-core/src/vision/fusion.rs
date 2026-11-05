@@ -15,6 +15,7 @@
 //! station publishes copies for the performance endpoint so the cost of a
 //! fusion choice is visible (FR-SET-004).
 
+use super::select;
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Roi};
 use crate::settings::{DetectorId, DetectorSettings, Fusion};
 use serde::Serialize;
@@ -36,12 +37,6 @@ const D4_VARIANCE: f64 = 0.25;
 /// Lower bound for any variance so a perfect D2 fit cannot take an
 /// infinite weight.
 const MIN_VARIANCE: f64 = 1e-4;
-/// Candidate selection weights and size tolerance (docs/08 §5).
-const SELECT_CONFIDENCE: f64 = 0.4;
-const SELECT_SIZE: f64 = 0.3;
-const SELECT_PROXIMITY: f64 = 0.3;
-const SIZE_TOLERANCE: f64 = 0.25;
-const NO_PREDICTION_PROXIMITY: f64 = 0.5;
 
 /// The candidates one method produced on this frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -424,31 +419,11 @@ pub fn variance(c: &Candidate) -> f64 {
     v.max(MIN_VARIANCE)
 }
 
-/// Candidate selection score (FR-DET-006, docs/08 §5):
-/// 0.4·confidence + 0.3·size_score + 0.3·proximity_score.
-// TODO: use vision::select once merged (shared with D1).
-fn selection_score(c: &Candidate, hints: &Hints) -> f64 {
-    let expected = hints.r_expected.filter(|r| *r > 0.0);
-    let size = expected.map_or(1.0, |re| {
-        1.0 - ((c.r - re).abs() / (SIZE_TOLERANCE * re)).min(1.0)
-    });
-    let proximity = hints.predicted.map_or(NO_PREDICTION_PROXIMITY, |(pu, pv)| {
-        let scale = 2.0 * expected.unwrap_or(c.r).max(1.0);
-        1.0 - (libm::hypot(c.u - pu, c.v - pv) / scale).min(1.0)
-    });
-    SELECT_CONFIDENCE * c.confidence + SELECT_SIZE * size + SELECT_PROXIMITY * proximity
-}
-
-/// The highest-scoring candidate; ties keep the detector's order.
+/// The highest-scoring candidate (FR-DET-006, docs/08 §5). The score is
+/// the shared [`select::selection_score`]. On ties, the first candidate
+/// in detector order wins.
 fn select(candidates: &[Candidate], hints: &Hints) -> Option<Candidate> {
-    let mut best: Option<(f64, Candidate)> = None;
-    for c in candidates {
-        let score = selection_score(c, hints);
-        if best.as_ref().is_none_or(|(s, _)| score > *s) {
-            best = Some((score, *c));
-        }
-    }
-    best.map(|(_, c)| c)
+    select::select_best(candidates, hints).copied()
 }
 
 /// Median; the mean of the middle two for an even count.
