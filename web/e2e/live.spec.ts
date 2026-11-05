@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { Buffer } from 'node:buffer';
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 test('FR-LIVE-001 creates a session and receives a scored simulated shot', async ({ page }) => {
   const trace = new Map<number, string>();
@@ -14,7 +14,7 @@ test('FR-LIVE-001 creates a session and receives a scored simulated shot', async
       };
       const position = JSON.stringify([event.data.x_mm, event.data.y_mm]);
       if (event.type === 'aim') trace.set(event.t_us, position);
-      if (event.type === 'shot') shotMatchesTrace = trace.get(event.t_us) === position;
+      if (event.type === 'shot.created') shotMatchesTrace = trace.get(event.t_us) === position;
     }),
   );
   await page.goto('/');
@@ -24,8 +24,10 @@ test('FR-LIVE-001 creates a session and receives a scored simulated shot', async
     page.locator('canvas[aria-label="Target with live aiming trace and shot markers"]'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'New session' }).click();
+  await expect(page.getByRole('combobox', { name: 'Session preset' })).toHaveValue('free_training');
   await page.getByRole('button', { name: 'Create session' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  // Free training starts when it is created (preset `start: auto`).
+  await expect(page.getByText('RUNNING')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate shot' }).click();
   await expect(page.getByText('Shots 1')).toBeVisible();
   await expect.poll(() => shotMatchesTrace).toBe(true);
@@ -51,7 +53,10 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
   });
   expect(created.ok()).toBe(true);
   const session = (await created.json()) as { session_id: string };
-  expect((await request.post('/api/v1/session/action', { data: { name: 'session.start' } })).ok()).toBe(true);
+  // Free training starts when it is created (preset `start: auto`).
+  expect(((await (await request.get('/api/v1/session')).json()) as { status: string }).status).toBe(
+    'running',
+  );
   await expect
     .poll(
       async () =>
@@ -931,7 +936,10 @@ test('FR-MET-005 session statistics dashboard matches the recorded shots in Hist
   });
   expect(created.ok()).toBe(true);
   const session = (await created.json()) as { session_id: string };
-  expect((await request.post('/api/v1/session/action', { data: { name: 'session.start' } })).ok()).toBe(true);
+  // Free training starts when it is created (preset `start: auto`).
+  expect(((await (await request.get('/api/v1/session')).json()) as { status: string }).status).toBe(
+    'running',
+  );
   type LiveShot = { number: number; score_int: number; score_tenths: number; inner_ten: boolean };
   const liveShots = async () =>
     ((await (await request.get('/api/v1/session')).json()) as { shots: LiveShot[] }).shots;
@@ -1196,7 +1204,10 @@ test('FR-CAL-011 last shot is adjusted on the target and the calibration change 
     data: { title: 'Shot correction', target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
   });
   expect(created.ok()).toBe(true);
-  expect((await request.post('/api/v1/session/action', { data: { name: 'session.start' } })).ok()).toBe(true);
+  // Free training starts when it is created (preset `start: auto`).
+  expect(((await (await request.get('/api/v1/session')).json()) as { status: string }).status).toBe(
+    'running',
+  );
   // Manual shots are refused while the simulated aim is off the target.
   await expect
     .poll(
@@ -1250,5 +1261,202 @@ test('FR-CAL-011 last shot is adjusted on the target and the calibration change 
   await expect(page.locator('.shots-section .table-scroll tbody tr').first()).toContainText(
     (last.score_tenths / 10).toFixed(1),
   );
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+// --- M4/M5 session runtime (docs/19 E2E-01, 04, 05, 15) -------------------
+
+type RuntimeShot = {
+  id: number;
+  number: number;
+  status: string;
+  kind: string;
+  display_number: number | null;
+  score_int: number;
+  score_tenths: number;
+};
+type RuntimeSnapshot = {
+  status: string;
+  elapsed_us: number;
+  preview: boolean;
+  shots: RuntimeShot[];
+  summary: { by_kind: Record<string, { shots: number; total_int: number; total_tenths: number }> } | null;
+  audit: { action: string; shot_id: number }[];
+  rejections: Record<string, number>;
+  sound_events: { id: number; accepted: boolean; reason: string | null }[];
+};
+
+async function runtimeSnapshot(request: APIRequestContext) {
+  return (await (await request.get('/api/v1/session')).json()) as RuntimeSnapshot;
+}
+
+/** Ends any open session, then creates a running free-training session. */
+async function freeTraining(request: APIRequestContext, title: string) {
+  await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
+  const created = await request.post('/api/v1/session', {
+    data: { title, target_id: 'issf_10m_air_pistol', input_mode: 'simulator', preset: 'free_training' },
+  });
+  expect(created.ok()).toBe(true);
+  expect(((await created.json()) as RuntimeSnapshot).status).toBe('running');
+}
+
+/** Manual simulated shots until `count` valid shots exist. */
+async function shotsUntil(request: APIRequestContext, count: number, timeout: number) {
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return (await runtimeSnapshot(request)).shots.filter((shot) => shot.status === 'valid').length;
+      },
+      { timeout, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(count);
+}
+
+test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core totals', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(200_000);
+  await freeTraining(request, 'Ten shot test');
+  await page.goto('/');
+  await shotsUntil(request, 10, 170_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  const session = await runtimeSnapshot(request);
+  const shots = session.shots.filter((shot) => shot.status === 'valid');
+  const practice = session.summary?.by_kind.practice;
+  expect(practice?.shots).toBe(shots.length);
+  expect(practice?.total_int).toBe(shots.reduce((sum, shot) => sum + shot.score_int, 0));
+  expect(practice?.total_tenths).toBe(shots.reduce((sum, shot) => sum + shot.score_tenths, 0));
+  expect(shots.map((shot) => shot.display_number)).toEqual(shots.map((_, index) => index + 1));
+  await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(shots.length);
+  await expect(page.getByTestId('summary-shots')).toHaveText(String(shots.length));
+  await expect(page.getByTestId('summary-total')).toHaveAttribute(
+    'data-total-tenths',
+    String(practice?.total_tenths),
+  );
+  for (const shot of shots) {
+    await expect(page.locator('.shots-section .table-scroll tbody')).toContainText(
+      (shot.score_tenths / 10).toFixed(1),
+    );
+  }
+  // FR-SES-004: the end-of-session summary, then discard with a 10 s undo.
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'End session' }).click();
+  const summary = page.getByRole('dialog', { name: 'End of session summary' });
+  await expect(summary).toBeVisible();
+  await expect(summary.locator('[data-kind="practice"]')).toContainText(String(practice?.total_int));
+  await summary.getByRole('button', { name: 'Discard session' }).click();
+  const toast = page.getByRole('status', { name: 'Session discarded' });
+  await expect(toast).toBeVisible();
+  await toast.getByRole('button', { name: 'Undo discard' }).click();
+  await expect(page.getByText('ENDED')).toBeVisible();
+  expect((await runtimeSnapshot(request)).status).toBe('ended');
+});
+
+test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the audit log', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await freeTraining(request, 'Shot edit test');
+  await page.goto('/');
+  await shotsUntil(request, 3, 60_000);
+  // A second decision in the same trace is refused (not re-armed); it can
+  // be promoted from the rejected-shots list.
+  const refused = await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+  expect(refused.status()).toBe(409);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  let session = await runtimeSnapshot(request);
+  const valid = session.shots.filter((shot) => shot.status === 'valid');
+  const total = () => session.summary?.by_kind.practice?.total_tenths ?? 0;
+  const before = total();
+  const rows = page.locator('.shots-section .table-scroll tbody tr');
+  await expect(rows).toHaveCount(valid.length);
+  const first = valid[0];
+  await page.getByRole('button', { name: `Delete shot ${first.number}`, exact: true }).click();
+  await expect(rows).toHaveCount(valid.length - 1);
+  session = await runtimeSnapshot(request);
+  expect(total()).toBe(before - first.score_tenths);
+  expect(session.shots.find((shot) => shot.id === first.id)?.display_number).toBeNull();
+  await expect(page.getByTestId('summary-total')).toHaveAttribute('data-total-tenths', String(total()));
+  await page.getByLabel('Show deleted').check();
+  const deletedRows = page.locator('.shots-section .table-scroll tbody tr[data-status="deleted"]');
+  await expect(deletedRows).toHaveCount(1);
+  await page.getByRole('button', { name: `Restore shot ${first.number}`, exact: true }).click();
+  await expect(deletedRows).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo shot' }).click();
+  await expect(deletedRows).toHaveCount(1);
+  session = await runtimeSnapshot(request);
+  expect(session.audit.map((entry) => entry.action)).toEqual(['delete', 'restore', 'undo']);
+  const afterUndo = total();
+  const rejected = page.getByRole('region', { name: 'Rejected shots' });
+  await expect(rejected).toContainText('not_aiming');
+  const event = session.sound_events.filter((item) => !item.accepted && item.reason === 'not_aiming').at(-1);
+  expect(event).toBeDefined();
+  // The engine refuses a promote while paused (session rule): resume first.
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.resume' } })).ok()).toBe(
+    true,
+  );
+  await rejected.getByRole('button', { name: `Promote rejected shot ${event?.id}` }).click();
+  await expect(rejected).toContainText('promoted');
+  session = await runtimeSnapshot(request);
+  expect(session.shots.filter((shot) => shot.status === 'valid')).toHaveLength(valid.length);
+  expect(total()).toBeGreaterThanOrEqual(afterUndo);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+test('E2E-05 FR-SES-003 pause stops the timer and rejects shots with reason paused', async ({
+  page,
+  request,
+}) => {
+  await freeTraining(request, 'Pause test');
+  await page.goto('/');
+  await expect(page.getByText('RUNNING')).toBeVisible();
+  await page.getByRole('button', { name: 'Pause session' }).click();
+  await expect(page.getByText('PAUSED')).toBeVisible();
+  const paused = (await runtimeSnapshot(request)).elapsed_us;
+  await page.waitForTimeout(1500);
+  expect((await runtimeSnapshot(request)).elapsed_us).toBe(paused);
+  const clock = await page.locator('.summary-clock').textContent();
+  const shot = await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+  expect(shot.status()).toBe(409);
+  expect(await shot.text()).toContain('paused');
+  const session = await runtimeSnapshot(request);
+  expect(session.shots).toHaveLength(0);
+  expect(session.rejections.paused).toBe(1);
+  await expect(page.getByRole('region', { name: 'Rejected shots' })).toContainText('paused');
+  await expect(page.locator('.summary-clock')).toHaveText(clock ?? '');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect
+    .poll(async () => (await runtimeSnapshot(request)).elapsed_us, { timeout: 4000 })
+    .toBeGreaterThan(paused + 500_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+test('E2E-15 FR-PAR-008 preview mode tracks the aim but rejects shots with reason preview', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await freeTraining(request, 'Preview test');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Preview off' }).click();
+  await expect(page.getByRole('button', { name: 'Preview on' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('PREVIEW', { exact: true })).toBeVisible();
+  const canvas = page.locator('canvas.target-canvas');
+  await expect
+    .poll(async () => Number(await canvas.getAttribute('data-trace-points')), { timeout: 15_000 })
+    .toBeGreaterThan(5);
+  const shot = await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+  expect(shot.status()).toBe(409);
+  expect(await shot.text()).toContain('preview');
+  await expect(page.getByRole('region', { name: 'Rejected shots' })).toContainText('preview');
+  const session = await runtimeSnapshot(request);
+  expect(session.preview).toBe(true);
+  expect(session.shots).toHaveLength(0);
+  expect(session.rejections.preview).toBeGreaterThanOrEqual(1);
+  await page.getByRole('button', { name: 'Preview on' }).click();
+  await expect(page.getByRole('button', { name: 'Preview off' })).toBeVisible();
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
 });

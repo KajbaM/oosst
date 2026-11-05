@@ -577,10 +577,14 @@ impl Actor {
             return Err("No running camera session".to_owned());
         }
         self.refresh_clock();
-        let t_us = self.session_time(at).unwrap_or(self.clock_us);
-        if self.session_time(at).is_none_or(|t| t < 0) || at < self.clock_origin.unwrap_or(at) {
+        // The trigger must be on this session's clock (A7).
+        let Some(t_us) = self
+            .clock_origin
+            .filter(|origin| at >= *origin)
+            .and_then(|_| self.session_time(at))
+        else {
             return Err("Audio trigger predates this session".to_owned());
-        }
+        };
         let aim = match self.accept_audio_after {
             Some(since) if at >= since + Duration::from_millis(300) => {
                 aim.map(|trigger| DecisionAim {

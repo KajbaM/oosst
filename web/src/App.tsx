@@ -11,8 +11,12 @@ import {
   Play,
   Plus,
   Radio,
+  RotateCcw,
   Settings2,
+  SkipForward,
   Square,
+  Trash2,
+  Undo2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -30,12 +34,20 @@ import LivePanel from './LivePanel';
 import { formatScore } from './score';
 import SessionStats from './SessionStats';
 import ShotCorrection from './ShotCorrection';
+import {
+  DiscardToast,
+  RejectedShots,
+  SessionSummaryDialog,
+  headlineTotals,
+  shotLabel,
+} from './SessionRuntime';
 import TargetView from './TargetView';
 import type {
   AimPoint,
   CameraSettingsSnapshot,
   LiveGraphPoint,
   LiveMetrics,
+  PresetSummary,
   Snapshot,
   Shot,
   Target,
@@ -78,10 +90,12 @@ interface ShotTableProps {
   metrics: MetricCollection | null;
   running: boolean;
   onReplay: (number: number) => void;
+  /** Delete or restore a shot by engine id (FR-SES-006). */
+  onEdit?: (name: 'shot.delete' | 'shot.restore', shotId: number) => void;
 }
 
 /** Session shot log; memoised so live trace frames do not re-render it. */
-const ShotTable = memo(function ShotTable({ shots, metrics, running, onReplay }: ShotTableProps) {
+const ShotTable = memo(function ShotTable({ shots, metrics, running, onReplay, onEdit }: ShotTableProps) {
   const [preferences] = useAnalysisPreferences();
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   const byNumber = new Map(metrics?.rows.map((row) => [row.number, row.metrics]));
@@ -114,12 +128,18 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, onReplay }:
               </th>
             ))}
             <th>REPLAY</th>
+            {onEdit && <th>EDIT</th>}
           </tr>
         </thead>
         <tbody>
           {[...shots].reverse().map((shot) => (
-            <tr key={shot.number}>
-              <td className="shot-number">{String(shot.number).padStart(2, '0')}</td>
+            <tr
+              key={shot.number}
+              className={shot.status === 'deleted' ? 'shot-deleted' : undefined}
+              data-status={shot.status ?? 'valid'}
+              data-kind={shot.kind ?? 'practice'}
+            >
+              <td className="shot-number">{shotLabel(shot)}</td>
               <td>
                 <span className="score-pill">{formatScore(shot.score_tenths)}</span>
                 {shot.inner_ten && <span className="x-mark">X</span>}
@@ -141,6 +161,29 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, onReplay }:
                   <Play size={13} />
                 </button>
               </td>
+              {onEdit && (
+                <td>
+                  {shot.status === 'deleted' ? (
+                    <button
+                      className="button button-secondary icon-button"
+                      aria-label={`Restore shot ${shot.number}`}
+                      title="Restore shot"
+                      onClick={() => onEdit('shot.restore', shot.id ?? shot.number - 1)}
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  ) : (
+                    <button
+                      className="button button-secondary icon-button"
+                      aria-label={`Delete shot ${shot.number}`}
+                      title="Delete shot"
+                      onClick={() => onEdit('shot.delete', shot.id ?? shot.number - 1)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -176,6 +219,10 @@ export default function App() {
     shot: null,
   });
   const [creating, setCreating] = useState(false);
+  const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [presetId, setPresetId] = useState('free_training');
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [title, setTitle] = useState('Practice session');
   const [inputMode, setInputMode] = useState<'simulator' | 'camera'>('simulator');
   const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
@@ -232,10 +279,18 @@ export default function App() {
       } else if (status === 'running' && (next.status === 'paused' || next.status === 'ended')) {
         liveTrace.end_episode();
       }
+      // FR-SES-004: show the summary when this session ends.
+      if (
+        next.session_id === sessionId &&
+        (status === 'running' || status === 'paused') &&
+        next.status === 'ended'
+      )
+        setSummaryOpen(true);
       sessionId = next.session_id;
       targetId = next.target_id;
       status = next.status;
-      liveTrace.advance(next.elapsed_us);
+      // Trace samples use the session clock (pauses included).
+      liveTrace.advance(next.now_us ?? next.elapsed_us);
       for (const shot of next.shots) {
         if (shot.number > lastShotNumber) liveTrace.observe_shot(shot.t_us);
         lastShotNumber = Math.max(lastShotNumber, shot.number);
@@ -251,9 +306,11 @@ export default function App() {
       requestJson<{ id: string; name: string }[]>('/api/v1/targets'),
       requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
       requestJson<TraceSettingsConfig>('/api/v1/settings/trace'),
+      requestJson<PresetSummary[]>('/api/v1/presets'),
     ])
-      .then(([sessionData, targetData, , traceSettings]) => {
+      .then(([sessionData, targetData, , traceSettings, presetData]) => {
         if (!active) return;
+        setPresets(presetData);
         if (sessionId === undefined) acceptSnapshot(sessionData);
         setTargets(targetData);
         if (!receivedTraceSettings) acceptTraceSettings(traceSettings);
@@ -276,7 +333,14 @@ export default function App() {
         }
       } else if (event.type === 'state' && isSnapshot(event.data)) {
         acceptSnapshot(event.data);
-      } else if (event.type === 'shot' && isShot(event.data)) {
+      } else if (event.type === 'shot.updated' && isShot(event.data)) {
+        // Edits, renumbering and follow-through carry the full record.
+        const updated = event.data;
+        setSnapshot((current) => ({
+          ...current,
+          shots: current.shots.map((existing) => (existing.number === updated.number ? updated : existing)),
+        }));
+      } else if ((event.type === 'shot.created' || event.type === 'shot') && isShot(event.data)) {
         const shot = event.data;
         liveTrace.observe_shot(event.t_us ?? shot.t_us);
         lastShotNumber = Math.max(lastShotNumber, shot.number);
@@ -355,19 +419,24 @@ export default function App() {
     refreshRef.current();
   }, [palette]);
 
+  // Deleted shots keep their row but leave the target and statistics.
+  const activeShots = useMemo(
+    () => snapshot.shots.filter((shot) => shot.status !== 'deleted'),
+    [snapshot.shots],
+  );
   // Session MPI: the absolute-ten centre of 10a0 (docs/11 §2.2 default).
   const sessionCenter = useMemo(() => {
-    const group = JSON.parse(group_summary_json(JSON.stringify(snapshot.shots))) as {
+    const group = JSON.parse(group_summary_json(JSON.stringify(activeShots))) as {
       mpi_x_mm: number | null;
       mpi_y_mm: number | null;
     };
     return { x: group.mpi_x_mm ?? 0, y: group.mpi_y_mm ?? 0 };
-  }, [snapshot.shots]);
+  }, [activeShots]);
   useEffect(() => {
-    shotsRef.current = snapshot.shots;
+    shotsRef.current = activeShots;
     centerRef.current = sessionCenter;
     refreshRef.current();
-  }, [snapshot.shots, sessionCenter]);
+  }, [activeShots, sessionCenter]);
 
   async function createSession(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -383,7 +452,7 @@ export default function App() {
       }
       const sessionData = await requestJson<Snapshot>('/api/v1/session', {
         method: 'POST',
-        body: JSON.stringify({ title, target_id: selectedTarget, input_mode: inputMode }),
+        body: JSON.stringify({ title, target_id: selectedTarget, input_mode: inputMode, preset: presetId }),
       });
       snapshotHandler.current?.(sessionData);
       setCreating(false);
@@ -392,18 +461,27 @@ export default function App() {
     }
   }
 
-  async function command(name: string) {
+  async function command(name: string, args: Record<string, unknown> = {}) {
     setError('');
     try {
       const sessionData = await requestJson<Snapshot>('/api/v1/session/action', {
         method: 'POST',
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, args }),
       });
       snapshotHandler.current?.(sessionData);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Station command failed.');
     }
   }
+
+  // Stable callback so the memoised shot table does not re-render per frame.
+  const commandRef = useRef(command);
+  commandRef.current = command;
+  const editShot = useMemo(
+    () => (name: 'shot.delete' | 'shot.restore', shotId: number) =>
+      void commandRef.current(name, { shot_id: shotId }),
+    [],
+  );
 
   async function recordCameraShot() {
     setError('');
@@ -424,8 +502,10 @@ export default function App() {
     }
   }
 
-  const lastShot = snapshot.shots.at(-1);
-  const metricRevision = lastShot ? Math.min(snapshot.elapsed_us, lastShot.t_us + 1_500_001) : 0;
+  const lastShot = activeShots.at(-1);
+  const metricRevision = lastShot
+    ? Math.min(snapshot.now_us ?? snapshot.elapsed_us, lastShot.t_us + 1_500_001)
+    : 0;
   const liveShotCount = snapshot.shots.length;
   useEffect(() => {
     if (!triggerNotice) return;
@@ -467,8 +547,13 @@ export default function App() {
     analysisPreferences.control_ms,
     snapshot.corrections?.length,
   ]);
-  const totalTenths = snapshot.shots.reduce((total, shot) => total + shot.score_tenths, 0);
-  const average = snapshot.shots.length ? (totalTenths / snapshot.shots.length / 10).toFixed(1) : '—';
+  // Totals come from the core (FR-SCO-005); the UI only formats them.
+  const totals = headlineTotals(snapshot.summary);
+  const totalTenths = totals?.total_tenths ?? 0;
+  const average = totals?.shots ? (totalTenths / totals.shots / 10).toFixed(1) : '—';
+  const actions = snapshot.actions;
+  const phaseLabel = snapshot.timer?.label ?? null;
+  const remainingUs = snapshot.timer?.remaining_us ?? null;
   const targetName = targets.find((item) => item.id === snapshot.target_id)?.name ?? '10 m Air Pistol';
 
   return (
@@ -552,6 +637,15 @@ export default function App() {
                 <span className={`status-dot status-${snapshot.status}`}>
                   {snapshot.status.toUpperCase()}
                 </span>
+                {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
+                {phaseLabel && (
+                  <span className="phase-label" aria-label="Current phase">
+                    {phaseLabel}
+                    {remainingUs !== null && ` · ${clock(remainingUs)} left`}
+                  </span>
+                )}
+                {snapshot.preview && <span className="mode-flag">PREVIEW</span>}
+                {snapshot.sighter && <span className="mode-flag">SIGHTERS</span>}
               </div>
             </div>
             <dl className="session-summary" aria-label="Session summary">
@@ -561,12 +655,12 @@ export default function App() {
               </div>
               <div>
                 <dt>Shots</dt>
-                <dd>{snapshot.shots.length}</dd>
+                <dd data-testid="summary-shots">{totals?.shots ?? 0}</dd>
               </div>
               <div>
                 <dt>Total</dt>
-                <dd>
-                  {snapshot.shots.reduce((sum, shot) => sum + shot.score_int, 0)}
+                <dd data-testid="summary-total" data-total-tenths={totalTenths}>
+                  {totals?.total_int ?? 0}
                   <small> / {formatScore(totalTenths)}</small>
                 </dd>
               </div>
@@ -576,7 +670,7 @@ export default function App() {
               </div>
             </dl>
             <div className="session-actions">
-              {!snapshot.session_id || snapshot.status === 'ended' ? (
+              {!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered' ? (
                 <button
                   className="button button-primary"
                   onClick={() => {
@@ -599,6 +693,52 @@ export default function App() {
               {snapshot.status === 'created' && (
                 <button className="button button-primary" onClick={() => void command('session.start')}>
                   <Play size={16} /> Start
+                </button>
+              )}
+              {actions?.cancel && (
+                <button className="button button-secondary" onClick={() => void command('session.cancel')}>
+                  Cancel session
+                </button>
+              )}
+              {actions?.undo && (snapshot.status === 'running' || snapshot.status === 'paused') && (
+                <button
+                  className="button button-secondary"
+                  title="Delete the last valid shot (it can be restored)"
+                  onClick={() => void command('shot.undo')}
+                >
+                  <Undo2 size={16} /> Undo shot
+                </button>
+              )}
+              {(actions?.sighter || snapshot.sighter) && (
+                <button
+                  className="button button-secondary"
+                  aria-pressed={Boolean(snapshot.sighter)}
+                  onClick={() => void command('session.sighter', { on: !snapshot.sighter })}
+                >
+                  {snapshot.sighter ? 'Sighters on' : 'Sighters off'}
+                </button>
+              )}
+              {(actions?.preview || snapshot.preview) && (
+                <button
+                  className="button button-secondary"
+                  aria-pressed={Boolean(snapshot.preview)}
+                  title="Track and show the trace without registering shots"
+                  onClick={() => void command('session.preview', { on: !snapshot.preview })}
+                >
+                  {snapshot.preview ? 'Preview on' : 'Preview off'}
+                </button>
+              )}
+              {actions?.next_phase && (
+                <button
+                  className="button button-secondary"
+                  onClick={() => void command('session.phase.next')}
+                >
+                  <SkipForward size={16} /> Next phase
+                </button>
+              )}
+              {(snapshot.status === 'ended' || snapshot.status === 'recovered') && (
+                <button className="button button-secondary" onClick={() => setSummaryOpen(true)}>
+                  Summary
                 </button>
               )}
               {snapshot.status === 'running' && (
@@ -648,6 +788,21 @@ export default function App() {
             </div>
           </section>
 
+          {snapshot.status === 'discarded' && (
+            <DiscardToast snapshot={snapshot} onUndo={() => void command('session.discard.undo')} />
+          )}
+          {summaryOpen && snapshot.status === 'ended' && (
+            <SessionSummaryDialog
+              snapshot={snapshot}
+              onClose={() => setSummaryOpen(false)}
+              onDiscard={() => {
+                if (window.confirm('Delete this session permanently? You can undo for 10 seconds.')) {
+                  setSummaryOpen(false);
+                  void command('session.discard', { confirm: true });
+                }
+              }}
+            />
+          )}
           {triggerNotice && (
             <div className="notice trigger-notice" role="status" aria-label="Rejected shot trigger">
               Shot trigger rejected
@@ -673,7 +828,7 @@ export default function App() {
               {correctionPoint && lastShot && target && (
                 <ShotCorrection
                   target={target}
-                  shots={snapshot.shots}
+                  shots={activeShots}
                   inputMode={snapshot.input_mode}
                   point={correctionPoint}
                   onPoint={setCorrectionPoint}
@@ -692,7 +847,7 @@ export default function App() {
                 }
                 target={target}
                 trace={trace}
-                shots={snapshot.shots}
+                shots={activeShots}
                 live={liveView?.live ?? null}
                 renderStyled={(settings, at, x, y, classic) =>
                   traceRef.current && target
@@ -736,7 +891,7 @@ export default function App() {
                     className={sideTab === 'shots' ? 'side-tab active' : 'side-tab'}
                     onClick={() => setSideTab('shots')}
                   >
-                    Shots <span>{snapshot.shots.length}</span>
+                    Shots <span>{activeShots.length}</span>
                   </button>
                   <button
                     role="tab"
@@ -767,18 +922,33 @@ export default function App() {
                 )}
                 <div className="side-tab-body">
                   {sideTab === 'shots' ? (
-                    <ShotTable
-                      shots={snapshot.shots}
-                      metrics={liveMetrics}
-                      running={snapshot.status === 'running'}
-                      onReplay={(number) => {
-                        setHistorySelection({ id: snapshot.session_id, shot: number });
-                        setView('history');
-                      }}
-                    />
+                    <>
+                      <label className="show-deleted">
+                        <input
+                          type="checkbox"
+                          checked={showDeleted}
+                          onChange={(event) => setShowDeleted(event.target.checked)}
+                        />{' '}
+                        Show deleted
+                      </label>
+                      <RejectedShots
+                        events={snapshot.sound_events ?? []}
+                        onPromote={(id) => void command('shot.promote', { sound_event_id: id })}
+                      />
+                      <ShotTable
+                        shots={showDeleted ? snapshot.shots : activeShots}
+                        onEdit={snapshot.session_id ? editShot : undefined}
+                        metrics={liveMetrics}
+                        running={snapshot.status === 'running'}
+                        onReplay={(number) => {
+                          setHistorySelection({ id: snapshot.session_id, shot: number });
+                          setView('history');
+                        }}
+                      />
+                    </>
                   ) : sideTab === 'stats' ? (
                     <SessionStats
-                      shots={snapshot.shots}
+                      shots={activeShots}
                       metrics={liveMetrics}
                       onShot={(number) => {
                         setHistorySelection({ id: snapshot.session_id, shot: number });
@@ -788,7 +958,7 @@ export default function App() {
                   ) : (
                     <>
                       <AnalysisOptions />
-                      <AnalysisGraphs shots={snapshot.shots} />
+                      <AnalysisGraphs shots={activeShots} />
                     </>
                   )}
                 </div>
@@ -844,6 +1014,22 @@ export default function App() {
                     required
                     maxLength={80}
                   />
+                </label>
+                <label>
+                  Mode
+                  <select
+                    aria-label="Session preset"
+                    value={presetId}
+                    onChange={(event) => setPresetId(event.target.value)}
+                  >
+                    {(presets.length ? presets : [{ id: 'free_training', name: 'Free training' }]).map(
+                      (item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ),
+                    )}
+                  </select>
                 </label>
                 <label>
                   Target
