@@ -1,0 +1,74 @@
+.replay-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.transport-steps {
+  display: inline-flex;
+  gap: 2px;
+}
+.transport-steps .icon-button {
+  width: 26px !important;
+  flex-basis: 26px !important;
+}
+.transport-loop {
+  position: relative;
+}
+.transport-loop summary {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  color: #b8c0b9;
+  list-style: none;
+  cursor: pointer;
+}
+.transport-loop summary::-webkit-details-marker {
+  display: none;
+}
+.transport-loop summary.active {
+  border-color: #ffb000;
+  color: #ffb000;
+}
+.transport-loop-panel {
+  position: absolute;
+  bottom: 36px;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  width: 210px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #1b201d;
+  box-shadow: 0 8px 20px #0009;
+}
+.transport-loop-panel label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.transport-loop-panel input[type='number'] {
+  width: 72px;
+  padding: 3px 5px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  color: #e8e9e3;
+  background: #171c19;
+}
+.replay-transport output small {
+  color: #8f9a91;
+}
+
+.target-tools .replay-transport .replay-position {
+  width: 84px;
+}
+.target-tools-bottom .target-zoom {
+  width: 56px;
+}
+.target-tools-bottom select[aria-label='Zoom mode'] {
+  max-width: 120px;
+}

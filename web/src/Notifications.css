@@ -1,0 +1,103 @@
+/* Banners and toasts (FR-UI-004). Semantic colours only for status. */
+.toast-stack {
+  position: fixed;
+  right: 14px;
+  bottom: 44px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(420px, calc(100vw - 28px));
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 11px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 3px;
+  background: #1f2622;
+  color: #dfe4dc;
+  font-size: 12px;
+  box-shadow: 0 6px 18px #0008;
+  pointer-events: auto;
+  animation: toast-in 120ms ease-out;
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+.toast button,
+.banner-close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.toast-info {
+  border-left-color: #64a9f5;
+}
+.toast-info svg:first-child {
+  color: #64a9f5;
+}
+.toast-success {
+  border-left-color: var(--lime);
+}
+.toast-success svg:first-child {
+  color: var(--lime);
+}
+.toast-warn {
+  border-left-color: #e6a14a;
+  background: #2f281e;
+  color: #f0c083;
+}
+.toast-error {
+  border-left-color: #e5544b;
+  background: #33201f;
+  color: #f4b3ac;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+  }
+}
+.banner-stack {
+  display: flex;
+  flex-direction: column;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  padding: 4px 12px 4px 16px;
+  border-bottom: 1px solid #0006;
+  font-size: 12px;
+}
+.banner-text {
+  flex: 1;
+  min-width: 0;
+}
+.banner-warn {
+  background: #3a2d21;
+  color: #f0c083;
+}
+.banner-error {
+  background: #3d1f1d;
+  color: #f4b3ac;
+}
+.banner-action {
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font-size: 11px;
+}

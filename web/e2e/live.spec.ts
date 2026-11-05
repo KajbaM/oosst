@@ -301,6 +301,8 @@ test('FR-LIVE-002 trace lifecycle and shot colors', async ({ page }, testInfo) =
   await expect(page.getByText('STATION CONNECTED')).toBeVisible();
   await expect(page.getByText('Trace lifecycle', { exact: true })).toBeVisible();
   await page.getByLabel('Auto replay', { exact: true }).uncheck();
+  // Zoom 1 frames the scoring area (the default zoom mode is fit black).
+  await page.getByLabel('Zoom mode').selectOption('fit_scoring');
   const canvas = page.locator('canvas.target-canvas');
   const aim = (index: number) => ({
     type: 'aim',

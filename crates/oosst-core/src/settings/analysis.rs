@@ -205,6 +205,28 @@ impl Default for AutoReplaySettings {
 #[schemars(extend("x-scope" = "client", "x-apply" = "live"))]
 pub struct LiveSettings {
     pub auto_replay: AutoReplaySettings,
+    /// Replay loop window around the shot (FR-REP-002, docs/13 §6.1).
+    pub replay_loop: ReplayLoopSettings,
+}
+
+/// Replay loop window relative to the shot: from `before_ms` before to
+/// `after_ms` after (docs/13 §6.1, default −3 s … +1.5 s).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReplayLoopSettings {
+    #[schemars(range(min = 100, max = 30000))]
+    pub before_ms: u32,
+    #[schemars(range(min = 0, max = 10000))]
+    pub after_ms: u32,
+}
+
+impl Default for ReplayLoopSettings {
+    fn default() -> Self {
+        Self {
+            before_ms: 3000,
+            after_ms: 1500,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -450,6 +472,9 @@ pub struct FooterSettings {
     pub tracking_warn_pct: f64,
     #[schemars(range(min = 10, max = 100))]
     pub cpu_warn_pct: u32,
+    /// Calibration age (days) after which the UI warns (docs/13 §3).
+    #[schemars(range(min = 1, max = 365))]
+    pub calibration_age_warn_days: u32,
 }
 
 impl Default for FooterSettings {
@@ -459,6 +484,7 @@ impl Default for FooterSettings {
             latency_warn_ms: 60,
             tracking_warn_pct: 98.0,
             cpu_warn_pct: 80,
+            calibration_age_warn_days: 14,
         }
     }
 }

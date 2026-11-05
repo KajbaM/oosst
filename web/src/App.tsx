@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LiveTrace, group_summary_json } from '../pkg/oosst_wasm';
 import {
   Activity,
@@ -6,7 +6,10 @@ import {
   CircleDot,
   Crosshair,
   History,
+  Keyboard,
+  Monitor,
   MousePointerClick,
+  Move,
   Pause,
   Play,
   Plus,
@@ -22,8 +25,20 @@ import DiagnosticsView from './DiagnosticsView';
 import HistoryView from './HistoryView';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
-import { formatMetricValue, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
+import { useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
+import CompositeView from './CompositeView';
+import { BannerStack, useNotify, type Banner } from './Notifications';
+import NudgePad from './NudgePad';
+import { useScoreMode } from './scoreMode';
+import ShortcutHelp from './ShortcutHelp';
+import { useGlobalShortcuts, useShortcutAction, useShortcutBindings, dispatchShortcut } from './shortcuts';
+import ShotSummary, { DistancePanel } from './ShotSummary';
+import ShotTable from './ShotTable';
+import { stationBanners, useStationStatus } from './stationStatus';
+import StatusFooter from './StatusFooter';
+import './LiveChrome.css';
+import { boolCodec, useViewSetting } from './viewSettings';
 import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
@@ -73,84 +88,17 @@ interface LiveView {
   graph: LiveGraphPoint[];
 }
 
-interface ShotTableProps {
-  shots: Shot[];
-  metrics: MetricCollection | null;
-  running: boolean;
-  onReplay: (number: number) => void;
-}
-
-/** Session shot log; memoised so live trace frames do not re-render it. */
-const ShotTable = memo(function ShotTable({ shots, metrics, running, onReplay }: ShotTableProps) {
-  const [preferences] = useAnalysisPreferences();
-  const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
-  const byNumber = new Map(metrics?.rows.map((row) => [row.number, row.metrics]));
-  if (!shots.length)
-    return (
-      <div className="empty-row">
-        <span className="empty-icon">
-          <Crosshair size={18} />
-        </span>
-        <span>{running ? 'Your first shot will appear here.' : 'No shots recorded in this session.'}</span>
-      </div>
-    );
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>NO.</th>
-            <th>SCORE</th>
-            <th>
-              X<small>mm</small>
-            </th>
-            <th>
-              Y<small>mm</small>
-            </th>
-            {columns.map((metric) => (
-              <th key={metric.key} title={metric.unit ? `${metric.label} (${metric.unit})` : metric.label}>
-                {metric.label}
-                {metric.unit && <small>{metric.unit}</small>}
-              </th>
-            ))}
-            <th>REPLAY</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...shots].reverse().map((shot) => (
-            <tr key={shot.number}>
-              <td className="shot-number">{String(shot.number).padStart(2, '0')}</td>
-              <td>
-                <span className="score-pill">{formatScore(shot.score_tenths)}</span>
-                {shot.inner_ten && <span className="x-mark">X</span>}
-              </td>
-              <td>{shot.x_mm.toFixed(2)}</td>
-              <td>{shot.y_mm.toFixed(2)}</td>
-              {columns.map((metric) => (
-                <td key={metric.key}>
-                  {formatMetricValue(byNumber.get(shot.number)?.[metric.key], metric.unit)}
-                </td>
-              ))}
-              <td>
-                <button
-                  className="button button-secondary icon-button"
-                  aria-label={`Replay shot ${shot.number}`}
-                  title={`Replay shot ${shot.number}`}
-                  onClick={() => onReplay(shot.number)}
-                >
-                  <Play size={13} />
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-});
-
 export default function App() {
   const [analysisPreferences, setAnalysisPreferences] = useAnalysisPreferences();
+  const notify = useNotify();
+  const status = useStationStatus();
+  const [scoreMode, setScoreMode] = useScoreMode();
+  const [distanceMode, setDistanceMode] = useViewSetting('live', 'distance_mode', boolCodec, false);
+  const { bindings, bind, reset: resetShortcuts } = useShortcutBindings();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [capturingKey, setCapturingKey] = useState(false);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [traceTrackingPct, setTraceTrackingPct] = useState<number | null>(null);
   const [palette] = useTracePalette();
   const [liveMetrics, setLiveMetrics] = useState<MetricCollection | null>(null);
   const [liveMetricsError, setLiveMetricsError] = useState('');
@@ -159,7 +107,7 @@ export default function App() {
   const [target, setTarget] = useState<Target | null>(null);
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const trace = liveView?.trace ?? null;
-  const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
+  const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs' | 'composite'>('shots');
   // Shot placement correction: the corrected position of the last shot.
   const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
   const paletteRef = useRef(palette);
@@ -427,11 +375,33 @@ export default function App() {
   const lastShot = snapshot.shots.at(-1);
   const metricRevision = lastShot ? Math.min(snapshot.elapsed_us, lastShot.t_us + 1_500_001) : 0;
   const liveShotCount = snapshot.shots.length;
+  // Rejected triggers and station errors are toasts (FR-UI-004, A10).
   useEffect(() => {
     if (!triggerNotice) return;
-    const timer = window.setTimeout(() => setTriggerNotice(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [triggerNotice]);
+    notify({
+      tone: 'warn',
+      label: 'Rejected shot trigger',
+      key: 'trigger',
+      timeoutMs: 6000,
+      text: `Shot trigger rejected${
+        typeof triggerNotice.level === 'number' ? ` (${triggerNotice.level.toFixed(1)} dBFS)` : ''
+      }: ${triggerNotice.reason}`,
+    });
+  }, [triggerNotice, notify]);
+  useEffect(() => {
+    if (error && !creating)
+      notify({ tone: 'error', label: 'Station message', key: 'station-error', text: error });
+  }, [error, creating, notify]);
+  // Tracking quality of the live trace (FR-TRK-005), for simulator sessions.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const quality = traceRef.current
+        ? (JSON.parse(traceRef.current.tracking_quality_json(10_000)) as { pct: number } | null)
+        : null;
+      setTraceTrackingPct(quality?.pct ?? null);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   // A new shot (or session) changes which shot is "last": leave correction.
   useEffect(() => setCorrectionPoint(null), [liveShotCount, snapshot.session_id]);
   useEffect(() => {
@@ -470,9 +440,64 @@ export default function App() {
   const totalTenths = snapshot.shots.reduce((total, shot) => total + shot.score_tenths, 0);
   const average = snapshot.shots.length ? (totalTenths / snapshot.shots.length / 10).toFixed(1) : '—';
   const targetName = targets.find((item) => item.id === snapshot.target_id)?.name ?? '10 m Air Pistol';
+  const sampleTimes = useCallback(
+    () => (traceRef.current ? (JSON.parse(traceRef.current.sample_times_json()) as number[]) : []),
+    [],
+  );
+  const openHistory = (shot: number | null) => {
+    setHistorySelection({ id: snapshot.session_id, shot });
+    setView('history');
+  };
+
+  // FR-UI-003: one key listener; actions go to App, the target and the nudge pad.
+  useGlobalShortcuts(bindings, capturingKey);
+  useShortcutAction((action) => {
+    const running = snapshot.status === 'running';
+    if (action === 'help') setHelpOpen((open) => !open);
+    else if (action === 'escape') {
+      if (helpOpen) setHelpOpen(false);
+      else if (creating) setCreating(false);
+      else if (correctionPoint) setCorrectionPoint(null);
+      else if (nudgeOpen) setNudgeOpen(false);
+      else dispatchShortcut('fit');
+    } else if (action === 'distance_mode') setDistanceMode(!distanceMode);
+    else if (action === 'score_mode') setScoreMode(scoreMode === 'decimal' ? 'integer' : 'decimal');
+    else if (action === 'open_session') setView('history');
+    else if (action === 'new_session' && (!snapshot.session_id || snapshot.status === 'ended')) {
+      setView('live');
+      setError('');
+      setCreating(true);
+    } else if (action === 'pause_resume') {
+      if (running) void command('session.pause');
+      else if (snapshot.status === 'paused') void command('session.resume');
+    } else if (action === 'shot' && running) {
+      if (snapshot.input_mode === 'simulator') void command('sim.shot');
+      else void recordCameraShot();
+    } else if (action === 'adjust_last_shot' && lastShot && snapshot.session_id) {
+      setView('live');
+      setCorrectionPoint({ x_mm: lastShot.x_mm, y_mm: lastShot.y_mm });
+    } else if (action === 'calibration_panel' && snapshot.session_id) setNudgeOpen(!nudgeOpen);
+  });
+
+  const banners: Banner[] = stationBanners({
+    doc: status.doc,
+    pollError: status.pollError,
+    settings: status.settings,
+    thresholds: status.thresholds,
+    snapshot,
+    wasmCoreVersion: status.wasmCoreVersion,
+    cameraStalled: status.cameraStalled,
+    now_ms: Date.now(),
+  }).map((banner) =>
+    banner.id === 'calibration' || banner.id === 'camera'
+      ? { ...banner, action: { label: 'Open settings', onClick: () => setView('settings') } }
+      : banner,
+  );
 
   return (
-    <main className={view === 'live' ? 'app-shell live-mode' : 'app-shell'}>
+    <main
+      className={`app-shell${view === 'live' ? ' live-mode' : ''}${view === 'live' && distanceMode ? ' distance-mode' : ''}`}
+    >
       <header className="topbar">
         <a className="wordmark" href="/" aria-label="OOSST live training">
           <span className="wordmark-mark">
@@ -531,8 +556,23 @@ export default function App() {
                 ? 'CAMERA INPUT'
                 : 'SIMULATOR'}
           </span>
+          {view !== 'live' && snapshot.session_id && (
+            <span className={`topbar-session status-${snapshot.status}`} aria-label="Session status">
+              {snapshot.status} · {clock(snapshot.elapsed_us)} · {snapshot.shots.length} sh
+            </span>
+          )}
+          <button
+            type="button"
+            className="topbar-help"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            onClick={() => setHelpOpen(true)}
+          >
+            <Keyboard size={15} />
+          </button>
         </div>
       </header>
+      <BannerStack banners={banners} />
 
       {view === 'settings' ? (
         <CameraSettings />
@@ -596,6 +636,34 @@ export default function App() {
                   <MousePointerClick size={16} /> Adjust last shot
                 </button>
               )}
+              {snapshot.session_id && snapshot.status !== 'ended' && (
+                <button
+                  className={
+                    nudgeOpen
+                      ? 'button button-secondary icon-button active'
+                      : 'button button-secondary icon-button'
+                  }
+                  aria-label="Calibration nudge pad"
+                  aria-pressed={nudgeOpen}
+                  title="Nudge the zero (K)"
+                  onClick={() => setNudgeOpen(!nudgeOpen)}
+                >
+                  <Move size={16} />
+                </button>
+              )}
+              <button
+                className={
+                  distanceMode
+                    ? 'button button-secondary icon-button active'
+                    : 'button button-secondary icon-button'
+                }
+                aria-label="Distance mode"
+                aria-pressed={distanceMode}
+                title="Distance mode: large print for the shooting position (F2)"
+                onClick={() => setDistanceMode(!distanceMode)}
+              >
+                <Monitor size={16} />
+              </button>
               {snapshot.status === 'created' && (
                 <button className="button button-primary" onClick={() => void command('session.start')}>
                   <Play size={16} /> Start
@@ -648,28 +716,15 @@ export default function App() {
             </div>
           </section>
 
-          {triggerNotice && (
-            <div className="notice trigger-notice" role="status" aria-label="Rejected shot trigger">
-              Shot trigger rejected
-              {typeof triggerNotice.level === 'number'
-                ? ` (${triggerNotice.level.toFixed(1)} dBFS)`
-                : ''}: {triggerNotice.reason}
-              <button onClick={() => setTriggerNotice(null)} aria-label="Dismiss trigger message">
-                ×
-              </button>
-            </div>
-          )}
-          {error && (
-            <div className="notice" role="status">
-              {error}
-              <button onClick={() => setError('')} aria-label="Dismiss message">
-                ×
-              </button>
-            </div>
-          )}
-
           <section className="live-grid">
             <div className="target-panel">
+              {nudgeOpen && snapshot.session_id && (
+                <NudgePad
+                  snapshot={snapshot}
+                  onClose={() => setNudgeOpen(false)}
+                  onApplied={(next) => snapshotHandler.current?.(next)}
+                />
+              )}
               {correctionPoint && lastShot && target && (
                 <ShotCorrection
                   target={target}
@@ -713,101 +768,99 @@ export default function App() {
                     ? (JSON.parse(traceRef.current.replay_json(classic, at)) as TraceRender)
                     : null
                 }
+                sampleTimes={sampleTimes}
               />
             </div>
 
             <aside className="live-side">
-              <LivePanel
-                live={liveView?.live ?? null}
-                controlMs={analysisPreferences.control_ms}
-                onControlMs={(control_ms) => setAnalysisPreferences({ control_ms })}
-                lastShot={lastShot}
-              />
-              <LiveGraphs
-                points={liveView?.graph ?? []}
-                atShot={Boolean(liveView?.live?.at_shot)}
-                controlMs={analysisPreferences.control_ms}
-              />
-              <section className="shots-section">
-                <div className="side-tabs" role="tablist" aria-label="Session panels">
-                  <button
-                    role="tab"
-                    aria-selected={sideTab === 'shots'}
-                    className={sideTab === 'shots' ? 'side-tab active' : 'side-tab'}
-                    onClick={() => setSideTab('shots')}
-                  >
-                    Shots <span>{snapshot.shots.length}</span>
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={sideTab === 'stats'}
-                    className={sideTab === 'stats' ? 'side-tab active' : 'side-tab'}
-                    onClick={() => setSideTab('stats')}
-                  >
-                    Statistics
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={sideTab === 'graphs'}
-                    className={sideTab === 'graphs' ? 'side-tab active' : 'side-tab'}
-                    onClick={() => setSideTab('graphs')}
-                  >
-                    Session graphs
-                  </button>
-                  {snapshot.status === 'running' && snapshot.input_mode === 'simulator' && (
-                    <button className="text-action" onClick={() => void command('sim.shot')}>
-                      <Plus size={14} /> Add simulated shot
-                    </button>
-                  )}
-                </div>
-                {liveMetricsError && (
-                  <div className="calibration-warning" role="status">
-                    Metrics unavailable: {liveMetricsError}
-                  </div>
-                )}
-                <div className="side-tab-body">
-                  {sideTab === 'shots' ? (
-                    <ShotTable
-                      shots={snapshot.shots}
-                      metrics={liveMetrics}
-                      running={snapshot.status === 'running'}
-                      onReplay={(number) => {
-                        setHistorySelection({ id: snapshot.session_id, shot: number });
-                        setView('history');
-                      }}
-                    />
-                  ) : sideTab === 'stats' ? (
-                    <SessionStats
-                      shots={snapshot.shots}
-                      metrics={liveMetrics}
-                      onShot={(number) => {
-                        setHistorySelection({ id: snapshot.session_id, shot: number });
-                        setView('history');
-                      }}
-                    />
-                  ) : (
-                    <>
-                      <AnalysisOptions />
-                      <AnalysisGraphs shots={snapshot.shots} />
-                    </>
-                  )}
-                </div>
-              </section>
+              {distanceMode ? (
+                <DistancePanel shots={snapshot.shots} mode={scoreMode} elapsedUs={snapshot.elapsed_us} />
+              ) : (
+                <>
+                  <ShotSummary shots={snapshot.shots} metrics={liveMetrics} mode={scoreMode} />
+                  <LivePanel
+                    live={liveView?.live ?? null}
+                    controlMs={analysisPreferences.control_ms}
+                    onControlMs={(control_ms) => setAnalysisPreferences({ control_ms })}
+                    lastShot={lastShot}
+                  />
+                  <LiveGraphs
+                    points={liveView?.graph ?? []}
+                    atShot={Boolean(liveView?.live?.at_shot)}
+                    controlMs={analysisPreferences.control_ms}
+                  />
+                  <section className="shots-section">
+                    <div className="side-tabs" role="tablist" aria-label="Session panels">
+                      <button
+                        role="tab"
+                        aria-selected={sideTab === 'shots'}
+                        className={sideTab === 'shots' ? 'side-tab active' : 'side-tab'}
+                        onClick={() => setSideTab('shots')}
+                      >
+                        Shots <span>{snapshot.shots.length}</span>
+                      </button>
+                      <button
+                        role="tab"
+                        aria-selected={sideTab === 'stats'}
+                        className={sideTab === 'stats' ? 'side-tab active' : 'side-tab'}
+                        onClick={() => setSideTab('stats')}
+                      >
+                        Statistics
+                      </button>
+                      <button
+                        role="tab"
+                        aria-selected={sideTab === 'graphs'}
+                        className={sideTab === 'graphs' ? 'side-tab active' : 'side-tab'}
+                        onClick={() => setSideTab('graphs')}
+                      >
+                        Session graphs
+                      </button>
+                      <button
+                        role="tab"
+                        aria-selected={sideTab === 'composite'}
+                        className={sideTab === 'composite' ? 'side-tab active' : 'side-tab'}
+                        onClick={() => setSideTab('composite')}
+                      >
+                        Composite
+                      </button>
+                    </div>
+                    {liveMetricsError && (
+                      <div className="calibration-warning" role="status">
+                        Metrics unavailable: {liveMetricsError}
+                      </div>
+                    )}
+                    <div className="side-tab-body">
+                      {sideTab === 'shots' ? (
+                        <ShotTable
+                          shots={snapshot.shots}
+                          metrics={liveMetrics}
+                          running={snapshot.status === 'running'}
+                          mode={scoreMode}
+                          onReplay={openHistory}
+                        />
+                      ) : sideTab === 'stats' ? (
+                        <SessionStats
+                          shots={snapshot.shots}
+                          metrics={liveMetrics}
+                          onShot={(number) => {
+                            setHistorySelection({ id: snapshot.session_id, shot: number });
+                            setView('history');
+                          }}
+                        />
+                      ) : sideTab === 'composite' ? (
+                        <CompositeView shots={snapshot.shots} target={target} />
+                      ) : (
+                        <>
+                          <AnalysisOptions />
+                          <AnalysisGraphs shots={snapshot.shots} />
+                        </>
+                      )}
+                    </div>
+                  </section>
+                </>
+              )}
             </aside>
           </section>
-
-          <footer className="status-footer">
-            <span>
-              <i className={`footer-indicator ${connected ? 'active' : ''}`} />{' '}
-              {connected ? 'STREAMING' : 'DISCONNECTED'}
-            </span>
-            <span>
-              TRACE SAMPLES <strong>{trace?.points ?? 0}</strong>
-            </span>
-            <span className="footer-right">
-              {snapshot.input_mode === 'camera' ? 'CAMERA · LIVE AIM' : 'SIMULATED AIM TRACE · 30 FPS'}
-            </span>
-          </footer>
 
           {creating && (
             <div
@@ -900,6 +953,22 @@ export default function App() {
             </div>
           )}
         </>
+      )}
+      <StatusFooter
+        connected={connected}
+        snapshot={snapshot}
+        status={status}
+        traceTrackingPct={traceTrackingPct}
+        tracePoints={trace?.points ?? 0}
+      />
+      {helpOpen && (
+        <ShortcutHelp
+          bindings={bindings}
+          onBind={bind}
+          onReset={resetShortcuts}
+          onClose={() => setHelpOpen(false)}
+          onCapture={setCapturingKey}
+        />
       )}
     </main>
   );

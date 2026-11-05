@@ -1,0 +1,76 @@
+/* Composite with group overlays (FR-COACH-003). */
+.composite-view {
+  display: grid;
+  gap: 6px;
+  padding: 6px 2px;
+  font-size: 11px;
+}
+.composite-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: #b8c0b9;
+}
+.composite-controls select {
+  padding: 4px 6px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  color: #e8e9e3;
+  background: #171c19;
+}
+.composite-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.composite-toggle i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.composite-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.composite-picks button {
+  min-width: 26px;
+  padding: 2px 4px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  background: #1b201d;
+  color: #b8c0b9;
+}
+.composite-picks button[aria-pressed='true'] {
+  border-color: #ffb000;
+  color: #ffb000;
+}
+.composite-body {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.composite-canvas {
+  width: 100%;
+  aspect-ratio: 1;
+}
+.composite-stats {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.composite-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.composite-stats dt {
+  color: #8f9a91;
+}
+.composite-stats dd {
+  margin: 0;
+  color: #e8ebe4;
+}

@@ -223,6 +223,14 @@ pub struct CameraModeSetting {
     pub interval_denominator: u32,
 }
 
+fn unix_ms_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct CameraCalibration {
     pub target_id: String,
@@ -239,6 +247,11 @@ pub struct CameraCalibration {
     /// unlocked.
     #[serde(default)]
     pub radius_px: Option<f64>,
+    /// When the calibration was last saved (scale lock or zero change),
+    /// Unix ms; drives the calibration-age warning (docs/13 §3, FR-UI-004).
+    /// `None` for calibrations saved before it was recorded.
+    #[serde(default)]
+    pub saved_unix_ms: Option<u64>,
 }
 
 pub struct CameraCircleObservation {
@@ -315,6 +328,7 @@ impl CameraSettingsStore {
                 zero_y_mm: 0.0,
                 quality_warning: None,
                 radius_px: None,
+                saved_unix_ms: None,
             },
         );
         let store = Self {
@@ -735,6 +749,7 @@ impl CameraSettingsStore {
             if let Some(calibration) = settings.calibrations.get_mut(&key) {
                 calibration.zero_x_mm = zero_x_mm;
                 calibration.zero_y_mm = zero_y_mm;
+                calibration.saved_unix_ms = Some(unix_ms_now());
                 updated = Some(calibration.clone());
             }
         })?;
@@ -1672,6 +1687,7 @@ mod platform {
             zero_y_mm: 0.0,
             quality_warning: scale_quality_warning(&observation),
             radius_px: Some(observation.radius_px),
+            saved_unix_ms: Some(super::unix_ms_now()),
         };
         settings.save_calibration(id, calibration.clone())?;
         Ok(calibration)
@@ -2131,6 +2147,7 @@ mod platform {
                         zero_y_mm: 0.0,
                         quality_warning: None,
                         radius_px: None,
+                        saved_unix_ms: None,
                     },
                 );
             let counters = settings

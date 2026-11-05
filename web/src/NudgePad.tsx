@@ -1,0 +1,207 @@
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
+import { requestJson } from './api';
+import { useNotify } from './Notifications';
+import { defaultAt, enumAt, settingAt } from './settingsSchema';
+import { useShortcutAction } from './shortcuts';
+import type { CameraSettingsSnapshot, Snapshot } from './types';
+import { numberCodec, useViewSetting } from './viewSettings';
+import './NudgePad.css';
+
+type Arrow = 'up' | 'down' | 'left' | 'right';
+type Scope = 'from_now' | 'series' | 'session';
+
+const STEPS = enumAt<number>('calibration.nudge_step_mm');
+const stepCodec = numberCodec(Math.min(...STEPS), Math.max(...STEPS), STEPS);
+// Bounds of `calibration.zero_mm` items (A3).
+const zeroItems = settingAt('calibration.zero_mm')?.items;
+const zeroBounds = { min: zeroItems?.minimum ?? 0, max: zeroItems?.maximum ?? 0 };
+
+interface ZeroResponse {
+  correction: { dx_mm: number; dy_mm: number; zero_x_mm: number; zero_y_mm: number; large: boolean };
+  session: Snapshot;
+}
+
+interface Props {
+  snapshot: Snapshot;
+  onClose: () => void;
+  onApplied: (session: Snapshot) => void;
+}
+
+/**
+ * Calibration nudge pad (FR-LIVE-007, FR-CAL-012, docs/10 §6.6): arrows move
+ * the zero by `calibration.nudge_step_mm`, and Zx/Zy take numeric entry.
+ * The station applies the change through the correction path with the
+ * chosen scope (default "from now", FR-CAL-014).
+ */
+export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
+  const notify = useNotify();
+  const [step, setStep] = useViewSetting(
+    'calibration',
+    'nudge_step_mm',
+    stepCodec,
+    defaultAt<number>('calibration.nudge_step_mm'),
+  );
+  const [scope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
+  const [zero, setZero] = useState<{ x: number; y: number } | null>(null);
+  const [entry, setEntry] = useState({ x: '', y: '' });
+  const [busy, setBusy] = useState(false);
+  const camera = snapshot.input_mode === 'camera';
+
+  // Current zero: the camera calibration or the session zero.
+  useEffect(() => {
+    let active = true;
+    if (!camera) {
+      setZero({ x: snapshot.zero_x_mm ?? 0, y: snapshot.zero_y_mm ?? 0 });
+      return;
+    }
+    void requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((settings) => {
+      const id = settings.selected_device_id;
+      const calibration = id ? settings.calibrations[`${id}|${snapshot.target_id}`] : undefined;
+      if (active) setZero(calibration ? { x: calibration.zero_x_mm, y: calibration.zero_y_mm } : null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [camera, snapshot.zero_x_mm, snapshot.zero_y_mm, snapshot.target_id, snapshot.corrections?.length]);
+  useEffect(() => {
+    if (zero) setEntry({ x: zero.x.toFixed(2), y: zero.y.toFixed(2) });
+  }, [zero]);
+
+  async function apply(change: object) {
+    setBusy(true);
+    try {
+      const result = await requestJson<ZeroResponse>('/api/v1/session/zero', {
+        method: 'POST',
+        body: JSON.stringify({ change, scope }),
+      });
+      const { correction } = result;
+      setZero({ x: correction.zero_x_mm, y: correction.zero_y_mm });
+      onApplied(result.session);
+      notify({
+        tone: correction.large ? 'warn' : 'success',
+        label: 'Zero changed',
+        key: 'zero',
+        text: correction.large
+          ? `Large zero change (${Math.hypot(correction.dx_mm, correction.dy_mm).toFixed(1)} mm). The mount can have moved: do the calibration again.`
+          : `Zero now ${correction.zero_x_mm.toFixed(2)} / ${correction.zero_y_mm.toFixed(2)} mm.`,
+      });
+    } catch (reason) {
+      notify({
+        tone: 'error',
+        label: 'Zero change failed',
+        text: reason instanceof Error ? reason.message : 'Zero change failed',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const nudge = (direction: Arrow) => void apply({ kind: 'nudge', direction, step_mm: step });
+  useShortcutAction((action) => {
+    if (busy) return;
+    if (action === 'nudge_up') nudge('up');
+    else if (action === 'nudge_down') nudge('down');
+    else if (action === 'nudge_left') nudge('left');
+    else if (action === 'nudge_right') nudge('right');
+  });
+  const disabled = busy || !snapshot.session_id || (camera && zero === null);
+  const arrow = (direction: Arrow, label: string, icon: JSX.Element) => (
+    <button
+      type="button"
+      className={`button button-secondary icon-button nudge-${direction}`}
+      aria-label={label}
+      title={`${label} (Shift+Arrow)`}
+      disabled={disabled}
+      onClick={() => nudge(direction)}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <section className="nudge-pad" aria-label="Calibration nudge pad">
+      <header>
+        <strong>Zero</strong>
+        <output aria-label="Current zero" data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
+          {zero ? `${zero.x.toFixed(2)} / ${zero.y.toFixed(2)} mm` : camera ? 'No calibration' : '--'}
+        </output>
+        <button type="button" className="close-button" aria-label="Close nudge pad" onClick={onClose}>
+          <X size={15} />
+        </button>
+      </header>
+      <div className="nudge-body">
+        <div className="nudge-arrows">
+          {arrow('up', 'Nudge up', <ArrowUp size={15} />)}
+          {arrow('left', 'Nudge left', <ArrowLeft size={15} />)}
+          {arrow('right', 'Nudge right', <ArrowRight size={15} />)}
+          {arrow('down', 'Nudge down', <ArrowDown size={15} />)}
+        </div>
+        <div className="nudge-fields">
+          <label>
+            Step
+            <select
+              aria-label="Nudge step"
+              value={step}
+              onChange={(event) => setStep(Number(event.target.value))}
+            >
+              {STEPS.map((value) => (
+                <option key={value} value={value}>
+                  {value} mm
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Scope
+            <select
+              aria-label="Zero change scope"
+              value={scope}
+              onChange={(event) => setScope(event.target.value as Scope)}
+            >
+              <option value="from_now">From now</option>
+              <option value="series">Current series</option>
+              <option value="session">Whole session</option>
+            </select>
+          </label>
+          <form
+            className="nudge-entry"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const x = Number(entry.x);
+              const y = Number(entry.y);
+              if (entry.x === '' || entry.y === '' || !Number.isFinite(x) || !Number.isFinite(y)) return;
+              void apply({ kind: 'set', x_mm: x, y_mm: y });
+            }}
+          >
+            <label>
+              Zx
+              <input
+                aria-label="Zero X (mm)"
+                type="number"
+                step="0.01"
+                min={zeroBounds.min}
+                max={zeroBounds.max}
+                value={entry.x}
+                onChange={(event) => setEntry({ ...entry, x: event.target.value })}
+              />
+            </label>
+            <label>
+              Zy
+              <input
+                aria-label="Zero Y (mm)"
+                type="number"
+                step="0.01"
+                min={zeroBounds.min}
+                max={zeroBounds.max}
+                value={entry.y}
+                onChange={(event) => setEntry({ ...entry, y: event.target.value })}
+              />
+            </label>
+            <button type="submit" className="button button-secondary" disabled={disabled}>
+              Set zero
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}

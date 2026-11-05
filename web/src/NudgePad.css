@@ -1,0 +1,82 @@
+/* Calibration nudge pad (FR-LIVE-007). */
+.nudge-pad {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  width: 300px;
+  padding: 8px 10px 10px;
+  border: 1px solid #19c3e666;
+  background: #16292cf2;
+  color: #c9e9ef;
+  font-size: 11px;
+  box-shadow: 0 8px 20px #0009;
+}
+.nudge-pad header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.nudge-pad header output {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.nudge-body {
+  display: flex;
+  gap: 10px;
+}
+.nudge-arrows {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  grid-template-rows: repeat(3, 30px);
+  gap: 2px;
+}
+.nudge-arrows .icon-button {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+}
+.nudge-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+.nudge-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+.nudge-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+.nudge-down {
+  grid-column: 2;
+  grid-row: 3;
+}
+.nudge-fields {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+.nudge-fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.nudge-fields select,
+.nudge-fields input {
+  width: 90px;
+  padding: 3px 5px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+  color: #e8e9e3;
+  background: #171c19;
+}
+.nudge-entry {
+  display: grid;
+  gap: 5px;
+}
+.nudge-entry .button {
+  min-height: 26px;
+}

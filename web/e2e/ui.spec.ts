@@ -1,0 +1,713 @@
+/// <reference types="node" />
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * M5 web UI v1 (docs/13): footer, banners and toasts, view settings,
+ * shortcuts, last-shot card, distance mode, zoom modes, dashed
+ * interpolation, rendering budget, nudge pad, composite and replay
+ * (E2E-12, E2E-16, E2E-17). The station stream and session are mocked, so
+ * these tests never change the shared station session.
+ */
+
+type Shot = {
+  number: number;
+  t_us: number;
+  x_mm: number;
+  y_mm: number;
+  score_int: number;
+  score_tenths: number;
+  inner_ten: boolean;
+  episode_start_us?: number;
+};
+
+const baseSnapshot = {
+  session_id: 'ui-fixture',
+  status: 'running',
+  title: 'UI fixture',
+  target_id: 'issf_10m_air_pistol',
+  input_mode: 'simulator',
+  elapsed_us: 0,
+  shots: [] as Shot[],
+  zero_x_mm: 0,
+  zero_y_mm: 0,
+};
+
+interface Mock {
+  send: (event: object) => void;
+}
+
+async function mockLive(
+  page: Page,
+  snapshot: Partial<typeof baseSnapshot> = {},
+  rows: object[] = [],
+): Promise<Mock> {
+  const state = { ...baseSnapshot, ...snapshot };
+  await page.route('**/api/v1/session', (route) => route.fulfill({ json: state }));
+  await page.route('**/api/v1/history/sessions/**', (route) =>
+    route.fulfill({ json: { control_ms: 1000, definitions: [], rows } }),
+  );
+  await page.route('**/api/v1/settings/trace', (route) => route.fulfill({ json: { outside_hold_ms: 500 } }));
+  let send: (event: object) => void = () => {};
+  await page.routeWebSocket('**/api/v1/ws', (socket) => {
+    send = (event) => socket.send(JSON.stringify(event));
+    send({ type: 'state', data: state });
+    send({ type: 'trace_settings', data: { outside_hold_ms: 500 } });
+  });
+  return { send: (event) => send(event) };
+}
+
+/** 100 Hz aim samples from `fromUs` (index-based seq). */
+function aims(mock: Mock, from: number, to: number, position: (index: number) => [number, number]) {
+  for (let index = from; index <= to; index++) {
+    const [x_mm, y_mm] = position(index);
+    mock.send({ type: 'aim', seq: index + 1, t_us: index * 10_000, data: { x_mm, y_mm } });
+  }
+}
+
+const wiggle = (index: number): [number, number] => [Math.sin(index * 0.05) * 6, Math.cos(index * 0.07) * 5];
+
+async function pixelCount(page: Page, colors: string[]) {
+  return page.locator('canvas.target-canvas').evaluate((element: HTMLCanvasElement, wanted) => {
+    const context = element.getContext('2d');
+    if (!context) throw new Error('Missing canvas');
+    const pixels = context.getImageData(0, 0, element.width, element.height).data;
+    return wanted.map((color) => {
+      const rgb = [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16));
+      let count = 0;
+      for (let index = 0; index < pixels.length; index += 4)
+        if (pixels[index] === rgb[0] && pixels[index + 1] === rgb[1] && pixels[index + 2] === rgb[2]) count++;
+      return count;
+    });
+  }, colors);
+}
+
+async function openLive(page: Page, viewport = { width: 1440, height: 900 }) {
+  await page.setViewportSize(viewport);
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'UI fixture', exact: true })).toBeVisible();
+}
+
+test('FR-UI-001 FR-TRK-005 footer shows station health with warning levels', async ({ page }) => {
+  let polls = 0;
+  await page.route('**/api/v1/diagnostics', async (route) => {
+    const real = (await (await route.fetch()).json()) as Record<string, unknown>;
+    polls += 1;
+    // Tracker: 1000 processed frames per poll, 900 valid (90 % < 98 %).
+    real.camera = {
+      selected_device_id: 'cam-a',
+      performance: {
+        running: true,
+        elapsed_s: polls * 2,
+        captured: polls * 200,
+        processed: polls * 200,
+        capture_fps: 100,
+        processing_fps: 100,
+        preview_fps: 0,
+        processing_mean_us: 80_000,
+        detections: polls * 200,
+        tracker: { processed: polls * 1000, valid: polls * 900, dropped_frames: polls },
+        driver_gaps: 0,
+        pipeline_drops: 0,
+        decode_errors: 0,
+        preview_errors: 0,
+        backpressure_drops: 0,
+        preview_superseded: 0,
+      },
+    };
+    await route.fulfill({ json: real });
+  });
+  await page.route('**/api/v1/settings', (route) =>
+    route.fulfill({
+      json: {
+        schema_version: 1,
+        selected_device_id: 'cam-a',
+        controls: {},
+        modes: {
+          'cam-a': {
+            fourcc: 'MJPG',
+            width: 640,
+            height: 480,
+            interval_numerator: 1,
+            interval_denominator: 100,
+          },
+        },
+        calibrations: {
+          'cam-a|issf_10m_air_pistol': {
+            target_id: 'issf_10m_air_pistol',
+            px_per_nominal_mm: 2,
+            image_width: 640,
+            image_height: 480,
+            zero_x_mm: 0,
+            zero_y_mm: 0,
+            quality_warning: null,
+            saved_unix_ms: Date.now() - 20 * 86_400_000,
+          },
+        },
+      },
+    }),
+  );
+  await mockLive(page, { input_mode: 'camera' });
+  await openLive(page);
+  const footer = page.locator('footer[aria-label="Station status"]');
+  await expect(footer.locator('[data-footer="clients"]')).toBeVisible();
+  await expect(footer.locator('[data-footer="track"]')).toContainText('90.0%', { timeout: 10_000 });
+  await expect(footer.locator('[data-footer="track"]')).toHaveAttribute('data-level', 'warn');
+  await expect(footer.locator('[data-footer="cam"]')).toContainText(/\d+\.\d fps/);
+  await expect(footer.locator('[data-footer="cam"]')).toHaveAttribute('data-level', 'ok');
+  await expect(footer.locator('[data-footer="drop"]')).toHaveAttribute('data-level', 'warn');
+  // 80 ms vision time is above `ui.footer.latency_warn_ms` (60 ms).
+  await expect(footer.locator('[data-footer="lat"]')).toHaveAttribute('data-level', 'error');
+  await expect(footer.locator('[data-footer="cal"]')).toContainText('20 d');
+  await expect(footer.locator('[data-footer="cal"]')).toHaveAttribute('data-level', 'warn');
+  // The calibration age also shows as a banner (FR-UI-004).
+  await expect(page.locator('[data-banner="calibration"]')).toContainText('20 days old');
+  // The footer is on every view.
+  await page.getByRole('tab', { name: 'Diagnostics' }).click();
+  await expect(footer.locator('[data-footer="track"]')).toBeVisible();
+});
+
+test('FR-UI-001 simulator tracking quality comes from the live trace', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  aims(mock, 0, 100, wiggle);
+  const track = page.locator('[data-footer="track"]');
+  await expect(track).toContainText('100.0%', { timeout: 5000 });
+  await expect(track).toHaveAttribute('data-level', 'ok');
+});
+
+test('FR-UI-004 banners and toasts for version, storage and rejected triggers', async ({ page }) => {
+  await page.route('**/api/v1/diagnostics', async (route) => {
+    const real = (await (await route.fetch()).json()) as {
+      station: { core_version: string };
+      history: Record<string, unknown>;
+    };
+    real.station.core_version = '9.9.9';
+    real.history = { ...real.history, available: true, errors: 2, last_error: 'disk full', queued: 0 };
+    await route.fulfill({ json: real });
+  });
+  const mock = await mockLive(page);
+  await openLive(page);
+  const version = page.locator('[data-banner="version"]');
+  await expect(version).toContainText('station runs 9.9.9');
+  await expect(page.locator('[data-banner="storage"]')).toContainText('disk full');
+  await expect(page.locator('[data-footer="rec"]')).toHaveAttribute('data-level', 'error');
+  await version.getByRole('button', { name: 'Hide warning' }).click();
+  await expect(version).toHaveCount(0);
+  await expect(page.locator('[data-banner="storage"]')).toBeVisible();
+  mock.send({
+    type: 'trigger',
+    seq: 1,
+    t_us: 1000,
+    data: { accepted: false, reason: 'Target not visible at trigger', level_dbfs: -12.5 },
+  });
+  const toast = page.getByRole('status', { name: 'Rejected shot trigger' });
+  await expect(toast).toContainText('Target not visible at trigger');
+  await toast.getByRole('button', { name: 'Dismiss message' }).click();
+  await expect(toast).toHaveCount(0);
+});
+
+test('FR-UI-002 view settings are per client under oosst.v1.view.*', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_9');
+  await page.getByLabel('Group', { exact: true }).check();
+  await page.getByRole('button', { name: 'Distance mode' }).click();
+  await page.getByRole('button', { name: 'Distance mode' }).click();
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Interpolated pieces').selectOption('solid');
+  await page.locator('.display-options > summary').click();
+  const stored = await page.evaluate(() => ({ ...localStorage }));
+  for (const key of Object.keys(stored)) expect(key.startsWith('oosst.v1.view.')).toBe(true);
+  expect(stored['oosst.v1.view.live.zoom_mode']).toBe('fit_9');
+  expect(stored['oosst.v1.view.live.group_overlay_on']).toBe('true');
+  expect(stored['oosst.v1.view.live.distance_mode']).toBe('false');
+  expect(stored['oosst.v1.view.live.show_interpolated']).toBe('solid');
+  await page.reload();
+  await expect(page.getByLabel('Zoom mode')).toHaveValue('fit_9');
+  await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-interpolated-style', 'solid');
+  // Invalid stored values fall back to the schema default.
+  await page.evaluate(() => localStorage.setItem('oosst.v1.view.live.zoom_mode', 'nonsense'));
+  await page.reload();
+  await expect(page.getByLabel('Zoom mode')).toHaveValue('fit_black');
+});
+
+test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_black');
+  // 0 = ring 10, 9 = ring 9 (SCATT).
+  await page.keyboard.press('0');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+  const ring10 = Number(await canvas.getAttribute('data-zoom'));
+  await page.keyboard.press('9');
+  expect(Number(await canvas.getAttribute('data-zoom'))).toBeLessThan(ring10);
+  await page.keyboard.press('Escape');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_black');
+  await page.keyboard.press('z');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_9');
+  await page.keyboard.press('g');
+  await expect(canvas).toHaveAttribute('data-group-overlay', /mpi/);
+  await page.keyboard.press('c');
+  await expect(page.getByLabel('Trace colors')).toHaveValue('classic');
+  await page.keyboard.press('s');
+  await expect(canvas).toHaveAttribute('data-shot-scope', /series|all/);
+  await page.keyboard.press('Shift+?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(help).toBeVisible();
+  await expect(help.locator('[data-action="replay"] kbd')).toHaveText('Space');
+  await help.getByRole('button', { name: 'Change shortcut: Cycle zoom modes' }).click();
+  await page.keyboard.press('x');
+  await expect(help.locator('[data-action="zoom_cycle"] kbd')).toHaveText('X');
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.ui.shortcuts'))).toContain('"X"');
+  await page.keyboard.press('x');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'auto');
+  await page.keyboard.press('z');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'auto');
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await help.getByRole('button', { name: 'Reset defaults' }).click();
+  await expect(help.locator('[data-action="zoom_cycle"] kbd')).toHaveText('Z');
+  await help.getByRole('button', { name: 'Close shortcuts' }).click();
+  // Typing in a field does not trigger shortcuts.
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Max trace length (s)').fill('2');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'auto');
+});
+
+test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  const zoomOf = async () => Number(await canvas.getAttribute('data-zoom'));
+  await page.getByLabel('Zoom mode').selectOption('fit_card');
+  const card = await zoomOf();
+  await page.getByLabel('Zoom mode').selectOption('fit_scoring');
+  expect(await zoomOf()).toBe(1);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const black = await zoomOf();
+  expect(card).toBeLessThan(1);
+  expect(black).toBeGreaterThan(2);
+  // Auto follows the trace: a tight hold zooms in, a wide one zooms out.
+  await page.getByLabel('Zoom mode').selectOption('auto');
+  aims(mock, 0, 100, (index) => [Math.sin(index) * 1.5, Math.cos(index) * 1.5]);
+  await expect.poll(zoomOf).toBeGreaterThan(black);
+  aims(mock, 101, 200, (index) => [Math.sin(index) * 60, Math.cos(index) * 60]);
+  await expect.poll(zoomOf).toBeLessThan(1.5);
+  // Double-click on the centre zooms to ring 10; outside the rings resets.
+  await page.getByLabel('Zoom mode').selectOption('fit_scoring');
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas');
+  await canvas.dblclick({ position: { x: 3, y: 3 } });
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_scoring');
+  await canvas.dblclick({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+  expect(await zoomOf()).toBeGreaterThan(10);
+});
+
+test('FR-LIVE-002 interpolated segments are dashed, solid or hidden', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  // 10 ms samples with 25 ms dropouts (shorter than the 40 ms gap break).
+  let t = 0;
+  for (let index = 0; index < 80; index++) {
+    t += index % 8 === 7 ? 30_000 : 10_000;
+    mock.send({ type: 'aim', seq: index + 1, t_us: t, data: { x_mm: -24 + t / 16_000, y_mm: 4 } });
+  }
+  await expect(canvas).toHaveAttribute('data-trace-points', '80');
+  await expect(canvas).toHaveAttribute('data-interpolated-segments', '10');
+  const green = '#29a34a';
+  const [dashed] = await pixelCount(page, [green]);
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Interpolated pieces').selectOption('solid');
+  await expect(canvas).toHaveAttribute('data-interpolated-style', 'solid');
+  const [solid] = await pixelCount(page, [green]);
+  await page.getByLabel('Interpolated pieces').selectOption('hidden');
+  const [hidden] = await pixelCount(page, [green]);
+  expect(solid).toBeGreaterThan(dashed);
+  expect(dashed).toBeGreaterThan(hidden);
+});
+
+test('NFR-PERF-005 live target drawing stays within 4 ms per frame', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.evaluate(() => {
+    (window as unknown as { __oosstRender?: unknown }).__oosstRender = undefined;
+  });
+  // 4 s of 100 Hz aim, streamed in real time.
+  for (let index = 0; index < 400; index += 2) {
+    aims(mock, index, index + 1, wiggle);
+    await page.waitForTimeout(16);
+  }
+  await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-trace-points', '400');
+  const stats = await page.evaluate(() => {
+    const render = (
+      window as unknown as { __oosstRender: { draw_ms: number[]; incremental: number; full: number } }
+    ).__oosstRender;
+    const sorted = [...render.draw_ms].sort((a, b) => a - b);
+    return {
+      frames: sorted.length,
+      p95: sorted[Math.floor(sorted.length * 0.95)],
+      incremental: render.incremental,
+      full: render.full,
+    };
+  });
+  test.info().annotations.push({ type: 'render', description: JSON.stringify(stats) });
+  expect(stats.frames).toBeGreaterThan(50);
+  // The trace layer appends: most frames do not redraw the whole trace.
+  expect(stats.incremental).toBeGreaterThan(stats.full);
+  expect(stats.p95).toBeLessThanOrEqual(4);
+});
+
+test('FR-LIVE-003 last-shot card, series strip, SCATT columns and score mode', async ({ page }) => {
+  const shots: Shot[] = [
+    { number: 1, t_us: 4_000_000, x_mm: 3, y_mm: 0, score_int: 10, score_tenths: 104, inner_ten: false },
+    { number: 2, t_us: 9_000_000, x_mm: -2, y_mm: -2, score_int: 10, score_tenths: 106, inner_ten: true },
+  ];
+  await mockLive(page, { shots }, [
+    {
+      number: 2,
+      metrics: { aiming_time_s: 4.2, p10_0: 88, s1_mm_s: 12.5, da_mm: 2.83, low_coverage: false },
+    },
+  ]);
+  await openLive(page);
+  const card = page.getByRole('region', { name: 'Last shot and series' });
+  await expect(card.locator('.last-shot-score')).toHaveText('10.6');
+  await expect(card.locator('.x-badge')).toBeVisible();
+  await expect(card.locator('.last-shot-direction')).toContainText('↙');
+  await expect(card.locator('.last-shot-direction')).toContainText('8h');
+  await expect(card.locator('[data-metric="aiming_time_s"]')).toHaveText('4.20');
+  await expect(card.locator('.series-dot:not(.empty)')).toHaveCount(2);
+  await expect(card.locator('[data-total="series"]')).toHaveText('21.0');
+  await expect(card.locator('[data-total="inner"]')).toHaveText('1');
+  const headers = page.locator('.shots-section thead th[data-column]');
+  await expect(headers).toHaveText(['No', 'D', 'R', 'Ts', '10.0%', '10a0%', 'S1mm/s', 'S2mm/s', 'DAmm']);
+  await expect(page.locator('.shots-section tbody tr').first().locator('td').nth(1)).toHaveText('↙');
+  await page.getByLabel('Shot table columns').first().click();
+  await page.getByRole('group', { name: 'Visible columns' }).getByLabel(/^X/).check();
+  await expect(page.locator('.shots-section thead th[data-column="x"]')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.columns'))).toContain('"x"');
+  await page
+    .getByRole('group', { name: 'Visible columns' })
+    .getByRole('button', { name: 'SCATT columns' })
+    .click();
+  await expect(page.locator('.shots-section thead th[data-column="x"]')).toHaveCount(0);
+  // D toggles integer scores.
+  await page.locator('body').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('d');
+  await expect(card.locator('.last-shot-score')).toHaveText('10');
+  await expect(card.locator('[data-total="series"]')).toHaveText('20');
+});
+
+test('FR-LIVE-004 distance mode shows the large score, series total and timer', async ({ page }) => {
+  const shots: Shot[] = [
+    { number: 1, t_us: 4_000_000, x_mm: 1, y_mm: 1, score_int: 10, score_tenths: 105, inner_ten: true },
+  ];
+  await mockLive(page, { shots, elapsed_us: 65_000_000 });
+  await openLive(page, { width: 1600, height: 900 });
+  await page.keyboard.press('F2');
+  const panel = page.getByRole('region', { name: 'Distance view' });
+  await expect(panel.locator('.distance-score')).toContainText('10.5');
+  const size = await panel
+    .locator('.distance-score')
+    .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(size).toBeGreaterThanOrEqual(72);
+  await expect(panel).toContainText('01:05');
+  // The target canvas takes at least 60 % of the screen width.
+  const canvas = await page.locator('.target-stage').boundingBox();
+  expect(canvas!.width / 1600).toBeGreaterThanOrEqual(0.6);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  await page.getByRole('button', { name: 'Distance mode' }).click();
+  await expect(panel).toHaveCount(0);
+});
+
+test('FR-LIVE-007 FR-CAL-012 nudge pad sends steps, scope and numeric zero', async ({ page }) => {
+  const shots: Shot[] = [
+    { number: 1, t_us: 4_000_000, x_mm: 1, y_mm: 1, score_int: 10, score_tenths: 105, inner_ten: true },
+  ];
+  await mockLive(page, { shots });
+  const requests: { change: Record<string, unknown>; scope: string }[] = [];
+  let zero = { x: 0, y: 0 };
+  await page.route('**/api/v1/session/zero', async (route) => {
+    const body = route.request().postDataJSON() as { change: Record<string, unknown>; scope: string };
+    requests.push(body);
+    const step = Number(body.change.step_mm ?? 0);
+    const next =
+      body.change.kind === 'set'
+        ? { x: Number(body.change.x_mm), y: Number(body.change.y_mm) }
+        : {
+            x:
+              zero.x +
+              (body.change.direction === 'right' ? step : body.change.direction === 'left' ? -step : 0),
+            y:
+              zero.y + (body.change.direction === 'up' ? step : body.change.direction === 'down' ? -step : 0),
+          };
+    const correction = {
+      dx_mm: next.x - zero.x,
+      dy_mm: next.y - zero.y,
+      zero_x_mm: next.x,
+      zero_y_mm: next.y,
+      large: false,
+    };
+    zero = next;
+    await route.fulfill({
+      json: { correction, session: { ...baseSnapshot, shots, zero_x_mm: next.x, zero_y_mm: next.y } },
+    });
+  });
+  await openLive(page);
+  await page.keyboard.press('k');
+  const pad = page.getByRole('region', { name: 'Calibration nudge pad' });
+  await expect(pad).toBeVisible();
+  await pad.getByRole('button', { name: 'Nudge up' }).click();
+  await expect(pad.getByLabel('Current zero')).toHaveText('0.00 / 0.50 mm');
+  expect(requests[0]).toEqual({
+    change: { kind: 'nudge', direction: 'up', step_mm: 0.5 },
+    scope: 'from_now',
+  });
+  await pad.getByLabel('Nudge step').selectOption('2');
+  await pad.getByLabel('Zero change scope').selectOption('series');
+  await page.locator('body').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(pad.getByLabel('Current zero')).toHaveText('2.00 / 0.50 mm');
+  expect(requests[1]).toEqual({ change: { kind: 'nudge', direction: 'right', step_mm: 2 }, scope: 'series' });
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.calibration.nudge_step_mm'))).toBe(
+    '2',
+  );
+  await pad.getByLabel('Zero X (mm)').fill('-1.25');
+  await pad.getByLabel('Zero Y (mm)').fill('3');
+  await pad.getByRole('button', { name: 'Set zero' }).click();
+  await expect(pad.getByLabel('Current zero')).toHaveText('-1.25 / 3.00 mm');
+  expect(requests[2].change).toEqual({ kind: 'set', x_mm: -1.25, y_mm: 3 });
+  await expect(page.getByRole('status', { name: 'Zero changed' })).toContainText('-1.25');
+  await pad.getByRole('button', { name: 'Close nudge pad' }).click();
+  await expect(pad).toHaveCount(0);
+});
+
+test('FR-COACH-003 composite scopes and group overlays', async ({ page }) => {
+  const positions: [number, number][] = [
+    [0, 0],
+    [4, 0],
+    [0, 3],
+    [-5, -1],
+    [2, 2],
+    [10, 10],
+    [11, 9],
+  ];
+  const shots: Shot[] = positions.map(([x_mm, y_mm], index) => ({
+    number: index + 1,
+    t_us: (index + 1) * 10_000_000,
+    x_mm,
+    y_mm,
+    score_int: 10,
+    score_tenths: 100,
+    inner_ten: false,
+  }));
+  await mockLive(page, { shots });
+  await openLive(page);
+  await page.getByRole('tab', { name: 'Composite' }).click();
+  const composite = page.getByRole('region', { name: 'Composite' });
+  const canvas = composite.getByLabel('Composite target with group overlays');
+  await composite.getByLabel('Composite scope').selectOption('session');
+  await expect(canvas).toHaveAttribute('data-shots', '7');
+  // ES: shot 4 (-5, -1) to shot 7 (11, 9).
+  await expect(canvas).toHaveAttribute('data-es-pair', '3,6');
+  await expect(composite.locator('[data-stat="es"]')).toHaveText(Math.hypot(16, 10).toFixed(1));
+  await expect(canvas).toHaveAttribute('data-overlays', 'enclosing_circle,mpi');
+  await composite.getByLabel('Extreme spread').check();
+  await composite.getByLabel('R50').check();
+  await expect(canvas).toHaveAttribute('data-overlays', 'enclosing_circle,extreme_spread,mpi,r50');
+  await composite.getByLabel('Composite scope').selectOption('custom');
+  await expect(canvas).toHaveAttribute('data-shots', '0');
+  await composite.getByRole('button', { name: '1', exact: true }).click();
+  await composite.getByRole('button', { name: '2', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-shots', '2');
+  await expect(composite.locator('[data-stat="mec"]')).toHaveText('4.0');
+  await composite.getByLabel('Composite scope').selectOption('series');
+  await expect(canvas).toHaveAttribute('data-shots', '7');
+  // The same overlay set draws on the live target with the group toggle.
+  await page.getByLabel('Group', { exact: true }).check();
+  await expect(page.locator('canvas.target-canvas')).toHaveAttribute(
+    'data-group-overlay',
+    'enclosing_circle,extreme_spread,mpi,r50',
+  );
+});
+
+/** A finished shot trace: 3 s aim, shot at 2 s, follow-through to 3.6 s. */
+async function shotTrace(page: Page, mock: Mock, offset = 0) {
+  const canvas = page.locator('canvas.target-canvas');
+  for (let index = 0; index <= 200; index++) {
+    const [x_mm, y_mm] = wiggle(index);
+    mock.send({
+      type: 'aim',
+      seq: offset + index + 1,
+      t_us: offset * 10_000 + index * 10_000,
+      data: { x_mm, y_mm },
+    });
+  }
+  const shotUs = offset * 10_000 + 2_000_000;
+  const [x_mm, y_mm] = wiggle(200);
+  mock.send({
+    type: 'shot',
+    seq: offset + 1,
+    t_us: shotUs,
+    data: {
+      number: offset ? 2 : 1,
+      t_us: shotUs,
+      x_mm,
+      y_mm,
+      score_int: 10,
+      score_tenths: 102,
+      inner_ten: false,
+    },
+  });
+  for (let index = 201; index <= 360; index++) {
+    const [px, py] = wiggle(index);
+    mock.send({
+      type: 'aim',
+      seq: offset + index + 1,
+      t_us: offset * 10_000 + index * 10_000,
+      data: { x_mm: px, y_mm: py },
+    });
+  }
+  await expect(canvas).toHaveAttribute('data-trace-phase', 'waiting_for_exit');
+  return shotUs;
+}
+
+test('E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and colours', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  const replayUs = async () => Number(await canvas.getAttribute('data-replay-us'));
+  const shotUs = await shotTrace(page, mock);
+  const tracePoints = await canvas.getAttribute('data-trace-points');
+  await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
+  await page.getByLabel('Replay speed').selectOption('0.1');
+  await expect(canvas).toHaveAttribute('data-replay-speed', '0.1');
+  // Progressive trace: fewer colours than the complete trace early in the replay.
+  await page.getByRole('button', { name: 'Pause replay', exact: true }).click();
+  await page.getByRole('button', { name: 'Jump to shot' }).click();
+  expect(await replayUs()).toBe(shotUs);
+  await page.getByRole('button', { name: 'Step forward one sample' }).click();
+  expect(await replayUs()).toBe(shotUs + 10_000);
+  await page.getByRole('button', { name: 'Step back one sample' }).click();
+  await page.getByRole('button', { name: 'Step back one sample' }).click();
+  expect(await replayUs()).toBe(shotUs - 10_000);
+  await page.getByRole('button', { name: 'Forward 100 ms' }).click();
+  expect(await replayUs()).toBe(shotUs + 90_000);
+  await page.getByRole('button', { name: 'Back 100 ms' }).click();
+  expect(await replayUs()).toBe(shotUs - 10_000);
+  await expect(canvas).not.toHaveAttribute('data-trace-colors', /#ed3939/);
+  await page.keyboard.press('.');
+  await page.keyboard.press('.');
+  await expect(canvas).toHaveAttribute('data-trace-colors', /#ed3939/);
+  // Loop window around the shot: −0.5 s … +0.3 s at 1×.
+  await page.getByLabel('Replay speed').selectOption('1');
+  await page.getByLabel('Loop window').click();
+  await page.getByLabel('Loop around the shot').check();
+  await page.getByLabel('Loop start before shot (ms)').fill('500');
+  await page.getByLabel('Loop end after shot (ms)').fill('300');
+  await page.getByLabel('Loop window').click();
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.replay_loop'))).toContain('500');
+  await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-replay-loop', 'true');
+  const seen: number[] = [];
+  for (let poll = 0; poll < 15; poll++) {
+    seen.push(await replayUs());
+    await page.waitForTimeout(100);
+  }
+  expect(Math.min(...seen)).toBeGreaterThanOrEqual(shotUs - 500_000);
+  expect(Math.max(...seen)).toBeLessThanOrEqual(shotUs + 300_000);
+  // It wrapped at least once (the playhead went back).
+  expect(seen.some((value, index) => index > 0 && value < seen[index - 1])).toBe(true);
+  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
+  // Colour mode change during the replay restyles the progressive trace.
+  await page.getByLabel('Trace colors').selectOption('speed');
+  await expect(page.getByLabel(/Speed scale 0 to/)).toBeVisible();
+  await page.getByLabel('Trace colors').selectOption('oosst');
+  await page.getByRole('button', { name: 'Pause replay', exact: true }).click();
+  await page.getByRole('button', { name: 'Show complete trace' }).click();
+  // Ghost: the previous shot's trace stays faded during the next episode.
+  mock.send({ type: 'aim', seq: 400, t_us: 3_700_000, data: { x_mm: 200, y_mm: 0 } });
+  mock.send({ type: 'aim', seq: 401, t_us: 4_300_000, data: { x_mm: 200, y_mm: 0 } });
+  mock.send({ type: 'aim', seq: 402, t_us: 4_350_000, data: { x_mm: 1, y_mm: 1 } });
+  await expect(canvas).toHaveAttribute('data-ghost-points', tracePoints ?? '');
+});
+
+test('E2E-16 auto-replay starts after the configured pause and a new episode interrupts it', async ({
+  page,
+}) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Auto replay pause (ms)').fill('1500');
+  await page.getByLabel('Auto-replay rate (%)').fill('50');
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Auto replay', { exact: true }).check();
+  await shotTrace(page, mock);
+  const finished = Date.now();
+  await expect(canvas).toHaveAttribute('data-replay-auto', 'true', { timeout: 5000 });
+  expect(Date.now() - finished).toBeGreaterThanOrEqual(1400);
+  await expect(canvas).toHaveAttribute('data-replay-speed', '0.5');
+  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
+  // Leave the canvas for the outside hold and return: a new aiming episode.
+  mock.send({ type: 'aim', seq: 500, t_us: 3_700_000, data: { x_mm: 200, y_mm: 0 } });
+  mock.send({ type: 'aim', seq: 501, t_us: 4_300_000, data: { x_mm: 200, y_mm: 0 } });
+  mock.send({ type: 'aim', seq: 502, t_us: 4_350_000, data: { x_mm: 1, y_mm: 1 } });
+  await expect(canvas).toHaveAttribute('data-trace-first-us', '4350000');
+  await expect(canvas).toHaveAttribute('data-replay-active', 'false');
+  await expect(canvas).toHaveAttribute('data-replay-us', '');
+});
+
+test('E2E-17 colour presets recolour the last second at the shot', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  const colors = { green: '#29a34a', yellow: '#f2c230', blue: '#2687ed', red: '#ed3939', magenta: '#d83bd2' };
+  for (let index = 0; index <= 200; index++) {
+    const [x_mm, y_mm] = wiggle(index);
+    mock.send({ type: 'aim', seq: index + 1, t_us: index * 10_000, data: { x_mm, y_mm } });
+  }
+  await expect(canvas).toHaveAttribute('data-trace-points', '201');
+  // Before the shot the whole trace has the before-shot colour.
+  let [green, yellow, blue] = await pixelCount(page, [colors.green, colors.yellow, colors.blue]);
+  expect(green).toBeGreaterThan(0);
+  expect(yellow + blue).toBe(0);
+  const [x_mm, y_mm] = wiggle(200);
+  mock.send({
+    type: 'shot',
+    seq: 1,
+    t_us: 2_000_000,
+    data: { number: 1, t_us: 2_000_000, x_mm, y_mm, score_int: 10, score_tenths: 102, inner_ten: false },
+  });
+  // At the shot the last second turns yellow and blue at once.
+  await expect(canvas).toHaveAttribute('data-trace-shot-us', '2000000');
+  await expect(canvas).toHaveAttribute('data-trace-colors', '#29a34a,#f2c230,#2687ed');
+  [green, yellow, blue] = await pixelCount(page, [colors.green, colors.yellow, colors.blue]);
+  expect(yellow).toBeGreaterThan(0);
+  expect(blue).toBeGreaterThan(0);
+  for (let index = 201; index <= 340; index++) {
+    const [px, py] = wiggle(index);
+    mock.send({ type: 'aim', seq: index + 1, t_us: index * 10_000, data: { x_mm: px, y_mm: py } });
+  }
+  await expect(canvas).toHaveAttribute('data-trace-points', '341');
+  // OOSST default: red [0, +1 s), magenta after.
+  const oosst = await pixelCount(page, [colors.red, colors.magenta]);
+  expect(oosst[0]).toBeGreaterThan(0);
+  expect(oosst[1]).toBeGreaterThan(0);
+  // SCATT classic: red after the shot, no magenta; blue band from −0.2 s.
+  await page.getByLabel('Trace colors').selectOption('classic');
+  await expect(canvas).not.toHaveAttribute('data-trace-colors', /#d83bd2/);
+  const classic = await pixelCount(page, [colors.red, colors.magenta, colors.blue]);
+  expect(classic[0]).toBeGreaterThan(oosst[0]);
+  expect(classic[1]).toBe(0);
+  expect(classic[2]).toBeGreaterThan(0);
+  await expect(page.getByLabel('Trace color legend')).toContainText('-0.2 to 0 s');
+});

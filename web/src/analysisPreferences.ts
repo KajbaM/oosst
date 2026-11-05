@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { analysis_settings_json, metric_definitions_json } from '../pkg/oosst_wasm';
+import { readRaw, writeRaw } from './viewSettings';
 export interface AnalysisPreferences {
   control_ms: number;
   visible_metrics: string[];
@@ -34,10 +35,12 @@ export interface ShiftPoint {
   offset_ms: number;
   score_tenths: number | null;
 }
-const key = 'oosst.v1.view.analysis.preferences';
+// `oosst.v1.view.analysis.preferences` (viewSettings.ts, FR-UI-002).
 const read = (): AnalysisPreferences => {
   try {
-    return JSON.parse(analysis_settings_json(localStorage.getItem(key) ?? '')) as AnalysisPreferences;
+    return JSON.parse(
+      analysis_settings_json(readRaw('analysis', 'preferences') ?? ''),
+    ) as AnalysisPreferences;
   } catch {
     return JSON.parse(analysis_settings_json('')) as AnalysisPreferences;
   }
@@ -58,7 +61,7 @@ export function useAnalysisPreferences() {
     const next = JSON.parse(
       analysis_settings_json(JSON.stringify({ ...settings, ...patch })),
     ) as AnalysisPreferences;
-    localStorage.setItem(key, JSON.stringify(next));
+    writeRaw('analysis', 'preferences', JSON.stringify(next));
     setSettings(next);
     window.dispatchEvent(new Event('oosst-analysis-preferences'));
   };
