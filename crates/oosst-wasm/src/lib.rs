@@ -246,6 +246,14 @@ pub fn metric_definitions_json() -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The stream-kind registry with channels, units, scales and semantic
+/// tags (FR-EXT-001, docs/18 §1 X1).
+#[wasm_bindgen]
+pub fn stream_kinds_json() -> Result<String, JsValue> {
+    serde_json::to_string(&oosst_core::stream::descriptors())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// Preview of a last-shot correction (FR-CAL-011/014) for `shots_json`
 /// (station shots, number order): Δ, first repositioned shot, the
 /// large-correction warning and the corrected last-shot score. Uses the same
