@@ -1,6 +1,6 @@
 # 20 — Roadmap and Milestones
 
-The project is built in **milestones**. Each milestone ends in a working, tested increment. Milestones are ordered so that everything can be developed and verified **without hardware**, using the simulator, until real devices are added in M6. Each milestone lists its scope, its requirement areas (see `04-functional-requirements.md`) and **acceptance criteria**. A milestone is done only when all its criteria pass in CI on Windows and Linux (`19-testing-and-quality.md` §9).
+The project is built in **milestones**. Each milestone ends in a working, tested increment. Milestones are ordered so that everything can be developed and verified **without hardware**, using the simulator, until real devices are added in M6. Each milestone lists its scope, its requirement areas (see `04-functional-requirements.md`) and **acceptance criteria**. A milestone is done only when all its criteria pass in CI on Windows and Linux (`19-testing-and-quality.md` §9). **Exception (Q-PLAT-2, decided 2026-11-05):** Windows support is deferred; M0–M6 close on Linux only, and the Windows adapters, Windows CI and Windows packaging are completed before 1.0.
 
 Requirement area prefixes:
 - Devices and processing: FR-CAP capture, FR-DET detection, FR-TRK tracking, FR-SHOT shot detection, FR-CAL calibration, FR-SCO scoring, FR-MET metrics.

@@ -16,6 +16,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-MET-3 | Aiming-zone start for T | `card` (SCATT: "from entering the target") | Verify |
 | Q-MET-4 | Speed (S1/S2) smoothing | 20 ms centred moving average. Absolute values differ slightly from SCATT; see §3 validation. | Verify |
 | Q-SEN-1 | First sensor | Standard BLE Heart Rate: Garmin Venu 4 broadcast (BPM only) **and** chest straps. Polar H10 recommended for RR/cardiac phase. | Later (M11) |
+| Q-PLAT-2 | Windows support timing | **Decided 2026-11-05 (project owner): deferred.** Milestones M0–M6 close on Linux only; Windows adapters (Media Foundation, KS controls, WASAPI), the Windows CI job and Windows packaging move to a later milestone before 1.0. Code stays portable (no Linux-only assumptions in the core or protocol). | Decided |
 | Q-PLAT-1 | macOS support | Not a release target. The core and UI are portable; adapters would be needed (AVFoundation, CoreAudio). | Later |
 | Q-I18N-1 | When to add Slovenian | After v1.0 (M15) | Later |
 | Q-DATA-1 | Record short debug video clips around shots | Off by default (attachment kind `preview_clip`) | Verify |
