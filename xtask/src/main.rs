@@ -5,7 +5,11 @@
 //! - `all`  Both.
 //! - `schema` Regenerate `web/src/generated/settings.schema.json`.
 //! - `coverage` oosst-core line coverage gate (docs/20 M1: ≥ 85 %).
+//! - `bench` docs/08 §9 performance budgets scaled by a calibration factor
+//!   (docs/20 M2, docs/19 §2.7). Not part of `ci`: timing is noisy on shared
+//!   machines.
 
+mod bench;
 mod settings_check;
 
 use std::path::{Path, PathBuf};
@@ -20,8 +24,9 @@ fn main() -> ExitCode {
         "all" => rust_gates(&root).and_then(|()| web_gates(&root)),
         "schema" => settings_check::write_schema(&root),
         "coverage" => core_coverage(&root),
+        "bench" => bench::run(&root),
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench>");
             return ExitCode::from(2);
         }
     };
