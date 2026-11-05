@@ -44,14 +44,19 @@ It is fitted by robust least squares over a sliding window of the last 10 s of (
 1. **High-pass filter:** 2nd-order Butterworth at `audio.hp_hz` (default 1000 Hz; 0 disables it). This suppresses low-frequency handling thumps and wind.
 2. **Envelope:** e[n] = max(|y[n]|, e[n−1]·exp(−1/(τ·fs))) with τ = 5 ms. This is a peak follower with instantaneous attack.
 3. **Noise floor:** the 20th percentile of 10 ms envelope frames over the last 2 s, excluding frames within 300 ms after any candidate. It is expressed in dBFS (`nf_db`).
+   - The value of a frame is the mean of e[n] in the frame. The percentile uses the nearest rank.
+   - The frame that contains a trigger, and each frame that starts ≤ 300 ms after the trigger, is excluded.
+   - No trigger occurs before the first frame is complete (10 ms warm-up after a start or a restart).
 4. **Trigger:** a candidate starts when `20·log10(e[n]) ≥ max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`.
    - Defaults: `abs_threshold_db` = −30 dBFS, `snr_margin_db` = 20 dB.
    - The UI shows the threshold as a line on the level meter, and also as the familiar 0–1 linear "threshold" (0.03 ≈ −30 dBFS).
+   - After a candidate is complete (n0 + 60 ms), the trigger arms again when e[n] is 6 dB below the trigger level of that candidate. Each later trigger makes a new candidate, which G3 can reject.
 5. **Onset refinement:**
    - Take the peak P of |y| at sample n_peak, within 10 ms after the trigger sample n_trig.
    - The onset n0 is the **first sample in [n_trig − 5 ms, n_peak]** where |y| ≥ `audio.onset_fraction` × P (default 0.3).
    - The window starts before the trigger because, for weak shots near the threshold, 0.3·P can be below the trigger level. Resolution is one sample (≈ 21 µs).
 6. **Onset time:** t_onset = t(n0) from the clock model (§2.1).
+7. **Gaps:** dropped samples (a gap in the sample index) of ≤ 1 s are filled with silence, so the filters stay continuous. A longer gap restarts the detector and abandons a candidate that is not complete. Both are counted (A10).
 
 ## 4. Candidate features
 
@@ -68,6 +73,8 @@ Computed over the window [n0 − 5 ms, n0 + 60 ms]:
 | `zcr` | Zero-crossing rate per ms |
 | `snr_db` | peak_db − nf_db |
 
+Implementation details: the spectrum is the power spectrum of the Hann-windowed window, zero-padded to the next power of two. `centroid_hz` uses power weights. A band is omitted when its upper edge is above Nyquist. When the envelope does not fall 20 dB below the peak inside the window, `decay_ms` is the time from the peak to the window end.
+
 ## 5. Classification and gating
 
 A candidate becomes an **accepted shot** only if it passes every **enabled** stage, in order. Each stage can be switched on or off per fire mode, with the defaults below. The first failing stage is recorded as the **rejection reason**.
@@ -75,7 +82,7 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 | # | Stage | Rule | Default dry / air / .22 |
 |---|---|---|---|
 | G1 | **Session state** | A session is running, not paused, not in **preview mode** (FR-PAR-008; reason `preview`), and not in a "no shooting" timer phase (for example a match preparation phase, if configured) | on / on / on |
-| G2 | **Level** | Passes §3 step 4. Also `rise_ms` ≤ `audio.max_rise_ms` (default 3 ms; impulsive sounds only) | on / on / on |
+| G2 | **Level** | Passes §3 step 4 (`peak_db` ≥ the trigger level at the trigger). Also `rise_ms` ≤ `audio.max_rise_ms` (default 3 ms; impulsive sounds only) | on / on / on |
 | G3 | **Refractory** | t_onset − t_last_accepted ≥ `audio.refractory_ms` (default 500 ms). Repeated echoes of one shot are merged. | on / on / on |
 | G4 | **Aiming context** | The aiming state was TRACKING with valid samples for ≥ `shot.min_tracking_before_ms` (default 300 ms) before t_shot, and the target is still visible at t_shot (± `interp_max_ms`). **This rejects handling noise** (reloading while the gun points away from the target). | on / on / on |
 | G5 | **Relative level** | After ≥ 3 accepted shots in the session: `peak_db` ≥ median(peak_db of the last 5 accepted shots) − `audio.rel_margin_db` (default 12 dB). **This rejects quieter neighbour shots.** | on / on / on |
@@ -84,7 +91,7 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 
 ### 5.1 Shot fingerprint ("Learn my shot")
 - **Wizard:** the user fires 5–10 shots in the chosen fire mode. The features of the accepted candidates are recorded.
-- **Template:** the per-feature mean μ and standard deviation σ, using `peak_db` (optional), `rise_ms`, `decay_ms`, `crest`, `bands_db[*]` and `centroid_hz`. σ floor: max(σ, 1 dB) for dB features (`peak_db`, `bands_db`); max(σ, 0.1·|μ|) for all others.
+- **Template:** the per-feature mean μ and standard deviation σ, using `peak_db` (optional), `rise_ms`, `decay_ms`, `crest`, `bands_db[*]` and `centroid_hz`. σ floor: max(σ, 1 dB) for dB features (`peak_db`, `bands_db`); max(σ, 0.1·|μ|) for all others. For `rise_ms` and `decay_ms` the floor is at least 0.5 ms (Q-SHOT-4). A band that is missing in a training shot is not in the template.
 - **Similarity** = exp(−0.5 · mean_i(((f_i − μ_i)/σ_i)²)), which falls in (0, 1]. It is shown on every event in the event log.
 - Fingerprints are stored per **equipment profile × fire mode**. They can be retrained or deleted.
 
@@ -106,6 +113,10 @@ With `t_shot = t_onset + av_offset_us + shot_delay_us` (§6.1), the decision is 
 
 The shot event reaches the UI ≤ 100 ms after **t_shot** (≤ 150 ms with G7) (NFR-LAT-004).
 
+When no camera session runs, no aim sample can arrive. The decision is then immediate (G1 rejects the candidate).
+
+**G7 frame rules.** Condition (a) uses each pair of consecutive frames whose later frame is in [t_shot, t_shot + `confirm_window_ms`]; both frames must have a raw detection (valid or rejected). Condition (b) counts rejected frames and missing frames. A missing frame is inferred from a time gap of more than one frame period, also after the last frame up to the window end. "Continuous tracking" before the first lost frame means valid samples without a gap longer than `gap_break_ms`, for ≥ 100 ms, ending ≤ `gap_break_ms` before that frame.
+
 ### 5.3 Event log, rejection reasons and manual override (FR-SHOT-010..012)
 
 **Rejection reasons** (normative enum stored in `sound_event.reason`):
@@ -121,7 +132,7 @@ The shot event reaches the UI ≤ 100 ms after **t_shot** (≤ 150 ms with G7) (
 | G7 | `no_recoil` |
 | Policy / other | `out_of_window` (any shot rejected by the `reject` out-of-window policy, including when no window is open), `device_lost` (camera lost at decision time), `manual_reject` (an accepted shot later rejected by the user) |
 
-Every candidate is stored as a `SoundEvent` with its features, similarity, decision and reason, plus an optional audio snippet (§8). The UI event log shows the recent events. In it the user can:
+Every candidate is stored as a `SoundEvent` with its features, similarity, decision and reason, plus an optional audio snippet (§8). Until storage exists (M4), the station keeps the last 20 decisions in `GET /api/v1/audio` `recent_events` (`17` §4). The UI event log shows the recent events. In it the user can:
 - **Promote** a rejected event to a shot. The position is computed as in §7 if aim samples exist; otherwise the shot is marked `unscored` and the user can place it by clicking.
 - **Reject** an accepted shot. This is the same as delete/undo: a soft delete with an audit entry.
 - **Tune** the thresholds. A "what-if" replay of the session's recent events shows which would be accepted with the new settings.

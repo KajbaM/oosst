@@ -1,3 +1,32 @@
+//! Audio shot detection (docs/09): level meter helpers, the onset
+//! pipeline (clock model, high-pass, envelope, noise floor, onset, features,
+//! snippets), classification gates G1–G7, the shot fingerprint and the
+//! decision timing rule. Everything here is pure (A1); the station feeds
+//! samples, host timestamps and camera context.
+
+pub mod clock;
+pub mod context;
+pub mod dsp;
+pub mod features;
+pub mod fft;
+pub mod fingerprint;
+pub mod gates;
+pub mod onset;
+pub mod synth;
+
+#[cfg(test)]
+mod corpus_tests;
+
+pub use clock::{AudioClock, ClockStats};
+pub use context::{DecisionTiming, DecisionTrigger, MotionParams, MotionSample};
+pub use features::Features;
+pub use fingerprint::Fingerprint;
+pub use gates::{
+    evaluate, AcceptedHistory, AimingContext, FireMode, GateDecision, GateInputs, GateParams,
+    GateStatus, MotionEvidence, RejectReason, SessionGate,
+};
+pub use onset::{Candidate, OnsetConfig, OnsetDetector, SnippetStatus};
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

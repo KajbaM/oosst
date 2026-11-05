@@ -152,6 +152,17 @@ pub struct TriggerAim {
     pub pos_approx: bool,
 }
 
+/// Camera context of one shot decision (docs/09 §5, §7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShotContext {
+    /// Shot position, or why there is none (`unscored`).
+    pub aim: Result<TriggerAim, String>,
+    /// G4 aiming context.
+    pub aiming: Result<(), String>,
+    /// G7 evidence, when requested.
+    pub motion: Option<oosst_core::audio::MotionEvidence>,
+}
+
 /// A valid tracker sample for tests that inject camera history.
 #[cfg(test)]
 fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
@@ -298,6 +309,25 @@ pub struct CameraSettingsStore {
 impl CameraSettingsStore {
     #[cfg(test)]
     pub fn with_audio_test_history(at: Instant) -> Self {
+        let started = at - std::time::Duration::from_millis(505);
+        let frames: Vec<_> = (0..81)
+            .map(|index| {
+                (
+                    started + std::time::Duration::from_millis(index as u64 * 10),
+                    47.5 + index as f64 - 50.0,
+                    47.5,
+                    true,
+                )
+            })
+            .collect();
+        Self::with_test_frames(&frames)
+    }
+
+    /// A store with a calibrated synthetic camera (`synthetic-audio-camera`,
+    /// 96×96 px, 1 px/mm, target `issf_10m_air_pistol`) and the frames
+    /// `(arrival, u, v, valid)`. NaN coordinates mean no detection.
+    #[cfg(test)]
+    pub fn with_test_frames(frames: &[(Instant, f64, f64, bool)]) -> Self {
         let id = "synthetic-audio-camera";
         let target_id = "issf_10m_air_pistol";
         let mut settings = CameraSettings {
@@ -326,18 +356,23 @@ impl CameraSettingsStore {
             performance: RwLock::new(BTreeMap::new()),
         };
         let counters = store.start_performance(id);
-        let started = at - std::time::Duration::from_millis(505);
-        for index in 0..81 {
-            counters.history[index].store(Some(Arc::new(TimedDetection {
-                at: started + std::time::Duration::from_millis(index as u64 * 10),
-                width: 96,
-                height: 96,
-                sample: valid_test_sample(index as u64, 47.5 + index as f64 - 50.0, 47.5, 20.0),
-            })));
+        for (index, &(at, u, v, valid)) in frames.iter().enumerate() {
+            let mut sample = valid_test_sample(index as u64, u, v, 20.0);
+            if !valid {
+                sample.flags = oosst_core::vision::flags::REJECTED;
+            }
+            counters.history[index % counters.history.len()].store(Some(Arc::new(
+                TimedDetection {
+                    at,
+                    width: 96,
+                    height: 96,
+                    sample,
+                },
+            )));
         }
         counters
             .last_processed_sequence
-            .store(50, Ordering::Relaxed);
+            .store(frames.len().saturating_sub(1) as u64, Ordering::Relaxed);
         store
     }
 
@@ -490,13 +525,66 @@ impl CameraSettingsStore {
 
     /// Aim position at an audio trigger (docs/09 §6–7, FR-SHOT-008).
     ///
-    /// G4 (aiming context): valid samples cover `shot.min_tracking_before_ms`
-    /// before the trigger without a gap longer than `trace.gap_break_ms`.
-    /// Single rejected frames are gaps like dropped frames, not failures.
-    /// The position is core `shot_position` over the valid raw detections
-    /// (interpolated, or the nearest within `trace.interp_max_ms` as
-    /// `pos_approx`), then transformed (docs/10 §4.7).
+    /// The bracketing frame after the trigger must exist (docs/09 §5.2
+    /// (a)). G4 must pass. See [`Self::shot_context`].
+    #[cfg(test)]
     pub fn aim_at(&self, id: &str, target_id: &str, at: Instant) -> Result<TriggerAim, String> {
+        if self.latest_sample_at(id).is_none_or(|latest| latest < at) {
+            return Err("Waiting for camera samples around trigger".to_owned());
+        }
+        let context = self.shot_context(id, target_id, at, None)?;
+        context.aiming?;
+        context.aim
+    }
+
+    /// Arrival time of the newest processed frame (valid or not). The
+    /// decision timing rule uses it (docs/09 §5.2).
+    pub fn latest_sample_at(&self, id: &str) -> Option<Instant> {
+        let counters = self
+            .performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .cloned()?;
+        counters
+            .history
+            .iter()
+            .filter_map(|slot| slot.load_full())
+            .map(|sample| sample.at)
+            .max()
+    }
+
+    /// `trace.interp_max_ms` resolved for the device's camera mode, µs.
+    pub fn interp_max_us(&self, id: &str) -> i64 {
+        let settings = self.tracking.app.load();
+        oosst_core::geometry::InterpolationLimits::resolve(
+            &settings.trace,
+            self.frame_period_us(id),
+        )
+        .map(|limits| limits.interp_max_us)
+        .unwrap_or(83_333)
+    }
+
+    /// Camera context of a shot at `at` (docs/09 §5, §7). The station
+    /// collects the history. The core does the rules (A2):
+    /// - `aim`: core `shot_position` over the valid raw detections
+    ///   (interpolated, or the nearest within `trace.interp_max_ms` as
+    ///   `pos_approx`), then transformed (docs/10 §4.7).
+    /// - `aiming`: G4. Valid samples must cover
+    ///   `shot.min_tracking_before_ms` before the shot without a gap longer
+    ///   than `trace.gap_break_ms`. Single rejected frames are gaps like
+    ///   dropped frames, not failures.
+    /// - `motion`: G7 evidence in the confirmation window, when `motion`
+    ///   gives `(window_us, speed_mm_s)`.
+    ///
+    /// An error means that no camera context exists (`device_lost`).
+    pub fn shot_context(
+        &self,
+        id: &str,
+        target_id: &str,
+        at: Instant,
+        motion: Option<(i64, f64)>,
+    ) -> Result<ShotContext, String> {
         let calibration = self
             .calibration_for(id, target_id)
             .ok_or("Lock camera scale first")?;
@@ -513,11 +601,6 @@ impl CameraSettingsStore {
             .filter_map(|slot| slot.load_full())
             .collect();
         history.sort_by_key(|sample| sample.at);
-        // The bracketing frame after the trigger must have been processed
-        // (docs/09 §6 (a)); the caller retries briefly.
-        if !history.iter().any(|sample| sample.at >= at) {
-            return Err("Waiting for camera samples around trigger".to_owned());
-        }
         let relative_us = |sample: &TimedDetection| -> i64 {
             if sample.at >= at {
                 sample.at.duration_since(at).as_micros() as i64
@@ -525,14 +608,15 @@ impl CameraSettingsStore {
                 -(at.duration_since(sample.at).as_micros() as i64)
             }
         };
+        let same_mode = |sample: &TimedDetection| {
+            sample.width == calibration.image_width && sample.height == calibration.image_height
+        };
         let mut mode_changed = false;
         let valid: Vec<_> = history
             .iter()
             .filter_map(|sample| {
                 let (u, v) = sample.centre()?;
-                if sample.width != calibration.image_width
-                    || sample.height != calibration.image_height
-                {
+                if !same_mode(sample) {
                     mode_changed = true;
                     return None;
                 }
@@ -548,55 +632,79 @@ impl CameraSettingsStore {
             return Err("Camera mode changed; lock scale again".to_owned());
         }
         let settings = self.tracking.app.load();
-        let limits = oosst_core::geometry::InterpolationLimits::resolve(
-            &settings.trace,
-            self.frame_period_us(id),
-        )
-        .map_err(|error| format!("Invalid interpolation limits: {error:?}"))?;
-        // G4: continuous valid tracking before the trigger.
+        let frame_period_us = self.frame_period_us(id);
+        let limits =
+            oosst_core::geometry::InterpolationLimits::resolve(&settings.trace, frame_period_us)
+                .map_err(|error| format!("Invalid interpolation limits: {error:?}"))?;
         let required_us = i64::from(settings.shot.min_tracking_before_ms) * 1000;
-        let last_before = valid
-            .iter()
-            .rposition(|sample| sample.t_us <= 0)
-            .ok_or("Target not visible before trigger")?;
-        let mut covered = false;
-        for index in (0..=last_before).rev() {
-            if valid[index].t_us <= -required_us {
-                covered = true;
-                break;
-            }
-            if index == 0 || valid[index].t_us - valid[index - 1].t_us > limits.gap_break_us {
-                break;
-            }
-        }
-        if !covered {
-            return Err(format!(
-                "Need {} ms of continuous tracking before trigger",
-                settings.shot.min_tracking_before_ms
-            ));
-        }
-        let (u, v, approx) = match oosst_core::geometry::shot_position(&valid, 0, limits)
-            .map_err(|error| format!("Interpolation failed: {error:?}"))?
-        {
-            oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => (x, y, false),
-            oosst_core::geometry::ShotPosition::Approx { x, y, .. } => (x, y, true),
-            oosst_core::geometry::ShotPosition::Unscored => {
-                return Err("Target not visible at trigger".to_owned())
-            }
-        };
-        let aim = oosst_core::camera_to_aim(
-            u,
-            v,
-            calibration.image_width,
-            calibration.image_height,
-            calibration.px_per_nominal_mm,
-            calibration.zero_x_mm,
-            calibration.zero_y_mm,
-        )
-        .map_err(|error| format!("Invalid aim: {error:?}"))?;
-        Ok(TriggerAim {
+        let aiming =
+            oosst_core::audio::context::aiming_context(&valid, 0, required_us, limits.gap_break_us)
+                .map_err(|failure| match failure {
+                    oosst_core::audio::context::AimingFailure::NotVisibleBefore => {
+                        "Target not visible before trigger".to_owned()
+                    }
+                    oosst_core::audio::context::AimingFailure::ShortTracking => format!(
+                        "Need {} ms of continuous tracking before trigger",
+                        settings.shot.min_tracking_before_ms
+                    ),
+                });
+        let aim = oosst_core::geometry::shot_position(&valid, 0, limits)
+            .map_err(|error| format!("Interpolation failed: {error:?}"))
+            .and_then(|position| match position {
+                oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => Ok((x, y, false)),
+                oosst_core::geometry::ShotPosition::Approx { x, y, .. } => Ok((x, y, true)),
+                oosst_core::geometry::ShotPosition::Unscored => {
+                    Err("Target not visible at trigger".to_owned())
+                }
+            })
+            .and_then(|(u, v, approx)| {
+                oosst_core::camera_to_aim(
+                    u,
+                    v,
+                    calibration.image_width,
+                    calibration.image_height,
+                    calibration.px_per_nominal_mm,
+                    calibration.zero_x_mm,
+                    calibration.zero_y_mm,
+                )
+                .map(|aim| TriggerAim {
+                    aim,
+                    pos_approx: approx,
+                })
+                .map_err(|error| format!("Invalid aim: {error:?}"))
+            });
+        // G7 uses the raw (pre-gate) detections of all frames, in
+        // scale-only millimetres.
+        let motion = motion.map(|(window_us, speed_mm_s)| {
+            let scale = calibration.px_per_nominal_mm;
+            let samples: Vec<_> = history
+                .iter()
+                .filter(|sample| same_mode(sample))
+                .map(|sample| {
+                    let (u, v) = (sample.sample.u_px, sample.sample.v_px);
+                    oosst_core::audio::MotionSample {
+                        t_us: relative_us(sample),
+                        raw_mm: (u.is_finite() && v.is_finite() && scale > 0.0)
+                            .then(|| [f64::from(u) / scale, f64::from(v) / scale]),
+                        valid: sample.sample.is_valid(),
+                    }
+                })
+                .collect();
+            oosst_core::audio::context::motion_evidence(
+                &samples,
+                0,
+                oosst_core::audio::MotionParams {
+                    window_us,
+                    speed_mm_s,
+                    frame_period_us,
+                    gap_break_us: limits.gap_break_us,
+                },
+            )
+        });
+        Ok(ShotContext {
             aim,
-            pos_approx: approx,
+            aiming,
+            motion,
         })
     }
 
