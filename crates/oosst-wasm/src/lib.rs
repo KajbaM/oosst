@@ -307,6 +307,37 @@ pub fn shot_correction_preview_json(
     .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Shot direction (docs/11 `dir`, docs/10 §2) of a position relative to the
+/// target centre: θ clockwise from 12 o'clock, the clock position and the
+/// 8-way arrow (index 0 = up, clockwise) for the last-shot card and the D
+/// column (FR-LIVE-003). `null` for a non-finite or centred position.
+#[wasm_bindgen]
+pub fn shot_direction_json(x_mm: f64, y_mm: f64) -> String {
+    use oosst_core::geometry::{clock_position, direction_deg, Arrow8};
+    if !x_mm.is_finite() || !y_mm.is_finite() || (x_mm == 0.0 && y_mm == 0.0) {
+        return "null".into();
+    }
+    let theta = direction_deg(x_mm, y_mm);
+    let arrow = Arrow8::from_direction_deg(theta);
+    let arrow_index = match arrow {
+        Arrow8::Up => 0,
+        Arrow8::UpRight => 1,
+        Arrow8::Right => 2,
+        Arrow8::DownRight => 3,
+        Arrow8::Down => 4,
+        Arrow8::DownLeft => 5,
+        Arrow8::Left => 6,
+        Arrow8::UpLeft => 7,
+    };
+    serde_json::json!({
+        "direction_deg": theta,
+        "clock": clock_position(theta),
+        "arrow": arrow.symbol().to_string(),
+        "arrow_index": arrow_index,
+    })
+    .to_string()
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -443,6 +474,34 @@ mod tests {
             serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
         assert_eq!(render["head"]["x_mm"], 0.0);
     }
+    #[test]
+    fn fr_live_003_wasm_shot_direction_uses_core_geometry() {
+        let right: serde_json::Value =
+            serde_json::from_str(&super::shot_direction_json(3.0, 0.0)).expect("JSON");
+        assert_eq!(right["direction_deg"], 90.0);
+        assert_eq!(right["clock"], 3);
+        assert_eq!(right["arrow"], "→");
+        assert_eq!(right["arrow_index"], 2);
+        let low_left: serde_json::Value =
+            serde_json::from_str(&super::shot_direction_json(-2.0, -2.0)).expect("JSON");
+        assert_eq!(low_left["arrow"], "↙");
+        assert_eq!(low_left["clock"], 8);
+        assert_eq!(super::shot_direction_json(0.0, 0.0), "null");
+        assert_eq!(super::shot_direction_json(f64::NAN, 1.0), "null");
+    }
+
+    #[test]
+    fn fr_live_002_wasm_render_flags_interpolated_segments() {
+        let mut trace = super::LiveTrace::new();
+        for (index, t_us) in [0.0, 10_000.0, 20_000.0, 40_000.0].into_iter().enumerate() {
+            trace.push_sample(index as f64, 0.0, t_us, index as f64 + 1.0);
+        }
+        let render: serde_json::Value =
+            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+        assert_eq!(render["segments"][1]["interpolated"], false);
+        assert_eq!(render["segments"][2]["interpolated"], true);
+    }
+
     use super::score_json;
 
     #[test]

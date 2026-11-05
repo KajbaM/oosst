@@ -30,6 +30,7 @@ mod camera;
 mod cli;
 mod diagnostics;
 mod history;
+mod zero;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist/"]
@@ -178,6 +179,14 @@ enum Command {
     CorrectShot {
         x_mm: f64,
         y_mm: f64,
+        scope: oosst_core::correction::CorrectionScope,
+        reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
+    },
+    /// Manual zero change (FR-CAL-012) planned and applied by the actor
+    /// (A5) through the correction path; see `zero.rs`.
+    ChangeZero {
+        zero_old: oosst_core::AimPosition,
+        zero_new: oosst_core::AimPosition,
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
@@ -370,6 +379,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/session/action", post(action))
         .route("/api/v1/session/camera-shot", post(camera_shot))
         .route("/api/v1/session/correct-shot", post(correct_shot))
+        .route("/api/v1/session/zero", post(zero::change_zero))
         .route("/api/v1/ws", get(websocket))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
@@ -1431,6 +1441,16 @@ async fn run_actor_with_history(
                 }
                 Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {
                     let mut result = actor.correct_last_shot(x_mm, y_mm, scope);
+                    if result.is_ok() {
+                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                            result = Err(error);
+                        }
+                    }
+                    let _ = reply.send(result);
+                    actor.publish_state();
+                }
+                Some(Command::ChangeZero { zero_old, zero_new, scope, reply }) => {
+                    let mut result = actor.change_zero(zero_old, zero_new, scope);
                     if result.is_ok() {
                         if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
                             result = Err(error);

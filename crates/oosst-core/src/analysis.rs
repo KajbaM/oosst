@@ -27,6 +27,9 @@ pub struct GroupAnalysis {
     pub mpi_x_mm: Option<f64>,
     pub mpi_y_mm: Option<f64>,
     pub extreme_spread_mm: Option<f64>,
+    /// Indices (into the input shots) of the two shots farthest apart,
+    /// the extreme-spread line of the composite overlay (FR-COACH-003).
+    pub extreme_spread_pair: Option<[usize; 2]>,
     pub mean_radius_mm: Option<f64>,
     pub series_tenths: Vec<u64>,
     /// Mean integer score (`avg_int`).
@@ -59,11 +62,15 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         ))
     };
     let mut spread_squared = 0.0_f64;
+    let mut spread_pair = None;
     for (index, shot) in shots.iter().enumerate() {
-        for other in &shots[..index] {
+        for (other_index, other) in shots[..index].iter().enumerate() {
             let dx = shot.x_mm - other.x_mm;
             let dy = shot.y_mm - other.y_mm;
-            spread_squared = spread_squared.max(dx * dx + dy * dy);
+            if dx * dx + dy * dy > spread_squared {
+                spread_squared = dx * dx + dy * dy;
+                spread_pair = Some([other_index, index]);
+            }
         }
     }
     let variance = center.filter(|_| count > 1).map(|center| {
@@ -152,6 +159,7 @@ pub fn group_analysis(shots: &[AnalysisShot]) -> GroupAnalysis {
         mpi_x_mm: center.map(|center| center.0),
         mpi_y_mm: center.map(|center| center.1),
         extreme_spread_mm: center.map(|_| libm::sqrt(spread_squared)),
+        extreme_spread_pair: spread_pair,
         mean_radius_mm: center.map(|center| {
             shots
                 .iter()
@@ -285,6 +293,8 @@ mod tests {
         assert_eq!(result.average_tenths, Some(102.0));
         assert_eq!(result.mpi_x_mm, Some(0.0));
         assert_eq!(result.extreme_spread_mm, Some(6.0));
+        assert_eq!(result.extreme_spread_pair, Some([0, 1]));
+        assert_eq!(group_analysis(&shots[..1]).extreme_spread_pair, None);
         assert_eq!(result.mean_radius_mm, Some(3.0));
         assert_eq!(result.series_tenths, [204]);
         assert_eq!(result.average_int, Some(9.5));
