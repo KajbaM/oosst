@@ -179,6 +179,24 @@ export default function DiagnosticsView() {
             <Row label="Broadcast" value={doc.stream.events_broadcast} />
             <Row label="Sent" value={doc.stream.events_sent} />
             <Row label="Lag events" value={`${doc.stream.lagged_events} (${doc.stream.lag_occurrences}×)`} />
+            {doc.stream.hub && <Row label="Gaps sent" value={doc.stream.hub.gaps} />}
+            {doc.security && (
+              <Row
+                label="Refused host / origin"
+                value={`${doc.security.rejected_host} / ${doc.security.rejected_origin}`}
+              />
+            )}
+            {doc.stream.hub?.clients.map((client, index) => (
+              <Row
+                key={`${client.client_id}-${index}`}
+                label={client.client_name || client.client_id}
+                value={
+                  client.perf
+                    ? `latency ${fixed(client.perf.e2e_p50_ms, 0)} / ${fixed(client.perf.e2e_p95_ms, 0)} ms, rtt ${fixed(client.perf.rtt_ms)} ms, ${fixed(client.perf.render_fps, 0)} fps`
+                    : 'no client.perf yet'
+                }
+              />
+            ))}
           </Section>
 
           <Section title="Camera" assessment={cameraHealth(doc)}>

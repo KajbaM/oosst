@@ -1,0 +1,465 @@
+import type { WireEvent } from './types';
+
+/**
+ * WebSocket client of the station protocol `oosst.v1` (docs/17 §3).
+ *
+ * Implements the client part of FR-NET-002 (handshake, per-channel seq
+ * tracking, resume after reconnect, explicit gaps), FR-NET-005 (ping/pong
+ * clock offset, `client.perf` at 1 Hz) and FR-DET-009 (`spike_delay`,
+ * `aim.retract`). The client gives every live message to `onEvent` in the
+ * legacy shape `{type, ch, seq, t_us, data}`: binary aim batches become
+ * `aim` events. A server that sends no `welcome` (a test mock) is legacy
+ * mode: all its messages go to `onEvent` unchanged.
+ */
+
+export const PROTOCOL = 'oosst.v1';
+export const AIM_CODE = 0x01;
+export const AIM_HEADER_BYTES = 28;
+export const AIM_RECORD_BYTES = 20;
+/** Reconnect delays (ms); the last value repeats. */
+export const RECONNECT_BACKOFF_MS = [250, 500, 1000, 2000, 4000, 5000];
+/** Clock sync: 4 pings at connect, then one every 5 s (docs/17 §3.8). */
+const PING_BURST = 4;
+const PING_BURST_SPACING_MS = 250;
+const PING_INTERVAL_MS = 5000;
+const CLOCK_SAMPLES = 8;
+const PERF_INTERVAL_MS = 1000;
+/** Samples older than this on arrival are replays, not live latency. */
+const LIVE_LATENCY_LIMIT_MS = 2000;
+const CLIENT_ID_KEY = 'oosst.v1.client_id';
+
+export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
+
+export interface StreamStatus {
+  state: ConnectionState;
+  /** `oosst.v1` after a welcome, `legacy` for a server without handshake. */
+  protocol: 'oosst.v1' | 'legacy' | null;
+  epoch: string | null;
+  rttMs: number | null;
+  /** Station clock minus client clock (ms), from the best ping. */
+  offsetMs: number | null;
+  e2eP50Ms: number | null;
+  e2eP95Ms: number | null;
+  gaps: number;
+  reconnects: number;
+  aimFirstSeq: number | null;
+  aimLastSeq: number | null;
+  aimReceived: number;
+}
+
+export interface AimSample {
+  t_us: number;
+  x_mm: number;
+  y_mm: number;
+  flags: number;
+  conf: number;
+  methods: number;
+}
+
+export interface AimBatch {
+  firstSeq: number;
+  episodeId: string | null;
+  records: AimSample[];
+}
+
+/** Decodes one binary `aim` batch (docs/17 §3.5.1); `null` if malformed. */
+export function decodeAimBatch(buffer: ArrayBuffer): AimBatch | null {
+  if (buffer.byteLength < AIM_HEADER_BYTES) return null;
+  const view = new DataView(buffer);
+  if (view.getUint8(0) !== AIM_CODE || view.getUint8(1) !== 1) return null;
+  const count = view.getUint16(2, true);
+  if (buffer.byteLength !== AIM_HEADER_BYTES + count * AIM_RECORD_BYTES) return null;
+  const episode = new Uint8Array(buffer, 12, 16);
+  const hex = Array.from(episode, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const episodeId = /^0+$/.test(hex)
+    ? null
+    : `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  const records: AimSample[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const at = AIM_HEADER_BYTES + index * AIM_RECORD_BYTES;
+    records.push({
+      t_us: Number(view.getBigInt64(at, true)),
+      x_mm: view.getFloat32(at + 8, true),
+      y_mm: view.getFloat32(at + 12, true),
+      flags: view.getUint16(at + 16, true),
+      conf: view.getUint8(at + 18),
+      methods: view.getUint8(at + 19),
+    });
+  }
+  return { firstSeq: Number(view.getBigUint64(4, true)), episodeId, records };
+}
+
+/** NTP-style offset and round trip (µs) from one ping/pong (docs/17 §3.8). */
+export function clockSample(t0: number, t1: number, t2: number, t3: number): { offset: number; rtt: number } {
+  return { offset: (t1 - t0 + (t2 - t3)) / 2, rtt: t3 - t0 - (t2 - t1) };
+}
+
+/** Nearest-rank percentile of `values` (`p` in 0..100). */
+export function percentile(values: number[], p: number): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const rank = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[rank];
+}
+
+interface SocketLike {
+  binaryType: BinaryType;
+  readonly readyState: number;
+  onopen: ((event: Event) => void) | null;
+  onclose: ((event: CloseEvent) => void) | null;
+  onerror: ((event: Event) => void) | null;
+  onmessage: ((event: MessageEvent) => void) | null;
+  send(data: string): void;
+  close(): void;
+}
+
+export interface StreamOptions {
+  url: string;
+  onEvent: (event: WireEvent) => void;
+  onStatus?: (status: StreamStatus) => void;
+  /** Per-client `display.spike_delay` (schema default: true). */
+  spikeDelay?: boolean;
+  clientName?: string;
+  createSocket?: (url: string) => SocketLike;
+  /** Client clock in ms (default `performance.now`). */
+  now?: () => number;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function clientId(): string {
+  const fallback = `web-${Math.random().toString(16).slice(2)}`;
+  try {
+    const stored = window.localStorage.getItem(CLIENT_ID_KEY);
+    if (stored) return stored;
+    const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : fallback;
+    window.localStorage.setItem(CLIENT_ID_KEY, id);
+    return id;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Default WebSocket URL of the station that served the page. */
+export function stationSocketUrl(): string {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/api/v1/ws`;
+}
+
+export class StationStream {
+  private readonly options: StreamOptions;
+  private readonly now: () => number;
+  private readonly id = clientId();
+  private socket: SocketLike | null = null;
+  private stopped = false;
+  private attempt = 0;
+  private greeted = false;
+  private resumeSent = false;
+  private epoch: string | null = null;
+  private readonly lastSeq = new Map<string, number>();
+  private readonly timers = new Set<number>();
+  private perfInterval: number | undefined;
+  private pingInterval: number | undefined;
+  private clock: { offset: number; rtt: number }[] = [];
+  private sessionOffsetUs: number | null = null;
+  private latencies: number[] = [];
+  private lastSnapshotRequest = -Infinity;
+  private frames = 0;
+  private droppedFrames = 0;
+  private lastFrame: number | null = null;
+  private renderFps = 0;
+  private animation = 0;
+  private status: StreamStatus = {
+    state: 'connecting',
+    protocol: null,
+    epoch: null,
+    rttMs: null,
+    offsetMs: null,
+    e2eP50Ms: null,
+    e2eP95Ms: null,
+    gaps: 0,
+    reconnects: 0,
+    aimFirstSeq: null,
+    aimLastSeq: null,
+    aimReceived: 0,
+  };
+
+  constructor(options: StreamOptions) {
+    this.options = options;
+    this.now = options.now ?? (() => performance.now());
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.connect();
+    this.perfInterval = window.setInterval(() => this.reportPerf(), PERF_INTERVAL_MS);
+    this.measureFrames();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    for (const timer of this.timers) window.clearTimeout(timer);
+    window.clearInterval(this.perfInterval);
+    window.clearInterval(this.pingInterval);
+    this.timers.clear();
+    if (this.animation && typeof window.cancelAnimationFrame === 'function')
+      window.cancelAnimationFrame(this.animation);
+    this.socket?.close();
+    this.socket = null;
+  }
+
+  /** Asks the station for a fresh snapshot (after a gap). */
+  requestSnapshot(): void {
+    const now = this.now();
+    if (now - this.lastSnapshotRequest < 500) return;
+    this.lastSnapshotRequest = now;
+    this.send({ type: 'snapshot.get' });
+  }
+
+  private after(ms: number, run: () => void): void {
+    const timer = window.setTimeout(() => {
+      this.timers.delete(timer);
+      run();
+    }, ms);
+    this.timers.add(timer);
+  }
+
+  /** Changes the status; `notify` false defers the UI update to the 1 Hz tick. */
+  private update(change: Partial<StreamStatus>, notify = true): void {
+    this.status = { ...this.status, ...change };
+    if (notify) this.options.onStatus?.(this.status);
+  }
+
+  private send(message: object): void {
+    if (this.socket && this.socket.readyState === 1) this.socket.send(JSON.stringify(message));
+  }
+
+  private connect(): void {
+    if (this.stopped) return;
+    const socket = (this.options.createSocket ?? ((url: string) => new WebSocket(url)))(this.options.url);
+    socket.binaryType = 'arraybuffer';
+    this.socket = socket;
+    this.greeted = false;
+    socket.onopen = () => {
+      this.update({ state: 'connected' });
+      this.resumeSent = this.epoch !== null && this.lastSeq.size > 0;
+      const resume = this.resumeSent
+        ? {
+            epoch: this.epoch,
+            from_seq: Object.fromEntries([...this.lastSeq].map(([ch, seq]) => [ch, seq + 1])),
+          }
+        : null;
+      this.send({
+        type: 'hello',
+        data: {
+          protocol: PROTOCOL,
+          client_id: this.id,
+          client_name: this.options.clientName ?? 'Web client',
+          want: ['*'],
+          spike_delay: this.options.spikeDelay ?? true,
+          resume,
+        },
+      });
+    };
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      window.clearInterval(this.pingInterval);
+      if (this.stopped) return;
+      const delay = RECONNECT_BACKOFF_MS[Math.min(this.attempt, RECONNECT_BACKOFF_MS.length - 1)];
+      this.attempt += 1;
+      this.update({ state: 'reconnecting', reconnects: this.status.reconnects + 1 });
+      this.after(delay, () => this.connect());
+    };
+    socket.onerror = () => socket.close();
+    socket.onmessage = (message: MessageEvent) => {
+      if (this.socket !== socket) return;
+      if (message.data instanceof ArrayBuffer) this.receiveBinary(message.data);
+      else if (typeof message.data === 'string') this.receiveText(message.data);
+    };
+  }
+
+  private receiveText(text: string): void {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!isObject(parsed) || typeof parsed.type !== 'string') return;
+    const message = parsed as unknown as WireEvent & { id?: unknown };
+    switch (message.type) {
+      case 'welcome':
+        return this.welcome(message.data);
+      case 'pong':
+        return this.pong(message.data);
+      case 'ack':
+        return;
+      case 'snapshot':
+        if (isObject(message.data)) this.dispatchSnapshot(message.data.snapshot);
+        return;
+      case 'gap':
+        return this.gap(message);
+      default:
+        break;
+    }
+    if (this.greeted && typeof message.ch === 'string' && typeof message.seq === 'number') {
+      if (!this.accept(message.ch, message.seq)) return;
+    }
+    this.options.onEvent(message);
+  }
+
+  private welcome(data: unknown): void {
+    if (!isObject(data)) return;
+    const epoch = typeof data.epoch === 'string' ? data.epoch : null;
+    const resumed = this.resumeSent && epoch !== null && epoch === this.epoch;
+    this.greeted = true;
+    this.attempt = 0;
+    if (!resumed) {
+      this.lastSeq.clear();
+      if (isObject(data.channels)) {
+        for (const [ch, info] of Object.entries(data.channels)) {
+          if (isObject(info) && typeof info.last_seq === 'number') this.lastSeq.set(ch, info.last_seq);
+        }
+      }
+      if (epoch !== this.epoch) this.update({ aimFirstSeq: null, aimLastSeq: null, aimReceived: 0 });
+      this.dispatchSnapshot(data.snapshot);
+    }
+    this.epoch = epoch;
+    this.update({ protocol: PROTOCOL, epoch });
+    this.clock = [];
+    for (let index = 0; index < PING_BURST; index += 1)
+      this.after(index * PING_BURST_SPACING_MS, () => this.ping());
+    window.clearInterval(this.pingInterval);
+    this.pingInterval = window.setInterval(() => this.ping(), PING_INTERVAL_MS);
+  }
+
+  /** Replays the snapshot messages (latest `state`, `trace_settings`, …). */
+  private dispatchSnapshot(snapshot: unknown): void {
+    if (!isObject(snapshot) || !Array.isArray(snapshot.messages)) return;
+    for (const message of snapshot.messages) {
+      if (isObject(message) && typeof message.type === 'string')
+        this.options.onEvent(message as unknown as WireEvent);
+    }
+  }
+
+  /** Seq bookkeeping: drops duplicates, turns a jump into an explicit gap. */
+  private accept(ch: string, seq: number): boolean {
+    const last = this.lastSeq.get(ch);
+    if (last !== undefined && seq <= last) return false;
+    if (last !== undefined && seq > last + 1) {
+      this.gap({ type: 'gap', ch, data: { from_seq: last + 1, to_seq: seq - 1, reason: 'client_detected' } });
+    }
+    this.lastSeq.set(ch, seq);
+    return true;
+  }
+
+  private gap(message: WireEvent): void {
+    const data = isObject(message.data) ? message.data : {};
+    this.update({ gaps: this.status.gaps + 1 });
+    // A new station run: the welcome snapshot already reset the view.
+    if (data.reason === 'epoch') return;
+    if (typeof message.ch === 'string' && typeof data.to_seq === 'number') {
+      this.lastSeq.set(message.ch, Math.max(this.lastSeq.get(message.ch) ?? 0, data.to_seq));
+    }
+    this.options.onEvent(message);
+    this.requestSnapshot();
+  }
+
+  private receiveBinary(buffer: ArrayBuffer): void {
+    const batch = decodeAimBatch(buffer);
+    if (!batch) return;
+    const now = this.now();
+    batch.records.forEach((record, index) => {
+      const seq = batch.firstSeq + index;
+      if (!this.accept('aim', seq)) return;
+      this.update(
+        {
+          aimFirstSeq: this.status.aimFirstSeq ?? seq,
+          aimLastSeq: seq,
+          aimReceived: this.status.aimReceived + 1,
+        },
+        false,
+      );
+      this.observeLatency(record.t_us, now);
+      const data: Record<string, unknown> = {
+        x_mm: record.x_mm,
+        y_mm: record.y_mm,
+        flags: record.flags,
+        conf: record.conf,
+        methods: record.methods,
+      };
+      if (batch.episodeId) data.episode_id = batch.episodeId;
+      this.options.onEvent({ type: 'aim', ch: 'aim', seq, t_us: record.t_us, data });
+    });
+  }
+
+  private bestClock(): { offset: number; rtt: number } | null {
+    return this.clock.reduce<{ offset: number; rtt: number } | null>(
+      (best, sample) => (best === null || sample.rtt < best.rtt ? sample : best),
+      null,
+    );
+  }
+
+  private observeLatency(tUs: number, nowMs: number): void {
+    const best = this.bestClock();
+    if (!best || this.sessionOffsetUs === null) return;
+    const clientUs = tUs + this.sessionOffsetUs - best.offset;
+    const latencyMs = (nowMs * 1000 - clientUs) / 1000;
+    if (latencyMs >= 0 && latencyMs <= LIVE_LATENCY_LIMIT_MS) this.latencies.push(latencyMs);
+  }
+
+  private ping(): void {
+    this.send({ type: 'ping', data: { t0: this.now() * 1000 } });
+  }
+
+  private pong(data: unknown): void {
+    if (!isObject(data)) return;
+    const { t0, t1, t2, session_offset_us: sessionOffset } = data;
+    if (typeof t0 !== 'number' || typeof t1 !== 'number' || typeof t2 !== 'number') return;
+    this.clock = [...this.clock, clockSample(t0, t1, t2, this.now() * 1000)].slice(-CLOCK_SAMPLES);
+    if (typeof sessionOffset === 'number') this.sessionOffsetUs = sessionOffset;
+    const best = this.bestClock();
+    if (best) this.update({ rttMs: best.rtt / 1000, offsetMs: best.offset / 1000 });
+  }
+
+  private measureFrames(): void {
+    if (typeof window.requestAnimationFrame !== 'function') return;
+    const frame = (time: number) => {
+      if (this.stopped) return;
+      if (this.lastFrame !== null) {
+        const missed = Math.round((time - this.lastFrame) / (1000 / 60)) - 1;
+        if (missed > 0) this.droppedFrames += missed;
+      }
+      this.lastFrame = time;
+      this.frames += 1;
+      this.animation = window.requestAnimationFrame(frame);
+    };
+    this.animation = window.requestAnimationFrame(frame);
+  }
+
+  /** 1 Hz `client.perf` (docs/17 §3.8) and the status for the UI. */
+  private reportPerf(): void {
+    this.renderFps = this.frames * (1000 / PERF_INTERVAL_MS);
+    this.frames = 0;
+    const p50 = percentile(this.latencies, 50);
+    const p95 = percentile(this.latencies, 95);
+    this.latencies = [];
+    this.update({ e2eP50Ms: p50, e2eP95Ms: p95 });
+    if (!this.greeted) return;
+    const perf: Record<string, number> = {
+      render_fps: this.renderFps,
+      dropped_render_frames: this.droppedFrames,
+      gaps: this.status.gaps,
+      aim_received: this.status.aimReceived,
+      reconnects: this.status.reconnects,
+    };
+    if (p50 !== null && p95 !== null) Object.assign(perf, { e2e_p50_ms: p50, e2e_p95_ms: p95 });
+    if (this.status.rttMs !== null && this.status.offsetMs !== null) {
+      Object.assign(perf, { rtt_ms: this.status.rttMs, offset_ms: this.status.offsetMs });
+    }
+    this.send({ type: 'client.perf', data: perf });
+  }
+}

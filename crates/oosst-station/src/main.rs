@@ -1,10 +1,7 @@
 use anyhow::Context;
 use axum::{
     body::Body,
-    extract::{
-        ws::{Message, WebSocket},
-        Path, Query, State, WebSocketUpgrade,
-    },
+    extract::{Path, Query, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -30,6 +27,10 @@ mod camera;
 mod cli;
 mod diagnostics;
 mod history;
+mod hub;
+mod protocol;
+mod security;
+mod ws;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist/"]
@@ -44,6 +45,8 @@ struct AppState {
     app_settings: Arc<app_settings::AppSettingsStore>,
     audio: Arc<audio::AudioService>,
     stats: Arc<diagnostics::StationStats>,
+    /// Live stream hub fed by `events` (FR-NET-002, `ws`).
+    hub: hub::Hub,
 }
 
 /// Shots per series (matches the UI and `session_stats` default).
@@ -267,6 +270,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let (commands, command_rx) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
+    // The hub subscribes before any producer runs, so it sees every event.
+    let stats = Arc::new(diagnostics::StationStats::new());
+    let hub = hub::Hub::new(hub::HubConfig::default(), Arc::clone(&stats));
+    hub.spawn_pump(events.subscribe());
     let (history_store, history_writer) =
         history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
     tokio::spawn(run_actor_with_history(
@@ -303,10 +310,50 @@ async fn main() -> anyhow::Result<()> {
         camera_settings,
         app_settings,
         audio: Arc::new(audio::AudioService::new()),
-        stats: Arc::new(diagnostics::StationStats::new()),
+        stats,
+        hub,
     };
     tokio::spawn(run_inputs(state.clone()));
-    let app = Router::new()
+
+    let mut bound = None;
+    let mut last_error = None;
+    for port in cli::candidate_ports(options.port, defaults.station.port) {
+        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
+            Ok(listener) => {
+                bound = Some(listener);
+                break;
+            }
+            Err(error) => {
+                tracing::warn!(port, %error, "station port unavailable");
+                last_error = Some(error);
+            }
+        }
+    }
+    let listener = match (bound, last_error) {
+        (Some(listener), _) => listener,
+        (None, Some(error)) => {
+            return Err(error).context("binding OOSST to the local station port")
+        }
+        (None, None) => anyhow::bail!("no station port to bind"),
+    };
+    let address = listener.local_addr()?;
+    let app = router(state, security::Policy::from_env(address.port()));
+    println!("OOSST station ready at http://{address}");
+    if options.open_browser {
+        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
+            tracing::warn!(%error, "could not open the browser; open the URL manually");
+        }
+    }
+    axum::serve(listener, app).await.context("serving station")
+}
+
+/// The station HTTP router behind the Origin/Host guard (FR-NET-009).
+fn router(state: AppState, policy: security::Policy) -> Router {
+    let guard = security::Guard {
+        policy: Arc::new(policy),
+        stats: Arc::clone(&state.stats),
+    };
+    Router::new()
         .route("/api/v1/info", get(info))
         .route("/api/v1/devices/audio", get(audio_devices))
         .route("/api/v1/audio", get(audio_status))
@@ -370,40 +417,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/session/action", post(action))
         .route("/api/v1/session/camera-shot", post(camera_shot))
         .route("/api/v1/session/correct-shot", post(correct_shot))
-        .route("/api/v1/ws", get(websocket))
+        .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
-        .with_state(state);
-
-    let mut bound = None;
-    let mut last_error = None;
-    for port in cli::candidate_ports(options.port, defaults.station.port) {
-        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
-            Ok(listener) => {
-                bound = Some(listener);
-                break;
-            }
-            Err(error) => {
-                tracing::warn!(port, %error, "station port unavailable");
-                last_error = Some(error);
-            }
-        }
-    }
-    let listener = match (bound, last_error) {
-        (Some(listener), _) => listener,
-        (None, Some(error)) => {
-            return Err(error).context("binding OOSST to the local station port")
-        }
-        (None, None) => anyhow::bail!("no station port to bind"),
-    };
-    let address = listener.local_addr()?;
-    println!("OOSST station ready at http://{address}");
-    if options.open_browser {
-        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
-            tracing::warn!(%error, "could not open the browser; open the URL manually");
-        }
-    }
-    axum::serve(listener, app).await.context("serving station")
+        .layer(axum::middleware::from_fn_with_state(guard, security::guard))
+        .with_state(state)
 }
 
 async fn audio_devices() -> Result<Json<Value>, (StatusCode, String)> {
@@ -1039,59 +1057,16 @@ async fn action(
         .map_err(|status| (status, "Could not read session".to_owned()))
 }
 
-async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> impl IntoResponse {
-    upgrade.on_upgrade(move |socket| stream_events(socket, state))
-}
-
-async fn stream_events(mut socket: WebSocket, state: AppState) {
-    let _client = state.stats.client();
-    let mut receiver = state.events.subscribe();
+/// The current session snapshot from the actor, for a `welcome` sent
+/// before any `state` message was published (docs/17 §3.4). Bounded wait.
+async fn session_snapshot_value(state: &AppState) -> Option<Value> {
     let (reply, result) = oneshot::channel();
-    if state.commands.send(Command::Snapshot(reply)).await.is_ok() {
-        if let Ok(snapshot) = result.await {
-            let welcome = json!({"type":"state", "ch":"state", "seq":0, "t_us":snapshot.elapsed_us, "data":snapshot});
-            if socket
-                .send(Message::Text(welcome.to_string().into()))
-                .await
-                .is_err()
-            {
-                return;
-            }
-        }
-    }
-    let trace_settings =
-        json!({"type":"trace_settings","ch":"state","data":state.camera_settings.snapshot().trace});
-    if socket
-        .send(Message::Text(trace_settings.to_string().into()))
+    state.commands.send(Command::Snapshot(reply)).await.ok()?;
+    let snapshot = time::timeout(Duration::from_millis(250), result)
         .await
-        .is_err()
-    {
-        return;
-    }
-    loop {
-        tokio::select! {
-            event = receiver.recv() => match event {
-                Ok(event) => {
-                    if socket.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; }
-                    state.stats.event_sent();
-                }
-                Err(broadcast::error::RecvError::Lagged(count)) => {
-                    state.stats.lagged(count);
-                    let gap = json!({"type":"gap", "ch":"aim", "data":{"dropped":count}});
-                    if socket.send(Message::Text(gap.to_string().into())).await.is_err() { break; }
-                }
-                Err(broadcast::error::RecvError::Closed) => break,
-            },
-            incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Close(_))) | None => break,
-                Some(Ok(Message::Ping(payload))) => {
-                    if socket.send(Message::Pong(payload)).await.is_err() { break; }
-                }
-                Some(Err(_)) => break,
-                _ => {}
-            }
-        }
-    }
+        .ok()?
+        .ok()?;
+    serde_json::to_value(snapshot).ok()
 }
 
 async fn index() -> Response {
@@ -2183,6 +2158,10 @@ mod tests {
             )),
             audio: audio.clone(),
             stats: Arc::new(diagnostics::StationStats::new()),
+            hub: hub::Hub::new(
+                hub::HubConfig::default(),
+                Arc::new(diagnostics::StationStats::new()),
+            ),
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {
