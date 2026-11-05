@@ -1,0 +1,329 @@
+//! Session snapshot and record views (docs/17 §3.4, §3.6). The snapshot is
+//! both the `state` message and the persisted `snapshot_json`: every field
+//! added after the first schema has a serde default so older sessions stay
+//! readable (A12).
+
+use oosst_core::session::{
+    AuditAction, PhaseKind, SessionSummary, Shot, ShotKind, ShotStatus, TimerView,
+};
+use oosst_core::vision::{AimingState, EpisodeEndReason};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+fn default_kind() -> ShotKind {
+    ShotKind::Practice
+}
+
+fn default_status() -> ShotStatus {
+    ShotStatus::Valid
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// One shot in full form (docs/17 §3.6 `shot.created` data).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ShotView {
+    /// Engine shot id (`shot_id` in commands, docs/17 §3.7).
+    #[serde(default)]
+    pub id: u32,
+    #[serde(default)]
+    pub episode_start_us: i64,
+    /// `t_shot_us` on the session clock (A7).
+    pub t_us: i64,
+    pub timing_approx: bool,
+    /// Stable record number (`id + 1`): the history key and replay URL. It
+    /// never changes; the renumbered display number is `display_number`.
+    pub number: usize,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub score_int: u8,
+    pub score_tenths: u16,
+    pub inner_ten: bool,
+    /// Position from the nearest sample, not bracketing interpolation
+    /// (docs/09 §7 `pos_approx`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pos_approx: bool,
+    /// Shot kind (FR-SES-005); older sessions are practice.
+    #[serde(default = "default_kind")]
+    pub kind: ShotKind,
+    #[serde(default = "default_status")]
+    pub status: ShotStatus,
+    #[serde(default)]
+    pub out_of_window: bool,
+    /// Running number within the kind; `None` while deleted (docs/12 §4).
+    #[serde(default)]
+    pub display_number: Option<u32>,
+    #[serde(default = "one")]
+    pub series_index: u32,
+    #[serde(default)]
+    pub number_in_series: Option<u32>,
+    #[serde(default)]
+    pub phase_index: usize,
+    #[serde(default)]
+    pub window_index: Option<u32>,
+    /// Values counted in totals (docs/16 §4.3): 0 under the `zero` policy
+    /// or when not valid.
+    #[serde(default)]
+    pub counted_int: u32,
+    #[serde(default)]
+    pub counted_tenths: u32,
+    #[serde(default)]
+    pub target_id: String,
+    /// Aiming episode that contains the shot (FR-TRK-002).
+    #[serde(default)]
+    pub episode_id: Option<u64>,
+    /// Sound event (or simulator/camera trigger) that produced the shot.
+    #[serde(default)]
+    pub sound_event_id: Option<u64>,
+    /// `oosst_core::metrics::ShotMetrics`: pre-shot values at
+    /// `shot.created`, follow-through added by `shot.updated` (FR-SHOT-006).
+    #[serde(default)]
+    pub metrics: Option<Value>,
+    /// The post-shot window has been recorded (FR-TRK-004).
+    #[serde(default)]
+    pub followthrough_complete: bool,
+}
+
+impl ShotView {
+    /// Valid shots enter statistics; deleted, unscored and excluded ones do
+    /// not (docs/12 §1).
+    pub fn counts_in_statistics(&self) -> bool {
+        self.status == ShotStatus::Valid
+    }
+
+    /// Copies the engine's session-rule fields (kind, status, numbering,
+    /// series, counted values) onto the view.
+    pub fn apply_engine(&mut self, shot: &Shot) {
+        self.id = shot.id.0;
+        self.number = shot.id.0 as usize + 1;
+        self.kind = shot.kind;
+        self.status = shot.status;
+        self.out_of_window = shot.out_of_window;
+        self.display_number = shot.number;
+        self.series_index = shot.series_index;
+        self.number_in_series = shot.number_in_series;
+        self.phase_index = shot.phase_index;
+        self.window_index = shot.window_index;
+        self.counted_int = shot.counted_int;
+        self.counted_tenths = shot.counted_tenths;
+        self.target_id.clone_from(&shot.target_id);
+    }
+}
+
+/// Preset phase shown in the UI (label and kind only).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct PhaseInfo {
+    pub label: String,
+    pub kind: Option<PhaseKind>,
+    pub shot_kind: Option<ShotKind>,
+}
+
+/// Commands the engine accepts right now, found by dry-running them on a
+/// copy of the state, so the UI never re-implements the lifecycle rules
+/// (A2).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SessionActions {
+    pub start: bool,
+    pub cancel: bool,
+    pub pause: bool,
+    pub resume: bool,
+    pub end: bool,
+    pub preview: bool,
+    pub sighter: bool,
+    pub next_phase: bool,
+    pub skip: bool,
+    pub target_confirm: bool,
+    pub undo: bool,
+    pub discard: bool,
+    pub discard_undo: bool,
+}
+
+/// Shot edit audit entry (FR-SES-006, FR-SES-011).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct AuditRecord {
+    pub action: AuditAction,
+    pub shot_id: u32,
+    pub t_us: i64,
+    pub applied_unix_ms: u128,
+}
+
+/// Where a shot decision came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundSource {
+    Simulator,
+    Camera,
+    Audio,
+}
+
+/// One shot decision, accepted or rejected (docs/09 §5.3 `SoundEvent`,
+/// A10: every rejection is visible with its reason).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct SoundEventView {
+    pub id: u64,
+    pub t_us: i64,
+    pub source: SoundSource,
+    pub accepted: bool,
+    /// docs/09 §5.3 code (`paused`, `preview`, `not_aiming`, …).
+    pub reason: Option<String>,
+    pub message: String,
+    pub shot_id: Option<u32>,
+    /// Aim at the decision time, kept so the event can be promoted.
+    pub x_mm: Option<f64>,
+    pub y_mm: Option<f64>,
+    #[serde(default)]
+    pub pos_approx: bool,
+    #[serde(default)]
+    pub promoted: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EpisodeKind {
+    Shot,
+    NonShot,
+}
+
+/// A completed aiming episode (docs/16 §4.3 `episode`, FR-TRK-002/003).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct EpisodeView {
+    pub id: u64,
+    pub t_start_us: i64,
+    pub t_end_us: i64,
+    pub kind: EpisodeKind,
+    pub shot_ids: Vec<u32>,
+    pub valid_samples: u64,
+    pub end_reason: EpisodeEndReason,
+    /// Recorded while preview mode was on (docs/12 §2).
+    pub preview: bool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Snapshot {
+    pub session_id: Option<String>,
+    pub status: String,
+    pub title: String,
+    pub target_id: String,
+    pub input_mode: String,
+    /// Active session time, excluding pauses (FR-SES-010, from the core).
+    pub elapsed_us: i64,
+    pub shots: Vec<ShotView>,
+    /// Session zero offset Z added to simulated aims (docs/10 §4.6); camera
+    /// sessions keep Z in the camera calibration instead.
+    #[serde(default)]
+    pub zero_x_mm: f64,
+    #[serde(default)]
+    pub zero_y_mm: f64,
+    /// Audit log of shot placement corrections (FR-CAL-014).
+    #[serde(default)]
+    pub corrections: Vec<CorrectionRecord>,
+    /// Session clock (µs since the session was created, A7): the time base
+    /// of every `t_us`, including pauses.
+    #[serde(default)]
+    pub now_us: i64,
+    #[serde(default)]
+    pub preset_id: Option<String>,
+    #[serde(default)]
+    pub preset_name: Option<String>,
+    #[serde(default)]
+    pub phases: Vec<PhaseInfo>,
+    /// Phase timer and windows (docs/17 §3.5 `timer`).
+    #[serde(default)]
+    pub timer: Option<TimerView>,
+    /// Totals per kind, phase and series, ring counts and counters
+    /// (FR-SCO-005, FR-SES-007, docs/12 §7).
+    #[serde(default)]
+    pub summary: Option<SessionSummary>,
+    #[serde(default)]
+    pub preview: bool,
+    #[serde(default)]
+    pub sighter: bool,
+    #[serde(default)]
+    pub actions: SessionActions,
+    #[serde(default)]
+    pub audit: Vec<AuditRecord>,
+    /// The most recent shot decisions (bounded; counts are in `rejections`).
+    #[serde(default)]
+    pub sound_events: Vec<SoundEventView>,
+    /// Rejected decisions per reason, engine and station gates (A10).
+    #[serde(default)]
+    pub rejections: BTreeMap<String, u32>,
+    /// Shot episodes and stored non-shot episodes (FR-TRK-003).
+    #[serde(default)]
+    pub episodes: Vec<EpisodeView>,
+    /// Non-shot episodes shorter than `trace.trace_min_duration_ms`.
+    #[serde(default)]
+    pub episodes_discarded: u32,
+    #[serde(default)]
+    pub aiming_state: Option<AimingState>,
+    /// The open aiming episode (docs/17 §3.4).
+    #[serde(default)]
+    pub current_episode_id: Option<u64>,
+    /// Effective projectile diameter (FR-SCO-006).
+    #[serde(default)]
+    pub projectile_mm: Option<f64>,
+    /// Discard commits at this session time unless undone (FR-SES-002).
+    #[serde(default)]
+    pub discard_at_us: Option<i64>,
+}
+
+/// One applied shot placement correction (FR-CAL-011/014 audit entry).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct CorrectionRecord {
+    pub shot_number: usize,
+    pub scope: oosst_core::correction::CorrectionScope,
+    pub dx_mm: f64,
+    pub dy_mm: f64,
+    /// Samples at or after this session time moved; `None` = whole session.
+    pub from_us: Option<i64>,
+    /// First repositioned shot.
+    pub first_shot: usize,
+    /// Session time when the correction was applied.
+    pub applied_us: i64,
+    pub applied_unix_ms: u128,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self {
+            session_id: None,
+            status: "idle".to_owned(),
+            title: String::new(),
+            target_id: "issf_10m_air_pistol".to_owned(),
+            input_mode: "simulator".to_owned(),
+            elapsed_us: 0,
+            shots: Vec::new(),
+            zero_x_mm: 0.0,
+            zero_y_mm: 0.0,
+            corrections: Vec::new(),
+            now_us: 0,
+            preset_id: None,
+            preset_name: None,
+            phases: Vec::new(),
+            timer: None,
+            summary: None,
+            preview: false,
+            sighter: false,
+            actions: SessionActions::default(),
+            audit: Vec::new(),
+            sound_events: Vec::new(),
+            rejections: BTreeMap::new(),
+            episodes: Vec::new(),
+            episodes_discarded: 0,
+            aiming_state: None,
+            current_episode_id: None,
+            projectile_mm: None,
+            discard_at_us: None,
+        }
+    }
+}
+
+pub fn unix_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis())
+}

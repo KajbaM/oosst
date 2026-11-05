@@ -208,6 +208,52 @@ fn fr_ses_006_undo_restore_delete_renumber_and_audit() {
 }
 
 #[test]
+fn fr_cal_011_rescore_updates_counted_values_with_an_audit_entry() {
+    let mut sim = Sim::new("free_training");
+    sim.shot(S, score(0, 0));
+    sim.shot(2 * S, score(9, 95));
+    let fx = sim.cmd(
+        3 * S,
+        Command::Rescore {
+            shot_id: ShotId(0),
+            input: ShotInput {
+                score: Some(ShotScore {
+                    score_int: 10,
+                    score_tenths: 104,
+                    inner_ten: true,
+                }),
+                position_mm: Some([0.5, 0.0]),
+            },
+        },
+    );
+    assert!(fx.contains(&Effect::Audit {
+        action: AuditAction::Rescore,
+        shot_id: ShotId(0),
+        t_us: 3 * S
+    }));
+    let updated = fx.iter().find_map(|effect| match effect {
+        Effect::ShotUpdated { shot } if shot.id == ShotId(0) => Some(shot.clone()),
+        _ => None,
+    });
+    let shot = updated.expect("shot.updated for the rescored shot");
+    assert_eq!((shot.counted_int, shot.counted_tenths), (10, 104));
+    assert_eq!(shot.number, Some(1));
+    let practice = totals_by_kind(&sim.state)[&ShotKind::Practice];
+    assert_eq!((practice.total_int, practice.total_tenths), (19, 199));
+    // A deleted shot stays deleted when rescored.
+    sim.cmd(4 * S, Command::Delete { shot_id: ShotId(1) });
+    sim.cmd(
+        5 * S,
+        Command::Rescore {
+            shot_id: ShotId(1),
+            input: score(10, 100),
+        },
+    );
+    assert_eq!(sim.state.shots[1].status, ShotStatus::Deleted);
+    assert_eq!(sim.state.shots[1].counted_tenths, 0);
+}
+
+#[test]
 fn fr_ses_005_sighter_toggle_in_free_training_and_kind_change() {
     let mut sim = Sim::new("free_training");
     sim.shot(S, score(9, 90));

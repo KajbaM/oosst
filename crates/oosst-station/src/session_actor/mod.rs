@@ -1,0 +1,508 @@
+//! The session actor (docs/14 §3 T5, A5 single writer): the only owner of
+//! session state. It drives the pure `oosst_core::session` engine (lifecycle,
+//! phases, shot rules, totals), the core aiming state machine (episodes),
+//! the live-trace re-arm latch and the simulator, persists through the
+//! history writer before publishing (NFR-REL-001) and emits `ServerEvent`s.
+//!
+//! Requirements: FR-SES-002/003/005/006/007/010, FR-SCO-005/006, FR-MOD-001
+//! (station runtime), FR-TRK-001..004, FR-SHOT-006, FR-PAR-008, FR-CAL-011.
+
+mod episodes;
+mod lifecycle;
+mod shots;
+mod simulator;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_runtime;
+pub mod view;
+
+use crate::{camera, diagnostics, history, ServerEvent};
+use episodes::EpisodeTracker;
+use oosst_core::{session::SessionState, settings::Settings, Target};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::{
+    sync::{broadcast, mpsc, oneshot},
+    time::{self, MissedTickBehavior},
+};
+pub use view::{ShotView, Snapshot};
+
+/// Shots per series for the correction scope `series` when the preset has
+/// no series size (matches the UI and `session_stats` default).
+const SERIES_SIZE: usize = 10;
+
+/// Shot decisions kept in the snapshot; older ones stay counted.
+const SOUND_EVENT_LIMIT: usize = 200;
+
+/// Session parameters of `session.new` (docs/17 §3.7).
+#[derive(Clone, Debug)]
+pub struct NewSessionSpec {
+    pub title: String,
+    pub target_id: String,
+    pub input_mode: String,
+    /// Preset id; `None` uses `session.default_preset` (free training).
+    pub preset_id: Option<String>,
+    /// Projectile diameter override, mm (FR-SCO-006, equipment level).
+    pub projectile_mm: Option<f64>,
+}
+
+pub enum Command {
+    /// Explicit `trace.gap_break_ms` (µs) for live traces; `None` = auto.
+    GapBreak(Option<i64>),
+    /// Effective app settings; new sessions resolve their rules from them.
+    AppSettings(Arc<Settings>),
+    TraceSettings {
+        settings: oosst_core::trace::TraceSettings,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    TrackingLost,
+    CameraAim {
+        at: Instant,
+        x_mm: f64,
+        y_mm: f64,
+    },
+    AudioShot {
+        at: Instant,
+        aim: Result<camera::TriggerAim, String>,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    Snapshot(oneshot::Sender<Snapshot>),
+    Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
+    NewSession {
+        spec: NewSessionSpec,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// A session command by its docs/17 §3.7 name with JSON args.
+    Action {
+        name: String,
+        args: Value,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    CameraShot {
+        x_mm: f64,
+        y_mm: f64,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// Move the last shot to (x, y) and apply the zero change to `scope`
+    /// (FR-CAL-011, FR-CAL-014).
+    CorrectShot {
+        x_mm: f64,
+        y_mm: f64,
+        scope: oosst_core::correction::CorrectionScope,
+        reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
+    },
+}
+
+/// Station-side context of the shot the engine is about to create.
+struct PendingShot {
+    x_mm: f64,
+    y_mm: f64,
+    score: oosst_core::Score,
+    pos_approx: bool,
+    timing_approx: bool,
+    episode_start_us: i64,
+    episode_id: Option<u64>,
+    sound_event_id: Option<u64>,
+    metrics: Option<Value>,
+}
+
+pub struct Actor {
+    pub(crate) recording: bool,
+    pub(crate) recorded_points: Vec<history::RecordedPoint>,
+    pub(crate) trace_settings: oosst_core::trace::TraceSettings,
+    pub(crate) trace_gate: oosst_core::trace::LiveTrace,
+    gap_break_us: Option<i64>,
+    settings: Arc<Settings>,
+    camera_state_tick: u32,
+    pub(crate) accept_audio_after: Option<Instant>,
+    pub(crate) snapshot: Snapshot,
+    pub(crate) target: Option<Target>,
+    /// Pure session engine; `None` without a session (FR-SES-002).
+    pub(crate) engine: Option<SessionState>,
+    episodes: Option<EpisodeTracker>,
+    /// Instant of session time 0 (creation); `None` = manual clock (tests).
+    pub(crate) clock_origin: Option<Instant>,
+    /// Session clock, µs (A7). Includes pauses; the active time is the
+    /// engine's.
+    pub(crate) clock_us: i64,
+    /// Latest aim sample time (follow-through completion, FR-TRK-004).
+    last_aim_us: i64,
+    pub(crate) aim_seq: u64,
+    shot_seq: u64,
+    state_seq: u64,
+    timer_seq: u64,
+    episode_seq: u64,
+    sound_seq: u64,
+    next_sound_event: u64,
+    pub(crate) simulator_ticks: u64,
+    /// Session time of the last simulator step; automatic shots planned in
+    /// `(simulator_last_us, now]` fire at their planned time (FR-SIM-001).
+    pub(crate) simulator_last_us: i64,
+    /// Planned automatic shots the trace gate refused (A10).
+    pub(crate) simulator_skipped_shots: u64,
+    /// Corrections of samples already handed to the history writer, applied
+    /// with the next commit (FR-CAL-014).
+    pub(crate) pending_shifts: Vec<history::SampleShift>,
+    pending_shot: Option<PendingShot>,
+    /// Pre- and post-shot samples per shot id, kept in memory to recompute
+    /// MPI-relative metrics (`shot.metrics_patch`).
+    shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
+    /// `signal.cue`s already sent ahead of time (docs/17 §3.5).
+    announced_cues: BTreeSet<(i64, String)>,
+    last_timer_us: i64,
+    /// Session ids whose stored data must be deleted (cancel, discard).
+    pub(crate) pending_deletes: Vec<String>,
+    /// Session state changed since the last commit.
+    dirty: bool,
+    /// Session state changed since the last `state` message.
+    publish_pending: bool,
+    /// Totals and actions need recomputing.
+    derived_stale: bool,
+    events: broadcast::Sender<ServerEvent>,
+}
+
+impl Actor {
+    pub fn new(events: broadcast::Sender<ServerEvent>) -> Self {
+        Self {
+            recording: false,
+            recorded_points: Vec::new(),
+            trace_settings: oosst_core::trace::TraceSettings::default(),
+            trace_gate: oosst_core::trace::LiveTrace::default(),
+            gap_break_us: None,
+            settings: Arc::new(Settings::default()),
+            camera_state_tick: 0,
+            accept_audio_after: None,
+            snapshot: Snapshot::default(),
+            target: None,
+            engine: None,
+            episodes: None,
+            clock_origin: None,
+            clock_us: 0,
+            last_aim_us: 0,
+            aim_seq: 0,
+            shot_seq: 0,
+            state_seq: 0,
+            timer_seq: 0,
+            episode_seq: 0,
+            sound_seq: 0,
+            next_sound_event: 0,
+            simulator_ticks: 0,
+            simulator_last_us: 0,
+            simulator_skipped_shots: 0,
+            pending_shifts: Vec::new(),
+            pending_shot: None,
+            shot_points: BTreeMap::new(),
+            announced_cues: BTreeSet::new(),
+            last_timer_us: i64::MIN,
+            pending_deletes: Vec::new(),
+            dirty: false,
+            publish_pending: false,
+            derived_stale: true,
+            events,
+        }
+    }
+
+    fn diagnostics(
+        &self,
+        events_broadcast: u64,
+        internal_lagged_events: u64,
+    ) -> diagnostics::ActorDiagnostics {
+        diagnostics::ActorDiagnostics {
+            session_id: self.snapshot.session_id.clone(),
+            status: self.snapshot.status.clone(),
+            input_mode: self.snapshot.input_mode.clone(),
+            elapsed_us: self.snapshot.elapsed_us,
+            shots: self.snapshot.shots.len(),
+            trace_points_pending: self.recorded_points.len(),
+            recording: self.recording,
+            aim_events: self.aim_seq,
+            shot_events: self.shot_seq,
+            state_events: self.state_seq,
+            events_broadcast,
+            internal_lagged_events,
+        }
+    }
+
+    /// Session time of an instant (µs since creation, A7).
+    pub(crate) fn session_time(&self, at: Instant) -> Option<i64> {
+        let origin = self.clock_origin?;
+        Some(
+            at.checked_duration_since(origin)
+                .unwrap_or_default()
+                .as_micros() as i64,
+        )
+    }
+
+    /// Advances the session clock and the engine to now.
+    pub(crate) fn refresh_clock(&mut self) {
+        if let Some(origin) = self.clock_origin {
+            self.clock_us = self.clock_us.max(origin.elapsed().as_micros() as i64);
+        }
+        self.tick_engine();
+    }
+
+    /// Test hook: a manual session clock set to `t_us` (never backwards).
+    #[cfg(test)]
+    pub(crate) fn set_manual_clock(&mut self, t_us: i64) {
+        self.clock_origin = None;
+        self.clock_us = self.clock_us.max(t_us);
+        self.tick_engine();
+    }
+
+    pub(crate) fn emit(&mut self, kind: &'static str, ch: &'static str, t_us: i64, data: Value) {
+        let seq = match ch {
+            "shot" => {
+                self.shot_seq += 1;
+                self.shot_seq
+            }
+            "timer" => {
+                self.timer_seq += 1;
+                self.timer_seq
+            }
+            "episode" => {
+                self.episode_seq += 1;
+                self.episode_seq
+            }
+            "sound" => {
+                self.sound_seq += 1;
+                self.sound_seq
+            }
+            _ => {
+                self.state_seq += 1;
+                self.state_seq
+            }
+        };
+        let _ = self.events.send(ServerEvent {
+            kind,
+            ch,
+            seq,
+            t_us,
+            data,
+        });
+    }
+
+    /// Marks the session state as changed: commit, then publish.
+    pub(crate) fn mark_changed(&mut self) {
+        self.dirty = true;
+        self.publish_pending = true;
+        self.derived_stale = true;
+    }
+
+    pub(crate) fn publish_state(&mut self) {
+        self.publish_pending = false;
+        self.sync_snapshot();
+        let data = serde_json::to_value(&self.snapshot).unwrap_or(Value::Null);
+        self.emit("state", "state", self.clock_us, data);
+    }
+}
+
+#[cfg(test)]
+pub async fn run_actor(commands: mpsc::Receiver<Command>, events: broadcast::Sender<ServerEvent>) {
+    run_actor_with_history(commands, events, None).await;
+}
+
+/// What the last successful commit wrote, for rollback on a failed write.
+struct Saved {
+    snapshot: Snapshot,
+    engine: Option<SessionState>,
+}
+
+async fn commit_history(
+    actor: &mut Actor,
+    writer: Option<&history::HistoryWriter>,
+    saved: &mut Saved,
+) -> Result<(), String> {
+    let Some(writer) = writer else {
+        actor.dirty = false;
+        actor.pending_deletes.clear();
+        return Ok(());
+    };
+    for id in std::mem::take(&mut actor.pending_deletes) {
+        // Cancel and committed discard delete what was saved (docs/12 §2).
+        if let Err(error) = writer.delete(id.clone()).await {
+            tracing::warn!(%id, %error, "session delete failed");
+            actor.pending_deletes.push(id);
+        }
+    }
+    actor.sync_snapshot();
+    let points = std::mem::take(&mut actor.recorded_points);
+    let shifts = std::mem::take(&mut actor.pending_shifts);
+    if let Err(error) = writer
+        .save_with_shifts(actor.snapshot.clone(), points.clone(), shifts.clone())
+        .await
+    {
+        actor.recorded_points = points;
+        actor.pending_shifts = shifts;
+        actor.rollback(saved.snapshot.clone(), saved.engine.clone());
+        return Err(format!("History write failed; session stopped: {error}"));
+    }
+    actor.dirty = false;
+    saved.snapshot = actor.snapshot.clone();
+    saved.engine.clone_from(&actor.engine);
+    Ok(())
+}
+
+pub async fn run_actor_with_history(
+    mut commands: mpsc::Receiver<Command>,
+    events: broadcast::Sender<ServerEvent>,
+    writer: Option<history::HistoryWriter>,
+) {
+    let (pending_events, mut pending) = broadcast::channel(4096);
+    let mut actor = Actor::new(pending_events);
+    actor.recording = writer.is_some();
+    let mut saved = Saved {
+        snapshot: actor.snapshot.clone(),
+        engine: None,
+    };
+    let mut last_flush = Instant::now();
+    let mut events_broadcast = 0_u64;
+    let mut internal_lagged = 0_u64;
+    let mut ticker = time::interval(Duration::from_millis(33));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        // A command that failed must not publish what it staged.
+        let mut failed = false;
+        tokio::select! {
+            command = commands.recv() => match command {
+                Some(Command::GapBreak(gap_break_us)) => {
+                    actor.gap_break_us = gap_break_us;
+                    actor.trace_gate.set_gap_break_us(gap_break_us);
+                }
+                Some(Command::AppSettings(settings)) => actor.settings = settings,
+                Some(Command::TraceSettings { settings, reply }) => {
+                    actor.refresh_clock();
+                    actor.trace_gate.advance(actor.clock_us);
+                    let result = actor.trace_gate.set_settings(settings);
+                    if result.is_ok() {
+                        actor.trace_settings = settings;
+                        let t_us = actor.clock_us;
+                        actor.emit("trace_settings", "state", t_us, json!(settings));
+                    }
+                    let _ = reply.send(result);
+                }
+                Some(Command::TrackingLost) => actor.tracking_lost(),
+                Some(Command::CameraAim { at, x_mm, y_mm }) => actor.camera_aim(at, x_mm, y_mm),
+                Some(Command::AudioShot { at, aim, reply }) => {
+                    let mut result = actor.record_audio_shot(at, aim);
+                    if result.is_ok() {
+                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    }
+                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
+                    let _ = reply.send(result);
+                }
+                Some(Command::Snapshot(reply)) => {
+                    actor.refresh_clock();
+                    if actor.derived_stale {
+                        actor.sync_snapshot();
+                    } else {
+                        actor.sync_clock_views();
+                    }
+                    let _ = reply.send(actor.snapshot.clone());
+                }
+                Some(Command::Diagnostics(reply)) => {
+                    actor.refresh_clock();
+                    let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
+                }
+                Some(Command::NewSession { spec, reply }) => {
+                    let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    if result.is_ok() {
+                        result = actor.new_session(spec);
+                    }
+                    if result.is_ok() {
+                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    }
+                    failed = result.is_err();
+                    let _ = reply.send(result);
+                }
+                Some(Command::Action { name, args, reply }) => {
+                    let mut result = actor.action(&name, &args);
+                    if result.is_ok() {
+                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    } else if actor.dirty {
+                        // Rejected decisions are logged (A10) even when the
+                        // command itself fails.
+                        let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    }
+                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
+                    let _ = reply.send(result);
+                }
+                Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {
+                    let mut result = actor.correct_last_shot(x_mm, y_mm, scope);
+                    if result.is_ok() {
+                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                            result = Err(error);
+                            failed = true;
+                        }
+                    }
+                    let _ = reply.send(result);
+                }
+                Some(Command::CameraShot { x_mm, y_mm, reply }) => {
+                    let mut result = actor.record_camera_shot(x_mm, y_mm);
+                    if result.is_ok() {
+                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    }
+                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
+                    let _ = reply.send(result);
+                }
+                None => {
+                    let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    break;
+                }
+            },
+            _ = ticker.tick() => actor.tick(),
+        }
+        if failed {
+            // Nothing of a failed command is published (NFR-REL-001).
+            while pending.try_recv().is_ok() {}
+            let _ = events.send(ServerEvent {
+                kind: "error",
+                ch: "state",
+                seq: actor.state_seq,
+                t_us: actor.clock_us,
+                data: json!({"message": "History write failed; session stopped"}),
+            });
+            actor.publish_state();
+        } else if actor.publish_pending {
+            actor.publish_state();
+        }
+        let mut outgoing = Vec::new();
+        loop {
+            match pending.try_recv() {
+                Ok(event) => outgoing.push(event),
+                // A10: count staging-queue overruns instead of skipping them.
+                Err(broadcast::error::TryRecvError::Lagged(count)) => internal_lagged += count,
+                Err(_) => break,
+            }
+        }
+        // Shots, edits and lifecycle changes commit before they are
+        // published (NFR-REL-001); trace samples flush at least every second.
+        if actor.dirty || last_flush.elapsed() >= Duration::from_secs(1) {
+            match commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                Ok(()) => last_flush = Instant::now(),
+                Err(error) => {
+                    outgoing.retain(|event| event.ch != "shot" && event.kind != "state");
+                    let _ = events.send(ServerEvent {
+                        kind: "error",
+                        ch: "state",
+                        seq: actor.state_seq,
+                        t_us: actor.clock_us,
+                        data: json!({"message": error}),
+                    });
+                    actor.publish_state();
+                    while let Ok(event) = pending.try_recv() {
+                        outgoing.push(event);
+                    }
+                }
+            }
+        }
+        for event in outgoing {
+            events_broadcast += 1;
+            let _ = events.send(event);
+        }
+    }
+}

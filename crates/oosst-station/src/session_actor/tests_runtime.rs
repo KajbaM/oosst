@@ -1,0 +1,396 @@
+//! M4 session-runtime tests: the station drives the core engine, episodes
+//! and the shot flow (FR-SES-002/003/005/006/007/010, FR-SCO-005/006,
+//! FR-MOD-001, FR-PAR-008, FR-TRK-002/003/004, FR-SHOT-006, E2E-01/04/05/15
+//! at actor level).
+
+use super::tests::{act, camera_aim, run_simulator, simulator_actor, spec, with_preset};
+use super::view::{EpisodeKind, SoundSource};
+use super::*;
+use crate::session_api::default_target;
+use oosst_core::session::{AuditAction, ShotKind, ShotStatus};
+
+fn events(receiver: &mut broadcast::Receiver<ServerEvent>) -> Vec<ServerEvent> {
+    let mut out = Vec::new();
+    while let Ok(event) = receiver.try_recv() {
+        out.push(event);
+    }
+    out
+}
+
+fn manual_actor(preset: &str, input_mode: &str) -> (Actor, broadcast::Receiver<ServerEvent>) {
+    let (sender, receiver) = broadcast::channel(1 << 16);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(with_preset(
+            spec("runtime", &default_target(), input_mode),
+            preset,
+        ))
+        .expect("session");
+    actor.set_manual_clock(0);
+    (actor, receiver)
+}
+
+/// A camera decision at `t_us` after a fresh on-target trace (re-armed).
+fn camera_shot(actor: &mut Actor, t_us: i64, x_mm: f64) -> Result<u32, String> {
+    actor.set_manual_clock(t_us);
+    actor.trace_gate.end_episode();
+    actor
+        .trace_gate
+        .push(1000.0, 0.0, t_us - 2_000_000, actor.aim_seq + 1);
+    actor.trace_gate.push(x_mm, 0.0, t_us, actor.aim_seq + 2);
+    actor.aim_seq += 2;
+    actor.decide_shot(t_us, SoundSource::Camera, camera_aim(x_mm, 0.0), true)
+}
+
+#[test]
+fn fr_ses_001_default_preset_is_free_training_and_starts_on_creation() {
+    let (mut actor, _rx) = simulator_actor(&default_target());
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.preset_id.as_deref(), Some("free_training"));
+    assert_eq!(actor.snapshot.status, "running");
+    assert!(actor.snapshot.actions.pause && actor.snapshot.actions.sighter);
+    assert!(!actor.snapshot.actions.start);
+    let (mut actor, _rx) = manual_actor("issf_10m_ap_qualification", "simulator");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.status, "created");
+    assert!(actor.snapshot.actions.start && actor.snapshot.actions.cancel);
+    assert_eq!(actor.snapshot.phases.len(), 2);
+    assert!(actor
+        .new_session(with_preset(
+            spec("bad", &default_target(), "simulator"),
+            "no_such_preset"
+        ))
+        .is_err());
+}
+
+#[test]
+fn fr_ses_002_cancel_from_created_deletes_the_session() {
+    let (mut actor, _rx) = manual_actor("issf_10m_ap_qualification", "simulator");
+    let id = actor.snapshot.session_id.clone().expect("id");
+    act(&mut actor, "session.cancel").expect("cancel");
+    assert_eq!(actor.snapshot.status, "idle");
+    assert!(actor.snapshot.session_id.is_none());
+    assert_eq!(actor.pending_deletes, vec![id]);
+    assert!(act(&mut actor, "session.start").is_err());
+}
+
+#[test]
+fn fr_ses_002_discard_needs_confirmation_and_commits_after_the_undo_window() {
+    let (mut actor, _rx) = simulator_actor(&default_target());
+    let id = actor.snapshot.session_id.clone().expect("id");
+    act(&mut actor, "session.end").expect("end");
+    assert!(actor
+        .action("session.discard", &json!({"confirm": false}))
+        .is_err());
+    actor
+        .action("session.discard", &json!({"confirm": true}))
+        .expect("discard");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.status, "discarded");
+    assert_eq!(actor.snapshot.discard_at_us, Some(10_000_000));
+    assert!(actor.snapshot.actions.discard_undo);
+    act(&mut actor, "session.discard.undo").expect("undo");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.status, "ended");
+    actor.set_manual_clock(1_000_000);
+    actor
+        .action("session.discard", &json!({"confirm": true}))
+        .expect("discard again");
+    actor.set_manual_clock(10_999_999);
+    assert!(actor.pending_deletes.is_empty());
+    actor.set_manual_clock(11_000_000);
+    assert_eq!(actor.snapshot.status, "idle");
+    assert_eq!(actor.pending_deletes, vec![id]);
+}
+
+#[test]
+fn e2e_05_fr_ses_003_pause_rejects_shots_with_reason_paused_and_stops_timers() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    actor.set_manual_clock(1_000_000);
+    act(&mut actor, "session.pause").expect("pause");
+    actor.set_manual_clock(5_000_000);
+    let error = act(&mut actor, "sim.shot").expect_err("paused");
+    assert!(error.contains("paused"), "{error}");
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.elapsed_us, 1_000_000, "active time stopped");
+    let timer = actor.snapshot.timer.clone().expect("timer");
+    assert!(!timer.timer_running);
+    let event = actor.snapshot.sound_events.last().expect("logged");
+    assert_eq!(
+        (event.accepted, event.reason.as_deref()),
+        (false, Some("paused"))
+    );
+    assert_eq!(actor.snapshot.rejections.get("paused"), Some(&1));
+    assert!(events(&mut rx)
+        .iter()
+        .any(|e| e.kind == "sound" && e.data["reason"] == "paused"));
+    act(&mut actor, "session.resume").expect("resume");
+    actor.set_manual_clock(6_000_000);
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.elapsed_us, 2_000_000);
+    assert!(actor.snapshot.shots.is_empty());
+}
+
+#[test]
+fn e2e_15_fr_par_008_preview_tracks_but_rejects_shots_with_reason_preview() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    actor
+        .action("session.preview", &json!({"on": true}))
+        .expect("preview");
+    run_simulator(&mut actor, oosst_core::simulator_cycle(1).end_us);
+    let sent = events(&mut rx);
+    assert!(
+        sent.iter().filter(|e| e.kind == "aim").count() > 300,
+        "tracking runs"
+    );
+    assert!(actor.snapshot.shots.is_empty());
+    assert!(
+        actor.simulator_skipped_shots >= 2,
+        "automatic shots rejected"
+    );
+    let error = act(&mut actor, "sim.shot").expect_err("preview");
+    assert!(error.contains("preview"), "{error}");
+    actor.sync_snapshot();
+    assert!(actor.snapshot.preview);
+    assert!(actor.snapshot.rejections["preview"] >= 3);
+    assert!(
+        actor.snapshot.elapsed_us > 20_000_000,
+        "timers keep running"
+    );
+    // Episodes run in preview and are flagged (docs/12 §2).
+    assert!(actor
+        .snapshot
+        .episodes
+        .iter()
+        .any(|e| e.kind == EpisodeKind::NonShot && e.preview));
+    actor
+        .action("session.preview", &json!({"on": false}))
+        .expect("preview off");
+    run_simulator(&mut actor, oosst_core::simulator_cycle(2).end_us);
+    assert_eq!(actor.snapshot.shots.len(), 1);
+}
+
+#[test]
+fn fr_ses_005_sighter_toggle_marks_following_shots_in_free_training() {
+    let (mut actor, _rx) = simulator_actor(&default_target());
+    camera_shot(&mut actor, 1_000_000, 1.0).expect("practice");
+    actor
+        .action("session.sighter", &json!({"on": true}))
+        .expect("sighter on");
+    camera_shot(&mut actor, 5_000_000, 2.0).expect("sighter");
+    actor
+        .action("session.sighter", &json!({"on": false}))
+        .expect("sighter off");
+    camera_shot(&mut actor, 9_000_000, 3.0).expect("practice");
+    let kinds: Vec<_> = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|s| (s.kind, s.display_number))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            (ShotKind::Practice, Some(1)),
+            (ShotKind::Sighter, Some(1)),
+            (ShotKind::Practice, Some(2)),
+        ]
+    );
+}
+
+#[test]
+fn e2e_04_fr_ses_006_undo_restore_delete_and_promote_with_totals_and_audit() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    for (k, x) in [1.0, 2.0, 3.0].into_iter().enumerate() {
+        camera_shot(&mut actor, (k as i64 + 1) * 4_000_000, x).expect("shot");
+    }
+    let total = |actor: &mut Actor| {
+        actor.sync_snapshot();
+        let summary = actor.snapshot.summary.clone().expect("summary");
+        summary
+            .by_kind
+            .get(&ShotKind::Practice)
+            .map_or((0, 0), |t| (t.shots, t.total_tenths))
+    };
+    let all: u32 = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|s| u32::from(s.score_tenths))
+        .sum();
+    assert_eq!(total(&mut actor), (3, all));
+    actor
+        .action("shot.delete", &json!({"shot_id": 0}))
+        .expect("delete");
+    let numbers: Vec<_> = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|s| s.display_number)
+        .collect();
+    assert_eq!(numbers, vec![None, Some(1), Some(2)], "display renumbering");
+    let first = u32::from(actor.snapshot.shots[0].score_tenths);
+    assert_eq!(total(&mut actor), (2, all - first));
+    act(&mut actor, "shot.undo").expect("undo");
+    assert_eq!(actor.snapshot.shots[2].status, ShotStatus::Deleted);
+    actor
+        .action("shot.restore", &json!({"shot_id": 0}))
+        .expect("restore");
+    assert!(actor
+        .action("shot.restore", &json!({"shot_id": 1}))
+        .is_err());
+    let actions: Vec<_> = actor.snapshot.audit.iter().map(|a| a.action).collect();
+    assert_eq!(
+        actions,
+        vec![AuditAction::Delete, AuditAction::Undo, AuditAction::Restore]
+    );
+    let sent = events(&mut rx);
+    assert!(sent
+        .iter()
+        .any(|e| e.kind == "shot.updated" && e.data["status"] == "deleted"));
+    // Promote: a decision refused by the re-arm gate becomes a shot.
+    actor.set_manual_clock(14_000_000);
+    let refused = actor
+        .decide_shot(14_000_000, SoundSource::Camera, camera_aim(0.5, 0.0), true)
+        .expect_err("not re-armed");
+    assert!(refused.contains("Move aim"));
+    let event = actor.snapshot.sound_events.last().cloned().expect("event");
+    assert_eq!(event.reason.as_deref(), Some("not_aiming"));
+    actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .expect("promote");
+    let promoted = actor.snapshot.shots.last().expect("promoted shot");
+    assert_eq!((promoted.t_us, promoted.x_mm), (14_000_000, 0.5));
+    assert_eq!(promoted.sound_event_id, Some(event.id));
+    assert!(actor
+        .snapshot
+        .sound_events
+        .iter()
+        .any(|e| e.id == event.id && e.promoted));
+    assert!(actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .is_err());
+    assert_eq!(total(&mut actor).0, 3);
+}
+
+#[test]
+fn fr_sco_006_projectile_override_takes_precedence_in_scoring() {
+    // 8.3 mm from centre on the 10 m pistol target: a 4.5 mm pellet edge is
+    // outside the 10 ring, a 5.6 mm one touches it.
+    let (mut default, _rx) = simulator_actor(&default_target());
+    camera_shot(&mut default, 1_000_000, 8.3).expect("shot");
+    let (sender, _rx2) = broadcast::channel(1024);
+    let mut wide = Actor::new(sender);
+    let mut session = spec("wide", &default_target(), "simulator");
+    session.projectile_mm = Some(5.6);
+    wide.new_session(session).expect("session");
+    wide.set_manual_clock(0);
+    camera_shot(&mut wide, 1_000_000, 8.3).expect("shot");
+    assert_eq!(default.snapshot.projectile_mm, Some(4.5));
+    assert_eq!(wide.snapshot.projectile_mm, Some(5.6));
+    assert_eq!(default.snapshot.shots[0].score_int, 9);
+    assert_eq!(wide.snapshot.shots[0].score_int, 10);
+}
+
+#[test]
+fn fr_mod_001_match_preset_runs_sighting_then_match_with_phase_totals() {
+    let (mut actor, mut rx) = manual_actor("issf_10m_ap_qualification", "simulator");
+    act(&mut actor, "session.start").expect("start");
+    camera_shot(&mut actor, 2_000_000, 1.0).expect("sighter");
+    assert!(actor
+        .action("session.sighter", &json!({"on": true}))
+        .is_err());
+    act(&mut actor, "session.phase.next").expect("match begins");
+    camera_shot(&mut actor, 6_000_000, 2.0).expect("match shot");
+    camera_shot(&mut actor, 10_000_000, 3.0).expect("match shot");
+    let kinds: Vec<_> = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|s| (s.kind, s.display_number, s.phase_index))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            (ShotKind::Sighter, Some(1), 0),
+            (ShotKind::Match, Some(1), 1),
+            (ShotKind::Match, Some(2), 1),
+        ]
+    );
+    actor.sync_snapshot();
+    let summary = actor.snapshot.summary.clone().expect("summary");
+    assert_eq!(summary.phases.len(), 2);
+    assert_eq!(summary.by_kind[&ShotKind::Match].shots, 2);
+    assert_eq!(summary.series.len(), 2, "persisted series rows");
+    let timer = actor.snapshot.timer.clone().expect("timer");
+    assert_eq!(timer.label.as_deref(), Some("Match"));
+    assert!(timer.remaining_us.is_some_and(|r| r <= 4_500_000_000));
+    let sent = events(&mut rx);
+    assert!(sent
+        .iter()
+        .any(|e| e.kind == "signal.cue" && e.data["value"] == "match_begins"));
+    assert!(sent.iter().any(|e| e.kind == "timer"));
+}
+
+#[test]
+fn fr_shot_006_created_at_decision_updated_after_follow_through_and_mpi_patch() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    let first = oosst_core::simulator_cycle(0).shot_us;
+    run_simulator(&mut actor, first + 1_000_000);
+    let sent = events(&mut rx);
+    let created = sent
+        .iter()
+        .find(|e| e.kind == "shot.created")
+        .expect("shot.created");
+    assert_eq!(created.t_us, first);
+    assert_eq!(created.data["followthrough_complete"], false);
+    assert!(created.data["metrics"]["aiming_time_s"].is_number());
+    assert!(!sent.iter().any(|e| e.kind == "shot.updated"));
+    run_simulator(&mut actor, first + 1_600_000);
+    let sent = events(&mut rx);
+    let updated = sent
+        .iter()
+        .find(|e| e.kind == "shot.updated")
+        .expect("shot.updated after the post-shot window");
+    assert_eq!(updated.data["followthrough_complete"], true);
+    assert!(updated.data["metrics"]["followthrough_mm"].is_number());
+    // The second shot moves the MPI: earlier 10a0 values change in one patch.
+    run_simulator(&mut actor, oosst_core::simulator_cycle(1).shot_us + 100_000);
+    let sent = events(&mut rx);
+    let patch = sent
+        .iter()
+        .find(|e| e.kind == "shot.metrics_patch")
+        .expect("metrics patch");
+    assert!(patch.data["metrics"]["p10a0"]["0"].is_number());
+}
+
+#[test]
+fn fr_trk_002_fr_trk_004_shot_episodes_end_after_the_post_shot_window() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    run_simulator(&mut actor, oosst_core::simulator_cycle(2).end_us);
+    actor.sync_snapshot();
+    let shot_episodes: Vec<_> = actor
+        .snapshot
+        .episodes
+        .iter()
+        .filter(|e| e.kind == EpisodeKind::Shot)
+        .collect();
+    assert_eq!(shot_episodes.len(), 3);
+    for (episode, shot) in shot_episodes.iter().zip(&actor.snapshot.shots) {
+        assert_eq!(episode.shot_ids, vec![shot.id]);
+        assert_eq!(shot.episode_id, Some(episode.id));
+        assert_eq!(
+            episode.t_end_us,
+            shot.t_us + 1_500_000,
+            "follow-through recorded"
+        );
+        assert!(shot.followthrough_complete);
+    }
+    let sent = events(&mut rx);
+    assert!(sent.iter().filter(|e| e.kind == "episode.start").count() >= 3);
+    assert!(sent.iter().filter(|e| e.kind == "episode.end").count() >= 3);
+    assert_eq!(
+        actor.snapshot.aiming_state.map(|s| json!(s)),
+        Some(json!("NO_TARGET"))
+    );
+}
