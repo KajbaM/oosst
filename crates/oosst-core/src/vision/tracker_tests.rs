@@ -207,6 +207,86 @@ fn fr_det_009_scripted_one_frame_spike_is_reclassified_and_retracted() {
 }
 
 #[test]
+fn fr_det_009_held_sample_is_provisional_and_a_spike_retracts_its_seq() {
+    let mut run = Run::new(config(LOCKED, true));
+    let blank = vec![200; 640 * 480];
+    let frame = LumaFrame::packed(640, 480, &blank).unwrap();
+    let mut step = |run: &mut Run, u: f64| {
+        run.det.set(vec![cand(u, 200.0, 20.0, 0.9)]);
+        let k = run.k;
+        run.k += 1;
+        let released = run
+            .tracker
+            .process(&frame, k * PERIOD, k as u64, &run.det, None);
+        run.out.extend(released.iter().copied());
+        released
+    };
+    for k in 0..10 {
+        let released = step(&mut run, 300.0 + 0.5 * f64::from(k));
+        // The new valid sample waits for its look-ahead frame.
+        let held = released.held.expect("held sample");
+        assert_eq!(held.seq, k as u64);
+        assert!(held.is_valid());
+        assert_eq!(run.tracker.held().map(|s| s.seq), Some(held.seq));
+        assert!(released.iter().all(|s| s.retract_seq.is_none()));
+    }
+    // Frame 10 is 30 px off the path: it is provisional first.
+    let released = step(&mut run, 340.0);
+    assert_eq!(released.held.map(|s| s.seq), Some(10));
+    // Frame 11 is back on the path: frame 10 is released as a spike.
+    let released = step(&mut run, 305.5);
+    let spike = released.iter().next().expect("spike released");
+    assert_eq!(spike.sample.seq, 10);
+    assert_eq!(spike.retract_seq, Some(10));
+    assert_ne!(spike.sample.flags & flags::SPIKE, 0);
+    assert_eq!(released.held.map(|s| s.seq), Some(11));
+    // Rejected samples are not held.
+    let released = step(&mut run, f64::NAN);
+    assert!(released.held.is_none() && run.tracker.held().is_none());
+    // Without the spike filter nothing is held.
+    let mut direct = Run::new(config(LOCKED, false));
+    direct.det.set(vec![cand(300.0, 200.0, 20.0, 0.9)]);
+    let released = direct.tracker.process(&frame, 0, 0, &direct.det, None);
+    assert_eq!((released.len(), released.held), (1, None));
+}
+
+#[test]
+fn fr_det_010_short_gaps_mark_an_interpolated_join_and_long_gaps_do_not() {
+    // 100 fps: interp_max 25 ms bridges one missing frame (20 ms), not two.
+    let mut run = Run::new(config(LOCKED, false));
+    let on = |k: i64| vec![cand(300.0 + 0.5 * k as f64, 200.0, 20.0, 0.9)];
+    for k in 0..6 {
+        run.frame(on(k));
+    }
+    run.frame(vec![]); // 6: no candidate
+    run.frame(on(7));
+    run.frame(vec![]); // 8
+    run.frame(vec![]); // 9
+    run.frame(on(10));
+    run.frame(on(11));
+    let joins: Vec<u64> = run
+        .out
+        .iter()
+        .filter(|s| s.interpolated_join)
+        .map(|s| s.sample.seq)
+        .collect();
+    assert_eq!(joins, [7]);
+    // The longer gap (30 ms) is joined solid: it is shorter than
+    // gap_break (40 ms), so no new segment starts.
+    let ten = run.out.iter().find(|s| s.sample.seq == 10).unwrap();
+    assert!(!ten.segment_start && !ten.interpolated_join);
+    // The metric samples interpolate exactly the marked gap.
+    let samples: Vec<AimSample> = run.out.iter().map(|s| s.sample).collect();
+    let metric = super::gaps::metric_samples(&samples, &run.tracker.config().limits);
+    let fills: Vec<u64> = metric
+        .iter()
+        .filter(|s| s.flags & flags::INTERPOLATED != 0)
+        .map(|s| s.seq)
+        .collect();
+    assert_eq!(fills, [6]);
+}
+
+#[test]
 fn fr_det_009_spike_during_steady_motion_is_caught() {
     // 3 px/frame sway: the original §6.2 neighbour test (‖k+1 − k−1‖ <
     // J/2 = 2·step) sat exactly on its boundary and missed this spike.

@@ -165,11 +165,12 @@ J = max(3 px, 4 × the median inter-frame step over the last 0.5 s).
 
 *Revised 2026-11-03.* The first version required ‖c_k − c_{k−1}‖ > J, ‖c_{k+1} − c_k‖ > J and ‖c_{k+1} − c_{k−1}‖ < J/2. Under steady motion of v px/frame the last test compares 2v with J/2 = 2·median ≈ 2v, so it sat on its own boundary and missed spikes whenever the aim moved faster than ≈ 0.75 px/frame. Measuring k against the midpoint of its neighbours is invariant to steady motion, and a real step that stays is still not a spike because then its neighbours disagree by more than J.
 
-This adds exactly one frame of latency (10 ms at 100 fps). The live view may draw sample k provisionally and **must** retract it when it is reclassified (protocol message `aim.retract`, `17-api-and-protocol.md`). Alternatively, the live view waits one frame (`display.spike_delay`, default on).
+This adds exactly one frame of latency (10 ms at 100 fps). The live view may draw sample k provisionally and **must** retract it when it is reclassified (protocol message `aim.retract`, `17-api-and-protocol.md`). Alternatively, the live view waits one frame (`display.spike_delay`, default on). The core tracker gives both paths: each call returns the held sample as provisional (`Released::held`), and a released spike carries the `seq` to retract (`TrackedSample::retract_seq`).
 
 ### 6.3 Gaps
 - `gap_break_ms` (default `max(40, 3.5 × frame_period)`): if consecutive valid samples are farther apart than this, the trace polyline **breaks**. No connecting line is drawn.
 - `interp_max_ms` (default `2.5 × frame_period`): gaps up to this length are filled by linear interpolation for **metric** computations only. Filled samples are flagged `interpolated`. The live and replay views draw them dashed (`display.show_interpolated`, default dashed).
+- The tracker marks a released valid sample with `interpolated_join` when it joins the previous valid sample across a gap of at most `interp_max_ms`. The views draw that join dashed. `gaps::metric_samples` fills the same gap for metrics.
 - Every gap is counted. The status footer shows `tracking quality = valid_samples / expected_samples` over the last 10 s.
 
 ### 6.4 Prediction filter

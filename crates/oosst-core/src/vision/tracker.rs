@@ -84,6 +84,10 @@ pub struct Tracker {
     scratch: Vec<f64>,
     threshold: ThresholdState,
     last_frame: Option<FrameReport>,
+    /// Time of the last released valid sample and the number of released
+    /// samples after it that are not valid (FR-DET-010).
+    last_released_valid_us: Option<i64>,
+    not_valid_since: u32,
 }
 
 impl Tracker {
@@ -101,6 +105,8 @@ impl Tracker {
             scratch: Vec::with_capacity(MAX_STEPS),
             threshold: ThresholdState::default(),
             last_frame: None,
+            last_released_valid_us: None,
+            not_valid_since: 0,
         }
     }
 
@@ -232,6 +238,7 @@ impl Tracker {
                 };
                 if self.config.gate.spike_filter {
                     self.pending = Some(pending);
+                    released.held = Some(self.provisional(&pending));
                 } else {
                     released.push(self.confirm(&pending));
                 }
@@ -243,6 +250,23 @@ impl Tracker {
             }
         }
         released
+    }
+
+    /// The held sample as a client may draw it before the look-ahead
+    /// confirms it (FR-DET-009).
+    fn provisional(&self, pending: &Pending) -> AimSample {
+        let mut sample = pending.sample;
+        if let Some(transform) = &self.config.transform {
+            fill_mm(&mut sample, transform);
+        }
+        sample
+    }
+
+    /// The valid sample that waits for its look-ahead frame, if any.
+    pub fn held(&self) -> Option<AimSample> {
+        self.pending
+            .as_ref()
+            .map(|pending| self.provisional(pending))
     }
 
     /// Releases the held sample without look-ahead (end of stream).
@@ -480,10 +504,7 @@ impl Tracker {
                 .push_back((pending.fix.t_us, prev.dist(pending.fix.u, pending.fix.v)));
         }
         self.counters.valid += 1;
-        let mut sample = pending.sample;
-        if let Some(transform) = &self.config.transform {
-            fill_mm(&mut sample, transform);
-        }
+        let sample = self.provisional(pending);
         self.release(sample)
     }
 
@@ -492,7 +513,9 @@ impl Tracker {
         sample.x_mm = f32::NAN;
         sample.y_mm = f32::NAN;
         self.counters.spikes += 1;
-        self.release(sample)
+        let mut item = self.release(sample);
+        item.retract_seq = Some(sample.seq);
+        item
     }
 
     fn finish_rejected(&mut self, sample: AimSample) -> TrackedSample {
@@ -512,12 +535,26 @@ impl Tracker {
         if observation.segment_start {
             self.counters.segments += 1;
         }
+        let interpolated_join = sample.is_valid()
+            && !observation.segment_start
+            && self.not_valid_since > 0
+            && self.last_released_valid_us.is_some_and(|last| {
+                sample.t_us.saturating_sub(last) <= self.config.limits.interp_max_us
+            });
+        if sample.is_valid() {
+            self.last_released_valid_us = Some(sample.t_us);
+            self.not_valid_since = 0;
+        } else {
+            self.not_valid_since = self.not_valid_since.saturating_add(1);
+        }
         TrackedSample {
             sample,
             state: observation.state,
             segment_start: observation.segment_start,
             ended: observation.ended,
             started: observation.started,
+            retract_seq: None,
+            interpolated_join,
         }
     }
 }
