@@ -28,6 +28,9 @@ import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { formatScore } from './score';
+import { settingSchema } from './settingsSchema';
+import { StationStream, stationSocketUrl } from './stream';
+import type { StreamStatus } from './stream';
 import SessionStats from './SessionStats';
 import ShotCorrection from './ShotCorrection';
 import TargetView from './TargetView';
@@ -169,7 +172,8 @@ export default function App() {
   const shotsRef = useRef<Shot[]>([]);
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const snapshotHandler = useRef<((snapshot: Snapshot) => void) | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
+  const connected = streamStatus?.state === 'connected';
   const [view, setView] = useState<'live' | 'settings' | 'history' | 'diagnostics'>('live');
   const [historySelection, setHistorySelection] = useState<{ id: string | null; shot: number | null }>({
     id: null,
@@ -260,64 +264,71 @@ export default function App() {
       })
       .catch(() => setError('Station unavailable. Start the OOSST station to connect.'));
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/ws`);
-    socket.onopen = () => setConnected(true);
-    socket.onclose = () => setConnected(false);
-    socket.onerror = () => setConnected(false);
-    socket.onmessage = (message) => {
-      if (!active) return;
-      const event = JSON.parse(message.data) as WireEvent;
-      if (event.type === 'aim' && typeof event.data === 'object' && event.data !== null) {
-        const point = event.data as AimPoint;
-        if (typeof event.t_us === 'number' && typeof event.seq === 'number') {
-          liveTrace.push_sample(point.x_mm, point.y_mm, event.t_us, event.seq);
+    // oosst.v1 client (FR-NET-002, FR-NET-005): handshake, resume after a
+    // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
+    const spikeDelay = settingSchema('display', 'spike_delay')?.default;
+    const stream = new StationStream({
+      url: stationSocketUrl(),
+      spikeDelay: typeof spikeDelay === 'boolean' ? spikeDelay : true,
+      onStatus: setStreamStatus,
+      onEvent: (event: WireEvent) => {
+        if (!active) return;
+        if (event.type === 'aim.retract' && typeof event.data === 'object' && event.data !== null) {
+          // FR-DET-009: the station marked a provisional sample as a spike. Remove it.
+          const { seq } = event.data as { seq?: number };
+          if (typeof seq === 'number' && liveTrace.retract_sample(seq)) refreshTrace();
+        } else if (event.type === 'aim' && typeof event.data === 'object' && event.data !== null) {
+          const point = event.data as AimPoint;
+          if (typeof event.t_us === 'number' && typeof event.seq === 'number') {
+            liveTrace.push_sample(point.x_mm, point.y_mm, event.t_us, event.seq);
+            refreshTrace();
+          }
+        } else if (event.type === 'state' && isSnapshot(event.data)) {
+          acceptSnapshot(event.data);
+        } else if (event.type === 'shot' && isShot(event.data)) {
+          const shot = event.data;
+          liveTrace.observe_shot(event.t_us ?? shot.t_us);
+          lastShotNumber = Math.max(lastShotNumber, shot.number);
           refreshTrace();
+          setSnapshot((current) => ({
+            ...current,
+            shots: current.shots.some((existing) => existing.number === shot.number)
+              ? current.shots
+              : [...current.shots, shot],
+          }));
+        } else if (event.type === 'trace_settings' && typeof event.data === 'object' && event.data !== null) {
+          receivedTraceSettings = true;
+          acceptTraceSettings(event.data as TraceSettingsConfig, event.t_us ?? 0);
+        } else if (event.type === 'correction' && typeof event.data === 'object' && event.data !== null) {
+          // FR-CAL-014: the station moved stored samples in scope; move ours too.
+          const plan = event.data as { dx_mm: number; dy_mm: number; from_us: number | null };
+          liveTrace.translate_from(plan.dx_mm, plan.dy_mm, plan.from_us ?? Number.NaN);
+          refreshTrace();
+        } else if (event.type === 'trigger' && typeof event.data === 'object' && event.data !== null) {
+          const decision = event.data as { accepted: boolean; reason: string; level_dbfs?: number };
+          if (!decision.accepted)
+            setTriggerNotice({
+              reason: decision.reason,
+              level: decision.level_dbfs,
+              id: event.seq ?? Date.now(),
+            });
+        } else if (event.type === 'tracking_lost') {
+          liveTrace.observe_absence(event.t_us ?? 0);
+          refreshTrace();
+        } else if (event.type === 'error') {
+          setError((event.data as { message?: string })?.message ?? 'Station error');
+        } else if (event.type === 'gap') {
+          liveTrace.break_path();
+          refreshTrace();
+          setError('A live stream gap was reported by the station.');
         }
-      } else if (event.type === 'state' && isSnapshot(event.data)) {
-        acceptSnapshot(event.data);
-      } else if (event.type === 'shot' && isShot(event.data)) {
-        const shot = event.data;
-        liveTrace.observe_shot(event.t_us ?? shot.t_us);
-        lastShotNumber = Math.max(lastShotNumber, shot.number);
-        refreshTrace();
-        setSnapshot((current) => ({
-          ...current,
-          shots: current.shots.some((existing) => existing.number === shot.number)
-            ? current.shots
-            : [...current.shots, shot],
-        }));
-      } else if (event.type === 'trace_settings' && typeof event.data === 'object' && event.data !== null) {
-        receivedTraceSettings = true;
-        acceptTraceSettings(event.data as TraceSettingsConfig, event.t_us ?? 0);
-      } else if (event.type === 'correction' && typeof event.data === 'object' && event.data !== null) {
-        // FR-CAL-014: the station moved stored samples in scope; move ours too.
-        const plan = event.data as { dx_mm: number; dy_mm: number; from_us: number | null };
-        liveTrace.translate_from(plan.dx_mm, plan.dy_mm, plan.from_us ?? Number.NaN);
-        refreshTrace();
-      } else if (event.type === 'trigger' && typeof event.data === 'object' && event.data !== null) {
-        const decision = event.data as { accepted: boolean; reason: string; level_dbfs?: number };
-        if (!decision.accepted)
-          setTriggerNotice({
-            reason: decision.reason,
-            level: decision.level_dbfs,
-            id: event.seq ?? Date.now(),
-          });
-      } else if (event.type === 'tracking_lost') {
-        liveTrace.observe_absence(event.t_us ?? 0);
-        refreshTrace();
-      } else if (event.type === 'error') {
-        setError((event.data as { message?: string })?.message ?? 'Station error');
-      } else if (event.type === 'gap') {
-        liveTrace.break_path();
-        refreshTrace();
-        setError('A live stream gap was reported by the station.');
-      }
-    };
+      },
+    });
+    stream.start();
     return () => {
       active = false;
       window.cancelAnimationFrame(frame);
-      socket.close();
+      stream.stop();
       traceRef.current = null;
       snapshotHandler.current = null;
       liveTrace.free();
@@ -518,7 +529,16 @@ export default function App() {
             </button>
           </div>
           <span className="topbar-divider" />
-          <span className={`connection ${connected ? 'is-online' : ''}`}>
+          <span
+            className={`connection ${connected ? 'is-online' : ''}`}
+            data-stream-state={streamStatus?.state ?? 'connecting'}
+            data-stream-protocol={streamStatus?.protocol ?? ''}
+            data-stream-gaps={streamStatus?.gaps ?? 0}
+            data-stream-reconnects={streamStatus?.reconnects ?? 0}
+            data-aim-first-seq={streamStatus?.aimFirstSeq ?? ''}
+            data-aim-last-seq={streamStatus?.aimLastSeq ?? ''}
+            data-aim-received={streamStatus?.aimReceived ?? 0}
+          >
             {connected ? <Wifi size={15} /> : <WifiOff size={15} />}
             {connected ? 'STATION CONNECTED' : 'WAITING FOR STATION'}
           </span>
@@ -799,8 +819,21 @@ export default function App() {
           <footer className="status-footer">
             <span>
               <i className={`footer-indicator ${connected ? 'active' : ''}`} />{' '}
-              {connected ? 'STREAMING' : 'DISCONNECTED'}
+              {connected
+                ? 'STREAMING'
+                : streamStatus?.state === 'reconnecting'
+                  ? 'RECONNECTING'
+                  : 'DISCONNECTED'}
             </span>
+            {connected && streamStatus?.e2eP50Ms != null && (
+              <span title="Live latency from sample time to this screen (p50 / p95), docs/17 §3.8">
+                LATENCY{' '}
+                <strong>
+                  {Math.round(streamStatus.e2eP50Ms)} /{' '}
+                  {Math.round(streamStatus.e2eP95Ms ?? streamStatus.e2eP50Ms)} ms
+                </strong>
+              </span>
+            )}
             <span>
               TRACE SAMPLES <strong>{trace?.points ?? 0}</strong>
             </span>
