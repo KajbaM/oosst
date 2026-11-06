@@ -27,6 +27,39 @@ pub const REARM_DB: f64 = 6.0;
 pub const SNIPPET_PRE_MS: f64 = 200.0;
 /// Snippet after the onset (docs/09 §8).
 pub const SNIPPET_POST_MS: f64 = 400.0;
+/// Stored snippets of rejected candidates per session (docs/09 §8).
+pub const SNIPPET_REJECTED_CAP: u32 = 300;
+
+/// What the storage does with a candidate's snippet (docs/09 §8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnippetStore {
+    /// Store it as an attachment.
+    Store,
+    /// `audio.save_snippets` excludes it.
+    Policy,
+    /// The session already holds [`SNIPPET_REJECTED_CAP`] rejected snippets.
+    Capped,
+}
+
+/// Applies `audio.save_snippets` and the rejected-snippet cap
+/// (FR-SHOT-009). `rejected_stored` counts the session's stored snippets
+/// of rejected candidates.
+#[must_use]
+pub fn snippet_store(
+    policy: crate::settings::SaveSnippets,
+    accepted: bool,
+    rejected_stored: u32,
+) -> SnippetStore {
+    use crate::settings::SaveSnippets;
+    match (policy, accepted) {
+        (SaveSnippets::Off, _) | (SaveSnippets::Accepted, false) => SnippetStore::Policy,
+        (_, true) => SnippetStore::Store,
+        (SaveSnippets::AcceptedAndRejected, false) if rejected_stored >= SNIPPET_REJECTED_CAP => {
+            SnippetStore::Capped
+        }
+        (SaveSnippets::AcceptedAndRejected, false) => SnippetStore::Store,
+    }
+}
 /// Raw-sample ring (docs/09 §1).
 pub const RAW_RING_MS: f64 = 5000.0;
 /// Longest gap filled with silence.
@@ -564,6 +597,27 @@ mod tests {
                 ..config
             })
             .is_err());
+    }
+
+    #[test]
+    fn fr_shot_009_snippet_policy_and_rejected_cap() {
+        use crate::settings::SaveSnippets::{Accepted, AcceptedAndRejected, Off};
+        assert_eq!(snippet_store(Off, true, 0), SnippetStore::Policy);
+        assert_eq!(snippet_store(Accepted, true, 0), SnippetStore::Store);
+        assert_eq!(snippet_store(Accepted, false, 0), SnippetStore::Policy);
+        assert_eq!(
+            snippet_store(AcceptedAndRejected, false, 299),
+            SnippetStore::Store
+        );
+        assert_eq!(
+            snippet_store(AcceptedAndRejected, false, SNIPPET_REJECTED_CAP),
+            SnippetStore::Capped
+        );
+        // The cap applies to rejected candidates only.
+        assert_eq!(
+            snippet_store(AcceptedAndRejected, true, 1000),
+            SnippetStore::Store
+        );
     }
 
     #[test]

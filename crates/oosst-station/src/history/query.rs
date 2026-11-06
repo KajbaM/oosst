@@ -1,0 +1,288 @@
+//! Library reads for `/api/v1/sessions…` (docs/17 §4.5–§4.7). Every read
+//! uses its own read-only connection and never changes stored data.
+
+use super::{aim, error, HistoryStore};
+use rusqlite::{params, types::Value as SqlValue, Connection, OptionalExtension, Row};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+/// `GET /api/v1/sessions` filters (docs/17 §4.5).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SessionFilter {
+    pub shooter_id: Option<String>,
+    pub discipline_id: Option<String>,
+    pub target_id: Option<String>,
+    /// ISO-8601 UTC, inclusive (`started_utc >= from`).
+    pub from: Option<String>,
+    /// ISO-8601 UTC, exclusive (`started_utc < to`).
+    pub to: Option<String>,
+    /// Text in the title, notes or tags.
+    pub q: Option<String>,
+    pub limit: Option<u32>,
+    /// `next_cursor` of the previous page.
+    pub cursor: Option<String>,
+}
+
+/// Row sets of `GET /api/v1/sessions/{id}/<rows>`.
+#[derive(Clone, Copy, Debug)]
+pub enum Rows {
+    Shots { include_deleted: bool },
+    Series,
+    Phases,
+    Episodes,
+    SoundEvents,
+    Audit,
+    Streams,
+}
+
+const SESSION_COLUMNS: &str = "id,title,status,target_id,input_mode,shooter_id,equipment_id,
+    calibration_profile_id,discipline_id,distance_m,print_scale,projectile_mm,fire_mode,started_utc,
+    updated_utc,ended_utc,duration_us,preview,discard_after_utc,notes,tags_json,conditions_json,
+    summary_json,computed_with,core_version";
+
+/// One row as a JSON object. Columns named `*_json` are parsed.
+fn object(row: &Row<'_>) -> rusqlite::Result<Value> {
+    let statement = row.as_ref();
+    let mut map = Map::new();
+    for index in 0..statement.column_count() {
+        let name = statement.column_name(index)?.to_owned();
+        let value = match row.get::<_, SqlValue>(index)? {
+            SqlValue::Null => Value::Null,
+            SqlValue::Integer(v) => json!(v),
+            SqlValue::Real(v) => json!(v),
+            SqlValue::Text(text) if name.ends_with("_json") => {
+                serde_json::from_str(&text).unwrap_or(Value::String(text))
+            }
+            SqlValue::Text(text) => Value::String(text),
+            SqlValue::Blob(bytes) => json!(bytes.len()),
+        };
+        let name = name
+            .strip_suffix("_json")
+            .map_or(name.clone(), str::to_owned);
+        map.insert(name, value);
+    }
+    Ok(Value::Object(map))
+}
+
+fn all(
+    connection: &Connection,
+    sql: &str,
+    args: &[&dyn rusqlite::ToSql],
+) -> Result<Vec<Value>, String> {
+    connection
+        .prepare(sql)
+        .map_err(error)?
+        .query_map(args, object)
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)
+}
+
+fn exists(connection: &Connection, id: &str) -> Result<bool, String> {
+    connection
+        .query_row("SELECT 1 FROM session WHERE id=?1", [id], |_| Ok(()))
+        .optional()
+        .map(|row| row.is_some())
+        .map_err(error)
+}
+
+impl HistoryStore {
+    /// Session list with filters and a cursor (newest first).
+    pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Value, String> {
+        let connection = self.reader()?;
+        let limit = filter.limit.unwrap_or(100).clamp(1, 500);
+        let (cursor_started, cursor_id) = match filter.cursor.as_deref() {
+            Some(cursor) => {
+                let (started, id) = cursor.split_once('|').ok_or("Invalid cursor")?;
+                (Some(started.to_owned()), Some(id.to_owned()))
+            }
+            None => (None, None),
+        };
+        let like = filter.q.as_ref().map(|q| format!("%{q}%"));
+        let sql = format!(
+            "SELECT {SESSION_COLUMNS} FROM session WHERE status!='discarded'
+            AND (?1 IS NULL OR shooter_id=?1) AND (?2 IS NULL OR discipline_id=?2)
+            AND (?3 IS NULL OR target_id=?3) AND (?4 IS NULL OR started_utc>=?4)
+            AND (?5 IS NULL OR started_utc<?5)
+            AND (?6 IS NULL OR title LIKE ?6 OR notes LIKE ?6 OR tags_json LIKE ?6)
+            AND (?7 IS NULL OR started_utc<?7 OR (started_utc=?7 AND id<?8))
+            ORDER BY started_utc DESC,id DESC LIMIT ?9"
+        );
+        let sessions = all(
+            &connection,
+            &sql,
+            &[
+                &filter.shooter_id,
+                &filter.discipline_id,
+                &filter.target_id,
+                &filter.from,
+                &filter.to,
+                &like,
+                &cursor_started,
+                &cursor_id,
+                &(i64::from(limit) + 1),
+            ],
+        )?;
+        let more = sessions.len() > limit as usize;
+        let sessions: Vec<Value> = sessions.into_iter().take(limit as usize).collect();
+        let next = more.then(|| sessions.last()).flatten().map(|last| {
+            format!(
+                "{}|{}",
+                last["started_utc"].as_str().unwrap_or(""),
+                last["id"].as_str().unwrap_or("")
+            )
+        });
+        Ok(json!({"sessions": sessions, "next_cursor": next}))
+    }
+
+    /// Session metadata and summary (`GET /api/v1/sessions/{id}`).
+    pub fn session_meta(&self, id: &str) -> Result<Option<Value>, String> {
+        let connection = self.reader()?;
+        let rows = all(
+            &connection,
+            &format!("SELECT {SESSION_COLUMNS},mode_preset_json FROM session WHERE id=?1"),
+            &[&id],
+        )?;
+        let Some(mut session) = rows.into_iter().next() else {
+            return Ok(None);
+        };
+        let counts: Value = connection
+            .query_row(
+                "SELECT (SELECT count(*) FROM shot WHERE session_id=?1),
+                    (SELECT count(*) FROM series WHERE session_id=?1),
+                    (SELECT count(*) FROM phase WHERE session_id=?1),
+                    (SELECT count(*) FROM episode WHERE session_id=?1),
+                    (SELECT count(*) FROM sound_event WHERE session_id=?1),
+                    (SELECT count(*) FROM attachment WHERE session_id=?1),
+                    (SELECT count(*) FROM stream WHERE session_id=?1)",
+                [id],
+                |row| {
+                    Ok(
+                        json!({"shots": row.get::<_, i64>(0)?, "series": row.get::<_, i64>(1)?,
+                        "phases": row.get::<_, i64>(2)?, "episodes": row.get::<_, i64>(3)?,
+                        "sound_events": row.get::<_, i64>(4)?, "attachments": row.get::<_, i64>(5)?,
+                        "streams": row.get::<_, i64>(6)?}),
+                    )
+                },
+            )
+            .map_err(error)?;
+        session["counts"] = counts;
+        Ok(Some(session))
+    }
+
+    /// Rows of one session; `None` when the session does not exist.
+    pub fn session_rows(&self, id: &str, rows: Rows) -> Result<Option<Value>, String> {
+        let connection = self.reader()?;
+        if !exists(&connection, id)? {
+            return Ok(None);
+        }
+        let (sql, deleted) = match rows {
+            Rows::Shots { include_deleted } => (
+                "SELECT id,series_id,episode_id,number,number_in_series,display_number,kind,status,
+                    out_of_window,target_id,source,sound_event_id,t_shot_us,t_onset_us,av_offset_us,interp_json,
+                    calib_version_id,x_mm,y_mm,score_int,score_tenths,counted_tenths,counted_int,inner_ten,ring,
+                    direction_deg,dist_mm,created_utc,
+                    (SELECT json_group_object(key,value) FROM shot_metric m WHERE m.shot_id=shot.id) AS metrics_json
+                FROM shot WHERE session_id=?1 AND (?2 OR status!='deleted') ORDER BY t_shot_us,number",
+                include_deleted,
+            ),
+            Rows::Series => (
+                "SELECT id,phase_id,run,\"index\",kind,window_index,t_start_us,t_end_us,summary_json
+                FROM series WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY run,kind,\"index\"",
+                true,
+            ),
+            Rows::Phases => (
+                "SELECT id,kind,\"index\",target_id,t_start_us,t_end_us,params_json FROM phase
+                WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY \"index\"",
+                true,
+            ),
+            Rows::Episodes => (
+                "SELECT id,number,t_start_us,t_end_us,shot_id,kind,stored,quality_json FROM episode
+                WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY t_start_us",
+                true,
+            ),
+            Rows::SoundEvents => (
+                "SELECT id,number,t_onset_us,features_json,similarity,decision,reason,shot_id,
+                    snippet_attachment_id,detail_json FROM sound_event
+                WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY number",
+                true,
+            ),
+            Rows::Audit => (
+                "SELECT id,ref,created_utc,actor,action,payload_json FROM audit_entry
+                WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY created_utc,ref",
+                true,
+            ),
+            Rows::Streams => (
+                "SELECT id,kind,source_json,layout,rate_hz,meta_json,clock_json,created_utc,
+                    (SELECT count(*) FROM stream_chunk c WHERE c.stream_id=stream.id) AS chunks,
+                    (SELECT min(t0_us) FROM stream_chunk c WHERE c.stream_id=stream.id) AS t_start_us,
+                    (SELECT max(t1_us) FROM stream_chunk c WHERE c.stream_id=stream.id) AS t_end_us
+                FROM stream WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY created_utc",
+                true,
+            ),
+        };
+        all(&connection, sql, &[&id, &deleted]).map(|rows| Some(json!(rows)))
+    }
+
+    /// `application/vnd.oosst.chunks`: stored chunks that overlap
+    /// [t_from_us, t_to_us], each prefixed by its byte length (u32 LE). The
+    /// payloads are uncompressed (flag bit 0 cleared) for clients without
+    /// zstd.
+    pub fn stream_chunks(
+        &self,
+        id: &str,
+        stream_id: &str,
+        t_from_us: Option<i64>,
+        t_to_us: Option<i64>,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let connection = self.reader()?;
+        let known = connection
+            .query_row(
+                "SELECT 1 FROM stream WHERE id=?1 AND session_id=?2",
+                params![stream_id, id],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(error)?;
+        if known.is_none() {
+            return Ok(None);
+        }
+        let mut statement = connection
+            .prepare(
+                "SELECT data FROM stream_chunk WHERE stream_id=?1 AND (?2 IS NULL OR t1_us>=?2)
+                AND (?3 IS NULL OR t0_us<=?3) ORDER BY chunk_index",
+            )
+            .map_err(error)?;
+        let chunks = statement
+            .query_map(params![stream_id, t_from_us, t_to_us], |row| {
+                row.get::<_, Vec<u8>>(0)
+            })
+            .map_err(error)?;
+        let mut out = Vec::new();
+        for chunk in chunks {
+            let chunk = aim::unpack(&chunk.map_err(error)?)?;
+            let length = u32::try_from(chunk.len()).map_err(error)?;
+            out.extend_from_slice(&length.to_le_bytes());
+            out.extend(chunk);
+        }
+        Ok(Some(out))
+    }
+
+    /// An attachment as (mime, bytes).
+    pub fn attachment(
+        &self,
+        id: &str,
+        attachment: &str,
+    ) -> Result<Option<(String, Vec<u8>)>, String> {
+        let connection = self.reader()?;
+        connection
+            .query_row(
+                "SELECT mime,data FROM attachment WHERE id=?1 AND session_id=?2",
+                params![attachment, id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(error)
+    }
+}

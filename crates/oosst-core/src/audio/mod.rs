@@ -25,7 +25,10 @@ pub use gates::{
     evaluate, AcceptedHistory, AimingContext, FireMode, GateDecision, GateInputs, GateParams,
     GateStatus, MotionEvidence, RejectReason, SessionGate,
 };
-pub use onset::{Candidate, OnsetConfig, OnsetDetector, SnippetStatus};
+pub use onset::{
+    snippet_store, Candidate, OnsetConfig, OnsetDetector, SnippetStatus, SnippetStore,
+    SNIPPET_REJECTED_CAP,
+};
 
 use serde::{Deserialize, Serialize};
 

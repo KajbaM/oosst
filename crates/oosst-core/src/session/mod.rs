@@ -36,9 +36,9 @@ pub use preset::{
 };
 pub use schedule::{Schedule, WindowSlot};
 pub use summary::{
-    active_and_paused_us, phase_totals, series_rows, summary, timer_view, totals_by_kind,
-    upcoming_cues, PhaseTotals, SeriesRow, SessionSummary, TimerView, Totals, UpcomingCue,
-    WindowView,
+    active_and_paused_us, phase_totals, resummarize, series_rows, series_rows_of, summary,
+    timer_view, totals_by_kind, totals_by_kind_of, upcoming_cues, PhaseTotals, SeriesRow,
+    SessionSummary, TimerView, Totals, UpcomingCue, WindowView,
 };
 pub use validate::{PhaseProblem, PresetError, PresetProblem};
 

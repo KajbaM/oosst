@@ -82,7 +82,7 @@ impl Actor {
 
     /// Logs a decision (A10) and publishes it on the `sound` channel.
     #[allow(clippy::too_many_arguments)]
-    fn log_decision(
+    pub(super) fn log_decision(
         &mut self,
         t_us: i64,
         source: SoundSource,
@@ -97,6 +97,11 @@ impl Actor {
         if let (Some(reason), true) = (reason.as_ref(), count_reason) {
             *self.snapshot.rejections.entry(reason.clone()).or_insert(0) += 1;
         }
+        let audio = if source == SoundSource::Audio {
+            self.pending_audio.take()
+        } else {
+            None
+        };
         let event = SoundEventView {
             id,
             t_us,
@@ -109,6 +114,14 @@ impl Actor {
             y_mm: aim.map(|a| a.y_mm),
             pos_approx: aim.is_some_and(|a| a.pos_approx),
             promoted: false,
+            t_onset_us: audio.as_ref().and_then(|meta| {
+                self.clock_origin
+                    .filter(|origin| meta.onset_at >= *origin)
+                    .and_then(|_| self.session_time(meta.onset_at))
+            }),
+            candidate_id: audio.as_ref().map(|meta| meta.candidate_id),
+            features: audio.as_ref().map(|meta| meta.features.clone()),
+            similarity: audio.as_ref().and_then(|meta| meta.similarity),
         };
         self.emit("sound", "sound", t_us, json!(event));
         self.snapshot.sound_events.push(event);
@@ -119,6 +132,9 @@ impl Actor {
             .saturating_sub(SOUND_EVENT_LIMIT);
         self.snapshot.sound_events.drain(..excess);
         self.mark_changed();
+        if !self.unmatched_snippets.is_empty() {
+            self.match_snippets();
+        }
         id
     }
 
@@ -194,7 +210,13 @@ impl Actor {
             return Err(message);
         }
         let event_id = self.next_sound_event;
-        let id = self.create_shot(t_us, &aim, timing_approx, Some(event_id), true)?;
+        let id = self.create_shot(
+            t_us,
+            &aim,
+            timing_approx,
+            Some(event_id),
+            crate::history::source_name(source),
+        )?;
         self.log_decision(
             t_us,
             source,
@@ -207,16 +229,17 @@ impl Actor {
         Ok(id)
     }
 
-    /// Scores and submits an accepted decision to the engine. `latch`
-    /// applies the live-trace shot latch (not for promoted events).
+    /// Scores and submits an accepted decision to the engine. The live-trace
+    /// shot latch applies to all sources except `promoted` events.
     fn create_shot(
         &mut self,
         t_us: i64,
         aim: &DecisionAim,
         timing_approx: bool,
         sound_event_id: Option<u64>,
-        latch: bool,
+        source: &'static str,
     ) -> Result<u32, String> {
+        let latch = source != "promoted";
         let target = self.target.as_ref().ok_or("No target is selected")?;
         let projectile = self
             .snapshot
@@ -250,6 +273,7 @@ impl Actor {
             episode_id,
             sound_event_id,
             metrics,
+            source,
         });
         let engine = self.engine.as_mut().ok_or("No session is active")?;
         let effects = engine
@@ -304,6 +328,8 @@ impl Actor {
             sound_event_id: pending.sound_event_id,
             metrics: pending.metrics,
             followthrough_complete: false,
+            run: None,
+            source: Some(pending.source.to_owned()),
         };
         view.apply_engine(shot);
         let data = json!(view);
@@ -534,7 +560,7 @@ impl Actor {
             &aim,
             event.source != SoundSource::Simulator,
             Some(sound_event_id),
-            false,
+            "promoted",
         )?;
         if let Some(stored) = self
             .snapshot

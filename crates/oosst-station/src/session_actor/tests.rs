@@ -483,6 +483,8 @@ fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
         sound_event_id: None,
         metrics: None,
         followthrough_complete: true,
+        run: Some(0),
+        source: Some("simulator".to_owned()),
     }
 }
 

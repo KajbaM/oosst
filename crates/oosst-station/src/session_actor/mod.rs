@@ -11,10 +11,13 @@ mod episodes;
 mod lifecycle;
 mod shots;
 mod simulator;
+mod storage;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_runtime;
+#[cfg(test)]
+mod tests_storage;
 pub mod view;
 
 use crate::{camera, diagnostics, history, ServerEvent};
@@ -22,7 +25,7 @@ use episodes::EpisodeTracker;
 use oosst_core::{session::SessionState, settings::Settings, Target};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -35,6 +38,10 @@ pub use view::{ShotView, Snapshot};
 /// Shots per series for the correction scope `series` when the preset has
 /// no series size (matches the UI and `session_stats` default).
 const SERIES_SIZE: usize = 10;
+
+/// Time before the flush deadline at which the actor commits trace
+/// samples (one 33 ms tick plus the write; NFR-REL-001).
+const FLUSH_MARGIN: Duration = Duration::from_millis(150);
 
 /// Shot decisions kept in the snapshot; older ones stay counted.
 const SOUND_EVENT_LIMIT: usize = 200;
@@ -69,7 +76,23 @@ pub enum Command {
     AudioShot {
         at: Instant,
         aim: Result<camera::TriggerAim, String>,
+        /// The audio candidate (stored with the sound event, docs/16).
+        meta: Option<AudioMeta>,
         reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// An audio candidate that a gate rejected (docs/09 §5.3): logged as a
+    /// session sound event (A10) and stored.
+    AudioRejected {
+        at: Instant,
+        meta: AudioMeta,
+        reason: String,
+        message: String,
+    },
+    /// A finished audio snippet (docs/09 §8, FR-SHOT-009).
+    AudioSnippet {
+        candidate_id: u64,
+        rate: u32,
+        pcm: Arc<Vec<i16>>,
     },
     Snapshot(oneshot::Sender<Snapshot>),
     Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
@@ -106,6 +129,15 @@ pub enum Command {
     },
 }
 
+/// The audio candidate behind a decision (docs/16 `sound_event`).
+#[derive(Clone, Debug)]
+pub struct AudioMeta {
+    pub candidate_id: u64,
+    pub onset_at: Instant,
+    pub features: Value,
+    pub similarity: Option<f64>,
+}
+
 /// Station-side context of the shot the engine is about to create.
 struct PendingShot {
     x_mm: f64,
@@ -117,6 +149,7 @@ struct PendingShot {
     episode_id: Option<u64>,
     sound_event_id: Option<u64>,
     metrics: Option<Value>,
+    source: &'static str,
 }
 
 pub struct Actor {
@@ -165,6 +198,14 @@ pub struct Actor {
     last_timer_us: i64,
     /// Session ids whose stored data must be deleted (cancel, discard).
     pub(crate) pending_deletes: Vec<String>,
+    /// The audio candidate of the decision being logged.
+    pub(crate) pending_audio: Option<AudioMeta>,
+    /// Snippets to store with the next commit (FR-SHOT-009).
+    pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
+    /// Snippets whose sound event is not logged yet (bounded).
+    pub(crate) unmatched_snippets: VecDeque<(u64, u32, Arc<Vec<i16>>, Instant)>,
+    /// Stored snippets of rejected candidates in this session (cap 300).
+    pub(crate) rejected_snippets: u32,
     /// Session state changed since the last commit.
     dirty: bool,
     /// Session state changed since the last `state` message.
@@ -208,6 +249,10 @@ impl Actor {
             announced_cues: BTreeSet::new(),
             last_timer_us: i64::MIN,
             pending_deletes: Vec::new(),
+            pending_audio: None,
+            pending_snippets: Vec::new(),
+            unmatched_snippets: VecDeque::new(),
+            rejected_snippets: 0,
             dirty: false,
             publish_pending: false,
             derived_stale: true,
@@ -340,12 +385,19 @@ async fn commit_history(
     actor.sync_snapshot();
     let points = std::mem::take(&mut actor.recorded_points);
     let shifts = std::mem::take(&mut actor.pending_shifts);
-    if let Err(error) = writer
-        .save_with_shifts(actor.snapshot.clone(), points.clone(), shifts.clone())
-        .await
-    {
+    let snippets = std::mem::take(&mut actor.pending_snippets);
+    let request = history::SaveRequest {
+        snapshot: actor.snapshot.clone(),
+        points: points.clone(),
+        shifts: shifts.clone(),
+        extra: actor.storage_extra(),
+        snippets: snippets.clone(),
+        settings: Arc::clone(&actor.settings),
+    };
+    if let Err(error) = writer.commit(request).await {
         actor.recorded_points = points;
         actor.pending_shifts = shifts;
+        actor.pending_snippets = snippets;
         actor.rollback(saved.snapshot.clone(), saved.engine.clone());
         return Err(format!("History write failed; session stopped: {error}"));
     }
@@ -395,13 +447,21 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::TrackingLost) => actor.tracking_lost(),
                 Some(Command::CameraAim { at, x_mm, y_mm }) => actor.camera_aim(at, x_mm, y_mm),
-                Some(Command::AudioShot { at, aim, reply }) => {
+                Some(Command::AudioShot { at, aim, meta, reply }) => {
+                    actor.pending_audio = meta;
                     let mut result = actor.record_audio_shot(at, aim);
+                    actor.pending_audio = None;
                     if result.is_ok() {
                         result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
                     }
                     failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
                     let _ = reply.send(result);
+                }
+                Some(Command::AudioRejected { at, meta, reason, message }) => {
+                    actor.record_audio_rejection(at, meta, reason, message);
+                }
+                Some(Command::AudioSnippet { candidate_id, rate, pcm }) => {
+                    actor.audio_snippet(candidate_id, rate, pcm);
                 }
                 Some(Command::Snapshot(reply)) => {
                     actor.refresh_clock();
@@ -498,8 +558,12 @@ pub async fn run_actor_with_history(
             }
         }
         // Shots, edits and lifecycle changes commit before they are
-        // published (NFR-REL-001); trace samples flush at least every second.
-        if actor.dirty || last_flush.elapsed() >= Duration::from_secs(1) {
+        // published (NFR-REL-001). Trace samples are durable at least every
+        // `storage.stream_flush_ms`: the commit starts one flush margin
+        // early, so the actor tick and the write fit in the interval.
+        let flush = Duration::from_millis(u64::from(actor.settings.storage.stream_flush_ms))
+            .saturating_sub(FLUSH_MARGIN);
+        if actor.dirty || last_flush.elapsed() >= flush {
             match commit_history(&mut actor, writer.as_ref(), &mut saved).await {
                 Ok(()) => last_flush = Instant::now(),
                 Err(error) => {

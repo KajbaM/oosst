@@ -85,6 +85,14 @@ pub struct ShotView {
     /// The post-shot window has been recorded (FR-TRK-004).
     #[serde(default)]
     pub followthrough_complete: bool,
+    /// Engine run (phase occurrence) of the shot; `None` in sessions stored
+    /// before it existed (docs/16 `series` key).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<usize>,
+    /// docs/16 `shot.source`: `audio`, `promoted`, `manual` or
+    /// `simulator`; `None` in sessions stored before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl ShotView {
@@ -110,6 +118,7 @@ impl ShotView {
         self.counted_int = shot.counted_int;
         self.counted_tenths = shot.counted_tenths;
         self.target_id.clone_from(&shot.target_id);
+        self.run = Some(shot.run);
     }
 }
 
@@ -179,6 +188,18 @@ pub struct SoundEventView {
     pub pos_approx: bool,
     #[serde(default)]
     pub promoted: bool,
+    /// Audio onset on the session clock (docs/16 `sound_event.t_onset_us`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t_onset_us: Option<i64>,
+    /// Audio candidate id (the snippet id, docs/09 §8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_id: Option<u64>,
+    /// docs/09 §4 features of an audio candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub features: Option<Value>,
+    /// Fingerprint similarity (G6), when a fingerprint exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub similarity: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -273,6 +294,16 @@ pub struct Snapshot {
     /// Discard commits at this session time unless undone (FR-SES-002).
     #[serde(default)]
     pub discard_at_us: Option<i64>,
+    /// Audio snippets stored as attachments (FR-SHOT-009).
+    #[serde(default)]
+    pub snippets_stored: u32,
+    /// Rejected-candidate snippets not stored: the 300-per-session cap
+    /// (docs/09 §8, A10).
+    #[serde(default)]
+    pub snippets_capped: u32,
+    /// Snippets dropped because their decision was not logged in time.
+    #[serde(default)]
+    pub snippets_dropped: u32,
 }
 
 /// One applied shot placement correction (FR-CAL-011/014 audit entry).
@@ -323,6 +354,9 @@ impl Default for Snapshot {
             phase_accepts_shots: None,
             projectile_mm: None,
             discard_at_us: None,
+            snippets_stored: 0,
+            snippets_capped: 0,
+            snippets_dropped: 0,
         }
     }
 }

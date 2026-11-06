@@ -83,8 +83,13 @@ pub struct SessionSummary {
 
 /// Totals per shot kind over the whole session (FR-SCO-005).
 pub fn totals_by_kind(state: &SessionState) -> BTreeMap<ShotKind, Totals> {
+    totals_by_kind_of(&state.shots)
+}
+
+/// Totals per shot kind over a shot list (FR-SCO-005, FR-DATA-007).
+pub fn totals_by_kind_of(shots: &[Shot]) -> BTreeMap<ShotKind, Totals> {
     let mut map: BTreeMap<ShotKind, Totals> = BTreeMap::new();
-    for shot in &state.shots {
+    for shot in shots {
         if shot.status == ShotStatus::Valid {
             map.entry(shot.kind).or_default().add(shot);
         }
@@ -94,12 +99,13 @@ pub fn totals_by_kind(state: &SessionState) -> BTreeMap<ShotKind, Totals> {
 
 /// Derived series rows, ordered by run, kind and series (FR-SES-007).
 pub fn series_rows(state: &SessionState) -> Vec<SeriesRow> {
+    series_rows_of(&state.shots)
+}
+
+/// Derived series rows of a shot list (FR-SES-007, FR-DATA-007).
+pub fn series_rows_of(shots: &[Shot]) -> Vec<SeriesRow> {
     let mut map: BTreeMap<(usize, ShotKind, u32), SeriesRow> = BTreeMap::new();
-    for shot in state
-        .shots
-        .iter()
-        .filter(|s| s.status != ShotStatus::Deleted)
-    {
+    for shot in shots.iter().filter(|s| s.status != ShotStatus::Deleted) {
         let row = map
             .entry((shot.run, shot.kind, shot.series_index))
             .or_insert_with(|| SeriesRow {
@@ -151,9 +157,52 @@ pub fn active_and_paused_us(state: &SessionState) -> (i64, i64) {
 
 /// Builds the session summary (docs/12 §7).
 pub fn summary(state: &SessionState) -> SessionSummary {
-    let series = series_rows(state);
+    let (active_us, paused_us) = active_and_paused_us(state);
+    let mut summary = SessionSummary {
+        by_kind: BTreeMap::new(),
+        phases: phase_totals(state),
+        best_match_series: None,
+        worst_match_series: None,
+        series: Vec::new(),
+        ring_counts: BTreeMap::new(),
+        deleted_shots: 0,
+        unscored_shots: 0,
+        out_of_window_shots: 0,
+        rejected: state.rejections.clone(),
+        active_us,
+        paused_us,
+        issf_conform: state.nonconformities.is_empty(),
+        nonconformities: state.nonconformities.iter().copied().collect(),
+    };
+    derive_shot_parts(&mut summary, &state.shots);
+    summary
+}
+
+/// Recompute job (FR-DATA-007, docs/16 §6): rebuilds every shot-derived
+/// part of a stored summary from `shots` (totals by kind, phase and
+/// series, ring counts, best and worst series, status counts). The parts
+/// that come from the session timeline (rejections, active and paused
+/// time, conformity) stay as stored. A phase run keeps its stored label.
+#[must_use]
+pub fn resummarize(previous: &SessionSummary, shots: &[Shot]) -> SessionSummary {
+    let mut summary = previous.clone();
+    for phase in &mut summary.phases {
+        phase.by_kind = totals_by_kind_of(
+            &shots
+                .iter()
+                .filter(|s| s.run == phase.run)
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+    }
+    derive_shot_parts(&mut summary, shots);
+    summary
+}
+
+fn derive_shot_parts(summary: &mut SessionSummary, shots: &[Shot]) {
+    let series = series_rows_of(shots);
     let mut ring_counts: BTreeMap<ShotKind, BTreeMap<u32, u32>> = BTreeMap::new();
-    for shot in state.shots.iter().filter(|s| s.status == ShotStatus::Valid) {
+    for shot in shots.iter().filter(|s| s.status == ShotStatus::Valid) {
         *ring_counts
             .entry(shot.kind)
             .or_default()
@@ -167,29 +216,15 @@ pub fn summary(state: &SessionState) -> SessionSummary {
     let match_series: Vec<usize> = (0..series.len())
         .filter(|i| series[*i].kind == ShotKind::Match)
         .collect();
-    let (active_us, paused_us) = active_and_paused_us(state);
-    SessionSummary {
-        by_kind: totals_by_kind(state),
-        phases: phase_totals(state),
-        best_match_series: match_series.iter().copied().max_by_key(key),
-        worst_match_series: match_series.iter().copied().min_by_key(key),
-        series,
-        ring_counts,
-        deleted_shots: count(state, |s| s.status == ShotStatus::Deleted),
-        unscored_shots: count(state, |s| s.status == ShotStatus::Unscored),
-        out_of_window_shots: count(state, |s| {
-            s.out_of_window && s.status != ShotStatus::Deleted
-        }),
-        rejected: state.rejections.clone(),
-        active_us,
-        paused_us,
-        issf_conform: state.nonconformities.is_empty(),
-        nonconformities: state.nonconformities.iter().copied().collect(),
-    }
-}
-
-fn count(state: &SessionState, pred: impl Fn(&Shot) -> bool) -> u32 {
-    state.shots.iter().filter(|s| pred(s)).count() as u32
+    let count = |pred: &dyn Fn(&Shot) -> bool| shots.iter().filter(|s| pred(s)).count() as u32;
+    summary.by_kind = totals_by_kind_of(shots);
+    summary.best_match_series = match_series.iter().copied().max_by_key(key);
+    summary.worst_match_series = match_series.iter().copied().min_by_key(key);
+    summary.series = series;
+    summary.ring_counts = ring_counts;
+    summary.deleted_shots = count(&|s| s.status == ShotStatus::Deleted);
+    summary.unscored_shots = count(&|s| s.status == ShotStatus::Unscored);
+    summary.out_of_window_shots = count(&|s| s.out_of_window && s.status != ShotStatus::Deleted);
 }
 
 /// Window state for the timer channel.

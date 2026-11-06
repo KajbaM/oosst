@@ -130,6 +130,8 @@ impl Actor {
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;
         self.recorded_points.clear();
+        self.unmatched_snippets.clear();
+        self.rejected_snippets = 0;
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())

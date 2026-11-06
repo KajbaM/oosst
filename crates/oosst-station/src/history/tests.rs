@@ -1,0 +1,700 @@
+//! Library tests: migrations from the version-1 fixture (NFR-DATA-001),
+//! rows, `aim.v1` chunks, snippets, recompute and fingerprints.
+
+use super::*;
+use crate::session_actor::view::{EpisodeKind, EpisodeView, SoundEventView, SoundSource};
+use oosst_core::vision::EpisodeEndReason;
+
+/// The version-1 library that the first station release wrote: two
+/// simulator sessions (one ended with an undo and a correction, one killed
+/// while running).
+const V1_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v1.db");
+
+fn temp_path(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).expect("temp folder");
+    folder.join("oosst.db")
+}
+
+fn cleanup(path: &std::path::Path) {
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+fn count(connection: &Connection, sql: &str) -> i64 {
+    connection
+        .query_row(sql, [], |row| row.get(0))
+        .expect("count")
+}
+
+fn point(
+    t_us: i64,
+    x_mm: f64,
+    seq: u64,
+    episode_start_us: i64,
+    break_before: bool,
+) -> RecordedPoint {
+    RecordedPoint {
+        episode_start_us,
+        point: TracePoint {
+            x_mm,
+            y_mm: -x_mm,
+            t_us,
+            seq,
+            break_before,
+        },
+    }
+}
+
+fn legacy_shot(number: usize, t_us: i64, x_mm: f64, score_tenths: u16) -> ShotView {
+    serde_json::from_value(json!({
+        "id": number - 1,
+        "episode_start_us": 0,
+        "t_us": t_us,
+        "timing_approx": false,
+        "number": number,
+        "x_mm": x_mm,
+        "y_mm": 0.0,
+        "score_int": score_tenths / 10,
+        "score_tenths": score_tenths,
+        "inner_ten": score_tenths >= 104,
+        "counted_int": score_tenths / 10,
+        "counted_tenths": score_tenths,
+    }))
+    .expect("shot")
+}
+
+fn snapshot(id: &str, status: &str, shots: Vec<ShotView>) -> Snapshot {
+    Snapshot {
+        session_id: Some(id.into()),
+        status: status.into(),
+        title: format!("Test {id}"),
+        target_id: "issf_10m_air_pistol".into(),
+        input_mode: "simulator".into(),
+        elapsed_us: 2_000_000,
+        shots,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn fr_data_001_history_refuses_unrelated_databases_without_modifying_them() {
+    let path = temp_path("unrelated");
+    let connection = Connection::open(&path).expect("database");
+    connection
+        .execute_batch("CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES('keep');")
+        .expect("fixture");
+    assert!(matches!(HistoryStore::open(path.clone()),Err(error) if error.contains("unrelated")));
+    let value: String = connection
+        .query_row("SELECT value FROM unrelated", [], |row| row.get(0))
+        .expect("preserved");
+    assert_eq!(value, "keep");
+    let version: u32 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 0);
+    drop(connection);
+    cleanup(&path);
+}
+
+#[test]
+fn nfr_data_001_newer_schema_versions_are_refused_without_changes() {
+    let path = temp_path("newer");
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    let connection = Connection::open(&path).expect("database");
+    connection
+        .pragma_update(None, "user_version", LATEST_VERSION + 1)
+        .expect("version");
+    drop(connection);
+    let before = std::fs::read(&path).expect("bytes");
+    let error = HistoryStore::open(path.clone()).err().expect("refused");
+    assert!(error.contains("newer station"), "{error}");
+    assert_eq!(std::fs::read(&path).expect("bytes"), before);
+    cleanup(&path);
+}
+
+/// NFR-DATA-001, FR-DATA-001: the version-1 fixture of the first release
+/// migrates to version 2 without data loss, and reads return what the
+/// version-1 code returned.
+#[test]
+fn nfr_data_001_v1_fixture_migrates_to_v2_without_data_loss() {
+    let path = temp_path("migrate");
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    type Rows3 = Vec<(String, String, String)>;
+    type ShotRows = Vec<(String, i64, String)>;
+    let (sessions_v1, shots_v1, samples_v1): (Rows3, ShotRows, i64) = {
+        let c = Connection::open(&path).expect("v1");
+        let sessions = c
+            .prepare("SELECT id,status,snapshot_json FROM session ORDER BY id")
+            .expect("query")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("sessions");
+        let shots = c
+            .prepare("SELECT session_id,number,snapshot_json FROM shot ORDER BY session_id,number")
+            .expect("query")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("shots");
+        (
+            sessions,
+            shots,
+            count(&c, "SELECT count(*) FROM aim_sample"),
+        )
+    };
+    assert_eq!(sessions_v1.len(), 2);
+    assert!(!shots_v1.is_empty() && samples_v1 > 0);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v2");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .expect("version");
+    assert_eq!(version, 2);
+    assert_eq!(count(&c, "SELECT count(*) FROM schema_migration"), 2);
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v1.db")
+        .exists());
+    assert_eq!(
+        c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .expect("check"),
+        "ok"
+    );
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM pragma_foreign_key_check"),
+        0
+    );
+    // Sessions and samples are kept; the killed session is recovered.
+    assert_eq!(count(&c, "SELECT count(*) FROM session"), 2);
+    assert_eq!(count(&c, "SELECT count(*) FROM aim_sample"), samples_v1);
+    for (id, status, text) in &sessions_v1 {
+        let (now_status, now_text): (String, String) = c
+            .query_row(
+                "SELECT status,snapshot_json FROM session WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .expect("session");
+        let before: Value = serde_json::from_str(text).expect("json");
+        let mut after: Value = serde_json::from_str(&now_text).expect("json");
+        if status == "running" {
+            assert_eq!(now_status, "recovered");
+            after["status"] = before["status"].clone();
+        } else {
+            assert_eq!(&now_status, status);
+        }
+        // Recovery re-serialises the snapshot: new fields get defaults,
+        // every stored value stays.
+        let after = after.as_object().expect("object");
+        for (key, value) in before.as_object().expect("object") {
+            assert_eq!(after.get(key), Some(value), "{id}: {key} is unchanged");
+        }
+    }
+    // Shots keep their JSON and get the docs/16 columns.
+    for (session, number, text) in &shots_v1 {
+        let (stored, score, x, id): (String, i64, f64, String) = c
+            .query_row(
+                "SELECT snapshot_json,score_tenths,x_mm,id FROM shot WHERE session_id=?1 AND number=?2",
+                params![session, number],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .expect("shot");
+        let view: Value = serde_json::from_str(text).expect("json");
+        assert_eq!(serde_json::from_str::<Value>(&stored).expect("json"), view);
+        assert_eq!(json!(score), view["score_tenths"]);
+        assert_eq!(json!(x), view["x_mm"]);
+        assert_eq!(
+            uuid::Uuid::parse_str(&id).expect("uuid").get_version_num(),
+            7
+        );
+    }
+    // Snapshot-only data moved into rows.
+    let snapshots: Vec<Snapshot> = sessions_v1
+        .iter()
+        .map(|(_, _, text)| serde_json::from_str(text).expect("snapshot"))
+        .collect();
+    let episodes: usize = snapshots.iter().map(|s| s.episodes.len()).sum();
+    let events: usize = snapshots.iter().map(|s| s.sound_events.len()).sum();
+    let audit: usize = snapshots
+        .iter()
+        .map(|s| s.audit.len() + s.corrections.len())
+        .sum();
+    let series: usize = snapshots
+        .iter()
+        .map(|s| s.summary.as_ref().map_or(0, |x| x.series.len()))
+        .sum();
+    let phases: usize = snapshots
+        .iter()
+        .map(|s| s.summary.as_ref().map_or(0, |x| x.phases.len()))
+        .sum();
+    assert!(episodes > 0 && events > 0 && audit > 0 && series > 0);
+    assert_eq!(count(&c, "SELECT count(*) FROM episode") as usize, episodes);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM sound_event") as usize,
+        events
+    );
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM audit_entry") as usize,
+        audit
+    );
+    assert_eq!(count(&c, "SELECT count(*) FROM series") as usize, series);
+    assert_eq!(count(&c, "SELECT count(*) FROM phase") as usize, phases);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM shot WHERE series_id IS NULL"),
+        0
+    );
+    assert_eq!(count(&c, "SELECT count(*) FROM equipment_profile"), 1);
+    // Reads of version-1 traces use the legacy table.
+    let (ended, _, ended_text) = sessions_v1.iter().find(|s| s.1 == "ended").expect("ended");
+    let ended_snapshot: Snapshot = serde_json::from_str(ended_text).expect("snapshot");
+    let first = &ended_snapshot.shots[0];
+    let replay = store
+        .shot(ended, first.number)
+        .expect("read")
+        .expect("shot");
+    let expected = count(
+        &c,
+        &format!(
+            "SELECT count(*) FROM aim_sample WHERE session_id='{ended}' AND episode_start_us={} AND t_us<={}",
+            first.episode_start_us,
+            first.t_us + oosst_core::trace::post_shot_us()
+        ),
+    );
+    assert_eq!(
+        replay["points"].as_array().expect("points").len() as i64,
+        expected
+    );
+    assert!(expected > 0);
+    // A second open is a no-op.
+    drop(writer);
+    drop(store);
+    drop(c);
+    let (again, writer) = HistoryStore::open(path.clone()).expect("reopen");
+    assert_eq!(
+        again
+            .sessions()
+            .expect("list")
+            .as_array()
+            .expect("list")
+            .len(),
+        2
+    );
+    drop(writer);
+    drop(again);
+    cleanup(&path);
+}
+
+#[tokio::test]
+async fn fr_data_001_history_survives_reopen_with_shots_traces_and_analysis() {
+    let path = temp_path("history");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let snapshot = snapshot(
+        "saved-test",
+        "running",
+        vec![legacy_shot(1, 1_000_000, 1.0, 108)],
+    );
+    let points = (0..=200)
+        .map(|index| {
+            point(
+                index * 10_000,
+                index as f64 / 100.0,
+                index as u64 + 1,
+                0,
+                index == 0,
+            )
+        })
+        .collect();
+    writer
+        .save(snapshot.clone(), points)
+        .await
+        .expect("committed");
+    assert_eq!(
+        store.sessions().expect("list")[0]["analysis"]["total_tenths"],
+        108
+    );
+    let replay = store.shot("saved-test", 1).expect("shot").expect("exists");
+    assert_eq!(replay["points"].as_array().expect("points").len(), 201);
+    assert_eq!(replay["analysis"]["pre_shot_coverage_pct"], 100.0);
+    assert_eq!(replay["metrics"]["coverage_pct"], 100.0);
+    assert_eq!(replay["timeline"].as_array().expect("timeline").len(), 201);
+    assert_eq!(replay["shift"].as_array().expect("shift curve").len(), 111);
+    let configured = store
+        .shot_with_control("saved-test", 1, 500)
+        .expect("metrics")
+        .expect("shot");
+    assert_eq!(configured["metrics"]["control_ms"], 500);
+    let metrics = store
+        .session_metrics("saved-test", 1000)
+        .expect("metrics")
+        .expect("session");
+    assert_eq!(metrics["rows"].as_array().expect("rows").len(), 1);
+    assert!(store.shot("saved-test", 2).expect("missing shot").is_none());
+    // FR-CAL-014: a retroactive correction moves stored samples in scope.
+    writer
+        .save_with_shifts(
+            snapshot.clone(),
+            Vec::new(),
+            vec![SampleShift {
+                from_us: Some(1_000_000),
+                dx_mm: 2.0,
+                dy_mm: -1.0,
+            }],
+        )
+        .await
+        .expect("shift committed");
+    let shifted = store.shot("saved-test", 1).expect("shot").expect("exists");
+    let x = |index: usize| shifted["points"][index]["x_mm"].as_f64().expect("x");
+    let y = |index: usize| shifted["points"][index]["y_mm"].as_f64().expect("y");
+    // Samples are f32 in storage (A8).
+    assert!((x(99) - 0.99).abs() < 1e-6 && (y(99) + 0.99).abs() < 1e-6);
+    assert!((x(100) - 3.0).abs() < 1e-6 && (y(100) + 2.0).abs() < 1e-6);
+    drop(writer);
+    drop(store);
+    let (reopened, writer) = HistoryStore::open(path.clone()).expect("reopen");
+    let detail = reopened
+        .session("saved-test")
+        .expect("session")
+        .expect("exists");
+    assert_eq!(detail["snapshot"]["status"], "recovered");
+    let replay = reopened
+        .shot("saved-test", 1)
+        .expect("shot")
+        .expect("exists");
+    assert_eq!(replay["points"].as_array().expect("points").len(), 201);
+    drop(writer);
+    drop(reopened);
+    cleanup(&path);
+}
+
+/// FR-DATA-003, FR-DATA-002: samples are `aim.v1` chunks, zstd-compressed,
+/// closed at the chunk target, at an episode boundary and at a pause. The
+/// open chunk is committed at every save.
+#[tokio::test]
+async fn fr_data_003_samples_are_stored_as_aim_v1_chunks() {
+    let path = temp_path("chunks");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut running = snapshot("chunks", "running", Vec::new());
+    // 0.5 s of samples: the open chunk is already stored.
+    let first: Vec<_> = (0..50)
+        .map(|i| point(i * 10_000, 0.5, i as u64, 0, i == 0))
+        .collect();
+    writer.save(running.clone(), first).await.expect("first");
+    let c = Connection::open(&path).expect("reader");
+    let open: (i64, i64, String) = c
+        .query_row("SELECT chunk_index,n,codec FROM stream_chunk", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .expect("open chunk");
+    // The break before the first sample is one not-valid record.
+    assert_eq!(open, (0, 51, "zstd".to_owned()));
+    // 2.5 s more, a gap break at 1.2 s and a new episode at 2.0 s.
+    let more: Vec<_> = (50..300)
+        .map(|i| {
+            let episode = if i >= 200 { 2_000_000 } else { 0 };
+            point(i * 10_000, 0.5, i as u64, episode, i == 120 || i == 200)
+        })
+        .collect();
+    writer.save(running.clone(), more).await.expect("second");
+    let chunks: Vec<(i64, i64, i64, i64)> = c
+        .prepare("SELECT chunk_index,t0_us,t1_us,n FROM stream_chunk ORDER BY chunk_index")
+        .expect("query")
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("chunks");
+    assert_eq!(chunks[0].1, 0);
+    assert!(chunks.iter().all(|c| c.2 - c.1 < 1_000_000), "{chunks:?}");
+    // The episode boundary starts a chunk.
+    assert!(chunks.iter().any(|c| c.1 == 2_000_000), "{chunks:?}");
+    assert_eq!(chunks.iter().map(|c| c.3).sum::<i64>(), 303);
+    running.status = "paused".into();
+    writer
+        .save(running.clone(), Vec::new())
+        .await
+        .expect("pause");
+    let stream: String = c
+        .query_row("SELECT id FROM stream", [], |r| r.get(0))
+        .expect("stream");
+    let shot = ShotView {
+        episode_start_us: 0,
+        ..legacy_shot(1, 1_500_000, 0.5, 100)
+    };
+    let points = super::read_points(&c, "chunks", &shot).expect("points");
+    // Episode 0 through the follow-through (t ≤ 3.0 s) includes episode 2.
+    assert_eq!(points.len(), 300);
+    assert!(points[0].break_before && points[120].break_before && points[200].break_before);
+    assert_eq!(points.iter().filter(|p| p.break_before).count(), 3);
+    assert_eq!(points[299].seq, 299);
+    // REST chunks are uncompressed and length-prefixed.
+    let body = store
+        .stream_chunks("chunks", &stream, Some(0), Some(500_000))
+        .expect("read")
+        .expect("stream");
+    let length = u32::from_le_bytes(body[0..4].try_into().expect("length")) as usize;
+    let chunk = &body[4..4 + length];
+    let decoded =
+        <oosst_core::stream::AimRecord as oosst_core::stream::TimedCodec>::decode_chunk(chunk)
+            .expect("plain chunk");
+    assert_eq!(decoded.len() as i64, chunks[0].3);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// docs/16 §4.3: phases, series, episodes, sound events and audit entries
+/// are rows; snippets are attachments; a delete removes every row.
+#[tokio::test]
+async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
+    let path = temp_path("rows");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut shot = legacy_shot(1, 1_000_000, 1.0, 108);
+    shot.sound_event_id = Some(0);
+    shot.episode_id = Some(7);
+    let mut state = snapshot("rows", "ended", vec![shot]);
+    state.episodes = vec![EpisodeView {
+        id: 7,
+        t_start_us: 0,
+        t_end_us: 2_500_000,
+        kind: EpisodeKind::Shot,
+        shot_ids: vec![0],
+        valid_samples: 100,
+        end_reason: EpisodeEndReason::PostShot,
+        preview: false,
+    }];
+    state.sound_events = vec![
+        SoundEventView {
+            id: 0,
+            t_us: 1_000_000,
+            source: SoundSource::Audio,
+            accepted: true,
+            reason: None,
+            message: "shot recorded".into(),
+            shot_id: Some(0),
+            x_mm: Some(1.0),
+            y_mm: Some(0.0),
+            pos_approx: false,
+            promoted: false,
+            t_onset_us: Some(990_000),
+            candidate_id: Some(41),
+            features: Some(json!({"peak_db": -12.0})),
+            similarity: Some(0.8),
+        },
+        SoundEventView {
+            id: 1,
+            t_us: 3_000_000,
+            source: SoundSource::Audio,
+            accepted: false,
+            reason: Some("level".into()),
+            message: "too quiet".into(),
+            shot_id: None,
+            x_mm: None,
+            y_mm: None,
+            pos_approx: false,
+            promoted: false,
+            t_onset_us: Some(2_990_000),
+            candidate_id: Some(42),
+            features: None,
+            similarity: None,
+        },
+    ];
+    let request = SaveRequest {
+        snippets: vec![SnippetAttachment {
+            sound_event: 1,
+            candidate_id: 42,
+            accepted: false,
+            t_us: 2_990_000,
+            rate: 48_000,
+            pcm: vec![0, 100, -100, 0],
+        }],
+        ..SaveRequest::new(state.clone())
+    };
+    writer.commit(request).await.expect("saved");
+    let c = Connection::open(&path).expect("reader");
+    let shot_row: (Option<String>, Option<String>, String, i64) = c
+        .query_row(
+            "SELECT episode_id,sound_event_id,source,t_onset_us FROM shot",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .expect("shot");
+    assert!(shot_row.0.is_some() && shot_row.1.is_some());
+    assert_eq!((shot_row.2.as_str(), shot_row.3), ("audio", 990_000));
+    let events = store
+        .session_rows("rows", query::Rows::SoundEvents)
+        .expect("events")
+        .expect("session");
+    assert_eq!(events[0]["decision"], "accepted");
+    assert_eq!(events[0]["features"]["peak_db"], -12.0);
+    assert!(events[0]["shot_id"].is_string());
+    assert_eq!(events[1]["reason"], "level");
+    let attachment = events[1]["snippet_attachment_id"]
+        .as_str()
+        .expect("snippet")
+        .to_owned();
+    let (mime, wav) = store
+        .attachment("rows", &attachment)
+        .expect("read")
+        .expect("stored");
+    assert_eq!(mime, "audio/wav");
+    assert_eq!(&wav[0..4], b"RIFF");
+    let episodes = store
+        .session_rows("rows", query::Rows::Episodes)
+        .expect("episodes")
+        .expect("session");
+    assert_eq!(episodes[0]["quality"]["valid_samples"], 100);
+    // Saving the same snapshot again keeps the snippet link.
+    writer.save(state, Vec::new()).await.expect("again");
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM sound_event WHERE snippet_attachment_id IS NOT NULL"
+        ),
+        1
+    );
+    let meta = store.session_meta("rows").expect("meta").expect("session");
+    assert_eq!(meta["counts"]["attachments"], 1);
+    assert!(meta["ended_utc"].is_string());
+    writer.delete("rows".into()).await.expect("deleted");
+    for table in [
+        "session",
+        "shot",
+        "shot_metric",
+        "episode",
+        "sound_event",
+        "attachment",
+        "series",
+        "phase",
+        "audit_entry",
+    ] {
+        assert_eq!(
+            count(&c, &format!("SELECT count(*) FROM {table}")),
+            0,
+            "{table}"
+        );
+    }
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-DATA-007: the recompute job re-derives scores, counted values,
+/// totals and metrics from stored data and stamps `computed_with`.
+#[tokio::test]
+async fn fr_data_007_recompute_rederives_scores_totals_and_metrics() {
+    let path = temp_path("recompute");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    // A stored score that the current core computes differently.
+    let mut state = snapshot(
+        "recompute",
+        "running",
+        vec![legacy_shot(1, 1_000_000, 0.0, 50)],
+    );
+    state.summary = Some(serde_json::from_value(json!({
+        "by_kind": {"practice": {"shots": 1, "total_int": 5, "total_tenths": 50, "inner_tens": 0, "out_of_window": 0}},
+        "phases": [], "series": [], "ring_counts": {}, "best_match_series": null, "worst_match_series": null,
+        "deleted_shots": 0, "unscored_shots": 0, "out_of_window_shots": 0, "rejected": {},
+        "active_us": 2000000, "paused_us": 0, "issf_conform": true, "nonconformities": []
+    })).expect("summary"));
+    let points = (0..=150)
+        .map(|i| point(i * 10_000, 0.0, i as u64, 0, i == 0))
+        .collect();
+    writer.save(state.clone(), points).await.expect("saved");
+    assert!(writer
+        .recompute("recompute".into(), 1000)
+        .await
+        .expect_err("active")
+        .contains("active"));
+    assert!(writer
+        .recompute("missing".into(), 1000)
+        .await
+        .expect_err("missing")
+        .contains("not found"));
+    state.status = "ended".into();
+    writer.save(state, Vec::new()).await.expect("ended");
+    let result = writer
+        .recompute("recompute".into(), 750)
+        .await
+        .expect("recomputed");
+    assert_eq!(result["changed_shots"], json!([1]));
+    assert_eq!(result["computed_with"], oosst_core::VERSION);
+    let detail = store.session("recompute").expect("read").expect("session");
+    let shot = &detail["snapshot"]["shots"][0];
+    assert_eq!(
+        (shot["score_tenths"].clone(), shot["counted_tenths"].clone()),
+        (json!(109), json!(109))
+    );
+    assert_eq!(shot["metrics"]["control_ms"], 750);
+    assert_eq!(
+        detail["snapshot"]["summary"]["by_kind"]["practice"]["total_tenths"],
+        109
+    );
+    let c = Connection::open(&path).expect("reader");
+    assert!(count(&c, "SELECT count(*) FROM shot_metric") > 0);
+    assert_eq!(count(&c, "SELECT score_tenths FROM shot"), 109);
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM audit_entry WHERE action='rescore'"
+        ),
+        1
+    );
+    // A second run changes nothing (deterministic, A15).
+    let again = writer
+        .recompute("recompute".into(), 750)
+        .await
+        .expect("again");
+    assert_eq!(again["changed_shots"], json!([]));
+    let after = store.session("recompute").expect("read").expect("session");
+    assert_eq!(after["snapshot"]["shots"], detail["snapshot"]["shots"]);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+#[tokio::test]
+async fn fr_shot_005_fingerprints_are_stored_in_the_default_equipment_profile() {
+    let path = temp_path("prints");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    assert_eq!(store.fingerprints().expect("empty"), json!({}));
+    let prints = json!({"air": {"terms": [], "version": 1}});
+    writer
+        .save_fingerprints(prints.clone())
+        .await
+        .expect("stored");
+    assert_eq!(store.fingerprints().expect("read"), prints);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-SES-002: a cancelled or discarded session is deleted while its aim
+/// chunk is open; the next session still records.
+#[tokio::test]
+async fn fr_ses_002_deleting_the_recording_session_keeps_the_writer_usable() {
+    let path = temp_path("delete-open");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let points = |offset: i64| -> Vec<RecordedPoint> {
+        (0..20)
+            .map(|i| point(offset + i * 10_000, 0.1, i as u64, offset, i == 0))
+            .collect()
+    };
+    writer
+        .save(snapshot("first", "running", Vec::new()), points(0))
+        .await
+        .expect("first");
+    writer.delete("first".into()).await.expect("deleted");
+    writer
+        .save(snapshot("second", "running", Vec::new()), points(0))
+        .await
+        .expect("second session records");
+    let c = Connection::open(&path).expect("reader");
+    assert_eq!(count(&c, "SELECT count(*) FROM stream"), 1);
+    assert_eq!(count(&c, "SELECT sum(n) FROM stream_chunk"), 21);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
