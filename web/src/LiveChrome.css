@@ -29,6 +29,14 @@
 .target-panel {
   position: relative;
 }
+/* More display options: keep the panel inside the viewport. */
+.display-options-grid {
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+  gap: 10px 16px;
+  padding: 12px;
+}
 .overlay-choices {
   display: grid;
   gap: 4px;

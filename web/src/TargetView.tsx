@@ -724,7 +724,22 @@ export default function TargetView({
           <input type="checkbox" checked={groupOn} onChange={(event) => setGroupOn(event.target.checked)} />
           Group
         </label>
-        <details className="display-options">
+        <details
+          className="display-options"
+          onToggle={(event) => {
+            // Keep the panel inside the viewport when the toolbar wraps.
+            const summary = event.currentTarget.querySelector('summary')?.getBoundingClientRect();
+            const panel = event.currentTarget.querySelector<HTMLElement>('.display-options-grid');
+            if (!summary || !panel) return;
+            const width = Math.min(640, window.innerWidth - 24);
+            panel.style.position = 'fixed';
+            panel.style.width = `${width}px`;
+            panel.style.top = `${summary.bottom + 6}px`;
+            panel.style.right = 'auto';
+            panel.style.left = `${Math.max(12, Math.min(summary.right - width, window.innerWidth - width - 12))}px`;
+            panel.style.maxHeight = `${Math.max(160, window.innerHeight - summary.bottom - 18)}px`;
+          }}
+        >
           <summary>Display options</summary>
           <div className="display-options-grid">
             <label>
