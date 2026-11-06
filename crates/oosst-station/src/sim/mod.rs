@@ -135,6 +135,7 @@ impl SimDevices {
             | Event::HandlingNoise { t_s, .. }
             | Event::CameraDisconnect { t_s, .. }
             | Event::AudioDropout { t_s, .. }
+            | Event::MicrophoneDisconnect { t_s, .. }
             | Event::ClockJump { t_s, .. } => t_s,
         };
         if !start.is_finite() || *start < 0.0 || *start > 3600.0 {
