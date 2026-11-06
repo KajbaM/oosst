@@ -1,0 +1,512 @@
+//! Session lifecycle in the actor: `session.new` with a preset, commands
+//! applied to the core engine, engine effects mapped onto the snapshot and
+//! the `timer`/`state` channels, and the snapshot's derived views
+//! (FR-SES-001/002/003/010, FR-SCO-005, FR-MOD-001, docs/17 §3.5, §3.7).
+
+use super::episodes::{EpisodeChange, EpisodeConfig, EpisodeTracker};
+use super::view::{unix_ms, AuditRecord, PhaseInfo, SessionActions, Snapshot};
+use super::{Actor, NewSessionSpec};
+use crate::presets;
+use oosst_core::geometry::InterpolationLimits;
+use oosst_core::session::{
+    self, Command as EngineCommand, Effect, SessionConfig, SessionEvent, SessionState,
+    SessionStatus, ShotId, ShotKind,
+};
+use oosst_core::vision::{AimingConfig, EpisodeEndReason};
+use serde_json::{json, Value};
+use std::time::Instant;
+
+/// `signal.cue` messages go out at least this far ahead (docs/17 §3.5).
+const CUE_LEAD_US: i64 = 300_000;
+/// `timer` channel rate (docs/17 §3.5: 4 Hz).
+const TIMER_PERIOD_US: i64 = 250_000;
+
+pub(crate) fn status_name(status: SessionStatus) -> &'static str {
+    match status {
+        SessionStatus::Created => "created",
+        SessionStatus::Running => "running",
+        SessionStatus::Paused => "paused",
+        SessionStatus::Ended => "ended",
+        SessionStatus::Recovered => "recovered",
+        SessionStatus::Cancelled => "cancelled",
+        SessionStatus::Discarded => "discarded",
+        SessionStatus::Deleted => "deleted",
+    }
+}
+
+fn bool_arg(args: &Value, key: &str) -> Result<bool, String> {
+    args.get(key)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| format!("Argument {key} must be true or false"))
+}
+
+fn shot_arg(args: &Value) -> Result<ShotId, String> {
+    args.get("shot_id")
+        .and_then(Value::as_u64)
+        .and_then(|id| u32::try_from(id).ok())
+        .map(ShotId)
+        .ok_or_else(|| "Argument shot_id must be a shot id".to_owned())
+}
+
+impl Actor {
+    /// `session.new` (docs/17 §3.7, FR-SES-001): resolves the preset (default
+    /// `session.default_preset`) and the projectile override, creates the
+    /// engine state and, for `start: auto` presets, starts the first phase.
+    pub fn new_session(&mut self, spec: NewSessionSpec) -> Result<(), String> {
+        if matches!(self.snapshot.status.as_str(), "running" | "paused") {
+            return Err("End the active session before creating another".to_owned());
+        }
+        if spec.input_mode != "simulator" && spec.input_mode != "camera" {
+            return Err("Input mode must be simulator or camera".to_owned());
+        }
+        let preset_id = spec
+            .preset_id
+            .clone()
+            .unwrap_or_else(|| self.settings.session.default_preset.clone());
+        let preset = presets::built_in(&preset_id)?;
+        crate::target_data(&spec.target_id).ok_or_else(|| "Unknown target id".to_owned())?;
+        // A pending discard commits now: its session is being replaced.
+        if self.snapshot.status == "discarded" {
+            if let Some(id) = self.snapshot.session_id.take() {
+                self.pending_deletes.push(id);
+            }
+        }
+        let session_id = uuid::Uuid::now_v7();
+        let seed = session_id.as_u64_pair().1;
+        let (engine, effects) = SessionState::new(
+            preset,
+            &self.settings.session,
+            SessionConfig {
+                created_us: 0,
+                target_id: spec.target_id.clone(),
+                seed,
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        // The first phase's target takes precedence (docs/12 §3.1).
+        let target_id = engine.current_target_id.clone();
+        let target = load_target(&target_id)?;
+        let projectile_mm =
+            oosst_core::targets::effective_projectile_mm(&target, None, spec.projectile_mm);
+        self.trace_gate = oosst_core::trace::LiveTrace::default();
+        self.trace_gate.set_gap_break_us(self.gap_break_us);
+        self.trace_gate.set_settings(self.trace_settings)?;
+        self.trace_gate.configure_target(&target);
+        self.target = Some(target);
+        self.episodes = Some(EpisodeTracker::new(self.episode_config(&spec.input_mode)));
+        self.snapshot = Snapshot {
+            session_id: Some(session_id.to_string()),
+            status: "created".to_owned(),
+            title: spec.title,
+            target_id,
+            input_mode: spec.input_mode,
+            preset_id: Some(engine.preset.id.clone()),
+            preset_name: Some(engine.preset.name.clone()),
+            phases: engine
+                .preset
+                .phases
+                .iter()
+                .map(|phase| PhaseInfo {
+                    label: phase.label.clone(),
+                    kind: Some(phase.kind),
+                    shot_kind: phase.shot_kind,
+                })
+                .collect(),
+            projectile_mm: Some(projectile_mm),
+            ..Snapshot::default()
+        };
+        self.engine = Some(engine);
+        self.clock_origin = Some(Instant::now());
+        self.clock_us = 0;
+        self.last_aim_us = 0;
+        self.pending_shifts.clear();
+        self.pending_shot = None;
+        self.shot_points.clear();
+        self.announced_cues.clear();
+        self.last_timer_us = i64::MIN;
+        self.accept_audio_after = None;
+        self.aim_seq = 0;
+        self.simulator_ticks = 0;
+        self.simulator_last_us = 0;
+        self.simulator_skipped_shots = 0;
+        self.recorded_points.clear();
+        self.apply_effects(effects);
+        self.mark_changed();
+        Ok(())
+    }
+
+    fn episode_config(&self, input_mode: &str) -> EpisodeConfig {
+        let trace = &self.settings.trace;
+        // Simulator samples arrive at the 30 Hz actor tick; camera rates
+        // vary, so the conservative 30 fps period resolves `auto`.
+        let period_us = if input_mode == "simulator" {
+            33_333
+        } else {
+            10_000
+        };
+        let gap_break_us = self.gap_break_us.unwrap_or_else(|| {
+            InterpolationLimits::resolve(trace, period_us)
+                .map_or(40_000, |limits| limits.gap_break_us)
+        });
+        EpisodeConfig {
+            aiming: AimingConfig::from_settings(&self.settings.tracking, trace, gap_break_us),
+            min_duration_us: i64::from(trace.trace_min_duration_ms) * 1_000,
+            post_shot_us: i64::from(trace.post_shot_ms) * 1_000,
+            store_nonshot: trace.store_nonshot,
+        }
+    }
+
+    /// A session command (docs/17 §3.7 names) applied to the engine at the
+    /// current session time.
+    pub fn action(&mut self, name: &str, args: &Value) -> Result<(), String> {
+        self.refresh_clock();
+        let command = match name {
+            "session.start" => EngineCommand::Start,
+            "session.cancel" => EngineCommand::Cancel,
+            "session.pause" => EngineCommand::Pause,
+            "session.resume" => EngineCommand::Resume,
+            "session.end" => EngineCommand::End,
+            "session.preview" => EngineCommand::SetPreview {
+                on: bool_arg(args, "on")?,
+            },
+            "session.sighter" => EngineCommand::SetSighter {
+                on: bool_arg(args, "on")?,
+            },
+            "session.phase.next" => EngineCommand::NextPhase,
+            "session.discard" => EngineCommand::Discard {
+                confirm: bool_arg(args, "confirm")?,
+            },
+            "session.discard.undo" => EngineCommand::UndoDiscard,
+            "timer.skip" => EngineCommand::Skip,
+            "timer.extend" => {
+                let seconds = args
+                    .get("seconds")
+                    .and_then(Value::as_f64)
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .ok_or("Argument seconds must be a positive number")?;
+                EngineCommand::Extend {
+                    added_us: (seconds * 1e6) as i64,
+                }
+            }
+            "target.confirm" => EngineCommand::ConfirmTargetSwap,
+            "shot.undo" => EngineCommand::Undo,
+            "shot.delete" => EngineCommand::Delete {
+                shot_id: shot_arg(args)?,
+            },
+            "shot.restore" => EngineCommand::Restore {
+                shot_id: shot_arg(args)?,
+            },
+            "shot.set_kind" => EngineCommand::ChangeKind {
+                shot_id: shot_arg(args)?,
+                kind: serde_json::from_value::<ShotKind>(
+                    args.get("kind").cloned().unwrap_or_default(),
+                )
+                .map_err(|_| "Argument kind must be match, sighter, practice or calibration")?,
+            },
+            "shot.promote" => {
+                let id = args
+                    .get("sound_event_id")
+                    .and_then(Value::as_u64)
+                    .ok_or("Argument sound_event_id must be an event id")?;
+                return self.promote(id);
+            }
+            "sim.shot" => return self.simulated_shot(),
+            _ => return Err(format!("Unknown session command {name}")),
+        };
+        self.apply_command(command)
+    }
+
+    pub(crate) fn apply_command(&mut self, command: EngineCommand) -> Result<(), String> {
+        let t_us = self.clock_us;
+        let engine = self.engine.as_mut().ok_or("No session is active")?;
+        let effects = engine
+            .apply_mut(&SessionEvent::new(t_us, command))
+            .map_err(|error| error.to_string())?;
+        self.apply_effects(effects);
+        self.mark_changed();
+        Ok(())
+    }
+
+    /// Advances the engine to the session clock (windows, phases, discard
+    /// commit, FR-MOD-001) and sends due `timer` updates and cues.
+    pub(crate) fn tick_engine(&mut self) {
+        let now = self.clock_us;
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        match engine.tick_mut(now) {
+            Ok(effects) if !effects.is_empty() => {
+                self.apply_effects(effects);
+                self.mark_changed();
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "session engine tick refused"),
+        }
+        self.announce_cues();
+        if now.saturating_sub(self.last_timer_us) >= TIMER_PERIOD_US {
+            self.last_timer_us = now;
+            if let Some(engine) = self.engine.as_ref() {
+                let view = session::timer_view(engine);
+                if view.step.is_some() {
+                    self.emit("timer", "timer", now, json!(view));
+                }
+            }
+        }
+    }
+
+    /// `signal.cue` ≥ 200 ms before the cue time (docs/17 §3.5, FR-MOD-004).
+    fn announce_cues(&mut self) {
+        let Some(engine) = self.engine.as_ref() else {
+            return;
+        };
+        let cues = session::upcoming_cues(engine, CUE_LEAD_US);
+        for cue in cues {
+            if self.announced_cues.insert((cue.t_us, cue.value.clone())) {
+                let t_us = cue.t_us;
+                self.emit("signal.cue", "timer", t_us, json!(cue));
+            }
+        }
+    }
+
+    /// Maps engine effects onto the station (snapshot, trace, episodes,
+    /// channels), in causal order.
+    pub(crate) fn apply_effects(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
+            match &effect {
+                Effect::StatusChanged { from, to, t_us } => self.on_status(*from, *to, *t_us),
+                Effect::ShotCreated { shot } => {
+                    self.on_shot_created(shot);
+                    continue;
+                }
+                Effect::ShotUpdated { shot } => {
+                    self.on_shot_updated(shot);
+                    continue;
+                }
+                // The deciding caller logs the sound event with its reason.
+                Effect::ShotRejected { .. } => continue,
+                Effect::Audit {
+                    action,
+                    shot_id,
+                    t_us,
+                } => self.snapshot.audit.push(AuditRecord {
+                    action: *action,
+                    shot_id: shot_id.0,
+                    t_us: *t_us,
+                    applied_unix_ms: unix_ms(),
+                }),
+                Effect::PhaseStarted { target_id, .. } => {
+                    if *target_id != self.snapshot.target_id {
+                        self.switch_target(target_id.clone());
+                    }
+                }
+                Effect::Cue {
+                    signal_type,
+                    value,
+                    t_us,
+                    ..
+                } => {
+                    // Cues due now that were not announced ahead (e.g. at
+                    // phase start) go out at once.
+                    if self.announced_cues.insert((*t_us, value.clone())) {
+                        let data =
+                            json!({"signal_type": signal_type, "value": value, "t_us": t_us});
+                        self.emit("signal.cue", "timer", *t_us, data);
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            let t_us = self.clock_us;
+            self.emit("session.event", "timer", t_us, json!(effect));
+        }
+    }
+
+    fn on_status(&mut self, from: SessionStatus, to: SessionStatus, t_us: i64) {
+        match to {
+            SessionStatus::Running => {
+                // Audio needs 300 ms of fresh tracking after start/resume.
+                self.accept_audio_after = Some(Instant::now());
+                if from == SessionStatus::Created {
+                    self.simulator_last_us = self.simulator_last_us.max(t_us);
+                }
+            }
+            SessionStatus::Paused => {
+                self.trace_gate.end_episode();
+                self.end_episode(t_us, EpisodeEndReason::Pause);
+            }
+            SessionStatus::Ended | SessionStatus::Recovered => {
+                self.trace_gate.end_episode();
+                self.end_episode(t_us, EpisodeEndReason::SessionEnd);
+            }
+            SessionStatus::Cancelled | SessionStatus::Deleted => {
+                // Cancel (CREATED) and a committed discard delete the
+                // session and everything saved for it (docs/12 §2).
+                if let Some(id) = self.snapshot.session_id.clone() {
+                    self.pending_deletes.push(id);
+                }
+                self.close_session();
+                return;
+            }
+            SessionStatus::Created | SessionStatus::Discarded => {}
+        }
+        self.snapshot.status = status_name(to).to_owned();
+    }
+
+    fn end_episode(&mut self, t_us: i64, reason: EpisodeEndReason) {
+        let changes = self
+            .episodes
+            .as_mut()
+            .map(|tracker| tracker.end(t_us, reason))
+            .unwrap_or_default();
+        self.emit_episode_changes(changes);
+    }
+
+    pub(crate) fn emit_episode_changes(&mut self, changes: Vec<EpisodeChange>) {
+        for change in changes {
+            match change {
+                EpisodeChange::Started {
+                    id,
+                    t_start_us,
+                    first_seq,
+                } => self.emit(
+                    "episode.start",
+                    "episode",
+                    t_start_us,
+                    json!({"id": id, "t_start_us": t_start_us, "first_seq": first_seq}),
+                ),
+                EpisodeChange::Ended { episode, stored } => {
+                    let t_us = episode.t_end_us;
+                    let mut data = json!(episode);
+                    data["stored"] = json!(stored);
+                    self.emit("episode.end", "episode", t_us, data);
+                    self.mark_changed();
+                }
+            }
+        }
+    }
+
+    /// The session is gone (cancelled or discard committed): back to idle,
+    /// keeping the last target and input mode for the next dialog.
+    fn close_session(&mut self) {
+        self.engine = None;
+        self.episodes = None;
+        self.trace_gate.reset();
+        self.snapshot = Snapshot {
+            target_id: self.snapshot.target_id.clone(),
+            input_mode: self.snapshot.input_mode.clone(),
+            ..Snapshot::default()
+        };
+        self.clock_origin = None;
+        self.recorded_points.clear();
+        self.pending_shifts.clear();
+        self.shot_points.clear();
+    }
+
+    /// Target swap between phases (docs/12 §3.4): later shots score on the
+    /// new face; each shot keeps its own `target_id`.
+    fn switch_target(&mut self, target_id: String) {
+        match load_target(&target_id) {
+            Ok(target) => {
+                self.trace_gate.configure_target(&target);
+                self.snapshot.projectile_mm = Some(oosst_core::targets::effective_projectile_mm(
+                    &target, None, None,
+                ));
+                self.target = Some(target);
+                self.snapshot.target_id = target_id;
+            }
+            Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
+        }
+    }
+
+    /// Restores the last committed state after a failed write and pauses a
+    /// running session (NFR-REL-001: nothing uncommitted is published).
+    pub(crate) fn rollback(&mut self, snapshot: Snapshot, engine: Option<SessionState>) {
+        self.snapshot = snapshot;
+        self.engine = engine;
+        self.pending_shot = None;
+        if self.engine.as_ref().map(|e| e.status) == Some(SessionStatus::Running) {
+            self.refresh_clock();
+            if let Err(error) = self.apply_command(EngineCommand::Pause) {
+                tracing::warn!(%error, "pause after a failed write refused");
+            }
+        }
+        self.mark_changed();
+    }
+
+    /// Refreshes the clock-driven views (cheap; for frequent reads).
+    pub(crate) fn sync_clock_views(&mut self) {
+        self.snapshot.now_us = self.clock_us;
+        if let Some(engine) = self.engine.as_ref() {
+            self.snapshot.elapsed_us = session::active_and_paused_us(engine).0;
+            self.snapshot.timer = Some(session::timer_view(engine));
+        }
+    }
+
+    /// Refreshes the snapshot's derived views from the engine.
+    pub(crate) fn sync_snapshot(&mut self) {
+        self.derived_stale = false;
+        self.snapshot.now_us = self.clock_us;
+        if let Some(tracker) = self.episodes.as_ref() {
+            self.snapshot.episodes.clone_from(&tracker.stored);
+            self.snapshot.episodes_discarded = tracker.discarded;
+            self.snapshot.aiming_state = Some(tracker.state());
+            self.snapshot.current_episode_id = tracker.current();
+        }
+        let Some(engine) = self.engine.as_ref() else {
+            return;
+        };
+        self.snapshot.status = status_name(engine.status).to_owned();
+        let summary = session::summary(engine);
+        self.snapshot.elapsed_us = summary.active_us;
+        self.snapshot.timer = Some(session::timer_view(engine));
+        self.snapshot.preview = engine.preview;
+        self.snapshot.sighter = engine.sighter;
+        self.snapshot.discard_at_us = engine.discard_at_us;
+        for (reason, count) in &summary.rejected {
+            let key = json!(reason).as_str().unwrap_or_default().to_owned();
+            self.snapshot.rejections.insert(key, *count);
+        }
+        self.snapshot.summary = Some(summary);
+        self.snapshot.actions = available_actions(engine);
+        self.snapshot.phase_accepts_shots = Some(engine.current_step.is_some_and(|step| {
+            engine
+                .step_phase(step)
+                .is_some_and(|(_, phase)| phase.accept_shots && phase.shot_kind.is_some())
+        }));
+    }
+}
+
+fn load_target(target_id: &str) -> Result<oosst_core::Target, String> {
+    let json = crate::target_data(target_id).ok_or_else(|| "Unknown target id".to_owned())?;
+    serde_json::from_str(json).map_err(|error| error.to_string())
+}
+
+/// Dry-runs each command on a copy of the engine (A2: the UI shows what the
+/// core allows instead of re-implementing the lifecycle).
+fn available_actions(engine: &SessionState) -> SessionActions {
+    let can = |command: EngineCommand| {
+        engine
+            .clone()
+            .apply_mut(&SessionEvent::new(engine.now_us, command))
+            .is_ok()
+    };
+    SessionActions {
+        start: can(EngineCommand::Start),
+        cancel: can(EngineCommand::Cancel),
+        pause: can(EngineCommand::Pause),
+        resume: can(EngineCommand::Resume),
+        end: can(EngineCommand::End),
+        preview: can(EngineCommand::SetPreview {
+            on: !engine.preview,
+        }),
+        sighter: can(EngineCommand::SetSighter {
+            on: !engine.sighter,
+        }),
+        next_phase: can(EngineCommand::NextPhase),
+        skip: can(EngineCommand::Skip),
+        target_confirm: can(EngineCommand::ConfirmTargetSwap),
+        undo: can(EngineCommand::Undo),
+        discard: can(EngineCommand::Discard { confirm: true }),
+        discard_undo: can(EngineCommand::UndoDiscard),
+    }
+}

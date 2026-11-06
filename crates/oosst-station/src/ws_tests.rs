@@ -7,7 +7,9 @@ use crate::{
     diagnostics::StationStats,
     hub::{Hub, HubConfig},
     protocol::{decode_aim_batch, PROTOCOL},
-    run_actor, security, AppState, Command,
+    security,
+    session_actor::{run_actor, NewSessionSpec},
+    AppState, Command,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -42,21 +44,19 @@ async fn station(config: HubConfig, simulate: bool) -> Station {
     tokio::spawn(run_actor(receiver, events.clone()));
     if simulate {
         let (reply, result) = oneshot::channel();
+        // Free training starts when it is created (preset `start: auto`).
         let new = Command::NewSession {
-            title: "Protocol".into(),
-            target_id: crate::default_target(),
-            input_mode: "simulator".into(),
+            spec: NewSessionSpec {
+                title: "Protocol".into(),
+                target_id: crate::session_api::default_target(),
+                input_mode: "simulator".into(),
+                preset_id: None,
+                projectile_mm: None,
+            },
             reply,
         };
         commands.send(new).await.expect("new session");
         result.await.expect("reply").expect("session");
-        let (reply, result) = oneshot::channel();
-        let start = Command::Action {
-            name: "session.start".into(),
-            reply,
-        };
-        commands.send(start).await.expect("start");
-        result.await.expect("reply").expect("started");
     }
     let state = AppState {
         history: None,

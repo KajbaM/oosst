@@ -211,7 +211,8 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{app_settings, audio, camera, history, run_actor_with_history};
+    use crate::session_actor::{run_actor_with_history, NewSessionSpec};
+    use crate::{app_settings, audio, camera, history};
     use tokio::sync::broadcast;
 
     #[tokio::test]
@@ -229,9 +230,14 @@ mod tests {
         let (reply, result) = oneshot::channel();
         commands
             .send(Command::NewSession {
-                title: "Diagnostics".into(),
-                target_id: crate::default_target(),
-                input_mode: "simulator".into(),
+                spec: NewSessionSpec {
+                    title: "Diagnostics".into(),
+                    target_id: crate::session_api::default_target(),
+                    input_mode: "simulator".into(),
+                    // A match preset stays CREATED until Start.
+                    preset_id: Some("issf_10m_ap_qualification".into()),
+                    projectile_mm: None,
+                },
                 reply,
             })
             .await

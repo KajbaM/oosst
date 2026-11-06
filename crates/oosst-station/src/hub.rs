@@ -399,7 +399,10 @@ impl Hub {
         let data_text = event.data.to_string();
         let mut inner = self.lock();
         inner.counters.ingested += 1;
-        if event.t_us > 0 {
+        // Only events stamped with the current session time estimate the
+        // clock: `signal.cue` is sent ahead of its `t_us`, and shot,
+        // episode and timer events can carry an earlier time.
+        if event.t_us > 0 && (event.ch == AIM || event.ch == "state") {
             inner.clock.push_back((station_us, station_us - event.t_us));
             while inner.clock.len() > 512
                 || inner
@@ -676,8 +679,10 @@ impl Hub {
         if session.is_none() {
             if let Some(fallback) = fallback {
                 let seq = inner.rings.get("state").map_or(0, |ring| ring.last_seq);
+                // `now_us` is the session clock of every `t_us` (A7).
                 let t_us = fallback
-                    .get("elapsed_us")
+                    .get("now_us")
+                    .or_else(|| fallback.get("elapsed_us"))
                     .and_then(Value::as_i64)
                     .unwrap_or(0);
                 messages.insert(0, json!({"type": "state", "ch": "state", "seq": seq, "t_us": t_us, "data": fallback}));

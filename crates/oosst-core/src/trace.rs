@@ -375,6 +375,15 @@ impl LiveTrace {
             && self.points.front().is_some_and(|point| point.t_us <= t_us)
     }
 
+    /// True when (x, y) lies outside the whole rectangular target canvas,
+    /// the acquisition boundary of docs/08 §7 (false before a target is
+    /// configured).
+    pub fn outside_canvas(&self, x_mm: f64, y_mm: f64) -> bool {
+        self.canvas_half_width > 0.0
+            && self.canvas_half_height > 0.0
+            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.points.is_empty()
     }
@@ -455,9 +464,7 @@ impl LiveTrace {
             return;
         }
         self.last_input = Some((t_us, seq));
-        let outside = self.canvas_half_width > 0.0
-            && self.canvas_half_height > 0.0
-            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height);
+        let outside = self.outside_canvas(x_mm, y_mm);
         self.currently_outside = outside;
         if !self.points.is_empty() && outside {
             self.outside_since.get_or_insert(t_us);

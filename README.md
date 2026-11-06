@@ -13,7 +13,19 @@ npm --prefix web run build
 cargo run -p oosst-station
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Create a session, choose an ISSF target, start it, and use **Simulate shot**. The simulated shooter repeats an 11-second cycle: the aim waits above the target outside the canvas, is lowered onto the target, settles into a wobbling hold, fires an automatic shot at a planned moment in the hold, shows a small recoil and follow-through, then lifts off the canvas for more than the default 1.5-second re-arm time. Hold offset, wobble and timing vary per cycle, scaled to the target's ring width, so scores look like a trained shooter's (on the 10 m targets: mostly 8-10 with many tens and the occasional 10.5+). The motion is deterministic: manual and automatic simulated shots use the same trajectory at the exact shot time, publishing the matching trace point before the shot event. A manual shot uses up that cycle's trace, so its automatic shot is skipped; later cycles keep their schedule. Manual shots are refused while the aim is off the canvas. Pause, resume, and end are available from the live screen.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Create a session, choose a mode (preset) and an ISSF target, and use **Simulate shot**. **Free training** (the default mode) starts when you create it; match modes such as **ISSF 10 m Air Pistol – Qualification** wait for **Start** and show **Next phase** when the sighting phase can end. The simulated shooter repeats an 11-second cycle: the aim waits above the target outside the canvas, is lowered onto the target, settles into a wobbling hold, fires an automatic shot at a planned moment in the hold, shows a small recoil and follow-through, then lifts off the canvas for more than the default 1.5-second re-arm time. Hold offset, wobble and timing vary per cycle, scaled to the target's ring width, so scores look like a trained shooter's (on the 10 m targets: mostly 8-10 with many tens and the occasional 10.5+). The motion is deterministic: manual and automatic simulated shots use the same trajectory at the exact shot time, publishing the matching trace point before the shot event. A manual shot uses up that cycle's trace, so its automatic shot is skipped; later cycles keep their schedule. Manual shots are refused while the aim is off the canvas. Pause, resume, and end are available from the live screen.
+
+## Session runtime
+
+The station runs every session through the core session engine (`oosst_core::session`): lifecycle, phases and timers, shot kinds and statuses, numbering, series and totals. The session bar shows the active time (pauses do not count) and the core totals of the main shot kind. The live screen has these controls:
+- **Undo shot** deletes the last valid shot. Each row in the shot table has **Delete** or **Restore**. **Show deleted** shows deleted rows. The other shots get new display numbers.
+- **Sighters on/off** marks the next shots as sighters in free training (numbered S01, S02, …).
+- **Preview on/off** keeps tracking, the trace and episodes, but registers no shots (reason `preview`).
+- **Pause** stops the timers and rejects shots with reason `paused`.
+- **Rejected shots** lists recent refused decisions with their reason. **Promote** makes a shot from a refused decision (for example `not_aiming`) at its own time and aim.
+- When the session ends, a summary shows the totals per kind and the counts. **Discard session** asks for confirmation and then shows a 10-second **Undo discard** toast. After that time, the station deletes the session and its stored trace.
+
+The station records each aiming episode with the core aiming state machine. Non-shot episodes of 2 s or longer (`trace.trace_min_duration_ms`) are kept in the session; shorter ones are only counted.
 
 ## Live trace behavior
 
@@ -89,4 +101,4 @@ The live scored session has two explicit input modes. Simulator mode produces a 
 
 **Real hardware is required for the intended product and release.** The simulator only enables development and early UI testing; it does not replace camera/microphone adapters, hardware calibration, or the real-device acceptance checks in M6 and the release checklist.
 
-Windows Media Foundation, full vision/audio processing, full storage/profile/audit schema, calibration wizards, match presets, advanced analytics, coach pairing, exports, and complete replay timeline/overlay tools remain roadmap work. The simulator does not yet synthesize camera frames or audio, consume scenario files, or export ground truth. See [`oosst-spec/docs/20-roadmap-and-milestones.md`](oosst-spec/docs/20-roadmap-and-milestones.md) for the complete implementation sequence.
+Windows Media Foundation, full vision/audio processing, full storage/profile/audit schema, calibration wizards, the full match-mode UI (phase timer display, signal cue playback, preset editor), advanced analytics, coach pairing, exports, and complete replay timeline/overlay tools remain roadmap work. The simulator does not yet synthesize camera frames or audio, consume scenario files, or export ground truth. See [`oosst-spec/docs/20-roadmap-and-milestones.md`](oosst-spec/docs/20-roadmap-and-milestones.md) for the complete implementation sequence.

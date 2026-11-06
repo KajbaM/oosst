@@ -2255,3 +2255,69 @@ td {
 .audio-decisions li.rejected span:first-child {
   color: #f08c6e;
 }
+
+/* Session runtime controls (FR-SES-004/005/006, FR-PAR-008). */
+.shot-deleted td {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.shot-deleted td:last-child,
+.shot-deleted td:nth-last-child(2) {
+  text-decoration: none;
+}
+.show-deleted {
+  display: block;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rejected-shots {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--orange);
+  background: var(--surface-raised);
+  font-size: 12px;
+}
+.rejected-shots h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+.rejected-shots ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rejected-shots .reason {
+  color: var(--orange);
+  font-weight: 600;
+}
+.mode-flag,
+.phase-label {
+  color: var(--lime);
+  font-size: 12px;
+}
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.summary-table th,
+.summary-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.summary-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.summary-counts dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+.summary-counts dd {
+  margin: 0;
+}
+.discard-toast .button {
+  font-size: 12px;
+}

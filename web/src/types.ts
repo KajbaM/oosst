@@ -8,29 +8,137 @@ export interface Target {
   default_projectile_diameter_mm: number;
 }
 
+export type ShotKind = 'match' | 'sighter' | 'practice' | 'calibration';
+export type ShotStatus = 'valid' | 'deleted' | 'unscored' | 'excluded';
+
 export interface Shot {
+  /** Engine shot id (`shot_id` in commands). */
+  id?: number;
   episode_start_us?: number;
   timing_approx?: boolean;
   t_us: number;
+  /** Stable record number (history key); see `display_number`. */
   number: number;
   x_mm: number;
   y_mm: number;
   score_int: number;
   score_tenths: number;
   inner_ten: boolean;
+  kind?: ShotKind;
+  status?: ShotStatus;
+  out_of_window?: boolean;
+  /** Renumbered number within the kind; null while deleted. */
+  display_number?: number | null;
+  series_index?: number;
+  counted_int?: number;
+  counted_tenths?: number;
+  sound_event_id?: number | null;
+  followthrough_complete?: boolean;
+}
+
+/** Totals over valid shots from the core (`oosst_core::session::Totals`). */
+export interface Totals {
+  shots: number;
+  total_int: number;
+  total_tenths: number;
+  inner_tens: number;
+  out_of_window: number;
+}
+
+export interface SessionSummary {
+  by_kind: Partial<Record<ShotKind, Totals>>;
+  phases: { run: number; phase_index: number; label: string; by_kind: Partial<Record<ShotKind, Totals>> }[];
+  series: { run: number; kind: ShotKind; series_index: number; totals: Totals }[];
+  deleted_shots: number;
+  unscored_shots: number;
+  out_of_window_shots: number;
+  rejected: Record<string, number>;
+  active_us: number;
+  paused_us: number;
+  issf_conform: boolean;
+}
+
+export interface TimerView {
+  status: string;
+  label: string | null;
+  elapsed_us: number | null;
+  remaining_us: number | null;
+  timer_running: boolean;
+  active_us: number;
+  preview: boolean;
+  sighter: boolean;
+}
+
+/** Commands the session engine accepts now (dry-run by the station). */
+export interface SessionActions {
+  start: boolean;
+  cancel: boolean;
+  pause: boolean;
+  resume: boolean;
+  end: boolean;
+  preview: boolean;
+  sighter: boolean;
+  next_phase: boolean;
+  skip: boolean;
+  target_confirm: boolean;
+  undo: boolean;
+  discard: boolean;
+  discard_undo: boolean;
+}
+
+/** One shot decision, accepted or rejected (docs/09 §5.3). */
+export interface SoundEvent {
+  id: number;
+  t_us: number;
+  source: 'simulator' | 'camera' | 'audio';
+  accepted: boolean;
+  reason: string | null;
+  message: string;
+  shot_id: number | null;
+  x_mm: number | null;
+  y_mm: number | null;
+  promoted?: boolean;
+}
+
+export interface AuditRecord {
+  action: 'undo' | 'delete' | 'restore' | 'change_kind' | 'rescore';
+  shot_id: number;
+  t_us: number;
+}
+
+export interface PresetSummary {
+  id: string;
+  name: string;
+  start: 'auto' | 'manual';
+  phases: { kind: string; label: string; shot_kind: ShotKind | null }[];
 }
 
 export interface Snapshot {
   session_id: string | null;
-  status: 'idle' | 'created' | 'running' | 'paused' | 'ended' | 'recovered';
+  status: 'idle' | 'created' | 'running' | 'paused' | 'ended' | 'recovered' | 'discarded';
   title: string;
   target_id: string;
   input_mode: 'simulator' | 'camera';
+  /** Active time without pauses (from the core). */
   elapsed_us: number;
+  /** Session clock of every `t_us`, pauses included. */
+  now_us?: number;
   shots: Shot[];
   zero_x_mm?: number;
   zero_y_mm?: number;
   corrections?: CorrectionRecord[];
+  preset_id?: string | null;
+  preset_name?: string | null;
+  timer?: TimerView | null;
+  summary?: SessionSummary | null;
+  preview?: boolean;
+  sighter?: boolean;
+  actions?: SessionActions;
+  audit?: AuditRecord[];
+  sound_events?: SoundEvent[];
+  rejections?: Record<string, number>;
+  episodes_discarded?: number;
+  discard_at_us?: number | null;
 }
 
 /** An applied shot placement correction (FR-CAL-011/014 audit entry). */

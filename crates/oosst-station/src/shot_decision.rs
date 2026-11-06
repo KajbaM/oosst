@@ -129,7 +129,12 @@ impl ShotDecider {
         let sound = &pending.sound;
         let params = GateParams::from_settings(&settings, sound.fire_mode);
         let t_shot_at = state.audio.instant_at(pending.t_shot_us);
+        // G1 from the session engine state in the snapshot (docs/09 §5.3).
         let session = match (snapshot.status.as_str(), snapshot.input_mode.as_str()) {
+            ("running", "camera") if snapshot.preview => SessionGate::Preview,
+            ("running", "camera") if snapshot.phase_accepts_shots == Some(false) => {
+                SessionGate::PhaseClosed
+            }
             ("running", "camera") => SessionGate::Accepting,
             ("paused", "camera") => SessionGate::Paused,
             _ => SessionGate::NoSession,
@@ -243,7 +248,7 @@ impl ShotDecider {
             kind: "trigger",
             ch: "audio",
             seq: self.trigger_seq,
-            t_us: snapshot.elapsed_us,
+            t_us: snapshot.now_us,
             data: event,
         });
         true
@@ -252,6 +257,18 @@ impl ShotDecider {
 
 /// Reason code of a rejection by the session actor.
 fn actor_reason(message: &str, snapshot: &Snapshot) -> RejectReason {
+    // The engine refuses with "Shot rejected (<code>): …".
+    let engine_code = message
+        .strip_prefix("Shot rejected (")
+        .and_then(|rest| rest.split(')').next());
+    match engine_code {
+        Some("paused") => return RejectReason::Paused,
+        Some("preview") => return RejectReason::Preview,
+        Some("phase_closed") => return RejectReason::PhaseClosed,
+        Some("out_of_window") => return RejectReason::OutOfWindow,
+        Some("no_session") => return RejectReason::NoSession,
+        _ => {}
+    }
     if message.contains("Move aim outside") || message.contains("tracking after start") {
         // The aiming episode did not start again after the last shot, or
         // tracking after start/resume is too short (Q-SHOT-6).
@@ -615,5 +632,39 @@ mod tests {
         let events = h.events();
         assert_eq!(events[0]["reason_code"], "no_session");
         assert_eq!(events[0]["timing"], "immediate");
+    }
+
+    #[tokio::test]
+    async fn fr_par_008_g1_uses_preview_and_closed_phase_from_the_session_engine() {
+        for (preview, accepts, reason) in [
+            (true, None, "preview"),
+            (false, Some(false), "phase_closed"),
+        ] {
+            let at = Instant::now();
+            let mut h = harness(store(at, -500, 300, steady), json!({}));
+            let mut decider = ShotDecider::default();
+            h.snapshot.preview = preview;
+            h.snapshot.phase_accepts_shots = accepts;
+            h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+            h.poll(&mut decider).await;
+            assert_eq!(h.events()[0]["reason_code"], reason);
+            assert!(h.shots.lock().expect("shots").is_empty());
+        }
+    }
+
+    #[test]
+    fn fr_ses_003_engine_refusals_keep_their_reason_code() {
+        let snapshot = Snapshot::default();
+        assert_eq!(
+            actor_reason("Shot rejected (preview): Preview mode", &snapshot),
+            RejectReason::Preview
+        );
+        assert_eq!(
+            actor_reason(
+                "Shot rejected (out_of_window): No shooting window",
+                &snapshot
+            ),
+            RejectReason::OutOfWindow
+        );
     }
 }
