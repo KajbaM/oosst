@@ -1,0 +1,435 @@
+//! The `aim.v1` stream of a session in `stream` and `stream_chunk` rows
+//! (docs/16 §4.4, §5; FR-DATA-002, FR-DATA-003, NFR-REL-001).
+//!
+//! The pure core (`oosst_core::stream`) decides chunk boundaries and
+//! encodes. This adapter compresses payloads with zstd when
+//! `storage.compress = zstd`, writes rows and reads them back.
+//!
+//! Crash safety: the open chunk is written at every commit (at least every
+//! `storage.stream_flush_ms`) under its final `chunk_index` and replaced
+//! until it closes. A crash loses only samples that were not committed.
+//!
+//! The station records accepted trace samples only. A trace break before a
+//! sample is stored as a not-valid record (x and y NaN, flag `REJECTED`) at
+//! the time of that sample (docs/21 Q-DATA-5).
+
+use crate::history::{RecordedPoint, SampleShift};
+use oosst_core::{
+    settings::{Compression, StorageSettings},
+    stream::{
+        AimRecord, ChunkHeader, ChunkWriter, EncodedChunk, Timed, TimedCodec, FLAG_PAYLOAD_ZSTD,
+    },
+    trace::TracePoint,
+};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde_json::json;
+
+use super::schema::NOW_UTC;
+
+/// docs/08 §8.1 flag bits.
+const FLAG_VALID: u16 = 1;
+const FLAG_REJECTED: u16 = 2;
+/// Upper bound of one decompressed chunk (512 records of 28 bytes need
+/// about 14 kB); larger values are corrupt.
+const MAX_CHUNK_BYTES: usize = 16 << 20;
+
+fn error(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[derive(Clone)]
+struct OpenStream {
+    session_id: String,
+    stream_id: String,
+    /// `chunk_index` of the open chunk.
+    next_index: i64,
+    writer: ChunkWriter<AimRecord>,
+    /// The records of the open chunk (the writer does not expose them).
+    records: Vec<Timed<AimRecord>>,
+    episode_start_us: Option<i64>,
+    compress: bool,
+}
+
+/// The aim stream writer of the history writer thread.
+#[derive(Clone, Default)]
+pub struct AimStreams {
+    open: Option<OpenStream>,
+}
+
+fn record(point: &TracePoint) -> AimRecord {
+    AimRecord {
+        x_mm: point.x_mm as f32,
+        y_mm: point.y_mm as f32,
+        // Raw image values come with raw recording (FR-DATA-009, M6).
+        u_px: f32::NAN,
+        v_px: f32::NAN,
+        r_px_x32: 0,
+        conf_x255: 255,
+        methods: 0,
+        flags: FLAG_VALID,
+        frame_seq: (point.seq & 0xFFFF) as u16,
+    }
+}
+
+fn break_marker(point: &TracePoint) -> AimRecord {
+    AimRecord {
+        x_mm: f32::NAN,
+        y_mm: f32::NAN,
+        flags: FLAG_REJECTED,
+        ..record(point)
+    }
+}
+
+/// Compresses the payload of an encoded chunk (header flag bit 0).
+fn pack(data: &[u8], compress: bool) -> Result<(Vec<u8>, &'static str), String> {
+    if !compress {
+        return Ok((data.to_vec(), "raw"));
+    }
+    let (mut header, payload) = ChunkHeader::parse(data).map_err(|e| format!("{e:?}"))?;
+    header.flags |= FLAG_PAYLOAD_ZSTD;
+    let mut out = header.to_bytes().to_vec();
+    out.extend(zstd::bulk::compress(payload, 3).map_err(error)?);
+    Ok((out, "zstd"))
+}
+
+/// Returns the chunk with an uncompressed payload (flag bit 0 cleared), as
+/// the core decoders and REST clients expect.
+pub fn unpack(data: &[u8]) -> Result<Vec<u8>, String> {
+    let (mut header, payload) = ChunkHeader::parse(data).map_err(|e| format!("{e:?}"))?;
+    if header.flags & FLAG_PAYLOAD_ZSTD == 0 {
+        return Ok(data.to_vec());
+    }
+    let expected = (header.n as usize).saturating_mul(usize::from(header.record_size));
+    let capacity = if header.record_size == 0 {
+        MAX_CHUNK_BYTES
+    } else {
+        expected.min(MAX_CHUNK_BYTES)
+    };
+    let payload = zstd::bulk::decompress(payload, capacity)
+        .map_err(|e| format!("Corrupt zstd stream chunk: {e}"))?;
+    header.flags &= !FLAG_PAYLOAD_ZSTD;
+    let mut out = header.to_bytes().to_vec();
+    out.extend(payload);
+    Ok(out)
+}
+
+fn decode(data: &[u8]) -> Result<Vec<Timed<AimRecord>>, String> {
+    AimRecord::decode_chunk(&unpack(data)?).map_err(|e| format!("Corrupt aim.v1 chunk: {e:?}"))
+}
+
+fn write_chunk(
+    transaction: &Transaction<'_>,
+    stream_id: &str,
+    index: i64,
+    chunk: &EncodedChunk,
+    compress: bool,
+) -> Result<(), String> {
+    let (data, codec) = pack(&chunk.data, compress)?;
+    transaction
+        .prepare_cached(
+            "INSERT INTO stream_chunk(stream_id,chunk_index,t0_us,t1_us,n,codec,calib_version_id,data)
+            VALUES(?1,?2,?3,?4,?5,?6,NULL,?7) ON CONFLICT(stream_id,chunk_index) DO UPDATE SET
+            t0_us=excluded.t0_us,t1_us=excluded.t1_us,n=excluded.n,codec=excluded.codec,data=excluded.data",
+        )
+        .map_err(error)?
+        .execute(params![
+            stream_id, index, chunk.t0_us, chunk.t1_us, chunk.n, codec, data
+        ])
+        .map_err(error)?;
+    Ok(())
+}
+
+impl OpenStream {
+    fn push(
+        &mut self,
+        transaction: &Transaction<'_>,
+        timed: Timed<AimRecord>,
+    ) -> Result<(), String> {
+        if let Some(closed) = self.writer.push(timed).map_err(|e| format!("{e:?}"))? {
+            write_chunk(
+                transaction,
+                &self.stream_id,
+                self.next_index,
+                &closed,
+                self.compress,
+            )?;
+            self.next_index += 1;
+            self.records.drain(..closed.n as usize);
+        }
+        self.records.push(timed);
+        Ok(())
+    }
+
+    /// Closes the open chunk (episode boundary, pause, correction, end).
+    fn close(&mut self, transaction: &Transaction<'_>) -> Result<(), String> {
+        if let Some(closed) = self.writer.flush().map_err(|e| format!("{e:?}"))? {
+            write_chunk(
+                transaction,
+                &self.stream_id,
+                self.next_index,
+                &closed,
+                self.compress,
+            )?;
+            self.next_index += 1;
+        }
+        self.records.clear();
+        Ok(())
+    }
+
+    /// Writes the open chunk under its final index (≤ 1 s loss).
+    fn flush_open(&self, transaction: &Transaction<'_>) -> Result<(), String> {
+        let (Some(first), Some(last)) = (self.records.first(), self.records.last()) else {
+            return Ok(());
+        };
+        let data =
+            AimRecord::encode_chunk(first.t_us, &self.records).map_err(|e| format!("{e:?}"))?;
+        let chunk = EncodedChunk {
+            t0_us: first.t_us,
+            t1_us: last.t_us,
+            n: u32::try_from(self.records.len()).map_err(error)?,
+            data,
+        };
+        write_chunk(
+            transaction,
+            &self.stream_id,
+            self.next_index,
+            &chunk,
+            self.compress,
+        )
+    }
+
+    /// Moves stored samples by a retroactive correction (FR-CAL-014).
+    fn shift(&mut self, transaction: &Transaction<'_>, shift: &SampleShift) -> Result<(), String> {
+        self.close(transaction)?;
+        let rows: Vec<(i64, Vec<u8>)> = transaction
+            .prepare(
+                "SELECT chunk_index,data FROM stream_chunk WHERE stream_id=?1 AND (?2 IS NULL OR t1_us>=?2)",
+            )
+            .map_err(error)?
+            .query_map(params![self.stream_id, shift.from_us], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error)?;
+        for (index, data) in rows {
+            let mut records = decode(&data)?;
+            for timed in &mut records {
+                let moves = shift.from_us.is_none_or(|from| timed.t_us >= from);
+                if moves && timed.record.flags & FLAG_VALID != 0 {
+                    timed.record.x_mm = (f64::from(timed.record.x_mm) + shift.dx_mm) as f32;
+                    timed.record.y_mm = (f64::from(timed.record.y_mm) + shift.dy_mm) as f32;
+                }
+            }
+            let (Some(first), Some(last)) = (records.first(), records.last()) else {
+                continue;
+            };
+            let chunk = EncodedChunk {
+                t0_us: first.t_us,
+                t1_us: last.t_us,
+                n: u32::try_from(records.len()).map_err(error)?,
+                data: AimRecord::encode_chunk(first.t_us, &records)
+                    .map_err(|e| format!("{e:?}"))?,
+            };
+            let compressed = ChunkHeader::parse(&data)
+                .map(|(header, _)| header.flags & FLAG_PAYLOAD_ZSTD != 0)
+                .unwrap_or(false);
+            write_chunk(transaction, &self.stream_id, index, &chunk, compressed)?;
+        }
+        Ok(())
+    }
+}
+
+impl AimStreams {
+    /// Drops the open chunk of a deleted session (its rows are gone).
+    pub fn forget(&mut self, session_id: &str) {
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.session_id == session_id)
+        {
+            self.open = None;
+        }
+    }
+
+    /// Adds a session's new samples in the save transaction. `status` is
+    /// the session status after the save: a pause or an end closes the open
+    /// chunk (docs/16 §5.1).
+    pub fn write(
+        &mut self,
+        transaction: &Transaction<'_>,
+        snapshot: &crate::Snapshot,
+        points: &[RecordedPoint],
+        shifts: &[SampleShift],
+        storage: &StorageSettings,
+    ) -> Result<(), String> {
+        let Some(session_id) = snapshot.session_id.as_deref() else {
+            return Ok(());
+        };
+        let (input_mode, status) = (snapshot.input_mode.as_str(), snapshot.status.as_str());
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.session_id != session_id)
+        {
+            if let Some(mut previous) = self.open.take() {
+                previous.close(transaction)?;
+            }
+        }
+        if self.open.is_none() && !points.is_empty() {
+            self.open = Some(open_stream(transaction, session_id, input_mode, storage)?);
+        }
+        let Some(open) = self.open.as_mut() else {
+            return Ok(());
+        };
+        for shift in shifts {
+            open.shift(transaction, shift)?;
+        }
+        for point in points {
+            if open
+                .episode_start_us
+                .is_some_and(|start| start != point.episode_start_us)
+            {
+                open.close(transaction)?;
+            }
+            open.episode_start_us = Some(point.episode_start_us);
+            if point.point.break_before {
+                open.push(
+                    transaction,
+                    Timed {
+                        t_us: point.point.t_us,
+                        record: break_marker(&point.point),
+                    },
+                )?;
+            }
+            open.push(
+                transaction,
+                Timed {
+                    t_us: point.point.t_us,
+                    record: record(&point.point),
+                },
+            )?;
+        }
+        match status {
+            "paused" => open.close(transaction)?,
+            "running" | "created" => open.flush_open(transaction)?,
+            _ => {
+                open.close(transaction)?;
+                self.open = None;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn open_stream(
+    transaction: &Transaction<'_>,
+    session_id: &str,
+    input_mode: &str,
+    storage: &StorageSettings,
+) -> Result<OpenStream, String> {
+    let existing: Option<(String, Option<i64>)> = transaction
+        .query_row(
+            "SELECT s.id,(SELECT max(chunk_index) FROM stream_chunk c WHERE c.stream_id=s.id)
+            FROM stream s WHERE s.session_id=?1 AND s.kind='aim.v1'",
+            [session_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(error)?;
+    let (stream_id, next_index) = match existing {
+        Some((id, last)) => (id, last.map_or(0, |last| last + 1)),
+        None => {
+            let id = uuid::Uuid::now_v7().to_string();
+            transaction
+                .execute(
+                    &format!(
+                        "INSERT INTO stream(id,session_id,kind,source_json,layout,rate_hz,meta_json,clock_json,created_utc)
+                        VALUES(?1,?2,'aim.v1',?3,'irregular',NULL,?4,?5,{NOW_UTC})"
+                    ),
+                    params![
+                        id,
+                        session_id,
+                        json!({"input_mode": input_mode, "adapter": "oosst-station"}).to_string(),
+                        json!({"units": {"x_mm": "mm", "y_mm": "mm"}, "recorded": "accepted_trace"}).to_string(),
+                        json!({"offset_us": 0, "drift_ppm": 0.0, "method": "session_clock", "residual_us": 0}).to_string(),
+                    ],
+                )
+                .map_err(error)?;
+            (id, 0)
+        }
+    };
+    Ok(OpenStream {
+        session_id: session_id.to_owned(),
+        stream_id,
+        next_index,
+        writer: ChunkWriter::new(storage.chunk_target_ms),
+        records: Vec::new(),
+        episode_start_us: None,
+        compress: storage.compress == Compression::Zstd,
+    })
+}
+
+/// The `aim.v1` stream id of a session, if it has one.
+pub fn stream_id(connection: &Connection, session_id: &str) -> Result<Option<String>, String> {
+    connection
+        .query_row(
+            "SELECT id FROM stream WHERE session_id=?1 AND kind='aim.v1'",
+            [session_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)
+}
+
+/// Decoded trace samples in [from_us, to_us]. `None` when the session has
+/// no aim stream (version-1 sessions keep `aim_sample` rows).
+pub fn read_points(
+    connection: &Connection,
+    session_id: &str,
+    from_us: i64,
+    to_us: i64,
+) -> Result<Option<Vec<TracePoint>>, String> {
+    let Some(stream) = stream_id(connection, session_id)? else {
+        return Ok(None);
+    };
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT data FROM stream_chunk WHERE stream_id=?1 AND t1_us>=?2 AND t0_us<=?3
+            ORDER BY chunk_index",
+        )
+        .map_err(error)?;
+    let chunks = statement
+        .query_map(params![stream, from_us, to_us], |row| {
+            row.get::<_, Vec<u8>>(0)
+        })
+        .map_err(error)?;
+    let mut points = Vec::new();
+    let mut pending_break = false;
+    let mut seq: Option<u64> = None;
+    for chunk in chunks {
+        for timed in decode(&chunk.map_err(error)?)? {
+            if timed.t_us < from_us || timed.t_us > to_us {
+                continue;
+            }
+            let record = timed.record;
+            if record.flags & FLAG_VALID == 0 || !record.x_mm.is_finite() {
+                pending_break = true;
+                continue;
+            }
+            // Frame sequence numbers are stored as their low 16 bits.
+            let next = seq.map_or(u64::from(record.frame_seq), |previous| {
+                previous + u64::from(record.frame_seq.wrapping_sub(previous as u16))
+            });
+            seq = Some(next);
+            points.push(TracePoint {
+                x_mm: f64::from(record.x_mm),
+                y_mm: f64::from(record.y_mm),
+                t_us: timed.t_us,
+                seq: next,
+                break_before: std::mem::take(&mut pending_break),
+            });
+        }
+    }
+    Ok(Some(points))
+}

@@ -32,6 +32,7 @@ mod protocol;
 mod security;
 mod session_actor;
 mod session_api;
+mod sessions_api;
 mod shot_decision;
 mod ws;
 mod zero;
@@ -159,13 +160,21 @@ async fn main() -> anyhow::Result<()> {
         .send(Command::AppSettings(app_settings.current()))
         .await
         .context("initializing session settings")?;
+    let audio = Arc::new(audio::AudioService::new());
+    match history_store
+        .fingerprints()
+        .and_then(|prints| audio.load_fingerprints(&prints))
+    {
+        Ok(()) => {}
+        Err(error) => tracing::warn!(%error, "stored shot fingerprints not loaded"),
+    }
     let state = AppState {
         history: Some(history_store),
         commands,
         events,
         camera_settings,
         app_settings,
-        audio: Arc::new(audio::AudioService::new()),
+        audio,
         stats,
         hub,
     };
@@ -281,6 +290,33 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route(
             "/api/v1/history/sessions/{id}/shots/{number}",
             get(history_shot),
+        )
+        .route("/api/v1/sessions", get(sessions_api::list))
+        .route("/api/v1/sessions/{id}", get(sessions_api::get))
+        .route("/api/v1/sessions/{id}/shots", get(sessions_api::shots))
+        .route("/api/v1/sessions/{id}/series", get(sessions_api::series))
+        .route("/api/v1/sessions/{id}/phases", get(sessions_api::phases))
+        .route(
+            "/api/v1/sessions/{id}/episodes",
+            get(sessions_api::episodes),
+        )
+        .route(
+            "/api/v1/sessions/{id}/sound-events",
+            get(sessions_api::sound_events),
+        )
+        .route("/api/v1/sessions/{id}/audit", get(sessions_api::audit))
+        .route("/api/v1/sessions/{id}/streams", get(sessions_api::streams))
+        .route(
+            "/api/v1/sessions/{id}/streams/{stream_id}/chunks",
+            get(sessions_api::chunks),
+        )
+        .route(
+            "/api/v1/sessions/{id}/attachments/{aid}",
+            get(sessions_api::attachment),
+        )
+        .route(
+            "/api/v1/sessions/{id}/recompute",
+            post(sessions_api::recompute),
         )
         .route("/api/v1/session/action", post(session_api::action))
         .route(
@@ -424,6 +460,7 @@ async fn audio_train_fingerprint(
         .audio
         .train_fingerprint(request.fire_mode, request.n_shots)
         .map_err(|error| (StatusCode::CONFLICT, error))?;
+    store_fingerprints(&state).await?;
     Ok(Json(json!(print)))
 }
 
@@ -431,11 +468,26 @@ async fn audio_delete_fingerprint(
     State(state): State<AppState>,
     Path(fire_mode): Path<oosst_core::audio::FireMode>,
 ) -> StatusCode {
-    if state.audio.delete_fingerprint(fire_mode) {
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::NOT_FOUND
+    if !state.audio.delete_fingerprint(fire_mode) {
+        return StatusCode::NOT_FOUND;
     }
+    match store_fingerprints(&state).await {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err((status, _)) => status,
+    }
+}
+
+/// Writes the fingerprints to the default equipment profile (docs/16
+/// `equipment_profile.fingerprints_json`), so they survive a restart.
+async fn store_fingerprints(state: &AppState) -> Result<(), (StatusCode, String)> {
+    let Some(store) = state.history.as_ref() else {
+        return Ok(());
+    };
+    store
+        .writer()
+        .save_fingerprints(state.audio.fingerprints_json())
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn audio_reset_peak(
@@ -944,6 +996,21 @@ async fn run_inputs(state: AppState) {
             .await
         {
             return;
+        }
+        // Snippets go to the session store (FR-SHOT-009).
+        for (candidate_id, rate, pcm) in state.audio.take_snippets() {
+            if state
+                .commands
+                .send(Command::AudioSnippet {
+                    candidate_id,
+                    rate,
+                    pcm,
+                })
+                .await
+                .is_err()
+            {
+                return;
+            }
         }
     }
 }

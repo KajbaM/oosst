@@ -1,0 +1,207 @@
+//! Recompute job (FR-DATA-007, docs/16 §6): re-derives the scores, counted
+//! values, totals and shot metrics of a stored session from its stored
+//! shot positions and trace samples with the current core version, and
+//! stamps the result with `computed_with`.
+//!
+//! The job uses only stored inputs: shot positions (`shot.x_mm`, `y_mm`),
+//! the target definition of each shot, the projectile diameter and the
+//! `aim.v1` samples. The session timeline (rejections, pauses, active
+//! time) stays as stored. An active session is not recomputed: its actor
+//! owns it (A5).
+
+use super::{analysis_shot, read_points, rows, schema::NOW_UTC, valid_shots};
+use crate::{ShotView, Snapshot};
+use oosst_core::{
+    analysis::group_analysis,
+    metrics::{shot_metrics, MetricParams},
+    session::{resummarize, Shot, ShotId, ShotScore},
+    Target,
+};
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+
+fn error(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+/// The core session shot of a stored shot view.
+fn core_shot(view: &ShotView, run: usize) -> Shot {
+    Shot {
+        id: ShotId(view.id),
+        t_us: view.t_us,
+        run,
+        phase_index: view.phase_index,
+        kind: view.kind,
+        status: view.status,
+        out_of_window: view.out_of_window,
+        target_id: view.target_id.clone(),
+        score: Some(ShotScore {
+            score_int: view.score_int,
+            score_tenths: view.score_tenths,
+            inner_ten: view.inner_ten,
+        }),
+        position_mm: Some([view.x_mm, view.y_mm]),
+        number: view.display_number,
+        series_index: view.series_index,
+        number_in_series: view.number_in_series,
+        window_index: view.window_index,
+        slot: None,
+        counted_int: view.counted_int,
+        counted_tenths: view.counted_tenths,
+    }
+}
+
+/// The target face of a shot when it differs from the session target
+/// (target swap, docs/12 §3.4).
+fn shot_target(shot: &ShotView, session_target_id: &str) -> Result<Option<Target>, String> {
+    if shot.target_id.is_empty() || shot.target_id == session_target_id {
+        return Ok(None);
+    }
+    crate::target_data(&shot.target_id)
+        .map(|json| serde_json::from_str(json).map_err(error))
+        .transpose()
+}
+
+/// Runs the job for session `id` with the control time `control_ms`.
+/// Returns the job result (`docs/17` §4 `POST …/recompute`).
+pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Value, String> {
+    let params = MetricParams::default().with_control_ms(control_ms)?;
+    let (text, target_json, status): (String, String, String) = connection
+        .query_row(
+            "SELECT snapshot_json,target_json,status FROM session WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => "Session not found".to_owned(),
+            other => other.to_string(),
+        })?;
+    if matches!(status.as_str(), "created" | "running" | "paused") {
+        return Err("Session is active: recompute it after it ends".to_owned());
+    }
+    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    let session_target: Target = serde_json::from_str(&target_json).map_err(error)?;
+    let mut changed = Vec::new();
+    let mut core_shots = Vec::new();
+    let runs: Vec<usize> = snapshot
+        .shots
+        .iter()
+        .map(|view| rows::shot_run(&snapshot, view))
+        .collect();
+    for (view, run) in snapshot.shots.iter_mut().zip(runs) {
+        let own = shot_target(view, &snapshot.target_id)?;
+        let target = own.as_ref().unwrap_or(&session_target);
+        let projectile = snapshot
+            .projectile_mm
+            .unwrap_or(target.default_projectile_diameter_mm);
+        let mut shot = core_shot(view, run);
+        if let Ok(score) = oosst_core::score_shot(target, view.x_mm, view.y_mm, projectile) {
+            shot.rescore(ShotScore::from(&score));
+        }
+        let new = shot.score.unwrap_or(ShotScore {
+            score_int: view.score_int,
+            score_tenths: view.score_tenths,
+            inner_ten: view.inner_ten,
+        });
+        if (new.score_int, new.score_tenths, new.inner_ten)
+            != (view.score_int, view.score_tenths, view.inner_ten)
+            || (shot.counted_int, shot.counted_tenths) != (view.counted_int, view.counted_tenths)
+        {
+            changed.push(view.number);
+        }
+        view.score_int = new.score_int;
+        view.score_tenths = new.score_tenths;
+        view.inner_ten = new.inner_ten;
+        view.counted_int = shot.counted_int;
+        view.counted_tenths = shot.counted_tenths;
+        core_shots.push(shot);
+    }
+    if let Some(summary) = snapshot.summary.as_ref() {
+        snapshot.summary = Some(resummarize(summary, &core_shots));
+    }
+    // Metrics from the stored samples, relative to the session MPI.
+    let analysis = group_analysis(&valid_shots(&snapshot));
+    let center = (
+        analysis.mpi_x_mm.unwrap_or(0.0),
+        analysis.mpi_y_mm.unwrap_or(0.0),
+    );
+    let mut metrics = Vec::new();
+    for view in &snapshot.shots {
+        let own = shot_target(view, &snapshot.target_id)?;
+        let target = own.as_ref().unwrap_or(&session_target);
+        let points = read_points(connection, id, view)?;
+        let previous = snapshot
+            .shots
+            .iter()
+            .rev()
+            .find(|other| other.number < view.number)
+            .map(|other| other.t_us);
+        let values = shot_metrics(
+            &points,
+            target,
+            &analysis_shot(view),
+            view.t_us,
+            previous,
+            center,
+            &params,
+        );
+        metrics.push(serde_json::to_value(values).map_err(error)?);
+    }
+    for (view, values) in snapshot.shots.iter_mut().zip(metrics) {
+        view.metrics = Some(values);
+    }
+    let text = serde_json::to_string(&snapshot).map_err(error)?;
+    let summary = snapshot
+        .summary
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(error)?;
+    let transaction = connection.transaction().map_err(error)?;
+    transaction
+        .execute(
+            &format!(
+                "UPDATE session SET snapshot_json=?2,summary_json=?3,computed_with=?4,updated_utc={NOW_UTC}
+                WHERE id=?1"
+            ),
+            params![id, text, summary, oosst_core::VERSION],
+        )
+        .map_err(error)?;
+    rows::sync(
+        &transaction,
+        id,
+        &snapshot,
+        &rows::Extra::default(),
+        &mut rows::RowCache::default(),
+    )?;
+    let jobs: i64 = transaction
+        .query_row(
+            "SELECT count(*) FROM audit_entry WHERE session_id=?1 AND ref LIKE 'recompute:%'",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    let result = json!({
+        "session_id": id,
+        "computed_with": oosst_core::VERSION,
+        "control_ms": control_ms,
+        "shots": snapshot.shots.len(),
+        "changed_shots": changed,
+    });
+    transaction
+        .execute(
+            &format!(
+                "INSERT INTO audit_entry(id,session_id,ref,created_utc,actor,action,payload_json)
+                VALUES(?1,?2,?3,{NOW_UTC},'station','rescore',?4)"
+            ),
+            params![
+                uuid::Uuid::now_v7().to_string(),
+                id,
+                format!("recompute:{jobs}"),
+                result.to_string()
+            ],
+        )
+        .map_err(error)?;
+    transaction.commit().map_err(error)?;
+    Ok(result)
+}

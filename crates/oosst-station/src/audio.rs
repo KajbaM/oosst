@@ -120,6 +120,11 @@ struct StoredSnippet {
 
 /// Snippets kept in memory (≈ 1.8 MB at 48 kHz).
 const SNIPPET_RING: usize = 32;
+/// Snippets waiting for the session actor to store them (FR-SHOT-009).
+const SNIPPET_OUTBOX: usize = 64;
+
+/// A kept snippet: candidate id, sample rate, PCM16 samples.
+pub type SnippetPcm = (u64, u32, Arc<Vec<i16>>);
 /// Snippet requests the worker tracks at once.
 const SNIPPET_PENDING: usize = 16;
 /// Decided events remembered for snippets that complete later.
@@ -317,6 +322,9 @@ pub struct AudioService {
     snippets: RwLock<VecDeque<StoredSnippet>>,
     decided: RwLock<VecDeque<(u64, bool)>>,
     snippets_evicted: AtomicU64,
+    /// Kept snippets for the session store (drop-oldest, counted: A10).
+    snippet_outbox: Mutex<VecDeque<SnippetPcm>>,
+    snippet_outbox_dropped: AtomicU64,
     fingerprints: RwLock<BTreeMap<FireMode, Fingerprint>>,
     accepted_features: RwLock<BTreeMap<FireMode, VecDeque<Features>>>,
 }
@@ -334,6 +342,8 @@ impl AudioService {
             snippets: RwLock::new(VecDeque::new()),
             decided: RwLock::new(VecDeque::new()),
             snippets_evicted: AtomicU64::new(0),
+            snippet_outbox: Mutex::new(VecDeque::new()),
+            snippet_outbox_dropped: AtomicU64::new(0),
             last_event: RwLock::new(Value::Null),
             recent_events: RwLock::new(VecDeque::new()),
             fingerprints: RwLock::new(BTreeMap::new()),
@@ -403,6 +413,7 @@ impl AudioService {
             "policy": settings.audio.save_snippets,
             "stored": self.snippets.read().unwrap_or_else(std::sync::PoisonError::into_inner).len(),
             "evicted": self.snippets_evicted.load(Ordering::Relaxed),
+            "outbox_dropped": self.snippet_outbox_dropped.load(Ordering::Relaxed),
             "capacity": SNIPPET_RING,
         });
         let common = json!({
@@ -682,13 +693,55 @@ impl AudioService {
                 snippets.pop_front();
                 self.snippets_evicted.fetch_add(1, Ordering::Relaxed);
             }
+            let pcm = Arc::new(data.pcm);
             snippets.push_back(StoredSnippet {
                 id: data.id,
                 rate: data.rate,
-                pcm: Arc::new(data.pcm),
+                pcm: Arc::clone(&pcm),
                 accepted,
             });
+            let mut outbox = self
+                .snippet_outbox
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if outbox.len() == SNIPPET_OUTBOX {
+                outbox.pop_front();
+                self.snippet_outbox_dropped.fetch_add(1, Ordering::Relaxed);
+            }
+            outbox.push_back((data.id, data.rate, pcm));
         }
+    }
+
+    /// Snippets kept since the last call, for the session store
+    /// (id, sample rate, PCM16).
+    pub fn take_snippets(&self) -> Vec<SnippetPcm> {
+        self.collect_snippets();
+        self.snippet_outbox
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .drain(..)
+            .collect()
+    }
+
+    /// All shot fingerprints by fire mode (stored in the default
+    /// equipment profile, docs/16 `fingerprints_json`).
+    pub fn fingerprints_json(&self) -> Value {
+        json!(*self
+            .fingerprints
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Installs stored fingerprints. Unknown fire modes or invalid entries
+    /// are skipped and reported.
+    pub fn load_fingerprints(&self, value: &Value) -> Result<(), String> {
+        let prints: BTreeMap<FireMode, Fingerprint> =
+            serde_json::from_value(value.clone()).map_err(|error| error.to_string())?;
+        *self
+            .fingerprints
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = prints;
+        Ok(())
     }
 
     #[cfg(test)]

@@ -1,0 +1,217 @@
+//! Stored-session REST handlers (docs/17 §4.5–§4.7; FR-DATA-001,
+//! FR-DATA-003, FR-DATA-007, FR-SHOT-009). Reads use read-only
+//! connections; the recompute job runs on the history writer thread.
+//!
+//! - `GET /api/v1/sessions?shooter_id=&discipline_id=&target_id=&from=&to=&q=&limit=&cursor=`
+//! - `GET /api/v1/sessions/{id}` (metadata, summary and row counts)
+//! - `GET /api/v1/sessions/{id}/shots?include_deleted=`, `/series`,
+//!   `/phases`, `/episodes`, `/sound-events`, `/audit`, `/streams`
+//! - `GET /api/v1/sessions/{id}/streams/{stream_id}/chunks?t_from_us=&t_to_us=`
+//! - `GET /api/v1/sessions/{id}/attachments/{aid}`
+//! - `POST /api/v1/sessions/{id}/recompute` `{params: {control_time_ms}}`
+
+use crate::history::{query::Rows, query::SessionFilter, HistoryStore};
+use crate::AppState;
+use axum::{
+    body::Bytes,
+    extract::{Path, Query, State},
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::Deserialize;
+use serde_json::Value;
+use std::sync::Arc;
+
+type ApiError = (StatusCode, String);
+
+fn store(state: &AppState) -> Result<Arc<HistoryStore>, ApiError> {
+    state.history.clone().ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))
+}
+
+async fn blocking<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(job)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
+}
+
+fn found<T>(value: Option<T>) -> Result<T, ApiError> {
+    value.ok_or((StatusCode::NOT_FOUND, "Session not found".to_owned()))
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    Query(filter): Query<SessionFilter>,
+) -> Result<Json<Value>, ApiError> {
+    let store = store(&state)?;
+    blocking(move || store.list_sessions(&filter))
+        .await
+        .map(Json)
+}
+
+pub async fn get(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let store = store(&state)?;
+    found(blocking(move || store.session_meta(&id)).await?).map(Json)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct ShotsQuery {
+    include_deleted: bool,
+}
+
+async fn rows(state: &AppState, id: String, rows: Rows) -> Result<Json<Value>, ApiError> {
+    let store = store(state)?;
+    found(blocking(move || store.session_rows(&id, rows)).await?).map(Json)
+}
+
+pub async fn shots(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<ShotsQuery>,
+) -> Result<Json<Value>, ApiError> {
+    rows(
+        &state,
+        id,
+        Rows::Shots {
+            include_deleted: query.include_deleted,
+        },
+    )
+    .await
+}
+
+pub async fn series(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    rows(&state, id, Rows::Series).await
+}
+
+pub async fn phases(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    rows(&state, id, Rows::Phases).await
+}
+
+pub async fn episodes(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    rows(&state, id, Rows::Episodes).await
+}
+
+pub async fn sound_events(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    rows(&state, id, Rows::SoundEvents).await
+}
+
+pub async fn audit(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    rows(&state, id, Rows::Audit).await
+}
+
+pub async fn streams(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    rows(&state, id, Rows::Streams).await
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct ChunkQuery {
+    t_from_us: Option<i64>,
+    t_to_us: Option<i64>,
+}
+
+pub async fn chunks(
+    State(state): State<AppState>,
+    Path((id, stream_id)): Path<(String, String)>,
+    Query(query): Query<ChunkQuery>,
+) -> Result<Response, ApiError> {
+    let store = store(&state)?;
+    let body =
+        blocking(move || store.stream_chunks(&id, &stream_id, query.t_from_us, query.t_to_us))
+            .await?
+            .ok_or((StatusCode::NOT_FOUND, "Stream not found".to_owned()))?;
+    Ok((
+        [(header::CONTENT_TYPE, "application/vnd.oosst.chunks")],
+        body,
+    )
+        .into_response())
+}
+
+pub async fn attachment(
+    State(state): State<AppState>,
+    Path((id, attachment)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let store = store(&state)?;
+    let (mime, data) = blocking(move || store.attachment(&id, &attachment))
+        .await?
+        .ok_or((StatusCode::NOT_FOUND, "Attachment not found".to_owned()))?;
+    Ok(([(header::CONTENT_TYPE, mime)], data).into_response())
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct RecomputeParams {
+    control_time_ms: Option<u32>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct RecomputeRequest {
+    params: RecomputeParams,
+}
+
+/// `POST /api/v1/sessions/{id}/recompute` (FR-DATA-007). 404 for an
+/// unknown session, 409 for an active one, 400 for an invalid control time.
+pub async fn recompute(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let request: RecomputeRequest = if body.is_empty() {
+        RecomputeRequest::default()
+    } else {
+        serde_json::from_slice(&body)
+            .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?
+    };
+    let control_ms = request
+        .params
+        .control_time_ms
+        .unwrap_or_else(oosst_core::metrics::default_control_ms);
+    oosst_core::metrics::MetricParams::default()
+        .with_control_ms(control_ms)
+        .map_err(|message| (StatusCode::BAD_REQUEST, message))?;
+    let store = store(&state)?;
+    store
+        .writer()
+        .recompute(id, control_ms)
+        .await
+        .map(Json)
+        .map_err(|message| {
+            let status = if message.contains("not found") {
+                StatusCode::NOT_FOUND
+            } else if message.contains("active") {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
+            (status, message)
+        })
+}

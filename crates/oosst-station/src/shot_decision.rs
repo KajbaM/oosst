@@ -13,7 +13,9 @@
 //!    reject it (for example the trace re-arm rule).
 //! 5. Records the decision with its reason code and broadcasts it.
 
-use crate::{audio::SoundCandidate, AppState, Command, ServerEvent, Snapshot};
+use crate::{
+    audio::SoundCandidate, session_actor::AudioMeta, AppState, Command, ServerEvent, Snapshot,
+};
 use oosst_core::audio::{
     evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, GateDecision,
     GateInputs, GateParams, RejectReason, SessionGate,
@@ -204,16 +206,26 @@ impl ShotDecider {
             );
         }
         let mut pos_approx = None;
+        let meta = AudioMeta {
+            candidate_id: sound.id,
+            onset_at: state.audio.instant_at(sound.onset_us),
+            features: json!(sound.candidate.features),
+            similarity: decision.similarity,
+        };
+        // The actor logs every decision it receives (A10).
+        let mut logged_by_actor = false;
         if decision.accepted() {
             match aim {
                 Ok(trigger_aim) => {
                     pos_approx = Some(trigger_aim.pos_approx);
+                    logged_by_actor = true;
                     let (reply, result) = oneshot::channel();
                     if state
                         .commands
                         .send(Command::AudioShot {
                             at: t_shot_at,
                             aim: Ok(trigger_aim),
+                            meta: Some(meta.clone()),
                             reply,
                         })
                         .await
@@ -238,6 +250,28 @@ impl ShotDecider {
             let features = sound.candidate.features;
             self.history.record(sound.onset_us, features.peak_db);
             state.audio.remember_accepted(sound.fire_mode, features);
+        }
+        // A paused camera session logs its decisions too (G1 `paused`).
+        let in_session = snapshot.input_mode == "camera"
+            && matches!(snapshot.status.as_str(), "running" | "paused");
+        if !logged_by_actor && in_session {
+            // Gate rejections become session sound events (docs/16).
+            let reason = decision.reason.map_or_else(String::new, |reason| {
+                json!(reason).as_str().unwrap_or_default().to_owned()
+            });
+            if state
+                .commands
+                .send(Command::AudioRejected {
+                    at: t_shot_at,
+                    meta,
+                    reason,
+                    message: decision.detail.clone(),
+                })
+                .await
+                .is_err()
+            {
+                return false;
+            }
         }
         let event = decision_event(&pending, &decision, &settings, trigger, pos_approx);
         state.audio.record_event(event.clone());
