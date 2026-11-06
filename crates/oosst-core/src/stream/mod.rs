@@ -16,6 +16,7 @@
 //! container versions, flags and record sizes with a descriptive error.
 
 mod cbor;
+mod channels;
 mod container;
 mod records;
 mod writer;
@@ -24,6 +25,9 @@ mod writer;
 mod tests;
 
 pub use cbor::SysPerfRecord;
+pub use channels::{
+    channel_bytes, descriptors, Channel, KindDescriptor, Scale, ValueType, DT_US_BYTES,
+};
 pub use container::{ChunkHeader, CONTAINER_VERSION, FLAG_PAYLOAD_ZSTD, HEADER_SIZE, MAGIC};
 pub use records::{
     decode_uniform_chunk, encode_uniform_chunk, AimRecord, AudioEnvRecord, EcgRecord, FixedRecord,

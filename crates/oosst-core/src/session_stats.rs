@@ -6,8 +6,10 @@
 //! Pure and deterministic: the output depends only on the inputs, in shot
 //! order. Scores stay integer tenths (A16); only means and SDs are real.
 
-use crate::analysis::{group_analysis, AnalysisShot, GroupAnalysis};
-use crate::metrics::{definitions, timing_analysis, TimingAnalysis};
+use crate::analysis::{
+    group_analysis, trace_group_analysis, AnalysisShot, GroupAnalysis, ShotHold, TraceGroupAnalysis,
+};
+use crate::metrics::{default_control_ms, definitions, timing_analysis, TimingAnalysis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -158,6 +160,9 @@ pub struct SessionStatistics {
     /// Registered metrics in registry order, then other keys alphabetically.
     pub metrics: Vec<MetricAggregate>,
     pub group: GroupAnalysis,
+    /// `ef_trace`, `aim_stability` and `aim_accuracy` from the metric rows
+    /// of the shots in scope (docs/11 §4).
+    pub trace_group: TraceGroupAnalysis,
     /// Present when every shot carries `t_us`.
     pub timing: Option<TimingAnalysis>,
 }
@@ -337,6 +342,31 @@ fn trend(shots: &[SessionShot], window: usize) -> Trend {
     }
 }
 
+/// Hold values of the shots in scope that have a trace (FR-MET-004). A
+/// row needs `aap_x_mm`, `aap_y_mm`, `hold_sd_x_mm`, `hold_sd_y_mm` and
+/// `coverage_pct`; `control_ms` defaults to the schema default.
+fn shot_holds(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<ShotHold> {
+    let mut by_number: BTreeMap<u32, &MetricRow> = BTreeMap::new();
+    for row in rows {
+        by_number.entry(row.number).or_insert(row);
+    }
+    shots
+        .iter()
+        .filter_map(|shot| {
+            let metrics = &by_number.get(&shot.number)?.metrics;
+            let number = |key: &str| metrics.get(key)?.as_f64().filter(|v| v.is_finite());
+            let control_ms = number("control_ms").unwrap_or(f64::from(default_control_ms()));
+            Some(ShotHold {
+                aap_x_mm: number("aap_x_mm")?,
+                aap_y_mm: number("aap_y_mm")?,
+                sd_x_mm: number("hold_sd_x_mm")?,
+                sd_y_mm: number("hold_sd_y_mm")?,
+                covered_us: number("coverage_pct")? * control_ms * 10.0,
+            })
+        })
+        .collect()
+}
+
 fn metric_aggregates(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<MetricAggregate> {
     // One row per shot in scope; the first row wins if a number repeats.
     let mut by_number: BTreeMap<u32, &MetricRow> = BTreeMap::new();
@@ -422,6 +452,7 @@ pub fn session_statistics(
         worst_series,
         trend: trend(shots, options.trend_window),
         metrics: metric_aggregates(shots, metric_rows),
+        trace_group: trace_group_analysis(&shot_holds(shots, metric_rows)),
         timing: times
             .filter(|times| !times.is_empty())
             .map(|times| timing_analysis(&times)),
@@ -618,6 +649,28 @@ mod tests {
         assert_eq!((da.n, da.mean, da.min, da.max), (2, 2.0, 1.0, 3.0));
         assert!(close(da.sd, libm::sqrt(2.0)));
         assert_eq!((stats.metrics[2].n, stats.metrics[2].sd), (1, None));
+    }
+
+    #[test]
+    fn fr_met_004_trace_group_statistics_come_from_the_metric_rows() {
+        let rows: Vec<MetricRow> = serde_json::from_str(
+            r#"[
+              {"number":1,"metrics":{"aap_x_mm":3.0,"aap_y_mm":0.0,"hold_sd_x_mm":2.0,"hold_sd_y_mm":1.0,"coverage_pct":25.0,"control_ms":1000}},
+              {"number":2,"metrics":{"aap_x_mm":-3.0,"aap_y_mm":4.0,"hold_sd_x_mm":0.0,"hold_sd_y_mm":1.0,"coverage_pct":75.0}},
+              {"number":3,"metrics":{"aap_x_mm":null,"aap_y_mm":null}},
+              {"number":99,"metrics":{"aap_x_mm":50.0,"aap_y_mm":0.0,"hold_sd_x_mm":1.0,"hold_sd_y_mm":1.0,"coverage_pct":100.0}}
+            ]"#,
+        )
+        .expect("rows");
+        let stats = session_statistics(&vector(), &rows, &options()).expect("stats");
+        let group = &stats.trace_group;
+        // Shot 3 has no trace and shot 99 is not in scope.
+        assert_eq!(group.shots, 2);
+        assert!(close(group.ef_trace, 1.0));
+        assert!(close(group.aim_stability_mm, libm::sqrt(52.0)));
+        assert!(close(group.aim_accuracy_mm, 2.0));
+        let empty = session_statistics(&vector(), &[], &options()).expect("stats");
+        assert_eq!(empty.trace_group, TraceGroupAnalysis::default());
     }
 
     #[test]

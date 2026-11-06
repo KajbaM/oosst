@@ -269,6 +269,8 @@ At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typic
 - `trigger.force.v1` (uniform): f32 force in newtons.
 - `ecg.v1` (uniform): i16 µV.
 
+The core registry (`oosst_core::stream::descriptors()`, WASM `stream_kinds_json`) also lists each kind's channels in record order. Each channel has a name, a storage type, a unit, a scale (a fixed factor, or `1 / meta_json[key]` for LSB keys) and semantic tags (`18` §1 X1). The channel sizes add up to the fixed record size.
+
 Readers **must** ignore unknown kinds gracefully. The generic timeline viewer can still plot any uniform or irregular numeric stream if its `meta_json` declares the channel names and scales.
 
 ## 6. Recomputation

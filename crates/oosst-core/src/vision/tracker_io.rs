@@ -127,12 +127,28 @@ pub struct TrackedSample {
     /// Episode boundaries caused by this sample, in order end → start.
     pub ended: Option<EpisodeEvent>,
     pub started: Option<EpisodeEvent>,
+    /// Set on a spike (docs/08 §6.2): the `seq` of the sample that
+    /// [`Released::held`] gave as provisional one frame earlier. A live
+    /// client without `display.spike_delay` must remove it (protocol
+    /// `aim.retract`, docs/17). Implements FR-DET-009.
+    pub retract_seq: Option<u64>,
+    /// Valid, and joins the previous valid sample across one or more
+    /// frames without a valid sample, within `interp_max` (docs/08 §6.3).
+    /// Metrics interpolate this gap; the live and replay views draw the
+    /// join dashed (`display.show_interpolated`). Implements FR-DET-010.
+    pub interpolated_join: bool,
 }
 
 /// Samples released by one call: zero, one or two, in stream order.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Released {
     items: [Option<TrackedSample>; 2],
+    /// The valid sample that the tracker holds for look-ahead after this
+    /// call (docs/08 §6.2), with `x_mm`/`y_mm` set. It is provisional: the
+    /// next call releases it, or releases it as a spike with
+    /// [`TrackedSample::retract_seq`]. A client with `display.spike_delay`
+    /// off can draw it at once. Implements FR-DET-009.
+    pub held: Option<AimSample>,
 }
 
 impl Released {

@@ -1,6 +1,30 @@
 use oosst_core::{score_shot, Target};
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "crosscheck")]
+pub mod crosscheck;
+
+/// The cross-check digests that the build script computed natively from
+/// `src/crosscheck.rs` (docs/20 M2, NFR-MAIN-006).
+#[cfg(feature = "crosscheck")]
+pub const NATIVE_CROSSCHECK: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/native_crosscheck.txt"));
+
+/// The cross-check digests of this build, one `name=hex` per line. In a
+/// wasm32 build they come from wasm32 code (`cargo xtask crosscheck`).
+#[cfg(feature = "crosscheck")]
+#[wasm_bindgen]
+pub fn crosscheck_report() -> String {
+    crosscheck::report(&crosscheck::run())
+}
+
+/// The digests that the build script computed natively.
+#[cfg(feature = "crosscheck")]
+#[wasm_bindgen]
+pub fn crosscheck_native_report() -> String {
+    NATIVE_CROSSCHECK.to_owned()
+}
+
 #[wasm_bindgen]
 pub struct LiveTrace {
     inner: oosst_core::trace::LiveTrace,
@@ -249,6 +273,14 @@ pub fn analysis_settings_json(input: &str) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+/// The stream-kind registry with channels, units, scales and semantic
+/// tags (FR-EXT-001, docs/18 §1 X1).
+#[wasm_bindgen]
+pub fn stream_kinds_json() -> Result<String, JsValue> {
+    serde_json::to_string(&oosst_core::stream::descriptors())
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 

@@ -5,7 +5,8 @@
 //! should be reused so detection never allocates per frame. This adapter
 //! keeps both, for one pipeline on one thread.
 
-use super::d1::{D1Report, D1Scratch, D1};
+use super::d1::{clip_roi, D1Report, D1Scratch, D1};
+use super::debug::{DebugRequest, DetectorDebug, MaskThumbnail};
 use super::{Candidate, Detector, Hints, LumaFrame, Method, Roi, ThresholdState};
 use crate::settings::D1Settings;
 use std::cell::{Cell, RefCell};
@@ -67,6 +68,33 @@ impl Detector for LiveD1 {
         self.threshold.set(report.threshold);
         self.last_report.set(report);
         out
+    }
+
+    /// The mask of the last [`Detector::detect`] call, from the reused
+    /// buffers; nothing runs again (FR-DET-012).
+    fn debug_detail(
+        &self,
+        frame: &LumaFrame<'_>,
+        roi: &Roi,
+        _hints: &Hints,
+        request: &DebugRequest,
+    ) -> DetectorDebug {
+        let mask = request
+            .mask
+            .then(|| {
+                self.scratch.try_borrow().ok().map(|scratch| {
+                    MaskThumbnail::from_mask(
+                        scratch.mask(),
+                        clip_roi(frame, roi),
+                        request.mask_max_side,
+                    )
+                })
+            })
+            .flatten();
+        DetectorDebug {
+            edges: Vec::new(),
+            mask,
+        }
     }
 }
 
