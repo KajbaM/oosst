@@ -230,3 +230,16 @@ impl FrameRenderer {
             .collect()
     }
 }
+
+/// Seed offset of the per-frame draws (A15).
+const FRAME_SEED: u64 = 0x51CA_3E7A;
+
+/// Seeded per-frame draws of the simulated camera (A15): a uniform value
+/// in [0, 1) for the frame-drop decision and a standard normal value for
+/// the timestamp jitter. One ChaCha8 stream per frame index.
+pub fn frame_draws(seed: u64, index: u64) -> (f64, f64) {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ FRAME_SEED);
+    rng.set_stream(index);
+    let uniform = crate::vision::synth::uniform(&mut rng, 0.0, 1.0);
+    (uniform, standard_normal(&mut rng))
+}

@@ -10,6 +10,13 @@ use std::{
     time::Instant,
 };
 
+mod devices;
+mod source;
+
+use devices::simulator_for;
+pub use devices::{controls, enumerate, modes, set_control, set_mode};
+pub use source::{FrameSource, RawFrame, SourceFormat};
+
 struct LatestLumaFrame {
     luma: Vec<u8>,
     width: u32,
@@ -234,7 +241,7 @@ pub struct CameraModeSetting {
     pub interval_denominator: u32,
 }
 
-fn unix_ms_now() -> u64 {
+pub(crate) fn unix_ms_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| {
@@ -314,6 +321,11 @@ pub struct CameraSettingsStore {
     pub tracking: TrackingInputs,
     capture_start: Mutex<()>,
     path: PathBuf,
+    /// False in simulator mode: the settings stay in memory, so a
+    /// simulator run never changes the saved camera selection.
+    persist: bool,
+    /// The scenario devices of `--simulate` (FR-CAP-011).
+    simulator: Option<Arc<crate::sim::SimDevices>>,
     settings: RwLock<CameraSettings>,
     load_error: Option<String>,
     performance: RwLock<BTreeMap<String, Arc<PipelineCounters>>>,
@@ -365,6 +377,8 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
+            persist: true,
+            simulator: None,
             settings: RwLock::new(settings),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
@@ -406,10 +420,45 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             capture_start: Mutex::new(()),
             path,
+            persist: true,
+            simulator: None,
             settings: RwLock::new(settings),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
+    }
+
+    /// The camera settings of simulator mode (FR-CAP-011): the simulated
+    /// camera is selected, its one mode is set and, when the scenario
+    /// asks for it, its exact calibration for the scenario target is
+    /// installed. Nothing is saved to disk.
+    pub fn simulated(simulator: Arc<crate::sim::SimDevices>) -> Self {
+        let id = crate::sim::CAMERA_ID;
+        let mut settings = CameraSettings {
+            selected_device_id: Some(id.to_owned()),
+            ..CameraSettings::default()
+        };
+        settings.modes.insert(id.to_owned(), simulator.mode());
+        if let Some(calibration) = simulator.calibration() {
+            settings
+                .calibrations
+                .insert(calibration_key(id, &calibration.target_id), calibration);
+        }
+        Self {
+            tracking: TrackingInputs::default(),
+            capture_start: Mutex::new(()),
+            path: PathBuf::new(),
+            persist: false,
+            simulator: Some(simulator),
+            settings: RwLock::new(settings),
+            load_error: None,
+            performance: RwLock::new(BTreeMap::new()),
+        }
+    }
+
+    /// The simulator devices, in simulator mode.
+    pub fn simulator(&self) -> Option<&Arc<crate::sim::SimDevices>> {
+        self.simulator.as_ref()
     }
 
     /// Why the saved camera settings could not be read, if they could not.
@@ -785,6 +834,9 @@ impl CameraSettingsStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let previous = settings.clone();
         update(&mut settings);
+        if !self.persist {
+            return Ok(());
+        }
         let serialized =
             serde_json::to_vec_pretty(&*settings).map_err(|error| error.to_string())?;
         let parent = self
@@ -928,7 +980,8 @@ pub struct CameraControl {
 mod platform {
     use super::{
         CameraCalibration, CameraCircleObservation, CameraControl, CameraDevice, CameraModeSetting,
-        CameraSettingsStore, DetectionSnapshot, LatestLumaFrame,
+        CameraSettingsStore, DetectionSnapshot, FrameSource, LatestLumaFrame, RawFrame,
+        SourceFormat,
     };
     use serde_json::{json, Value};
     use std::{
@@ -1224,6 +1277,9 @@ mod platform {
     }
 
     pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
+        if let Some(simulator) = super::simulator_for(settings, id)? {
+            return crate::sim::camera::preview_jpeg(simulator);
+        }
         let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
             fourcc: "MJPG".to_owned(),
             width: 640,
@@ -1298,11 +1354,79 @@ mod platform {
         queue.force_push(item).is_some()
     }
 
-    struct CapturedFrame {
-        bytes: Vec<u8>,
-        sequence: u32,
-        driver_timestamp_us: i64,
-        arrived_at: std::time::Instant,
+    /// The V4L2 capture stream of one device (memory-mapped buffers).
+    struct V4l2Source {
+        _device: Device,
+        stream: MmapStream<'static>,
+        format: SourceFormat,
+    }
+
+    impl FrameSource for V4l2Source {
+        fn format(&self) -> &SourceFormat {
+            &self.format
+        }
+
+        fn next_frame(&mut self) -> Result<RawFrame, String> {
+            let (buffer, metadata) = self
+                .stream
+                .next()
+                .map_err(|error| format!("Camera capture stopped: {error}"))?;
+            let arrived_at = std::time::Instant::now();
+            let bytes_used = (metadata.bytesused as usize).min(buffer.len());
+            Ok(RawFrame {
+                bytes: buffer[..bytes_used].to_vec(),
+                sequence: metadata.sequence,
+                driver_timestamp_us: metadata.timestamp.sec * 1_000_000 + metadata.timestamp.usec,
+                arrived_at,
+            })
+        }
+    }
+
+    /// Opens the device in its saved mode: the simulator camera in
+    /// simulator mode, else the V4L2 node.
+    fn open_source(
+        id: &str,
+        settings: &CameraSettingsStore,
+    ) -> Result<Box<dyn FrameSource>, String> {
+        if let Some(simulator) = super::simulator_for(settings, id)? {
+            return crate::sim::camera::open(simulator);
+        }
+        let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
+            fourcc: "MJPG".to_owned(),
+            width: 640,
+            height: 480,
+            interval_numerator: 1,
+            interval_denominator: 30,
+        });
+        let selected_mode = set_mode(id, &selected_mode, settings)?;
+        let path = node_path(id)?;
+        let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
+        let fourcc_bytes: [u8; 4] = selected_mode
+            .fourcc
+            .as_bytes()
+            .try_into()
+            .map_err(|_| "Saved pixel format is invalid".to_owned())?;
+        let format = device
+            .set_format(&Format::new(
+                selected_mode.width,
+                selected_mode.height,
+                FourCC::new(&fourcc_bytes),
+            ))
+            .map_err(|error| format!("Could not open the saved camera mode: {error}"))?;
+        let mut stream = MmapStream::with_buffers(&device, BufferType::VideoCapture, 3)
+            .map_err(|error| format!("Could not start camera stream: {error}"))?;
+        stream.set_timeout(Duration::from_secs(2));
+        Ok(Box::new(V4l2Source {
+            _device: device,
+            stream,
+            format: SourceFormat {
+                width: format.width,
+                height: format.height,
+                stride: format.stride,
+                fourcc: selected_mode.fourcc.clone(),
+                period_us: nominal_period_us(&selected_mode),
+            },
+        }))
     }
 
     enum PreviewFrame {
@@ -1467,31 +1591,8 @@ mod platform {
             }
             return Ok(());
         }
-        let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
-            fourcc: "MJPG".to_owned(),
-            width: 640,
-            height: 480,
-            interval_numerator: 1,
-            interval_denominator: 30,
-        });
-        let selected_mode = set_mode(id, &selected_mode, settings)?;
-        let path = node_path(id)?;
-        let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
-        let fourcc_bytes: [u8; 4] = selected_mode
-            .fourcc
-            .as_bytes()
-            .try_into()
-            .map_err(|_| "Saved pixel format is invalid".to_owned())?;
-        let format = device
-            .set_format(&Format::new(
-                selected_mode.width,
-                selected_mode.height,
-                FourCC::new(&fourcc_bytes),
-            ))
-            .map_err(|error| format!("Could not open the saved camera mode: {error}"))?;
-        let mut stream = MmapStream::with_buffers(&device, BufferType::VideoCapture, 3)
-            .map_err(|error| format!("Could not start camera stream: {error}"))?;
-        stream.set_timeout(Duration::from_secs(2));
+        let mut source = open_source(id, settings)?;
+        let format = source.format().clone();
         let started_at = std::time::Instant::now();
         let running = AtomicBool::new(true);
         let counters = settings.start_performance(id);
@@ -1502,15 +1603,15 @@ mod platform {
         if let Some(ready) = ready {
             let _ = ready.send(Ok(()));
         }
-        let captured = crossbeam_queue::ArrayQueue::<CapturedFrame>::new(3);
+        let captured = crossbeam_queue::ArrayQueue::<RawFrame>::new(3);
         let preview = crossbeam_queue::ArrayQueue::<PreviewFrame>::new(1);
         let result = std::thread::scope(|scope| {
             let running = &running;
             let counters = counters.as_ref();
             let captured = &captured;
             let preview = &preview;
-            let fourcc = &selected_mode.fourcc;
-            let period_us = nominal_period_us(&selected_mode);
+            let fourcc = &format.fourcc;
+            let period_us = format.period_us;
             scope.spawn(move || {
                 let mut app = settings.tracking.app.load_full();
                 let mut target = settings.tracking.target_id.load_full();
@@ -1678,29 +1779,20 @@ mod platform {
                 if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
                     break Ok(());
                 }
-                let (buffer, metadata) = match stream.next() {
+                let frame = match source.next_frame() {
                     Ok(frame) => frame,
-                    Err(error) => break Err(format!("Camera capture stopped: {error}")),
+                    Err(error) => break Err(error),
                 };
-                let arrived_at = std::time::Instant::now();
                 if let Some(previous) = previous_sequence {
-                    let distance = metadata.sequence.wrapping_sub(previous);
+                    let distance = frame.sequence.wrapping_sub(previous);
                     if distance > 1 && distance < u32::MAX / 2 {
                         counters
                             .driver_gaps
                             .fetch_add(u64::from(distance - 1), Ordering::Relaxed);
                     }
                 }
-                previous_sequence = Some(metadata.sequence);
+                previous_sequence = Some(frame.sequence);
                 counters.captured.fetch_add(1, Ordering::Relaxed);
-                let bytes_used = (metadata.bytesused as usize).min(buffer.len());
-                let frame = CapturedFrame {
-                    bytes: buffer[..bytes_used].to_vec(),
-                    sequence: metadata.sequence,
-                    driver_timestamp_us: metadata.timestamp.sec * 1_000_000
-                        + metadata.timestamp.usec,
-                    arrived_at,
-                };
                 if push_latest(captured, frame) {
                     counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
                 }
@@ -2348,6 +2440,8 @@ mod platform {
                 tracking: super::super::TrackingInputs::default(),
                 capture_start: std::sync::Mutex::new(()),
                 path: std::path::PathBuf::new(),
+                persist: true,
+                simulator: None,
                 settings: std::sync::RwLock::new(super::super::CameraSettings::default()),
                 load_error: None,
                 performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
@@ -2618,7 +2712,7 @@ mod platform {
 }
 
 pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<(), String> {
-    if !enumerate()
+    if !enumerate(settings)
         .iter()
         .any(|device| device.id == device_id && device.available)
     {
@@ -2628,6 +2722,5 @@ pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<
 }
 
 pub use platform::{
-    capture_aim, controls, detect_target, ensure_session_capture, enumerate, lock_scale, modes,
-    set_control, set_mode, set_zero, stream_preview,
+    capture_aim, detect_target, ensure_session_capture, lock_scale, set_zero, stream_preview,
 };

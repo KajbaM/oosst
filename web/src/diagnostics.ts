@@ -59,6 +59,18 @@ export interface StationDiagnostics {
       }
     | { available: false };
   settings: { app_load_error: string | null; camera_load_error: string | null };
+  /** Simulated devices of `--simulate` (FR-CAP-011); null or absent with real devices. */
+  simulator?: SimulatorStatus | null;
+}
+
+/** `GET /api/v1/simulator` and the diagnostics `simulator` block (docs/19 §4). */
+export interface SimulatorStatus {
+  active: boolean;
+  scenario: { name: string; path: string; seed: number; duration_s: number; target_id: string; shots: number };
+  now_us: number;
+  phase: string;
+  camera: { id: string; connected: boolean; frames_delivered: number; frames_dropped: number; frames_late: number };
+  microphone: { id: string; dropout: boolean; periods: number; samples_lost: number };
 }
 
 /** One connected WebSocket client with its last `client.perf` (FR-NET-005). */

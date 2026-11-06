@@ -200,6 +200,11 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             "performance": performance,
         },
         "audio": state.audio.status(),
+        // The simulated devices of `--simulate`, or null (FR-CAP-011).
+        "simulator": state
+            .camera_settings
+            .simulator()
+            .map(|simulator| simulator.status_json()),
         "history": history,
         "settings": {
             "app_load_error": state.app_settings.load_error(),

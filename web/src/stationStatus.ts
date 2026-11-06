@@ -283,6 +283,16 @@ export function footerItems(input: FooterInput): FooterItem[] {
       title: history.available ? (history.last_error ?? 'Session storage') : 'History database unavailable',
     });
   }
+  const simulator = doc?.simulator;
+  if (simulator?.active) {
+    items.push({
+      key: 'devices',
+      label: 'devices',
+      value: 'simulated',
+      level: simulator.camera.connected ? 'ok' : 'warn',
+      title: `Simulated camera and microphone (FR-CAP-011): scenario ${simulator.scenario.name || simulator.scenario.path}`,
+    });
+  }
   if (doc) {
     items.push({
       key: 'clients',

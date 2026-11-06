@@ -179,6 +179,18 @@ impl MicSynth {
         self.pending.insert(at, (start, pcm));
     }
 
+    /// Moves the stream forward to sample `index` without output. The
+    /// noise stays the same as if every sample was produced.
+    pub fn seek(&mut self, index: u64) {
+        while self.next < index {
+            self.noise.next_sample();
+            self.next += 1;
+        }
+        let next = self.next;
+        self.pending
+            .retain(|(start, pcm)| start + pcm.len() as u64 > next);
+    }
+
     /// Fills `out` with the next samples of the stream.
     pub fn fill(&mut self, out: &mut [f32]) {
         let first = self.next;
