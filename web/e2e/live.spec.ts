@@ -1624,3 +1624,78 @@ test('FR-NET-009 the station refuses foreign Origin and Host headers', async ({ 
   expect(diagnostics.security.rejected_origin).toBeGreaterThanOrEqual(1);
   expect(diagnostics.security.rejected_host).toBeGreaterThanOrEqual(1);
 });
+
+test('FR-DATA-003 a stored session exposes its rows, aim.v1 chunks and the recompute job', async ({
+  request,
+}) => {
+  test.setTimeout(40_000);
+  const title = `Storage rows ${Date.now()}`;
+  await startSimulatedSession(request, title);
+  await expect
+    .poll(
+      async () =>
+        ((await (await request.get('/api/v1/session')).json()) as { elapsed_us: number }).elapsed_us,
+      { timeout: 4000 },
+    )
+    .toBeGreaterThan(1_000_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } })).ok()).toBe(true);
+  const live = (await (await request.get('/api/v1/session')).json()) as {
+    session_id: string;
+    shots: { number: number; score_tenths: number }[];
+  };
+  const recompute = `/api/v1/sessions/${live.session_id}/recompute`;
+  // The session actor owns an active session (A5).
+  expect((await request.post(recompute)).status()).toBe(409);
+  await endRunningSession(request);
+
+  const list = (await (await request.get(`/api/v1/sessions?q=${encodeURIComponent(title)}`)).json()) as {
+    sessions: { id: string; status: string }[];
+  };
+  expect(list.sessions.map((session) => session.id)).toEqual([live.session_id]);
+  expect(list.sessions[0].status).toBe('ended');
+  const meta = (await (await request.get(`/api/v1/sessions/${live.session_id}`)).json()) as {
+    counts: { shots: number; streams: number; phases: number; series: number };
+  };
+  expect(meta.counts.shots).toBe(live.shots.length);
+  expect(meta.counts.streams).toBe(1);
+  expect(meta.counts.phases).toBeGreaterThanOrEqual(1);
+  expect(meta.counts.series).toBeGreaterThanOrEqual(1);
+  const shots = (await (await request.get(`/api/v1/sessions/${live.session_id}/shots`)).json()) as {
+    number: number;
+    score_tenths: number;
+    source: string;
+    series_id: string | null;
+  }[];
+  expect(shots[0]).toMatchObject({
+    number: 1,
+    score_tenths: live.shots[0].score_tenths,
+    source: 'simulator',
+  });
+  expect(shots[0].series_id).not.toBeNull();
+  const streams = (await (await request.get(`/api/v1/sessions/${live.session_id}/streams`)).json()) as {
+    id: string;
+    kind: string;
+    chunks: number;
+  }[];
+  expect(streams[0].kind).toBe('aim.v1');
+  expect(streams[0].chunks).toBeGreaterThanOrEqual(1);
+  const chunks = await request.get(`/api/v1/sessions/${live.session_id}/streams/${streams[0].id}/chunks`);
+  expect(chunks.headers()['content-type']).toBe('application/vnd.oosst.chunks');
+  const body = Buffer.from(await chunks.body());
+  expect(body.readUInt32LE(0)).toBeGreaterThan(32);
+  expect(body.subarray(4, 8).toString('latin1')).toBe('OSC1');
+
+  const job = (await (
+    await request.post(recompute, { data: { params: { control_time_ms: 1000 } } })
+  ).json()) as {
+    shots: number;
+    changed_shots: number[];
+  };
+  expect(job.shots).toBe(live.shots.length);
+  expect(job.changed_shots).toEqual([]);
+  const audit = (await (await request.get(`/api/v1/sessions/${live.session_id}/audit`)).json()) as {
+    action: string;
+  }[];
+  expect(audit.map((entry) => entry.action)).toContain('rescore');
+  expect((await request.post('/api/v1/sessions/unknown/recompute')).status()).toBe(404);
+});
