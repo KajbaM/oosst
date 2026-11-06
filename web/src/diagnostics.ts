@@ -66,10 +66,23 @@ export interface StationDiagnostics {
 /** `GET /api/v1/simulator` and the diagnostics `simulator` block (docs/19 §4). */
 export interface SimulatorStatus {
   active: boolean;
-  scenario: { name: string; path: string; seed: number; duration_s: number; target_id: string; shots: number };
+  scenario: {
+    name: string;
+    path: string;
+    seed: number;
+    duration_s: number;
+    target_id: string;
+    shots: number;
+  };
   now_us: number;
   phase: string;
-  camera: { id: string; connected: boolean; frames_delivered: number; frames_dropped: number; frames_late: number };
+  camera: {
+    id: string;
+    connected: boolean;
+    frames_delivered: number;
+    frames_dropped: number;
+    frames_late: number;
+  };
   microphone: { id: string; dropout: boolean; periods: number; samples_lost: number };
 }
 

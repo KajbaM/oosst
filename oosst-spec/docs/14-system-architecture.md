@@ -161,7 +161,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 ### 8.4 Simulator devices
 - **Simulated camera:** renders the configured target's black circle with sub-pixel anti-aliasing, noise and blur, moving along a synthetic aim trajectory, at a chosen fps and format.
 - **Simulated microphone:** produces shot clicks, handling noise and neighbour shots per a scenario script.
-- Selected with `--simulate <scenario.json>` or in Settings → Devices (dev mode).
+- Selected with `--simulate <scenario.json>` or in Settings → Devices (dev mode). The devices deliver raw frames and raw PCM at the capture boundary, so the rest of the pipeline is unchanged (`19` §4.5). Selection in Settings → Devices is not implemented yet.
 
 ## 9. Security and privacy
 - By default the station binds to `127.0.0.1`. LAN access is opt-in, with pairing and roles (`17-api-and-protocol.md` §2).
