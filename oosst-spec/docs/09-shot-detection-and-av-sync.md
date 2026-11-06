@@ -132,7 +132,7 @@ When no camera session runs, no aim sample can arrive. The decision is then imme
 | G7 | `no_recoil` |
 | Policy / other | `out_of_window` (any shot rejected by the `reject` out-of-window policy, including when no window is open), `device_lost` (camera lost at decision time), `manual_reject` (an accepted shot later rejected by the user) |
 
-Every candidate is stored as a `SoundEvent` with its features, similarity, decision and reason, plus an optional audio snippet (§8). Until storage exists (M4), the station keeps the last 20 decisions in `GET /api/v1/audio` `recent_events` (`17` §4). The UI event log shows the recent events. In it the user can:
+Every candidate is stored as a `SoundEvent` with its features, similarity, decision and reason, plus an optional audio snippet (§8). During a camera session, the station stores each decision as a `sound_event` row (`16` §4.3) and the snippet as an `audio_snippet` attachment. `GET /api/v1/audio` `recent_events` keeps the last 20 decisions (`17` §4). The UI event log shows the recent events. In it the user can:
 - **Promote** a rejected event to a shot. The position is computed as in §7 if aim samples exist; otherwise the shot is marked `unscored` and the user can place it by clicking.
 - **Reject** an accepted shot. This is the same as delete/undo: a soft delete with an audit entry.
 - **Tune** the thresholds. A "what-if" replay of the session's recent events shows which would be accepted with the new settings.

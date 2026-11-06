@@ -11,7 +11,7 @@ This document defines the persistent data model, the storage layout, the binary 
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST").
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a).
 
 ## 2. Storage locations
 
@@ -211,6 +211,23 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 - `shot.status='deleted'` rows are excluded from all statistics but stay visible in "show deleted".
 - Changes to `shot.number` (renumbering after undo or delete) are derived. The stored `number` is assigned at creation; display numbering is recomputed from valid shots ordered by time.
 
+### 4.7a Station key columns (schema version 2)
+The station keeps these columns in addition to §4.3–§4.4. They are station keys or compatibility data, not new domain data.
+
+| Table | Column | Use |
+|---|---|---|
+| session | `input_mode`, `snapshot_json`, `target_json`, `core_version`, `updated_utc` | The last session snapshot (`17` §3.4) and the target definition of the session. Readers of version-1 sessions use them. |
+| shot | `display_number`, `episode_start_us`, `snapshot_json` | Display number in the kind (§4.6), the trace episode start, the full shot record of `17` §3.6 |
+| series | `run` | Engine run (phase occurrence). Unique key (session, run, kind, index). |
+| phase | `index` | Engine run index. `params_json` holds `phase_index` and `label`. |
+| episode, sound_event | `number` | Station episode id and sound event id (unique per session) |
+| sound_event | `detail_json` | Decision source, message, aim at decision, promoted flag, audio candidate id |
+| audit_entry | `ref` | Station key: `audit:<n>`, `correction:<n>`, `recompute:<n>` |
+
+- `shot.source` also accepts `simulator` (Q-DATA-6).
+- Version-1 traces stay in the table `aim_sample` (read-only). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
+- Shot fingerprints are stored in `fingerprints_json` of the first `equipment_profile` row (the default profile) until equipment profiles exist (Q-DATA-8).
+
 ### 4.7 Camera control persistence
 `equipment_profile.camera_json.controls` is a map from stable control key to value. The key is the V4L2 control name normalised to snake_case, or the Media Foundation/DirectShow property name, plus the numeric id. When the device opens or reopens, the station **re-applies all stored controls in a defined order**: auto modes off first, then manual values. It then reads them back and reports any mismatch in the UI.
 
@@ -230,6 +247,8 @@ Each `stream_chunk.data` holds a 32-byte header followed by the payload. Everyth
 | 24 | 8 | reserved (0) |
 
 Chunk duration target: 1 s, or ≤ 512 records for irregular streams. The writer closes a chunk at 1 s, at an episode boundary, or at a session pause. A chunk never spans a calibration-version change.
+
+Crash safety (§1.3): the station writes the open chunk at every commit, under its final `chunk_index`, and replaces it until the chunk closes. The session actor commits at least every `storage.stream_flush_ms` (default 1000 ms). A crash therefore loses only the samples after the last commit.
 
 The chunk duration target is `storage.chunk_target_ms`. The writer closes a chunk before the first record that is at least the target after the chunk's `t0_us`, or when an irregular or CBOR chunk holds 512 records, whichever comes first (Q-DATA-3). Compression is applied to the payload only, never to the header: the pure core (`oosst-core::stream`) encodes and decodes uncompressed payloads, and the station storage adapter compresses with zstd when `storage.compress = zstd`, sets flag bit 0 and stores `codec = zstd`. Readers decompress, clear the bit and decode. Readers reject unknown versions, unknown flag bits and a non-zero reserved field with a clear error (NFR-DATA-002).
 
@@ -280,7 +299,7 @@ The core library exposes deterministic, pure functions:
 - `score_shot(shot, target_def, scoring_mode)`: `07-targets-and-scoring.md`.
 - `shot_metrics(session, shot)` and `group_stats(shots)`: `11-metrics-and-analytics.md`.
 
-A **recompute job** re-derives all caches for a session. It runs after retroactive calibration, a scoring-mode change, metric-parameter changes (for example the control time), or a core version upgrade (`computed_with` differs). The result must be identical across platforms for the same core version. This is guaranteed by the determinism rules in `14-system-architecture.md` §1, principle 8: IEEE-754 f64 basic operations, the pure-Rust `libm` for all transcendental functions, seeded `ChaCha8` PRNGs, and deterministic iteration order.
+A **recompute job** re-derives all caches for a session (`POST /api/v1/sessions/{id}/recompute`, `17` §4.4). It uses only stored inputs: the shot positions, the target definition of each shot, the projectile diameter and the stored samples. It rescores each shot and keeps the stored counting decision (counted, or zeroed by the out-of-window policy). It then rebuilds the totals, the series rows and the shot metrics, stamps `computed_with` and adds an `audit_entry` (`rescore`). The session timeline (rejections, pauses, active time) stays as stored. An active session is not recomputed. At startup, the station recomputes ended and recovered sessions whose `computed_with` differs, when the writer is idle. It runs after retroactive calibration, a scoring-mode change, metric-parameter changes (for example the control time), or a core version upgrade (`computed_with` differs). The result must be identical across platforms for the same core version. This is guaranteed by the determinism rules in `14-system-architecture.md` §1, principle 8: IEEE-754 f64 basic operations, the pure-Rust `libm` for all transcendental functions, seeded `ChaCha8` PRNGs, and deterministic iteration order.
 
 ## 7. Export and import
 
