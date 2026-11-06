@@ -39,7 +39,28 @@ const doc = {
     lag_occurrences: 1,
     lagged_events: 6,
     events_broadcast: 50,
+    hub: {
+      epoch: 'e1',
+      dropped_events: 6,
+      gaps: 1,
+      hub_lagged_events: 0,
+      retract_unmatched: 0,
+      clients: [
+        {
+          client_id: 'c1',
+          client_name: 'Coach iPad',
+          connected_s: 3,
+          queued: 0,
+          sent: 90,
+          dropped: 6,
+          gaps: 1,
+          perf: { e2e_p50_ms: 12, e2e_p95_ms: 31, rtt_ms: 0.8, render_fps: 60 },
+          perf_age_s: 0.5,
+        },
+      ],
+    },
   },
+  security: { rejected_host: 2, rejected_origin: 1 },
   camera: { selected_device_id: null, performance: null },
   audio: { running: false },
   history: {
@@ -94,6 +115,9 @@ describe('FR-SET-010 diagnostics view', () => {
     expect(section('Session')?.querySelector('.diag-badge')?.textContent).toBe('OK');
     expect(section('Live stream')?.querySelector('.diag-badge')?.textContent).toBe('WARN');
     expect(section('Live stream')?.textContent).toContain('6 events skipped by slow clients');
+    // FR-NET-005: per-client latency from client.perf; FR-NET-009 refusals.
+    expect(section('Live stream')?.textContent).toContain('Coach iPadlatency 12 / 31 ms, rtt 0.8 ms, 60 fps');
+    expect(section('Live stream')?.textContent).toContain('2 / 1');
     expect(section('Camera')?.querySelector('.diag-badge')?.textContent).toBe('IDLE');
     expect(section('History')?.textContent).toContain('8.0 KiB');
     expect(section('Browser')?.textContent).toContain('0.1.0');

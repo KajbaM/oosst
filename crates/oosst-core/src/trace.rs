@@ -375,6 +375,15 @@ impl LiveTrace {
             && self.points.front().is_some_and(|point| point.t_us <= t_us)
     }
 
+    /// True when (x, y) lies outside the whole rectangular target canvas,
+    /// the acquisition boundary of docs/08 §7 (false before a target is
+    /// configured).
+    pub fn outside_canvas(&self, x_mm: f64, y_mm: f64) -> bool {
+        self.canvas_half_width > 0.0
+            && self.canvas_half_height > 0.0
+            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.points.is_empty()
     }
@@ -417,6 +426,22 @@ impl LiveTrace {
         self.break_pending = true;
     }
 
+    /// Removes the provisional sample `seq` that the station reclassified
+    /// as a spike (`aim.retract`, FR-DET-009, docs/17 §3.5). The path breaks
+    /// where it was, as it does for a spike-delayed (rejected) sample.
+    /// Returns whether the sample was drawn.
+    pub fn retract(&mut self, seq: u64) -> bool {
+        let Some(index) = self.points.iter().position(|point| point.seq == seq) else {
+            return false;
+        };
+        self.points.remove(index);
+        match self.points.get_mut(index) {
+            Some(next) => next.break_before = true,
+            None => self.break_pending = true,
+        }
+        true
+    }
+
     pub fn shot(&mut self, t_us: i64) {
         if t_us < 0 || self.points.is_empty() || self.finished || self.shot_t_us.is_some() {
             return;
@@ -439,9 +464,7 @@ impl LiveTrace {
             return;
         }
         self.last_input = Some((t_us, seq));
-        let outside = self.canvas_half_width > 0.0
-            && self.canvas_half_height > 0.0
-            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height);
+        let outside = self.outside_canvas(x_mm, y_mm);
         self.currently_outside = outside;
         if !self.points.is_empty() && outside {
             self.outside_since.get_or_insert(t_us);
@@ -827,6 +850,23 @@ mod tests {
         assert!(trace.can_shoot_at(4_100_000));
         trace.reset();
         assert_eq!(trace.render(false).outside_required_us, 2_000_000);
+    }
+
+    #[test]
+    fn fr_det_009_retracted_provisional_sample_is_removed_and_breaks_the_path() {
+        let mut trace = LiveTrace::default();
+        trace.push(0.0, 0.0, 0, 1);
+        trace.push(0.1, 0.0, 10_000, 2);
+        trace.push(9.0, 9.0, 20_000, 3);
+        assert!(trace.retract(3));
+        assert!(!trace.retract(3));
+        trace.push(0.3, 0.0, 30_000, 4);
+        let seqs: Vec<u64> = trace.points.iter().map(|point| point.seq).collect();
+        assert_eq!(seqs, [1, 2, 4]);
+        assert!(trace.points[2].break_before);
+        assert!(trace.retract(2));
+        assert!(trace.points[1].break_before);
+        assert_eq!(trace.points[1].seq, 4);
     }
 
     #[test]

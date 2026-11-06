@@ -170,5 +170,15 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 - Counts: non-shot episodes, deleted shots, rejected sounds by reason, out-of-window shots.
 - Active time, pause time, and an ISSF-conformity flag (paused or modified timing).
 
-## 8. Requirements cross-reference
+## 8. Station runtime rules (M4)
+
+The station session actor uses the core engine (`oosst_core::session`) for all rules in this document. These rules refine the station behaviour:
+- **Session clock.** `t_us` starts at 0 when the session is created and includes pauses. The session timer shows the active time from the core.
+- **Start.** A preset with `start: auto` (for example `free_training`, the default preset) starts its first phase when the user creates the session in the New session dialog. A preset with `start: manual` waits for **Start**.
+- **Order of the shot gates.** For each shot decision (simulator, camera or audio), the station first asks the engine (G1 and the out-of-window policy). Then it checks the station gates: an aim is available, 300 ms of tracking after start or resume, and the re-arm latch (`08` §7). A refused decision gets the engine reason (`no_session`, `paused`, `preview`, `phase_closed`, `out_of_window`) or the station reason `not_aiming`. The station logs each decision as a sound event and counts it per reason.
+- **Promote.** `shot.promote` makes a shot from a rejected decision at its own time and aim. It overrides the station gates, but not the session rules: the engine still refuses a shot at that time when the session is paused, in preview, or the reject policy applies.
+- **Rescore.** A shot placement correction (FR-CAL-011) sends the new score to the engine as a `rescore` input with an audit entry. The engine then derives the counted values and the totals again.
+- **Cancel and discard.** Cancel (CREATED) and a committed discard delete the stored session and its samples. When the station stops during the undo window, it deletes the discarded session at the next start.
+
+## 9. Requirements cross-reference
 FR-SES-* and FR-MOD-* in `04-functional-requirements.md`, and FR-PAR-008 in `03-scatt-feature-parity.md`, implement this document.

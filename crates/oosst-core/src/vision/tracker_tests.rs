@@ -211,7 +211,7 @@ fn fr_det_009_held_sample_is_provisional_and_a_spike_retracts_its_seq() {
     let mut run = Run::new(config(LOCKED, true));
     let blank = vec![200; 640 * 480];
     let frame = LumaFrame::packed(640, 480, &blank).unwrap();
-    let mut step = |run: &mut Run, u: f64| {
+    let step = |run: &mut Run, u: f64| {
         run.det.set(vec![cand(u, 200.0, 20.0, 0.9)]);
         let k = run.k;
         run.k += 1;

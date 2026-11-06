@@ -33,6 +33,9 @@ pub struct SampleShift {
 }
 
 struct WriteRequest {
+    /// Set: delete this session and everything stored for it instead of
+    /// saving (cancel, committed discard: docs/12 §2).
+    delete: Option<String>,
     snapshot: Snapshot,
     points: Vec<RecordedPoint>,
     shifts: Vec<SampleShift>,
@@ -99,7 +102,7 @@ impl HistoryWriter {
         let thread_stats = Arc::clone(&stats);
         std::thread::spawn(move || {
             while let Some(request) = receiver.blocking_recv() {
-                let result = if request.snapshot.shots.is_empty() {
+                let result = if request.delete.is_some() || request.snapshot.shots.is_empty() {
                     Ok(())
                 } else {
                     Err("test storage failure".to_owned())
@@ -127,9 +130,32 @@ impl HistoryWriter {
         if let Err(error) = self
             .sender
             .send(WriteRequest {
+                delete: None,
                 snapshot,
                 points,
                 shifts,
+                reply,
+            })
+            .await
+        {
+            let error = error.to_string();
+            self.stats.record(&Err(error.clone()));
+            return Err(error);
+        }
+        result.await.map_err(|error| error.to_string())?
+    }
+
+    /// Permanently deletes a session with its shots and samples.
+    pub async fn delete(&self, id: String) -> Result<(), String> {
+        let (reply, result) = oneshot::channel();
+        self.stats.queued.fetch_add(1, Ordering::Relaxed);
+        if let Err(error) = self
+            .sender
+            .send(WriteRequest {
+                delete: Some(id),
+                snapshot: Snapshot::default(),
+                points: Vec::new(),
+                shifts: Vec::new(),
                 reply,
             })
             .await
@@ -202,6 +228,18 @@ impl HistoryStore {
                 break_before INTEGER NOT NULL,PRIMARY KEY(session_id,seq));
             CREATE INDEX IF NOT EXISTS aim_episode_time ON aim_sample(session_id,episode_start_us,t_us);
             PRAGMA application_id=1330598740; PRAGMA user_version=1; COMMIT;").map_err(|error| error.to_string())?;
+        // A confirmed discard whose undo window was cut short by a crash
+        // still deletes the session (docs/12 §2).
+        let discarded: Vec<String> = connection
+            .prepare("SELECT id FROM session WHERE status='discarded'")
+            .map_err(|error| error.to_string())?
+            .query_map([], |row| row.get(0))
+            .map_err(|error| error.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|error| error.to_string())?;
+        for id in discarded {
+            delete(&mut connection, &id)?;
+        }
         let interrupted: Vec<(String,String)> = connection.prepare("SELECT id,snapshot_json FROM session WHERE status IN ('created','running','paused')")
             .map_err(|error| error.to_string())?.query_map([],|row| Ok((row.get(0)?,row.get(1)?))).map_err(|error| error.to_string())?
             .collect::<Result<_,_>>().map_err(|error| error.to_string())?;
@@ -224,12 +262,15 @@ impl HistoryStore {
         let thread_stats = Arc::clone(&stats);
         std::thread::spawn(move || {
             while let Some(request) = receiver.blocking_recv() {
-                let result = save(
-                    &mut connection,
-                    &request.snapshot,
-                    &request.points,
-                    &request.shifts,
-                );
+                let result = match request.delete.as_deref() {
+                    Some(id) => delete(&mut connection, id),
+                    None => save(
+                        &mut connection,
+                        &request.snapshot,
+                        &request.points,
+                        &request.shifts,
+                    ),
+                };
                 thread_stats.record(&result);
                 let _ = request.reply.send(result);
             }
@@ -268,7 +309,7 @@ impl HistoryStore {
 
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection.prepare("SELECT snapshot_json,started_utc,updated_utc FROM session ORDER BY started_utc DESC,id DESC LIMIT 500").map_err(|error| error.to_string())?;
+        let mut statement = connection.prepare("SELECT snapshot_json,started_utc,updated_utc FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500").map_err(|error| error.to_string())?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
@@ -283,8 +324,7 @@ impl HistoryStore {
             let (text, started, updated) = row.map_err(|error| error.to_string())?;
             let snapshot: Snapshot =
                 serde_json::from_str(&text).map_err(|error| error.to_string())?;
-            let analysis =
-                group_analysis(&snapshot.shots.iter().map(analysis_shot).collect::<Vec<_>>());
+            let analysis = group_analysis(&valid_shots(&snapshot));
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
                 "started_utc":started,"updated_utc":updated,"analysis":analysis}));
@@ -310,11 +350,10 @@ impl HistoryStore {
                 .map_err(|error| error.to_string())?;
         let started: String = row.get(2).map_err(|error| error.to_string())?;
         let updated: String = row.get(3).map_err(|error| error.to_string())?;
-        let analysis =
-            group_analysis(&snapshot.shots.iter().map(analysis_shot).collect::<Vec<_>>());
+        let analysis = group_analysis(&valid_shots(&snapshot));
         Ok(Some(
             json!({"snapshot":snapshot,"target":target,"analysis":analysis,
-                "timing":oosst_core::metrics::timing_analysis(&snapshot.shots.iter().map(|shot|shot.t_us).collect::<Vec<_>>()),
+                "timing":oosst_core::metrics::timing_analysis(&snapshot.shots.iter().filter(|shot| shot.counts_in_statistics()).map(|shot|shot.t_us).collect::<Vec<_>>()),
                 "started_utc":started,"updated_utc":updated}),
         ))
     }
@@ -399,8 +438,12 @@ impl HistoryStore {
         );
         let timeline = oosst_core::metrics::timeline(&points, &target, shot.t_us);
         let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
+        // `now_us` is the session clock of `t_us` (0 in sessions recorded
+        // before it existed, which used the active time as clock).
         let complete = snapshot.status != "running"
-            || snapshot.elapsed_us > shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
+            || shot.followthrough_complete
+            || snapshot.now_us.max(snapshot.elapsed_us)
+                > shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
         Ok(Some(
             json!({"shot":shot,"points":points,"analysis":analysis,"metrics":metrics,"timeline":timeline,"shift":shift,"complete":complete}),
         ))
@@ -441,6 +484,16 @@ fn read_points(
     Ok(points)
 }
 
+/// Shots that enter statistics (valid status, docs/12 §1).
+fn valid_shots(snapshot: &Snapshot) -> Vec<AnalysisShot> {
+    snapshot
+        .shots
+        .iter()
+        .filter(|shot| shot.counts_in_statistics())
+        .map(analysis_shot)
+        .collect()
+}
+
 fn analysis_shot(shot: &ShotView) -> AnalysisShot {
     AnalysisShot {
         x_mm: shot.x_mm,
@@ -449,6 +502,23 @@ fn analysis_shot(shot: &ShotView) -> AnalysisShot {
         score_tenths: shot.score_tenths,
         inner_ten: shot.inner_ten,
     }
+}
+
+fn delete(connection: &mut Connection, id: &str) -> Result<(), String> {
+    let transaction = connection
+        .transaction()
+        .map_err(|error| error.to_string())?;
+    for table in ["aim_sample", "shot", "session"] {
+        let column = if table == "session" {
+            "id"
+        } else {
+            "session_id"
+        };
+        transaction
+            .execute(&format!("DELETE FROM {table} WHERE {column}=?1"), [id])
+            .map_err(|error| error.to_string())?;
+    }
+    transaction.commit().map_err(|error| error.to_string())
 }
 
 fn save(
@@ -550,18 +620,19 @@ mod tests {
             target_id: "issf_10m_air_pistol".into(),
             input_mode: "simulator".into(),
             elapsed_us: 2_000_000,
-            shots: vec![ShotView {
-                episode_start_us: 0,
-                t_us: 1_000_000,
-                timing_approx: false,
-                number: 1,
-                x_mm: 1.0,
-                y_mm: 0.0,
-                score_int: 10,
-                score_tenths: 108,
-                inner_ten: true,
-                pos_approx: false,
-            }],
+            // A shot in the first stored format still loads (A12).
+            shots: vec![serde_json::from_value::<ShotView>(json!({
+                "episode_start_us": 0,
+                "t_us": 1_000_000,
+                "timing_approx": false,
+                "number": 1,
+                "x_mm": 1.0,
+                "y_mm": 0.0,
+                "score_int": 10,
+                "score_tenths": 108,
+                "inner_ten": true
+            }))
+            .expect("legacy shot")],
             ..Default::default()
         };
         let points = (0..=200)
