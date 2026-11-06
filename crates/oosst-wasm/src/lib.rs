@@ -1,6 +1,30 @@
 use oosst_core::{score_shot, Target};
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "crosscheck")]
+pub mod crosscheck;
+
+/// The cross-check digests that the build script computed natively from
+/// `src/crosscheck.rs` (docs/20 M2, NFR-MAIN-006).
+#[cfg(feature = "crosscheck")]
+pub const NATIVE_CROSSCHECK: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/native_crosscheck.txt"));
+
+/// The cross-check digests of this build, one `name=hex` per line. In a
+/// wasm32 build they come from wasm32 code (`cargo xtask crosscheck`).
+#[cfg(feature = "crosscheck")]
+#[wasm_bindgen]
+pub fn crosscheck_report() -> String {
+    crosscheck::report(&crosscheck::run())
+}
+
+/// The digests that the build script computed natively.
+#[cfg(feature = "crosscheck")]
+#[wasm_bindgen]
+pub fn crosscheck_native_report() -> String {
+    NATIVE_CROSSCHECK.to_owned()
+}
+
 #[wasm_bindgen]
 pub struct LiveTrace {
     inner: oosst_core::trace::LiveTrace,

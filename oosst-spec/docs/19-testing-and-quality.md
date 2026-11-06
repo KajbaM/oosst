@@ -84,6 +84,14 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
   - **Options:** `OOSST_BENCH_FACTOR` (fixed factor), `OOSST_BENCH_REF_CALIB_US` (T_ref), `OOSST_BENCH_ROUNDS`, `OOSST_BENCH_CPU` (pin to one CPU with `taskset`; recommended on hybrid CPUs). The JSON report is written to `target/oosst-bench/budgets.json`.
   - **CI:** the gate is not part of `cargo xtask ci`, because per-call timing on shared runners is noisy. It runs on demand and before a milestone closes, on an otherwise idle machine, pinned to one performance core.
 
+### 2.8 Native-versus-WASM cross-check (NFR-MAIN-006, M2)
+- The corpus `crates/oosst-wasm/src/crosscheck.rs` sends fixed, seeded inputs through the core. It covers luma extraction, the synthetic generator, D1, D2, D3, the fusion modes, the tracker, scoring on all bundled targets, the metrics, the session statistics and the `aim.v1` encoding.
+- Each section hashes the exact output bits (FNV-1a, 64 bit).
+- With the `crosscheck` feature, the `oosst-wasm` build script runs the corpus natively and stores the digests.
+- `cargo xtask crosscheck` builds the release wasm32 package with `wasm-pack` and runs it under Node.js. The check fails when one section digest differs.
+- `cargo xtask ci` runs the check when `wasm-pack` and `node` are installed. Otherwise it prints that it skipped the check.
+- The check needs no stored golden digests, so a change of core behaviour does not need an approval step.
+
 ## 3. Golden datasets
 
 ### 3.1 Format

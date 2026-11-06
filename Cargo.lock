@@ -1100,6 +1100,7 @@ dependencies = [
 name = "oosst-wasm"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "oosst-core",
  "serde_json",
  "wasm-bindgen",

@@ -8,8 +8,11 @@
 //! - `bench` docs/08 §9 performance budgets scaled by a calibration factor
 //!   (docs/20 M2, docs/19 §2.7). Not part of `ci`: timing is noisy on shared
 //!   machines.
+//! - `crosscheck` Native-versus-WASM cross-check (docs/20 M2, NFR-MAIN-006).
+//!   `ci` also runs it when `wasm-pack` and `node` are installed.
 
 mod bench;
+mod crosscheck;
 mod settings_check;
 
 use std::path::{Path, PathBuf};
@@ -25,8 +28,9 @@ fn main() -> ExitCode {
         "schema" => settings_check::write_schema(&root),
         "coverage" => core_coverage(&root),
         "bench" => bench::run(&root),
+        "crosscheck" => crosscheck::run(&root),
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck>");
             return ExitCode::from(2);
         }
     };
@@ -85,6 +89,11 @@ fn rust_gates(root: &Path) -> Result<(), String> {
         run(root, "cargo", &["deny", "check"])?;
     } else {
         return Err("cargo-deny is not installed (cargo install cargo-deny --locked)".into());
+    }
+    if crosscheck::available() {
+        crosscheck::run(root)?;
+    } else {
+        eprintln!("xtask: SKIPPED the native-versus-WASM cross-check: install wasm-pack and node");
     }
     Ok(())
 }
