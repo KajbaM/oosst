@@ -34,6 +34,7 @@ mod session_actor;
 mod session_api;
 mod sessions_api;
 mod shot_decision;
+mod sim;
 mod ws;
 mod zero;
 
@@ -135,7 +136,23 @@ async fn main() -> anyhow::Result<()> {
         Some(history_writer),
     ));
 
-    let camera_settings = Arc::new(camera::CameraSettingsStore::load());
+    // Simulator mode replaces both devices (FR-CAP-011, docs/19 §4).
+    let simulator = match &options.simulate {
+        Some(path) => {
+            let simulator = sim::SimDevices::load(path).map_err(anyhow::Error::msg)?;
+            println!(
+                "OOSST simulator: scenario {} ({} shots)",
+                path.display(),
+                simulator.trajectory.cycles().len()
+            );
+            Some(simulator)
+        }
+        None => None,
+    };
+    let camera_settings = Arc::new(match &simulator {
+        Some(simulator) => camera::CameraSettingsStore::simulated(Arc::clone(simulator)),
+        None => camera::CameraSettingsStore::load(),
+    });
     let (reply, result) = oneshot::channel();
     commands
         .send(Command::TraceSettings {
@@ -160,7 +177,13 @@ async fn main() -> anyhow::Result<()> {
         .send(Command::AppSettings(app_settings.current()))
         .await
         .context("initializing session settings")?;
-    let audio = Arc::new(audio::AudioService::new());
+    let audio = Arc::new(match &simulator {
+        Some(simulator) => audio::AudioService::with_simulator(Arc::clone(simulator)),
+        None => audio::AudioService::new(),
+    });
+    if let Some(simulator) = &simulator {
+        start_simulated_microphone(&audio, simulator, app_settings.current()).await?;
+    }
     match history_store
         .fingerprints()
         .and_then(|prints| audio.load_fingerprints(&prints))
@@ -328,6 +351,9 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             post(session_api::correct_shot),
         )
         .route("/api/v1/session/zero", post(zero::change_zero))
+        .route("/api/v1/simulator", get(sim::api::status))
+        .route("/api/v1/simulator/truth", get(sim::api::truth))
+        .route("/api/v1/simulator/events", post(sim::api::inject))
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
@@ -335,8 +361,30 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .with_state(state)
 }
 
-async fn audio_devices() -> Result<Json<Value>, (StatusCode, String)> {
-    tokio::task::spawn_blocking(audio::devices)
+/// Starts the simulated microphone with the scenario fire mode, so the
+/// simulator needs no setup before a camera session (FR-CAP-011).
+async fn start_simulated_microphone(
+    audio: &Arc<audio::AudioService>,
+    simulator: &sim::SimDevices,
+    settings: Arc<oosst_core::settings::Settings>,
+) -> anyhow::Result<()> {
+    use oosst_core::simulator::scenario::SimFireMode;
+    let fire_mode = match simulator.scenario.shots.fire_mode {
+        SimFireMode::Dry => oosst_core::audio::FireMode::Dry,
+        SimFireMode::Air => oosst_core::audio::FireMode::Air,
+        SimFireMode::Cartridge => oosst_core::audio::FireMode::Cartridge,
+    };
+    let config = audio::AudioConfig::from_settings(sim::MICROPHONE_ID, fire_mode, &settings);
+    let audio = Arc::clone(audio);
+    tokio::task::spawn_blocking(move || audio.start(config, settings))
+        .await
+        .context("starting the simulated microphone")?
+        .map_err(anyhow::Error::msg)
+}
+
+async fn audio_devices(State(state): State<AppState>) -> Result<Json<Value>, (StatusCode, String)> {
+    let audio = Arc::clone(&state.audio);
+    tokio::task::spawn_blocking(move || audio.devices())
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
         .map(Json)
@@ -500,12 +548,23 @@ async fn audio_reset_peak(
     Ok(Json(state.audio.status()))
 }
 
-async fn info() -> Json<Value> {
-    Json(json!({"name":"OOSST", "version":env!("CARGO_PKG_VERSION"), "simulator":true}))
+async fn info(State(state): State<AppState>) -> Json<Value> {
+    let simulator = state.camera_settings.simulator();
+    Json(json!({
+        "name": "OOSST",
+        "version": env!("CARGO_PKG_VERSION"),
+        "simulator": true,
+        // `simulated` when `--simulate` replaced the real devices.
+        "devices": if simulator.is_some() { "simulated" } else { "native" },
+        "scenario": simulator.map(|simulator| simulator.scenario.name.clone()),
+    }))
 }
 
-async fn cameras() -> Json<Value> {
-    Json(serde_json::to_value(camera::enumerate()).unwrap_or(Value::Array(Vec::new())))
+async fn cameras(State(state): State<AppState>) -> Json<Value> {
+    Json(
+        serde_json::to_value(camera::enumerate(&state.camera_settings))
+            .unwrap_or(Value::Array(Vec::new())),
+    )
 }
 
 /// The JSON Schema of every setting (docs/14 §6, docs/17 §4.2).
@@ -606,8 +665,11 @@ async fn select_camera(
     ))
 }
 
-async fn camera_modes(Path(id): Path<String>) -> Result<Json<Value>, (StatusCode, String)> {
-    camera::modes(&id)
+async fn camera_modes(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    camera::modes(&id, &state.camera_settings)
         .map(Json)
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))
 }

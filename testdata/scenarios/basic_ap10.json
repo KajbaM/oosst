@@ -1,0 +1,14 @@
+{
+  "name": "Basic 10 m air pistol",
+  "seed": 42, "duration_s": 360, "fps": 100, "format": "MJPEG", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7, "orientation": {"rotate": 0},
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500, "mjpeg_quality": 80,
+  "shooter": {"skill": "national", "hold_sigma_mm": 4.0, "tremor_hz": 9.5, "tremor_mm": 0.15,
+              "pulse_mm": 0.3, "breath_mm": 3.0, "flinch_mm": 0.8, "aim_time_s": [4, 9]},
+  "shots": {"count": 20, "fire_mode": "air", "recoil": false},
+  "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 14.0},
+  "events": [{"t_s": 35.2, "type": "neighbour_shot", "db": -30},
+             {"t_s": 60.0, "type": "handling_noise"},
+             {"t_s": 120.0, "type": "camera_disconnect", "duration_s": 3}]
+}

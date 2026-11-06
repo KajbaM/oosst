@@ -165,6 +165,13 @@ Each shot cycle consists of:
 
 The ground truth (exact aim position at every µs and the exact shot time) is exported for tests.
 
+Implementation details (`oosst_core::simulator::trajectory`, docs/21 Q-SIM-1):
+- The OU drift is sampled at 20 Hz and interpolated with a Catmull–Rom cubic, so the drift is smooth at the frame scale.
+- A correction pulls the drift half way back to the hold centre over 0.2 s. Corrections start in the hold at a mean rate `shooter.corrections_per_s`, and not in the last 300 ms before the shot.
+- Breathing decays during the hold with τ = 1 s. The pulse rate is 60–90 bpm per cycle.
+- The flinch is a raised-cosine step from 0 at −30 ms to `flinch_mm` at +30 ms, so the shot position contains half of it.
+- At the start of the off-target time, the aim lifts to the park point in 0.6 s. The park point is outside the camera frame.
+
 #### 4.2.1 Built-in live simulator (no scenario file, current implementation)
 Until scenario files exist, simulator sessions use a built-in deterministic shooter (`oosst_core::simulator`). The aim is a **pure function of session time** so manual shots, automatic shots and replays read the same trajectory, and every per-cycle variation is drawn from a ChaCha8 stream keyed by the cycle index (A15).
 - **Cycle:** a fixed 11 s; session time 0 lies inside cycle 0's approach with the aim already on the canvas, so a manual shot right after start has a trace.
@@ -179,6 +186,43 @@ Until scenario files exist, simulator sessions use a built-in deterministic shoo
 ### 4.3 Frame and audio synthesis
 - **Frames:** anti-aliased disc of the target's black area with white ring lines and numbers. Lighting gradient, Gaussian noise, motion blur integrated over the exposure, optional MJPEG compression, frame drops (probability) and timestamp jitter (σ).
 - **Audio:** the shot click is a 0.5 ms impulse plus a band-limited decaying noise burst (τ = 8 ms). Handling noise is a low-frequency thump plus rustle. Neighbour shots are attenuated with a different spectral tilt. The background is pink noise. A/V offset injection is supported.
+  - The dry-fire click (`fire_mode: dry`) is a 3 kHz tone burst with a 0.1 ms rise (`audio::synth::click`). Air and cartridge shots use the shot click above.
+  - The own-shot sound starts at `t_shot − audio.av_offset_ms` (`09` §6.1). The fire-mode delay is 0.
+
+### 4.4 Scenario file reference (FR-SIM-001, FR-CAP-011)
+The §4.1 fields are required, except where a default is given. Unknown fields are errors (A10). The fields below are extensions with defaults (docs/21 Q-SIM-1).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `name` | `""` | Informative name |
+| `format` | — | `MJPEG`, `GREY`, `Y16`, `YUYV`, `UYVY`, `NV12` or `I420` |
+| `orientation.rotate` | `0` | Only 0 is accepted (docs/21 Q-SIM-2) |
+| `lighting.blur_sigma` | `1.0` | Optical blur, px |
+| `camera.drop_probability` | `0` | Probability of a driver frame drop (the sequence number jumps) |
+| `camera.jitter_us` | `0` | σ of the frame timestamp error, µs |
+| `camera.ring_lines`, `camera.ring_line_mm` | `true`, `0.2` | White ring lines inside the black area |
+| `shooter.off_target_s`, `shooter.approach_s` | `[3, 8]`, `[1, 2]` | Phase durations, s (§4.2) |
+| `shooter.follow_through_s` | `1.5` | Follow-through, s |
+| `shooter.mpi_mm` | `[0, 0]` | Hold centre, mm |
+| `shooter.corrections_per_s` | `0.3` | Mean rate of step corrections |
+| `shots.count`, `shots.fire_mode`, `shots.recoil` | `10`, `dry`, `false` | Planned shots. A shot after `duration_s` is not planned. |
+| `audio.drift_ppm` | `0` | Sample-clock error against the host clock |
+
+Event types (`t_s` and the listed fields):
+- `neighbour_shot` (`db`): a neighbour shot with peak `db` dBFS.
+- `handling_noise` (`db`, default −20): a thump plus rustle.
+- `camera_disconnect` (`duration_s`): the camera delivers no frames and cannot be opened.
+- `audio_dropout` (`duration_s`): the microphone samples are lost.
+- `clock_jump` (`jump_ms`): the host timestamps of the audio periods jump.
+
+The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test) and `e2e_disconnect.json` (E2E-13).
+
+### 4.5 Simulator devices in the station
+- `oosst-station --simulate <scenario.json>` replaces the real camera and microphone with the simulated devices. Only these two devices are listed. The station selects the simulated camera, sets its one mode and installs the exact calibration of the scenario geometry (scale `px_per_mm`, zero 0). It starts the simulated microphone with the scenario fire mode. In this mode the camera settings are not saved (docs/21 Q-SIM-3).
+- The devices deliver data at the capture boundary (docs/18 §2): the simulated camera implements the camera `FrameSource`, and the simulated microphone gives PCM periods to the same capture sink as the native callback. Frame decode, the detection cascade, the tracker, the calibration transform, the audio DSP and onset, the gates, the shot decision, the session actor, storage and the stream hub run unchanged.
+- Clock: scenario time 0 is the instant when the station loads the scenario. A frame gets the instant of its mid-exposure time. An audio period gets the instant of its first sample.
+- A camera session with the simulated camera is a normal `camera` session. The `simulator` input mode (§4.2.1) stays available for UI work without the pipeline.
+- `GET /api/v1/simulator`, `GET /api/v1/simulator/truth` and `POST /api/v1/simulator/events` give the status, the ground truth (`oosst.sim.truth.v1`) and run-time event injection (`17` §4.1).
 
 ## 5. Requirement traceability
 - Every requirement in `04-functional-requirements.md` and `05-non-functional-requirements.md` must be covered by at least one automated test, or by a manual test in the release checklist (§8). The mapping is kept in a generated `docs/traceability.md`.

@@ -53,7 +53,7 @@ impl Default for AudioConfig {
 }
 
 impl AudioConfig {
-    fn from_settings(device_id: &str, fire_mode: FireMode, settings: &Settings) -> Self {
+    pub(crate) fn from_settings(device_id: &str, fire_mode: FireMode, settings: &Settings) -> Self {
         Self {
             device_id: device_id.to_owned(),
             threshold_dbfs: settings.audio.abs_threshold_db,
@@ -327,9 +327,31 @@ pub struct AudioService {
     snippet_outbox_dropped: AtomicU64,
     fingerprints: RwLock<BTreeMap<FireMode, Fingerprint>>,
     accepted_features: RwLock<BTreeMap<FireMode, VecDeque<Features>>>,
+    /// The scenario devices of `--simulate` (FR-CAP-011).
+    simulator: Option<Arc<crate::sim::SimDevices>>,
 }
 
 impl AudioService {
+    /// The service of simulator mode: the only input is the simulated
+    /// microphone.
+    pub fn with_simulator(simulator: Arc<crate::sim::SimDevices>) -> Self {
+        Self {
+            simulator: Some(simulator),
+            ..Self::new()
+        }
+    }
+
+    /// The audio inputs (`GET /api/v1/devices/audio`).
+    pub fn devices(&self) -> Result<Value, String> {
+        match &self.simulator {
+            Some(_) => Ok(json!([{
+                "id": crate::sim::MICROPHONE_ID,
+                "name": "Simulated microphone",
+            }])),
+            None => devices(),
+        }
+    }
+
     pub fn new() -> Self {
         Self {
             epoch: Instant::now(),
@@ -348,6 +370,7 @@ impl AudioService {
             recent_events: RwLock::new(VecDeque::new()),
             fingerprints: RwLock::new(BTreeMap::new()),
             accepted_features: RwLock::new(BTreeMap::new()),
+            simulator: None,
         }
     }
 
@@ -835,8 +858,9 @@ impl AudioService {
             self.next_id.fetch_add(1 << 32, Ordering::Relaxed),
         ));
         let (ready, result) = std::sync::mpsc::sync_channel(1);
+        let simulator = self.simulator.clone();
         *worker = Some(std::thread::spawn(move || {
-            if let Err(error) = capture(&run, &queues, &ids, &ready) {
+            if let Err(error) = capture(&run, &queues, &ids, &ready, simulator) {
                 run.running.store(false, Ordering::Release);
                 *run.error
                     .write()
@@ -970,12 +994,49 @@ impl Worker {
     }
 }
 
-fn capture(
-    run: &Arc<AudioRun>,
-    queues: &WorkerQueues,
-    ids: &Arc<AtomicU64>,
-    ready: &std::sync::mpsc::SyncSender<Result<(), String>>,
-) -> Result<(), String> {
+/// The audio-callback part of capture: copies one period into the worker
+/// queues with the host instant of its first sample. It never blocks or
+/// allocates (A4); full queues drop the oldest entry and count it (A10).
+#[derive(Clone)]
+struct PeriodSink {
+    run: Arc<AudioRun>,
+    samples: Arc<ArrayQueue<AudioSample>>,
+    periods: Arc<ArrayQueue<(u64, i64)>>,
+}
+
+impl PeriodSink {
+    fn push(&self, values: &[f32], first_at: Instant) {
+        let run = &self.run;
+        let first = run
+            .captured
+            .fetch_add(values.len() as u64, Ordering::Relaxed);
+        let host_us = if first_at >= run.epoch {
+            first_at.duration_since(run.epoch).as_micros() as i64
+        } else {
+            -(run.epoch.duration_since(first_at).as_micros() as i64)
+        };
+        if self.periods.force_push((first, host_us)).is_some() {
+            run.period_drops.fetch_add(1, Ordering::Relaxed);
+        }
+        let mut peak = 0.0_f32;
+        for (index, value) in values.iter().copied().enumerate() {
+            if value.is_finite() {
+                peak = peak.max(value.abs());
+            }
+            let sample = AudioSample {
+                value,
+                index: first + index as u64,
+            };
+            if self.samples.force_push(sample).is_some() {
+                run.dropped.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        run.peak.store(peak.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// Opens the native input (not started) through miniaudio.
+fn open_native(run: &Arc<AudioRun>, sink: PeriodSink) -> Result<Device, String> {
     let context = Context::new(&[], None).map_err(|error| error.to_string())?;
     let mut config = DeviceConfig::new(DeviceType::Capture);
     if run.config.device_id != "default" {
@@ -997,62 +1058,76 @@ fn capture(
     config.capture_mut().set_channels(1);
     config.set_sample_rate(48_000);
     config.set_period_size_in_frames(256);
-    let samples = Arc::new(ArrayQueue::<AudioSample>::new(48_000 * 5));
     // Host time of each period's first sample (docs/09 §2), for the clock
     // model. miniaudio gives no driver timestamp, so it is the callback
     // arrival time minus the period duration.
-    let periods = Arc::new(ArrayQueue::<(u64, i64)>::new(4096));
-    let callback_samples = Arc::clone(&samples);
-    let callback_periods = Arc::clone(&periods);
-    let callback_run = Arc::clone(run);
     config.set_data_callback(move |device, _output, input| {
         let values = input.as_samples::<f32>();
         let rate = u64::from(device.sample_rate().max(1));
-        let first = callback_run
-            .captured
-            .fetch_add(values.len() as u64, Ordering::Relaxed);
         let arrived = Instant::now();
         let first_at = arrived
             .checked_sub(Duration::from_nanos(
                 values.len() as u64 * 1_000_000_000 / rate,
             ))
             .unwrap_or(arrived);
-        let host_us = if first_at >= callback_run.epoch {
-            first_at.duration_since(callback_run.epoch).as_micros() as i64
-        } else {
-            -(callback_run.epoch.duration_since(first_at).as_micros() as i64)
-        };
-        if callback_periods.force_push((first, host_us)).is_some() {
-            callback_run.period_drops.fetch_add(1, Ordering::Relaxed);
-        }
-        let mut peak = 0.0_f32;
-        for (index, value) in values.iter().copied().enumerate() {
-            if value.is_finite() {
-                peak = peak.max(value.abs());
-            }
-            let sample = AudioSample {
-                value,
-                index: first + index as u64,
-            };
-            if callback_samples.force_push(sample).is_some() {
-                callback_run.dropped.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        callback_run.peak.store(peak.to_bits(), Ordering::Relaxed);
+        sink.push(values, first_at);
     });
     let stop_run = Arc::clone(run);
     config.set_stop_callback(move |_device| {
         stop_run.running.store(false, Ordering::Release);
     });
-    let device = Device::new(Some(context), &config).map_err(|error| error.to_string())?;
-    let rate = device.sample_rate();
+    Device::new(Some(context), &config).map_err(|error| error.to_string())
+}
+
+fn capture(
+    run: &Arc<AudioRun>,
+    queues: &WorkerQueues,
+    ids: &Arc<AtomicU64>,
+    ready: &std::sync::mpsc::SyncSender<Result<(), String>>,
+    simulator: Option<Arc<crate::sim::SimDevices>>,
+) -> Result<(), String> {
+    let samples = Arc::new(ArrayQueue::<AudioSample>::new(48_000 * 5));
+    let periods = Arc::new(ArrayQueue::<(u64, i64)>::new(4096));
+    let sink = PeriodSink {
+        run: Arc::clone(run),
+        samples: Arc::clone(&samples),
+        periods: Arc::clone(&periods),
+    };
+    // Simulator mode has only the simulated microphone (FR-CAP-011).
+    let simulated = match simulator {
+        Some(simulator) if run.config.device_id == crate::sim::MICROPHONE_ID => Some(simulator),
+        Some(_) => {
+            return Err(format!(
+                "Audio input {} is not available: the station runs with simulated devices",
+                run.config.device_id
+            ))
+        }
+        None => None,
+    };
+    let native = match &simulated {
+        Some(_) => None,
+        None => Some(open_native(run, sink.clone())?),
+    };
+    let rate = match (&native, &simulated) {
+        (Some(device), _) => device.sample_rate(),
+        (None, Some(simulator)) => simulator.scenario.audio.rate,
+        (None, None) => return Err("No audio input".to_owned()),
+    };
     run.sample_rate.store(rate, Ordering::Relaxed);
     let mut worker = Worker {
         processor: SampleProcessor::new(run, rate)?,
         pending_snippets: Vec::with_capacity(SNIPPET_PENDING),
         ids: Arc::clone(ids),
     };
-    device.start().map_err(|error| error.to_string())?;
+    // The open input lives until capture ends; dropping it stops it.
+    if let Some(device) = &native {
+        device.start().map_err(|error| error.to_string())?;
+    }
+    let _simulated_input = simulated.map(|simulator| {
+        crate::sim::microphone::start(simulator, move |values, first_at| {
+            sink.push(values, first_at);
+        })
+    });
     let _ = ready.send(Ok(()));
     while run.running.load(Ordering::Acquire) {
         while let Some((first, host_us)) = periods.pop() {

@@ -1,0 +1,131 @@
+//! Shared harness of the station integration tests: start the station
+//! binary as a child process and send HTTP requests to it.
+#![allow(dead_code)]
+
+use serde_json::Value;
+use std::{
+    path::Path,
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
+
+pub struct Station {
+    pub child: Child,
+    pub port: u16,
+}
+
+impl Drop for Station {
+    fn drop(&mut self) {
+        // Only the child that this test started.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+pub fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .expect("free port")
+}
+
+/// Starts the station binary with a temporary library in `folder` and
+/// the extra command-line `args`.
+pub async fn start(folder: &Path, args: &[&str]) -> Station {
+    let port = free_port();
+    let child = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
+        .args(["--no-open", "--port", &port.to_string()])
+        .args(args)
+        .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
+        .env("OOSST_SETTINGS_PATH", folder.join("station-settings.json"))
+        .env("OOSST_APP_SETTINGS_PATH", folder.join("app-settings.json"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("station starts");
+    let station = Station { child, port };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while http(port, "GET", "/api/v1/info", None).await.is_err() {
+        assert!(Instant::now() < deadline, "station did not start");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    station
+}
+
+/// A minimal HTTP/1.1 client (one request per connection).
+pub async fn http(
+    port: u16,
+    method: &str,
+    path: &str,
+    body: Option<&Value>,
+) -> Result<(u16, Vec<u8>), String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .map_err(|e| e.to_string())?;
+    let body = body.map(Value::to_string).unwrap_or_default();
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut response = Vec::new();
+    stream
+        .read_to_end(&mut response)
+        .await
+        .map_err(|e| e.to_string())?;
+    let split = response
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or("no header end")?;
+    let head = String::from_utf8_lossy(&response[..split]).to_string();
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .ok_or("no status")?;
+    let mut payload = response[split + 4..].to_vec();
+    if head
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        payload = dechunk(&payload);
+    }
+    Ok((status, payload))
+}
+
+fn dechunk(mut data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(line) = data.windows(2).position(|w| w == b"\r\n") {
+        let size =
+            usize::from_str_radix(String::from_utf8_lossy(&data[..line]).trim(), 16).unwrap_or(0);
+        if size == 0 {
+            break;
+        }
+        let start = line + 2;
+        out.extend_from_slice(&data[start..start + size]);
+        data = &data[start + size + 2..];
+    }
+    out
+}
+
+pub async fn json_request(
+    port: u16,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let (status, bytes) = http(port, method, path, body.as_ref())
+        .await
+        .expect("request");
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}

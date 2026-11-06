@@ -1,5 +1,9 @@
 /// <reference types="node" />
 import { Buffer } from 'node:buffer';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
@@ -1698,4 +1702,77 @@ test('FR-DATA-003 a stored session exposes its rows, aim.v1 chunks and the recom
   }[];
   expect(audit.map((entry) => entry.action)).toContain('rescore');
   expect((await request.post('/api/v1/sessions/unknown/recompute')).status()).toBe(404);
+});
+
+// E2E-13 needs a station with simulated devices (`--simulate`). The test
+// starts its own station on its own port and stops it at the end, so the
+// shared station of the other tests is not affected.
+test('E2E-13 FR-CAP-011 camera disconnect shows a banner, recovers and the session continues', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const port = Number(process.env.OOSST_E2E_PORT ?? '18080') + 100;
+  const base = `http://127.0.0.1:${port}`;
+  const id = randomUUID();
+  const station = spawn(
+    join(process.cwd(), '..', 'target', 'debug', 'oosst-station'),
+    [
+      '--no-open',
+      '--port',
+      String(port),
+      '--simulate',
+      join('..', 'testdata', 'scenarios', 'e2e_disconnect.json'),
+    ],
+    {
+      env: {
+        ...process.env,
+        OOSST_PORT: String(port),
+        OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e13-${id}.db`),
+        OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e13-${id}.json`),
+        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e13-${id}-app.json`),
+      },
+      stdio: 'ignore',
+    },
+  );
+  try {
+    await expect
+      .poll(async () => (await request.get(`${base}/api/v1/info`).catch(() => null))?.ok() ?? false, {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    const info = (await (await request.get(`${base}/api/v1/info`)).json()) as { devices: string };
+    expect(info.devices).toBe('simulated');
+    const created = await request.post(`${base}/api/v1/session`, {
+      data: { title: 'Camera disconnect test', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+    });
+    expect(created.ok()).toBe(true);
+    await page.goto(`${base}/`);
+    await expect(page.getByText('RUNNING')).toBeVisible();
+    await expect(page.locator('[data-footer="devices"]')).toContainText('simulated');
+    const shots = async () =>
+      ((await (await request.get(`${base}/api/v1/session`)).json()) as { shots: unknown[] }).shots.length;
+    // The simulated shooter fires about every 6 s through the camera and audio pipeline.
+    await expect.poll(shots, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+    const injected = await request.post(`${base}/api/v1/simulator/events`, {
+      data: { type: 'camera_disconnect', t_s: 0.2, duration_s: 6 },
+    });
+    expect(injected.ok()).toBe(true);
+    const banner = page.locator('.banner').filter({ hasText: 'Camera lost' });
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-footer="devices"]')).toBeVisible();
+    // The station opens the camera again by itself (docs/14 §10).
+    await expect(banner).toBeHidden({ timeout: 30_000 });
+    const before = await shots();
+    await expect.poll(shots, { timeout: 30_000 }).toBeGreaterThan(before);
+    const session = (await (await request.get(`${base}/api/v1/session`)).json()) as { status: string };
+    expect(session.status).toBe('running');
+    const simulator = (await (await request.get(`${base}/api/v1/simulator`)).json()) as {
+      camera: { connected: boolean; disconnects: number };
+    };
+    expect(simulator.camera.connected).toBe(true);
+    expect(simulator.camera.disconnects).toBeGreaterThanOrEqual(1);
+  } finally {
+    station.kill();
+  }
 });

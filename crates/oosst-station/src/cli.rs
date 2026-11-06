@@ -16,6 +16,9 @@ OPTIONS:
                      Also read from OOSST_PORT.
     --open           Open the default browser once the station is ready (default).
     --no-open        Do not open a browser.
+    --simulate <SCENARIO.json>
+                     Use the simulated camera and microphone of a scenario
+                     file instead of the real devices (docs/19 §4).
     -h, --help       Print this help.
 ";
 
@@ -24,6 +27,8 @@ pub struct Options {
     /// Requested port. `None` means the default with automatic fallback.
     pub port: Option<u16>,
     pub open_browser: bool,
+    /// Scenario file of the simulated devices (FR-CAP-011).
+    pub simulate: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,6 +48,7 @@ where
         None => None,
     };
     let mut open_browser = default_open;
+    let mut simulate = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let arg = arg
@@ -52,6 +58,12 @@ where
             "-h" | "--help" => return Ok(Parsed::Help),
             "--open" => open_browser = true,
             "--no-open" => open_browser = false,
+            "--simulate" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--simulate needs a scenario file".to_owned())?;
+                simulate = Some(std::path::PathBuf::from(value));
+            }
             "--port" => {
                 let value = args
                     .next()
@@ -62,13 +74,19 @@ where
             other => {
                 if let Some(value) = other.strip_prefix("--port=") {
                     port = Some(parse_port(value, "--port")?);
+                } else if let Some(value) = other.strip_prefix("--simulate=") {
+                    simulate = Some(std::path::PathBuf::from(value));
                 } else {
                     return Err(format!("unknown argument `{other}`; see --help"));
                 }
             }
         }
     }
-    Ok(Parsed::Run(Options { port, open_browser }))
+    Ok(Parsed::Run(Options {
+        port,
+        open_browser,
+        simulate,
+    }))
 }
 
 fn parse_port(value: &str, source: &str) -> Result<u16, String> {
@@ -135,9 +153,38 @@ mod tests {
             run(&[], None),
             Ok(Parsed::Run(Options {
                 port: None,
-                open_browser: true
+                open_browser: true,
+                simulate: None,
             }))
         );
+    }
+
+    #[test]
+    fn fr_cap_011_simulate_selects_a_scenario_file() {
+        let expected = Ok(Parsed::Run(Options {
+            port: None,
+            open_browser: false,
+            simulate: Some("testdata/scenarios/basic_ap10.json".into()),
+        }));
+        assert_eq!(
+            run(
+                &[
+                    "--no-open",
+                    "--simulate",
+                    "testdata/scenarios/basic_ap10.json"
+                ],
+                None
+            ),
+            expected
+        );
+        assert_eq!(
+            run(
+                &["--no-open", "--simulate=testdata/scenarios/basic_ap10.json"],
+                None
+            ),
+            expected
+        );
+        assert!(run(&["--simulate"], None).is_err());
     }
 
     #[test]
@@ -146,14 +193,16 @@ mod tests {
             run(&["--no-open", "--port", "9000"], Some("18080")),
             Ok(Parsed::Run(Options {
                 port: Some(9000),
-                open_browser: false
+                open_browser: false,
+                simulate: None,
             }))
         );
         assert_eq!(
             run(&["--port=9001"], None),
             Ok(Parsed::Run(Options {
                 port: Some(9001),
-                open_browser: true
+                open_browser: true,
+                simulate: None,
             }))
         );
     }

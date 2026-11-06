@@ -96,6 +96,9 @@ pub enum Command {
     },
     Snapshot(oneshot::Sender<Snapshot>),
     Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
+    /// Instant of session time 0, so the simulator can map its ground truth
+    /// to session time (FR-SIM-002). `None` without a running clock.
+    ClockOrigin(oneshot::Sender<Option<Instant>>),
     NewSession {
         spec: NewSessionSpec,
         reply: oneshot::Sender<Result<(), String>>,
@@ -475,6 +478,9 @@ pub async fn run_actor_with_history(
                 Some(Command::Diagnostics(reply)) => {
                     actor.refresh_clock();
                     let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
+                }
+                Some(Command::ClockOrigin(reply)) => {
+                    let _ = reply.send(actor.clock_origin);
                 }
                 Some(Command::NewSession { spec, reply }) => {
                     let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;

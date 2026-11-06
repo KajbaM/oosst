@@ -19,6 +19,11 @@
 //! is deterministic and needs no state. Offsets and wobble scale with the ring
 //! width `w` (10-ring to 9-ring radius step) and the approach scales with the
 //! outer ring radius, so the same model fits pistol, rifle and 25/50 m cards.
+//!
+//! The scenario-driven simulator devices (docs/19 §4.1–4.3) use the
+//! submodules: [`scenario`] (the file format), [`trajectory`] (the shooter
+//! model), [`render`] (camera frames), [`sound`] (microphone PCM) and
+//! [`truth`] (the ground-truth export).
 
 use crate::{AimPosition, Target};
 use rand_chacha::ChaCha8Rng;
@@ -182,13 +187,13 @@ pub fn simulator_shot_due(after_us: i64, until_us: i64) -> Option<i64> {
 }
 
 /// Fast-then-settling ease, 0→1 with zero slope at both ends.
-fn ease_in(u: f64) -> f64 {
+pub(crate) fn ease_in(u: f64) -> f64 {
     let rest = 1.0 - u;
     1.0 - rest * rest * rest * (1.0 + 3.0 * u)
 }
 
 /// Slow-then-fast ease (mirror of [`ease_in`]), for lifting off the target.
-fn ease_out(u: f64) -> f64 {
+pub(crate) fn ease_out(u: f64) -> f64 {
     1.0 - ease_in(1.0 - u)
 }
 
@@ -270,5 +275,13 @@ pub fn simulator_aim(target: &Target, elapsed_us: i64) -> AimPosition {
     }
 }
 
+pub mod render;
+pub mod scenario;
+pub mod sound;
+pub mod trajectory;
+pub mod truth;
+
+#[cfg(test)]
+mod scenario_tests;
 #[cfg(test)]
 mod tests;

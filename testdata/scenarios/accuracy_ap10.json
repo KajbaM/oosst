@@ -1,0 +1,12 @@
+{
+  "name": "Accuracy check, 10 m air pistol, GREY 100 fps",
+  "seed": 7, "duration_s": 60, "fps": 100, "format": "GREY", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500,
+  "shooter": {"hold_sigma_mm": 2.0, "tremor_hz": 9.5, "tremor_mm": 0.15, "pulse_mm": 0.3,
+              "breath_mm": 1.0, "flinch_mm": 0.0, "aim_time_s": [1.6, 2.2],
+              "off_target_s": [2.5, 3.0], "approach_s": [0.6, 0.8], "follow_through_s": 1.0},
+  "shots": {"count": 4, "fire_mode": "dry", "recoil": false},
+  "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 0.0}
+}
