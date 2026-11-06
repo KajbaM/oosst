@@ -96,6 +96,14 @@ pub enum Command {
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
+    /// Manual zero change (FR-CAL-012) from `zero_old` to `zero_new`,
+    /// applied through the correction path (`crate::zero`).
+    ChangeZero {
+        zero_old: oosst_core::AimPosition,
+        zero_new: oosst_core::AimPosition,
+        scope: oosst_core::correction::CorrectionScope,
+        reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
+    },
 }
 
 /// Station-side context of the shot the engine is about to create.
@@ -433,6 +441,16 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {
                     let mut result = actor.correct_last_shot(x_mm, y_mm, scope);
+                    if result.is_ok() {
+                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                            result = Err(error);
+                            failed = true;
+                        }
+                    }
+                    let _ = reply.send(result);
+                }
+                Some(Command::ChangeZero { zero_old, zero_new, scope, reply }) => {
+                    let mut result = actor.change_zero(zero_old, zero_new, scope);
                     if result.is_ok() {
                         if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
                             result = Err(error);

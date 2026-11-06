@@ -439,6 +439,9 @@ export default function HistoryView({
                       ? (JSON.parse(model.current.replay_json(classicColors, at)) as TraceRender)
                       : null
                   }
+                  sampleTimes={() =>
+                    model.current ? (JSON.parse(model.current.sample_times_json()) as number[]) : []
+                  }
                 />
               </div>
               {shot && columns.length > 0 && (

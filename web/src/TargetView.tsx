@@ -1,9 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize, Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { useDisplayPreferences, useTracePalette, type DisplayPreferences } from './displayPreferences';
+import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
 import { formatScore } from './score';
-import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender } from './types';
+import { boundsAt, defaultAt, enumAt } from './settingsSchema';
+import { useShortcutAction, type ShortcutAction } from './shortcuts';
+import {
+  LOGICAL_SIZE,
+  appendStart,
+  drawCentre,
+  drawCross,
+  drawGroupOverlay,
+  drawSegments,
+  drawShots,
+  drawTargetFace,
+  prepareCanvas,
+  recordFrame,
+  toCanvas,
+  type GroupGeometry,
+  type GroupOverlayKind,
+  type InterpolatedStyle,
+  type ViewGeometry,
+} from './targetRenderer';
+import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender, TraceSegment } from './types';
+import { boolCodec, enumCodec, jsonCodec, numberCodec, useViewSetting } from './viewSettings';
+import {
+  FIT_MODES,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  AUTO_WINDOW_US,
+  autoZoom,
+  clampZoom,
+  fitZoom,
+  nextFitMode,
+  ringAt,
+  ringZoom,
+  type FitMode,
+} from './zoom';
 
 interface Props {
   target: Target | null;
@@ -24,10 +58,43 @@ interface Props {
   live?: LiveMetrics | null;
   /** Shot placement correction mode: clicks and drags move `point`. */
   correction?: { shotNumber: number; point: AimPoint; onPoint: (point: AimPoint) => void } | null;
+  /** Sample times of the trace (µs) for the ±1 sample replay steps. */
+  sampleTimes?: () => number[];
 }
 
-type GroupCenter = { mpi_x_mm: number | null; mpi_y_mm: number | null };
-const groupCenter = (shots: Shot[]) => JSON.parse(group_summary_json(JSON.stringify(shots))) as GroupCenter;
+const groupGeometry = (shots: Shot[]) =>
+  JSON.parse(group_summary_json(JSON.stringify(shots))) as GroupGeometry;
+
+const fitModeCodec = enumCodec<FitMode>(FIT_MODES);
+const interpolatedCodec = enumCodec<InterpolatedStyle>(['hidden', 'dashed', 'solid']);
+const OVERLAYS = enumAt<GroupOverlayKind>('display.group_overlay');
+const overlayCodec = jsonCodec(
+  (value): value is GroupOverlayKind[] =>
+    Array.isArray(value) && value.every((item) => OVERLAYS.includes(item as GroupOverlayKind)),
+);
+const pauseBounds = boundsAt('live.auto_replay.pause_ms');
+const speedPctBounds = boundsAt('live.auto_replay.speed_pct');
+const loopCodec = jsonCodec(
+  (value): value is LoopWindow =>
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as LoopWindow).before_ms === 'number' &&
+    typeof (value as LoopWindow).after_ms === 'number',
+);
+const COLOR_CYCLE = ['oosst', 'classic', 'speed', 'score', 'group'] as const;
+const OVERLAY_LABELS: Record<GroupOverlayKind, string> = {
+  mpi: 'MPI cross',
+  enclosing_circle: 'Enclosing circle',
+  extreme_spread: 'Extreme spread',
+  r50: 'R50 circle',
+};
+const FIT_LABELS: Record<FitMode, string> = {
+  fit_card: 'Fit card',
+  fit_scoring: 'Fit scoring area',
+  fit_black: 'Fit black',
+  fit_9: 'Fit 9 ring',
+  auto: 'Auto (follow trace)',
+};
 
 function GradientBar({ gradient }: { gradient: GradientLegend }) {
   const background = `linear-gradient(90deg, ${gradient.stops
@@ -54,6 +121,19 @@ function GradientBar({ gradient }: { gradient: GradientLegend }) {
   );
 }
 
+/** Largest distance from the centre of the newest trace part (auto zoom). */
+function traceRadius(segments: TraceSegment[]): number | null {
+  const newest = segments.at(-1)?.to.t_us;
+  if (newest === undefined) return null;
+  let radius = 0;
+  for (let index = segments.length - 1; index >= 0; index--) {
+    const segment = segments[index];
+    if (segment.to.t_us < newest - AUTO_WINDOW_US) break;
+    radius = Math.max(radius, Math.hypot(segment.to.x_mm, segment.to.y_mm));
+  }
+  return radius;
+}
+
 export default function TargetView({
   target,
   trace,
@@ -65,9 +145,10 @@ export default function TargetView({
   externalPlayhead,
   live,
   correction,
+  sampleTimes,
 }: Props) {
   // Drawing transform of the last frame, for canvas → target mm conversion.
-  const geometry = useRef({ centerX: 400, centerY: 400, scale: 1 });
+  const geometry = useRef<ViewGeometry>({ centerX: 400, centerY: 400, scale: 1 });
   const correcting = useRef(false);
   const [display, setDisplay] = useDisplayPreferences();
   const [palette, setPalette] = useTracePalette();
@@ -76,28 +157,68 @@ export default function TargetView({
   const [series, setSeries] = useState(0);
   const [pickedShot, setPickedShot] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [showGhost, setShowGhost] = useState(
-    () => localStorage.getItem('oosst.v1.view.live.ghost') !== 'false',
+  // Cached layers (docs/13 §10.1): static target face and the trace.
+  const faceLayer = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
+  const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegment[] } | null>(null);
+  const [showGhost, setShowGhost] = useViewSetting('live', 'ghost', boolCodec, true);
+  const [autoReplay, setAutoReplay] = useViewSetting(
+    'live',
+    'auto_replay',
+    boolCodec,
+    defaultAt<boolean>('live.auto_replay.enabled'),
   );
-  const [autoReplay, setAutoReplay] = useState(
-    () => localStorage.getItem('oosst.v1.view.live.auto_replay') !== 'false',
+  const [autoPauseMs, setAutoPauseMs] = useViewSetting(
+    'live',
+    'auto_replay_pause_ms',
+    numberCodec(pauseBounds.min, pauseBounds.max),
+    defaultAt<number>('live.auto_replay.pause_ms'),
   );
-  const [zoom, setZoom] = useState(() => {
-    const stored = Number(localStorage.getItem('oosst.v1.view.live.zoom') ?? 1);
-    return Number.isFinite(stored) ? Math.max(0.5, Math.min(8, stored)) : 1;
+  const [autoSpeedPct, setAutoSpeedPct] = useViewSetting(
+    'live',
+    'auto_replay_speed_pct',
+    numberCodec(speedPctBounds.min, speedPctBounds.max),
+    defaultAt<number>('live.auto_replay.speed_pct'),
+  );
+  const [fitMode, setFitMode] = useViewSetting(
+    'live',
+    'zoom_mode',
+    fitModeCodec,
+    defaultAt<FitMode>('display.zoom'),
+  );
+  const [manual, setManual] = useViewSetting('live', 'zoom_manual', boolCodec, false);
+  const [storedZoom, setStoredZoom] = useViewSetting('live', 'zoom', numberCodec(ZOOM_MIN, ZOOM_MAX), 1);
+  const [interpolated, setInterpolated] = useViewSetting(
+    'live',
+    'show_interpolated',
+    interpolatedCodec,
+    defaultAt<InterpolatedStyle>('display.show_interpolated'),
+  );
+  const [groupOn, setGroupOn] = useViewSetting('live', 'group_overlay_on', boolCodec, false);
+  const [overlays, setOverlays] = useViewSetting(
+    'live',
+    'group_overlay',
+    overlayCodec,
+    defaultAt<GroupOverlayKind[]>('display.group_overlay'),
+  );
+  const [speed, setSpeed] = useViewSetting('live', 'replay_speed', numberCodec(0.1, 4, REPLAY_SPEEDS), 1);
+  const [loop, setLoop] = useViewSetting('live', 'replay_loop_on', boolCodec, false);
+  const [loopWindow, setLoopWindow] = useViewSetting('live', 'replay_loop', loopCodec, {
+    before_ms: defaultAt<number>('live.replay_loop.before_ms'),
+    after_ms: defaultAt<number>('live.replay_loop.after_ms'),
   });
-  const zoomRef = useRef(zoom);
+  const [autoZoomValue, setAutoZoomValue] = useState<number | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(() => {
-    const stored = Number(localStorage.getItem('oosst.v1.view.live.replay_speed') ?? 1);
-    return [0.25, 0.5, 1, 2, 4].includes(stored) ? stored : 1;
-  });
+  // Auto-replay plays at `live.auto_replay.speed_pct`; manual replay at `speed`.
+  const [autoPlaying, setAutoPlaying] = useState(false);
   const autoReplayTimer = useRef<number | undefined>(undefined);
+  // A new episode or a stop invalidates animation frames that are already queued.
+  const playId = useRef(0);
   const first = trace?.first_t_us ?? 0;
   const last = trace?.last_t_us ?? first;
+  const shotUs = trace?.shot_t_us ?? null;
   const canReplay = Boolean(trace?.finished && trace.points > 1 && last > first);
   const selectedNumber = pickedShot || selectedShotNumber || shots.at(-1)?.number || 1;
   const currentSeries = series || Math.floor((selectedNumber - 1) / 10) + 1;
@@ -114,33 +235,125 @@ export default function TargetView({
   );
   // Group colouring uses the shown group; with markers hidden, the session.
   const group = useMemo(
-    () => groupCenter(display.shot_scope === 'none' ? shots : scopedShots),
+    () => groupGeometry(display.shot_scope === 'none' ? shots : scopedShots),
     [scopedShots, shots, display.shot_scope],
   );
   // The MPI cross is the session MPI: the absolute-ten centre of 10a0.
-  const sessionGroup = useMemo(() => groupCenter(shots), [shots]);
+  const sessionGroup = useMemo(() => groupGeometry(shots), [shots]);
   const displayTrace =
     renderStyled?.(display, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0, classic) ??
     (playhead === null ? trace : (renderReplay(playhead, classic) ?? trace));
   const colorChoice = display.color_mode === 'time' ? palette : display.color_mode;
+  const overlaySet = useMemo(() => new Set(overlays), [overlays]);
+
+  // Zoom: a fit mode (or auto) unless the user zoomed by hand.
+  const autoActive = !manual && fitMode === 'auto';
+  const autoRadius = autoActive ? traceRadius(displayTrace?.segments ?? []) : null;
+  useEffect(() => {
+    if (!autoActive || !target) return;
+    setAutoZoomValue((current) => autoZoom(target, current ?? fitZoom(target, 'auto'), autoRadius));
+  }, [autoActive, autoRadius, target]);
+  const zoom = manual
+    ? storedZoom
+    : target
+      ? fitMode === 'auto'
+        ? (autoZoomValue ?? fitZoom(target, 'auto'))
+        : fitZoom(target, fitMode)
+      : 1;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
 
   function changeZoom(next: number, anchor = { x: 0, y: 0 }) {
-    const bounded = Math.max(0.5, Math.min(8, next));
+    const bounded = clampZoom(next);
     const ratio = bounded / zoomRef.current;
     zoomRef.current = bounded;
-    setZoom(bounded);
+    setManual(true);
+    setStoredZoom(bounded);
     setPan((pan) => ({ x: anchor.x + (pan.x - anchor.x) * ratio, y: anchor.y + (pan.y - anchor.y) * ratio }));
-    localStorage.setItem('oosst.v1.view.live.zoom', String(bounded));
   }
-
   function fitTarget() {
-    changeZoom(1);
+    setManual(false);
     setPan({ x: 0, y: 0 });
+  }
+  function chooseFit(mode: FitMode) {
+    setFitMode(mode);
+    setAutoZoomValue(null);
+    fitTarget();
+  }
+  function zoomToRing(score: number) {
+    if (!target) return;
+    const next = ringZoom(target, score);
+    if (next === null) return;
+    setPan({ x: 0, y: 0 });
+    zoomRef.current = next;
+    setManual(true);
+    setStoredZoom(next);
   }
   function cancelAutoReplay() {
     window.clearTimeout(autoReplayTimer.current);
     autoReplayTimer.current = undefined;
   }
+  const bounded = (at: number) => Math.max(first, Math.min(last, at));
+  function seek(at: number) {
+    cancelAutoReplay();
+    setPlaying(false);
+    setPlayhead(bounded(at));
+  }
+  function stepSample(direction: -1 | 1) {
+    const times = sampleTimes?.() ?? [];
+    const now = playhead ?? last;
+    const next =
+      direction > 0 ? times.find((time) => time > now) : [...times].reverse().find((time) => time < now);
+    seek(next ?? (direction > 0 ? last : first));
+  }
+  function togglePlay() {
+    cancelAutoReplay();
+    setAutoPlaying(false);
+    if (playing) setPlaying(false);
+    else if (canReplay) {
+      if (playhead === null || playhead >= loopEnd()) setPlayhead(loopStart());
+      setPlaying(true);
+    }
+  }
+  function showComplete() {
+    cancelAutoReplay();
+    setPlaying(false);
+    setPlayhead(null);
+  }
+  const loopActive = loop && shotUs !== null;
+  function loopStart() {
+    return loopActive && shotUs !== null ? bounded(shotUs - loopWindow.before_ms * 1000) : first;
+  }
+  function loopEnd() {
+    return loopActive && shotUs !== null ? bounded(shotUs + loopWindow.after_ms * 1000) : last;
+  }
+
+  useShortcutAction((action: ShortcutAction) => {
+    if (action.startsWith('zoom_ring_')) zoomToRing(Number(action.slice('zoom_ring_'.length)));
+    else if (action === 'zoom_cycle') chooseFit(nextFitMode(fitMode));
+    else if (action === 'fit') fitTarget();
+    else if (action === 'replay') togglePlay();
+    else if (action === 'step_back') stepSample(-1);
+    else if (action === 'step_forward') stepSample(1);
+    else if (action === 'back_100') seek((playhead ?? last) - 100_000);
+    else if (action === 'forward_100') seek((playhead ?? last) + 100_000);
+    else if (action === 'jump_shot' && shotUs !== null) seek(shotUs);
+    else if (action === 'loop_toggle') setLoop(!loop);
+    else if (action === 'group_toggle') setGroupOn(!groupOn);
+    else if (action === 'scope_toggle')
+      setDisplay({ shot_scope: display.shot_scope === 'series' ? 'all' : 'series' });
+    else if (action === 'color_cycle') {
+      const next =
+        COLOR_CYCLE[
+          (COLOR_CYCLE.indexOf(colorChoice as (typeof COLOR_CYCLE)[number]) + 1) % COLOR_CYCLE.length
+        ];
+      if (next === 'oosst' || next === 'classic') {
+        setPalette(next);
+        setDisplay({ color_mode: 'time' });
+      } else setDisplay({ color_mode: next });
+    }
+  });
+
   useEffect(() => {
     if (externalPlayhead != null) {
       cancelAutoReplay();
@@ -156,12 +369,14 @@ export default function TargetView({
       event.preventDefault();
       const bounds = canvas.getBoundingClientRect();
       changeZoom(zoomRef.current * Math.exp(-event.deltaY * 0.001), {
-        x: ((event.clientX - bounds.left) * 800) / bounds.width - 400,
-        y: ((event.clientY - bounds.top) * 800) / bounds.height - 400,
+        x: ((event.clientX - bounds.left) * LOGICAL_SIZE) / bounds.width - 400,
+        y: ((event.clientY - bounds.top) * LOGICAL_SIZE) / bounds.height - 400,
       });
     };
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);
+    // `changeZoom` reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -179,186 +394,145 @@ export default function TargetView({
     setPan({ x: 0, y: 0 });
   }, [target?.id]);
 
+  // A new episode interrupts any replay at once (E2E-16).
   useEffect(() => {
+    playId.current += 1;
     setPlayhead(null);
     setPlaying(false);
+    setAutoPlaying(false);
   }, [trace?.first_t_us, target?.id]);
 
+  // Auto-replay (FR-PAR-001): after the post-shot window and the pause.
   useEffect(() => {
-    if (!autoReplay || !canReplay || trace?.shot_t_us == null) return;
+    if (!autoReplay || !canReplay || shotUs == null) return;
     autoReplayTimer.current = window.setTimeout(() => {
       setPlayhead(first);
+      setAutoPlaying(true);
       setPlaying(true);
-    }, 1000);
+    }, autoPauseMs);
     return cancelAutoReplay;
-  }, [autoReplay, canReplay, first, trace?.shot_t_us]);
+  }, [autoReplay, canReplay, first, shotUs, autoPauseMs]);
 
+  const playSpeed = autoPlaying ? autoSpeedPct / 100 : speed;
   useEffect(() => {
     if (!playing) return;
-    const start = playhead ?? first;
-    const started = performance.now();
+    const id = ++playId.current;
+    const start = loopActive && !autoPlaying ? loopStart() : first;
+    const end = loopActive && !autoPlaying ? loopEnd() : last;
+    let origin = Math.max(start, Math.min(end, playhead ?? start));
+    let started = performance.now();
     let frame = 0;
     const step = (now: number) => {
-      const at = Math.min(last, start + (now - started) * 1000 * speed);
+      if (id !== playId.current) return;
+      let at = origin + (now - started) * 1000 * playSpeed;
+      if (at >= end) {
+        if (loopActive && !autoPlaying) {
+          origin = start;
+          started = now;
+          at = start;
+        } else {
+          setPlayhead(end);
+          setPlaying(false);
+          setAutoPlaying(false);
+          return;
+        }
+      }
       setPlayhead(at);
-      if (at >= last) setPlaying(false);
-      else frame = requestAnimationFrame(step);
+      frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
     // Playback starts from the playhead at the moment Play is pressed; the
     // animation itself advances the playhead, so it must not restart the loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, first, last, speed]);
+  }, [playing, first, last, playSpeed, loopActive, loopWindow.before_ms, loopWindow.after_ms, shotUs]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context || !target) return;
-
-    // Drawing uses 800 logical units; the bitmap follows the displayed size.
-    const size = 800;
+    if (!canvas || !target) return;
+    const started = performance.now();
     const pixels = Math.max(200, Math.round(canvasSize * (window.devicePixelRatio || 1)));
-    canvas.width = pixels;
-    canvas.height = pixels;
-    context.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
-    context.clearRect(0, 0, size, size);
-
-    const center = size / 2;
+    const center = LOGICAL_SIZE / 2;
     const centerX = center + pan.x;
     const centerY = center + pan.y;
     const outerDiameter = Math.max(...target.rings.map((ring) => ring.diameter_mm));
     const halfWidth = trace?.canvas_half_width_mm ?? 0;
     const scale = (halfWidth > 0 ? 400 / halfWidth : 520 / outerDiameter) * zoom;
-    const cardRadius = (Math.min(target.card.width_mm, target.card.height_mm) * scale) / 2;
-    context.fillStyle = display.paper_color;
-    context.fillRect(0, 0, size, size);
-    context.fillRect(
-      centerX - cardRadius - 44,
-      centerY - cardRadius - 44,
-      (cardRadius + 44) * 2,
-      (cardRadius + 44) * 2,
-    );
+    const view: ViewGeometry = { centerX, centerY, scale };
+    geometry.current = view;
+    const geometryKey = `${pixels}|${centerX}|${centerY}|${scale}`;
 
-    context.fillStyle = '#171a18';
-    context.beginPath();
-    context.arc(centerX, centerY, (target.black.diameter_mm * scale) / 2, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = '#323733';
-    context.lineWidth = 1.4;
-    for (const ring of display.show_rings
-      ? [...target.rings].sort((a, b) => b.diameter_mm - a.diameter_mm)
-      : []) {
-      context.beginPath();
-      context.arc(centerX, centerY, (ring.diameter_mm * scale) / 2, 0, Math.PI * 2);
-      context.stroke();
-    }
-    if (target.id === 'issf_10m_air_rifle' || target.id === 'issf_50m_rifle') {
-      context.fillStyle = display.paper_color;
-      context.beginPath();
-      context.arc(centerX, centerY, (target.inner_ten.reference_diameter_mm * scale) / 2, 0, Math.PI * 2);
-      context.fill();
+    // Static layer: redrawn only when the view or the target changes.
+    const faceKey = `${geometryKey}|${target.id}|${display.paper_color}|${display.show_rings}`;
+    if (!faceLayer.current || faceLayer.current.key !== faceKey) {
+      const layer = faceLayer.current?.canvas ?? document.createElement('canvas');
+      const context = prepareCanvas(layer, pixels);
+      if (context)
+        drawTargetFace(context, target, view, { paper: display.paper_color, showRings: display.show_rings });
+      faceLayer.current = { canvas: layer, key: faceKey };
     }
 
-    geometry.current = { centerX, centerY, scale };
-    const toCanvas = ({ x_mm, y_mm }: AimPoint) => ({
-      x: centerX + x_mm * scale,
-      y: centerY - y_mm * scale,
-    });
-    const drawSegments = (segments: TraceRender['segments']) => {
-      for (const segment of segments) {
-        context.beginPath();
-        const from = toCanvas(segment.from);
-        const to = toCanvas(segment.to);
-        context.moveTo(from.x, from.y);
-        context.lineTo(to.x, to.y);
-        if (display.fade_colors && segment.end_color && segment.color !== segment.end_color) {
-          const gradient = context.createLinearGradient(from.x, from.y, to.x, to.y);
-          gradient.addColorStop(0, segment.color);
-          gradient.addColorStop(1, segment.end_color);
-          context.strokeStyle = gradient;
-        } else context.strokeStyle = segment.color;
-        context.lineWidth = display.line_width;
-        context.lineCap = 'round';
-        context.lineJoin = 'round';
-        context.stroke();
-      }
-    };
+    // Trace layer: appends new segments; redraws only when the drawn trace
+    // is not a prefix of the new one (recolouring at the shot, clipping).
     const ghostSegments = recorded && playhead !== null ? trace?.segments : displayTrace?.ghost_segments;
-    if (showGhost && ghostSegments?.length) {
-      context.save();
-      context.globalAlpha = 0.3;
-      drawSegments(ghostSegments);
-      context.restore();
+    const segments = displayTrace?.segments ?? [];
+    const ghost = showGhost ? (ghostSegments ?? []) : [];
+    const traceKey = `${geometryKey}|${display.line_width}|${display.fade_colors}|${interpolated}|${ghost.length}|${ghost[0]?.from.t_us ?? ''}|${ghost.at(-1)?.color ?? ''}`;
+    const options = { lineWidth: display.line_width, fade: display.fade_colors, interpolated };
+    let layer = traceLayer.current;
+    const start = layer && layer.key === traceKey ? appendStart(layer.drawn, segments) : -1;
+    const incremental = start >= 0 && layer !== null;
+    if (!incremental || !layer) {
+      const canvasLayer = layer?.canvas ?? document.createElement('canvas');
+      const context = prepareCanvas(canvasLayer, pixels);
+      if (context) {
+        if (ghost.length) {
+          context.save();
+          context.globalAlpha = 0.3;
+          drawSegments(context, view, ghost, options);
+          context.restore();
+        }
+        drawSegments(context, view, segments, options);
+      }
+      layer = { canvas: canvasLayer, key: traceKey, drawn: segments };
+    } else {
+      const context = layer.canvas.getContext('2d');
+      if (context && start < segments.length) drawSegments(context, view, segments.slice(start), options);
+      layer = { ...layer, drawn: segments };
     }
-    drawSegments(displayTrace?.segments ?? []);
+    traceLayer.current = layer;
+
+    if (canvas.width !== pixels) canvas.width = pixels;
+    if (canvas.height !== pixels) canvas.height = pixels;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(faceLayer.current.canvas, 0, 0);
+    context.drawImage(layer.canvas, 0, 0);
+    context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
 
     const visibleShots =
       playhead === null ? scopedShots : scopedShots.filter((shot) => shot.t_us <= playhead);
-    for (const shot of visibleShots) {
-      const point = toCanvas(shot);
-      context.beginPath();
-      const radius = (target.default_projectile_diameter_mm * scale) / 2;
-      context.arc(point.x, point.y, radius, 0, Math.PI * 2);
-      const latest = shot.number === visibleShots.at(-1)?.number;
-      context.fillStyle = latest ? '#f07145' : '#7b8580';
-      context.fill();
-      context.strokeStyle = '#fff8ee';
-      context.lineWidth = 1.5;
-      context.stroke();
-      context.fillStyle = '#ffffff';
-      context.font = `${radius >= 10 ? 12 : 9}px sans-serif`;
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.fillText(String(shot.number), point.x, point.y);
-      if (display.show_scores) {
-        const label = formatScore(shot.score_tenths);
-        context.font = '12px sans-serif';
-        context.textAlign = 'left';
-        const labelX = point.x + radius + 5;
-        const width = context.measureText(label).width + 8;
-        context.fillStyle = 'rgba(20,25,22,0.85)';
-        context.fillRect(labelX - 3, point.y - 9, width, 18);
-        context.fillStyle = '#ffffff';
-        context.fillText(label, labelX, point.y);
-      }
-    }
-
+    if (groupOn)
+      drawGroupOverlay(context, view, group, display.shot_scope === 'none' ? shots : scopedShots, overlaySet);
+    drawShots(context, view, target, visibleShots, {
+      highlight: visibleShots.at(-1)?.number,
+      label: display.show_scores ? (shot) => formatScore(shot.score_tenths) : undefined,
+    });
     if (displayTrace?.head) {
-      const point = toCanvas(displayTrace.head);
+      const point = toCanvas(view, displayTrace.head);
       context.beginPath();
       context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
       context.fillStyle = displayTrace.head_color;
       context.fill();
     }
-
-    const drawCross = (point: { x: number; y: number }, color: string, arm: number, diagonal = false) => {
-      context.save();
-      context.lineCap = 'round';
-      for (const [stroke, width] of [
-        ['rgba(12,15,13,0.85)', 4.5],
-        [color, 2.2],
-      ] as const) {
-        context.beginPath();
-        if (diagonal) {
-          context.moveTo(point.x - arm, point.y - arm);
-          context.lineTo(point.x + arm, point.y + arm);
-          context.moveTo(point.x - arm, point.y + arm);
-          context.lineTo(point.x + arm, point.y - arm);
-        } else {
-          context.moveTo(point.x - arm, point.y);
-          context.lineTo(point.x + arm, point.y);
-          context.moveTo(point.x, point.y - arm);
-          context.lineTo(point.x, point.y + arm);
-        }
-        context.strokeStyle = stroke;
-        context.lineWidth = width;
-        context.stroke();
-      }
-      context.restore();
-    };
     if (display.show_mpi && sessionGroup.mpi_x_mm !== null && sessionGroup.mpi_y_mm !== null) {
-      drawCross(toCanvas({ x_mm: sessionGroup.mpi_x_mm, y_mm: sessionGroup.mpi_y_mm }), '#ffd23f', 11);
+      drawCross(
+        context,
+        toCanvas(view, { x_mm: sessionGroup.mpi_x_mm, y_mm: sessionGroup.mpi_y_mm }),
+        '#ffd23f',
+        11,
+      );
     }
     const aapVisible =
       display.show_aap &&
@@ -366,9 +540,9 @@ export default function TargetView({
       live.aap_y_mm != null &&
       (playhead === null || playhead >= live.reference_t_us);
     if (aapVisible && live?.aap_x_mm != null && live.aap_y_mm != null) {
-      const aap = toCanvas({ x_mm: live.aap_x_mm, y_mm: live.aap_y_mm });
+      const aap = toCanvas(view, { x_mm: live.aap_x_mm, y_mm: live.aap_y_mm });
       if (live.at_shot && live.shot_x_mm !== null && live.shot_y_mm !== null) {
-        const shot = toCanvas({ x_mm: live.shot_x_mm, y_mm: live.shot_y_mm });
+        const shot = toCanvas(view, { x_mm: live.shot_x_mm, y_mm: live.shot_y_mm });
         context.save();
         context.setLineDash([5, 4]);
         context.strokeStyle = '#19c3e6';
@@ -379,16 +553,15 @@ export default function TargetView({
         context.stroke();
         context.restore();
       }
-      drawCross(aap, '#19c3e6', 8, true);
+      drawCross(context, aap, '#19c3e6', 8, true);
     }
-
     if (correction) {
       const original = shots.find((shot) => shot.number === correction.shotNumber);
       const radius = Math.max(5, (target.default_projectile_diameter_mm * scale) / 2);
-      const to = toCanvas(correction.point);
+      const to = toCanvas(view, correction.point);
       context.save();
       if (original) {
-        const from = toCanvas(original);
+        const from = toCanvas(view, original);
         context.setLineDash([4, 3]);
         context.strokeStyle = '#7b8580';
         context.lineWidth = 1.5;
@@ -411,22 +584,18 @@ export default function TargetView({
       context.lineWidth = 2;
       context.stroke();
       context.restore();
-      drawCross(to, '#19c3e6', radius + 7);
+      drawCross(context, to, '#19c3e6', radius + 7);
     }
-
-    context.beginPath();
-    context.moveTo(centerX - 9, centerY);
-    context.lineTo(centerX + 9, centerY);
-    context.moveTo(centerX, centerY - 9);
-    context.lineTo(centerX, centerY + 9);
-    context.strokeStyle = '#80c94e';
-    context.lineWidth = 1.5;
-    context.stroke();
+    drawCentre(context, view);
+    recordFrame(performance.now() - started, incremental);
   }, [
     canvasSize,
     correction,
     live,
     sessionGroup,
+    group,
+    groupOn,
+    overlaySet,
     displayTrace,
     shots,
     scopedShots,
@@ -438,19 +607,21 @@ export default function TargetView({
     playhead,
     trace,
     display,
-    series,
-    selectedShotNumber,
+    interpolated,
   ]);
 
   /** Pointer position in nominal target millimetres. */
-  function toTarget(event: React.PointerEvent<HTMLCanvasElement>): AimPoint {
+  function toTarget(
+    event: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>,
+  ): AimPoint {
     const bounds = event.currentTarget.getBoundingClientRect();
     const { centerX, centerY, scale } = geometry.current;
-    const x = ((event.clientX - bounds.left) * 800) / bounds.width;
-    const y = ((event.clientY - bounds.top) * 800) / bounds.height;
+    const x = ((event.clientX - bounds.left) * LOGICAL_SIZE) / bounds.width;
+    const y = ((event.clientY - bounds.top) * LOGICAL_SIZE) / bounds.height;
     return { x_mm: (x - centerX) / scale, y_mm: -(y - centerY) / scale };
   }
   const seriesCount = Math.max(1, Math.ceil((shots.at(-1)?.number ?? 1) / 10));
+  const interpolatedCount = displayTrace?.segments.filter((segment) => segment.interpolated).length ?? 0;
   return (
     <div className="target-view">
       <div className="target-tools target-tools-top" aria-label="Target view controls">
@@ -521,21 +692,15 @@ export default function TargetView({
           <input
             type="checkbox"
             checked={showGhost}
-            onChange={(event) => {
-              setShowGhost(event.target.checked);
-              localStorage.setItem('oosst.v1.view.live.ghost', String(event.target.checked));
-            }}
+            onChange={(event) => setShowGhost(event.target.checked)}
           />
           Ghost trace
         </label>
-        <label title="Replay the trace one second after the follow-through">
+        <label title="Replay the trace after the follow-through and the configured pause">
           <input
             type="checkbox"
             checked={autoReplay}
-            onChange={(event) => {
-              setAutoReplay(event.target.checked);
-              localStorage.setItem('oosst.v1.view.live.auto_replay', String(event.target.checked));
-            }}
+            onChange={(event) => setAutoReplay(event.target.checked)}
           />
           Auto replay
         </label>
@@ -555,7 +720,26 @@ export default function TargetView({
           />
           MPI
         </label>
-        <details className="display-options">
+        <label title="Group overlay of the shown shots (G)">
+          <input type="checkbox" checked={groupOn} onChange={(event) => setGroupOn(event.target.checked)} />
+          Group
+        </label>
+        <details
+          className="display-options"
+          onToggle={(event) => {
+            // Keep the panel inside the viewport when the toolbar wraps.
+            const summary = event.currentTarget.querySelector('summary')?.getBoundingClientRect();
+            const panel = event.currentTarget.querySelector<HTMLElement>('.display-options-grid');
+            if (!summary || !panel) return;
+            const width = Math.min(640, window.innerWidth - 24);
+            panel.style.position = 'fixed';
+            panel.style.width = `${width}px`;
+            panel.style.top = `${summary.bottom + 6}px`;
+            panel.style.right = 'auto';
+            panel.style.left = `${Math.max(12, Math.min(summary.right - width, window.innerWidth - width - 12))}px`;
+            panel.style.maxHeight = `${Math.max(160, window.innerHeight - summary.bottom - 18)}px`;
+          }}
+        >
           <summary>Display options</summary>
           <div className="display-options-grid">
             <label>
@@ -588,6 +772,69 @@ export default function TargetView({
               />
               <output>{display.max_trace_s > 0 ? `last ${display.max_trace_s} s` : 'whole trace'}</output>
             </label>
+            <label title="Segments over missing samples (shorter than the gap break)">
+              Interpolated pieces
+              <select
+                aria-label="Interpolated pieces"
+                value={interpolated}
+                onChange={(event) => setInterpolated(event.target.value as InterpolatedStyle)}
+              >
+                <option value="dashed">Dashed</option>
+                <option value="solid">Solid</option>
+                <option value="hidden">Hidden</option>
+              </select>
+            </label>
+            <label>
+              Auto replay pause (ms)
+              <input
+                aria-label="Auto replay pause (ms)"
+                type="number"
+                min={pauseBounds.min}
+                max={pauseBounds.max}
+                step="100"
+                value={autoPauseMs}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (event.target.value !== '' && value >= pauseBounds.min && value <= pauseBounds.max)
+                    setAutoPauseMs(value);
+                }}
+              />
+            </label>
+            <label>
+              Auto-replay rate (%)
+              <input
+                aria-label="Auto-replay rate (%)"
+                type="number"
+                min={speedPctBounds.min}
+                max={speedPctBounds.max}
+                step="10"
+                value={autoSpeedPct}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (event.target.value !== '' && value >= speedPctBounds.min && value <= speedPctBounds.max)
+                    setAutoSpeedPct(value);
+                }}
+              />
+            </label>
+            <fieldset className="overlay-choices">
+              <legend>Group overlay</legend>
+              {OVERLAYS.map((overlay) => (
+                <label key={overlay}>
+                  <input
+                    type="checkbox"
+                    checked={overlaySet.has(overlay)}
+                    onChange={(event) =>
+                      setOverlays(
+                        event.target.checked
+                          ? [...overlays, overlay]
+                          : overlays.filter((item) => item !== overlay),
+                      )
+                    }
+                  />
+                  {OVERLAY_LABELS[overlay]}
+                </label>
+              ))}
+            </fieldset>
             <label>
               <input
                 type="checkbox"
@@ -706,7 +953,17 @@ export default function TargetView({
           ref={canvasRef}
           className={correction ? 'target-canvas correcting' : 'target-canvas'}
           aria-label="Target with live aiming trace and shot markers"
-          onDoubleClick={correction ? undefined : fitTarget}
+          onDoubleClick={
+            correction
+              ? undefined
+              : (event) => {
+                  // FR-PAR-003: double-click a ring zooms to it; the background resets.
+                  const point = toTarget(event);
+                  const ring = target ? ringAt(target, Math.hypot(point.x_mm, point.y_mm)) : null;
+                  if (ring === null) fitTarget();
+                  else zoomToRing(ring);
+                }
+          }
           onPointerDown={(event) => {
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -728,13 +985,13 @@ export default function TargetView({
               const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
               if (before > 0)
                 changeZoom((zoomRef.current * after) / before, {
-                  x: (((event.clientX + other.x) / 2 - bounds.left) * 800) / bounds.width - 400,
-                  y: (((event.clientY + other.y) / 2 - bounds.top) * 800) / bounds.height - 400,
+                  x: (((event.clientX + other.x) / 2 - bounds.left) * LOGICAL_SIZE) / bounds.width - 400,
+                  y: (((event.clientY + other.y) / 2 - bounds.top) * LOGICAL_SIZE) / bounds.height - 400,
                 });
             } else
               setPan((pan) => ({
-                x: pan.x + ((event.clientX - previous.x) * 800) / bounds.width,
-                y: pan.y + ((event.clientY - previous.y) * 800) / bounds.height,
+                x: pan.x + ((event.clientX - previous.x) * LOGICAL_SIZE) / bounds.width,
+                y: pan.y + ((event.clientY - previous.y) * LOGICAL_SIZE) / bounds.height,
               }));
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
           }}
@@ -778,9 +1035,16 @@ export default function TargetView({
           data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}
           data-replay-us={playhead ?? ''}
           data-replay-active={playing}
-          data-zoom={zoom}
+          data-replay-auto={autoPlaying}
+          data-replay-speed={playSpeed}
+          data-replay-loop={loopActive}
+          data-zoom={Number(zoom.toFixed(4))}
+          data-zoom-mode={manual ? 'manual' : fitMode}
           data-pan-x={pan.x}
           data-pan-y={pan.y}
+          data-group-overlay={groupOn ? [...overlays].sort().join(',') : ''}
+          data-interpolated-segments={interpolatedCount}
+          data-interpolated-style={interpolated}
           data-trace-colors={[...new Set(displayTrace?.segments.map((segment) => segment.color) ?? [])].join(
             ',',
           )}
@@ -789,77 +1053,48 @@ export default function TargetView({
         <div className="target-axis target-axis-y">NOMINAL Y / MM</div>
       </div>
       <div className="target-tools target-tools-bottom" aria-label="Replay and zoom controls">
-        <button
-          className="button button-secondary icon-button"
-          title={playing ? 'Pause replay' : 'Replay trace'}
-          aria-label={playing ? 'Pause replay' : 'Replay trace'}
-          disabled={!canReplay}
-          onClick={() => {
-            cancelAutoReplay();
-            if (playing) setPlaying(false);
-            else {
-              if (playhead === null || playhead >= last) setPlayhead(first);
-              setPlaying(true);
-            }
-          }}
-        >
-          {playing ? <Pause size={15} /> : <Play size={15} />}
-        </button>
-        <button
-          className="button button-secondary icon-button"
-          title="Show complete trace"
-          aria-label="Show complete trace"
-          disabled={playhead === null}
-          onClick={() => {
-            cancelAutoReplay();
-            setPlaying(false);
-            setPlayhead(null);
-          }}
-        >
-          <RotateCcw size={15} />
-        </button>
+        <ReplayTransport
+          canReplay={canReplay}
+          playing={playing}
+          playhead={playhead}
+          first={first}
+          last={last}
+          shotUs={shotUs}
+          speed={speed}
+          loop={loop}
+          loopWindow={loopWindow}
+          onPlayPause={togglePlay}
+          onShowComplete={showComplete}
+          onSeek={seek}
+          onStepSample={stepSample}
+          onStepTime={(delta) => seek((playhead ?? last) + delta)}
+          onJumpShot={() => shotUs !== null && seek(shotUs)}
+          onSpeed={setSpeed}
+          onLoop={setLoop}
+          onLoopWindow={setLoopWindow}
+        />
+        <span className="tool-spacer" />
         <select
-          aria-label="Replay speed"
-          value={speed}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            setSpeed(next);
-            localStorage.setItem('oosst.v1.view.live.replay_speed', String(next));
-          }}
+          aria-label="Zoom mode"
+          value={manual ? 'manual' : fitMode}
+          onChange={(event) => chooseFit(event.target.value as FitMode)}
         >
-          {[0.25, 0.5, 1, 2, 4].map((speed) => (
-            <option key={speed} value={speed}>
-              {speed}x
+          {manual && (
+            <option value="manual" disabled>
+              Manual {Math.round(zoom * 100)}%
+            </option>
+          )}
+          {FIT_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {FIT_LABELS[mode]}
             </option>
           ))}
         </select>
-        <input
-          className="replay-position"
-          aria-label="Replay position"
-          type="range"
-          min="0"
-          max={Math.max(1, last - first)}
-          step="1000"
-          value={(playhead ?? last) - first}
-          disabled={!canReplay}
-          onChange={(event) => {
-            cancelAutoReplay();
-            setPlaying(false);
-            setPlayhead(first + Number(event.target.value));
-          }}
-        />
-        <output>
-          {((playhead ?? last) - first) / 1_000_000 < 0
-            ? '0.0'
-            : (((playhead ?? last) - first) / 1_000_000).toFixed(1)}{' '}
-          / {((last - first) / 1_000_000).toFixed(1)} s
-        </output>
-        <span className="tool-spacer" />
         <button
           className="button button-secondary icon-button"
           title="Zoom out"
           aria-label="Zoom out"
-          disabled={zoom <= 0.5}
+          disabled={zoom <= ZOOM_MIN}
           onClick={() => changeZoom(zoomRef.current / 1.25)}
         >
           <ZoomOut size={15} />
@@ -868,8 +1103,8 @@ export default function TargetView({
           aria-label="Target zoom"
           className="target-zoom"
           type="range"
-          min="0.5"
-          max="8"
+          min={ZOOM_MIN}
+          max={ZOOM_MAX}
           step="0.25"
           value={zoom}
           onChange={(event) => changeZoom(Number(event.target.value))}
@@ -879,7 +1114,7 @@ export default function TargetView({
           className="button button-secondary icon-button"
           title="Zoom in"
           aria-label="Zoom in"
-          disabled={zoom >= 8}
+          disabled={zoom >= ZOOM_MAX}
           onClick={() => changeZoom(zoomRef.current * 1.25)}
         >
           <ZoomIn size={15} />

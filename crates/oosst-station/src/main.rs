@@ -34,6 +34,7 @@ mod session_actor;
 mod session_api;
 mod shot_decision;
 mod ws;
+mod zero;
 
 pub(crate) use session_actor::{Command, ShotView, Snapshot};
 
@@ -290,6 +291,7 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/session/correct-shot",
             post(session_api::correct_shot),
         )
+        .route("/api/v1/session/zero", post(zero::change_zero))
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))

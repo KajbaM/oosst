@@ -1,0 +1,72 @@
+.shortcut-help {
+  width: min(980px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  background: #1b201d;
+  color: #dfe4dc;
+}
+.shortcut-help header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.shortcut-help h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+.shortcut-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 6px 18px;
+  margin-top: 8px;
+}
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.shortcut-table caption {
+  padding: 6px 0 2px;
+  color: #ffb000;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.shortcut-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid #2a322d;
+  white-space: nowrap;
+}
+.shortcut-table td:first-child {
+  white-space: normal;
+}
+.shortcut-keys kbd {
+  display: inline-block;
+  min-width: 20px;
+  margin-right: 3px;
+  padding: 1px 5px;
+  border: 1px solid #52604f;
+  border-radius: 3px;
+  background: #252c28;
+  font:
+    10px/1.4 ui-monospace,
+    SFMono-Regular,
+    monospace;
+  text-align: center;
+}
+.shortcut-keys .unbound {
+  color: #737d75;
+}
+.shortcut-table .text-action {
+  padding: 0 3px;
+  font-size: 10px;
+}
+.shortcut-note {
+  margin: 10px 0 0;
+  color: #8f9a91;
+  font-size: 11px;
+}

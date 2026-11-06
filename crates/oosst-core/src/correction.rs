@@ -7,7 +7,10 @@
 //! translation of the stored shots and trace samples in scope, followed by
 //! re-scoring; it is exact without the raw detections.
 
-use crate::{geometry::last_shot_correction, score_shot, AimPosition, Score, Target};
+use crate::{
+    geometry::{last_shot_correction, nudge_zero, NudgeDirection},
+    score_shot, AimPosition, Score, Target,
+};
 use serde::{Deserialize, Serialize};
 
 /// Which recorded shots a last-shot correction repositions. Every scope
@@ -23,6 +26,10 @@ pub enum CorrectionScope {
     Series,
     /// Every shot and trace of the session.
     Session,
+    /// Zero changes only (nudge or numeric entry, FR-CAL-012): nothing
+    /// recorded moves; only samples from now on use the new zero
+    /// (docs/10 §6.7 "from now"). Not offered for last-shot corrections.
+    FromNow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +37,127 @@ pub enum CorrectionError {
     NoShot,
     InvalidCoordinate,
     InvalidSeriesSize,
+    /// `from_now` would leave the corrected shot itself in place.
+    InvalidScope,
+    /// The nudge step is not one of `calibration.nudge_step_mm`.
+    InvalidStep,
+}
+
+/// A manual zero change (FR-CAL-012, docs/10 §6.6).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ZeroChange {
+    /// `Z += step·dir` with `step_mm` from `calibration.nudge_step_mm`.
+    Nudge { direction: NudgeArrow, step_mm: f64 },
+    /// Direct numeric entry of (Zx, Zy).
+    Set { x_mm: f64, y_mm: f64 },
+}
+
+/// Nudge arrow; Up = (0, +step), Right = (+step, 0).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NudgeArrow {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl From<NudgeArrow> for NudgeDirection {
+    fn from(arrow: NudgeArrow) -> Self {
+        match arrow {
+            NudgeArrow::Up => Self::Up,
+            NudgeArrow::Down => Self::Down,
+            NudgeArrow::Left => Self::Left,
+            NudgeArrow::Right => Self::Right,
+        }
+    }
+}
+
+/// The new zero for a manual change (FR-CAL-012): a nudge goes through
+/// [`nudge_zero`]; steps and entered values are checked against the
+/// settings schema (`calibration.nudge_step_mm`, `calibration.zero_mm`).
+pub fn zero_after_change(
+    zero_old: AimPosition,
+    change: ZeroChange,
+) -> Result<AimPosition, CorrectionError> {
+    let zero = match change {
+        ZeroChange::Nudge { direction, step_mm } => {
+            crate::settings::Settings::validate_leaf(
+                "calibration.nudge_step_mm",
+                &serde_json::json!(step_mm),
+            )
+            .map_err(|_| CorrectionError::InvalidStep)?;
+            nudge_zero(zero_old, step_mm, direction.into())
+        }
+        ZeroChange::Set { x_mm, y_mm } => AimPosition { x_mm, y_mm },
+    };
+    if !zero.x_mm.is_finite() || !zero.y_mm.is_finite() {
+        return Err(CorrectionError::InvalidCoordinate);
+    }
+    crate::settings::Settings::validate_leaf(
+        "calibration.zero_mm",
+        &serde_json::json!([zero.x_mm, zero.y_mm]),
+    )
+    .map_err(|_| CorrectionError::InvalidCoordinate)?;
+    Ok(zero)
+}
+
+/// Plans a manual zero change from `zero_old` to `zero_new` (FR-CAL-012)
+/// with a calibration scope (FR-CAL-014, docs/10 §6.7): `from_now` moves
+/// nothing recorded and cuts at `now_us`; `series` moves the current
+/// series (the series of the next shot) from its first episode; `session`
+/// moves everything. The plan is applied exactly like a last-shot
+/// correction, so both share one application path in the station.
+pub fn plan_zero_change(
+    target: &Target,
+    zero_old: AimPosition,
+    zero_new: AimPosition,
+    shots: &[CorrectionShot],
+    scope: CorrectionScope,
+    series_size: usize,
+    now_us: i64,
+) -> Result<CorrectionPlan, CorrectionError> {
+    if series_size == 0 {
+        return Err(CorrectionError::InvalidSeriesSize);
+    }
+    let finite = |p: AimPosition| p.x_mm.is_finite() && p.y_mm.is_finite();
+    if !finite(zero_old) || !finite(zero_new) {
+        return Err(CorrectionError::InvalidCoordinate);
+    }
+    let (dx, dy) = (zero_new.x_mm - zero_old.x_mm, zero_new.y_mm - zero_old.y_mm);
+    let last = shots.last().map_or(0, |shot| shot.number);
+    let scope = if scope == CorrectionScope::FromShot {
+        CorrectionScope::FromNow
+    } else {
+        scope
+    };
+    let first_shot = match scope {
+        CorrectionScope::Series => last / series_size * series_size + 1,
+        CorrectionScope::Session => 1,
+        CorrectionScope::FromNow | CorrectionScope::FromShot => last + 1,
+    };
+    let from_us = match scope {
+        CorrectionScope::Session => None,
+        CorrectionScope::Series => Some(
+            shots
+                .iter()
+                .find(|shot| shot.number >= first_shot)
+                .map_or(now_us, |shot| shot.episode_start_us),
+        ),
+        CorrectionScope::FromNow | CorrectionScope::FromShot => Some(now_us),
+    };
+    Ok(CorrectionPlan {
+        scope,
+        shot_number: last,
+        dx_mm: dx,
+        dy_mm: dy,
+        zero_x_mm: zero_new.x_mm,
+        zero_y_mm: zero_new.y_mm,
+        first_shot,
+        from_us,
+        large: libm::sqrt(dx * dx + dy * dy) > large_correction_limit_mm(target),
+    })
 }
 
 /// A recorded shot as seen by the correction planner.
@@ -110,6 +238,9 @@ pub fn plan_last_shot_correction(
     if series_size == 0 {
         return Err(CorrectionError::InvalidSeriesSize);
     }
+    if scope == CorrectionScope::FromNow {
+        return Err(CorrectionError::InvalidScope);
+    }
     let last = shots.last().ok_or(CorrectionError::NoShot)?;
     let last_position = AimPosition {
         x_mm: last.x_mm,
@@ -129,6 +260,8 @@ pub fn plan_last_shot_correction(
         CorrectionScope::FromShot => last.number,
         CorrectionScope::Series => (last.number.max(1) - 1) / series_size * series_size + 1,
         CorrectionScope::Session => 1,
+        // Rejected above.
+        CorrectionScope::FromNow => last.number + 1,
     };
     let from_us = match scope {
         CorrectionScope::Session => None,
@@ -240,6 +373,98 @@ mod tests {
         assert_eq!(session.first_shot, 1);
         assert_eq!(session.from_us, None);
         assert!(session.moves_sample(0));
+    }
+
+    #[test]
+    fn fr_cal_012_nudge_and_numeric_entry_follow_the_schema() {
+        let zero = AimPosition {
+            x_mm: 1.0,
+            y_mm: -1.0,
+        };
+        let nudge =
+            |direction, step_mm| zero_after_change(zero, ZeroChange::Nudge { direction, step_mm });
+        let up = nudge(NudgeArrow::Up, 0.5).expect("nudge");
+        assert_eq!((up.x_mm, up.y_mm), (1.0, -0.5));
+        let right = nudge(NudgeArrow::Right, 2.0).expect("nudge");
+        assert_eq!((right.x_mm, right.y_mm), (3.0, -1.0));
+        assert_eq!(
+            nudge(NudgeArrow::Left, 0.3),
+            Err(CorrectionError::InvalidStep)
+        );
+        let set = zero_after_change(
+            zero,
+            ZeroChange::Set {
+                x_mm: -4.0,
+                y_mm: 2.5,
+            },
+        )
+        .expect("set");
+        assert_eq!((set.x_mm, set.y_mm), (-4.0, 2.5));
+        for x_mm in [600.0, f64::NAN] {
+            assert_eq!(
+                zero_after_change(zero, ZeroChange::Set { x_mm, y_mm: 0.0 }),
+                Err(CorrectionError::InvalidCoordinate)
+            );
+        }
+        let parsed: ZeroChange =
+            serde_json::from_str(r#"{"kind":"nudge","direction":"down","step_mm":0.1}"#)
+                .expect("json");
+        assert_eq!(
+            parsed,
+            ZeroChange::Nudge {
+                direction: NudgeArrow::Down,
+                step_mm: 0.1
+            }
+        );
+    }
+
+    #[test]
+    fn fr_cal_014_zero_change_scopes_from_now_series_and_session() {
+        let old = AimPosition {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        };
+        let new = AimPosition {
+            x_mm: 0.5,
+            y_mm: 0.0,
+        };
+        let plan = |scope, count| {
+            plan_zero_change(&target(), old, new, &shots(count), scope, 10, 999_000_000)
+                .expect("plan")
+        };
+        let now = plan(CorrectionScope::FromNow, 13);
+        assert_eq!((now.dx_mm, now.dy_mm), (0.5, 0.0));
+        assert_eq!((now.zero_x_mm, now.zero_y_mm), (0.5, 0.0));
+        assert_eq!(now.first_shot, 14);
+        assert!(!now.moves_shot(13) && now.moves_sample(999_000_000));
+        assert!(!now.moves_sample(998_999_999));
+        // The current series is the series of the next shot (14 → 11..20).
+        let series = plan(CorrectionScope::Series, 13);
+        assert_eq!(series.first_shot, 11);
+        assert_eq!(series.from_us, Some(110_000_000));
+        // After a completed series nothing recorded is in the next series.
+        let fresh = plan(CorrectionScope::Series, 10);
+        assert_eq!(fresh.first_shot, 11);
+        assert_eq!(fresh.from_us, Some(999_000_000));
+        let session = plan(CorrectionScope::Session, 3);
+        assert_eq!((session.first_shot, session.from_us), (1, None));
+        assert_eq!(
+            plan(CorrectionScope::FromShot, 2).scope,
+            CorrectionScope::FromNow
+        );
+        assert_eq!(plan(CorrectionScope::FromNow, 0).shot_number, 0);
+        assert!(!plan(CorrectionScope::Session, 1).large);
+        let far = AimPosition {
+            x_mm: 30.0,
+            y_mm: 0.0,
+        };
+        let far = plan_zero_change(&target(), old, far, &[], CorrectionScope::FromNow, 10, 0)
+            .expect("plan");
+        assert!(far.large);
+        assert_eq!(
+            plan_last_shot_correction(&target(), old, &shots(1), old, CorrectionScope::FromNow, 10),
+            Err(CorrectionError::InvalidScope)
+        );
     }
 
     #[test]

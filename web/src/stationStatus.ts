@@ -1,0 +1,464 @@
+import { useEffect, useRef, useState } from 'react';
+import { core_version, tracking_quality_json } from '../pkg/oosst_wasm';
+import { requestJson } from './api';
+import { cameraDrops, type StationDiagnostics } from './diagnostics';
+import type { Banner } from './Notifications';
+import { defaultAt } from './settingsSchema';
+import type { CameraSettingsSnapshot, Snapshot } from './types';
+
+/**
+ * Station health for the footer and banners (FR-UI-001, FR-UI-004,
+ * FR-TRK-005). The station's counters are cumulative; rates and window
+ * values come from the difference between polls kept here.
+ */
+export const POLL_MS = 2000;
+/** Dropped frames are reported over the last 60 s (docs/13 §2). */
+export const DROP_WINDOW_MS = 60_000;
+/** Tracking quality covers the last 10 s (docs/08 §6.3). */
+export const TRACKING_WINDOW_MS = 10_000;
+/** Rates (fps) use the newest few seconds. */
+const RATE_WINDOW_MS = 5_000;
+
+export interface FooterThresholds {
+  fps_warn_pct: number;
+  latency_warn_ms: number;
+  tracking_warn_pct: number;
+  calibration_age_warn_days: number;
+}
+
+/** Schema defaults of `ui.footer.*` (A3); the station's values replace them. */
+export function defaultThresholds(): FooterThresholds {
+  return {
+    fps_warn_pct: defaultAt<number>('ui.footer.fps_warn_pct'),
+    latency_warn_ms: defaultAt<number>('ui.footer.latency_warn_ms'),
+    tracking_warn_pct: defaultAt<number>('ui.footer.tracking_warn_pct'),
+    calibration_age_warn_days: defaultAt<number>('ui.footer.calibration_age_warn_days'),
+  };
+}
+
+/** One poll of the station. */
+export interface PollSample {
+  at_ms: number;
+  doc: StationDiagnostics;
+}
+
+export type Level = 'ok' | 'warn' | 'error' | 'idle';
+
+export interface FooterItem {
+  key: string;
+  label: string;
+  value: string;
+  level: Level;
+  title: string;
+}
+
+interface Counters {
+  captured: number;
+  processed: number;
+  drops: number;
+  valid: number;
+  tracked: number;
+}
+
+function counters(doc: StationDiagnostics): Counters | null {
+  const performance = doc.camera.performance;
+  if (!performance) return null;
+  const tracker = performance.tracker ?? {};
+  return {
+    captured: performance.captured,
+    processed: performance.processed,
+    drops: cameraDrops(performance) + (tracker.dropped_frames ?? 0),
+    valid: tracker.valid ?? 0,
+    tracked: tracker.processed ?? 0,
+  };
+}
+
+/** The oldest sample inside `window_ms` before the newest one. */
+function baseline(samples: PollSample[], windowMs: number): PollSample | undefined {
+  const newest = samples.at(-1);
+  if (!newest) return undefined;
+  return samples.find((sample) => newest.at_ms - sample.at_ms <= windowMs && sample !== newest);
+}
+
+export interface CameraWindow {
+  capture_fps: number | null;
+  processing_fps: number | null;
+  drops: number | null;
+  tracking_pct: number | null;
+}
+
+/** Window rates of the camera pipeline from successive polls. */
+export function cameraWindow(samples: PollSample[]): CameraWindow {
+  const newest = samples.at(-1);
+  const now = newest && counters(newest.doc);
+  const empty = { capture_fps: null, processing_fps: null, drops: null, tracking_pct: null };
+  if (!newest || !now) return empty;
+  const rateBase = baseline(samples, RATE_WINDOW_MS);
+  const rateCounters = rateBase && counters(rateBase.doc);
+  const seconds = rateBase ? (newest.at_ms - rateBase.at_ms) / 1000 : 0;
+  // A restarted pipeline resets its counters: then only the newest poll counts.
+  const valid = (before: Counters | null | undefined): before is Counters =>
+    Boolean(before && before.captured <= now.captured && before.processed <= now.processed);
+  const rate = (pick: (value: Counters) => number) =>
+    valid(rateCounters) && seconds > 0 ? (pick(now) - pick(rateCounters)) / seconds : null;
+  const dropBase = baseline(samples, DROP_WINDOW_MS);
+  const dropCounters = dropBase && counters(dropBase.doc);
+  const trackBase = baseline(samples, TRACKING_WINDOW_MS);
+  const trackCounters = trackBase && counters(trackBase.doc);
+  let tracking: number | null = null;
+  if (valid(trackCounters)) {
+    const quality = JSON.parse(
+      tracking_quality_json(now.valid - trackCounters.valid, now.tracked - trackCounters.tracked),
+    ) as { pct: number } | null;
+    tracking = quality?.pct ?? null;
+  }
+  return {
+    capture_fps: rate((value) => value.captured),
+    processing_fps: rate((value) => value.processed),
+    drops: valid(dropCounters) ? Math.max(0, now.drops - dropCounters.drops) : now.drops,
+    tracking_pct: tracking,
+  };
+}
+
+/** Nominal camera fps of the selected mode, if known. */
+export function nominalFps(settings: CameraSettingsSnapshot | null): number | null {
+  const id = settings?.selected_device_id;
+  const mode = id ? settings?.modes[id] : undefined;
+  if (!mode || !mode.interval_numerator) return null;
+  return mode.interval_denominator / mode.interval_numerator;
+}
+
+export interface FooterInput {
+  samples: PollSample[];
+  settings: CameraSettingsSnapshot | null;
+  thresholds: FooterThresholds;
+  snapshot: Snapshot;
+  connected: boolean;
+  /** Tracking quality of the live trace (simulator sessions). */
+  traceTrackingPct: number | null;
+  now_ms: number;
+}
+
+const fixed = (value: number | null, digits: number) => (value === null ? '--' : value.toFixed(digits));
+
+export function calibrationAgeDays(settings: CameraSettingsSnapshot | null, targetId: string, nowMs: number) {
+  const id = settings?.selected_device_id;
+  const calibration = id ? settings?.calibrations[`${id}|${targetId}`] : undefined;
+  if (!calibration) return { present: false, days: null as number | null };
+  const saved = calibration.saved_unix_ms;
+  return { present: true, days: typeof saved === 'number' ? (nowMs - saved) / 86_400_000 : null };
+}
+
+/** Footer items with their warning level (FR-UI-001). */
+export function footerItems(input: FooterInput): FooterItem[] {
+  const { samples, thresholds, snapshot } = input;
+  const doc = samples.at(-1)?.doc;
+  const camera = snapshot.input_mode === 'camera';
+  const items: FooterItem[] = [];
+  const active = snapshot.status === 'running' || snapshot.status === 'paused';
+  if (camera) {
+    const window = cameraWindow(samples);
+    const nominal = nominalFps(input.settings);
+    const fpsLevel = (fps: number | null): Level =>
+      fps === null || nominal === null
+        ? 'idle'
+        : fps < (nominal * thresholds.fps_warn_pct) / 100 - 0.05
+          ? fps < nominal * 0.5
+            ? 'error'
+            : 'warn'
+          : 'ok';
+    items.push({
+      key: 'cam',
+      label: 'cam',
+      value: `${fixed(window.capture_fps, 1)} fps`,
+      level: fpsLevel(window.capture_fps),
+      title: `Capture rate over the last 5 s${nominal ? ` (mode ${nominal.toFixed(0)} fps)` : ''}`,
+    });
+    items.push({
+      key: 'proc',
+      label: 'proc',
+      value: fixed(window.processing_fps, 1),
+      level: fpsLevel(window.processing_fps),
+      title: 'Processed frames per second over the last 5 s',
+    });
+    const captured = window.capture_fps ? window.capture_fps * 60 : 0;
+    items.push({
+      key: 'drop',
+      label: 'drop',
+      value: window.drops === null ? '--' : String(window.drops),
+      level:
+        window.drops === null
+          ? 'idle'
+          : window.drops === 0
+            ? 'ok'
+            : captured > 0 && window.drops > captured * 0.01
+              ? 'error'
+              : 'warn',
+      title: 'Dropped or missing frames over the last 60 s',
+    });
+  }
+  const tracking = camera ? cameraWindow(samples).tracking_pct : input.traceTrackingPct;
+  items.push({
+    key: 'track',
+    label: 'track',
+    value: tracking === null ? '--' : `${tracking.toFixed(1)}%`,
+    level:
+      tracking === null || !active
+        ? 'idle'
+        : tracking >= thresholds.tracking_warn_pct
+          ? 'ok'
+          : tracking >= thresholds.tracking_warn_pct - 10
+            ? 'warn'
+            : 'error',
+    title: camera
+      ? 'Tracking quality: valid samples / processed frames over the last 10 s'
+      : 'Tracking quality: received samples / expected samples of the live trace over the last 10 s',
+  });
+  const performance = doc?.camera.performance;
+  if (camera) {
+    const ms = performance ? performance.processing_mean_us / 1000 : null;
+    items.push({
+      key: 'lat',
+      label: 'vision',
+      value: `${fixed(ms, 1)} ms`,
+      level:
+        ms === null
+          ? 'idle'
+          : ms > thresholds.latency_warn_ms
+            ? 'error'
+            : ms > thresholds.latency_warn_ms / 2
+              ? 'warn'
+              : 'ok',
+      title: 'Mean vision processing time per frame (pipeline latency)',
+    });
+    const age = calibrationAgeDays(input.settings, snapshot.target_id, input.now_ms);
+    items.push({
+      key: 'cal',
+      label: 'cal',
+      value: !age.present ? 'none' : age.days === null ? 'set' : `${Math.floor(age.days)} d`,
+      level: !age.present
+        ? 'error'
+        : age.days !== null && age.days > thresholds.calibration_age_warn_days
+          ? 'warn'
+          : 'ok',
+      title: 'Camera calibration for this target and its age',
+    });
+  }
+  const audio = doc?.audio;
+  if (audio && (audio.running || camera)) {
+    const level = audio.level_dbfs;
+    items.push({
+      key: 'mic',
+      label: 'mic',
+      value: audio.running && typeof level === 'number' ? `${level.toFixed(0)} dB` : 'off',
+      level: audio.error
+        ? 'error'
+        : audio.running
+          ? (audio.dropped_samples ?? 0) > 0
+            ? 'warn'
+            : 'ok'
+          : 'warn',
+      title: audio.error ?? 'Microphone peak level (dBFS)',
+    });
+  }
+  const history = doc?.history;
+  if (history) {
+    items.push({
+      key: 'rec',
+      label: 'rec',
+      value: !history.available
+        ? 'off'
+        : history.errors > 0
+          ? 'error'
+          : history.queued > 2
+            ? `${history.queued} queued`
+            : 'ok',
+      level: !history.available
+        ? 'warn'
+        : history.errors > 0 || history.last_error
+          ? 'error'
+          : history.queued > 2
+            ? 'warn'
+            : 'ok',
+      title: history.available ? (history.last_error ?? 'Session storage') : 'History database unavailable',
+    });
+  }
+  if (doc) {
+    items.push({
+      key: 'clients',
+      label: 'clients',
+      value: String(doc.stream.clients_connected),
+      level: doc.stream.lagged_events > 0 ? 'warn' : 'ok',
+      title: 'Connected browser clients',
+    });
+  }
+  return items;
+}
+
+export interface BannerInput {
+  doc: StationDiagnostics | null;
+  pollError: string | null;
+  settings: CameraSettingsSnapshot | null;
+  thresholds: FooterThresholds;
+  snapshot: Snapshot;
+  wasmCoreVersion: string;
+  /** Processed frames did not advance across the last polls. */
+  cameraStalled: boolean;
+  now_ms: number;
+}
+
+/** Persistent condition banners (FR-UI-004, docs/13 §2). */
+export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
+  const banners: Omit<Banner, 'action'>[] = [];
+  const { doc, snapshot } = input;
+  if (input.pollError) {
+    banners.push({ id: 'station', tone: 'warn', text: `Station status unavailable: ${input.pollError}` });
+  }
+  if (doc && doc.station.core_version !== input.wasmCoreVersion) {
+    banners.push({
+      id: 'version',
+      tone: 'error',
+      text: `Version mismatch: this page runs core ${input.wasmCoreVersion}, the station runs ${doc.station.core_version}. Reload the page.`,
+    });
+  }
+  const live = snapshot.status === 'running' || snapshot.status === 'paused';
+  if (doc && live && snapshot.input_mode === 'camera') {
+    const performance = doc.camera.performance;
+    if (!doc.camera.selected_device_id) {
+      banners.push({ id: 'camera', tone: 'error', text: 'Camera lost: no camera is selected.' });
+    } else if (!performance?.running || input.cameraStalled) {
+      banners.push({
+        id: 'camera',
+        tone: 'error',
+        text: `Camera lost: no frames from ${doc.camera.selected_device_id}.`,
+      });
+    }
+    if (doc.audio.error) {
+      banners.push({ id: 'microphone', tone: 'error', text: `Microphone lost: ${doc.audio.error}` });
+    } else if (!doc.audio.running) {
+      banners.push({
+        id: 'microphone',
+        tone: 'warn',
+        text: 'Microphone is not capturing: shots are not detected.',
+      });
+    }
+  }
+  if (snapshot.input_mode === 'camera' && snapshot.session_id && input.settings) {
+    const age = calibrationAgeDays(input.settings, snapshot.target_id, input.now_ms);
+    if (!age.present) {
+      banners.push({
+        id: 'calibration',
+        tone: 'error',
+        text: 'Calibration missing for this camera and target.',
+      });
+    } else if (age.days !== null && age.days > input.thresholds.calibration_age_warn_days) {
+      banners.push({
+        id: 'calibration',
+        tone: 'warn',
+        text: `Calibration is ${Math.floor(age.days)} days old; check the zero or run the calibration again.`,
+      });
+    }
+  }
+  if (doc) {
+    const history = doc.history;
+    if (!history.available) {
+      banners.push({ id: 'storage', tone: 'warn', text: 'Storage unavailable: sessions are not saved.' });
+    } else if (history.errors > 0 || history.last_error) {
+      banners.push({
+        id: 'storage',
+        tone: 'error',
+        text: `Storage error: ${history.last_error ?? `${history.errors} failed writes`}`,
+      });
+    }
+    const settingsError = doc.settings.app_load_error ?? doc.settings.camera_load_error;
+    if (settingsError) {
+      banners.push({ id: 'settings', tone: 'warn', text: `Settings could not be loaded: ${settingsError}` });
+    }
+  }
+  return banners;
+}
+
+export interface StationStatus {
+  samples: PollSample[];
+  doc: StationDiagnostics | null;
+  pollError: string | null;
+  settings: CameraSettingsSnapshot | null;
+  thresholds: FooterThresholds;
+  cameraStalled: boolean;
+  wasmCoreVersion: string;
+}
+
+/** Polls diagnostics every 2 s (and the camera settings every 10 s). */
+export function useStationStatus(): StationStatus {
+  const [state, setState] = useState<StationStatus>(() => ({
+    samples: [],
+    doc: null,
+    pollError: null,
+    settings: null,
+    thresholds: defaultThresholds(),
+    cameraStalled: false,
+    wasmCoreVersion: core_version(),
+  }));
+  const samples = useRef<PollSample[]>([]);
+  useEffect(() => {
+    let active = true;
+    let tick = 0;
+    let timer = 0;
+    const poll = async () => {
+      const at = Date.now();
+      try {
+        const doc = await requestJson<StationDiagnostics>('/api/v1/diagnostics');
+        if (!active) return;
+        samples.current = [...samples.current, { at_ms: at, doc }].filter(
+          (sample) => at - sample.at_ms <= DROP_WINDOW_MS + POLL_MS,
+        );
+        const recent = samples.current.slice(-3);
+        const stalled =
+          recent.length === 3 &&
+          recent.every(
+            (sample) =>
+              sample.doc.camera.performance?.processed === recent[0].doc.camera.performance?.processed,
+          );
+        setState((current) => ({
+          ...current,
+          samples: samples.current,
+          doc,
+          pollError: null,
+          cameraStalled: stalled,
+        }));
+      } catch (reason) {
+        if (active)
+          setState((current) => ({
+            ...current,
+            pollError: reason instanceof Error ? reason.message : 'request failed',
+          }));
+      }
+      if (tick % 5 === 0) {
+        try {
+          const [settings, app] = await Promise.all([
+            requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
+            requestJson<{ settings: { ui?: { footer?: Partial<FooterThresholds> } } }>(
+              '/api/v1/settings/app',
+            ),
+          ]);
+          if (active)
+            setState((current) => ({
+              ...current,
+              settings,
+              thresholds: { ...current.thresholds, ...(app.settings.ui?.footer ?? {}) },
+            }));
+        } catch {
+          // Keep the previous settings; the diagnostics poll reports outages.
+        }
+      }
+      tick += 1;
+      if (active) timer = window.setTimeout(() => void poll(), POLL_MS);
+    };
+    void poll();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return state;
+}

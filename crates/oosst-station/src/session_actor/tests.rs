@@ -559,6 +559,57 @@ fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
 }
 
 #[test]
+fn fr_cal_012_zero_change_uses_the_correction_path_and_scope() {
+    use oosst_core::correction::{zero_after_change, CorrectionScope, NudgeArrow, ZeroChange};
+    use oosst_core::AimPosition;
+    let (events, mut received) = broadcast::channel(256);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("nudge", &default_target(), "simulator"))
+        .expect("session");
+    actor.snapshot.shots = vec![shot_view(1, 3.0, -1.0)];
+    let zero_old = AimPosition {
+        x_mm: actor.snapshot.zero_x_mm,
+        y_mm: actor.snapshot.zero_y_mm,
+    };
+    let nudge = ZeroChange::Nudge {
+        direction: NudgeArrow::Up,
+        step_mm: 0.5,
+    };
+    let zero_new = zero_after_change(zero_old, nudge).expect("nudge");
+    let plan = actor
+        .change_zero(zero_old, zero_new, CorrectionScope::FromNow)
+        .expect("plan");
+    assert_eq!((plan.dx_mm, plan.dy_mm), (0.0, 0.5));
+    assert_eq!(plan.scope, CorrectionScope::FromNow);
+    assert_eq!(actor.snapshot.zero_y_mm, zero_old.y_mm + 0.5);
+    // From now: the recorded shot keeps its place.
+    assert_eq!(actor.snapshot.shots[0].y_mm, -1.0);
+    assert_eq!(actor.snapshot.corrections.len(), 1);
+    let mut kinds = Vec::new();
+    while let Ok(event) = received.try_recv() {
+        kinds.push(event.kind);
+    }
+    assert!(kinds.contains(&"correction"));
+    // Later simulated aims use the new zero.
+    let motion = oosst_core::simulator_aim(actor.target.as_ref().expect("target"), 30_000_000);
+    let aim = actor.publish_simulator_aim_at(30_000_000).expect("aim");
+    assert_eq!(aim.y_mm, motion.y_mm + zero_new.y_mm);
+    // Whole session: the shot moves by Δ and is re-scored.
+    let session_zero = AimPosition {
+        x_mm: zero_new.x_mm - 3.0,
+        y_mm: zero_new.y_mm + 1.0,
+    };
+    actor
+        .change_zero(zero_new, session_zero, CorrectionScope::Session)
+        .expect("session");
+    let shot = &actor.snapshot.shots[0];
+    assert_eq!((shot.x_mm, shot.y_mm), (0.0, 0.0));
+    assert_eq!(shot.score_tenths, 109);
+    assert_eq!(actor.snapshot.corrections.len(), 2);
+}
+
+#[test]
 fn fr_ses_001_camera_session_does_not_inject_simulated_aim_or_shots() {
     let (events, _) = broadcast::channel(256);
     let mut actor = Actor::new(events);

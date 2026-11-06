@@ -144,7 +144,7 @@ export interface Snapshot {
 /** An applied shot placement correction (FR-CAL-011/014 audit entry). */
 export interface CorrectionRecord {
   shot_number: number;
-  scope: 'from_shot' | 'series' | 'session';
+  scope: 'from_shot' | 'series' | 'session' | 'from_now';
   dx_mm: number;
   dy_mm: number;
   from_us: number | null;
@@ -163,6 +163,15 @@ export interface TracePoint extends AimPoint {
   break_before: boolean;
 }
 
+export interface TraceSegment {
+  from: TracePoint;
+  to: TracePoint;
+  color: string;
+  end_color?: string;
+  /** Bridges missing samples (docs/08 §6.3): drawn dashed. */
+  interpolated?: boolean;
+}
+
 export interface TraceRender {
   outside_elapsed_us: number;
   outside_required_us: number;
@@ -170,9 +179,9 @@ export interface TraceRender {
   canvas_half_height_mm: number;
   finished: boolean;
   phase: 'idle' | 'tracking' | 'held' | 'waiting_for_exit' | 'outside_dwell' | 'waiting_for_return';
-  ghost_segments: { from: TracePoint; to: TracePoint; color: string }[];
+  ghost_segments: TraceSegment[];
   ghost_points: number;
-  segments: { from: TracePoint; to: TracePoint; color: string; end_color?: string }[];
+  segments: TraceSegment[];
   points: number;
   first_t_us: number | null;
   last_t_us: number | null;
@@ -331,4 +340,6 @@ export interface CameraCalibration {
   zero_x_mm: number;
   zero_y_mm: number;
   quality_warning: string | null;
+  /** Unix ms of the last save; `null`/absent for older calibrations. */
+  saved_unix_ms?: number | null;
 }

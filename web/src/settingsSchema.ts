@@ -53,3 +53,42 @@ export function enumValues(group: string, key: string): string[] {
   const target = resolveSchema(node?.items) ?? resolveSchema(node);
   return (target?.enum ?? []).filter((value): value is string => typeof value === 'string');
 }
+
+/** The schema of a dotted leaf path of any depth, for example `ui.footer.fps_warn_pct`. */
+export function settingAt(path: string): SchemaNode | undefined {
+  let node: SchemaNode | undefined = root;
+  for (const part of path.split('.')) {
+    const raw: SchemaNode | undefined = resolveSchema(node)?.properties?.[part];
+    // Keep the keywords next to a `$ref` (for example `default`).
+    node = raw && { ...resolveSchema(raw), ...raw, $ref: undefined };
+  }
+  return node;
+}
+
+/** The default of a dotted leaf path; throws when it is missing (A3). */
+export function defaultAt<T>(path: string): T {
+  const node = settingAt(path);
+  if (node?.default !== undefined) return node.default as T;
+  // Leaves of a nested object take their default from the parent's default.
+  const parts = path.split('.');
+  const parent = settingAt(parts.slice(0, -1).join('.'));
+  const value = (parent?.default as Record<string, unknown> | undefined)?.[parts.at(-1) ?? ''];
+  if (value === undefined) throw new Error(`settings schema: ${path} has no default`);
+  return value as T;
+}
+
+/** Bounds of a dotted numeric leaf path. */
+export function boundsAt(path: string): { min: number; max: number } {
+  const node = settingAt(path);
+  if (typeof node?.minimum !== 'number' || typeof node.maximum !== 'number') {
+    throw new Error(`settings schema: ${path} is not bounded`);
+  }
+  return { min: node.minimum, max: node.maximum };
+}
+
+/** Allowed values of a dotted enum leaf path (strings or numbers). */
+export function enumAt<T>(path: string): T[] {
+  const node = settingAt(path);
+  const target = resolveSchema(node?.items) ?? node;
+  return (target?.enum ?? []) as T[];
+}

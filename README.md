@@ -41,6 +41,21 @@ The target toolbar has manual play/pause, scrub, playback speed (0.25x-4x) and c
 
 **Shot placement correction.** After a shot, press **Adjust last shot**, then click or drag on the target where the shot really landed (or nudge it with the arrow buttons/keys; step 0.1-2 mm). The bar shows the offset and the corrected score. **Apply…** asks which shots the new calibration applies to: **last shot and following shots** (earlier shots stay), **current series**, or **all shots in this session** (reposition everything). The station moves the shots and their recorded traces by the same offset, re-scores them, keeps the new zero for the following shots (camera sessions update the camera's zero offset for this target), records the correction in the session and updates every open page. Corrections larger than the ring-8 radius show a warning that the camera mount may have moved. Esc cancels.
 
+## Live view controls (M5 web UI)
+
+- **Last shot and series.** The side column starts with the last score (X badge, direction arrow and clock position, T, 10.0, S1, DA) and the series strip (dots by score, series total, total, average, X count). Press D to show integer scores.
+- **Shot table columns.** The default is the SCATT set (No, D, R, T, 10.0, 10a0, S1, S2, DA). Use the column button in the table header to change it for this browser.
+- **Zoom modes.** Select fit card, fit scoring area, fit black (default), fit 9 ring or auto (follows the trace). Keys 1–9 and 0 zoom to a ring. Double-click a ring to zoom to it. Esc or double-click outside the rings resets.
+- **Replay transport** (Live and History): play/pause, step one sample, ±100 ms, jump to the shot, loop window around the shot (default −3 s … +1.5 s) and speeds 0.1×–4×. Display options set the auto-replay pause and rate.
+- **Interpolated pieces.** Segments over missing samples are dashed. Display options can show them solid or hide them.
+- **Composite** tab: series, session or custom selection with MPI, enclosing circle, extreme spread and R50 overlays. The **Group** checkbox (G) shows the same overlays on the live target.
+- **Distance mode** (F2 or the screen button): large score, series total and time for the shooting position.
+- **Nudge pad** (K or the move button): move the zero with the arrows (Shift+arrows) in `calibration.nudge_step_mm` steps, or type Zx/Zy. Select the scope: from now, current series or whole session.
+- **Keyboard shortcuts.** Press ? or the keyboard button. You can change each key for this browser.
+- **Footer and banners.** The footer shows stream state, latency, fps, drops, tracking quality, vision time, calibration age, microphone, storage and clients, with amber/red levels. Banners show version mismatch, camera or microphone lost, calibration missing or old, and storage errors.
+
+All view settings of a browser are stored under `oosst.v1.view.*` (docs/13 §1.1).
+
 ## Saved sessions and analysis
 
 Open **History** to browse/filter saved sessions, select a session and replay any numbered shot. The play button in the live shot table jumps directly to that shot's recorded trace. A running session continues while you inspect an earlier shot; the follow-through recording completes in the background. **Shot group** displays the session's impacts together. History remains available after browser reload and station restart.

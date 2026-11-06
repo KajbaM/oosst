@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { display_settings_json } from '../pkg/oosst_wasm';
+import { readRaw, writeRaw } from './viewSettings';
 
 export interface DisplayPreferences {
   line_width: number;
@@ -15,10 +16,10 @@ export interface DisplayPreferences {
   show_aap: boolean;
   show_mpi: boolean;
 }
-const key = 'oosst.v1.view.target.display';
+// `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002).
 function read(): DisplayPreferences {
   try {
-    return JSON.parse(display_settings_json(localStorage.getItem(key) ?? '')) as DisplayPreferences;
+    return JSON.parse(display_settings_json(readRaw('target', 'display') ?? '')) as DisplayPreferences;
   } catch {
     return JSON.parse(display_settings_json('')) as DisplayPreferences;
   }
@@ -38,7 +39,7 @@ export function useDisplayPreferences() {
     const next = JSON.parse(
       display_settings_json(JSON.stringify({ ...settings, ...patch })),
     ) as DisplayPreferences;
-    localStorage.setItem(key, JSON.stringify(next));
+    writeRaw('target', 'display', JSON.stringify(next));
     setSettings(next);
     window.dispatchEvent(new Event('oosst-display-preferences'));
   };
@@ -46,14 +47,9 @@ export function useDisplayPreferences() {
 }
 
 export type TracePalette = 'oosst' | 'classic';
-const paletteKey = 'oosst.v1.view.live.trace_palette';
-const readPalette = (): TracePalette => {
-  try {
-    return localStorage.getItem(paletteKey) === 'classic' ? 'classic' : 'oosst';
-  } catch {
-    return 'oosst';
-  }
-};
+// `oosst.v1.view.live.trace_palette`.
+const readPalette = (): TracePalette =>
+  readRaw('live', 'trace_palette') === 'classic' ? 'classic' : 'oosst';
 /** Time-colour palette (OOSST default or SCATT classic), shared by Live and History. */
 export function useTracePalette() {
   const [palette, setPalette] = useState(readPalette);
@@ -67,7 +63,7 @@ export function useTracePalette() {
     };
   }, []);
   const update = (next: TracePalette) => {
-    localStorage.setItem(paletteKey, next);
+    writeRaw('live', 'trace_palette', next);
     setPalette(next);
     window.dispatchEvent(new Event('oosst-trace-palette'));
   };

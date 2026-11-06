@@ -1,0 +1,315 @@
+import type { AimPoint, Shot, Target, TraceSegment } from './types';
+
+/**
+ * Framework-agnostic target canvas drawing (docs/13 §10.1, AGENTS.md §5):
+ * React components host the canvases; this module draws. Geometry comes
+ * only from the target definition. Drawing uses 800 logical units.
+ */
+export const LOGICAL_SIZE = 800;
+
+export interface ViewGeometry {
+  centerX: number;
+  centerY: number;
+  /** Logical units per nominal mm. */
+  scale: number;
+}
+
+export type InterpolatedStyle = 'hidden' | 'dashed' | 'solid';
+
+export function toCanvas(geometry: ViewGeometry, { x_mm, y_mm }: AimPoint) {
+  return { x: geometry.centerX + x_mm * geometry.scale, y: geometry.centerY - y_mm * geometry.scale };
+}
+
+/** Prepares `canvas` for `pixels` device pixels and the logical transform. */
+export function prepareCanvas(canvas: HTMLCanvasElement, pixels: number): CanvasRenderingContext2D | null {
+  if (canvas.width !== pixels) canvas.width = pixels;
+  if (canvas.height !== pixels) canvas.height = pixels;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, pixels, pixels);
+  context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
+  return context;
+}
+
+/** The static target layer: paper, card, black, rings and inner-ten dot. */
+export function drawTargetFace(
+  context: CanvasRenderingContext2D,
+  target: Target,
+  geometry: ViewGeometry,
+  options: { paper: string; showRings: boolean },
+) {
+  const { centerX, centerY, scale } = geometry;
+  const cardRadius = (Math.min(target.card.width_mm, target.card.height_mm) * scale) / 2;
+  context.fillStyle = options.paper;
+  context.fillRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
+  context.fillRect(
+    centerX - cardRadius - 44,
+    centerY - cardRadius - 44,
+    (cardRadius + 44) * 2,
+    (cardRadius + 44) * 2,
+  );
+  context.fillStyle = '#171a18';
+  context.beginPath();
+  context.arc(centerX, centerY, (target.black.diameter_mm * scale) / 2, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = '#323733';
+  context.lineWidth = 1.4;
+  if (options.showRings) {
+    for (const ring of [...target.rings].sort((a, b) => b.diameter_mm - a.diameter_mm)) {
+      context.beginPath();
+      context.arc(centerX, centerY, (ring.diameter_mm * scale) / 2, 0, Math.PI * 2);
+      context.stroke();
+    }
+  }
+  if (target.id === 'issf_10m_air_rifle' || target.id === 'issf_50m_rifle') {
+    context.fillStyle = options.paper;
+    context.beginPath();
+    context.arc(centerX, centerY, (target.inner_ten.reference_diameter_mm * scale) / 2, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+/** Trace segments; interpolated pieces are dashed, solid or hidden. */
+export function drawSegments(
+  context: CanvasRenderingContext2D,
+  geometry: ViewGeometry,
+  segments: TraceSegment[],
+  options: { lineWidth: number; fade: boolean; interpolated: InterpolatedStyle },
+) {
+  context.lineWidth = options.lineWidth;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  for (const segment of segments) {
+    if (segment.interpolated && options.interpolated === 'hidden') continue;
+    const from = toCanvas(geometry, segment.from);
+    const to = toCanvas(geometry, segment.to);
+    context.beginPath();
+    context.moveTo(from.x, from.y);
+    context.lineTo(to.x, to.y);
+    if (options.fade && segment.end_color && segment.color !== segment.end_color) {
+      const gradient = context.createLinearGradient(from.x, from.y, to.x, to.y);
+      gradient.addColorStop(0, segment.color);
+      gradient.addColorStop(1, segment.end_color);
+      context.strokeStyle = gradient;
+    } else context.strokeStyle = segment.color;
+    const dashed = segment.interpolated && options.interpolated === 'dashed';
+    if (dashed) {
+      context.setLineDash([options.lineWidth * 1.6, options.lineWidth * 2.2]);
+      context.lineCap = 'butt';
+    }
+    context.stroke();
+    if (dashed) {
+      context.setLineDash([]);
+      context.lineCap = 'round';
+    }
+  }
+}
+
+export function drawCross(
+  context: CanvasRenderingContext2D,
+  point: { x: number; y: number },
+  color: string,
+  arm: number,
+  diagonal = false,
+) {
+  context.save();
+  context.lineCap = 'round';
+  for (const [stroke, width] of [
+    ['rgba(12,15,13,0.85)', 4.5],
+    [color, 2.2],
+  ] as const) {
+    context.beginPath();
+    if (diagonal) {
+      context.moveTo(point.x - arm, point.y - arm);
+      context.lineTo(point.x + arm, point.y + arm);
+      context.moveTo(point.x - arm, point.y + arm);
+      context.lineTo(point.x + arm, point.y - arm);
+    } else {
+      context.moveTo(point.x - arm, point.y);
+      context.lineTo(point.x + arm, point.y);
+      context.moveTo(point.x, point.y - arm);
+      context.lineTo(point.x, point.y + arm);
+    }
+    context.strokeStyle = stroke;
+    context.lineWidth = width;
+    context.stroke();
+  }
+  context.restore();
+}
+
+/** Shot markers at true calibre with the number inside (docs/13 §10.1). */
+export function drawShots(
+  context: CanvasRenderingContext2D,
+  geometry: ViewGeometry,
+  target: Target,
+  shots: Shot[],
+  options: { highlight: number | null | undefined; label?: (shot: Shot) => string | null },
+) {
+  const radius = (target.default_projectile_diameter_mm * geometry.scale) / 2;
+  for (const shot of shots) {
+    const point = toCanvas(geometry, shot);
+    context.beginPath();
+    context.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    context.fillStyle = shot.number === options.highlight ? '#f07145' : '#7b8580';
+    context.fill();
+    context.strokeStyle = '#fff8ee';
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.fillStyle = '#ffffff';
+    context.font = `${radius >= 10 ? 12 : 9}px sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(String(shot.number), point.x, point.y);
+    const label = options.label?.(shot);
+    if (label) {
+      context.font = '12px sans-serif';
+      context.textAlign = 'left';
+      const labelX = point.x + radius + 5;
+      const width = context.measureText(label).width + 8;
+      context.fillStyle = 'rgba(20,25,22,0.85)';
+      context.fillRect(labelX - 3, point.y - 9, width, 18);
+      context.fillStyle = '#ffffff';
+      context.fillText(label, labelX, point.y);
+    }
+  }
+}
+
+export type GroupOverlayKind = 'mpi' | 'enclosing_circle' | 'extreme_spread' | 'r50';
+
+/** Group geometry from the core (`group_summary_json`). */
+export interface GroupGeometry {
+  shots: number;
+  mpi_x_mm: number | null;
+  mpi_y_mm: number | null;
+  r50_mm: number | null;
+  extreme_spread_mm: number | null;
+  extreme_spread_pair: [number, number] | null;
+  enclosing_circle: { x_mm: number; y_mm: number; r_mm: number } | null;
+  mean_radius_mm: number | null;
+}
+
+export const OVERLAY_COLORS: Record<GroupOverlayKind, string> = {
+  mpi: '#ffd23f',
+  enclosing_circle: '#19c3e6',
+  extreme_spread: '#f07145',
+  r50: '#b48cff',
+};
+
+/** Composite overlays (FR-COACH-003): MPI cross, enclosing circle, ES line, R50 circle. */
+export function drawGroupOverlay(
+  context: CanvasRenderingContext2D,
+  geometry: ViewGeometry,
+  group: GroupGeometry,
+  shots: AimPoint[],
+  overlays: ReadonlySet<GroupOverlayKind>,
+) {
+  if (!group.shots) return;
+  context.save();
+  context.lineWidth = 1.8;
+  if (overlays.has('enclosing_circle') && group.enclosing_circle && group.enclosing_circle.r_mm > 0) {
+    const center = toCanvas(geometry, group.enclosing_circle);
+    context.strokeStyle = OVERLAY_COLORS.enclosing_circle;
+    context.beginPath();
+    context.arc(center.x, center.y, group.enclosing_circle.r_mm * geometry.scale, 0, Math.PI * 2);
+    context.stroke();
+  }
+  if (overlays.has('r50') && group.r50_mm && group.mpi_x_mm !== null && group.mpi_y_mm !== null) {
+    const center = toCanvas(geometry, { x_mm: group.mpi_x_mm, y_mm: group.mpi_y_mm });
+    context.strokeStyle = OVERLAY_COLORS.r50;
+    context.setLineDash([6, 4]);
+    context.beginPath();
+    context.arc(center.x, center.y, group.r50_mm * geometry.scale, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+  }
+  if (overlays.has('extreme_spread') && group.extreme_spread_pair) {
+    const [first, second] = group.extreme_spread_pair.map((index) => shots[index]);
+    if (first && second) {
+      const from = toCanvas(geometry, first);
+      const to = toCanvas(geometry, second);
+      context.strokeStyle = OVERLAY_COLORS.extreme_spread;
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.lineTo(to.x, to.y);
+      context.stroke();
+    }
+  }
+  context.restore();
+  if (overlays.has('mpi') && group.mpi_x_mm !== null && group.mpi_y_mm !== null) {
+    drawCross(
+      context,
+      toCanvas(geometry, { x_mm: group.mpi_x_mm, y_mm: group.mpi_y_mm }),
+      OVERLAY_COLORS.mpi,
+      11,
+    );
+  }
+}
+
+/** Centre cross of the target. */
+export function drawCentre(context: CanvasRenderingContext2D, geometry: ViewGeometry) {
+  context.beginPath();
+  context.moveTo(geometry.centerX - 9, geometry.centerY);
+  context.lineTo(geometry.centerX + 9, geometry.centerY);
+  context.moveTo(geometry.centerX, geometry.centerY - 9);
+  context.lineTo(geometry.centerX, geometry.centerY + 9);
+  context.strokeStyle = '#80c94e';
+  context.lineWidth = 1.5;
+  context.stroke();
+}
+
+/** Same segment (for detecting appended traces). */
+export function sameSegment(a: TraceSegment | undefined, b: TraceSegment | undefined): boolean {
+  return Boolean(
+    a &&
+    b &&
+    a.from.t_us === b.from.t_us &&
+    a.to.t_us === b.to.t_us &&
+    a.from.x_mm === b.from.x_mm &&
+    a.to.x_mm === b.to.x_mm &&
+    a.from.y_mm === b.from.y_mm &&
+    a.to.y_mm === b.to.y_mm &&
+    a.color === b.color &&
+    a.end_color === b.end_color &&
+    a.interpolated === b.interpolated,
+  );
+}
+
+/**
+ * Number of leading segments of `next` already drawn from `drawn`: the
+ * trace layer appends only the rest (docs/13 §10.1). Returns -1 when the
+ * drawn trace is not a prefix (recolouring, clipping, a new episode).
+ */
+export function appendStart(drawn: TraceSegment[], next: TraceSegment[]): number {
+  if (!drawn.length) return 0;
+  if (next.length < drawn.length) return -1;
+  // The newest drawn segment may have been extended (replay head); compare
+  // the first and the second-newest-but-complete segments.
+  if (!sameSegment(drawn[0], next[0])) return -1;
+  const last = drawn.length - 1;
+  if (!sameSegment(drawn[last], next[last])) return -1;
+  return drawn.length;
+}
+
+/** Per-frame rendering cost (NFR-PERF-005), exposed for the performance test. */
+export interface RenderStats {
+  frames: number;
+  full: number;
+  incremental: number;
+  draw_ms: number[];
+}
+
+export function renderStats(): RenderStats {
+  const host = window as unknown as { __oosstRender?: RenderStats };
+  host.__oosstRender ??= { frames: 0, full: 0, incremental: 0, draw_ms: [] };
+  return host.__oosstRender;
+}
+
+export function recordFrame(ms: number, incremental: boolean) {
+  const stats = renderStats();
+  stats.frames += 1;
+  if (incremental) stats.incremental += 1;
+  else stats.full += 1;
+  stats.draw_ms.push(ms);
+  if (stats.draw_ms.length > 600) stats.draw_ms.shift();
+}

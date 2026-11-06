@@ -1,0 +1,42 @@
+.column-picker {
+  position: relative;
+  display: inline-block;
+}
+.column-picker summary {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  color: #9da79f;
+  list-style: none;
+  cursor: pointer;
+}
+.column-picker summary::-webkit-details-marker {
+  display: none;
+}
+.column-picker-panel {
+  position: fixed;
+  z-index: 5;
+  display: grid;
+  gap: 4px;
+  width: 230px;
+  max-height: min(320px, 60vh);
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: #1b201d;
+  box-shadow: 0 8px 20px #0009;
+  color: #c8cfc7;
+  font-size: 11px;
+  text-align: left;
+  text-transform: none;
+}
+.column-picker-panel label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.direction-cell {
+  font-size: 14px;
+}

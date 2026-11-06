@@ -15,6 +15,29 @@ The UI is a **web single-page application** (`oosst-web`). The station serves it
 7. **Accessibility.** Keyboard operable; WCAG 2.1 AA contrast; a colour-blind-safe trace palette option; all icons have labels or tooltips.
 8. **i18n-ready.** All strings in a message catalogue (ICU MessageFormat). English is the default. Units are metric. Number and date formats are locale-aware.
 
+### 1.1 Per-client view settings (implementation)
+
+All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oosst.v1.view.<view>.<key>`. A value that is not valid gives the schema default. The settings do not go to the station.
+
+| Key | Content | Default |
+|---|---|---|
+| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses | core `display::DisplaySettings` |
+| `live.trace_palette` | Time colours: `oosst` or `classic` | `oosst` |
+| `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
+| `live.show_interpolated` | `dashed`, `solid` or `hidden` | `display.show_interpolated` |
+| `live.group_overlay_on`, `live.group_overlay` | Group overlay on the live target and the overlay set | off, `display.group_overlay` |
+| `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | on, `live.auto_replay.*` |
+| `live.replay_speed`, `live.replay_loop_on`, `live.replay_loop` | Replay speed and loop window | 1×, off, `live.replay_loop.*` |
+| `live.columns` | Shot table columns | SCATT set (§5.3) |
+| `live.score_mode` | `decimal` or `integer` | `decimal` |
+| `live.distance_mode` | Distance mode | off |
+| `composite.scope` | `series`, `session` or `custom` | `display.scope` |
+| `calibration.nudge_step_mm` | Nudge step | `calibration.nudge_step_mm` |
+| `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |
+| `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
+
+The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not a view setting.
+
 ## 2. Global layout
 
 ```
@@ -45,6 +68,16 @@ The UI is a **web single-page application** (`oosst-web`). The station serves it
   - Number of connected clients.
 
   Each item turns amber or red when it crosses its threshold (`appendix-a-configuration-reference.md`, `ui.footer.*`).
+
+  Implementation (FR-UI-001): the UI reads `GET /api/v1/diagnostics` every 2 s. The station counters are cumulative, so the UI calculates rates from the difference between polls:
+  - Capture and processing fps over the newest 5 s. Amber below `fps_warn_pct` of the mode fps, red below 50 %.
+  - Drops over 60 s. Amber above 0, red above 1 % of the frames.
+  - Tracking quality over 10 s (FR-TRK-005), from the core. Camera: valid tracker samples / processed samples. Simulator: received samples / expected samples of the live trace. Amber below `tracking_warn_pct`, red more than 10 points below it.
+  - Latency p50/p95 from the stream client, and the vision time per frame. Amber or red above `latency_warn_ms`.
+  - Calibration age. Red when there is no calibration, amber after `calibration_age_warn_days`.
+  - Microphone level, storage state and connected clients.
+
+  CPU % is not shown: the station does not measure it yet.
 - **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch.
 - **Toasts:** command results, rejected sounds (optional), pairing events.
 
@@ -127,6 +160,14 @@ Actions: **Start**, Cancel.
 
 USB presenters and foot pedals that emulate keys work automatically.
 
+Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
+- The help overlay (`?` or the keyboard button) lists the shortcuts and lets the user change or clear a key. A key that another action uses moves to the new action.
+- Further keys: Enter = simulated or camera shot, A = adjust the last shot, F = reset zoom, `,` / `.` = step one sample, `[` / `]` = 100 ms, J = jump to the shot, L = loop.
+- Shortcuts do not operate while a text field has the focus. Esc and function keys always operate.
+- A zoom factor of 1 frames the scoring area with a margin. A fit mode frames its circle with the same margin. Auto zoom frames the newest 2 s of the trace. It zooms out at once when the trace leaves the view. It zooms in only when the needed zoom is 1.35 times the current zoom or more.
+- Double-click on a ring zooms to that ring. Double-click outside the rings or Esc returns to the fit mode.
+- Distance mode hides the toolbars, the legend and the session figures. The side column shows the last score, the series total, the total and the session time.
+
 **Auto-replay after the shot** (FR-PAR-001, SCATT behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
 
 **Live control window** (FR-MET-001 live): beside the target, the SCATT control metrics of the live trace are evaluated continuously as if the shot were released now — 10.0, 10a0, 10.5, mean speed, S2, L, hold radius, AAP→centre, AAP→shot and aiming time — and freeze at the shot, so the shooter sees the release window they just shot. The values come from the same core metric functions as the shot table (`oosst_core::live`). Live distance-from-centre and speed graphs of the current/last trace sit below, with the control window shaded and the shot marked. On desktop the target, control metrics, graphs, shot log and session controls fit the viewport without page scrolling.
@@ -176,7 +217,7 @@ Optional columns are added from the **metric registry** (`18-extensibility-and-f
 
 ### 6.1 Shot replay
 - The target canvas shows the **ghost** (the full episode trace, faded, α = 0.3) and the **progressive trace** up to the playhead, in the selected colour mode.
-- **Transport:** play/pause, step ±1 sample, ±100 ms, jump to shot, loop window (default −3 s … +1.5 s around the shot, editable), speeds 0.1×, 0.25×, 0.5×, 1×, 2× and 4×.
+- **Transport:** play/pause, step ±1 sample, ±100 ms, jump to shot, loop window (default −3 s … +1.5 s around the shot, editable), speeds 0.1×, 0.25×, 0.5×, 1×, 2× and 4×. The live target and History use the same transport. The loop window is `live.replay_loop.before_ms` / `after_ms`. Auto-replay plays the whole trace at `live.auto_replay.speed_pct` and ignores the loop.
 - **Overlay compare:** select up to 10 shots and overlay their traces aligned at the shot time (each offset to its own shot point, or absolute). This is useful for comparing hold patterns.
 - **Non-shot episodes** ("aimed, not fired") have their own list and can be replayed the same way.
 
@@ -320,7 +361,8 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 - **Shot markers:** none, last shot, current/selected series, all session shots, or one selected shot.
 - **Crosses:** the live **average aiming point** (AAP, cyan ×) of the control window, with a dashed AAP→shot line once the shot is known, and optionally the session **MPI** (yellow +, the 10a0 centre).
 - A **CVD-safe palette** variant exists for every mode.
-- **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed.
+- **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed. The core marks a connected segment as interpolated when at least one sample is missing (span > 1.5 × median sample interval) and the span is not more than `trace.interp_max_ms` (`InterpolationLimits`, the same limit as the tracker's `interpolated_join`).
+- **Layers (implementation):** the target face is a cached bitmap per view geometry. The trace layer appends the new segments. It is drawn again only when the drawn trace is not a prefix of the new trace (recolouring at the shot, history clipping, a new episode). Shots, crosses and overlays are drawn on each frame. `window.__oosstRender` records the draw time per frame for NFR-PERF-005.
 
 ### 10.3 Number formats
 - Decimal scores: 1 decimal, truncated (never rounded up; `07-targets-and-scoring.md`). Totals of decimal scores: 1 decimal.

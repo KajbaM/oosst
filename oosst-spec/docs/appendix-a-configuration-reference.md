@@ -169,6 +169,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `live.auto_replay.enabled` | bool | true | | Client | L |
 | `live.auto_replay.pause_ms` | int | 1000 | 0–10000 | Client | L |
 | `live.auto_replay.speed_pct` | int | 100 | 10–400 | Client | L |
+| `live.replay_loop.before_ms` | int | 3000 | 100–30000 | Client | L |
+| `live.replay_loop.after_ms` | int | 1500 | 0–10000 | Client | L |
 | `audio.preset` | enum | `standard` | standard, ultra_sensitive, live_cartridge, custom | Equip | L |
 
 ## Display (per client)
@@ -209,6 +211,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `ui.footer.latency_warn_ms` | int | 60 | 10–500 | App | L |
 | `ui.footer.tracking_warn_pct` | number | 98 | 50–100 | App | L |
 | `ui.footer.cpu_warn_pct` | int | 80 | 10–100 | App | L |
+| `ui.footer.calibration_age_warn_days` | int | 14 | 1–365 | App | L |
 
 ## Storage
 

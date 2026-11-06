@@ -633,7 +633,7 @@ impl Actor {
         y_mm: f64,
         scope: oosst_core::correction::CorrectionScope,
     ) -> Result<oosst_core::correction::CorrectionPlan, String> {
-        use oosst_core::correction::{plan_last_shot_correction, rescore, CorrectionShot};
+        use oosst_core::correction::{plan_last_shot_correction, CorrectionShot};
         if self.snapshot.session_id.is_none() {
             return Err("No session is active".to_owned());
         }
@@ -670,6 +670,68 @@ impl Actor {
             oosst_core::correction::CorrectionError::NoShot => "No shot to correct".to_owned(),
             other => format!("Invalid correction: {other:?}"),
         })?;
+        self.apply_correction_plan(&plan)?;
+        Ok(plan)
+    }
+
+    /// Plans and applies a manual zero change (FR-CAL-012) with a
+    /// calibration scope (FR-CAL-014). The core plans it
+    /// (`plan_zero_change`); the actor applies it through the same path as
+    /// a last-shot correction.
+    pub(crate) fn change_zero(
+        &mut self,
+        zero_old: oosst_core::AimPosition,
+        zero_new: oosst_core::AimPosition,
+        scope: oosst_core::correction::CorrectionScope,
+    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
+        use oosst_core::correction::{plan_zero_change, CorrectionShot};
+        if self.snapshot.session_id.is_none() {
+            return Err("No session is active".to_owned());
+        }
+        self.refresh_clock();
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
+        let shots: Vec<_> = self
+            .snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics())
+            .map(|shot| CorrectionShot {
+                number: shot.number,
+                episode_start_us: shot.episode_start_us,
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+            })
+            .collect();
+        let plan = plan_zero_change(
+            target,
+            zero_old,
+            zero_new,
+            &shots,
+            scope,
+            SERIES_SIZE,
+            self.clock_us,
+        )
+        .map_err(|error| format!("Invalid zero change: {error:?}"))?;
+        self.apply_correction_plan(&plan)?;
+        Ok(plan)
+    }
+
+    /// The one application path of a planned zero change (last-shot
+    /// correction or manual zero change): shots in scope move by Δ and are
+    /// re-scored, samples in scope move, the zero and the audit entry are
+    /// stored, and a `correction` event goes to the clients.
+    fn apply_correction_plan(
+        &mut self,
+        plan: &oosst_core::correction::CorrectionPlan,
+    ) -> Result<(), String> {
+        use oosst_core::correction::rescore;
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
         let mut moved = Vec::new();
         for shot in self
             .snapshot
@@ -745,11 +807,11 @@ impl Actor {
             "correction",
             "shot",
             t_us,
-            serde_json::to_value(plan).unwrap_or(Value::Null),
+            serde_json::to_value(*plan).unwrap_or(Value::Null),
         );
         self.mark_changed();
         self.patch_mpi_metrics();
-        Ok(plan)
+        Ok(())
     }
 }
 

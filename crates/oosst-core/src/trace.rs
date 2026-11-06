@@ -48,6 +48,9 @@ pub struct TraceSegment {
     pub to: TracePoint,
     pub color: String,
     pub end_color: String,
+    /// The segment bridges missing samples (a gap shorter than the gap
+    /// break, docs/08 §6.3): views draw it dashed (`display.show_interpolated`).
+    pub interpolated: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -219,6 +222,38 @@ pub fn time_color_with(
     } else {
         "#d83bd2"
     }
+}
+
+/// The span range (µs, exclusive start, inclusive end) of a connected
+/// segment that bridges missing samples: longer than 1.5 × the median
+/// sample interval (at least one sample is missing) and not longer than
+/// `trace.interp_max_ms`. The limit comes from the same
+/// [`crate::geometry::InterpolationLimits`] as the tracker's
+/// `interpolated_join` and the metric fill (docs/08 §6.3, FR-DET-010).
+/// `None` when the trace has no connected pair.
+pub fn interpolated_span_us(points: impl Iterator<Item = TracePoint>) -> Option<(i64, i64)> {
+    let mut previous: Option<TracePoint> = None;
+    let mut intervals = Vec::new();
+    for point in points {
+        if let Some(start) = previous.filter(|_| !point.break_before) {
+            let interval = point.t_us.saturating_sub(start.t_us);
+            if interval > 0 {
+                intervals.push(interval);
+            }
+        }
+        previous = Some(point);
+    }
+    if intervals.is_empty() {
+        return None;
+    }
+    intervals.sort_unstable();
+    let period = intervals[intervals.len() / 2];
+    let limits = crate::geometry::InterpolationLimits::resolve(
+        &crate::settings::TraceSettings::default(),
+        period,
+    )
+    .ok()?;
+    Some((period.saturating_mul(3) / 2, limits.interp_max_us))
 }
 
 impl LiveTrace {
@@ -536,10 +571,14 @@ impl LiveTrace {
     pub fn render(&self, classic: bool) -> TraceRender {
         let control_us = self.control_us();
         let color_at = |t_us: i64| time_color_with(t_us, self.shot_t_us, classic, control_us);
+        let bridged = interpolated_span_us(self.points.iter().copied());
         let mut segments = Vec::new();
         let mut previous: Option<TracePoint> = None;
         for point in self.points.iter().copied() {
             if let Some(start) = previous.filter(|_| !point.break_before) {
+                let span = point.t_us.saturating_sub(start.t_us);
+                let interpolated =
+                    bridged.is_some_and(|(above, up_to)| span > above && span <= up_to);
                 let mut from = start;
                 if let Some(shot) = self.shot_t_us {
                     for boundary in time_boundaries(classic, control_us) {
@@ -558,6 +597,7 @@ impl LiveTrace {
                                 to,
                                 color: color_at(from.t_us).to_owned(),
                                 end_color: color_at(from.t_us).to_owned(),
+                                interpolated,
                             });
                             from = to;
                         }
@@ -568,6 +608,7 @@ impl LiveTrace {
                     to: point,
                     color: color_at(from.t_us).to_owned(),
                     end_color: color_at(from.t_us).to_owned(),
+                    interpolated,
                 });
             }
             previous = Some(point);
@@ -673,6 +714,36 @@ mod tests {
         assert_eq!(ghost[0].from.x_mm, 1.0);
         trace.translate_from(f64::NAN, 0.0, None);
         assert_eq!(trace.points()[0].x_mm, 1.0);
+    }
+
+    #[test]
+    fn fr_live_002_segments_bridging_missing_samples_are_interpolated() {
+        let mut trace = LiveTrace::default();
+        // 10 ms samples; the sample at 30 ms is missing (detection dropout
+        // shorter than the 40 ms gap break).
+        for (index, t_us) in [0, 10_000, 20_000, 40_000, 50_000].into_iter().enumerate() {
+            trace.push(index as f64, 0.0, t_us, index as u64 + 1);
+        }
+        let render = trace.render(false);
+        let flags: Vec<_> = render.segments.iter().map(|s| s.interpolated).collect();
+        assert_eq!(flags, [false, false, true, false]);
+        // Replay keeps the flag on the clipped segment.
+        let replay = trace.render_at(false, 30_000);
+        assert!(replay.segments.last().expect("segment").interpolated);
+        // A single connected pair has nothing to compare with.
+        let mut pair = LiveTrace::default();
+        pair.push(0.0, 0.0, 0, 1);
+        pair.push(1.0, 0.0, 20_000, 2);
+        assert!(!pair.render(false).segments[0].interpolated);
+        // A gap longer than `trace.interp_max_ms` (2.5 periods) but shorter
+        // than the gap break stays connected and is not interpolated.
+        let mut long = LiveTrace::default();
+        for (index, t_us) in [0, 10_000, 20_000, 50_000, 60_000].into_iter().enumerate() {
+            long.push(index as f64, 0.0, t_us, index as u64 + 1);
+        }
+        let render = long.render(false);
+        assert_eq!(render.segments.len(), 4);
+        assert!(render.segments.iter().all(|segment| !segment.interpolated));
     }
 
     #[test]

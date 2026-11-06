@@ -253,9 +253,88 @@ pub fn live_graph(points: &[TracePoint], shot_t_us: Option<i64>) -> Vec<LiveGrap
         .collect()
 }
 
+/// Tracking quality (FR-TRK-005, docs/08 §6.3): valid samples over
+/// expected samples.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub struct TrackingQuality {
+    pub valid: u64,
+    pub expected: u64,
+    /// `valid / expected` in percent, at most 100.
+    pub pct: f64,
+}
+
+/// `valid / expected` in percent (camera: valid tracker samples over
+/// processed frames in the window); `None` without expected samples.
+pub fn tracking_quality(valid: u64, expected: u64) -> Option<TrackingQuality> {
+    (expected > 0).then(|| TrackingQuality {
+        valid: valid.min(expected),
+        expected,
+        pct: (valid.min(expected) as f64 / expected as f64) * 100.0,
+    })
+}
+
+/// Tracking quality of the newest `window_us` of a trace (simulator and
+/// replayed traces): the expected count is the covered time divided by
+/// the median sample interval of connected pairs, plus one, so detection
+/// dropouts and gaps lower it.
+pub fn trace_tracking_quality(points: &[TracePoint], window_us: i64) -> Option<TrackingQuality> {
+    let newest = points.last()?.t_us;
+    let start = newest.saturating_sub(window_us.max(0));
+    let window: Vec<_> = points.iter().filter(|point| point.t_us >= start).collect();
+    let mut intervals: Vec<i64> = window
+        .windows(2)
+        .filter(|pair| !pair[1].break_before)
+        .map(|pair| pair[1].t_us - pair[0].t_us)
+        .filter(|interval| *interval > 0)
+        .collect();
+    if intervals.is_empty() {
+        return None;
+    }
+    intervals.sort_unstable();
+    let median = intervals[intervals.len() / 2];
+    let span = newest - window.first()?.t_us;
+    let expected = u64::try_from((span + median / 2) / median).ok()? + 1;
+    tracking_quality(window.len() as u64, expected)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_trk_005_tracking_quality_counts_missing_samples() {
+        assert_eq!(tracking_quality(5, 0), None);
+        let half = tracking_quality(50, 100).expect("quality");
+        assert_eq!(half.pct, 50.0);
+        assert_eq!(tracking_quality(120, 100).expect("quality").pct, 100.0);
+        let point = |t_us: i64, break_before: bool| TracePoint {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            t_us,
+            seq: 0,
+            break_before,
+        };
+        // 10 ms samples over 1 s: complete.
+        let full: Vec<_> = (0..=100).map(|i| point(i * 10_000, i == 0)).collect();
+        let quality = trace_tracking_quality(&full, 10_000_000).expect("quality");
+        assert_eq!((quality.valid, quality.expected), (101, 101));
+        // A 200 ms gap (19 missing samples) lowers it.
+        let gapped: Vec<_> = full
+            .iter()
+            .copied()
+            .filter(|p| !(10_000..200_000).contains(&p.t_us))
+            .map(|mut p| {
+                p.break_before = p.t_us == 0 || p.t_us == 200_000;
+                p
+            })
+            .collect();
+        let quality = trace_tracking_quality(&gapped, 10_000_000).expect("quality");
+        assert_eq!((quality.valid, quality.expected), (82, 101));
+        // The window keeps only the newest samples.
+        let recent = trace_tracking_quality(&gapped, 100_000).expect("quality");
+        assert_eq!((recent.valid, recent.expected), (11, 11));
+        assert_eq!(trace_tracking_quality(&full[..1], 1_000), None);
+    }
 
     fn target() -> Target {
         serde_json::from_str(include_str!(

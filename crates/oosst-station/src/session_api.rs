@@ -19,7 +19,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
-type ApiError = (StatusCode, String);
+pub(crate) type ApiError = (StatusCode, String);
 
 #[derive(Deserialize)]
 pub struct CorrectShotRequest {
@@ -80,7 +80,7 @@ fn unavailable() -> ApiError {
 }
 
 /// Sends a command built around a reply channel and awaits the reply.
-async fn ask<T>(
+pub(crate) async fn ask<T>(
     state: &AppState,
     build: impl FnOnce(oneshot::Sender<T>) -> Command,
 ) -> Result<T, ApiError> {
@@ -100,7 +100,7 @@ pub async fn session(State(state): State<AppState>) -> Result<Json<Snapshot>, St
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
-async fn snapshot(state: &AppState) -> Result<Snapshot, ApiError> {
+pub(crate) async fn snapshot(state: &AppState) -> Result<Snapshot, ApiError> {
     ask(state, Command::Snapshot).await
 }
 

@@ -858,6 +858,14 @@
     "FooterSettings": {
       "additionalProperties": false,
       "properties": {
+        "calibration_age_warn_days": {
+          "default": 14,
+          "description": "Calibration age (days) after which the UI warns (docs/13 §3).",
+          "format": "uint32",
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer"
+        },
         "cpu_warn_pct": {
           "default": 80,
           "format": "uint32",
@@ -1082,6 +1090,14 @@
             "pause_ms": 1000,
             "speed_pct": 100
           }
+        },
+        "replay_loop": {
+          "$ref": "#/$defs/ReplayLoopSettings",
+          "default": {
+            "after_ms": 1500,
+            "before_ms": 3000
+          },
+          "description": "Replay loop window around the shot (FR-REP-002, docs/13 §6.1)."
         }
       },
       "type": "object",
@@ -1352,6 +1368,27 @@
           "default": 30.0,
           "format": "double",
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ReplayLoopSettings": {
+      "additionalProperties": false,
+      "description": "Replay loop window relative to the shot: from `before_ms` before to\n`after_ms` after (docs/13 §6.1, default −3 s … +1.5 s).",
+      "properties": {
+        "after_ms": {
+          "default": 1500,
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "before_ms": {
+          "default": 3000,
+          "format": "uint32",
+          "maximum": 30000,
+          "minimum": 100,
+          "type": "integer"
         }
       },
       "type": "object"
@@ -1815,6 +1852,7 @@
         "footer": {
           "$ref": "#/$defs/FooterSettings",
           "default": {
+            "calibration_age_warn_days": 14,
             "cpu_warn_pct": 80,
             "fps_warn_pct": 95,
             "latency_warn_ms": 60,
@@ -2030,6 +2068,10 @@
           "enabled": true,
           "pause_ms": 1000,
           "speed_pct": 100
+        },
+        "replay_loop": {
+          "after_ms": 1500,
+          "before_ms": 3000
         }
       }
     },
@@ -2182,6 +2224,7 @@
       "$ref": "#/$defs/UiSettings",
       "default": {
         "footer": {
+          "calibration_age_warn_days": 14,
           "cpu_warn_pct": 80,
           "fps_warn_pct": 95,
           "latency_warn_ms": 60,
