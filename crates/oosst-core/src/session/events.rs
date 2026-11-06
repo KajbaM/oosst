@@ -106,6 +106,30 @@ pub struct Shot {
     pub counted_tenths: u32,
 }
 
+impl Shot {
+    /// Recompute (FR-DATA-007, docs/16 §6): sets a new score and keeps the
+    /// stored counting decision. A valid out-of-window shot that counted 0
+    /// with a non-zero score was zeroed by the phase policy and stays at 0;
+    /// any other valid shot counts its new score. Shots that are not valid
+    /// count 0.
+    pub fn rescore(&mut self, score: ShotScore) {
+        let zeroed = self.status == ShotStatus::Valid
+            && self.out_of_window
+            && self.counted_int == 0
+            && self.counted_tenths == 0
+            && self
+                .score
+                .is_some_and(|s| s.score_int > 0 || s.score_tenths > 0);
+        let counts = self.status == ShotStatus::Valid && !zeroed;
+        self.score = Some(score);
+        (self.counted_int, self.counted_tenths) = if counts {
+            (u32::from(score.score_int), u32::from(score.score_tenths))
+        } else {
+            (0, 0)
+        };
+    }
+}
+
 /// What a run of the plan is: a preset phase or an inserted target swap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

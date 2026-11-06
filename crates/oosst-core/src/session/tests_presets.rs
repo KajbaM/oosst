@@ -355,6 +355,47 @@ fn e2e_09_fr_mod_003_zero_policy_counts_out_of_window_shots_as_zero() {
 }
 
 #[test]
+fn fr_data_007_recompute_keeps_policy_zeroing_and_matches_the_engine_summary() {
+    let settings = SessionSettings {
+        out_of_window_policy: Some(OutOfWindowPolicy::Zero),
+        ..SessionSettings::default()
+    };
+    let mut sim = precision_stage(&settings);
+    sim.shot(500 * S, score(10, 100));
+    let stored = summary(&sim.state);
+    // The same scores give the engine summary again.
+    let mut shots = sim.state.shots.clone();
+    for shot in &mut shots {
+        let same = shot.score.expect("scored");
+        shot.rescore(same);
+    }
+    assert_eq!(shots, sim.state.shots);
+    assert_eq!(resummarize(&stored, &shots), stored);
+    // A new score changes totals but keeps the zero-policy decision.
+    for shot in &mut shots {
+        shot.rescore(ShotScore {
+            score_int: 9,
+            score_tenths: 95,
+            inner_ten: false,
+        });
+    }
+    let zeroed = &shots[0];
+    assert!(zeroed.out_of_window);
+    assert_eq!((zeroed.counted_int, zeroed.counted_tenths), (0, 0));
+    let again = resummarize(&stored, &shots);
+    let sighters = again.by_kind[&ShotKind::Sighter];
+    let counted = shots
+        .iter()
+        .filter(|s| s.kind == ShotKind::Sighter && s.status == ShotStatus::Valid)
+        .map(|s| s.counted_int)
+        .sum::<u32>();
+    assert_eq!(sighters.total_int, counted);
+    assert_eq!(again.rejected, stored.rejected);
+    assert_eq!(again.active_us, stored.active_us);
+    assert_eq!(again.ring_counts[&ShotKind::Sighter][&9], sighters.shots);
+}
+
+#[test]
 fn fr_mod_003_reject_policy_creates_no_shot() {
     let settings = SessionSettings {
         out_of_window_policy: Some(OutOfWindowPolicy::Reject),
