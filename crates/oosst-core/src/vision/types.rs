@@ -55,7 +55,7 @@ impl<'a> LumaFrame<'a> {
 }
 
 /// A half-open pixel rectangle [x0, x1) × [y0, y1) (docs/08 §3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Roi {
     pub x0: u32,
     pub y0: u32,
@@ -209,6 +209,19 @@ pub trait Detector {
     fn method(&self) -> Method;
     /// Candidates inside `roi`, best first.
     fn detect(&self, frame: &LumaFrame<'_>, roi: &Roi, hints: &Hints) -> Vec<Candidate>;
+
+    /// Debug data of the last [`Detector::detect`] call with the same
+    /// arguments (FR-DET-012, docs/08 §8.2). Only a debug request calls
+    /// this; the per-frame path never does. The default gives nothing.
+    fn debug_detail(
+        &self,
+        _frame: &LumaFrame<'_>,
+        _roi: &Roi,
+        _hints: &Hints,
+        _request: &super::debug::DebugRequest,
+    ) -> super::debug::DetectorDebug {
+        super::debug::DetectorDebug::default()
+    }
 }
 
 #[cfg(test)]

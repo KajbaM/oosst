@@ -1,0 +1,201 @@
+import { RotateCcw, Trash2 } from 'lucide-react';
+import { formatScore } from './score';
+import type { SessionSummary, Shot, ShotKind, Snapshot, SoundEvent, Totals } from './types';
+
+/** Kinds in the order a headline total prefers them. */
+const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter', 'calibration'];
+
+const KIND_LABELS: Record<ShotKind, string> = {
+  match: 'Match',
+  practice: 'Practice',
+  sighter: 'Sighters',
+  calibration: 'Calibration',
+};
+
+/** The displayed shot number: renumbered by the station (docs/12 §4). */
+export function shotLabel(shot: Shot): string {
+  if (shot.status === 'deleted') return '—';
+  const number = String(shot.display_number ?? shot.number).padStart(2, '0');
+  return shot.kind === 'sighter' ? `S${number}` : number;
+}
+
+/** The core totals of the main shot kind (match, else practice, …). */
+export function headlineTotals(summary: SessionSummary | null | undefined): Totals | null {
+  if (!summary) return null;
+  for (const kind of HEADLINE_KINDS) {
+    const totals = summary.by_kind[kind];
+    if (totals) return totals;
+  }
+  return null;
+}
+
+function TotalsRows({ summary }: { summary: SessionSummary }) {
+  return (
+    <table className="summary-table">
+      <thead>
+        <tr>
+          <th>Kind</th>
+          <th>Shots</th>
+          <th>Total</th>
+          <th>Decimal</th>
+          <th>X</th>
+        </tr>
+      </thead>
+      <tbody>
+        {HEADLINE_KINDS.filter((kind) => summary.by_kind[kind]).map((kind) => {
+          const totals = summary.by_kind[kind] as Totals;
+          return (
+            <tr key={kind} data-kind={kind}>
+              <td>{KIND_LABELS[kind]}</td>
+              <td>{totals.shots}</td>
+              <td>{totals.total_int}</td>
+              <td>{formatScore(totals.total_tenths)}</td>
+              <td>{totals.inner_tens}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function clockText(us: number): string {
+  const seconds = Math.floor(us / 1_000_000);
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+interface SummaryDialogProps {
+  snapshot: Snapshot;
+  onClose: () => void;
+  onDiscard: () => void;
+}
+
+/** End-of-session summary (FR-SES-004, docs/12 §7). */
+export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDialogProps) {
+  const summary = snapshot.summary;
+  const rejected = Object.entries(snapshot.rejections ?? {});
+  return (
+    <div className="dialog-backdrop" role="presentation">
+      <section className="session-dialog" role="dialog" aria-label="End of session summary">
+        <div className="dialog-heading">
+          <div>
+            <span className="eyebrow">END OF SESSION</span>
+            <h2>{snapshot.title}</h2>
+          </div>
+          <button type="button" className="close-button" onClick={onClose} aria-label="Close summary">
+            ×
+          </button>
+        </div>
+        {summary ? (
+          <>
+            <TotalsRows summary={summary} />
+            <dl className="summary-counts">
+              <div>
+                <dt>Active time</dt>
+                <dd>{clockText(summary.active_us)}</dd>
+              </div>
+              <div>
+                <dt>Paused</dt>
+                <dd>{clockText(summary.paused_us)}</dd>
+              </div>
+              <div>
+                <dt>Deleted shots</dt>
+                <dd data-count="deleted">{summary.deleted_shots}</dd>
+              </div>
+              <div>
+                <dt>Out of window</dt>
+                <dd>{summary.out_of_window_shots}</dd>
+              </div>
+              <div>
+                <dt>Discarded episodes</dt>
+                <dd>{snapshot.episodes_discarded ?? 0}</dd>
+              </div>
+              <div>
+                <dt>ISSF conform</dt>
+                <dd>{summary.issf_conform ? 'Yes' : 'No'}</dd>
+              </div>
+            </dl>
+            {rejected.length > 0 && (
+              <p className="dialog-hint">
+                Rejected sounds: {rejected.map(([reason, count]) => `${reason} ${count}`).join(', ')}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="dialog-hint">No totals are available.</p>
+        )}
+        <div className="dialog-actions">
+          {snapshot.actions?.discard && (
+            <button type="button" className="button button-danger" onClick={onDiscard}>
+              <Trash2 size={15} /> Discard session
+            </button>
+          )}
+          <button type="button" className="button button-primary" onClick={onClose}>
+            Keep session
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+interface DiscardToastProps {
+  snapshot: Snapshot;
+  onUndo: () => void;
+}
+
+/** The 10 s undo toast of a confirmed discard (FR-SES-002/004). */
+export function DiscardToast({ snapshot, onUndo }: DiscardToastProps) {
+  const remaining =
+    snapshot.discard_at_us !== null && snapshot.discard_at_us !== undefined
+      ? Math.max(0, Math.ceil((snapshot.discard_at_us - (snapshot.now_us ?? 0)) / 1_000_000))
+      : 0;
+  return (
+    <div className="notice discard-toast" role="status" aria-label="Session discarded">
+      Session discarded. It is deleted in {remaining} s.
+      <button type="button" className="button button-secondary" onClick={onUndo}>
+        <RotateCcw size={14} /> Undo discard
+      </button>
+    </div>
+  );
+}
+
+interface RejectedShotsProps {
+  events: SoundEvent[];
+  onPromote: (id: number) => void;
+}
+
+/** Recent rejected shot decisions with their reasons (A10) and Promote. */
+export function RejectedShots({ events, onPromote }: RejectedShotsProps) {
+  const rejected = events
+    .filter((event) => !event.accepted)
+    .slice(-5)
+    .reverse();
+  if (!rejected.length) return null;
+  return (
+    <section className="rejected-shots" aria-label="Rejected shots">
+      <h3>Rejected shots</h3>
+      <ul>
+        {rejected.map((event) => (
+          <li key={event.id} data-reason={event.reason ?? ''}>
+            <span className="reason">{event.reason}</span> <span>{event.message}</span>{' '}
+            {event.promoted ? (
+              <span className="promoted">promoted</span>
+            ) : (
+              event.x_mm !== null && (
+                <button
+                  type="button"
+                  className="text-action"
+                  aria-label={`Promote rejected shot ${event.id}`}
+                  onClick={() => onPromote(event.id)}
+                >
+                  Promote
+                </button>
+              )
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

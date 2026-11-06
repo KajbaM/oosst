@@ -8,7 +8,21 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Native-versus-WASM cross-check (docs/20 M2, NFR-MAIN-006): the build
+# script runs `src/crosscheck.rs` natively; `cargo xtask crosscheck` runs
+# it in wasm32 under Node.js and compares the digests.
+crosscheck = []
+
 [dependencies]
+libm.workspace = true
 oosst-core = { path = "../oosst-core" }
 serde_json.workspace = true
 wasm-bindgen = "0.2"
+
+[build-dependencies]
+# Compiled for the build machine; used only with the crosscheck feature.
+libm.workspace = true
+oosst-core = { path = "../oosst-core" }
+serde_json.workspace = true
+

@@ -197,6 +197,7 @@ impl SessionState {
             Command::Delete { shot_id } => (*shot_id, AuditAction::Delete),
             Command::Restore { shot_id } => (*shot_id, AuditAction::Restore),
             Command::ChangeKind { shot_id, .. } => (*shot_id, AuditAction::ChangeKind),
+            Command::Rescore { shot_id, .. } => (*shot_id, AuditAction::Rescore),
             _ => return Ok(()),
         };
         let shot = self
@@ -221,6 +222,17 @@ impl SessionState {
                 };
             }
             Command::ChangeKind { kind, .. } => shot.kind = *kind,
+            Command::Rescore { input, .. } => {
+                shot.score = input.score;
+                shot.position_mm = input.position_mm;
+                if shot.status != ShotStatus::Deleted && shot.status != ShotStatus::Excluded {
+                    shot.status = if input.score.is_some() {
+                        ShotStatus::Valid
+                    } else {
+                        ShotStatus::Unscored
+                    };
+                }
+            }
             _ => {}
         }
         let mut changed = self.renumber();

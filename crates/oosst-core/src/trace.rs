@@ -224,10 +224,14 @@ pub fn time_color_with(
     }
 }
 
-/// Connected segments longer than this (µs) bridge at least one missing
-/// sample: 1.5 × the median interval of the connected pairs (docs/08 §6.3).
-/// Gaps beyond `trace.gap_break_ms` are breaks and never reach rendering.
-pub fn interpolation_threshold_us(points: impl Iterator<Item = TracePoint>) -> i64 {
+/// The span range (µs, exclusive start, inclusive end) of a connected
+/// segment that bridges missing samples: longer than 1.5 × the median
+/// sample interval (at least one sample is missing) and not longer than
+/// `trace.interp_max_ms`. The limit comes from the same
+/// [`crate::geometry::InterpolationLimits`] as the tracker's
+/// `interpolated_join` and the metric fill (docs/08 §6.3, FR-DET-010).
+/// `None` when the trace has no connected pair.
+pub fn interpolated_span_us(points: impl Iterator<Item = TracePoint>) -> Option<(i64, i64)> {
     let mut previous: Option<TracePoint> = None;
     let mut intervals = Vec::new();
     for point in points {
@@ -240,10 +244,16 @@ pub fn interpolation_threshold_us(points: impl Iterator<Item = TracePoint>) -> i
         previous = Some(point);
     }
     if intervals.is_empty() {
-        return i64::MAX;
+        return None;
     }
     intervals.sort_unstable();
-    intervals[intervals.len() / 2].saturating_mul(3) / 2
+    let period = intervals[intervals.len() / 2];
+    let limits = crate::geometry::InterpolationLimits::resolve(
+        &crate::settings::TraceSettings::default(),
+        period,
+    )
+    .ok()?;
+    Some((period.saturating_mul(3) / 2, limits.interp_max_us))
 }
 
 impl LiveTrace {
@@ -400,6 +410,15 @@ impl LiveTrace {
             && self.points.front().is_some_and(|point| point.t_us <= t_us)
     }
 
+    /// True when (x, y) lies outside the whole rectangular target canvas,
+    /// the acquisition boundary of docs/08 §7 (false before a target is
+    /// configured).
+    pub fn outside_canvas(&self, x_mm: f64, y_mm: f64) -> bool {
+        self.canvas_half_width > 0.0
+            && self.canvas_half_height > 0.0
+            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.points.is_empty()
     }
@@ -442,6 +461,22 @@ impl LiveTrace {
         self.break_pending = true;
     }
 
+    /// Removes the provisional sample `seq` that the station reclassified
+    /// as a spike (`aim.retract`, FR-DET-009, docs/17 §3.5). The path breaks
+    /// where it was, as it does for a spike-delayed (rejected) sample.
+    /// Returns whether the sample was drawn.
+    pub fn retract(&mut self, seq: u64) -> bool {
+        let Some(index) = self.points.iter().position(|point| point.seq == seq) else {
+            return false;
+        };
+        self.points.remove(index);
+        match self.points.get_mut(index) {
+            Some(next) => next.break_before = true,
+            None => self.break_pending = true,
+        }
+        true
+    }
+
     pub fn shot(&mut self, t_us: i64) {
         if t_us < 0 || self.points.is_empty() || self.finished || self.shot_t_us.is_some() {
             return;
@@ -464,9 +499,7 @@ impl LiveTrace {
             return;
         }
         self.last_input = Some((t_us, seq));
-        let outside = self.canvas_half_width > 0.0
-            && self.canvas_half_height > 0.0
-            && (x_mm.abs() > self.canvas_half_width || y_mm.abs() > self.canvas_half_height);
+        let outside = self.outside_canvas(x_mm, y_mm);
         self.currently_outside = outside;
         if !self.points.is_empty() && outside {
             self.outside_since.get_or_insert(t_us);
@@ -538,12 +571,14 @@ impl LiveTrace {
     pub fn render(&self, classic: bool) -> TraceRender {
         let control_us = self.control_us();
         let color_at = |t_us: i64| time_color_with(t_us, self.shot_t_us, classic, control_us);
-        let bridged_after = interpolation_threshold_us(self.points.iter().copied());
+        let bridged = interpolated_span_us(self.points.iter().copied());
         let mut segments = Vec::new();
         let mut previous: Option<TracePoint> = None;
         for point in self.points.iter().copied() {
             if let Some(start) = previous.filter(|_| !point.break_before) {
-                let interpolated = point.t_us.saturating_sub(start.t_us) > bridged_after;
+                let span = point.t_us.saturating_sub(start.t_us);
+                let interpolated =
+                    bridged.is_some_and(|(above, up_to)| span > above && span <= up_to);
                 let mut from = start;
                 if let Some(shot) = self.shot_t_us {
                     for boundary in time_boundaries(classic, control_us) {
@@ -700,6 +735,15 @@ mod tests {
         pair.push(0.0, 0.0, 0, 1);
         pair.push(1.0, 0.0, 20_000, 2);
         assert!(!pair.render(false).segments[0].interpolated);
+        // A gap longer than `trace.interp_max_ms` (2.5 periods) but shorter
+        // than the gap break stays connected and is not interpolated.
+        let mut long = LiveTrace::default();
+        for (index, t_us) in [0, 10_000, 20_000, 50_000, 60_000].into_iter().enumerate() {
+            long.push(index as f64, 0.0, t_us, index as u64 + 1);
+        }
+        let render = long.render(false);
+        assert_eq!(render.segments.len(), 4);
+        assert!(render.segments.iter().all(|segment| !segment.interpolated));
     }
 
     #[test]
@@ -877,6 +921,23 @@ mod tests {
         assert!(trace.can_shoot_at(4_100_000));
         trace.reset();
         assert_eq!(trace.render(false).outside_required_us, 2_000_000);
+    }
+
+    #[test]
+    fn fr_det_009_retracted_provisional_sample_is_removed_and_breaks_the_path() {
+        let mut trace = LiveTrace::default();
+        trace.push(0.0, 0.0, 0, 1);
+        trace.push(0.1, 0.0, 10_000, 2);
+        trace.push(9.0, 9.0, 20_000, 3);
+        assert!(trace.retract(3));
+        assert!(!trace.retract(3));
+        trace.push(0.3, 0.0, 30_000, 4);
+        let seqs: Vec<u64> = trace.points.iter().map(|point| point.seq).collect();
+        assert_eq!(seqs, [1, 2, 4]);
+        assert!(trace.points[2].break_before);
+        assert!(trace.retract(2));
+        assert!(trace.points[1].break_before);
+        assert_eq!(trace.points[1].seq, 4);
     }
 
     #[test]

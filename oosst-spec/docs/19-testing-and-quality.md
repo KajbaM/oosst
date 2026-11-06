@@ -76,6 +76,21 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
 ### 2.7 Soak and performance
 - **Soak:** a 2-hour simulated session at 250 fps with two clients connected. Resident memory growth < 50 MB. No dropped frames in track mode. No accumulating latency (p95 at the end ≤ 1.1 × p95 at the start).
 - **Benchmarks** (criterion): luma extraction, D1, D2, D3, the full cascade, audio onset per 256-sample block, stream encoding, and scoring of 10⁶ shots.
+  - `cargo bench -p oosst-core --bench vision` (luma extraction for every uncompressed format and MJPEG decode, D1, D2, D3, every fusion mode, tracker per frame) and `--bench scoring` (10⁶ shots, `aim.v1` chunk encode/decode). Inputs are rendered by `vision::synth` with fixed seeds at the `08` §9 resolution (640×480, base case r = 50 px) and are shared by all bench binaries (`benches/common`). Audio onset benchmarks belong to the audio core (M3).
+- **Budget gate** (`08` §9, NFR-PERF-002, `20` M2): `cargo xtask bench` runs `benches/budgets.rs` in release and fails if any stage is over budget.
+  - **Stages**, timed per call with a monotonic clock: luma extraction (MJPEG q80 decode, and the uncompressed formats, against the luma budget); track-mode detection (default cascade D1 → D2 on the tracker's ROI with a prediction and a locked scale); acquire-mode detection (cascade on the full frame, and the D3-fallback path with D1 finding nothing, both against the acquire budget); gating + prediction + transform (`Tracker::process` with a stub detector); end-to-end per frame in track mode (MJPEG decode + `Tracker::process` with the cascade). Track-mode inputs are a 64-frame closed path at ≈ 3 px/frame, so the tracker stays locked; the run asserts that fewer than 5 % of its frames were acquires.
+  - **Percentiles:** each stage collects ≥ 1000 samples (≥ 300 for the slowest) over 10 rounds after one discarded warm-up round; p50 and p95 are nearest-rank percentiles.
+  - **Calibration factor:** a fixed CPU kernel, independent of the code under test (3×3 box filter, histogram and square-root sum over a fixed 640×480 LCG image), runs 20 times at the start of every round, interleaved with the stages; t_calib is its median. Budgets are multiplied by f = t_calib / T_ref, where T_ref is the kernel's time on the reference laptop (docs/21 A-PERF-1; currently an estimate). Because the kernel shares the machine's state with the stages, f also absorbs frequency scaling, core type and background load: on the development machine the stage/kernel ratios stayed within ±15 % while t_calib varied by 3×. The kernel must never change; if it does, T_ref must be measured again.
+  - **Options:** `OOSST_BENCH_FACTOR` (fixed factor), `OOSST_BENCH_REF_CALIB_US` (T_ref), `OOSST_BENCH_ROUNDS`, `OOSST_BENCH_CPU` (pin to one CPU with `taskset`; recommended on hybrid CPUs). The JSON report is written to `target/oosst-bench/budgets.json`.
+  - **CI:** the gate is not part of `cargo xtask ci`, because per-call timing on shared runners is noisy. It runs on demand and before a milestone closes, on an otherwise idle machine, pinned to one performance core.
+
+### 2.8 Native-versus-WASM cross-check (NFR-MAIN-006, M2)
+- The corpus `crates/oosst-wasm/src/crosscheck.rs` sends fixed, seeded inputs through the core. It covers luma extraction, the synthetic generator, D1, D2, D3, the fusion modes, the tracker, scoring on all bundled targets, the metrics, the session statistics and the `aim.v1` encoding.
+- Each section hashes the exact output bits (FNV-1a, 64 bit).
+- With the `crosscheck` feature, the `oosst-wasm` build script runs the corpus natively and stores the digests.
+- `cargo xtask crosscheck` builds the release wasm32 package with `wasm-pack` and runs it under Node.js. The check fails when one section digest differs.
+- `cargo xtask ci` runs the check when `wasm-pack` and `node` are installed. Otherwise it prints that it skipped the check.
+- The check needs no stored golden digests, so a change of core behaviour does not need an approval step.
 
 ## 3. Golden datasets
 

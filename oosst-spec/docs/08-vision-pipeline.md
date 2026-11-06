@@ -165,11 +165,12 @@ J = max(3 px, 4 × the median inter-frame step over the last 0.5 s).
 
 *Revised 2026-11-03.* The first version required ‖c_k − c_{k−1}‖ > J, ‖c_{k+1} − c_k‖ > J and ‖c_{k+1} − c_{k−1}‖ < J/2. Under steady motion of v px/frame the last test compares 2v with J/2 = 2·median ≈ 2v, so it sat on its own boundary and missed spikes whenever the aim moved faster than ≈ 0.75 px/frame. Measuring k against the midpoint of its neighbours is invariant to steady motion, and a real step that stays is still not a spike because then its neighbours disagree by more than J.
 
-This adds exactly one frame of latency (10 ms at 100 fps). The live view may draw sample k provisionally and **must** retract it when it is reclassified (protocol message `aim.retract`, `17-api-and-protocol.md`). Alternatively, the live view waits one frame (`display.spike_delay`, default on).
+This adds exactly one frame of latency (10 ms at 100 fps). The live view may draw sample k provisionally and **must** retract it when it is reclassified (protocol message `aim.retract`, `17-api-and-protocol.md`). Alternatively, the live view waits one frame (`display.spike_delay`, default on). The core tracker gives both paths: each call returns the held sample as provisional (`Released::held`), and a released spike carries the `seq` to retract (`TrackedSample::retract_seq`).
 
 ### 6.3 Gaps
 - `gap_break_ms` (default `max(40, 3.5 × frame_period)`): if consecutive valid samples are farther apart than this, the trace polyline **breaks**. No connecting line is drawn.
 - `interp_max_ms` (default `2.5 × frame_period`): gaps up to this length are filled by linear interpolation for **metric** computations only. Filled samples are flagged `interpolated`. The live and replay views draw them dashed (`display.show_interpolated`, default dashed).
+- The tracker marks a released valid sample with `interpolated_join` when it joins the previous valid sample across a gap of at most `interp_max_ms`. The views draw that join dashed. `gaps::metric_samples` fills the same gap for metrics.
 - Every gap is counted. The status footer shows `tracking quality = valid_samples / expected_samples` over the last 10 s.
 
 ### 6.4 Prediction filter
@@ -254,6 +255,7 @@ Storage encoding: `16-data-model-and-storage.md`.
   - Optional D2 edge points with inlier/outlier colouring.
   - Optional threshold-mask thumbnail (PNG, on demand, ≤ 5 fps).
 - Debug view modes: `raw`, `mask`, `edges+fit`, `roi`, `all`.
+- Core interface (FR-DET-012): the station calls `FusedDetector::request_debug(DebugRequest)` before a frame and `take_debug()` after it. The result `DebugFrame` has one entry per detector call (the tracker can search a frame two times). Each entry has the ROI, the prediction, every method's candidates, the fused circle and the method bits. On request, it also has the D2 edge points with the inlier state and the D1 mask as a binary thumbnail (at most `mask_max_side` px, default 160). The station encodes the thumbnail as PNG. Without a request, the detectors do no debug work.
 
 ## 9. Performance budgets
 
@@ -280,6 +282,8 @@ The pipeline must sustain the camera rate up to 250 fps at 640×480 without drop
 | One-frame impostor blob 30 px away (spike) | Rejected; never appears in output |
 | Uneven illumination (linear gradient of 40 levels across the frame) | Otsu or adaptive mode keeps detection; bias ≤ 0.1 px |
 | Pellet hole (white disk r = 0.04R) inside the black area | Bias ≤ 0.05 px (D2 rejects the inner edge; D1 masks it via close) |
+
+The test module `oosst_core::vision::accuracy_tests` checks each row with the default cascade (`LiveD1`, `D2`, `D3` from the default settings) on 640×480 frames, with 20 seeded sub-pixel centres per row. Row 5 runs the tracker with the cascade. The detector unit tests check each method alone.
 
 At s = 1.7 px/mm, 0.05 px equals 0.03 nominal mm. That is well below the 0.1 mm decimal-scoring resolution on the 10 m Air Pistol target.
 

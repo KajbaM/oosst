@@ -1,7 +1,8 @@
 import { memo } from 'react';
-import { Columns3, Crosshair, Play } from 'lucide-react';
+import { Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { formatMetricValue, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
+import { shotLabel } from './SessionRuntime';
 import { shotDirection } from './ShotSummary';
 import type { Shot } from './types';
 import { jsonCodec, useViewSetting } from './viewSettings';
@@ -15,17 +16,6 @@ const BUILT_IN = [
   { key: 'x', label: 'X', unit: 'mm', title: 'Horizontal position' },
   { key: 'y', label: 'Y', unit: 'mm', title: 'Vertical position' },
 ];
-/** SCATT short labels of the default metric columns (docs/13 §5.3). */
-const SHORT_LABELS: Record<string, string> = {
-  aiming_time_s: 'T',
-  p10_0: '10.0',
-  p10a0: '10a0',
-  s1_mm_s: 'S1',
-  s2_mm_s: 'S2',
-  da_mm: 'DA',
-  l_mm: 'L',
-  interval_s: 'Δt',
-};
 /** The SCATT column set (docs/13 §5.3): the default of every browser. */
 export const SCATT_COLUMNS = [
   'no',
@@ -48,6 +38,7 @@ interface Column {
   label: string;
   unit: string;
   title: string;
+  decimals?: number;
 }
 
 export function availableColumns(): Column[] {
@@ -55,9 +46,10 @@ export function availableColumns(): Column[] {
     ...BUILT_IN,
     ...metricDefinitions().map((metric) => ({
       key: metric.key,
-      label: SHORT_LABELS[metric.key] ?? metric.label,
+      label: metric.short ?? metric.label,
       unit: metric.unit,
       title: metric.label,
+      decimals: metric.decimals,
     })),
   ];
 }
@@ -68,13 +60,15 @@ interface Props {
   running: boolean;
   mode: ScoreMode;
   onReplay: (number: number) => void;
+  /** Delete or restore a shot by engine id (FR-SES-006). */
+  onEdit?: (name: 'shot.delete' | 'shot.restore', shotId: number) => void;
 }
 
 /**
  * Session shot log with the per-client column choice (FR-LIVE-003,
  * docs/13 §5.3); memoised so live trace frames do not re-render it.
  */
-const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onReplay }: Props) {
+const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onReplay, onEdit }: Props) {
   const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, SCATT_COLUMNS);
   const all = availableColumns();
   const columns = all.filter((column) => chosen.includes(column.key));
@@ -132,7 +126,7 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
       </div>
     );
   const cell = (shot: Shot, key: string) => {
-    if (key === 'no') return <span className="shot-number">{String(shot.number).padStart(2, '0')}</span>;
+    if (key === 'no') return <span className="shot-number">{shotLabel(shot)}</span>;
     if (key === 'd') return <span className="direction-cell">{shotDirection(shot)?.arrow ?? '·'}</span>;
     if (key === 'r')
       return (
@@ -143,8 +137,11 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
       );
     if (key === 'x') return shot.x_mm.toFixed(2);
     if (key === 'y') return shot.y_mm.toFixed(2);
-    const unit = all.find((column) => column.key === key)?.unit ?? '';
-    return formatMetricValue(byNumber.get(shot.number)?.[key], unit);
+    const column = all.find((item) => item.key === key);
+    const value = byNumber.get(shot.number)?.[key];
+    if (typeof value === 'number' && Number.isFinite(value) && column?.decimals !== undefined)
+      return value.toFixed(column.decimals);
+    return formatMetricValue(value, column?.unit ?? '');
   };
   return (
     <div className="table-scroll">
@@ -158,11 +155,17 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
               </th>
             ))}
             <th key="picker">{picker}</th>
+            {onEdit && <th key="edit">EDIT</th>}
           </tr>
         </thead>
         <tbody>
           {[...shots].reverse().map((shot) => (
-            <tr key={shot.number}>
+            <tr
+              key={shot.number}
+              className={shot.status === 'deleted' ? 'shot-deleted' : undefined}
+              data-status={shot.status ?? 'valid'}
+              data-kind={shot.kind ?? 'practice'}
+            >
               {columns.map((column) => (
                 <td key={column.key}>{cell(shot, column.key)}</td>
               ))}
@@ -176,6 +179,29 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
                   <Play size={13} />
                 </button>
               </td>
+              {onEdit && (
+                <td>
+                  {shot.status === 'deleted' ? (
+                    <button
+                      className="button button-secondary icon-button"
+                      aria-label={`Restore shot ${shot.number}`}
+                      title="Restore shot"
+                      onClick={() => onEdit('shot.restore', shot.id ?? shot.number - 1)}
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  ) : (
+                    <button
+                      className="button button-secondary icon-button"
+                      aria-label={`Delete shot ${shot.number}`}
+                      title="Delete shot"
+                      onClick={() => onEdit('shot.delete', shot.id ?? shot.number - 1)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

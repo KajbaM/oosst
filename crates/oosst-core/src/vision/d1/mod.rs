@@ -17,6 +17,7 @@ pub mod threshold;
 mod tests;
 
 use super::binary::{self, BitMask, Component, FillScratch, LabelScratch, MorphScratch, Run};
+use super::debug::{DebugRequest, DetectorDebug, MaskThumbnail};
 use super::select::{rank_candidates, size_score};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi, ThresholdState};
 use crate::settings::AutoOr;
@@ -122,6 +123,25 @@ struct Blob {
     eccentricity: f64,
 }
 
+impl D1Scratch {
+    /// The final threshold mask of the last run, after closing and
+    /// opening. It covers the ROI of that run, clipped to the frame
+    /// (FR-DET-012).
+    pub fn mask(&self) -> &BitMask {
+        &self.mask
+    }
+}
+
+/// The ROI clipped to the frame, as D1 uses it.
+pub(crate) fn clip_roi(frame: &LumaFrame<'_>, roi: &Roi) -> Roi {
+    Roi {
+        x0: roi.x0.min(frame.width),
+        y0: roi.y0.min(frame.height),
+        x1: roi.x1.min(frame.width),
+        y1: roi.y1.min(frame.height),
+    }
+}
+
 impl D1 {
     pub fn new(settings: D1Settings) -> Self {
         Self {
@@ -183,12 +203,7 @@ impl D1 {
             threshold: hints.threshold,
             ..D1Report::default()
         };
-        let roi = Roi {
-            x0: roi.x0.min(frame.width),
-            y0: roi.y0.min(frame.height),
-            x1: roi.x1.min(frame.width),
-            y1: roi.y1.min(frame.height),
-        };
+        let roi = clip_roi(frame, roi);
         if roi.is_empty() {
             return report;
         }
@@ -377,6 +392,30 @@ impl Detector for D1 {
         let mut out = Vec::new();
         self.detect_with(frame, roi, hints, &mut D1Scratch::default(), &mut out);
         out
+    }
+
+    /// The threshold mask thumbnail (FR-DET-012). Runs D1 again on fresh
+    /// buffers; D1 is pure, so the mask is the same.
+    fn debug_detail(
+        &self,
+        frame: &LumaFrame<'_>,
+        roi: &Roi,
+        hints: &Hints,
+        request: &DebugRequest,
+    ) -> DetectorDebug {
+        if !request.mask {
+            return DetectorDebug::default();
+        }
+        let mut scratch = D1Scratch::default();
+        self.detect_with(frame, roi, hints, &mut scratch, &mut Vec::new());
+        DetectorDebug {
+            edges: Vec::new(),
+            mask: Some(MaskThumbnail::from_mask(
+                scratch.mask(),
+                clip_roi(frame, roi),
+                request.mask_max_side,
+            )),
+        }
     }
 }
 

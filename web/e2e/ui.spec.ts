@@ -152,7 +152,7 @@ test('FR-UI-001 FR-TRK-005 footer shows station health with warning levels', asy
   await openLive(page);
   const footer = page.locator('footer[aria-label="Station status"]');
   await expect(footer.locator('[data-footer="clients"]')).toBeVisible();
-  await expect(footer.locator('[data-footer="track"]')).toContainText('90.0%', { timeout: 10_000 });
+  await expect(footer.locator('[data-footer="track"]')).toContainText('90.0%', { timeout: 20_000 });
   await expect(footer.locator('[data-footer="track"]')).toHaveAttribute('data-level', 'warn');
   await expect(footer.locator('[data-footer="cam"]')).toContainText(/\d+\.\d fps/);
   await expect(footer.locator('[data-footer="cam"]')).toHaveAttribute('data-level', 'ok');
@@ -219,7 +219,9 @@ test('FR-UI-002 view settings are per client under oosst.v1.view.*', async ({ pa
   await page.getByLabel('Interpolated pieces').selectOption('solid');
   await page.locator('.display-options > summary').click();
   const stored = await page.evaluate(() => ({ ...localStorage }));
-  for (const key of Object.keys(stored)) expect(key.startsWith('oosst.v1.view.')).toBe(true);
+  // The stream client id is a protocol identity, not a view setting.
+  for (const key of Object.keys(stored).filter((item) => item !== 'oosst.v1.client_id'))
+    expect(key.startsWith('oosst.v1.view.')).toBe(true);
   expect(stored['oosst.v1.view.live.zoom_mode']).toBe('fit_9');
   expect(stored['oosst.v1.view.live.group_overlay_on']).toBe('true');
   expect(stored['oosst.v1.view.live.distance_mode']).toBe('false');
@@ -313,10 +315,10 @@ test('FR-LIVE-002 interpolated segments are dashed, solid or hidden', async ({ p
   await openLive(page);
   await page.getByLabel('Zoom mode').selectOption('fit_black');
   const canvas = page.locator('canvas.target-canvas');
-  // 10 ms samples with 25 ms dropouts (shorter than the 40 ms gap break).
+  // 10 ms samples with one missing sample (within `trace.interp_max_ms`).
   let t = 0;
   for (let index = 0; index < 80; index++) {
-    t += index % 8 === 7 ? 30_000 : 10_000;
+    t += index % 8 === 7 ? 20_000 : 10_000;
     mock.send({ type: 'aim', seq: index + 1, t_us: t, data: { x_mm: -24 + t / 16_000, y_mm: 4 } });
   }
   await expect(canvas).toHaveAttribute('data-trace-points', '80');

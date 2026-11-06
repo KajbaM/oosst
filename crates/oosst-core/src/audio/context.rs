@@ -1,0 +1,405 @@
+//! Camera context of a shot decision: the decision timing rule
+//! (FR-SHOT-006, docs/09 §5.2), the G4 aiming context and the G7 motion
+//! confirmation (FR-SHOT-004, docs/09 §5). The station collects the samples
+//! from its camera history; the rules live here (A2).
+//!
+//! All times are µs on one clock; sample lists are sorted by time.
+
+use super::gates::MotionEvidence;
+use crate::geometry::TimedSample;
+
+/// Extra wait of the decision timeout (docs/09 §5.2 (b)).
+pub const DECISION_TIMEOUT_EXTRA_US: i64 = 50_000;
+/// G7 (b): tracking needed before the lost frames.
+pub const MOTION_MIN_TRACKING_US: i64 = 100_000;
+/// G7 (b): consecutive rejected or lost frames.
+pub const MOTION_MIN_LOST_FRAMES: u32 = 2;
+
+/// Why the decision was made (docs/09 §5.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionTrigger {
+    /// (a) an aim sample at or after the required time arrived.
+    AimSample,
+    /// (b) the timeout passed; the decision uses the data available.
+    Timeout,
+}
+
+/// When a candidate can be decided (docs/09 §5.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DecisionTiming {
+    /// An aim sample with `t ≥` this decides (a).
+    pub aim_after_us: i64,
+    /// The decision is forced at this time (b).
+    pub timeout_us: i64,
+}
+
+impl DecisionTiming {
+    /// `t_shot` plus the G7 confirmation window when G7 is on; timeout at
+    /// `t_shot + max(interp_max, confirm_window if G7) + 50 ms`.
+    pub fn new(t_shot_us: i64, g7: bool, confirm_window_us: i64, interp_max_us: i64) -> Self {
+        let confirm = if g7 { confirm_window_us.max(0) } else { 0 };
+        Self {
+            aim_after_us: t_shot_us + confirm,
+            timeout_us: t_shot_us + interp_max_us.max(confirm) + DECISION_TIMEOUT_EXTRA_US,
+        }
+    }
+
+    /// Whether to decide now, given the newest aim sample time (valid or
+    /// not) and the current time.
+    pub fn due(&self, latest_aim_us: Option<i64>, now_us: i64) -> Option<DecisionTrigger> {
+        if latest_aim_us.is_some_and(|t| t >= self.aim_after_us) {
+            Some(DecisionTrigger::AimSample)
+        } else if now_us >= self.timeout_us {
+            Some(DecisionTrigger::Timeout)
+        } else {
+            None
+        }
+    }
+}
+
+/// Why G4 failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AimingFailure {
+    /// No valid sample at or before the shot.
+    NotVisibleBefore,
+    /// Valid tracking before the shot is shorter than required or broken
+    /// by a gap longer than `gap_break`.
+    ShortTracking,
+}
+
+/// G4 aiming context (docs/09 §5): valid samples cover `required_us` before
+/// `t_shot` without a gap longer than `gap_break_us`. `valid` holds only
+/// valid samples. Visibility at `t_shot` (± `interp_max`) is the shot
+/// position's `unscored` case (`geometry::shot_position`).
+pub fn aiming_context(
+    valid: &[TimedSample],
+    t_shot_us: i64,
+    required_us: i64,
+    gap_break_us: i64,
+) -> Result<(), AimingFailure> {
+    let last_before = valid
+        .iter()
+        .rposition(|sample| sample.t_us <= t_shot_us)
+        .ok_or(AimingFailure::NotVisibleBefore)?;
+    for index in (0..=last_before).rev() {
+        if valid[index].t_us <= t_shot_us - required_us {
+            return Ok(());
+        }
+        if index == 0 || valid[index].t_us - valid[index - 1].t_us > gap_break_us {
+            break;
+        }
+    }
+    Err(AimingFailure::ShortTracking)
+}
+
+/// One processed camera frame for G7.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionSample {
+    pub t_us: i64,
+    /// Raw (pre-gate) detection in nominal mm (pixels / scale), when the
+    /// frame had a detection, even a rejected one.
+    pub raw_mm: Option<[f64; 2]>,
+    pub valid: bool,
+}
+
+/// G7 parameters (appendix A `shot.confirm_*`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionParams {
+    pub window_us: i64,
+    pub speed_mm_s: f64,
+    pub frame_period_us: i64,
+    pub gap_break_us: i64,
+}
+
+/// G7 motion confirmation within [t_shot, t_shot + window] (docs/09 §5):
+/// (a) the maximum raw detection speed exceeds `speed_mm_s`, or (b) ≥ 2
+/// consecutive frames are rejected or lost after ≥ 100 ms of continuous
+/// tracking. Lost frames are inferred from time gaps of more than one
+/// frame period, including after the last frame up to the window end (the
+/// caller evaluates once the window has passed, docs/09 §5.2).
+pub fn motion_evidence(
+    samples: &[MotionSample],
+    t_shot_us: i64,
+    params: MotionParams,
+) -> MotionEvidence {
+    let end = t_shot_us + params.window_us;
+    let period = params.frame_period_us.max(1);
+    // (a) raw speed between consecutive frames ending inside the window.
+    let mut max_speed = 0.0_f64;
+    for pair in samples.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if b.t_us < t_shot_us || b.t_us > end || b.t_us <= a.t_us {
+            continue;
+        }
+        if let (Some(pa), Some(pb)) = (a.raw_mm, b.raw_mm) {
+            let distance = libm::hypot(pb[0] - pa[0], pb[1] - pa[1]);
+            let speed = distance / ((b.t_us - a.t_us) as f64 / 1e6);
+            max_speed = max_speed.max(speed);
+        }
+    }
+    if max_speed > params.speed_mm_s {
+        return MotionEvidence::Speed { mm_s: max_speed };
+    }
+    // (b) runs of rejected or missing frames inside (t_shot, end].
+    let tracked_before = |t: i64| -> bool {
+        let Some(last) = samples.iter().rposition(|s| s.valid && s.t_us < t) else {
+            return false;
+        };
+        if t - samples[last].t_us > params.gap_break_us {
+            return false;
+        }
+        let mut first = last;
+        let mut previous = samples[last].t_us;
+        for index in (0..last).rev() {
+            let sample = samples[index];
+            if !sample.valid {
+                continue;
+            }
+            if previous - sample.t_us > params.gap_break_us {
+                break;
+            }
+            first = index;
+            previous = sample.t_us;
+        }
+        samples[last].t_us - samples[first].t_us >= MOTION_MIN_TRACKING_US
+    };
+    let mut best = 0_u32;
+    let mut run = 0_u32;
+    let mut run_ok = false;
+    let lose = |t: i64, run: &mut u32, run_ok: &mut bool| {
+        if t > t_shot_us && t <= end {
+            if *run == 0 {
+                *run_ok = tracked_before(t);
+            }
+            *run += 1;
+        }
+    };
+    let mut previous: Option<i64> = None;
+    for sample in samples {
+        if let Some(previous) = previous {
+            let missing = (sample.t_us - previous + period / 2) / period - 1;
+            for k in 1..=missing.max(0) {
+                lose(previous + k * period, &mut run, &mut run_ok);
+            }
+        }
+        if sample.t_us > t_shot_us && sample.t_us <= end {
+            if sample.valid {
+                if run_ok {
+                    best = best.max(run);
+                }
+                run = 0;
+            } else {
+                lose(sample.t_us, &mut run, &mut run_ok);
+            }
+        }
+        previous = Some(sample.t_us);
+    }
+    if let Some(last) = previous {
+        let mut t = last + period;
+        while t <= end {
+            lose(t, &mut run, &mut run_ok);
+            t += period;
+        }
+    }
+    if run_ok {
+        best = best.max(run);
+    }
+    if best >= MOTION_MIN_LOST_FRAMES {
+        MotionEvidence::LostAfterTracking { frames: best }
+    } else {
+        MotionEvidence::None {
+            max_speed_mm_s: max_speed,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::{shot_position, shot_time_us, InterpolationLimits, ShotPosition};
+
+    const PERIOD: i64 = 10_000;
+
+    fn params() -> MotionParams {
+        MotionParams {
+            window_us: 60_000,
+            speed_mm_s: 300.0,
+            frame_period_us: PERIOD,
+            gap_break_us: 40_000,
+        }
+    }
+
+    /// Steady tracking at 100 fps from −500 ms to `until`, small wobble.
+    fn steady(until: i64) -> Vec<MotionSample> {
+        (-50..)
+            .map(|k| k * PERIOD)
+            .take_while(|t| *t <= until)
+            .map(|t| MotionSample {
+                t_us: t,
+                raw_mm: Some([0.5 * libm::sin(t as f64 / 1e5), 0.0]),
+                valid: true,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fr_shot_006_decision_waits_for_the_frame_after_t_shot_or_times_out() {
+        let timing = DecisionTiming::new(1_000_000, false, 60_000, 25_000);
+        assert_eq!(timing.aim_after_us, 1_000_000);
+        assert_eq!(timing.timeout_us, 1_075_000);
+        assert_eq!(timing.due(Some(999_000), 1_010_000), None);
+        assert_eq!(
+            timing.due(Some(1_004_000), 1_010_000),
+            Some(DecisionTrigger::AimSample)
+        );
+        assert_eq!(timing.due(None, 1_074_999), None);
+        assert_eq!(timing.due(None, 1_075_000), Some(DecisionTrigger::Timeout));
+        // With G7 the confirmation window must be covered first.
+        let g7 = DecisionTiming::new(1_000_000, true, 60_000, 25_000);
+        assert_eq!(g7.aim_after_us, 1_060_000);
+        assert_eq!(g7.timeout_us, 1_110_000);
+        assert_eq!(g7.due(Some(1_050_000), 1_100_000), None);
+        assert_eq!(
+            g7.due(Some(1_060_000), 1_100_000),
+            Some(DecisionTrigger::AimSample)
+        );
+    }
+
+    fn valid(times: &[i64]) -> Vec<TimedSample> {
+        times
+            .iter()
+            .enumerate()
+            .map(|(seq, &t)| TimedSample {
+                seq: seq as u64,
+                t_us: t,
+                x: 0.0,
+                y: 0.0,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fr_shot_004_g4_requires_continuous_tracking_before_the_shot() {
+        let times: Vec<i64> = (0..=40).map(|k| k * PERIOD).collect();
+        let samples = valid(&times);
+        assert_eq!(aiming_context(&samples, 305_000, 300_000, 40_000), Ok(()));
+        assert_eq!(
+            aiming_context(&samples, 250_000, 300_000, 40_000),
+            Err(AimingFailure::ShortTracking)
+        );
+        // A 60 ms hole 100 ms before the shot breaks the context.
+        let holed: Vec<i64> = times
+            .iter()
+            .copied()
+            .filter(|t| !(200_000..260_000).contains(t))
+            .collect();
+        assert_eq!(
+            aiming_context(&valid(&holed), 305_000, 300_000, 40_000),
+            Err(AimingFailure::ShortTracking)
+        );
+        assert_eq!(
+            aiming_context(&valid(&times[20..]), 100_000, 0, 40_000),
+            Err(AimingFailure::NotVisibleBefore)
+        );
+        assert_eq!(aiming_context(&samples, 305_000, 0, 40_000), Ok(()));
+    }
+
+    /// AT-SHOT-09: a bang without recoil motion (neighbour) → no_recoil.
+    #[test]
+    fn fr_shot_004_at_shot_09_no_recoil_without_motion() {
+        let samples = steady(200_000);
+        let evidence = motion_evidence(&samples, 0, params());
+        assert!(!evidence.confirmed(), "{evidence:?}");
+        let MotionEvidence::None { max_speed_mm_s } = evidence else {
+            panic!("expected no evidence");
+        };
+        assert!(max_speed_mm_s < 300.0);
+    }
+
+    /// AT-SHOT-10: recoil throws the target out of the frame 8 ms after
+    /// t_shot → accepted by G7 condition (b).
+    #[test]
+    fn fr_shot_004_at_shot_10_target_leaving_the_frame_confirms_recoil() {
+        // Frames at −500..0 ms valid; from 8 ms on the frames are rejected
+        // (no candidate) or not delivered at all.
+        let mut samples = steady(0);
+        for t in [8_000, 18_000] {
+            samples.push(MotionSample {
+                t_us: t,
+                raw_mm: None,
+                valid: false,
+            });
+        }
+        assert_eq!(
+            motion_evidence(&samples, 0, params()),
+            MotionEvidence::LostAfterTracking { frames: 6 }
+        );
+        // Frames simply stop arriving: inferred lost frames count too.
+        let lost = steady(0);
+        assert!(motion_evidence(&lost, 0, params()).confirmed());
+        // Without ≥ 100 ms of tracking before, losses do not confirm.
+        let short: Vec<_> = lost.into_iter().filter(|s| s.t_us > -50_000).collect();
+        assert!(!motion_evidence(&short, 0, params()).confirmed());
+        // A single rejected frame among valid ones is not enough.
+        let mut single = steady(100_000);
+        let index = single.iter().position(|s| s.t_us == 20_000).expect("frame");
+        single[index].valid = false;
+        single[index].raw_mm = None;
+        assert!(!motion_evidence(&single, 0, params()).confirmed());
+    }
+
+    #[test]
+    fn fr_shot_004_g7_raw_speed_condition_a() {
+        // The raw detection jumps 30 mm in one 10 ms frame (3000 mm/s),
+        // rejected by the tracker's jump gate but still raw evidence.
+        let mut samples = steady(100_000);
+        let index = samples
+            .iter()
+            .position(|s| s.t_us == 20_000)
+            .expect("frame");
+        samples[index].raw_mm = Some([30.0, 0.0]);
+        samples[index].valid = false;
+        let evidence = motion_evidence(&samples, 0, params());
+        let MotionEvidence::Speed { mm_s } = evidence else {
+            panic!("expected speed evidence, got {evidence:?}");
+        };
+        assert!(mm_s > 2_900.0);
+        // Motion that ended before t_shot does not count.
+        let late = motion_evidence(&samples, 35_000, params());
+        assert!(!late.confirmed(), "{late:?}");
+    }
+
+    /// AT-SHOT-07: shot time halfway between samples at (0,0) and (1,0)
+    /// gives (0.5, 0); the time is onset + A/V offset + fire-mode delay.
+    #[test]
+    fn fr_shot_007_at_shot_07_position_halfway_between_samples() {
+        let samples = [
+            TimedSample {
+                seq: 1,
+                t_us: 1_000_000,
+                x: 0.0,
+                y: 0.0,
+            },
+            TimedSample {
+                seq: 2,
+                t_us: 1_010_000,
+                x: 1.0,
+                y: 0.0,
+            },
+        ];
+        let t_shot = shot_time_us(990_000, 14_000, 1_000);
+        assert_eq!(t_shot, 1_005_000);
+        let limits = InterpolationLimits {
+            gap_break_us: 40_000,
+            interp_max_us: 25_000,
+        };
+        let ShotPosition::Interpolated { x, y, weight, .. } =
+            shot_position(&samples, t_shot, limits).expect("position")
+        else {
+            panic!("not interpolated");
+        };
+        assert!((x - 0.5).abs() < 1e-12 && y.abs() < 1e-12);
+        assert!((weight - 0.5).abs() < 1e-12);
+    }
+}

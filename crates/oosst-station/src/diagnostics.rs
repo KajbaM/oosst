@@ -32,6 +32,9 @@ pub struct StationStats {
     ws_events_sent: AtomicU64,
     ws_lag_occurrences: AtomicU64,
     ws_lagged_events: AtomicU64,
+    ws_client_frames_rejected: AtomicU64,
+    rejected_host: AtomicU64,
+    rejected_origin: AtomicU64,
 }
 
 impl StationStats {
@@ -43,6 +46,9 @@ impl StationStats {
             ws_events_sent: AtomicU64::new(0),
             ws_lag_occurrences: AtomicU64::new(0),
             ws_lagged_events: AtomicU64::new(0),
+            ws_client_frames_rejected: AtomicU64::new(0),
+            rejected_host: AtomicU64::new(0),
+            rejected_origin: AtomicU64::new(0),
         }
     }
 
@@ -57,11 +63,31 @@ impl StationStats {
         self.ws_events_sent.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// A client fell behind the broadcast buffer and missed `count` events
-    /// (it receives an explicit `gap`, A6).
+    /// A slow client's bounded queue overflowed and `count` of its oldest
+    /// events were dropped (it receives an explicit `gap`, A6).
     pub fn lagged(&self, count: u64) {
         self.ws_lag_occurrences.fetch_add(1, Ordering::Relaxed);
         self.ws_lagged_events.fetch_add(count, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub fn diagnostic_lagged_events(&self) -> u64 {
+        self.ws_lagged_events.load(Ordering::Relaxed)
+    }
+
+    /// A client binary frame was refused (reserved sensor code, A10).
+    pub fn client_frame_rejected(&self) {
+        self.ws_client_frames_rejected
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A request failed the Origin/Host checks (FR-NET-009, A10).
+    pub fn security_rejected(&self, rejection: crate::security::Rejection) {
+        match rejection {
+            crate::security::Rejection::Host => &self.rejected_host,
+            crate::security::Rejection::Origin => &self.rejected_origin,
+        }
+        .fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -118,6 +144,14 @@ fn unix_ms() -> u64 {
         })
 }
 
+/// Origin/Host rejection counters (FR-NET-009, A10).
+pub fn build_security(stats: &StationStats) -> Value {
+    json!({
+        "rejected_host": stats.rejected_host.load(Ordering::Relaxed),
+        "rejected_origin": stats.rejected_origin.load(Ordering::Relaxed),
+    })
+}
+
 /// Assembles the diagnostics document from cheap snapshots.
 pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value {
     let stats = &state.stats;
@@ -156,8 +190,11 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             "events_sent": stats.ws_events_sent.load(Ordering::Relaxed),
             "lag_occurrences": stats.ws_lag_occurrences.load(Ordering::Relaxed),
             "lagged_events": stats.ws_lagged_events.load(Ordering::Relaxed),
+            "client_frames_rejected": stats.ws_client_frames_rejected.load(Ordering::Relaxed),
             "events_broadcast": actor.as_ref().ok().map(|actor| actor.events_broadcast),
+            "hub": state.hub.diagnostics(),
         },
+        "security": build_security(stats),
         "camera": {
             "selected_device_id": camera_id,
             "performance": performance,
@@ -174,7 +211,8 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{app_settings, audio, camera, history, run_actor_with_history};
+    use crate::session_actor::{run_actor_with_history, NewSessionSpec};
+    use crate::{app_settings, audio, camera, history};
     use tokio::sync::broadcast;
 
     #[tokio::test]
@@ -192,15 +230,22 @@ mod tests {
         let (reply, result) = oneshot::channel();
         commands
             .send(Command::NewSession {
-                title: "Diagnostics".into(),
-                target_id: crate::default_target(),
-                input_mode: "simulator".into(),
+                spec: NewSessionSpec {
+                    title: "Diagnostics".into(),
+                    target_id: crate::session_api::default_target(),
+                    input_mode: "simulator".into(),
+                    // A match preset stays CREATED until Start.
+                    preset_id: Some("issf_10m_ap_qualification".into()),
+                    projectile_mm: None,
+                },
                 reply,
             })
             .await
             .expect("new session");
         result.await.expect("reply").expect("session");
+        let stats = Arc::new(StationStats::new());
         let state = AppState {
+            hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             history: Some(Arc::clone(&store)),
             commands: commands.clone(),
             events,
@@ -211,7 +256,7 @@ mod tests {
                 std::env::temp_dir().join(format!("oosst-diagnostics-{id}.json")),
             )),
             audio: Arc::new(audio::AudioService::new()),
-            stats: Arc::new(StationStats::new()),
+            stats,
         };
         let client = state.stats.client();
         state.stats.event_sent();
@@ -240,6 +285,10 @@ mod tests {
         assert_eq!(doc["stream"]["lag_occurrences"], 1);
         assert_eq!(doc["stream"]["lagged_events"], 7);
         assert!(doc["stream"]["events_broadcast"].is_u64());
+        assert_eq!(doc["stream"]["hub"]["epoch"], state.hub.epoch());
+        assert!(doc["stream"]["hub"]["clients"].is_array());
+        assert_eq!(doc["security"]["rejected_host"], 0);
+        assert_eq!(doc["security"]["rejected_origin"], 0);
         assert_eq!(
             doc["camera"]["selected_device_id"],
             "synthetic-audio-camera"

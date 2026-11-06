@@ -118,29 +118,31 @@ pub fn live_metrics(
         center,
         params,
     );
-    let covered_us = metrics.coverage_pct * f64::from(params.control_ms) * 10.0;
+    let coverage_pct = metrics.number("coverage_pct").unwrap_or(0.0);
+    let l_mm = metrics.number("l_mm").unwrap_or(0.0);
+    let covered_us = coverage_pct * f64::from(params.control_ms) * 10.0;
     Some(LiveMetrics {
         reference_t_us: reference,
         window_start_us: reference - i64::from(params.control_ms) * 1000,
         control_ms: params.control_ms,
         at_shot: shot.is_some(),
-        aap_x_mm: metrics.aap_x_mm,
-        aap_y_mm: metrics.aap_y_mm,
-        p10_0: metrics.p10_0,
-        p10a0: metrics.p10a0,
-        p10_5: metrics.p10_5,
-        p10a5: metrics.p10a5,
-        speed_mm_s: (covered_us > 0.0).then(|| metrics.l_mm * 1_000_000.0 / covered_us),
-        s1_mm_s: metrics.s1_mm_s,
-        s2_mm_s: metrics.s2_mm_s,
-        l_mm: metrics.l_mm,
-        hold_mr_mm: metrics.hold_mr_mm,
-        aap_off_mm: metrics.aap_off_mm,
-        aap_dev_mm: shot_point.and(metrics.aap_dev_mm),
+        aap_x_mm: metrics.number("aap_x_mm"),
+        aap_y_mm: metrics.number("aap_y_mm"),
+        p10_0: metrics.number("p10_0"),
+        p10a0: metrics.number("p10a0"),
+        p10_5: metrics.number("p10_5"),
+        p10a5: metrics.number("p10a5"),
+        speed_mm_s: (covered_us > 0.0).then(|| l_mm * 1_000_000.0 / covered_us),
+        s1_mm_s: metrics.number("s1_mm_s"),
+        s2_mm_s: metrics.number("s2_mm_s"),
+        l_mm,
+        hold_mr_mm: metrics.number("hold_mr_mm"),
+        aap_off_mm: metrics.number("aap_off_mm"),
+        aap_dev_mm: shot_point.and(metrics.number("aap_dev_mm")),
         shot_x_mm: shot_point.map(|point| point.0),
         shot_y_mm: shot_point.map(|point| point.1),
-        aiming_time_s: metrics.aiming_time_s,
-        coverage_pct: metrics.coverage_pct,
+        aiming_time_s: metrics.number("aiming_time_s"),
+        coverage_pct,
     })
 }
 

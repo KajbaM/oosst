@@ -13,6 +13,10 @@ export interface MetricDefinition {
   key: string;
   label: string;
   unit: string;
+  /** Short column header from the metric registry (SCATT name). */
+  short?: string;
+  /** Number of decimals from the metric registry. */
+  decimals?: number;
 }
 export type MetricValues = Record<string, number | boolean | null>;
 export interface MetricCollection {

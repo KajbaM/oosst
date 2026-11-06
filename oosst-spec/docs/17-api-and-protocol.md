@@ -191,6 +191,58 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
   - Keep the offset with the smallest rtt among the last 8 samples. It converts `t_us` (session clock) to client time for rendering, for latency measurement and for signal cues.
 - **Client performance** (1 Hz): C→S `{"type":"client.perf","data":{"e2e_p50_ms":…,"e2e_p95_ms":…,"render_fps":…,"dropped_render_frames":…}}`. The station's own `perf` channel reports two pipeline latencies: `lat_capture_ms` (t_emitted − t_capture_us) and `lat_arrival_ms` (t_emitted − t_arrival_us) (NFR-LAT-001). The station shows the values per client in Settings → Network and in the footer of that client.
 
+### 3.9 Station implementation of `oosst.v1` (refinements)
+*Added 2026-11-05.* These rules refine §3.2–3.8. All of them are additive to the v1 messages. A rule that is not obvious gives its reason.
+
+**Stream hub.** Producers publish events on the station broadcast channel. The hub is the only reader of that channel.
+- The hub sets `seq` for each channel. It ignores the `seq` of the producer. Reason: one counter for each channel, also when several producers write to one channel.
+- Each message in a channel takes the next `seq`, also non-sample messages such as `tracking_lost` on `aim`.
+- Rings: `aim` keeps 120 s by hub arrival time, and not more than 30 000 messages. Other channels keep 1000 messages and not more than 8 MiB. Reason: full `state` snapshots are large.
+- If the hub falls behind the broadcast channel, each channel reserves one `seq` for the loss. Each subscriber gets a `gap` with `reason: "hub_lagged"`.
+
+**Handshake.**
+- `hello.data.want` accepts `"*"`: all channels except `preview`. The web client uses `"*"`, so it also receives channels that the station adds later.
+- `hello.data.spike_delay` (default `true`) sets the `aim` option of §3.3 for the connection.
+- `hello.data.aim_encoding`: `"binary"` (default) or `"json"`. JSON aim messages are for tools and tests.
+- `hello.data.resume`: `{"epoch": "…", "from_seq": {"aim": 1235, "shot": 13}}`. The station replays these channels from `from_seq`. Reason: one replay, merged in hub arrival order, keeps the order of `aim` and `shot` messages. Separate `subscribe` messages replay one channel after the other.
+- The first message must be `hello`, within 10 s. Else the station sends `error` (`hello_required`, `hello_timeout` or `protocol_mismatch`) and closes the socket.
+- `welcome.data` also has `want`, `spike_delay`, `aim_encoding`, `binary_codes` and `limits`. `role` is always `owner` until pairing (M7).
+- The queue order is: `welcome`, then the replay, then live messages. The station decides this order in one step.
+
+**Snapshot (§3.4).** `snapshot` is `{"session": <session state>, "messages": [...]}`. `messages` holds the latest message of each type on the `state` and `episode` channels, for example `state` and `trace_settings`, in hub order. The client applies them as live messages. The last shots are in the session state. The snapshot is taken in stream order, so it agrees with the messages before and after it. `snapshot.get` returns `{"type":"snapshot","id":…,"data":{"epoch","channels","snapshot"}}`.
+
+**Resume and gaps.**
+- A client that resumes in the same epoch does not apply the welcome snapshot again: the replay brings it up to date.
+- `gap.data` also has `reason` (`expired`, `epoch`, `slow_client`, `hub_lagged`) and `dropped`. For `reason: "epoch"`, `to_seq` is `null`.
+- `subscribe` with `from_seq` removes the queued messages of that channel and replays it. The station answers `subscribe` and `unsubscribe` with `ack` (`result: {ch, replayed, last_seq, buffer_from_seq}`) after the replay.
+- The web client also reports a seq jump without a `gap` message as a gap (`reason: "client_detected"`). After each gap it sends `snapshot.get`.
+- Recovery over REST (§4.6) is not implemented yet. The client accepts the gap and breaks the trace.
+
+**Spike delay and `aim.retract` (FR-DET-009).**
+- A producer marks a sample that is not yet classified with `data.provisional = true`. It retracts a sample with an `aim.retract` event whose `data.seq` is the producer seq, or whose `data.t_us` is the sample time.
+- The station holds a provisional sample for `spike_delay` clients until the next `aim` message, an `aim.retract`, or 100 ms.
+- A retracted sample goes to `spike_delay` clients with `x_mm`/`y_mm` = NaN and `SPIKE` + `REJECTED` flags. Reason: the `aim` seqs stay continuous, so the client sees no gap.
+- `aim.retract` is a channel with its own `seq`. Its data is `{seq, t_us}` with the hub `seq` of the sample. Only clients with `spike_delay: false` receive it.
+- The vision pipeline releases only classified samples (one-frame look-ahead in the core). Thus live streams do not contain provisional samples yet.
+
+**Aim records.** The station builds the record from the producer `aim` data: `x_mm`, `y_mm` (`null` = not valid), optional `flags`, `conf` (0..1 or 0..255) and `methods`. Without `flags`, a valid sample has `VALID` and an invalid sample has `REJECTED`. `episode_id` (UUID) goes to the batch header. Other fields of the producer data are not sent.
+
+**Channel codes (FR-EXT-005).** `0x01` aim, `0x02` audio.level, `0x03` preview. `0x04`–`0x0F` are reserved for station channels. `0x10`–`0xFF` are reserved for sensor streams. The station validates `sensor.announce`:
+- `stream_kind` is lower-case dotted names that end with a version, for example `hr.bpm.v1`.
+- `device` is an object.
+- `channel_code` is in `0x10..=0xFF`.
+
+A valid announcement and a sensor frame get `error` `not_implemented`. Other client binary frames get `invalid_frame`. The station counts each refused frame in diagnostics.
+
+**Other client messages.** `cmd` gets `ack` with `ok: false` and `error.code: "not_implemented"`. An unknown type gets `error` `unknown_type`. The socket stays open.
+
+**Clock (§3.8).**
+- `t1` and `t2` are on the station clock: µs since the station started. Reason: the session clock stops during a pause, and it does not exist between sessions.
+- `pong.data.session_offset_us` is the station clock minus the session clock. The station estimates it as the minimum of (arrival time − `t_us`) of the events of the last 2 s.
+- The client converts `t_us` to its clock as `t_us + session_offset_us − offset`.
+- The client measures end-to-end latency for live aim samples only (≤ 2 s old). It does not measure replayed samples.
+- `client.perf` also accepts `rtt_ms`, `offset_ms`, `gaps`, `aim_received` and `reconnects`. The station keeps the last report of each client. `GET /api/v1/diagnostics` shows it in `stream.hub.clients[].perf`.
+
 ## 4. REST API (v1)
 
 All endpoints require the bearer token for non-localhost clients. Errors use the matching HTTP status with `{"error":{"code","message","details"}}`.
@@ -206,10 +258,14 @@ All endpoints require the bearer token for non-localhost clients. Errors use the
 - `GET /api/v1/devices/cameras/{id}/performance`: setup-pipeline diagnostic snapshot, or `null` before any pipeline has started. Includes `running`, `elapsed_s`, capture/processing/preview counts and average FPS, `processing_mean_us`, driver sequence gaps, pipeline/decode/preview/network drop counters, and the latest processed driver sequence and raw driver timestamp. `detection` reports the vision worker's detector work since the detection settings (`detector.*`, `d1.*`–`d3.*`) last changed: the active `detector` settings, `calls`, `fused`, `mean_us` per call and, per method `D1`–`D4`, `available`, `runs`, `found` (runs with a candidate), `used` (fused results it contributed to), `mean_us` per run and `unavailable` (configured but not built). The worker owns the counters and publishes a copy per frame; reading never blocks it. Clients may derive interval FPS from successive counter snapshots. The raw timestamp is not yet a normalised session mid-exposure time. This diagnostic is not the normative `perf` stream or a scored-session acceptance result.
 - `GET /api/v1/devices/audio`: list of inputs with id, name, rates and channels.
 - Experimental implementation: native audio inputs currently return enumeration-scoped `id` and `name`; selected format/rate are reported by `GET /api/v1/audio`. Stable IDs and camera-microphone auto-selection remain pending.
-- `GET /api/v1/audio`: native capture status, active config, sample rate/count, level dBFS, dropped samples, candidate/overflow counters, last decision, error, and `timestamp_kind: callback_estimate`.
-- `POST /api/v1/audio/start`: `{device_id, threshold_dbfs, refractory_ms, av_offset_ms}`; validates threshold against `audio.abs_threshold_db` (-80..0 dBFS), refractory 50..5000 ms, offset -200..200 ms. Starts native station capture, independent of browser view. `POST /api/v1/audio/stop` stops capture and invalidates pending candidates from that run.
+- `GET /api/v1/audio`: native capture status, active config (with `fire_mode`), sample rate/count, level dBFS, dropped samples, candidate/overflow counters, `noise_floor_dbfs`, `trigger_dbfs` (effective level max(abs, nf + SNR)), `clock` (`residual_rms_us`, `drift_ppm`, `pairs`, `outliers`, `resyncs`, `period_drops`; FR-CAP-010), `detector` (triggers, candidates, gaps, restarts, aborted, stale, non-finite samples), `snippets` (policy, stored, evicted, capacity), `fingerprints` and `training_shots` per fire mode, `last_event`, `recent_events` (the last 20 decisions, newest first), error, and `timestamp_kind: clock_model`.
+- Each decision (in `recent_events` and in the `trigger` event of the `audio` channel) has: `id`, `accepted`, `reason` (English detail), `reason_code` (the normative enum of `09` §5.3, `null` when accepted), `level_dbfs` (= `features.peak_db`), `fire_mode`, `onset_us` and `t_shot_us` (µs on the station audio clock), `noise_floor_dbfs`, `threshold_dbfs`, `snr_db`, `features` (`09` §4), `gates` (`G1`…`G7`: `pass`, `fail`, `off` or `skipped`), `similarity`, `timing` (`aim_sample`, `timeout` or `immediate`; `09` §5.2), `pos_approx` and `snippet`.
+- `POST /api/v1/audio/start`: `{device_id, threshold_dbfs, refractory_ms, av_offset_ms, fire_mode}`. The station validates the values against the settings schema and writes them to the app settings (`audio.abs_threshold_db`, `audio.refractory_ms`, `av_offset_us`), then starts native station capture, independent of browser view. `fire_mode` (`dry`, `air`, `cartridge`) selects the gate set until `session.new` carries it (Q-SHOT-5). `POST /api/v1/audio/stop` stops capture and invalidates pending candidates from that run.
+- All other detection settings (`audio.*`, `shot.*`) are changed with `PATCH /api/v1/settings/app` and apply live. `PUT /api/v1/audio/preset` `{preset}` writes the bundle of `09` §5.1a and returns the settings.
+- `GET /api/v1/audio/snippets/{id}`: the candidate's snippet (`09` §8) as 16-bit mono WAV, from a memory ring of the last 32 snippets (404 when not kept). Persistence as attachments comes with M4 storage.
+- `POST /api/v1/audio/fingerprint` `{fire_mode, n_shots}` trains the fingerprint from the last `n_shots` (5–10) accepted shots of that fire mode (409 when there are not enough). `DELETE /api/v1/audio/fingerprint/{fire_mode}` deletes it (404 when none). Fingerprints are kept in memory until equipment profiles exist.
 - Calibration meter (FR-SHOT-013, docs/09 §9): `GET /api/v1/audio` also reports `peak_hold_dbfs` (largest sample magnitude of the last `peak_hold_window_ms` = 1500 ms, core `PEAK_HOLD_WINDOW_US`), `max_dbfs` (since capture start or the last reset) and `peak_resets`. `PUT /api/v1/audio/threshold` `{threshold_dbfs}` changes the trigger level of the running capture without restarting it (400 out of range, 409 when not capturing); `config.threshold_dbfs` then reports the live value. `POST /api/v1/audio/peak/reset` clears peak hold and max (409 when not capturing). Device, refractory and offset still require a restart.
-- This threshold-only implementation emits approximate-timed camera shots (`timing_approx: true`, session-relative `t_us`) after state and aiming-context gates and raw-detection interpolation. It is not full normative onset refinement, audio-clock synchronization or the complete classifier.
+- The station decides each candidate with the core gates G1–G7 at the time of `09` §5.2 and sends accepted shots to the session at t_shot (`timing_approx: true` stays until the A/V offset is calibrated).
 
 ### 4.2 Settings
 - `GET /api/v1/settings` and `GET /api/v1/settings/schema` (JSON Schema).
@@ -229,6 +285,13 @@ CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for:
 
 ### 4.4 Sessions
 - `POST /api/v1/session/correct-shot` `{x_mm, y_mm, scope: from_shot|series|session}` (FR-CAL-011/014, docs/10 §6.6–6.7): moves the current session's last shot to (x, y); Δ = (x, y) − last shot is applied to the shots and samples in `scope` and to Z for all later samples (camera sessions: the camera calibration zero). Returns `{correction, camera_zero, session}`; 409 when there is no shot or the coordinate is invalid. All clients receive a `correction` message on the `shot` channel with the plan (`dx_mm`, `dy_mm`, `from_us` — `null` for the whole session —, `first_shot`, `scope`, `large`) followed by `state`; they translate their live and ghost traces the same way.
+- Implemented session endpoints (M4, the session actor in `crates/oosst-station/src/session_actor/`):
+  - `GET /api/v1/session` returns the snapshot of the current session (§3.4). Important fields: `status`, `elapsed_us` (active time from the core, without pauses), `now_us` (the session clock of every `t_us`; it includes pauses and starts at 0 when the session is created), `preset_id`, `phases`, `timer` (core `timer_view`), `summary` (core totals per kind, phase and series, ring counts, counters), `actions` (the commands that the engine accepts now, found by a dry run), `audit`, `sound_events` (the last 200 shot decisions with reason), `rejections` (count per reason), `episodes`, `episodes_discarded`, `aiming_state`, `current_episode_id`, `projectile_mm`, `discard_at_us`. All new fields have defaults, so older stored snapshots stay readable.
+  - `POST /api/v1/session` `{title, target_id, input_mode, preset?, overrides?: {projectile_mm?}}` is `session.new`. Without `preset` the station uses `session.default_preset` (`free_training`). A preset with `start: auto` is RUNNING when the call returns. 400 for an unknown preset or target, 409 while a session is RUNNING or PAUSED.
+  - `POST /api/v1/session/action` `{name, args}` runs one §3.7 command: `session.start`, `session.cancel`, `session.pause`, `session.resume`, `session.end`, `session.preview {on}`, `session.sighter {on}`, `session.phase.next`, `session.discard {confirm}`, `session.discard.undo`, `timer.skip`, `timer.extend {seconds}`, `target.confirm`, `shot.undo`, `shot.delete {shot_id}`, `shot.restore {shot_id}`, `shot.set_kind {shot_id, kind}`, `shot.promote {sound_event_id}` and `sim.shot`. It returns the snapshot, or 409 with the reason text when the engine or a gate refuses the command. A refused shot decision is still logged as a sound event.
+  - `GET /api/v1/presets` lists the bundled presets (`id`, `name`, `discipline`, `start`, `phases`). `GET /api/v1/presets/{id}` returns one preset document.
+  - Shot records: `id` is the engine shot id (`shot_id` in commands). `number` is the stable record number (`id + 1`), which is the history key and the replay URL. `display_number` is the renumbered number in the shot kind (null while deleted, docs/12 §4).
+  - Messages of this implementation (JSON, `type` is the message kind): `shot.created`, `shot.updated`, `shot.metrics_patch` and `correction` on `shot`; `sound` (one shot decision with `reason`); `episode.start` and `episode.end` (with `stored`) on `episode`; `timer` (4 Hz), `signal.cue` (≥ 200 ms ahead) and `session.event` (phase, window, status and audit effects of the engine) on `timer`; `state` on `state`.
 - `GET /api/v1/sessions?shooter_id=&discipline_id=&target_id=&from=&to=&q=&limit=&cursor=`
 - `GET /api/v1/sessions/{id}` (metadata + summary). `PATCH` updates title, notes, tags and conditions. `DELETE` deletes permanently.
 - `GET /api/v1/sessions/{id}/shots?include_deleted=` and `/series`, `/phases`, `/episodes`, `/sound-events`, `/annotations`, `/audit`
@@ -260,5 +323,5 @@ CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for:
 
 ## 6. Performance requirements
 - Aim samples must be handed to client sockets within **≤ 10 ms p95 after frame arrival** at the host, and **≤ 25 ms p95 after mid-exposure capture time** at 100 fps (`05-non-functional-requirements.md` NFR-LAT-001).
-- Per-client send queues are bounded at 4 MB. Past that the server stops sending `aim` to that client, sends `gap`, and the client recovers over REST. `preview` frames are dropped first, before anything else.
+- Per-client send queues are bounded at 4 MB. Past that limit, the server removes the oldest queued messages of that client. It removes `preview` frames first. For each channel that lost messages, the client gets one `gap` (`reason: "slow_client"`) before the next message of that channel. The client then recovers over REST or accepts the gap. *Refined 2026-11-05:* the first version stopped `aim` for that client. Drop-oldest keeps the live view current, and the gap stays explicit. Other clients and the session actor do not wait (A4).
 - Serialising one aim batch must take ≤ 50 µs. Batching is time-driven (≤ 16 ms) so the client draws smooth 60 Hz updates.

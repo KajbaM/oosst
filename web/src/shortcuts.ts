@@ -24,6 +24,9 @@ export type ShortcutAction =
   | 'pause_resume'
   | 'shot'
   | 'adjust_last_shot'
+  | 'undo'
+  | 'next_phase'
+  | 'preview'
   | 'calibration_panel'
   | 'nudge_up'
   | 'nudge_down'
@@ -77,6 +80,9 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'pause_resume', group: 'Session', label: 'Pause / resume', keys: ['P'] },
   { action: 'shot', group: 'Session', label: 'Simulated or camera shot', keys: ['Enter'] },
   { action: 'adjust_last_shot', group: 'Session', label: 'Adjust the last shot', keys: ['A'] },
+  { action: 'undo', group: 'Session', label: 'Undo the last shot', keys: ['U'] },
+  { action: 'next_phase', group: 'Session', label: 'Next phase', keys: ['N'] },
+  { action: 'preview', group: 'Session', label: 'Preview mode on / off', keys: ['V'] },
   { action: 'new_session', group: 'Session', label: 'New session', keys: ['Alt+N'] },
   { action: 'open_session', group: 'Session', label: 'Open a session (History)', keys: ['Ctrl+O'] },
   { action: 'calibration_panel', group: 'Calibration', label: 'Calibration nudge pad', keys: ['K'] },

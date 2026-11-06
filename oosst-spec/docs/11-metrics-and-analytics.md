@@ -87,6 +87,22 @@ AAP = time-weighted mean of the aim positions over W[−C, 0]. It is stored as m
 
 For live fire with recoil, follow-through metrics are flagged `recoil` and excluded from averages by default.
 
+### 2.6 Registry keys (implementation)
+The core registers every per-shot metric with a key, a name (`label`), a unit, a short header, a number of decimals, a help text and its analyzer (`oosst_core::metrics::DEFINITIONS`). The analyzers are:
+
+| Analyzer | Keys |
+|---|---|
+| `core.timing` | `aiming_time_s` (T), `interval_s` (Δt) |
+| `core.hold_zone` | `p10_0`, `p10a0`, `p10_5`, `p10a5`, `coverage_pct`, flag `low_coverage` |
+| `core.speed` | `s1_mm_s`, `s2_mm_s`, `l_mm`, `l250_mm`, `s2_coverage_pct` |
+| `core.position` | `da_mm`, `dir_deg`, `aap_x_mm`, `aap_y_mm`, `aap_dev_mm`, `aap_off_mm` |
+| `core.hold` | `hold_mr_mm`, `hold_sd_x_mm`, `hold_sd_y_mm` |
+| `core.follow_through` | `followthrough_mm` (ft_disp), `ft_speed_mm_s`, `ft_return_mm` |
+
+- `hold_sd_x_mm` and `hold_sd_y_mm` are the time-weighted population SDs of x and y about the AAP over W[−C, 0]. They use the AAP weights.
+- `ef_trace` (§4) pools these SDs over the shots, with the covered control time as the weight. The result is equal to sd_x / sd_y of all pooled samples.
+- `ft_return_mm` needs `metrics.followthrough_ms` > 250 ms. Without samples in the window, a follow-through value is `null`.
+
 ## 3. Extended metrics (S priority; registered, optional columns)
 
 ### 3.1 Hold stability over W[−C, 0], relative to the AAP

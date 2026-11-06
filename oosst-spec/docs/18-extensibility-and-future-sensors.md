@@ -95,6 +95,8 @@ trait ShotAnalyzer {
 - Analyzers are pure functions of the shot context: time-windowed slices of the required streams, target geometry, previous shots and parameters. They run in the core, so they are available both natively and in WASM.
 - All v1 metrics (`11-metrics-and-analytics.md`) are implemented as analyzers. This proves the mechanism.
 - Metric keys are namespaced and registered with a display name, unit, format and help text. The UI shows any registered metric as a shot-table column, a statistic or a correlation axis **without UI code changes**.
+- Implementation (v1): `oosst_core::metrics::ShotAnalyzer` has `id`, `required_streams`, `window` and `compute`. `ShotContext` holds the inputs and computes each shared window sum one time. `metrics::ANALYZERS` is the registry. The core metric keys are not namespaced, because stored rows use them; new analyzers use namespaced keys (for example `hr.bpm_at_shot`).
+- The stream registry (X1) is `oosst_core::stream::descriptors()`: kind id, layout, record size, rate, tags and channels (name, storage type, unit, scale, tags).
 
 **Planned future analyzers** (from sports-science literature; see appendix C):
 

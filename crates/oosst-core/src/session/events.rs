@@ -135,6 +135,8 @@ pub enum AuditAction {
     Delete,
     Restore,
     ChangeKind,
+    /// A recalibration or placement correction rescored the shot.
+    Rescore,
 }
 
 /// Why the session is not ISSF-conform (docs/12 §7, FR-MOD-007).
@@ -206,6 +208,12 @@ pub enum Command {
     ChangeKind {
         shot_id: ShotId,
         kind: ShotKind,
+    },
+    /// Per-shot rescoring after recalibration or a placement correction
+    /// (docs/12 §4, FR-CAL-011): new score and position, same time.
+    Rescore {
+        shot_id: ShotId,
+        input: ShotInput,
     },
 }
 

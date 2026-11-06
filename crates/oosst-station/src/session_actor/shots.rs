@@ -1,0 +1,826 @@
+//! Shot decisions through the core engine (FR-SES-003/005/006, FR-PAR-008,
+//! FR-SHOT-006, FR-TRK-004, FR-SCO-006) and shot placement correction
+//! (FR-CAL-011/014).
+//!
+//! Every decision (simulator, camera, audio) runs the same order:
+//! 1. the engine's session gate (G1 and the out-of-window policy) on a copy
+//!    of the state, so a paused or preview session rejects with the
+//!    engine's reason even when no aim is available;
+//! 2. the station gates (aim available, re-arm latch, `not_aiming`);
+//! 3. scoring with the effective projectile and the engine `Shot` input.
+//!
+//! Accepted and rejected decisions are logged as sound events (A10) and
+//! published on the `sound` channel; created shots go out as `shot.created`,
+//! engine renumbering and follow-through as `shot.updated`, MPI-dependent
+//! metric changes as one `shot.metrics_patch`.
+
+use super::view::{ShotView, SoundEventView, SoundSource};
+use super::{Actor, PendingShot, SERIES_SIZE, SOUND_EVENT_LIMIT};
+use crate::{camera, history};
+use oosst_core::analysis::{group_analysis, AnalysisShot};
+use oosst_core::metrics::{shot_metrics, MetricParams};
+use oosst_core::session::{
+    Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
+};
+use oosst_core::trace::{post_shot_us, TracePoint};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+/// Samples kept per shot for metric recomputation: the longest control
+/// window (5 s, `metrics.control_time_ms`) plus margin.
+const METRIC_HISTORY_US: i64 = 5_500_000;
+
+/// An aim for a decision, or the station reason it is missing.
+pub(crate) struct DecisionAim {
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub pos_approx: bool,
+}
+
+fn reason_code(reason: RejectReason) -> String {
+    json!(reason).as_str().unwrap_or("rejected").to_owned()
+}
+
+impl Actor {
+    /// The engine's verdict on a shot at `t_us` without changing the state.
+    fn engine_gate(&self, t_us: i64) -> Result<(), RejectReason> {
+        let Some(engine) = self.engine.as_ref() else {
+            return Err(RejectReason::NoSession);
+        };
+        let probe = SessionEvent::new(
+            t_us,
+            EngineCommand::Shot(ShotInput {
+                score: None,
+                position_mm: None,
+            }),
+        );
+        let effects = engine.clone().apply_mut(&probe).unwrap_or_default();
+        match effects.iter().find_map(|effect| match effect {
+            Effect::ShotRejected { reason, .. } => Some(*reason),
+            _ => None,
+        }) {
+            Some(reason) => Err(reason),
+            None => Ok(()),
+        }
+    }
+
+    fn record_engine_rejection(&mut self, t_us: i64) {
+        if let Some(engine) = self.engine.as_mut() {
+            let event = SessionEvent::new(
+                t_us,
+                EngineCommand::Shot(ShotInput {
+                    score: None,
+                    position_mm: None,
+                }),
+            );
+            if let Ok(effects) = engine.apply_mut(&event) {
+                self.apply_effects(effects);
+            }
+        }
+    }
+
+    /// Logs a decision (A10) and publishes it on the `sound` channel.
+    #[allow(clippy::too_many_arguments)]
+    fn log_decision(
+        &mut self,
+        t_us: i64,
+        source: SoundSource,
+        reason: Option<String>,
+        message: String,
+        shot_id: Option<u32>,
+        aim: Option<&DecisionAim>,
+        count_reason: bool,
+    ) -> u64 {
+        let id = self.next_sound_event;
+        self.next_sound_event += 1;
+        if let (Some(reason), true) = (reason.as_ref(), count_reason) {
+            *self.snapshot.rejections.entry(reason.clone()).or_insert(0) += 1;
+        }
+        let event = SoundEventView {
+            id,
+            t_us,
+            source,
+            accepted: reason.is_none(),
+            reason,
+            message,
+            shot_id,
+            x_mm: aim.map(|a| a.x_mm),
+            y_mm: aim.map(|a| a.y_mm),
+            pos_approx: aim.is_some_and(|a| a.pos_approx),
+            promoted: false,
+        };
+        self.emit("sound", "sound", t_us, json!(event));
+        self.snapshot.sound_events.push(event);
+        let excess = self
+            .snapshot
+            .sound_events
+            .len()
+            .saturating_sub(SOUND_EVENT_LIMIT);
+        self.snapshot.sound_events.drain(..excess);
+        self.mark_changed();
+        id
+    }
+
+    /// Runs one shot decision at `t_us` (see the module doc). Returns the
+    /// created shot id or the rejection message.
+    pub(crate) fn decide_shot(
+        &mut self,
+        t_us: i64,
+        source: SoundSource,
+        aim: Result<DecisionAim, String>,
+        timing_approx: bool,
+    ) -> Result<u32, String> {
+        if self.engine.is_none() {
+            return Err("No session is active".to_owned());
+        }
+        if let Err(reason) = self.engine_gate(t_us) {
+            let code = reason_code(reason);
+            let message = match reason {
+                RejectReason::Paused => "Session is paused".to_owned(),
+                RejectReason::Preview => "Preview mode: shots are not registered".to_owned(),
+                RejectReason::NoSession => "The session is not running".to_owned(),
+                RejectReason::PhaseClosed => "The current phase does not accept shots".to_owned(),
+                RejectReason::OutOfWindow => "No shooting window is open".to_owned(),
+            };
+            let aim = aim.ok();
+            // The rejection is an engine input too: the engine counts it
+            // (summary.rejected) and the event log can replay it.
+            self.record_engine_rejection(t_us);
+            self.log_decision(
+                t_us,
+                source,
+                Some(code.clone()),
+                message.clone(),
+                None,
+                aim.as_ref(),
+                false,
+            );
+            return Err(format!("Shot rejected ({code}): {message}"));
+        }
+        let aim = match aim {
+            Ok(aim) => aim,
+            Err(message) => {
+                self.log_decision(
+                    t_us,
+                    source,
+                    Some("not_aiming".into()),
+                    message.clone(),
+                    None,
+                    None,
+                    true,
+                );
+                return Err(message);
+            }
+        };
+        if self.trace_gate.is_empty() {
+            self.aim_seq += 1;
+            let seq = self.aim_seq;
+            self.trace_gate.push(aim.x_mm, aim.y_mm, t_us, seq);
+            self.record_trace_point();
+            self.emit_aim(t_us, seq, aim.x_mm, aim.y_mm);
+        }
+        if !self.trace_gate.can_shoot_at(t_us) {
+            let message = "Move aim outside the target and return before the next shot".to_owned();
+            self.log_decision(
+                t_us,
+                source,
+                Some("not_aiming".into()),
+                message.clone(),
+                None,
+                Some(&aim),
+                true,
+            );
+            return Err(message);
+        }
+        let event_id = self.next_sound_event;
+        let id = self.create_shot(t_us, &aim, timing_approx, Some(event_id), true)?;
+        self.log_decision(
+            t_us,
+            source,
+            None,
+            "shot recorded".into(),
+            Some(id),
+            Some(&aim),
+            false,
+        );
+        Ok(id)
+    }
+
+    /// Scores and submits an accepted decision to the engine. `latch`
+    /// applies the live-trace shot latch (not for promoted events).
+    fn create_shot(
+        &mut self,
+        t_us: i64,
+        aim: &DecisionAim,
+        timing_approx: bool,
+        sound_event_id: Option<u64>,
+        latch: bool,
+    ) -> Result<u32, String> {
+        let target = self.target.as_ref().ok_or("No target is selected")?;
+        let projectile = self
+            .snapshot
+            .projectile_mm
+            .unwrap_or(target.default_projectile_diameter_mm);
+        let score = oosst_core::score_shot(target, aim.x_mm, aim.y_mm, projectile)
+            .map_err(|error| format!("Could not score shot: {error:?}"))?;
+        if latch {
+            self.trace_gate.shot(t_us);
+        }
+        let id = self.engine.as_ref().map_or(0, |e| e.shots.len() as u32);
+        let episode_id = self.episodes.as_mut().and_then(|e| e.shot(id, t_us));
+        let episode_start_us = self
+            .trace_gate
+            .episode_start_us()
+            .filter(|start| *start <= t_us)
+            .unwrap_or(t_us);
+        let previous_us = self.previous_shot_us(t_us);
+        let metrics = self.compute_metrics(t_us, aim.x_mm, aim.y_mm, &score, previous_us);
+        let input = ShotInput {
+            score: Some(ShotScore::from(&score)),
+            position_mm: Some([aim.x_mm, aim.y_mm]),
+        };
+        self.pending_shot = Some(PendingShot {
+            x_mm: aim.x_mm,
+            y_mm: aim.y_mm,
+            score,
+            pos_approx: aim.pos_approx,
+            timing_approx,
+            episode_start_us,
+            episode_id,
+            sound_event_id,
+            metrics,
+        });
+        let engine = self.engine.as_mut().ok_or("No session is active")?;
+        let effects = engine
+            .apply_mut(&SessionEvent::new(t_us, EngineCommand::Shot(input)))
+            .map_err(|error| error.to_string())?;
+        if let Some(reason) = effects.iter().find_map(|effect| match effect {
+            Effect::ShotRejected { reason, .. } => Some(*reason),
+            _ => None,
+        }) {
+            self.pending_shot = None;
+            return Err(format!("Shot rejected ({})", reason_code(reason)));
+        }
+        self.apply_effects(effects);
+        self.mark_changed();
+        self.patch_mpi_metrics();
+        Ok(id)
+    }
+
+    /// `shot.created` right after the decision (docs/17 §3.6).
+    pub(crate) fn on_shot_created(&mut self, shot: &Shot) {
+        let Some(pending) = self.pending_shot.take() else {
+            tracing::warn!(
+                id = shot.id.0,
+                "engine created a shot without station context"
+            );
+            return;
+        };
+        let mut view = ShotView {
+            id: shot.id.0,
+            episode_start_us: pending.episode_start_us,
+            t_us: shot.t_us,
+            timing_approx: pending.timing_approx,
+            number: shot.id.0 as usize + 1,
+            x_mm: pending.x_mm,
+            y_mm: pending.y_mm,
+            score_int: pending.score.score_int,
+            score_tenths: pending.score.score_tenths,
+            inner_ten: pending.score.inner_ten,
+            pos_approx: pending.pos_approx,
+            kind: shot.kind,
+            status: shot.status,
+            out_of_window: shot.out_of_window,
+            display_number: shot.number,
+            series_index: shot.series_index,
+            number_in_series: shot.number_in_series,
+            phase_index: shot.phase_index,
+            window_index: shot.window_index,
+            counted_int: shot.counted_int,
+            counted_tenths: shot.counted_tenths,
+            target_id: shot.target_id.clone(),
+            episode_id: pending.episode_id,
+            sound_event_id: pending.sound_event_id,
+            metrics: pending.metrics,
+            followthrough_complete: false,
+        };
+        view.apply_engine(shot);
+        let data = json!(view);
+        // Shots are kept in time order (late and promoted decisions).
+        let index = self
+            .snapshot
+            .shots
+            .partition_point(|other| (other.t_us, other.id) <= (view.t_us, view.id));
+        self.snapshot.shots.insert(index, view);
+        self.emit("shot.created", "shot", shot.t_us, data);
+    }
+
+    /// `shot.updated` with the full record after an engine change.
+    pub(crate) fn on_shot_updated(&mut self, shot: &Shot) {
+        let Some(view) = self.snapshot.shots.iter_mut().find(|v| v.id == shot.id.0) else {
+            return;
+        };
+        view.apply_engine(shot);
+        let data = json!(view);
+        let t_us = self.clock_us;
+        self.emit("shot.updated", "shot", t_us, data);
+    }
+
+    fn previous_shot_us(&self, t_us: i64) -> Option<i64> {
+        self.snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics() && shot.t_us < t_us)
+            .map(|shot| shot.t_us)
+            .max()
+    }
+
+    /// Session MPI of the valid shots (the 10a0 centre, docs/11 §2.2).
+    fn session_center(&self) -> (f64, f64) {
+        let shots: Vec<AnalysisShot> = self
+            .snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics())
+            .map(analysis_shot)
+            .collect();
+        let group = group_analysis(&shots);
+        (group.mpi_x_mm.unwrap_or(0.0), group.mpi_y_mm.unwrap_or(0.0))
+    }
+
+    /// Core shot metrics from the live trace's samples around `t_us`.
+    fn compute_metrics(
+        &self,
+        t_us: i64,
+        x_mm: f64,
+        y_mm: f64,
+        score: &oosst_core::Score,
+        previous_us: Option<i64>,
+    ) -> Option<Value> {
+        let points: Vec<TracePoint> = self
+            .trace_gate
+            .points()
+            .into_iter()
+            .filter(|p| p.t_us >= t_us - METRIC_HISTORY_US)
+            .collect();
+        self.metrics_for(
+            &points,
+            t_us,
+            x_mm,
+            y_mm,
+            score.score_int,
+            score.score_tenths,
+            score.inner_ten,
+            previous_us,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn metrics_for(
+        &self,
+        points: &[TracePoint],
+        t_us: i64,
+        x_mm: f64,
+        y_mm: f64,
+        score_int: u8,
+        score_tenths: u16,
+        inner_ten: bool,
+        previous_us: Option<i64>,
+    ) -> Option<Value> {
+        let target = self.target.as_ref()?;
+        let shot = AnalysisShot {
+            x_mm,
+            y_mm,
+            score_int,
+            score_tenths,
+            inner_ten,
+        };
+        let metrics = shot_metrics(
+            points,
+            target,
+            &shot,
+            t_us,
+            previous_us,
+            self.session_center(),
+            &MetricParams::default(),
+        );
+        serde_json::to_value(metrics).ok()
+    }
+
+    /// `shot.updated` after the post-shot window (FR-SHOT-006, FR-TRK-004):
+    /// the follow-through is recorded and its metrics are added.
+    pub(crate) fn complete_followthrough(&mut self) {
+        let window = post_shot_us();
+        let due: Vec<usize> = self
+            .snapshot
+            .shots
+            .iter()
+            .enumerate()
+            .filter(|(_, shot)| !shot.followthrough_complete)
+            .filter(|(_, shot)| {
+                self.last_aim_us >= shot.t_us + window
+                    || self.clock_us >= shot.t_us + window + 1_000_000
+            })
+            .map(|(index, _)| index)
+            .collect();
+        for index in due {
+            let shot = self.snapshot.shots[index].clone();
+            let points: Vec<TracePoint> = self
+                .trace_gate
+                .points()
+                .into_iter()
+                .filter(|p| p.t_us >= shot.t_us - METRIC_HISTORY_US && p.t_us <= shot.t_us + window)
+                .collect();
+            let previous_us = self.previous_shot_us(shot.t_us);
+            let metrics = if points.iter().any(|p| p.t_us <= shot.t_us) {
+                self.metrics_for(
+                    &points,
+                    shot.t_us,
+                    shot.x_mm,
+                    shot.y_mm,
+                    shot.score_int,
+                    shot.score_tenths,
+                    shot.inner_ten,
+                    previous_us,
+                )
+            } else {
+                shot.metrics.clone()
+            };
+            self.shot_points.insert(shot.id, points);
+            let view = &mut self.snapshot.shots[index];
+            view.followthrough_complete = true;
+            view.metrics = metrics;
+            let data = json!(view);
+            self.emit("shot.updated", "shot", shot.t_us, data);
+            self.mark_changed();
+        }
+    }
+
+    /// Every valid shot moves the session MPI and with it each 10a0/10a5
+    /// value: one batched `shot.metrics_patch` (docs/17 §3.6).
+    pub(crate) fn patch_mpi_metrics(&mut self) {
+        let mut patch: BTreeMap<&'static str, Map<String, Value>> = BTreeMap::new();
+        let ids: Vec<u32> = self.shot_points.keys().copied().collect();
+        for id in ids {
+            let Some(index) = self.snapshot.shots.iter().position(|s| s.id == id) else {
+                continue;
+            };
+            let shot = self.snapshot.shots[index].clone();
+            let previous_us = self.previous_shot_us(shot.t_us);
+            let Some(fresh) = self.metrics_for(
+                &self.shot_points[&id],
+                shot.t_us,
+                shot.x_mm,
+                shot.y_mm,
+                shot.score_int,
+                shot.score_tenths,
+                shot.inner_ten,
+                previous_us,
+            ) else {
+                continue;
+            };
+            let view = &mut self.snapshot.shots[index];
+            let current = view.metrics.get_or_insert_with(|| json!({}));
+            for key in ["p10a0", "p10a5"] {
+                if current.get(key) != fresh.get(key) {
+                    let value = fresh.get(key).cloned().unwrap_or(Value::Null);
+                    current[key] = value.clone();
+                    patch.entry(key).or_default().insert(id.to_string(), value);
+                }
+            }
+        }
+        if !patch.is_empty() {
+            let t_us = self.clock_us;
+            self.emit(
+                "shot.metrics_patch",
+                "shot",
+                t_us,
+                json!({"metrics": patch}),
+            );
+        }
+    }
+
+    /// `shot.promote` (docs/09 §5.3): a rejected decision becomes a shot at
+    /// its own time and aim. Station gates are overridden; the engine's
+    /// session rules (pause, preview, reject policy) still apply.
+    pub(crate) fn promote(&mut self, sound_event_id: u64) -> Result<(), String> {
+        let event = self
+            .snapshot
+            .sound_events
+            .iter()
+            .find(|event| event.id == sound_event_id)
+            .cloned()
+            .ok_or_else(|| format!("Unknown sound event {sound_event_id}"))?;
+        if event.accepted || event.promoted {
+            return Err("Only a rejected event can be promoted".to_owned());
+        }
+        let (Some(x_mm), Some(y_mm)) = (event.x_mm, event.y_mm) else {
+            return Err("The event has no aim position to score".to_owned());
+        };
+        if let Err(reason) = self.engine_gate(event.t_us) {
+            return Err(format!(
+                "Shot rejected ({}): the session rules refuse a shot at that time",
+                reason_code(reason)
+            ));
+        }
+        let aim = DecisionAim {
+            x_mm,
+            y_mm,
+            pos_approx: event.pos_approx,
+        };
+        let id = self.create_shot(
+            event.t_us,
+            &aim,
+            event.source != SoundSource::Simulator,
+            Some(sound_event_id),
+            false,
+        )?;
+        if let Some(stored) = self
+            .snapshot
+            .sound_events
+            .iter_mut()
+            .find(|e| e.id == sound_event_id)
+        {
+            stored.promoted = true;
+            stored.shot_id = Some(id);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record_camera_shot(&mut self, x_mm: f64, y_mm: f64) -> Result<(), String> {
+        if self.snapshot.input_mode != "camera" {
+            return Err("Choose Camera input when creating this session".to_owned());
+        }
+        self.refresh_clock();
+        let t_us = self.clock_us;
+        self.decide_shot(
+            t_us,
+            SoundSource::Camera,
+            Ok(DecisionAim {
+                x_mm,
+                y_mm,
+                pos_approx: false,
+            }),
+            true,
+        )
+        .map(|_| ())
+    }
+
+    /// A native-audio candidate with its interpolated aim (FR-SHOT-001).
+    pub(crate) fn record_audio_shot(
+        &mut self,
+        at: Instant,
+        aim: Result<camera::TriggerAim, String>,
+    ) -> Result<(), String> {
+        if self.snapshot.input_mode != "camera" || self.engine.is_none() {
+            return Err("No running camera session".to_owned());
+        }
+        self.refresh_clock();
+        // The trigger must be on this session's clock (A7).
+        let Some(t_us) = self
+            .clock_origin
+            .filter(|origin| at >= *origin)
+            .and_then(|_| self.session_time(at))
+        else {
+            return Err("Audio trigger predates this session".to_owned());
+        };
+        let aim = match self.accept_audio_after {
+            Some(since) if at >= since + Duration::from_millis(300) => {
+                aim.map(|trigger| DecisionAim {
+                    x_mm: trigger.aim.x_mm,
+                    y_mm: trigger.aim.y_mm,
+                    pos_approx: trigger.pos_approx,
+                })
+            }
+            // Not yet 300 ms of tracking after start or resume (G4).
+            _ => Err("Need 300 ms tracking after start or resume".to_owned()),
+        };
+        self.decide_shot(t_us, SoundSource::Audio, aim, true)
+            .map(|_| ())
+    }
+
+    /// `sim.shot`: a manual simulated shot at the current session time.
+    pub(crate) fn simulated_shot(&mut self) -> Result<(), String> {
+        if self.snapshot.input_mode != "simulator" || self.engine.is_none() {
+            return Err("Start a simulator session before firing a simulated shot".to_owned());
+        }
+        self.refresh_clock();
+        let t_us = self.clock_us;
+        // Automatic shots planned before a manual shot never fire after it.
+        self.simulator_last_us = self.simulator_last_us.max(t_us);
+        let aim = if self.simulator_tracking() {
+            self.publish_simulator_aim_at(t_us)
+                .map(|aim| DecisionAim {
+                    x_mm: aim.x_mm,
+                    y_mm: aim.y_mm,
+                    pos_approx: false,
+                })
+                .ok_or_else(|| "No simulator target selected".to_owned())
+        } else {
+            Err("The simulator is not tracking".to_owned())
+        };
+        self.decide_shot(t_us, SoundSource::Simulator, aim, false)
+            .map(|_| ())
+    }
+
+    /// Moves the last shot to the clicked position and applies the zero
+    /// change Δ to the shots and samples in `scope` and to all future
+    /// simulated aims (FR-CAL-011, FR-CAL-014, docs/10 §6.6–6.7).
+    pub(crate) fn correct_last_shot(
+        &mut self,
+        x_mm: f64,
+        y_mm: f64,
+        scope: oosst_core::correction::CorrectionScope,
+    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
+        use oosst_core::correction::{plan_last_shot_correction, CorrectionShot};
+        if self.snapshot.session_id.is_none() {
+            return Err("No session is active".to_owned());
+        }
+        self.refresh_clock();
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
+        // Deleted shots are not corrected (they keep their recorded place).
+        let shots: Vec<_> = self
+            .snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics())
+            .map(|shot| CorrectionShot {
+                number: shot.number,
+                episode_start_us: shot.episode_start_us,
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+            })
+            .collect();
+        let plan = plan_last_shot_correction(
+            target,
+            oosst_core::AimPosition {
+                x_mm: self.snapshot.zero_x_mm,
+                y_mm: self.snapshot.zero_y_mm,
+            },
+            &shots,
+            oosst_core::AimPosition { x_mm, y_mm },
+            scope,
+            SERIES_SIZE,
+        )
+        .map_err(|error| match error {
+            oosst_core::correction::CorrectionError::NoShot => "No shot to correct".to_owned(),
+            other => format!("Invalid correction: {other:?}"),
+        })?;
+        self.apply_correction_plan(&plan)?;
+        Ok(plan)
+    }
+
+    /// Plans and applies a manual zero change (FR-CAL-012) with a
+    /// calibration scope (FR-CAL-014). The core plans it
+    /// (`plan_zero_change`); the actor applies it through the same path as
+    /// a last-shot correction.
+    pub(crate) fn change_zero(
+        &mut self,
+        zero_old: oosst_core::AimPosition,
+        zero_new: oosst_core::AimPosition,
+        scope: oosst_core::correction::CorrectionScope,
+    ) -> Result<oosst_core::correction::CorrectionPlan, String> {
+        use oosst_core::correction::{plan_zero_change, CorrectionShot};
+        if self.snapshot.session_id.is_none() {
+            return Err("No session is active".to_owned());
+        }
+        self.refresh_clock();
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
+        let shots: Vec<_> = self
+            .snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics())
+            .map(|shot| CorrectionShot {
+                number: shot.number,
+                episode_start_us: shot.episode_start_us,
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+            })
+            .collect();
+        let plan = plan_zero_change(
+            target,
+            zero_old,
+            zero_new,
+            &shots,
+            scope,
+            SERIES_SIZE,
+            self.clock_us,
+        )
+        .map_err(|error| format!("Invalid zero change: {error:?}"))?;
+        self.apply_correction_plan(&plan)?;
+        Ok(plan)
+    }
+
+    /// The one application path of a planned zero change (last-shot
+    /// correction or manual zero change): shots in scope move by Δ and are
+    /// re-scored, samples in scope move, the zero and the audit entry are
+    /// stored, and a `correction` event goes to the clients.
+    fn apply_correction_plan(
+        &mut self,
+        plan: &oosst_core::correction::CorrectionPlan,
+    ) -> Result<(), String> {
+        use oosst_core::correction::rescore;
+        let target = self
+            .target
+            .as_ref()
+            .ok_or_else(|| "No target is selected".to_owned())?;
+        let mut moved = Vec::new();
+        for shot in self
+            .snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics() && plan.moves_shot(shot.number))
+        {
+            let position = plan.apply(oosst_core::AimPosition {
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+            });
+            let score = rescore(target, position)
+                .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
+            moved.push((shot.id, position, score));
+        }
+        for (id, position, score) in moved {
+            if let Some(shot) = self.snapshot.shots.iter_mut().find(|shot| shot.id == id) {
+                shot.x_mm = position.x_mm;
+                shot.y_mm = position.y_mm;
+                shot.score_int = score.score_int;
+                shot.score_tenths = score.score_tenths;
+                shot.inner_ten = score.inner_ten;
+            }
+            // Rescoring is an engine input: totals come from the core.
+            let rescore = EngineCommand::Rescore {
+                shot_id: oosst_core::session::ShotId(id),
+                input: ShotInput {
+                    score: Some(ShotScore::from(&score)),
+                    position_mm: Some([position.x_mm, position.y_mm]),
+                },
+            };
+            if let Err(error) = self.apply_command(rescore) {
+                tracing::warn!(id, %error, "rescore after correction refused");
+            }
+        }
+        self.trace_gate
+            .translate_from(plan.dx_mm, plan.dy_mm, plan.from_us);
+        for recorded in &mut self.recorded_points {
+            if plan.moves_sample(recorded.point.t_us) {
+                recorded.point.x_mm += plan.dx_mm;
+                recorded.point.y_mm += plan.dy_mm;
+            }
+        }
+        for points in self.shot_points.values_mut() {
+            for point in points.iter_mut().filter(|p| plan.moves_sample(p.t_us)) {
+                point.x_mm += plan.dx_mm;
+                point.y_mm += plan.dy_mm;
+            }
+        }
+        self.pending_shifts.push(history::SampleShift {
+            from_us: plan.from_us,
+            dx_mm: plan.dx_mm,
+            dy_mm: plan.dy_mm,
+        });
+        if self.snapshot.input_mode != "camera" {
+            self.snapshot.zero_x_mm = plan.zero_x_mm;
+            self.snapshot.zero_y_mm = plan.zero_y_mm;
+        }
+        self.snapshot
+            .corrections
+            .push(super::view::CorrectionRecord {
+                shot_number: plan.shot_number,
+                scope: plan.scope,
+                dx_mm: plan.dx_mm,
+                dy_mm: plan.dy_mm,
+                from_us: plan.from_us,
+                first_shot: plan.first_shot,
+                applied_us: self.clock_us,
+                applied_unix_ms: super::view::unix_ms(),
+            });
+        let t_us = self.clock_us;
+        self.emit(
+            "correction",
+            "shot",
+            t_us,
+            serde_json::to_value(*plan).unwrap_or(Value::Null),
+        );
+        self.mark_changed();
+        self.patch_mpi_metrics();
+        Ok(())
+    }
+}
+
+fn analysis_shot(shot: &ShotView) -> AnalysisShot {
+    AnalysisShot {
+        x_mm: shot.x_mm,
+        y_mm: shot.y_mm,
+        score_int: shot.score_int,
+        score_tenths: shot.score_tenths,
+        inner_ten: shot.inner_ten,
+    }
+}
