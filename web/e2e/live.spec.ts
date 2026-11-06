@@ -1,20 +1,27 @@
 /// <reference types="node" />
 import { Buffer } from 'node:buffer';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { decodeAimFrame, jsonFrame } from './aimFrames';
 
 test('FR-LIVE-001 creates a session and receives a scored simulated shot', async ({ page }) => {
   const trace = new Map<number, string>();
   let shotMatchesTrace = false;
   page.on('websocket', (socket) =>
     socket.on('framereceived', ({ payload }) => {
-      const event = JSON.parse(typeof payload === 'string' ? payload : payload.toString()) as {
+      // Aim samples come in binary batches with f32 coordinates (docs/17 §3.5.1).
+      for (const sample of decodeAimFrame(payload) ?? []) {
+        trace.set(sample.t_us, JSON.stringify([sample.x_mm, sample.y_mm]));
+      }
+      const event = jsonFrame(payload) as {
         type: string;
         t_us: number;
         data: { x_mm: number; y_mm: number };
-      };
-      const position = JSON.stringify([event.data.x_mm, event.data.y_mm]);
-      if (event.type === 'aim') trace.set(event.t_us, position);
-      if (event.type === 'shot.created') shotMatchesTrace = trace.get(event.t_us) === position;
+      } | null;
+      if (event?.type === 'shot.created') {
+        const position = JSON.stringify([Math.fround(event.data.x_mm), Math.fround(event.data.y_mm)]);
+        shotMatchesTrace = trace.get(event.t_us) === position;
+      }
     }),
   );
   await page.goto('/');
@@ -1459,4 +1466,159 @@ test('E2E-15 FR-PAR-008 preview mode tracks the aim but rejects shots with reaso
   await page.getByRole('button', { name: 'Preview on' }).click();
   await expect(page.getByRole('button', { name: 'Preview off' })).toBeVisible();
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+// Protocol tests (FR-NET-002, FR-NET-009; E2E-02, E2E-03). They are in this
+// file because all files share one station: a parallel worker would see the
+// session that these tests start.
+type AimSamples = Map<number, string>;
+
+/** Records every aim sample and gap message that reaches the page. */
+function recordStream(page: Page): { samples: AimSamples; gaps: unknown[] } {
+  const samples: AimSamples = new Map();
+  const gaps: unknown[] = [];
+  page.on('websocket', (socket) =>
+    socket.on('framereceived', ({ payload }) => {
+      for (const sample of decodeAimFrame(payload) ?? []) {
+        samples.set(sample.seq, JSON.stringify([sample.t_us, sample.x_mm, sample.y_mm]));
+      }
+      if (jsonFrame(payload)?.type === 'gap') gaps.push(jsonFrame(payload));
+    }),
+  );
+  return { samples, gaps };
+}
+
+function seqRange(samples: AimSamples): { first: number; last: number; contiguous: boolean } {
+  const seqs = [...samples.keys()].sort((a, b) => a - b);
+  const first = seqs[0] ?? 0;
+  const last = seqs.at(-1) ?? -1;
+  return { first, last, contiguous: seqs.length > 0 && last - first + 1 === seqs.length };
+}
+
+async function endRunningSession(request: APIRequestContext) {
+  const current = (await (await request.get('/api/v1/session')).json()) as { status: string };
+  if (current.status === 'running' || current.status === 'paused') {
+    expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  }
+}
+
+async function startSimulatedSession(request: APIRequestContext, title: string) {
+  await endRunningSession(request);
+  const created = await request.post('/api/v1/session', {
+    data: { title, target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+  });
+  expect(created.ok()).toBe(true);
+  // Free training starts when it is created (preset `start: auto`).
+  expect(((await created.json()) as { status: string }).status).toBe('running');
+}
+
+test('E2E-02 FR-NET-002 two clients receive identical aim sample sets', async ({ browser, request }) => {
+  test.setTimeout(60_000);
+  await startSimulatedSession(request, 'Two clients');
+  const shooterContext = await browser.newContext();
+  const coachContext = await browser.newContext();
+  const shooter = await shooterContext.newPage();
+  const coach = await coachContext.newPage();
+  const shooterStream = recordStream(shooter);
+  const coachStream = recordStream(coach);
+  await Promise.all([shooter.goto('/'), coach.goto('/')]);
+  for (const page of [shooter, coach]) {
+    await expect(page.getByText('STATION CONNECTED')).toBeVisible();
+    await expect(page.locator('.connection')).toHaveAttribute('data-stream-protocol', 'oosst.v1');
+  }
+  // At least 10 s of simulator streaming.
+  await shooter.waitForTimeout(10_500);
+  const a = seqRange(shooterStream.samples);
+  const b = seqRange(coachStream.samples);
+  expect(a.contiguous && b.contiguous).toBe(true);
+  expect(shooterStream.gaps).toEqual([]);
+  expect(coachStream.gaps).toEqual([]);
+  const from = Math.max(a.first, b.first);
+  const to = Math.min(a.last, b.last);
+  expect(to - from).toBeGreaterThan(250);
+  for (let seq = from; seq <= to; seq += 1) {
+    expect(coachStream.samples.get(seq), `aim seq ${seq}`).toBe(shooterStream.samples.get(seq));
+  }
+  for (const page of [shooter, coach]) {
+    await expect(page.locator('.connection')).toHaveAttribute('data-stream-gaps', '0');
+    await expect
+      .poll(async () => Number(await page.locator('.connection').getAttribute('data-aim-received')))
+      .toBeGreaterThan(250);
+    await expect
+      .poll(async () => Number(await page.locator('canvas.target-canvas').getAttribute('data-trace-points')))
+      .toBeGreaterThan(0);
+  }
+  await shooterContext.close();
+  await coachContext.close();
+  await endRunningSession(request);
+});
+
+test('E2E-03 FR-NET-002 a client resumes after 5 s offline without a missing segment', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await startSimulatedSession(request, 'Reconnect');
+  const samples: AimSamples = new Map();
+  const gaps: unknown[] = [];
+  let connections = 0;
+  let offlineUntil = 0;
+  let closeLive: (() => void) | null = null;
+  await page.routeWebSocket('**/api/v1/ws', (ws) => {
+    if (Date.now() < offlineUntil) {
+      // The station is not reachable: refuse the attempt.
+      ws.close();
+      return;
+    }
+    connections += 1;
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      for (const sample of decodeAimFrame(message) ?? []) {
+        samples.set(sample.seq, JSON.stringify([sample.t_us, sample.x_mm, sample.y_mm]));
+      }
+      if (jsonFrame(message)?.type === 'gap') gaps.push(jsonFrame(message));
+      ws.send(message);
+    });
+    closeLive = () => {
+      server.close();
+      ws.close();
+    };
+  });
+  await page.goto('/');
+  await expect(page.getByText('STATION CONNECTED')).toBeVisible();
+  await expect.poll(() => samples.size).toBeGreaterThan(60);
+  offlineUntil = Date.now() + 5_000;
+  const before = seqRange(samples).last;
+  closeLive?.();
+  await expect(page.getByText('RECONNECTING')).toBeVisible();
+  await page.waitForTimeout(5_000);
+  await expect(page.getByText('STATION CONNECTED')).toBeVisible({ timeout: 10_000 });
+  // The replay covers the offline time. Live samples follow.
+  await expect.poll(() => seqRange(samples).last, { timeout: 10_000 }).toBeGreaterThan(before + 200);
+  const range = seqRange(samples);
+  expect(range.contiguous, `aim seqs ${range.first}..${range.last}, ${samples.size} received`).toBe(true);
+  expect(gaps).toEqual([]);
+  expect(connections).toBeGreaterThanOrEqual(2);
+  const status = page.locator('.connection');
+  await expect(status).toHaveAttribute('data-stream-gaps', '0');
+  expect(Number(await status.getAttribute('data-stream-reconnects'))).toBeGreaterThanOrEqual(1);
+  await expect
+    .poll(async () => Number(await status.getAttribute('data-aim-last-seq')))
+    .toBeGreaterThan(before + 150);
+  await endRunningSession(request);
+});
+
+test('FR-NET-009 the station refuses foreign Origin and Host headers', async ({ request }) => {
+  const foreign = await request.post('/api/v1/session/action', {
+    headers: { origin: 'http://evil.example' },
+    data: { name: 'session.pause' },
+  });
+  expect(foreign.status()).toBe(403);
+  const rebinding = await request.get('/api/v1/info', { headers: { host: 'attacker.example' } });
+  expect(rebinding.status()).toBe(403);
+  const diagnostics = (await (await request.get('/api/v1/diagnostics')).json()) as {
+    security: { rejected_host: number; rejected_origin: number };
+  };
+  expect(diagnostics.security.rejected_origin).toBeGreaterThanOrEqual(1);
+  expect(diagnostics.security.rejected_host).toBeGreaterThanOrEqual(1);
 });

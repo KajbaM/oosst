@@ -170,6 +170,11 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - The station rejects WebSocket upgrades and state-changing HTTP requests whose `Origin` is not the station's own origin.
   - It validates the `Host` header (localhost, 127.0.0.1, the station's LAN IPs, its mDNS name, configured names) to block DNS-rebinding attacks.
   - The localhost `owner` role is granted only after these checks pass (`17-api-and-protocol.md` §2).
+  - *Implementation (FR-NET-009):* the allowed `Host` values are `127.0.0.1`, `localhost` and `[::1]` with the bound port. The allowed origins are `http(s)://` and these hosts with the bound port.
+  - The Vite dev server origins `http://127.0.0.1:5173` and `http://localhost:5173` are also allowed, with their hosts. Reason: the dev proxy forwards `/api` and does not change `Host`.
+  - `OOSST_ALLOWED_ORIGINS` (comma-separated origins) adds more origins and their hosts.
+  - A request without `Origin` comes from a non-browser client. The station accepts it. Browsers always send `Origin` on WebSocket upgrades and state-changing requests.
+  - The station refuses `Origin: null`. A refused request gets 403 with `{"error":{"code":"forbidden_host"|"forbidden_origin",…}}`. Diagnostics count the refusals (`security`).
 - **No outbound network connections.** No telemetry, no update checks unless the user enables them explicitly.
 - Path handling uses ids, never user-supplied file paths. All inputs are validated with schemas.
 

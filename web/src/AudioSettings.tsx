@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { requestJson } from './api';
 import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
+import { candidateDots, fireModes, reasonLabel, type SoundEvent } from './audioDetection';
+import AudioDetection from './AudioDetection';
 import './AudioSettings.css';
 
 interface AudioInput {
@@ -14,6 +16,7 @@ interface AudioConfig {
   threshold_dbfs: number;
   refractory_ms: number;
   av_offset_ms: number;
+  fire_mode?: string;
 }
 
 interface AudioStatus {
@@ -28,8 +31,13 @@ interface AudioStatus {
   captured_samples?: number;
   dropped_samples?: number;
   error?: string | null;
-  last_event?: { accepted: boolean; reason: string } | null;
-  recent_events?: { accepted: boolean; reason: string; level_dbfs?: number }[];
+  last_event?: SoundEvent | null;
+  recent_events?: SoundEvent[];
+  noise_floor_dbfs?: number | null;
+  trigger_dbfs?: number | null;
+  clock?: { residual_rms_us?: number | null; drift_ppm?: number | null };
+  training_shots?: Record<string, number>;
+  fingerprints?: Record<string, { shots: number } | null>;
 }
 
 /** Delay before a live threshold edit is sent, so a slider drag sends one request. */
@@ -47,6 +55,10 @@ export default function AudioSettings() {
   // not move the slider back while it is pending.
   const pendingThreshold = useRef<number | null>(null);
   const liveTimer = useRef<number | undefined>(undefined);
+  // Set when a detection change (for example a preset) moved the stored
+  // threshold, so the next poll replaces the local copy.
+  const reloadConfig = useRef(false);
+  const modes = useMemo(fireModes, []);
 
   async function refreshInputs() {
     try {
@@ -67,6 +79,10 @@ export default function AudioSettings() {
         if (!active) return;
         setStatus(current);
         setConfig((config) => {
+          if (reloadConfig.current) {
+            reloadConfig.current = false;
+            return { ...current.config, device_id: config?.device_id ?? current.config.device_id };
+          }
           if (!current.running) return config ?? current.config;
           const pending = pendingThreshold.current;
           return pending === null ? current.config : { ...current.config, threshold_dbfs: pending };
@@ -148,6 +164,14 @@ export default function AudioSettings() {
   const disabled = Boolean(running || busy || !config);
   const thresholdDisabled = busy || !config;
   const peakVisible = peakHold !== undefined && meterPercent(peakHold, bounds.min, bounds.max) > 0;
+  const noiseFloor = status?.noise_floor_dbfs ?? undefined;
+  const trigger = status?.trigger_dbfs ?? undefined;
+  const dots = candidateDots(status?.recent_events, bounds.min, bounds.max);
+  const residualUs = status?.clock?.residual_rms_us;
+  const timing =
+    typeof residualUs === 'number'
+      ? `Timing: clock model ±${(residualUs / 1000).toFixed(2)} ms`
+      : 'Timing: clock model (no fit yet)';
 
   return (
     <section className="settings-band audio-settings">
@@ -177,6 +201,20 @@ export default function AudioSettings() {
           {devices.map((device) => (
             <option key={device.id} value={device.id}>
               {device.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Fire mode"
+          value={config?.fire_mode ?? modes[0]}
+          onChange={(event) =>
+            setConfig((config) => (config ? { ...config, fire_mode: event.target.value } : null))
+          }
+          disabled={disabled}
+        >
+          {modes.map((mode) => (
+            <option key={mode} value={mode}>
+              {mode}
             </option>
           ))}
         </select>
@@ -288,10 +326,38 @@ export default function AudioSettings() {
               style={{ left: percent(peakHold) }}
             />
           )}
+          {noiseFloor !== undefined && meterPercent(noiseFloor, bounds.min, bounds.max) > 0 && (
+            <b
+              className="audio-meter-floor"
+              data-testid="audio-noise-floor-marker"
+              title={`Noise floor ${formatDbfs(noiseFloor)} dBFS`}
+              style={{ left: percent(noiseFloor) }}
+            />
+          )}
+          {trigger !== undefined && trigger > threshold + 0.05 && (
+            <i
+              className="audio-meter-trigger"
+              data-testid="audio-trigger-marker"
+              title={`Trigger ${formatDbfs(trigger)} dBFS (noise floor + SNR margin)`}
+              style={{ left: percent(trigger) }}
+            />
+          )}
           <i style={{ left: percent(threshold) }} />
         </div>
         <strong>{formatDbfs(level)} dBFS</strong>
         <span>{status?.sample_rate ?? 0} Hz · MONO</span>
+      </div>
+      <div className="audio-candidate-track" aria-label="Sound candidates">
+        {dots.map((dot) => (
+          <span
+            key={dot.key}
+            className={dot.accepted ? 'audio-candidate accepted' : 'audio-candidate rejected'}
+            data-testid="audio-candidate-dot"
+            title={dot.title}
+            aria-label={dot.title}
+            style={{ left: `${dot.left}%` }}
+          />
+        ))}
       </div>
       <div className="audio-meter-scale" aria-hidden="true">
         <div>
@@ -308,6 +374,12 @@ export default function AudioSettings() {
         </span>
         <span>
           Threshold <strong>{formatDbfs(threshold)}</strong> dBFS
+        </span>
+        <span>
+          Noise floor <strong>{formatDbfs(noiseFloor)}</strong> dBFS
+        </span>
+        <span>
+          Trigger <strong>{formatDbfs(trigger)}</strong> dBFS
         </span>
         <button
           className="button button-secondary audio-peak-reset"
@@ -331,7 +403,7 @@ export default function AudioSettings() {
         <span>Samples {status?.captured_samples ?? 0}</span>
         <span>Threshold candidates {status?.candidates ?? 0}</span>
         <span>Dropped samples {status?.dropped_samples ?? 0}</span>
-        <span>Timing: callback estimate</span>
+        <span>{timing}</span>
       </div>
       {status?.last_event && (
         <div className="audio-meter-note" role="status">
@@ -342,13 +414,21 @@ export default function AudioSettings() {
         <ol className="audio-decisions" aria-label="Recent trigger decisions">
           {status?.recent_events?.map((event, index) => (
             <li key={index} className={event.accepted ? 'accepted' : 'rejected'}>
-              <span>{event.accepted ? 'ACCEPTED' : 'REJECTED'}</span>
+              <span>{event.accepted ? 'ACCEPTED' : `REJECTED · ${reasonLabel(event.reason_code)}`}</span>
               {typeof event.level_dbfs === 'number' && <span>{event.level_dbfs.toFixed(1)} dBFS</span>}
               <span>{event.reason}</span>
             </li>
           ))}
         </ol>
       )}
+      <AudioDetection
+        fireMode={status?.running ? (status.config.fire_mode ?? modes[0]) : (config?.fire_mode ?? modes[0])}
+        trainingShots={status?.training_shots ?? {}}
+        fingerprints={status?.fingerprints ?? {}}
+        onChanged={() => {
+          reloadConfig.current = true;
+        }}
+      />
       {(error || status?.error) && (
         <div className="settings-warning" role="alert">
           {error || status?.error}

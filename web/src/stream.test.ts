@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  AIM_HEADER_BYTES,
+  AIM_RECORD_BYTES,
+  StationStream,
+  clockSample,
+  decodeAimBatch,
+  percentile,
+} from './stream';
+import type { StreamStatus } from './stream';
+import type { WireEvent } from './types';
+
+class FakeSocket {
+  binaryType: BinaryType = 'blob';
+  readyState = 0;
+  sent: Record<string, unknown>[] = [];
+  onopen: ((event: Event) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as Record<string, unknown>);
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.({} as CloseEvent);
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.({} as Event);
+  }
+  receive(data: unknown) {
+    this.onmessage?.({ data: data instanceof ArrayBuffer ? data : JSON.stringify(data) } as MessageEvent);
+  }
+}
+
+/** Builds a binary aim batch as the station encodes it (docs/17 §3.5.1). */
+function aimBatch(firstSeq: number, samples: [number, number, number][]): ArrayBuffer {
+  const buffer = new ArrayBuffer(AIM_HEADER_BYTES + samples.length * AIM_RECORD_BYTES);
+  const view = new DataView(buffer);
+  view.setUint8(0, 1);
+  view.setUint8(1, 1);
+  view.setUint16(2, samples.length, true);
+  view.setBigUint64(4, BigInt(firstSeq), true);
+  samples.forEach(([t, x, y], index) => {
+    const at = AIM_HEADER_BYTES + index * AIM_RECORD_BYTES;
+    view.setBigInt64(at, BigInt(t), true);
+    view.setFloat32(at + 8, x, true);
+    view.setFloat32(at + 12, y, true);
+    view.setUint16(at + 16, 1, true);
+    view.setUint8(at + 18, 255);
+  });
+  return buffer;
+}
+
+function setup() {
+  const sockets: FakeSocket[] = [];
+  const events: WireEvent[] = [];
+  const statuses: StreamStatus[] = [];
+  let now = 1000;
+  const stream = new StationStream({
+    url: 'ws://station/api/v1/ws',
+    onEvent: (event) => events.push(event),
+    onStatus: (status) => statuses.push(status),
+    createSocket: () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket;
+    },
+    now: () => now,
+  });
+  stream.start();
+  return { stream, sockets, events, statuses, advance: (ms: number) => (now += ms) };
+}
+
+const welcome = (epoch: string, aimLast = 0) => ({
+  type: 'welcome',
+  data: {
+    protocol: 'oosst.v1',
+    epoch,
+    channels: { aim: { last_seq: aimLast, buffer_from_seq: 1 }, state: { last_seq: 3, buffer_from_seq: 1 } },
+    snapshot: {
+      session: { status: 'running' },
+      messages: [{ type: 'state', ch: 'state', seq: 3, t_us: 5, data: { status: 'running' } }],
+    },
+  },
+});
+
+describe('station stream client (FR-NET-002)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('decodes the binary aim batch layout', () => {
+    const batch = decodeAimBatch(aimBatch(41, [[1000, 1.5, -2.25]]));
+    expect(batch).toEqual({
+      firstSeq: 41,
+      episodeId: null,
+      records: [{ t_us: 1000, x_mm: 1.5, y_mm: -2.25, flags: 1, conf: 255, methods: 0 }],
+    });
+    expect(decodeAimBatch(new ArrayBuffer(10))).toBeNull();
+  });
+
+  it('passes bare events through for a server without handshake (legacy mode)', () => {
+    const { sockets, events, statuses, stream } = setup();
+    sockets[0].open();
+    expect(statuses.at(-1)?.state).toBe('connected');
+    expect(sockets[0].sent[0]).toMatchObject({ type: 'hello', data: { protocol: 'oosst.v1', want: ['*'] } });
+    sockets[0].receive({ type: 'aim', seq: 5, t_us: 1, data: { x_mm: 0, y_mm: 0 } });
+    sockets[0].receive({ type: 'aim', seq: 9, t_us: 2, data: { x_mm: 0, y_mm: 0 } });
+    expect(events.map((event) => event.seq)).toEqual([5, 9]);
+    stream.stop();
+  });
+
+  it('applies the welcome snapshot and turns binary batches into aim events', () => {
+    const { sockets, events, stream } = setup();
+    sockets[0].open();
+    sockets[0].receive(welcome('e1', 10));
+    expect(events[0]).toMatchObject({ type: 'state', data: { status: 'running' } });
+    sockets[0].receive(
+      aimBatch(11, [
+        [100, 1, 2],
+        [110, 3, 4],
+      ]),
+    );
+    expect(events.slice(1)).toEqual([
+      {
+        type: 'aim',
+        ch: 'aim',
+        seq: 11,
+        t_us: 100,
+        data: { x_mm: 1, y_mm: 2, flags: 1, conf: 255, methods: 0 },
+      },
+      {
+        type: 'aim',
+        ch: 'aim',
+        seq: 12,
+        t_us: 110,
+        data: { x_mm: 3, y_mm: 4, flags: 1, conf: 255, methods: 0 },
+      },
+    ]);
+    // A duplicate seq is dropped.
+    sockets[0].receive(aimBatch(12, [[110, 3, 4]]));
+    expect(events).toHaveLength(3);
+    stream.stop();
+  });
+
+  it('resumes from the last seq after a reconnect and keeps the view', () => {
+    const { sockets, events, statuses, stream } = setup();
+    sockets[0].open();
+    sockets[0].receive(welcome('e1', 10));
+    sockets[0].receive(aimBatch(11, [[100, 1, 2]]));
+    sockets[0].receive({ type: 'shot', ch: 'shot', seq: 4, t_us: 100, data: {} });
+    sockets[0].close();
+    expect(statuses.at(-1)).toMatchObject({ state: 'reconnecting', reconnects: 1 });
+    vi.advanceTimersByTime(250);
+    expect(sockets).toHaveLength(2);
+    sockets[1].open();
+    expect(sockets[1].sent[0]).toMatchObject({
+      type: 'hello',
+      data: { resume: { epoch: 'e1', from_seq: { aim: 12, state: 4, shot: 5 } } },
+    });
+    const before = events.length;
+    sockets[1].receive(welcome('e1', 20));
+    // Resumed: the replay follows, the snapshot is not applied again.
+    expect(events).toHaveLength(before);
+    sockets[1].receive(aimBatch(12, [[110, 1, 2]]));
+    expect(events.at(-1)?.seq).toBe(12);
+    expect(statuses.at(-1)?.gaps).toBe(0);
+    stream.stop();
+  });
+
+  it('reports gaps explicitly and asks for a snapshot', () => {
+    const { sockets, events, stream } = setup();
+    sockets[0].open();
+    sockets[0].receive(welcome('e1', 10));
+    sockets[0].receive({ type: 'gap', ch: 'aim', data: { from_seq: 11, to_seq: 20, reason: 'expired' } });
+    expect(events.at(-1)).toMatchObject({ type: 'gap', ch: 'aim' });
+    expect(sockets[0].sent.at(-1)).toEqual({ type: 'snapshot.get' });
+    sockets[0].receive(aimBatch(21, [[1, 0, 0]]));
+    expect(events.at(-1)?.seq).toBe(21);
+    // A jump without a gap message becomes a client-detected gap.
+    sockets[0].receive(aimBatch(30, [[2, 0, 0]]));
+    expect(events.at(-2)).toMatchObject({ type: 'gap', data: { from_seq: 22, to_seq: 29 } });
+    stream.stop();
+  });
+
+  it('estimates the clock offset from the best ping and reports client.perf (FR-NET-005)', () => {
+    expect(clockSample(1000, 6000, 6100, 1300)).toEqual({ offset: 4900, rtt: 200 });
+    expect(percentile([5, 1, 3, 2, 4], 50)).toBe(3);
+    expect(percentile([], 95)).toBeNull();
+    const { sockets, statuses, stream, advance } = setup();
+    sockets[0].open();
+    sockets[0].receive(welcome('e1'));
+    vi.advanceTimersByTime(0);
+    const ping = sockets[0].sent.at(-1) as { type: string; data: { t0: number } };
+    expect(ping.type).toBe('ping');
+    advance(2);
+    sockets[0].receive({
+      type: 'pong',
+      data: { t0: ping.data.t0, t1: 50_000, t2: 50_100, session_offset_us: 40_000 },
+    });
+    expect(statuses.at(-1)?.rttMs).toBeCloseTo(1.9);
+    // Session t_us 10 000 = station 50 000 µs ≈ client 1001 ms; received at 1012 ms.
+    advance(10);
+    sockets[0].receive(aimBatch(1, [[10_000, 0, 0]]));
+    vi.advanceTimersByTime(1000);
+    const perf = sockets[0].sent.find((message) => message.type === 'client.perf') as {
+      data: Record<string, number>;
+    };
+    expect(perf.data.aim_received).toBe(1);
+    expect(perf.data.e2e_p50_ms).toBeCloseTo(11, 0);
+    expect(perf.data.rtt_ms).toBeCloseTo(1.9);
+    expect(statuses.at(-1)?.e2eP50Ms).toBeCloseTo(11, 0);
+    stream.stop();
+  });
+});

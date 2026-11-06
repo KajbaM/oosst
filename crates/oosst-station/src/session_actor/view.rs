@@ -260,6 +260,10 @@ pub struct Snapshot {
     pub episodes_discarded: u32,
     #[serde(default)]
     pub aiming_state: Option<AimingState>,
+    /// The current phase accepts shots (G1 `phase_closed` when false);
+    /// `None` without a session engine.
+    #[serde(default)]
+    pub phase_accepts_shots: Option<bool>,
     /// The open aiming episode (docs/17 §3.4).
     #[serde(default)]
     pub current_episode_id: Option<u64>,
@@ -316,6 +320,7 @@ impl Default for Snapshot {
             episodes_discarded: 0,
             aiming_state: None,
             current_episode_id: None,
+            phase_accepts_shots: None,
             projectile_mm: None,
             discard_at_us: None,
         }

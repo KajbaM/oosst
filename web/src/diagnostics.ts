@@ -35,7 +35,11 @@ export interface StationDiagnostics {
     lag_occurrences: number;
     lagged_events: number;
     events_broadcast: number | null;
+    /** Stream hub (FR-NET-002); absent in older station builds. */
+    hub?: StreamHubDiagnostics;
   };
+  /** Origin/Host rejections (FR-NET-009). */
+  security?: { rejected_host: number; rejected_origin: number };
   camera: {
     selected_device_id: string | null;
     performance: CameraPerformance | null;
@@ -55,6 +59,28 @@ export interface StationDiagnostics {
       }
     | { available: false };
   settings: { app_load_error: string | null; camera_load_error: string | null };
+}
+
+/** One connected WebSocket client with its last `client.perf` (FR-NET-005). */
+export interface StreamClientDiagnostics {
+  client_id: string;
+  client_name: string;
+  connected_s: number;
+  queued: number;
+  sent: number;
+  dropped: number;
+  gaps: number;
+  perf: Partial<Record<'e2e_p50_ms' | 'e2e_p95_ms' | 'render_fps' | 'rtt_ms' | 'offset_ms', number>> | null;
+  perf_age_s: number | null;
+}
+
+export interface StreamHubDiagnostics {
+  epoch: string;
+  dropped_events: number;
+  gaps: number;
+  hub_lagged_events: number;
+  retract_unmatched: number;
+  clients: StreamClientDiagnostics[];
 }
 
 export interface CameraPerformance {

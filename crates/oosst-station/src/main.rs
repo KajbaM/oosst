@@ -1,10 +1,7 @@
 use anyhow::Context;
 use axum::{
     body::Body,
-    extract::{
-        ws::{Message, WebSocket},
-        Path, Query, State, WebSocketUpgrade,
-    },
+    extract::{Path, Query, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -29,9 +26,14 @@ mod camera;
 mod cli;
 mod diagnostics;
 mod history;
+mod hub;
 mod presets;
+mod protocol;
+mod security;
 mod session_actor;
 mod session_api;
+mod shot_decision;
+mod ws;
 
 pub(crate) use session_actor::{Command, ShotView, Snapshot};
 
@@ -48,6 +50,8 @@ struct AppState {
     app_settings: Arc<app_settings::AppSettingsStore>,
     audio: Arc<audio::AudioService>,
     stats: Arc<diagnostics::StationStats>,
+    /// Live stream hub fed by `events` (FR-NET-002, `ws`).
+    hub: hub::Hub,
 }
 
 #[derive(Clone, Serialize)]
@@ -117,6 +121,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let (commands, command_rx) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
+    // The hub subscribes before any producer runs, so it sees every event.
+    let stats = Arc::new(diagnostics::StationStats::new());
+    let hub = hub::Hub::new(hub::HubConfig::default(), Arc::clone(&stats));
+    hub.spawn_pump(events.subscribe());
     let (history_store, history_writer) =
         history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
     tokio::spawn(session_actor::run_actor_with_history(
@@ -157,10 +165,50 @@ async fn main() -> anyhow::Result<()> {
         camera_settings,
         app_settings,
         audio: Arc::new(audio::AudioService::new()),
-        stats: Arc::new(diagnostics::StationStats::new()),
+        stats,
+        hub,
     };
     tokio::spawn(run_inputs(state.clone()));
-    let app = Router::new()
+
+    let mut bound = None;
+    let mut last_error = None;
+    for port in cli::candidate_ports(options.port, defaults.station.port) {
+        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
+            Ok(listener) => {
+                bound = Some(listener);
+                break;
+            }
+            Err(error) => {
+                tracing::warn!(port, %error, "station port unavailable");
+                last_error = Some(error);
+            }
+        }
+    }
+    let listener = match (bound, last_error) {
+        (Some(listener), _) => listener,
+        (None, Some(error)) => {
+            return Err(error).context("binding OOSST to the local station port")
+        }
+        (None, None) => anyhow::bail!("no station port to bind"),
+    };
+    let address = listener.local_addr()?;
+    let app = router(state, security::Policy::from_env(address.port()));
+    println!("OOSST station ready at http://{address}");
+    if options.open_browser {
+        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
+            tracing::warn!(%error, "could not open the browser; open the URL manually");
+        }
+    }
+    axum::serve(listener, app).await.context("serving station")
+}
+
+/// The station HTTP router behind the Origin/Host guard (FR-NET-009).
+fn router(state: AppState, policy: security::Policy) -> Router {
+    let guard = security::Guard {
+        policy: Arc::new(policy),
+        stats: Arc::clone(&state.stats),
+    };
+    Router::new()
         .route("/api/v1/info", get(info))
         .route("/api/v1/devices/audio", get(audio_devices))
         .route("/api/v1/audio", get(audio_status))
@@ -168,6 +216,13 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/audio/stop", post(audio_stop))
         .route("/api/v1/audio/threshold", put(audio_set_threshold))
         .route("/api/v1/audio/peak/reset", post(audio_reset_peak))
+        .route("/api/v1/audio/preset", put(audio_set_preset))
+        .route("/api/v1/audio/snippets/{id}", get(audio_snippet))
+        .route("/api/v1/audio/fingerprint", post(audio_train_fingerprint))
+        .route(
+            "/api/v1/audio/fingerprint/{fire_mode}",
+            axum::routing::delete(audio_delete_fingerprint),
+        )
         .route("/api/v1/diagnostics", get(diagnostics::diagnostics))
         .route("/api/v1/settings", get(settings))
         .route("/api/v1/settings/schema", get(settings_schema))
@@ -235,40 +290,11 @@ async fn main() -> anyhow::Result<()> {
             "/api/v1/session/correct-shot",
             post(session_api::correct_shot),
         )
-        .route("/api/v1/ws", get(websocket))
+        .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
-        .with_state(state);
-
-    let mut bound = None;
-    let mut last_error = None;
-    for port in cli::candidate_ports(options.port, defaults.station.port) {
-        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
-            Ok(listener) => {
-                bound = Some(listener);
-                break;
-            }
-            Err(error) => {
-                tracing::warn!(port, %error, "station port unavailable");
-                last_error = Some(error);
-            }
-        }
-    }
-    let listener = match (bound, last_error) {
-        (Some(listener), _) => listener,
-        (None, Some(error)) => {
-            return Err(error).context("binding OOSST to the local station port")
-        }
-        (None, None) => anyhow::bail!("no station port to bind"),
-    };
-    let address = listener.local_addr()?;
-    println!("OOSST station ready at http://{address}");
-    if options.open_browser {
-        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
-            tracing::warn!(%error, "could not open the browser; open the URL manually");
-        }
-    }
-    axum::serve(listener, app).await.context("serving station")
+        .layer(axum::middleware::from_fn_with_state(guard, security::guard))
+        .with_state(state)
 }
 
 async fn audio_devices() -> Result<Json<Value>, (StatusCode, String)> {
@@ -287,8 +313,12 @@ async fn audio_start(
     State(state): State<AppState>,
     Json(config): Json<audio::AudioConfig>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    let patch = config
+        .settings_patch()
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    let settings = patch_app_settings(&state, patch).await?;
     let audio = Arc::clone(&state.audio);
-    tokio::task::spawn_blocking(move || audio.start(config))
+    tokio::task::spawn_blocking(move || audio.start(config, settings))
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
@@ -323,7 +353,87 @@ async fn audio_set_threshold(
         .audio
         .set_threshold(request.threshold_dbfs)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    patch_app_settings(
+        &state,
+        json!({"audio": {"abs_threshold_db": request.threshold_dbfs}}),
+    )
+    .await?;
     Ok(Json(state.audio.status()))
+}
+
+/// Applies a validated settings patch, saves it and gives it to the audio
+/// service and the vision worker (A3: one settings document).
+async fn patch_app_settings(
+    state: &AppState,
+    patch: Value,
+) -> Result<Arc<oosst_core::settings::Settings>, (StatusCode, String)> {
+    let store = Arc::clone(&state.app_settings);
+    let settings = tokio::task::spawn_blocking(move || store.patch(&patch))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+    state
+        .camera_settings
+        .tracking
+        .app
+        .store(Arc::clone(&settings));
+    state.audio.apply_settings(Arc::clone(&settings));
+    Ok(settings)
+}
+
+#[derive(Deserialize)]
+struct PresetRequest {
+    preset: oosst_core::settings::AudioPreset,
+}
+
+/// Selects an audio preset and writes its bundle (docs/09 §5.1a).
+async fn audio_set_preset(
+    State(state): State<AppState>,
+    Json(request): Json<PresetRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let settings = patch_app_settings(
+        &state,
+        oosst_core::audio::gates::preset_patch(request.preset),
+    )
+    .await?;
+    Ok(Json(json!({"settings": *settings})))
+}
+
+/// The candidate's audio snippet as WAV (docs/09 §8, FR-SHOT-009).
+async fn audio_snippet(State(state): State<AppState>, Path(id): Path<u64>) -> Response {
+    match state.audio.snippet_wav(id) {
+        Some(bytes) => ([(header::CONTENT_TYPE, "audio/wav")], bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, "No snippet for this sound event").into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct FingerprintRequest {
+    fire_mode: oosst_core::audio::FireMode,
+    n_shots: usize,
+}
+
+/// "Learn my shot" from the last accepted shots (docs/09 §5.1).
+async fn audio_train_fingerprint(
+    State(state): State<AppState>,
+    Json(request): Json<FingerprintRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let print = state
+        .audio
+        .train_fingerprint(request.fire_mode, request.n_shots)
+        .map_err(|error| (StatusCode::CONFLICT, error))?;
+    Ok(Json(json!(print)))
+}
+
+async fn audio_delete_fingerprint(
+    State(state): State<AppState>,
+    Path(fire_mode): Path<oosst_core::audio::FireMode>,
+) -> StatusCode {
+    if state.audio.delete_fingerprint(fire_mode) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }
 
 async fn audio_reset_peak(
@@ -680,59 +790,16 @@ async fn history_metrics(
         .ok_or((StatusCode::NOT_FOUND, "Session not found".into()))
 }
 
-async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> impl IntoResponse {
-    upgrade.on_upgrade(move |socket| stream_events(socket, state))
-}
-
-async fn stream_events(mut socket: WebSocket, state: AppState) {
-    let _client = state.stats.client();
-    let mut receiver = state.events.subscribe();
+/// The current session snapshot from the actor, for a `welcome` sent
+/// before any `state` message was published (docs/17 §3.4). Bounded wait.
+async fn session_snapshot_value(state: &AppState) -> Option<Value> {
     let (reply, result) = oneshot::channel();
-    if state.commands.send(Command::Snapshot(reply)).await.is_ok() {
-        if let Ok(snapshot) = result.await {
-            let welcome = json!({"type":"state", "ch":"state", "seq":0, "t_us":snapshot.elapsed_us, "data":snapshot});
-            if socket
-                .send(Message::Text(welcome.to_string().into()))
-                .await
-                .is_err()
-            {
-                return;
-            }
-        }
-    }
-    let trace_settings =
-        json!({"type":"trace_settings","ch":"state","data":state.camera_settings.snapshot().trace});
-    if socket
-        .send(Message::Text(trace_settings.to_string().into()))
+    state.commands.send(Command::Snapshot(reply)).await.ok()?;
+    let snapshot = time::timeout(Duration::from_millis(250), result)
         .await
-        .is_err()
-    {
-        return;
-    }
-    loop {
-        tokio::select! {
-            event = receiver.recv() => match event {
-                Ok(event) => {
-                    if socket.send(Message::Text(serde_json::to_string(&event).unwrap_or_default().into())).await.is_err() { break; }
-                    state.stats.event_sent();
-                }
-                Err(broadcast::error::RecvError::Lagged(count)) => {
-                    state.stats.lagged(count);
-                    let gap = json!({"type":"gap", "ch":"aim", "data":{"dropped":count}});
-                    if socket.send(Message::Text(gap.to_string().into())).await.is_err() { break; }
-                }
-                Err(broadcast::error::RecvError::Closed) => break,
-            },
-            incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Close(_))) | None => break,
-                Some(Ok(Message::Ping(payload))) => {
-                    if socket.send(Message::Pong(payload)).await.is_err() { break; }
-                }
-                Some(Err(_)) => break,
-                _ => {}
-            }
-        }
-    }
+        .ok()?
+        .ok()?;
+    serde_json::to_value(snapshot).ok()
 }
 
 async fn index() -> Response {
@@ -790,8 +857,7 @@ fn target_data(id: &str) -> Option<&'static str> {
 async fn run_inputs(state: AppState) {
     let mut ticker = time::interval(Duration::from_millis(20));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut pending = Vec::<audio::SoundCandidate>::new();
-    let mut trigger_seq = 0_u64;
+    let mut decider = shot_decision::ShotDecider::default();
     let mut last_camera_sequence = None;
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
@@ -871,69 +937,12 @@ async fn run_inputs(state: AppState) {
             last_camera_sequence = None;
             camera_visible = false;
         }
-        while let Some(candidate) = state.audio.pop_candidate() {
-            pending.push(candidate);
+        if !decider
+            .poll(&state, &snapshot, active, selected.as_deref())
+            .await
+        {
+            return;
         }
-        let mut remaining = Vec::new();
-        for candidate in pending.drain(..) {
-            let aim = if !candidate.is_active() {
-                Err("Audio capture stopped or changed before decision".to_owned())
-            } else if active {
-                selected
-                    .as_ref()
-                    .ok_or_else(|| "No camera selected".to_owned())
-                    .and_then(|id| {
-                        state
-                            .camera_settings
-                            .aim_at(id, &snapshot.target_id, candidate.at)
-                    })
-            } else {
-                Err("No running camera session".to_owned())
-            };
-            if active
-                && aim
-                    .as_ref()
-                    .is_err_and(|error| error.contains("Waiting for camera samples"))
-                && Instant::now() < candidate.at + Duration::from_millis(75)
-            {
-                remaining.push(candidate);
-                continue;
-            }
-            let (reply, result) = oneshot::channel();
-            if state
-                .commands
-                .send(Command::AudioShot {
-                    at: candidate.at,
-                    aim,
-                    reply,
-                })
-                .await
-                .is_err()
-            {
-                return;
-            }
-            let decision = match result.await {
-                Ok(Ok(())) => {
-                    json!({"accepted":true,"reason":"shot recorded","level_dbfs":candidate.level_dbfs})
-                }
-                Ok(Err(error)) => {
-                    json!({"accepted":false,"reason":error,"level_dbfs":candidate.level_dbfs})
-                }
-                Err(_) => return,
-            };
-            state.audio.record_event(decision.clone());
-            // Every trigger decision reaches the clients, so a rejected shot
-            // and its reason are visible in the live view (A10).
-            trigger_seq += 1;
-            let _ = state.events.send(ServerEvent {
-                kind: "trigger",
-                ch: "audio",
-                seq: trigger_seq,
-                t_us: snapshot.elapsed_us,
-                data: decision,
-            });
-        }
-        pending = remaining;
     }
 }
 
@@ -966,7 +975,7 @@ mod tests {
         time::sleep(Duration::from_millis(350)).await;
         let at = Instant::now();
         let audio = Arc::new(audio::AudioService::new());
-        audio.inject_threshold_sample(0.2, at);
+        audio.inject_candidate(oosst_core::audio::FireMode::Dry, -14.0, at);
         let state = AppState {
             history: None,
             commands: commands.clone(),
@@ -977,6 +986,10 @@ mod tests {
             )),
             audio: audio.clone(),
             stats: Arc::new(diagnostics::StationStats::new()),
+            hub: hub::Hub::new(
+                hub::HubConfig::default(),
+                Arc::new(diagnostics::StationStats::new()),
+            ),
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {
@@ -1009,7 +1022,7 @@ mod tests {
             .await
             .expect("pause command");
         result.await.expect("reply").expect("pause");
-        audio.inject_threshold_sample(0.2, Instant::now());
+        audio.inject_candidate(oosst_core::audio::FireMode::Dry, -14.0, Instant::now());
         time::timeout(Duration::from_secs(1), async {
             while audio.status()["last_event"]["accepted"] != false {
                 tokio::task::yield_now().await;

@@ -468,6 +468,11 @@ impl Actor {
         }
         self.snapshot.summary = Some(summary);
         self.snapshot.actions = available_actions(engine);
+        self.snapshot.phase_accepts_shots = Some(engine.current_step.is_some_and(|step| {
+            engine
+                .step_phase(step)
+                .is_some_and(|(_, phase)| phase.accept_shots && phase.shot_kind.is_some())
+        }));
     }
 }
 
