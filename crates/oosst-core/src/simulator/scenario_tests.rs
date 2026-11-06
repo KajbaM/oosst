@@ -322,12 +322,24 @@ fn fr_sim_001_fault_windows_and_clock_jumps() {
             t_s: 30.0,
             jump_ms: 40.0,
         },
+        Event::MicrophoneDisconnect {
+            t_s: 40.0,
+            duration_s: 3.0,
+        },
     ];
     assert!(!in_fault(&events, 9_999_999, FaultDevice::Camera));
     assert!(in_fault(&events, 10_000_000, FaultDevice::Camera));
     assert!(!in_fault(&events, 12_000_000, FaultDevice::Camera));
     assert!(!in_fault(&events, 11_000_000, FaultDevice::Microphone));
     assert!(in_fault(&events, 20_100_000, FaultDevice::Microphone));
+    assert!(!in_fault(&events, 20_100_000, FaultDevice::MicrophoneLink));
+    assert!(in_fault(&events, 41_000_000, FaultDevice::MicrophoneLink));
+    assert!(!in_fault(&events, 41_000_000, FaultDevice::Microphone));
+    assert!(!in_fault(&events, 43_000_000, FaultDevice::MicrophoneLink));
+    assert_eq!(
+        serde_json::to_value(&events[3]).expect("json")["type"],
+        "microphone_disconnect"
+    );
     assert_eq!(clock_jump_us(&events, 29_999_999), 0);
     assert_eq!(clock_jump_us(&events, 30_000_000), 40_000);
 }
