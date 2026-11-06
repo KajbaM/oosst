@@ -66,9 +66,15 @@
 .target-tools .replay-transport .replay-position {
   width: 84px;
 }
-.target-tools-bottom .target-zoom {
+.target-tools.target-tools-bottom .target-zoom {
   width: 56px;
 }
-.target-tools-bottom select[aria-label='Zoom mode'] {
+.target-tools.target-tools-bottom select[aria-label='Zoom mode'] {
   max-width: 120px;
+}
+/* Keep the replay and zoom row on one line on 1366 px screens. */
+@media (max-width: 1500px) {
+  .target-tools.target-tools-bottom .target-zoom {
+    display: none;
+  }
 }

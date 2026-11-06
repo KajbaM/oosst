@@ -22,6 +22,10 @@
 .topbar-session.status-paused {
   color: #f0b35a;
 }
+/* The session runtime adds controls: wrap them on narrow screens. */
+.session-actions {
+  flex-wrap: wrap;
+}
 .session-actions .icon-button.active {
   border-color: #ffb000;
   color: #ffb000;
