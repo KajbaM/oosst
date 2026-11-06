@@ -1,0 +1,333 @@
+//! Tests of the scenario-driven simulator (FR-SIM-001, FR-SIM-002,
+//! FR-CAP-011; docs/19 §4).
+
+use super::render::FrameRenderer;
+use super::scenario::{clock_jump_us, in_fault, Event, FaultDevice, PixelFormat, Scenario};
+use super::sound::{scheduled_sounds, MicSynth, SoundKind};
+use super::trajectory::{Phase, Trajectory};
+use super::truth::ground_truth;
+use crate::audio::{OnsetConfig, OnsetDetector};
+use crate::settings::Settings;
+use crate::vision::d2::D2;
+use crate::vision::d3::D3;
+use crate::vision::fusion::FusedDetector;
+use crate::vision::live_d1::LiveD1;
+use crate::vision::{Detector, Hints, LumaFrame};
+use crate::{camera_to_aim, Target};
+
+const BASIC: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
+const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
+const E2E: &str = include_str!("../../../../testdata/scenarios/e2e_disconnect.json");
+const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+
+fn target() -> Target {
+    Target::load(AP).expect("target")
+}
+
+fn scenario(json: &str) -> Scenario {
+    Scenario::from_json(json).expect("scenario")
+}
+
+fn trajectory(scenario: &Scenario) -> Trajectory {
+    Trajectory::new(scenario, target().black.diameter_mm)
+}
+
+#[test]
+fn fr_sim_001_bundled_scenarios_parse_and_bad_files_are_rejected() {
+    for json in [BASIC, ACCURACY, E2E] {
+        let parsed = scenario(json);
+        assert_eq!(parsed.target_id, "issf_10m_air_pistol");
+    }
+    let basic = scenario(BASIC);
+    assert_eq!(basic.format, PixelFormat::Mjpeg);
+    assert_eq!(basic.frame_interval(), (1, 100));
+    assert_eq!(basic.events.len(), 3);
+    let mut value: serde_json::Value = serde_json::from_str(BASIC).expect("json");
+    value["shooter"]["hold_sigma"] = 1.0.into();
+    let error = Scenario::from_json(&value.to_string()).expect_err("unknown field");
+    assert!(error.contains("hold_sigma"), "{error}");
+    let mut value: serde_json::Value = serde_json::from_str(BASIC).expect("json");
+    value["orientation"]["rotate"] = 180.into();
+    assert!(Scenario::from_json(&value.to_string())
+        .expect_err("rotation")
+        .contains("orientation.rotate"));
+    let mut value: serde_json::Value = serde_json::from_str(BASIC).expect("json");
+    value["exposure_us"] = 20_000.into();
+    assert!(
+        Scenario::from_json(&value.to_string()).is_err(),
+        "exposure longer than the frame"
+    );
+    let mut value: serde_json::Value = serde_json::from_str(BASIC).expect("json");
+    value["events"][0]["type"] = "meteor".into();
+    assert!(Scenario::from_json(&value.to_string()).is_err());
+}
+
+#[test]
+fn fr_sim_001_trajectory_follows_the_cycle_and_is_deterministic() {
+    let basic = scenario(BASIC);
+    let path = trajectory(&basic);
+    let again = trajectory(&basic);
+    assert_eq!(path.cycles().len(), 20, "20 shots fit in 360 s");
+    let park = path.park();
+    let frame_half_mm = 320.0 / 1.7;
+    assert!(
+        park.y_mm > frame_half_mm + 29.75,
+        "park point is outside the frame"
+    );
+    let mut previous_end = 0;
+    for cycle in path.cycles() {
+        let off_s = (cycle.approach_start_us - cycle.start_us) as f64 / 1e6;
+        let approach_s = (cycle.hold_start_us - cycle.approach_start_us) as f64 / 1e6;
+        let aim_s = (cycle.shot_us - cycle.hold_start_us) as f64 / 1e6;
+        assert!((3.0..=8.0).contains(&off_s), "off target {off_s}");
+        assert!((1.0..=2.0).contains(&approach_s), "approach {approach_s}");
+        assert!((4.0..=9.0).contains(&aim_s), "aim time {aim_s}");
+        assert_eq!(cycle.follow_end_us - cycle.shot_us, 1_500_000);
+        assert_eq!(cycle.start_us, previous_end);
+        previous_end = cycle.follow_end_us;
+        assert_eq!(path.phase_at(cycle.start_us + 700_000), Phase::OffTarget);
+        assert_eq!(path.aim_at(cycle.start_us + 700_000), park);
+        assert_eq!(path.phase_at(cycle.shot_us), Phase::Hold);
+        assert_eq!(path.phase_at(cycle.shot_us + 1), Phase::FollowThrough);
+    }
+    // Pure function of time, continuous at the 1 ms scale.
+    let (mut previous, mut largest_step) = (path.aim_at(0), 0.0_f64);
+    for t_us in (0..basic.duration_us()).step_by(1000) {
+        let aim = path.aim_at(t_us);
+        assert_eq!(aim, again.aim_at(t_us));
+        largest_step = largest_step.max(libm::hypot(
+            aim.x_mm - previous.x_mm,
+            aim.y_mm - previous.y_mm,
+        ));
+        previous = aim;
+    }
+    assert!(largest_step < 2.0, "largest 1 ms step {largest_step} mm");
+}
+
+#[test]
+fn fr_sim_001_hold_spread_matches_hold_sigma() {
+    let mut basic = scenario(BASIC);
+    basic.shots.count = 400;
+    basic.duration_s = 10_000.0;
+    basic.shooter.tremor_mm = 0.0;
+    basic.shooter.pulse_mm = 0.0;
+    basic.shooter.breath_mm = 0.0;
+    basic.shooter.flinch_mm = 0.0;
+    basic.shooter.corrections_per_s = 0.0;
+    let path = trajectory(&basic);
+    let shots: Vec<_> = path
+        .cycles()
+        .iter()
+        .map(|c| path.aim_at(c.shot_us))
+        .collect();
+    let n = shots.len() as f64;
+    let sd = |pick: fn(&crate::AimPosition) -> f64| {
+        let mean = shots.iter().map(pick).sum::<f64>() / n;
+        libm::sqrt(
+            shots
+                .iter()
+                .map(|a| (pick(a) - mean) * (pick(a) - mean))
+                .sum::<f64>()
+                / n,
+        )
+    };
+    let (sx, sy) = (sd(|a| a.x_mm), sd(|a| a.y_mm));
+    assert!(
+        (sx - 4.0).abs() < 0.6 && (sy - 4.0).abs() < 0.6,
+        "sd {sx} {sy}"
+    );
+}
+
+#[test]
+fn fr_sim_001_recoil_flips_the_muzzle_out_of_the_frame_and_returns() {
+    let mut basic = scenario(BASIC);
+    basic.shots.recoil = true;
+    let path = trajectory(&basic);
+    let cycle = &path.cycles()[0];
+    let at_shot = path.aim_at(cycle.shot_us);
+    let peak = (cycle.shot_us..cycle.shot_us + 60_000)
+        .step_by(1000)
+        .map(|t| path.aim_at(t).y_mm - at_shot.y_mm)
+        .fold(0.0_f64, f64::max);
+    assert!((300.0..=1500.0).contains(&peak), "flip {peak} mm");
+    let settled = path.aim_at(cycle.shot_us + 700_000);
+    assert!(
+        (settled.y_mm - at_shot.y_mm).abs() < 15.0,
+        "returned to the hold"
+    );
+}
+
+fn cascade(settings: &Settings) -> FusedDetector {
+    FusedDetector::new(
+        settings.detector.clone(),
+        vec![
+            Box::new(LiveD1::new(settings.d1.clone(), None)),
+            Box::new(D2::from_settings(settings)),
+            Box::new(D3::from_settings(settings)),
+        ],
+    )
+}
+
+#[test]
+fn fr_cap_011_rendered_frames_detect_at_the_true_aim() {
+    let accuracy = scenario(ACCURACY);
+    let path = trajectory(&accuracy);
+    let renderer = FrameRenderer::new(&accuracy, &target());
+    let settings = Settings::default();
+    let detector = cascade(&settings);
+    let [width, height] = accuracy.resolution;
+    let mut worst = 0.0_f64;
+    for (index, cycle) in path.cycles().iter().enumerate() {
+        for offset_us in [-400_000, -10_000, 0, 7_000] {
+            let t_us = cycle.shot_us + offset_us;
+            let luma = renderer.render(&path, t_us, index as u64 * 10 + 1);
+            assert_eq!(luma, renderer.render(&path, t_us, index as u64 * 10 + 1));
+            let frame = LumaFrame::packed(width, height, &luma).expect("frame");
+            let found = detector.detect(&frame, &frame.full_roi(), &Hints::default());
+            let circle = found.first().expect("target found");
+            assert!(
+                (circle.r - renderer.radius_px()).abs() < 0.5,
+                "radius {}",
+                circle.r
+            );
+            let aim = camera_to_aim(
+                circle.u,
+                circle.v,
+                width,
+                height,
+                accuracy.px_per_mm,
+                0.0,
+                0.0,
+            )
+            .expect("aim");
+            let truth = path.aim_at(t_us);
+            worst = worst.max(libm::hypot(aim.x_mm - truth.x_mm, aim.y_mm - truth.y_mm));
+        }
+    }
+    assert!(
+        worst < 0.05,
+        "worst detection error {worst} mm (docs/19 §3.3)"
+    );
+    let parked = renderer.render(&path, path.cycles()[0].start_us + 100_000, 3);
+    let frame = LumaFrame::packed(width, height, &parked).expect("frame");
+    assert!(detector
+        .detect(&frame, &frame.full_roi(), &Hints::default())
+        .is_empty());
+}
+
+#[test]
+fn fr_cap_004_simulated_formats_pack_the_luma_plane() {
+    let luma: Vec<u8> = (0..16).collect();
+    assert_eq!(PixelFormat::Grey.pack(&luma, 4, 4), luma);
+    assert_eq!(PixelFormat::Yuyv.pack(&luma, 4, 4)[..4], [0, 128, 1, 128]);
+    assert_eq!(PixelFormat::Uyvy.pack(&luma, 4, 4)[..4], [128, 0, 128, 1]);
+    assert_eq!(PixelFormat::Y16.pack(&luma, 4, 4)[2..4], [4, 0]);
+    assert_eq!(PixelFormat::Nv12.pack(&luma, 4, 4).len(), 24);
+    assert_eq!(PixelFormat::I420.fourcc(), "YU12");
+    assert_eq!(PixelFormat::Yuyv.stride(640), 1280);
+}
+
+#[test]
+fn fr_sim_001_microphone_onsets_match_the_true_shot_time() {
+    let mut basic = scenario(BASIC);
+    basic.shots.count = 3;
+    basic.events.clear();
+    for fire_mode in [
+        super::scenario::SimFireMode::Dry,
+        super::scenario::SimFireMode::Air,
+    ] {
+        basic.shots.fire_mode = fire_mode;
+        let path = trajectory(&basic);
+        let sounds = scheduled_sounds(&basic, &path);
+        assert_eq!(sounds.len(), 3);
+        let mut mic = MicSynth::new(&basic, &sounds);
+        let config = OnsetConfig::from_settings(&Settings::default().audio);
+        let mut detector = OnsetDetector::new(config, mic.rate()).expect("detector");
+        let last = path.cycles()[2].shot_us + 500_000;
+        let mut found = Vec::new();
+        let mut block = vec![0.0_f32; 256];
+        while mic.us_at_sample(mic.position()) < last as f64 {
+            let first = mic.position();
+            mic.fill(&mut block);
+            for (offset, value) in block.iter().enumerate() {
+                detector.process(*value, first + offset as u64, &mut |candidate| {
+                    found.push(candidate)
+                });
+            }
+        }
+        assert_eq!(
+            found.len(),
+            3,
+            "{fire_mode:?}: one candidate per shot, none from noise"
+        );
+        for (candidate, sound) in found.iter().zip(&sounds) {
+            let onset_us = mic.us_at_sample(candidate.onset_index);
+            let truth_us = sound.onset_us as f64;
+            assert!(
+                (onset_us - truth_us).abs() <= 100.0,
+                "{fire_mode:?} onset error {} µs",
+                onset_us - truth_us
+            );
+            assert!(matches!(sound.kind, SoundKind::OwnShot { .. }));
+        }
+    }
+}
+
+#[test]
+fn fr_sim_002_ground_truth_lists_shots_scores_sounds_and_path() {
+    let basic = scenario(BASIC);
+    let path = trajectory(&basic);
+    let sounds = scheduled_sounds(&basic, &path);
+    let truth = ground_truth(
+        &basic,
+        &path,
+        &target(),
+        &sounds,
+        &basic.events,
+        Some((0, 10_000, 1000)),
+    );
+    assert_eq!(truth.schema, "oosst.sim.truth.v1");
+    assert_eq!(truth.shots.len(), 20);
+    assert_eq!(truth.av_offset_us, 14_000);
+    assert_eq!(
+        truth.sounds.len(),
+        22,
+        "20 own shots, one neighbour, one handling noise"
+    );
+    let first = &truth.shots[0];
+    assert_eq!(first.number, 1);
+    assert_eq!(first.onset_us, first.t_us - 14_000);
+    let aim = path.aim_at(first.t_us);
+    assert_eq!((first.x_mm, first.y_mm), (aim.x_mm, aim.y_mm));
+    assert!(first.score_tenths.is_some_and(|tenths| tenths <= 109));
+    let samples = truth.path.as_ref().expect("path");
+    assert_eq!(samples.x_mm.len(), 11);
+    let json = serde_json::to_value(&truth).expect("json");
+    assert_eq!(json["sounds"][0]["kind"], "own_shot");
+    assert_eq!(json["events"][2]["type"], "camera_disconnect");
+}
+
+#[test]
+fn fr_sim_001_fault_windows_and_clock_jumps() {
+    let events = vec![
+        Event::CameraDisconnect {
+            t_s: 10.0,
+            duration_s: 2.0,
+        },
+        Event::AudioDropout {
+            t_s: 20.0,
+            duration_s: 0.5,
+        },
+        Event::ClockJump {
+            t_s: 30.0,
+            jump_ms: 40.0,
+        },
+    ];
+    assert!(!in_fault(&events, 9_999_999, FaultDevice::Camera));
+    assert!(in_fault(&events, 10_000_000, FaultDevice::Camera));
+    assert!(!in_fault(&events, 12_000_000, FaultDevice::Camera));
+    assert!(!in_fault(&events, 11_000_000, FaultDevice::Microphone));
+    assert!(in_fault(&events, 20_100_000, FaultDevice::Microphone));
+    assert_eq!(clock_jump_us(&events, 29_999_999), 0);
+    assert_eq!(clock_jump_us(&events, 30_000_000), 40_000);
+}

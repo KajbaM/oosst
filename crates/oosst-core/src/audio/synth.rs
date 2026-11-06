@@ -130,32 +130,55 @@ pub fn neighbour(
     signal
 }
 
-/// Pink-noise bed (Paul Kellet's filter) with RMS `rms_db` dBFS.
-pub fn pink_noise(rate: u32, seconds: f64, rms_db: f64, seed: u64) -> Vec<f32> {
-    let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let len = libm::round(seconds * f64::from(rate)) as usize;
-    let mut b = [0.0_f64; 7];
-    let mut signal: Vec<f32> = (0..len)
-        .map(|_| {
-            let white = uniform(&mut rng);
-            b[0] = 0.99886 * b[0] + white * 0.0555179;
-            b[1] = 0.99332 * b[1] + white * 0.0750759;
-            b[2] = 0.96900 * b[2] + white * 0.1538520;
-            b[3] = 0.86650 * b[3] + white * 0.3104856;
-            b[4] = 0.55000 * b[4] + white * 0.5329522;
-            b[5] = -0.7616 * b[5] - white * 0.0168980;
-            let pink = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362;
-            b[6] = white * 0.115926;
-            pink as f32
-        })
-        .collect();
-    let rms = libm::sqrt(
+/// Streaming pink-noise source (Paul Kellet's filter on seeded uniform
+/// white noise). The simulator microphone uses it block by block.
+#[derive(Clone, Debug)]
+pub struct PinkNoise {
+    rng: ChaCha8Rng,
+    b: [f64; 7],
+}
+
+impl PinkNoise {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            rng: ChaCha8Rng::seed_from_u64(seed),
+            b: [0.0; 7],
+        }
+    }
+
+    /// The next unscaled sample.
+    pub fn next_sample(&mut self) -> f64 {
+        let b = &mut self.b;
+        let white = uniform(&mut self.rng);
+        b[0] = 0.99886 * b[0] + white * 0.0555179;
+        b[1] = 0.99332 * b[1] + white * 0.0750759;
+        b[2] = 0.96900 * b[2] + white * 0.1538520;
+        b[3] = 0.86650 * b[3] + white * 0.3104856;
+        b[4] = 0.55000 * b[4] + white * 0.5329522;
+        b[5] = -0.7616 * b[5] - white * 0.0168980;
+        let pink = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362;
+        b[6] = white * 0.115926;
+        pink
+    }
+}
+
+/// RMS of a signal.
+pub fn rms(signal: &[f32]) -> f64 {
+    libm::sqrt(
         signal
             .iter()
             .map(|v| f64::from(*v) * f64::from(*v))
             .sum::<f64>()
-            / len.max(1) as f64,
-    );
+            / signal.len().max(1) as f64,
+    )
+}
+
+/// Pink-noise bed (Paul Kellet's filter) with RMS `rms_db` dBFS.
+pub fn pink_noise(rate: u32, seconds: f64, rms_db: f64, seed: u64) -> Vec<f32> {
+    let mut source = PinkNoise::new(seed);
+    let len = libm::round(seconds * f64::from(rate)) as usize;
+    let mut signal: Vec<f32> = (0..len).map(|_| source.next_sample() as f32).collect();
+    let rms = rms(&signal);
     if rms > 0.0 {
         let gain = (db_to_amplitude(rms_db) / rms) as f32;
         for value in signal.iter_mut() {

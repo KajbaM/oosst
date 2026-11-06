@@ -119,7 +119,7 @@ impl SynthParams {
     }
 
     /// Fraction of the pixel (px, py) that is black, in [0, 1].
-    fn coverage(&self, px: u32, py: u32) -> f64 {
+    pub(crate) fn coverage(&self, px: u32, py: u32) -> f64 {
         let (cx, cy) = (f64::from(px), f64::from(py));
         if !self.near_edge(cx, cy) {
             return if self.is_black(cx, cy) { 1.0 } else { 0.0 };
@@ -170,7 +170,7 @@ pub fn render(params: &SynthParams) -> Vec<u8> {
 }
 
 /// Separable Gaussian blur with edge clamping; kernel radius ⌈3σ⌉.
-fn gaussian_blur(plane: &[f64], w: usize, h: usize, sigma: f64) -> Vec<f64> {
+pub(crate) fn gaussian_blur(plane: &[f64], w: usize, h: usize, sigma: f64) -> Vec<f64> {
     let radius = libm::ceil(3.0 * sigma) as isize;
     let kernel: Vec<f64> = (-radius..=radius)
         .map(|i| libm::exp(-((i * i) as f64) / (2.0 * sigma * sigma)))
