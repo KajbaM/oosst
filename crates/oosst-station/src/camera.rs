@@ -925,21 +925,26 @@ impl CameraSettingsStore {
     }
 
     /// Stores the identity of an opened camera when it changed (for example
-    /// a new USB port), so the next reconnect finds the camera.
+    /// a new USB port), so the next reconnect finds the camera. A camera
+    /// without a stored identity gets one only when it is the selected
+    /// camera (for example settings from an older station version).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn refresh_identity(
         &self,
         device_id: &str,
         identity: &oosst_core::devices::identity::DeviceIdentity,
     ) -> Result<(), String> {
-        let current = self
-            .settings
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .identities
-            .get(device_id)
-            .cloned();
-        if current.is_none() || current.as_ref() == Some(identity) {
+        let (current, selected) = {
+            let settings = self
+                .settings
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                settings.identities.get(device_id).cloned(),
+                settings.selected_device_id.as_deref() == Some(device_id),
+            )
+        };
+        if current.as_ref() == Some(identity) || (current.is_none() && !selected) {
             return Ok(());
         }
         self.update(|settings| {

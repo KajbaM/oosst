@@ -58,7 +58,8 @@ pub fn fallback_id(node_name: &str, identity: &DeviceIdentity) -> String {
 
 /// Gives each node whose identity matches exactly one stored identity the
 /// stored id, when no node has that id already. Nodes that already have a
-/// stored id are not candidates.
+/// stored id are not candidates. It logs at debug level only, because the
+/// device watcher calls it every 500 ms.
 pub fn assign_stored_ids(nodes: &mut [Node], stored: &BTreeMap<String, DeviceIdentity>) {
     for (stored_id, identity) in stored {
         if nodes.iter().any(|node| &node.id == stored_id) {
@@ -74,7 +75,7 @@ pub fn assign_stored_ids(nodes: &mut [Node], stored: &BTreeMap<String, DeviceIde
         match match_identity(identity, &candidates) {
             IdentityMatch::Unique(position) => {
                 let index = free[position];
-                tracing::info!(
+                tracing::debug!(
                     camera = stored_id,
                     path = %nodes[index].path.display(),
                     was = nodes[index].id,
@@ -82,7 +83,7 @@ pub fn assign_stored_ids(nodes: &mut [Node], stored: &BTreeMap<String, DeviceIde
                 );
                 nodes[index].id = stored_id.clone();
             }
-            IdentityMatch::Ambiguous(_) => tracing::warn!(
+            IdentityMatch::Ambiguous(_) => tracing::debug!(
                 camera = stored_id,
                 "More than one connected camera matches the saved camera; select the camera again"
             ),
