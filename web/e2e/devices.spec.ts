@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 // Device tests need a station with simulated devices (`--simulate
-// testdata/scenarios/e2e_devices.json`): a 100 fps GREY camera on a
-// simulated USB 2.0 link, with controls of every type. The tests start
+// testdata/scenarios/e2e_devices.json`): a 100 fps GREY 160×120 camera on a
+// simulated USB 1.1 link, with controls of every type. The tests start
 // their own station on their own port and stop it at the end, so the
 // shared station of the other tests is not affected.
 const port = Number(process.env.OOSST_E2E_PORT ?? '18080') + 200;
@@ -81,18 +81,18 @@ test('FR-CAP-002 the mode picker shows the USB bandwidth and applies the suggest
 }) => {
   await openCameraSettings(page);
   const note = page.getByRole('status', { name: 'USB bandwidth' });
-  await expect(note).toContainText('Bandwidth about 30.7 MB/s of 24.6 MB/s (480 Mbit/s USB link)');
+  await expect(note).toContainText('Bandwidth about 1.9 MB/s of 1.0 MB/s (12 Mbit/s USB link)');
   await expect(note).toContainText('not enough USB bandwidth');
-  await expect(page.getByLabel('Camera identity')).toContainText('480 Mbit/s');
-  await note.getByRole('button', { name: 'Use GREY 640×480 at 50 fps' }).click();
-  await expect(note).toContainText('Bandwidth about 15.4 MB/s');
+  await expect(page.getByLabel('Camera identity')).toContainText('12 Mbit/s');
+  await note.getByRole('button', { name: 'Use GREY 160×120 at 25 fps' }).click();
+  await expect(note).toContainText('Bandwidth about 0.5 MB/s');
   await expect(note).not.toContainText('not enough');
   await page.getByRole('button', { name: 'Apply mode' }).click();
-  await expect(page.locator('.active-mode-note')).toContainText('Active: GREY 640×480 · 50.0 fps');
+  await expect(page.locator('.active-mode-note')).toContainText('Active: GREY 160×120 · 25.0 fps');
   const settings = (await (await request.get(`${base}/api/v1/settings`)).json()) as {
     modes: Record<string, { interval_numerator: number; interval_denominator: number }>;
   };
-  expect(settings.modes[camera]).toMatchObject({ interval_numerator: 2, interval_denominator: 100 });
+  expect(settings.modes[camera]).toMatchObject({ interval_numerator: 4, interval_denominator: 100 });
 });
 
 test('E2E-08 simulated camera controls of every type render, set and read back', async ({
@@ -170,7 +170,7 @@ test('FR-CAP-012 a low delivered frame rate shows a warning', async ({ page, req
     expect(response.ok()).toBe(true);
   }
   await expect(rateBanner).toBeVisible({ timeout: 15_000 });
-  await expect(rateBanner).toContainText('of the requested 50 fps');
+  await expect(rateBanner).toContainText('of the requested 25 fps');
   await expect(rateBanner).toContainText('Exposure, Dynamic Framerate');
   const response = await request.put(
     `${base}/api/v1/devices/cameras/${camera}/controls/${control.dynamicFramerate}`,

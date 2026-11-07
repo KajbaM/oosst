@@ -217,7 +217,7 @@ Event types (`t_s` and the listed fields):
 - `microphone_disconnect` (`duration_s`): the open microphone input stops with an error, and the input cannot be opened until the window ends.
 - `clock_jump` (`jump_ms`): the host timestamps of the audio periods jump.
 
-The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY on a simulated USB 2.0 link).
+The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY 160×120 on a simulated USB 1.1 link).
 
 ### 4.5 Simulator devices in the station
 - `oosst-station --simulate <scenario.json>` replaces the real camera and microphone with the simulated devices. Only these two devices are listed. The station selects the simulated camera, sets the scenario mode and installs the exact calibration of the scenario geometry (scale `px_per_mm`, zero 0). It starts the simulated microphone with the scenario fire mode. In this mode the camera settings are not saved (docs/21 Q-SIM-3).
