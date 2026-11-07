@@ -201,6 +201,7 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 | `camera.drop_probability` | `0` | Probability of a driver frame drop (the sequence number jumps) |
 | `camera.jitter_us` | `0` | σ of the frame timestamp error, µs |
 | `camera.ring_lines`, `camera.ring_line_mm` | `true`, `0.2` | White ring lines inside the black area |
+| `camera.usb_speed_mbps` | `0` | USB link speed of the simulated camera, Mbit/s. 0: no bandwidth limit. With a speed, a mode above the USB budget does not start (FR-CAP-002, docs/21 Q-CAP-2) |
 | `shooter.off_target_s`, `shooter.approach_s` | `[3, 8]`, `[1, 2]` | Phase durations, s (§4.2) |
 | `shooter.follow_through_s` | `1.5` | Follow-through, s |
 | `shooter.mpi_mm` | `[0, 0]` | Hold centre, mm |
@@ -212,17 +213,23 @@ Event types (`t_s` and the listed fields):
 - `neighbour_shot` (`db`): a neighbour shot with peak `db` dBFS.
 - `handling_noise` (`db`, default −20): a thump plus rustle.
 - `camera_disconnect` (`duration_s`): the camera delivers no frames and cannot be opened.
-- `audio_dropout` (`duration_s`): the microphone samples are lost.
+- `audio_dropout` (`duration_s`): the microphone samples are lost. A dropout longer than the microphone watchdog is a microphone loss (docs/21 Q-CAP-4).
+- `microphone_disconnect` (`duration_s`): the open microphone input stops with an error, and the input cannot be opened until the window ends.
 - `clock_jump` (`jump_ms`): the host timestamps of the audio periods jump.
 
-The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test) and `e2e_disconnect.json` (E2E-13).
+The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY on a simulated USB 2.0 link).
 
 ### 4.5 Simulator devices in the station
-- `oosst-station --simulate <scenario.json>` replaces the real camera and microphone with the simulated devices. Only these two devices are listed. The station selects the simulated camera, sets its one mode and installs the exact calibration of the scenario geometry (scale `px_per_mm`, zero 0). It starts the simulated microphone with the scenario fire mode. In this mode the camera settings are not saved (docs/21 Q-SIM-3).
+- `oosst-station --simulate <scenario.json>` replaces the real camera and microphone with the simulated devices. Only these two devices are listed. The station selects the simulated camera, sets the scenario mode and installs the exact calibration of the scenario geometry (scale `px_per_mm`, zero 0). It starts the simulated microphone with the scenario fire mode. In this mode the camera settings are not saved (docs/21 Q-SIM-3).
 - The devices deliver data at the capture boundary (docs/18 §2): the simulated camera implements the camera `FrameSource`, and the simulated microphone gives PCM periods to the same capture sink as the native callback. Frame decode, the detection cascade, the tracker, the calibration transform, the audio DSP and onset, the gates, the shot decision, the session actor, storage and the stream hub run unchanged.
 - Clock: scenario time 0 is the instant when the station loads the scenario. A frame gets the instant of its mid-exposure time. An audio period gets the instant of its first sample.
 - A camera session with the simulated camera is a normal `camera` session. The `simulator` input mode (§4.2.1) stays available for UI work without the pipeline.
 - `GET /api/v1/simulator`, `GET /api/v1/simulator/truth` and `POST /api/v1/simulator/events` give the status, the ground truth (`oosst.sim.truth.v1`) and run-time event injection (`17` §4.1).
+- Simulated camera modes and controls (E2E-08, FR-CAP-002, FR-CAP-005…007, FR-CAP-012):
+  - Modes: the scenario format and resolution at the scenario rate divided by 1, 2 and 4.
+  - Controls, one of every V4L2 type: `Brightness` (int), `Power Line Frequency` (menu), `Auto Exposure` (menu: Manual Mode, Aperture Priority Mode), `Exposure Time, Absolute` (int, inactive while Auto Exposure is not Manual Mode), `Exposure, Dynamic Framerate` (bool), `Link Frequency` (int menu), `Pixel Rate` (64-bit int, read-only), `Restore Defaults` (button), `Test Pattern Flags` (bitmask) and `Sensor Temperature` (int, read-only).
+  - `Exposure, Dynamic Framerate` together with Aperture Priority Mode halves the delivered rate (auto-exposure priority, FR-CAP-012).
+  - A `camera_disconnect` sets every control to its default (the device lost power). The station re-applies the stored values when it opens the camera again (FR-CAP-007).
 
 ## 5. Requirement traceability
 - Every requirement in `04-functional-requirements.md` and `05-non-functional-requirements.md` must be covered by at least one automated test, or by a manual test in the release checklist (§8). The mapping is kept in a generated `docs/traceability.md`.
