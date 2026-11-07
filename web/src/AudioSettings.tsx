@@ -9,7 +9,17 @@ import './AudioSettings.css';
 interface AudioInput {
   id: string;
   name: string;
+  /** The input that belongs to the selected camera (FR-CAP-009). */
+  camera_microphone?: boolean;
 }
+
+/** Why the station opened this input (FR-CAP-009). */
+const INPUT_REASONS: Record<string, string> = {
+  selected: 'selected input',
+  camera_microphone: 'automatic: the camera microphone',
+  no_camera_microphone: 'automatic: no camera microphone found, system default',
+  system_default: 'system default',
+};
 
 interface AudioConfig {
   device_id: string;
@@ -38,6 +48,10 @@ interface AudioStatus {
   clock?: { residual_rms_us?: number | null; drift_ppm?: number | null };
   training_shots?: Record<string, number>;
   fingerprints?: Record<string, { shots: number } | null>;
+  /** The opened input and why (FR-CAP-009). */
+  input?: { id: string; name: string; reason: string } | null;
+  /** Connection state (FR-CAP-008). */
+  link?: { status: 'idle' | 'connected' | 'lost'; retries: number; last_error: string | null };
 }
 
 /** Delay before a live threshold edit is sent, so a slider drag sends one request. */
@@ -103,16 +117,15 @@ export default function AudioSettings() {
 
   async function toggleCapture() {
     if (!config) return;
+    // A lost input is still wanted: the station reconnects it until a stop.
+    const capturing = Boolean(status?.running || status?.link?.status === 'lost');
     setBusy(true);
     setError('');
     try {
-      const next = await requestJson<AudioStatus>(
-        status?.running ? '/api/v1/audio/stop' : '/api/v1/audio/start',
-        {
-          method: 'POST',
-          ...(status?.running ? {} : { body: JSON.stringify(config) }),
-        },
-      );
+      const next = await requestJson<AudioStatus>(capturing ? '/api/v1/audio/stop' : '/api/v1/audio/start', {
+        method: 'POST',
+        ...(capturing ? {} : { body: JSON.stringify(config) }),
+      });
       setStatus(next);
       setConfig(next.config);
     } catch (reason) {
@@ -154,7 +167,8 @@ export default function AudioSettings() {
     }
   }
 
-  const running = Boolean(status?.running);
+  const reconnecting = status?.link?.status === 'lost';
+  const running = Boolean(status?.running || reconnecting);
   const threshold = config?.threshold_dbfs ?? bounds.defaultValue;
   const level = status?.level_dbfs;
   const peakHold = status?.peak_hold_dbfs;
@@ -201,6 +215,7 @@ export default function AudioSettings() {
           {devices.map((device) => (
             <option key={device.id} value={device.id}>
               {device.name}
+              {device.camera_microphone ? ' · camera microphone' : ''}
             </option>
           ))}
         </select>
@@ -234,6 +249,22 @@ export default function AudioSettings() {
           )}
         </button>
       </div>
+      {(status?.input || reconnecting) && (
+        <div className="device-detail-row audio-input-state" role="status" aria-label="Microphone input">
+          {reconnecting ? (
+            <span>
+              Microphone lost: reconnecting
+              {status?.link?.retries ? ` (attempt ${status.link.retries + 1})` : ''}…
+            </span>
+          ) : (
+            status?.input && (
+              <span>
+                Input {status.input.name} · {INPUT_REASONS[status.input.reason] ?? status.input.reason}
+              </span>
+            )
+          )}
+        </div>
+      )}
       <div className="audio-threshold-controls">
         <div className="audio-threshold-editor">
           <label htmlFor="audio-threshold">Threshold (dBFS)</label>

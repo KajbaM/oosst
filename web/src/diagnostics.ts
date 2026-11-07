@@ -1,3 +1,5 @@
+import type { CameraRate, DeviceLinkState } from './types';
+
 /** `GET /api/v1/diagnostics` document (`oosst.diagnostics.v1`). */
 export interface StationDiagnostics {
   schema: string;
@@ -43,6 +45,8 @@ export interface StationDiagnostics {
   camera: {
     selected_device_id: string | null;
     performance: CameraPerformance | null;
+    /** Connection state (FR-CAP-008); absent in older station builds. */
+    link?: DeviceLinkState;
   };
   audio: AudioDiagnostics;
   history:
@@ -125,6 +129,9 @@ export interface CameraPerformance {
   preview_errors: number;
   backpressure_drops: number;
   preview_superseded: number;
+  /** Requested and delivered rate (FR-CAP-012). */
+  rate?: CameraRate;
+  error?: string | null;
 }
 
 export interface AudioDiagnostics {
@@ -139,6 +146,10 @@ export interface AudioDiagnostics {
   max_dbfs?: number;
   error?: string | null;
   last_event?: { accepted: boolean; reason: string } | null;
+  /** Connection state (FR-CAP-008); absent in older station builds. */
+  link?: DeviceLinkState;
+  /** The opened input and why it was chosen (FR-CAP-009). */
+  input?: { id: string; name: string; reason: string } | null;
 }
 
 export type Health = 'ok' | 'warn' | 'error' | 'idle';
@@ -179,6 +190,11 @@ export function cameraDrops(performance: CameraPerformance): number {
 
 export function cameraHealth(doc: StationDiagnostics): Assessment {
   if (!doc.camera.selected_device_id) return { health: 'idle', note: 'No camera selected' };
+  const link = doc.camera.link;
+  if (link?.status === 'lost') {
+    return { health: 'error', note: `${link.last_error ?? 'Camera lost'} (reconnecting)` };
+  }
+  if (link?.present === false) return { health: 'warn', note: 'Camera disconnected' };
   const performance = doc.camera.performance;
   if (!performance) return { health: 'idle', note: 'Pipeline not started' };
   const drops = cameraDrops(performance);
@@ -188,6 +204,9 @@ export function cameraHealth(doc: StationDiagnostics): Assessment {
 
 export function audioHealth(doc: StationDiagnostics): Assessment {
   const audio = doc.audio;
+  if (audio.link?.status === 'lost') {
+    return { health: 'error', note: `${audio.link.last_error ?? 'Microphone lost'} (reconnecting)` };
+  }
   if (audio.error) return { health: 'error', note: audio.error };
   const dropped = (audio.dropped_samples ?? 0) + (audio.event_overruns ?? 0);
   if (dropped > 0) return { health: 'warn', note: `${dropped} samples or events dropped` };

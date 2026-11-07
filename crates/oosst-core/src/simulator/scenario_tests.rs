@@ -18,6 +18,7 @@ use crate::{camera_to_aim, Target};
 const BASIC: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
 const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
 const E2E: &str = include_str!("../../../../testdata/scenarios/e2e_disconnect.json");
+const DEVICES: &str = include_str!("../../../../testdata/scenarios/e2e_devices.json");
 const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
 
 fn target() -> Target {
@@ -34,7 +35,7 @@ fn trajectory(scenario: &Scenario) -> Trajectory {
 
 #[test]
 fn fr_sim_001_bundled_scenarios_parse_and_bad_files_are_rejected() {
-    for json in [BASIC, ACCURACY, E2E] {
+    for json in [BASIC, ACCURACY, E2E, DEVICES] {
         let parsed = scenario(json);
         assert_eq!(parsed.target_id, "issf_10m_air_pistol");
     }

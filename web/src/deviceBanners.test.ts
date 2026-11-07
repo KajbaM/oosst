@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { deviceBanners, lossReason } from './deviceBanners';
+import { audioHealth, cameraHealth, type CameraPerformance, type StationDiagnostics } from './diagnostics';
+import type { DeviceLinkState } from './types';
+
+const performance: CameraPerformance = {
+  running: true,
+  elapsed_s: 10,
+  captured: 600,
+  processed: 600,
+  capture_fps: 60,
+  processing_fps: 60,
+  preview_fps: 15,
+  processing_mean_us: 900,
+  detections: 600,
+  tracker: null,
+  driver_gaps: 0,
+  pipeline_drops: 0,
+  decode_errors: 0,
+  preview_errors: 0,
+  backpressure_drops: 0,
+  preview_superseded: 0,
+  rate: { requested_fps: 60, delivered_fps: 59.9, delivered_pct: 99.8, warn_pct: 95, low: false },
+};
+
+function link(status: DeviceLinkState['status'], error: string | null = null, retries = 0): DeviceLinkState {
+  return {
+    status,
+    device_id: 'cam',
+    present: status !== 'lost',
+    since_unix_ms: 0,
+    losses: status === 'lost' ? 1 : 0,
+    recoveries: 0,
+    retries,
+    last_error: error,
+    last_detection_ms: status === 'lost' ? 12 : null,
+    last_outage_ms: null,
+  };
+}
+
+function doc(): StationDiagnostics {
+  return {
+    camera: { selected_device_id: 'cam', performance, link: link('connected') },
+    audio: { running: true, link: link('connected') },
+  } as StationDiagnostics;
+}
+
+describe('FR-CAP-008 device loss banners', () => {
+  it('shows no banner while both devices deliver data', () => {
+    expect(deviceBanners(doc(), false)).toEqual([]);
+  });
+
+  it('shows the camera loss reason and that the station reconnects', () => {
+    const value = doc();
+    value.camera.link = link('lost', 'Camera disconnected: the device node is gone', 2);
+    expect(deviceBanners(value, false)).toEqual([
+      {
+        id: 'camera',
+        tone: 'error',
+        text: 'Camera lost: Camera disconnected: the device node is gone. Reconnecting (attempt 3)… Pause the session if this takes long.',
+      },
+    ]);
+    expect(cameraHealth(value)).toEqual({
+      health: 'error',
+      note: 'Camera disconnected: the device node is gone (reconnecting)',
+    });
+  });
+
+  it('does not repeat the prefix of a microphone loss', () => {
+    const value = doc();
+    value.audio = {
+      running: false,
+      error: 'Microphone lost: no audio for 500 ms',
+      link: link('lost', 'Microphone lost: no audio for 500 ms'),
+    };
+    const banners = deviceBanners(value, false);
+    expect(banners).toHaveLength(1);
+    expect(banners[0].text).toBe(
+      'Microphone lost: no audio for 500 ms. Reconnecting… No shots are detected.',
+    );
+    expect(audioHealth(value).health).toBe('error');
+    expect(lossReason('Camera lost: no frame for 800 ms', 'Camera lost:')).toBe('no frame for 800 ms');
+    expect(lossReason(null, 'Camera lost:')).toBe('');
+  });
+
+  it('warns when the selected camera is disconnected and no capture runs', () => {
+    const value = doc();
+    value.camera.link = { ...link('idle'), present: false };
+    expect(cameraHealth(value)).toEqual({ health: 'warn', note: 'Camera disconnected' });
+  });
+});
+
+describe('FR-CAP-012 low delivered frame rate', () => {
+  it('warns with the delivered and requested rates', () => {
+    const value = doc();
+    value.camera.performance = {
+      ...performance,
+      rate: { requested_fps: 50, delivered_fps: 25.0, delivered_pct: 50, warn_pct: 95, low: true },
+    };
+    expect(deviceBanners(value, false)).toEqual([
+      {
+        id: 'camera-rate',
+        tone: 'warn',
+        text: 'Camera delivers 25.0 fps of the requested 50 fps. Turn off auto-exposure priority (Exposure, Dynamic Framerate) or use a shorter exposure.',
+      },
+    ]);
+  });
+});

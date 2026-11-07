@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Camera, Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, Camera, Crosshair, RefreshCw } from 'lucide-react';
 import AudioSettings from './AudioSettings';
+import CameraControls from './CameraControls';
 import DetectionSettings from './DetectionSettings';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
@@ -8,9 +9,9 @@ import TrackingSettings from './TrackingSettings';
 import { requestJson } from './api';
 import type {
   CameraCalibration,
-  CameraControl,
   CameraDevice,
   CameraDetection,
+  CameraFrameRate,
   CameraModes,
   CameraModeSetting,
   CameraPerformance,
@@ -49,13 +50,65 @@ function preferredMode(modes: CameraModes): CameraModeSetting | null {
 
 type ThresholdMode = 'otsu' | 'adaptive' | 'fixed';
 
+/** USB id, serial, port and link speed of a camera (FR-CAP-001). */
+function identityText(device: CameraDevice): string[] {
+  const identity = device.identity;
+  const items: string[] = [];
+  if (identity?.vendor_id && identity.product_id)
+    items.push(`USB ${identity.vendor_id}:${identity.product_id}`);
+  if (identity?.serial) items.push(`serial ${identity.serial}`);
+  if (identity?.usb_port) items.push(`port ${identity.usb_port}`);
+  if (device.usb_speed_mbps) items.push(`${device.usb_speed_mbps} Mbit/s`);
+  return items;
+}
+
+function modeText(mode: CameraModeSetting): string {
+  const fps = mode.interval_denominator / Math.max(mode.interval_numerator, 1);
+  return `${mode.fourcc.trim()} ${mode.width}×${mode.height} at ${fps.toFixed(fps % 1 === 0 ? 0 : 2)} fps`;
+}
+
+/** Bandwidth estimate of the chosen mode and a lower mode when it does not fit (FR-CAP-002). */
+function BandwidthNote({
+  rate,
+  usb,
+  onUse,
+}: {
+  rate: CameraFrameRate | null;
+  usb: CameraModes['usb'];
+  onUse: (mode: CameraModeSetting) => void;
+}) {
+  const bandwidth = rate?.bandwidth;
+  if (!bandwidth || bandwidth.estimate_mb_s === null) return null;
+  const link = usb?.speed_mbps ? `${usb.speed_mbps} Mbit/s USB link` : 'USB link speed unknown';
+  const budget = bandwidth.budget_mb_s !== null ? ` of ${bandwidth.budget_mb_s.toFixed(1)} MB/s` : '';
+  const level =
+    bandwidth.level === 'insufficient'
+      ? ' · not enough USB bandwidth: the camera cannot stream this mode'
+      : bandwidth.level === 'tight'
+        ? ' · USB bandwidth is tight: other devices on this bus can cause drops'
+        : '';
+  return (
+    <div className={`bandwidth-note bandwidth-${bandwidth.level}`} role="status" aria-label="USB bandwidth">
+      Bandwidth about {bandwidth.estimate_mb_s.toFixed(1)} MB/s{budget} ({link}){level}
+      {bandwidth.suggested && (
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => bandwidth.suggested && onUse(bandwidth.suggested)}
+        >
+          Use {modeText(bandwidth.suggested)}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function CameraSettings() {
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [deviceId, setDeviceId] = useState('');
   const [targetId, setTargetId] = useState('issf_10m_air_pistol');
   const [savedSettings, setSavedSettings] = useState<CameraSettingsSnapshot | null>(null);
-  const [controls, setControls] = useState<CameraControl[]>([]);
   const [modes, setModes] = useState<CameraModes | null>(null);
   const [modeChoice, setModeChoice] = useState<CameraModeSetting | null>(null);
   const [activeMode, setActiveMode] = useState<CameraModeSetting | null>(null);
@@ -72,12 +125,17 @@ export default function CameraSettings() {
   const [zeroX, setZeroX] = useState('0');
   const [zeroY, setZeroY] = useState('0');
   const [error, setError] = useState('');
-  const controlTimers = useRef(new Map<string, number>());
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
     selectedFormat?.sizes.find(
       (size) => size.width === modeChoice?.width && size.height === modeChoice?.height,
+    ) ?? null;
+  const selectedRate =
+    selectedSize?.frame_rates.find(
+      (rate) =>
+        rate.interval_numerator === modeChoice?.interval_numerator &&
+        rate.interval_denominator === modeChoice?.interval_denominator,
     ) ?? null;
 
   async function loadDevices() {
@@ -137,21 +195,14 @@ export default function CameraSettings() {
 
   useEffect(() => {
     void loadDevices();
-    const timers = controlTimers.current;
-    return () => {
-      for (const timer of timers.values()) window.clearTimeout(timer);
-      timers.clear();
-    };
   }, []);
 
   useEffect(() => {
     if (!selectedDevice) {
-      setControls([]);
       setModes(null);
       return;
     }
     if (!selectedDevice.available) {
-      setControls([]);
       setModes(null);
       setError(selectedDevice.diagnostic ?? 'Camera is unavailable.');
       return;
@@ -160,13 +211,11 @@ export default function CameraSettings() {
     setError('');
     const encodedId = encodeURIComponent(selectedDevice.id);
     void Promise.all([
-      requestJson<CameraControl[]>(`/api/v1/devices/cameras/${encodedId}/controls`),
       requestJson<CameraModes>(`/api/v1/devices/cameras/${encodedId}/modes`),
       requestJson<CameraSettingsSnapshot>('/api/v1/settings'),
     ])
-      .then(([cameraControls, cameraModes, savedSettings]) => {
+      .then(([cameraModes, savedSettings]) => {
         if (!active) return;
-        setControls(cameraControls);
         setModes(cameraModes);
         setSavedSettings(savedSettings);
         const selectedMode = savedSettings.modes[selectedDevice.id] ?? preferredMode(cameraModes);
@@ -232,22 +281,6 @@ export default function CameraSettings() {
       window.clearTimeout(timer);
     };
   }, [previewing, deviceId]);
-
-  async function applyControl(controlId: string, value: number | boolean) {
-    if (!selectedDevice) return;
-    try {
-      const readBack = await requestJson<number | boolean>(
-        `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/controls/${controlId}`,
-        { method: 'PUT', body: JSON.stringify({ value }) },
-      );
-      setControls((current) =>
-        current.map((control) => (control.id === controlId ? { ...control, current: readBack } : control)),
-      );
-      setError('');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The camera did not apply that value.');
-    }
-  }
 
   async function selectDevice(nextDeviceId: string) {
     setDeviceId(nextDeviceId);
@@ -399,23 +432,6 @@ export default function CameraSettings() {
     }
   }
 
-  function scheduleControl(controlId: string, value: number | boolean) {
-    const previous = controlTimers.current.get(controlId);
-    if (previous !== undefined) window.clearTimeout(previous);
-    const timer = window.setTimeout(() => {
-      controlTimers.current.delete(controlId);
-      void applyControl(controlId, value);
-    }, 180);
-    controlTimers.current.set(controlId, timer);
-  }
-
-  function updateDraft(controlId: string, value: number | boolean) {
-    setControls((current) =>
-      current.map((control) => (control.id === controlId ? { ...control, current: value } : control)),
-    );
-    scheduleControl(controlId, value);
-  }
-
   return (
     <main className="settings-page">
       <header className="settings-page-heading">
@@ -467,10 +483,13 @@ export default function CameraSettings() {
           )}
         </div>
         {selectedDevice && (
-          <div className="device-detail-row">
+          <div className="device-detail-row" aria-label="Camera identity">
             <span>{selectedDevice.path}</span>
             <span>{selectedDevice.driver ?? 'V4L2'}</span>
             <span>{selectedDevice.bus ?? 'Bus details unavailable'}</span>
+            {identityText(selectedDevice).map((item) => (
+              <span key={item}>{item}</span>
+            ))}
           </div>
         )}
       </section>
@@ -547,6 +566,13 @@ export default function CameraSettings() {
             aria-label="Camera pipeline performance"
           >
             <span>Capture {pipelinePerformance.capture_fps.toFixed(1)} fps</span>
+            {pipelinePerformance.rate?.delivered_fps != null && (
+              <span className={pipelinePerformance.rate.low ? 'rate-low' : ''}>
+                Delivered {pipelinePerformance.rate.delivered_fps.toFixed(1)} of{' '}
+                {pipelinePerformance.rate.requested_fps?.toFixed(0)} fps
+                {pipelinePerformance.rate.low ? ' · below the requested rate' : ''}
+              </span>
+            )}
             <span>Vision {pipelinePerformance.processing_fps.toFixed(1)} fps</span>
             <span>Preview {pipelinePerformance.preview_fps.toFixed(1)} fps</span>
             <span>Vision {(pipelinePerformance.processing_mean_us / 1000).toFixed(2)} ms/frame</span>
@@ -632,115 +658,7 @@ export default function CameraSettings() {
 
       {selectedDevice?.available && (
         <>
-          <section className="settings-band">
-            <div className="settings-section-heading">
-              <span className="settings-section-icon">
-                <SlidersHorizontal size={17} />
-              </span>
-              <div>
-                <span className="eyebrow">LIVE READ-BACK</span>
-                <h2>Camera controls</h2>
-              </div>
-              <span className="settings-count">{controls.length} CONTROLS</span>
-            </div>
-            {controls.length === 0 ? (
-              <div className="settings-empty">This camera exposes no adjustable controls.</div>
-            ) : (
-              <div className="controls-list">
-                {controls.map((control) => {
-                  const disabled =
-                    control.read_only ||
-                    control.inactive ||
-                    control.grabbed ||
-                    control.kind === 'unsupported' ||
-                    control.kind === 'button';
-                  const numericValue =
-                    typeof control.current === 'number' ? control.current : control.default;
-                  return (
-                    <div className="control-row" key={control.id}>
-                      <div className="control-name">
-                        <strong>{control.name}</strong>
-                        <span>
-                          {control.kind.replace('_', ' ').toUpperCase()} · {control.id}
-                        </span>
-                        {control.reapply_error && (
-                          <span className="control-error">
-                            Saved value not applied: {control.reapply_error}
-                          </span>
-                        )}
-                      </div>
-                      <div className="control-editor">
-                        {control.kind === 'bool' ? (
-                          <label className="toggle-control">
-                            <input
-                              type="checkbox"
-                              checked={control.current === true}
-                              disabled={disabled}
-                              onChange={(event) => updateDraft(control.id, event.target.checked)}
-                            />
-                            <span>{control.current === true ? 'On' : 'Off'}</span>
-                          </label>
-                        ) : control.kind === 'menu' || control.kind === 'int_menu' ? (
-                          <select
-                            value={String(numericValue)}
-                            disabled={disabled}
-                            onChange={(event) => updateDraft(control.id, Number(event.target.value))}
-                          >
-                            {(control.menu ?? []).map((item) => {
-                              const [value, ...label] = item.split(':');
-                              return (
-                                <option key={value} value={value}>
-                                  {label.join(':').trim()}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        ) : control.kind === 'unsupported' || control.kind === 'button' ? (
-                          <span className="unsupported-control">Not editable with this driver</span>
-                        ) : (
-                          <div className="range-editor">
-                            <input
-                              type="range"
-                              min={control.minimum}
-                              max={control.maximum}
-                              step={Math.max(control.step, 1)}
-                              value={numericValue}
-                              disabled={disabled}
-                              onChange={(event) => updateDraft(control.id, Number(event.target.value))}
-                            />
-                            <input
-                              className="numeric-control"
-                              type="number"
-                              min={control.minimum}
-                              max={control.maximum}
-                              step={Math.max(control.step, 1)}
-                              value={numericValue}
-                              disabled={disabled}
-                              onChange={(event) => updateDraft(control.id, Number(event.target.value))}
-                            />
-                            <button
-                              className="reset-control"
-                              title={`Reset to ${control.default}`}
-                              aria-label={`Reset ${control.name}`}
-                              disabled={disabled}
-                              onClick={() => updateDraft(control.id, control.default)}
-                            >
-                              Reset
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <div className="control-range">
-                        {control.kind === 'bool' || control.kind === 'menu' || control.kind === 'int_menu'
-                          ? ''
-                          : `${control.minimum} – ${control.maximum} · default ${control.default}`}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <CameraControls deviceId={selectedDevice.id} onError={setError} />
 
           <section className="settings-band modes-band">
             <div className="settings-section-heading">
@@ -803,6 +721,7 @@ export default function CameraSettings() {
                     ))}
                   </select>
                 </label>
+                <BandwidthNote rate={selectedRate} usb={modes.usb} onUse={(mode) => setModeChoice(mode)} />
                 <div className="active-mode-note">
                   {activeMode
                     ? `Active: ${activeMode.fourcc} ${activeMode.width}×${activeMode.height} · ${(activeMode.interval_denominator / activeMode.interval_numerator).toFixed(1)} fps`
