@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { core_version, tracking_quality_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
+import { deviceBanners } from './deviceBanners';
 import { cameraDrops, type StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
 import { defaultAt } from './settingsSchema';
@@ -333,25 +334,7 @@ export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
   }
   const live = snapshot.status === 'running' || snapshot.status === 'paused';
   if (doc && live && snapshot.input_mode === 'camera') {
-    const performance = doc.camera.performance;
-    if (!doc.camera.selected_device_id) {
-      banners.push({ id: 'camera', tone: 'error', text: 'Camera lost: no camera is selected.' });
-    } else if (!performance?.running || input.cameraStalled) {
-      banners.push({
-        id: 'camera',
-        tone: 'error',
-        text: `Camera lost: no frames from ${doc.camera.selected_device_id}.`,
-      });
-    }
-    if (doc.audio.error) {
-      banners.push({ id: 'microphone', tone: 'error', text: `Microphone lost: ${doc.audio.error}` });
-    } else if (!doc.audio.running) {
-      banners.push({
-        id: 'microphone',
-        tone: 'warn',
-        text: 'Microphone is not capturing: shots are not detected.',
-      });
-    }
+    banners.push(...deviceBanners(doc, input.cameraStalled));
   }
   if (snapshot.input_mode === 'camera' && snapshot.session_id && input.settings) {
     const age = calibrationAgeDays(input.settings, snapshot.target_id, input.now_ms);

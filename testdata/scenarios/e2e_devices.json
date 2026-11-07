@@ -1,0 +1,12 @@
+{
+  "name": "E2E-08 devices",
+  "seed": 8, "duration_s": 900, "fps": 100, "format": "GREY", "resolution": [160, 120],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 0.8,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 2000,
+  "camera": {"usb_speed_mbps": 12},
+  "shooter": {"hold_sigma_mm": 2.0, "flinch_mm": 0.3, "aim_time_s": [1.5, 2.0],
+              "off_target_s": [2.2, 2.6], "approach_s": [0.6, 0.8], "follow_through_s": 1.0},
+  "shots": {"count": 300, "fire_mode": "dry", "recoil": false},
+  "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 0.0}
+}

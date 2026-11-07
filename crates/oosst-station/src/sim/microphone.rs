@@ -9,7 +9,10 @@
 //! Faults: during an `audio_dropout` window the periods are lost (the
 //! service's sample index does not advance, like a real overrun). After a
 //! `clock_jump` the host instants of the periods jump, so the clock model
-//! must detect the jump and resynchronise.
+//! must detect the jump and resynchronise. A `microphone_disconnect`
+//! window stops the open input with an error (like the stop callback of a
+//! removed USB microphone), and the input cannot be opened until the
+//! window ends (FR-CAP-008).
 
 use super::{sleep_until, SimDevices};
 use oosst_core::simulator::scenario::{clock_jump_us, in_fault, FaultDevice};
@@ -42,11 +45,19 @@ impl Drop for SimMicrophone {
 }
 
 /// Starts the microphone. `deliver` gets each period and the host instant
-/// of its first sample; it must not block (A4).
+/// of its first sample; it must not block (A4). `lost` gets the reason
+/// when a disconnect fault stops the input. Fails during a disconnect
+/// fault.
 pub fn start(
     simulator: Arc<SimDevices>,
     mut deliver: impl FnMut(&[f32], Instant) + Send + 'static,
-) -> SimMicrophone {
+    lost: impl FnOnce(&str) + Send + 'static,
+) -> Result<SimMicrophone, String> {
+    if !simulator.microphone_connected() {
+        return Err(
+            "Microphone lost: the simulated microphone is disconnected (scenario fault)".to_owned(),
+        );
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
     let thread = std::thread::spawn(move || {
@@ -71,6 +82,14 @@ pub fn start(
             }
             mic.fill(&mut block);
             let first_us = libm::round(mic.us_at_sample(first)) as i64;
+            if in_fault(&events, first_us, FaultDevice::MicrophoneLink) {
+                simulator
+                    .stats
+                    .microphone_disconnects
+                    .fetch_add(1, Ordering::Relaxed);
+                lost("Microphone lost: the simulated microphone was disconnected (scenario fault)");
+                return;
+            }
             if in_fault(&events, first_us, FaultDevice::Microphone) {
                 simulator
                     .stats
@@ -86,8 +105,8 @@ pub fn start(
             deliver(&block, simulator.instant_at(host_us));
         }
     });
-    SimMicrophone {
+    Ok(SimMicrophone {
         stop,
         thread: Some(thread),
-    }
+    })
 }

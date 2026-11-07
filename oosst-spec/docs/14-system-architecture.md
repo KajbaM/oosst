@@ -147,6 +147,8 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 - **Set controls:** `VIDIOC_S_EXT_CTRLS`, then read back with `G_EXT_CTRLS`. Handle `EBUSY` and inactive flags. Auto modes are applied before manual values.
 - **Stream:** mmap with 4 buffers. The timestamp comes from `v4l2_buffer.timestamp`.
 - **Hot-plug:** watched with udev or a poll every 1 s. On reopen, all stored controls are re-applied (`16-data-model-and-storage.md` §4.7).
+  - *Implementation (FR-CAP-001, FR-CAP-008):* a watcher checks every 500 ms that the node of the selected camera is present (sysfs and `/dev`, without an open). The capture waits at most 4 frame periods (300–800 ms) for a frame. The camera id is the by-id alias or a USB identity id; the station finds a renumbered camera again by its stored USB identity (docs/21 Q-CAP-1, Q-CAP-3).
+  - *Bandwidth (FR-CAP-002):* the mode list has a bandwidth estimate per mode against the USB link speed from sysfs. `ENOSPC` at stream start gives an error that names a lower mode (docs/21 Q-CAP-2).
 
 ### 8.2 Camera, Windows (Media Foundation)
 - **Capture:** Source Reader in asynchronous mode, or `IMFMediaSource`. Native media types are enumerated for format, size and frame rate. Sample times are QPC-based.
@@ -157,6 +159,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 ### 8.3 Audio
 - A cross-platform audio library (cpal or equivalent): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
 - Requirements: ≤ 5.4 ms periods where the device allows it, and capture timestamps per callback.
+- *Implementation:* miniaudio (ALSA/PulseAudio on Linux). Stable input ids, the camera microphone preference and the fallback rules are in docs/21 Q-AUD-1. A stop callback or 500 ms without audio is a loss; the station opens the input again every 1 s while capture is wanted (docs/21 Q-CAP-4).
 
 ### 8.4 Simulator devices
 - **Simulated camera:** renders the configured target's black circle with sub-pixel anti-aliasing, noise and blur, moving along a synthetic aim trajectory, at a chosen fps and format.

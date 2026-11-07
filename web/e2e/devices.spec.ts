@@ -1,0 +1,205 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+// Device tests need a station with simulated devices (`--simulate
+// testdata/scenarios/e2e_devices.json`): a 100 fps GREY 160×120 camera on a
+// simulated USB 1.1 link, with controls of every type. The tests start
+// their own station on their own port and stop it at the end, so the
+// shared station of the other tests is not affected.
+const port = Number(process.env.OOSST_E2E_PORT ?? '18080') + 200;
+const base = `http://127.0.0.1:${port}`;
+const camera = 'oosst-sim-camera';
+const control = {
+  brightness: String(0x00980900),
+  powerLine: String(0x00980918),
+  autoExposure: String(0x009a0901),
+  exposure: String(0x009a0902),
+  dynamicFramerate: String(0x009a0903),
+  linkFrequency: String(0x009f0901),
+  bitmask: String(0x00981902),
+};
+
+let station: ChildProcess | null = null;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ request }) => {
+  const id = randomUUID();
+  station = spawn(
+    join(process.cwd(), '..', 'target', 'debug', 'oosst-station'),
+    [
+      '--no-open',
+      '--port',
+      String(port),
+      '--simulate',
+      join('..', 'testdata', 'scenarios', 'e2e_devices.json'),
+    ],
+    {
+      env: {
+        ...process.env,
+        OOSST_PORT: String(port),
+        OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-devices-${id}.db`),
+        OOSST_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-devices-${id}.json`),
+        OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-devices-${id}-app.json`),
+      },
+      stdio: 'ignore',
+    },
+  );
+  await expect
+    .poll(async () => (await request.get(`${base}/api/v1/info`).catch(() => null))?.ok() ?? false, {
+      timeout: 30_000,
+    })
+    .toBe(true);
+});
+
+test.afterAll(() => {
+  station?.kill();
+  station = null;
+});
+
+async function controlValue(request: APIRequestContext, id: string): Promise<unknown> {
+  const list = (await (await request.get(`${base}/api/v1/devices/cameras/${camera}/controls`)).json()) as {
+    id: string;
+    current: unknown;
+  }[];
+  return list.find((item) => item.id === id)?.current;
+}
+
+async function openCameraSettings(page: Page) {
+  await page.goto(`${base}/`);
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Camera setup' })).toBeVisible();
+  await expect(page.locator('#camera-device')).toHaveValue(camera);
+}
+
+test('FR-CAP-002 the mode picker shows the USB bandwidth and applies the suggested lower mode', async ({
+  page,
+  request,
+}) => {
+  await openCameraSettings(page);
+  const note = page.getByRole('status', { name: 'USB bandwidth' });
+  await expect(note).toContainText('Bandwidth about 1.9 MB/s of 1.0 MB/s (12 Mbit/s USB link)');
+  await expect(note).toContainText('not enough USB bandwidth');
+  await expect(page.getByLabel('Camera identity')).toContainText('12 Mbit/s');
+  await note.getByRole('button', { name: 'Use GREY 160×120 at 25 fps' }).click();
+  await expect(note).toContainText('Bandwidth about 0.5 MB/s');
+  await expect(note).not.toContainText('not enough');
+  await page.getByRole('button', { name: 'Apply mode' }).click();
+  await expect(page.locator('.active-mode-note')).toContainText('Active: GREY 160×120 · 25.0 fps');
+  const settings = (await (await request.get(`${base}/api/v1/settings`)).json()) as {
+    modes: Record<string, { interval_numerator: number; interval_denominator: number }>;
+  };
+  expect(settings.modes[camera]).toMatchObject({ interval_numerator: 4, interval_denominator: 100 });
+});
+
+test('E2E-08 simulated camera controls of every type render, set and read back', async ({
+  page,
+  request,
+}) => {
+  await openCameraSettings(page);
+  for (const kind of ['int', 'bool', 'menu', 'int_menu', 'button', 'bitmask']) {
+    await expect(page.locator(`[data-control-kind="${kind}"]`).first()).toBeVisible();
+  }
+  await expect(page.locator('.settings-count')).toHaveText('10 CONTROLS');
+
+  // int: number input, debounced write, read-back.
+  await page.getByLabel('Brightness', { exact: true }).fill('200');
+  await expect.poll(() => controlValue(request, control.brightness)).toBe(200);
+  // Read-only and inactive controls are disabled and show why.
+  const pixelRate = page.locator('.control-row', { hasText: 'Pixel Rate' });
+  await expect(pixelRate).toContainText('Read-only');
+  await expect(pixelRate.getByLabel('Pixel Rate', { exact: true })).toBeDisabled();
+  const exposure = page.locator('.control-row', { hasText: 'Exposure Time, Absolute' });
+  await expect(exposure).toContainText('Inactive while Auto Exposure is on');
+  await expect(exposure.getByLabel('Exposure Time, Absolute', { exact: true })).toBeDisabled();
+  // menu: Manual Mode makes the exposure active.
+  await page.getByLabel('Auto Exposure', { exact: true }).selectOption({ label: 'Manual Mode' });
+  await expect.poll(() => controlValue(request, control.autoExposure)).toBe(1);
+  await expect(exposure.getByLabel('Exposure Time, Absolute', { exact: true })).toBeEnabled();
+  await exposure.getByLabel('Exposure Time, Absolute', { exact: true }).fill('20');
+  await expect.poll(() => controlValue(request, control.exposure)).toBe(20);
+  // bool, menu, int menu and bitmask.
+  await page.getByLabel('Exposure, Dynamic Framerate', { exact: true }).check();
+  await expect.poll(() => controlValue(request, control.dynamicFramerate)).toBe(true);
+  await page.getByLabel('Power Line Frequency', { exact: true }).selectOption({ label: '60 Hz' });
+  await expect.poll(() => controlValue(request, control.powerLine)).toBe(2);
+  await page.getByLabel('Link Frequency', { exact: true }).selectOption({ label: '384000000' });
+  await expect.poll(() => controlValue(request, control.linkFrequency)).toBe(1);
+  await page.getByLabel('Test Pattern Flags bit 2').check();
+  await expect.poll(() => controlValue(request, control.bitmask)).toBe(4);
+  await page.getByLabel('Test Pattern Flags bit 0').check();
+  await expect.poll(() => controlValue(request, control.bitmask)).toBe(5);
+  // The values are stored and survive a reload of the page.
+  const saved = (await (await request.get(`${base}/api/v1/settings`)).json()) as {
+    controls: Record<string, Record<string, unknown>>;
+  };
+  expect(saved.controls[camera]).toMatchObject({
+    [control.brightness]: 200,
+    [control.powerLine]: 2,
+    [control.bitmask]: 5,
+  });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByLabel('Brightness', { exact: true })).toHaveValue('200');
+  // button: Restore Defaults sets the device values to their defaults.
+  await page.getByRole('button', { name: 'Restore Defaults' }).click();
+  await expect.poll(() => controlValue(request, control.brightness)).toBe(128);
+  await expect(page.getByLabel('Brightness', { exact: true })).toHaveValue('128');
+  await expect(page.getByLabel('Auto Exposure', { exact: true })).toHaveValue('3');
+});
+
+test('FR-CAP-012 a low delivered frame rate shows a warning', async ({ page, request }) => {
+  const created = await request.post(`${base}/api/v1/session`, {
+    data: { title: 'Frame rate test', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+  });
+  expect(created.ok()).toBe(true);
+  await page.goto(`${base}/`);
+  await expect(page.getByText('RUNNING')).toBeVisible();
+  const rateBanner = page.locator('.banner').filter({ hasText: 'Camera delivers' });
+  // Auto-exposure priority halves the delivered rate of the simulated camera.
+  for (const [id, value] of [
+    [control.autoExposure, 3],
+    [control.dynamicFramerate, true],
+  ] as const) {
+    const response = await request.put(`${base}/api/v1/devices/cameras/${camera}/controls/${id}`, {
+      data: { value },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await expect(rateBanner).toBeVisible({ timeout: 15_000 });
+  await expect(rateBanner).toContainText('of the requested 25 fps');
+  await expect(rateBanner).toContainText('Exposure, Dynamic Framerate');
+  const response = await request.put(
+    `${base}/api/v1/devices/cameras/${camera}/controls/${control.dynamicFramerate}`,
+    { data: { value: false } },
+  );
+  expect(response.ok()).toBe(true);
+  await expect(rateBanner).toBeHidden({ timeout: 15_000 });
+});
+
+test('FR-CAP-008 a microphone disconnect shows a banner and the station reconnects it', async ({
+  page,
+  request,
+}) => {
+  await page.goto(`${base}/`);
+  await expect(page.getByText('RUNNING')).toBeVisible();
+  const injected = await request.post(`${base}/api/v1/simulator/events`, {
+    data: { type: 'microphone_disconnect', t_s: 0.2, duration_s: 5 },
+  });
+  expect(injected.ok()).toBe(true);
+  const banner = page.locator('.banner').filter({ hasText: 'Microphone lost' });
+  await expect(banner).toBeVisible({ timeout: 10_000 });
+  await expect(banner).toContainText('Reconnecting');
+  await expect(banner).toBeHidden({ timeout: 20_000 });
+  const audio = (await (await request.get(`${base}/api/v1/audio`)).json()) as {
+    running: boolean;
+    link: { status: string; recoveries: number; last_detection_ms: number };
+  };
+  expect(audio.running).toBe(true);
+  expect(audio.link.status).toBe('connected');
+  expect(audio.link.recoveries).toBe(1);
+  expect(audio.link.last_detection_ms).toBeLessThanOrEqual(1000);
+});

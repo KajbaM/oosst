@@ -123,6 +123,10 @@ pub struct CameraModel {
     pub ring_lines: bool,
     /// Width of a ring line, nominal mm.
     pub ring_line_mm: f64,
+    /// USB link speed of the simulated camera, Mbit/s (480 = USB 2.0).
+    /// 0: not on USB, no bandwidth limit. With a speed, a mode that needs
+    /// more than the USB budget does not start (FR-CAP-002).
+    pub usb_speed_mbps: u32,
 }
 
 impl Default for CameraModel {
@@ -132,6 +136,7 @@ impl Default for CameraModel {
             jitter_us: 0.0,
             ring_lines: true,
             ring_line_mm: 0.2,
+            usb_speed_mbps: 0,
         }
     }
 }
@@ -255,6 +260,9 @@ pub enum Event {
     CameraDisconnect { t_s: f64, duration_s: f64 },
     /// The microphone delivers no samples (the samples are lost).
     AudioDropout { t_s: f64, duration_s: f64 },
+    /// The microphone is disconnected: the open input stops with an error
+    /// and the input cannot be opened until the fault window ends.
+    MicrophoneDisconnect { t_s: f64, duration_s: f64 },
     /// The host timestamps of the audio periods jump by `jump_ms`.
     ClockJump { t_s: f64, jump_ms: f64 },
 }
@@ -270,6 +278,7 @@ impl Event {
             | Event::HandlingNoise { t_s, .. }
             | Event::CameraDisconnect { t_s, .. }
             | Event::AudioDropout { t_s, .. }
+            | Event::MicrophoneDisconnect { t_s, .. }
             | Event::ClockJump { t_s, .. } => *t_s,
         }
     }
@@ -283,7 +292,8 @@ impl Event {
     pub fn window_us(&self) -> Option<(i64, i64)> {
         match self {
             Event::CameraDisconnect { t_s, duration_s }
-            | Event::AudioDropout { t_s, duration_s } => {
+            | Event::AudioDropout { t_s, duration_s }
+            | Event::MicrophoneDisconnect { t_s, duration_s } => {
                 Some((seconds_to_us(*t_s), seconds_to_us(*t_s + *duration_s)))
             }
             _ => None,
@@ -301,7 +311,9 @@ impl Event {
             Event::NeighbourShot { db, .. } | Event::HandlingNoise { db, .. } => {
                 check_range("event db", *db, -120.0, 0.0)
             }
-            Event::CameraDisconnect { duration_s, .. } | Event::AudioDropout { duration_s, .. } => {
+            Event::CameraDisconnect { duration_s, .. }
+            | Event::AudioDropout { duration_s, .. }
+            | Event::MicrophoneDisconnect { duration_s, .. } => {
                 check_range("event duration_s", *duration_s, 0.001, 3600.0)
             }
             Event::ClockJump { jump_ms, .. } => {
@@ -431,6 +443,12 @@ impl Scenario {
             period_us / 4.0,
         )?;
         check_range("camera.ring_line_mm", self.camera.ring_line_mm, 0.0, 5.0)?;
+        check_range(
+            "camera.usb_speed_mbps",
+            f64::from(self.camera.usb_speed_mbps),
+            0.0,
+            20_000.0,
+        )?;
         let shooter = &self.shooter;
         check_range("shooter.hold_sigma_mm", shooter.hold_sigma_mm, 0.0, 200.0)?;
         check_range("shooter.tremor_hz", shooter.tremor_hz, 1.0, 30.0)?;
@@ -489,8 +507,12 @@ impl Scenario {
 /// Which device a fault window affects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaultDevice {
+    /// `camera_disconnect`.
     Camera,
+    /// `audio_dropout`: samples are lost, the input stays open.
     Microphone,
+    /// `microphone_disconnect`: the input is lost.
+    MicrophoneLink,
 }
 
 /// True when scenario time `t_us` is inside a fault window of `device`.
@@ -499,6 +521,7 @@ pub fn in_fault(events: &[Event], t_us: i64, device: FaultDevice) -> bool {
         let matches = match event {
             Event::CameraDisconnect { .. } => device == FaultDevice::Camera,
             Event::AudioDropout { .. } => device == FaultDevice::Microphone,
+            Event::MicrophoneDisconnect { .. } => device == FaultDevice::MicrophoneLink,
             _ => false,
         };
         matches

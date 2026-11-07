@@ -198,6 +198,7 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
         "camera": {
             "selected_device_id": camera_id,
             "performance": performance,
+            "link": state.camera_settings.link.snapshot(),
         },
         "audio": state.audio.status(),
         // The simulated devices of `--simulate`, or null (FR-CAP-011).

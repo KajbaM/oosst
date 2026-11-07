@@ -18,6 +18,7 @@ use crate::{camera_to_aim, Target};
 const BASIC: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
 const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
 const E2E: &str = include_str!("../../../../testdata/scenarios/e2e_disconnect.json");
+const DEVICES: &str = include_str!("../../../../testdata/scenarios/e2e_devices.json");
 const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
 
 fn target() -> Target {
@@ -34,7 +35,7 @@ fn trajectory(scenario: &Scenario) -> Trajectory {
 
 #[test]
 fn fr_sim_001_bundled_scenarios_parse_and_bad_files_are_rejected() {
-    for json in [BASIC, ACCURACY, E2E] {
+    for json in [BASIC, ACCURACY, E2E, DEVICES] {
         let parsed = scenario(json);
         assert_eq!(parsed.target_id, "issf_10m_air_pistol");
     }
@@ -322,12 +323,24 @@ fn fr_sim_001_fault_windows_and_clock_jumps() {
             t_s: 30.0,
             jump_ms: 40.0,
         },
+        Event::MicrophoneDisconnect {
+            t_s: 40.0,
+            duration_s: 3.0,
+        },
     ];
     assert!(!in_fault(&events, 9_999_999, FaultDevice::Camera));
     assert!(in_fault(&events, 10_000_000, FaultDevice::Camera));
     assert!(!in_fault(&events, 12_000_000, FaultDevice::Camera));
     assert!(!in_fault(&events, 11_000_000, FaultDevice::Microphone));
     assert!(in_fault(&events, 20_100_000, FaultDevice::Microphone));
+    assert!(!in_fault(&events, 20_100_000, FaultDevice::MicrophoneLink));
+    assert!(in_fault(&events, 41_000_000, FaultDevice::MicrophoneLink));
+    assert!(!in_fault(&events, 41_000_000, FaultDevice::Microphone));
+    assert!(!in_fault(&events, 43_000_000, FaultDevice::MicrophoneLink));
+    assert_eq!(
+        serde_json::to_value(&events[3]).expect("json")["type"],
+        "microphone_disconnect"
+    );
     assert_eq!(clock_jump_us(&events, 29_999_999), 0);
     assert_eq!(clock_jump_us(&events, 30_000_000), 40_000);
 }

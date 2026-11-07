@@ -255,6 +255,45 @@ export interface CameraPerformance {
   driver_gaps: number;
   pipeline_drops: number;
   decode_errors: number;
+  /** Requested and delivered rate (FR-CAP-012); absent in older stations. */
+  rate?: CameraRate;
+  /** Why the capture stopped, when it stopped with an error. */
+  error?: string | null;
+}
+
+/** Delivered frame rate against the mode rate (FR-CAP-012). */
+export interface CameraRate {
+  requested_fps: number | null;
+  delivered_fps: number | null;
+  delivered_pct: number | null;
+  warn_pct: number;
+  /** The delivered rate is below `warn_pct` % of the requested rate. */
+  low: boolean;
+}
+
+/** Connection state of a device (FR-CAP-008, NFR-REL-003). */
+export interface DeviceLinkState {
+  status: 'idle' | 'connected' | 'lost';
+  device_id: string | null;
+  present: boolean | null;
+  since_unix_ms: number | null;
+  losses: number;
+  recoveries: number;
+  retries: number;
+  last_error: string | null;
+  last_detection_ms: number | null;
+  last_outage_ms: number | null;
+}
+
+/** USB identity of a device (FR-CAP-001). */
+export interface DeviceIdentity {
+  name: string;
+  vendor_id: string | null;
+  product_id: string | null;
+  serial: string | null;
+  product: string | null;
+  usb_port: string | null;
+  interface: number | null;
 }
 
 export interface TraceSettingsConfig {
@@ -269,6 +308,9 @@ export interface CameraDevice {
   driver: string | null;
   available: boolean;
   diagnostic: string | null;
+  identity?: DeviceIdentity | null;
+  /** USB link speed, Mbit/s (480 = USB 2.0). */
+  usb_speed_mbps?: number | null;
 }
 
 export interface CameraControl {
@@ -283,6 +325,8 @@ export interface CameraControl {
   read_only: boolean;
   inactive: boolean;
   grabbed: boolean;
+  /** Why the control cannot be changed now, for example "Inactive while Auto Exposure is on". */
+  disabled_reason?: string | null;
   menu: string[] | null;
   saved_value: number | boolean | string | null;
   reapply_error: string | null;
@@ -305,6 +349,16 @@ export interface CameraFrameRate {
   interval_denominator: number;
   fps: number;
   range?: string;
+  /** USB bandwidth of this mode (FR-CAP-002). */
+  bandwidth?: ModeBandwidth;
+}
+
+export interface ModeBandwidth {
+  estimate_mb_s: number | null;
+  budget_mb_s: number | null;
+  level: 'ok' | 'tight' | 'insufficient' | 'unknown';
+  /** A lower mode that fits, when this mode does not. */
+  suggested: CameraModeSetting | null;
 }
 
 export interface CameraModeSetting {
@@ -322,6 +376,7 @@ export type CameraDetection =
 export interface CameraModes {
   id: string;
   formats: CameraFormat[];
+  usb?: { speed_mbps: number | null; budget_mb_s: number | null };
 }
 
 export interface CameraSettingsSnapshot {

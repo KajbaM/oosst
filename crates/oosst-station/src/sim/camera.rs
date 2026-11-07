@@ -7,10 +7,15 @@
 //!   jumps;
 //! - timestamp jitter (`camera.jitter_us`);
 //! - disconnects (`camera_disconnect` events): `next_frame` fails and the
-//!   device cannot be opened until the fault window ends.
+//!   device cannot be opened until the fault window ends. The control
+//!   values go back to their defaults (the device lost power);
+//! - lower modes: the scenario rate divided by 1, 2 or 4;
+//! - auto-exposure priority (a control): half the mode rate (FR-CAP-012);
+//! - USB bandwidth (`camera.usb_speed_mbps`): a mode above the budget does
+//!   not start, as the V4L2 driver refuses it with `ENOSPC` (FR-CAP-002).
 
 use super::SimDevices;
-use crate::camera::{FrameSource, RawFrame, SourceFormat};
+use crate::camera::{CameraModeSetting, FrameSource, RawFrame, SourceFormat};
 use oosst_core::simulator::render::frame_draws;
 use oosst_core::simulator::scenario::{in_fault, FaultDevice, PixelFormat};
 use std::sync::{atomic::Ordering, Arc};
@@ -28,24 +33,51 @@ fn frame_index_at(fps: f64, t_us: i64) -> u64 {
     libm::ceil(t_us.max(0) as f64 * fps / 1e6) as u64
 }
 
-/// Opens the simulated camera. Fails during a disconnect fault.
-pub fn open(simulator: &Arc<SimDevices>) -> Result<Box<dyn FrameSource>, String> {
+/// Opens the simulated camera in `mode`. Fails during a disconnect fault,
+/// for a mode that the camera does not have, and for a mode above the USB
+/// budget.
+pub fn open(
+    simulator: &Arc<SimDevices>,
+    mode: &CameraModeSetting,
+) -> Result<Box<dyn FrameSource>, String> {
     if !simulator.camera_connected() {
         return Err("Simulated camera is disconnected (scenario fault)".to_owned());
     }
+    let divider = simulator
+        .divider(mode)
+        .ok_or_else(|| "The simulated camera does not have this mode".to_owned())?;
     let scenario = &simulator.scenario;
-    let mode = simulator.mode();
-    let next_index = frame_index_at(scenario.fps, simulator.now_us()) + 1;
+    let speed = scenario.camera.usb_speed_mbps;
+    if speed > 0
+        && oosst_core::devices::bandwidth::check(
+            &mode.fourcc,
+            mode.width,
+            mode.height,
+            crate::camera::bandwidth::mode_fps(mode),
+            speed,
+        )
+        .level
+            == oosst_core::devices::bandwidth::BandwidthLevel::Insufficient
+    {
+        return Err(crate::camera::bandwidth::insufficient_message(
+            mode,
+            &simulator.modes_json(),
+            Some(speed),
+        ));
+    }
+    let next_index = (frame_index_at(scenario.fps, simulator.now_us()) / divider + 1) * divider;
     Ok(Box::new(SimCamera {
         simulator: Arc::clone(simulator),
         format: SourceFormat {
             width: mode.width,
             height: mode.height,
             stride: scenario.format.stride(mode.width),
-            fourcc: mode.fourcc,
-            period_us: libm::round(scenario.frame_period_us()) as i64,
+            fourcc: mode.fourcc.clone(),
+            period_us: libm::round(scenario.frame_period_us() * divider as f64) as i64,
         },
+        divider,
         next_index,
+        sequence: 0,
         last_arrival: None,
     }))
 }
@@ -78,7 +110,12 @@ fn encode_jpeg(luma: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<
 struct SimCamera {
     simulator: Arc<SimDevices>,
     format: SourceFormat,
+    /// Scenario frames per mode frame (1, 2 or 4).
+    divider: u64,
+    /// The next scenario frame index to deliver.
     next_index: u64,
+    /// The driver sequence number of the next frame. Drops make it jump.
+    sequence: u32,
     last_arrival: Option<std::time::Instant>,
 }
 
@@ -92,27 +129,39 @@ impl FrameSource for SimCamera {
         let scenario = &simulator.scenario;
         let stats = &simulator.stats;
         loop {
+            // Auto-exposure priority halves the delivered rate.
+            let step = if simulator.controls.half_rate() {
+                self.divider * 2
+            } else {
+                self.divider
+            };
             let index = self.next_index;
             let t_us = frame_time_us(scenario.fps, index);
             let due = simulator.instant_at(t_us);
             let now = std::time::Instant::now();
             if due > now {
                 std::thread::sleep(due - now);
-            } else if simulator.scenario_us(now) - t_us > LATE_FRAMES * self.format.period_us {
+            } else if simulator.scenario_us(now) - t_us
+                > LATE_FRAMES * step as i64 * libm::round(scenario.frame_period_us()) as i64
+            {
                 // The thread fell behind: skip to the current frame. The
                 // sequence jump shows as driver drops (A10).
                 let current = frame_index_at(scenario.fps, simulator.scenario_us(now));
-                stats
-                    .frames_late
-                    .fetch_add(current.saturating_sub(index), Ordering::Relaxed);
-                self.next_index = current.max(index + 1);
+                let skipped = current.saturating_sub(index) / step;
+                stats.frames_late.fetch_add(skipped, Ordering::Relaxed);
+                self.sequence = self.sequence.wrapping_add(skipped as u32);
+                self.next_index = index + (skipped.max(1)) * step;
                 continue;
             }
-            self.next_index = index + 1;
+            self.next_index = index + step;
             if in_fault(&simulator.events(), t_us, FaultDevice::Camera) {
                 stats.camera_disconnects.fetch_add(1, Ordering::Relaxed);
+                // The device lost power: it forgets its control values.
+                simulator.controls.reset();
                 return Err("Simulated camera disconnected (scenario fault)".to_owned());
             }
+            let sequence = self.sequence;
+            self.sequence = self.sequence.wrapping_add(1);
             let (drop_draw, jitter_draw) = frame_draws(scenario.seed, index);
             if drop_draw < scenario.camera.drop_probability {
                 stats.frames_dropped.fetch_add(1, Ordering::Relaxed);
@@ -143,7 +192,7 @@ impl FrameSource for SimCamera {
             stats.frames_delivered.fetch_add(1, Ordering::Relaxed);
             return Ok(RawFrame {
                 bytes,
-                sequence: index as u32,
+                sequence,
                 driver_timestamp_us: t_us + jitter_us,
                 arrived_at,
             });
