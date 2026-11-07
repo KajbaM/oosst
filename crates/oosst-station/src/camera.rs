@@ -10,8 +10,14 @@ use std::{
     time::Instant,
 };
 
+pub(crate) mod bandwidth;
+pub(crate) mod controls;
 mod devices;
+#[cfg(target_os = "linux")]
+mod nodes;
 mod source;
+#[cfg(target_os = "linux")]
+pub(crate) mod sysfs;
 
 use devices::simulator_for;
 pub use devices::{controls, enumerate, modes, set_control, set_mode};
@@ -48,6 +54,13 @@ struct PipelineCounters {
     /// Latest per-method detector work counters (FR-SET-004), copied from
     /// the vision worker's detector after each frame.
     detection: arc_swap::ArcSwapOption<DetectionSnapshot>,
+    /// Nominal frame period of the opened mode, µs (0 before the open).
+    period_us: AtomicI64,
+    /// Delivered frames per second over the last 2 s (FR-CAP-012), as
+    /// `f64` bits; NaN until the window spans 1 s.
+    delivered_fps_bits: AtomicU64,
+    /// Why the capture stopped, when it stopped with an error.
+    error: arc_swap::ArcSwapOption<String>,
 }
 
 /// The vision worker's detector settings and work counters since those
@@ -128,6 +141,9 @@ impl Default for PipelineCounters {
             last_driver_timestamp_us: AtomicI64::new(0),
             tracker: arc_swap::ArcSwapOption::empty(),
             detection: arc_swap::ArcSwapOption::empty(),
+            period_us: AtomicI64::new(0),
+            delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
+            error: arc_swap::ArcSwapOption::empty(),
         }
     }
 }
@@ -188,7 +204,35 @@ fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::Ai
 }
 
 impl PipelineCounters {
-    fn snapshot(&self) -> Value {
+    /// The requested and delivered rates (FR-CAP-012). `low` is true when
+    /// the delivered rate is below `warn_pct` % of the requested rate.
+    fn rate(&self, warn_pct: f64) -> Value {
+        let period_us = self.period_us.load(Ordering::Relaxed);
+        let delivered = f64::from_bits(self.delivered_fps_bits.load(Ordering::Relaxed));
+        let requested = if period_us > 0 {
+            1e6 / period_us as f64
+        } else {
+            f64::NAN
+        };
+        match oosst_core::devices::rate::check_rate(requested, delivered, warn_pct) {
+            Some(check) => serde_json::json!({
+                "requested_fps": check.requested_fps,
+                "delivered_fps": check.delivered_fps,
+                "delivered_pct": check.delivered_pct,
+                "warn_pct": warn_pct,
+                "low": check.low,
+            }),
+            None => serde_json::json!({
+                "requested_fps": requested.is_finite().then_some(requested),
+                "delivered_fps": null,
+                "delivered_pct": null,
+                "warn_pct": warn_pct,
+                "low": false,
+            }),
+        }
+    }
+
+    fn snapshot(&self, warn_pct: f64) -> Value {
         let ended_us = self.elapsed_us.load(Ordering::Acquire);
         let seconds = if ended_us == 0 {
             self.started_at.elapsed().as_secs_f64()
@@ -217,6 +261,8 @@ impl PipelineCounters {
             "backpressure_drops": self.backpressure_drops.load(Ordering::Relaxed),
             "last_processed_sequence": self.last_processed_sequence.load(Ordering::Relaxed),
             "last_driver_timestamp_us": self.last_driver_timestamp_us.load(Ordering::Relaxed),
+            "rate": self.rate(warn_pct),
+            "error": self.error.load_full().map(|error| (*error).clone()),
         })
     }
 }
@@ -230,6 +276,10 @@ pub struct CameraSettings {
     pub controls: BTreeMap<String, BTreeMap<String, Value>>,
     pub modes: BTreeMap<String, CameraModeSetting>,
     pub calibrations: BTreeMap<String, CameraCalibration>,
+    /// USB identity of each selected camera by its id (FR-CAP-001). The
+    /// station finds the camera again by this identity when its id is not
+    /// found, for example after `/dev/video*` renumbering.
+    pub identities: BTreeMap<String, oosst_core::devices::identity::DeviceIdentity>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
@@ -290,6 +340,7 @@ impl Default for CameraSettings {
             controls: BTreeMap::new(),
             modes: BTreeMap::new(),
             calibrations: BTreeMap::new(),
+            identities: BTreeMap::new(),
         }
     }
 }
@@ -319,6 +370,8 @@ pub struct LiveAims {
 
 pub struct CameraSettingsStore {
     pub tracking: TrackingInputs,
+    /// Connection state of the selected camera (FR-CAP-008).
+    pub link: crate::device_link::DeviceLink,
     capture_start: Mutex<()>,
     path: PathBuf,
     /// False in simulator mode: the settings stay in memory, so a
@@ -374,6 +427,7 @@ impl CameraSettingsStore {
             },
         );
         let store = Self {
+            link: crate::device_link::DeviceLink::default(),
             tracking: TrackingInputs::default(),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
@@ -418,6 +472,7 @@ impl CameraSettingsStore {
         };
         Self {
             tracking: TrackingInputs::default(),
+            link: crate::device_link::DeviceLink::default(),
             capture_start: Mutex::new(()),
             path,
             persist: true,
@@ -446,6 +501,7 @@ impl CameraSettingsStore {
         }
         Self {
             tracking: TrackingInputs::default(),
+            link: crate::device_link::DeviceLink::default(),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
             persist: false,
@@ -471,7 +527,9 @@ impl CameraSettingsStore {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(device_id)
-            .map(|counters| counters.snapshot())
+            .map(|counters| {
+                counters.snapshot(f64::from(self.tracking.app.load().ui.footer.fps_warn_pct))
+            })
     }
 
     pub fn stop_session_capture(&self) {
@@ -853,8 +911,52 @@ impl CameraSettingsStore {
         Ok(())
     }
 
-    fn save_device(&self, device_id: &str) -> Result<(), String> {
-        self.update(|settings| settings.selected_device_id = Some(device_id.to_owned()))
+    fn save_device(
+        &self,
+        device_id: &str,
+        identity: Option<oosst_core::devices::identity::DeviceIdentity>,
+    ) -> Result<(), String> {
+        self.update(|settings| {
+            settings.selected_device_id = Some(device_id.to_owned());
+            if let Some(identity) = identity {
+                settings.identities.insert(device_id.to_owned(), identity);
+            }
+        })
+    }
+
+    /// Stores the identity of an opened camera when it changed (for example
+    /// a new USB port), so the next reconnect finds the camera.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    fn refresh_identity(
+        &self,
+        device_id: &str,
+        identity: &oosst_core::devices::identity::DeviceIdentity,
+    ) -> Result<(), String> {
+        let current = self
+            .settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .identities
+            .get(device_id)
+            .cloned();
+        if current.is_none() || current.as_ref() == Some(identity) {
+            return Ok(());
+        }
+        self.update(|settings| {
+            settings
+                .identities
+                .insert(device_id.to_owned(), identity.clone());
+        })
+    }
+
+    /// The stored camera identities by id.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    fn identities(&self) -> BTreeMap<String, oosst_core::devices::identity::DeviceIdentity> {
+        self.settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .identities
+            .clone()
     }
 
     fn save_control(&self, device_id: &str, control_id: &str, value: Value) -> Result<(), String> {
@@ -956,6 +1058,10 @@ pub struct CameraDevice {
     pub driver: Option<String>,
     pub available: bool,
     pub diagnostic: Option<String>,
+    /// Name, USB vendor:product, serial number and port (FR-CAP-001).
+    pub identity: Option<oosst_core::devices::identity::DeviceIdentity>,
+    /// USB link speed, Mbit/s (480 = USB 2.0), when known.
+    pub usb_speed_mbps: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -971,6 +1077,9 @@ pub struct CameraControl {
     pub read_only: bool,
     pub inactive: bool,
     pub grabbed: bool,
+    /// Why the control cannot be changed now (docs/13 §7.1), for example
+    /// "Inactive while Auto Exposure is on".
+    pub disabled_reason: Option<String>,
     pub menu: Option<Vec<String>>,
     pub saved_value: Option<Value>,
     pub reapply_error: Option<String>,
@@ -983,14 +1092,37 @@ mod platform;
 #[path = "camera/platform_other.rs"]
 mod platform;
 
-pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<(), String> {
-    if !enumerate(settings)
-        .iter()
-        .any(|device| device.id == device_id && device.available)
-    {
-        return Err(format!("Camera {device_id} is not connected"));
+/// Whether the camera is connected now, and its identity (connected, or
+/// stored). Reads only sysfs and `/dev`; it does not open the device
+/// (FR-CAP-008).
+pub fn presence(
+    settings: &CameraSettingsStore,
+    device_id: &str,
+) -> (bool, Option<oosst_core::devices::identity::DeviceIdentity>) {
+    if let Some(simulator) = settings.simulator() {
+        let device = simulator.camera_device();
+        return (
+            device_id == crate::sim::CAMERA_ID && device.available,
+            device.identity,
+        );
     }
-    settings.save_device(device_id)
+    match platform::presence(device_id, settings) {
+        Some(identity) => (true, Some(identity)),
+        None => (
+            false,
+            settings.snapshot().identities.get(device_id).cloned(),
+        ),
+    }
+}
+
+/// Selects the camera and stores its identity (FR-CAP-001), so the
+/// station finds it again after a restart or a renumbering.
+pub fn select_device(settings: &CameraSettingsStore, device_id: &str) -> Result<(), String> {
+    let device = enumerate(settings)
+        .into_iter()
+        .find(|device| device.id == device_id && device.available)
+        .ok_or_else(|| format!("Camera {device_id} is not connected"))?;
+    settings.save_device(device_id, device.identity)
 }
 
 pub use platform::{

@@ -11,6 +11,14 @@
 //! Live settings: the worker reads `audio.*` from a shared settings
 //! snapshot each block, so thresholds and the high-pass change without a
 //! restart; only the device needs one.
+//!
+//! Device loss (FR-CAP-008, NFR-REL-003, docs/14 §10): the input is lost
+//! when the audio library stops it, or when no audio arrives for
+//! [`WATCHDOG`]. While capture is wanted, the station opens the input
+//! again every second ([`AudioService::supervise`]), with the same
+//! preference and fallback rules ([`input`]).
+
+mod input;
 
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
@@ -25,12 +33,20 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering},
         Arc, Mutex, RwLock,
     },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
+
+/// No audio for this time means that the input is lost. Periods are at
+/// most about 20 ms, so this detects a loss within 1 s (NFR-REL-003).
+pub const WATCHDOG: Duration = Duration::from_millis(500);
+/// The longest wait for the first audio after an open.
+const FIRST_AUDIO_TIMEOUT: Duration = Duration::from_millis(1500);
+/// The wait between two open attempts while the input is lost.
+const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
 /// `POST /api/v1/audio/start` body. The three numeric fields are written
 /// through to the settings (`audio.abs_threshold_db`, `audio.refractory_ms`,
@@ -48,7 +64,7 @@ pub struct AudioConfig {
 
 impl Default for AudioConfig {
     fn default() -> Self {
-        Self::from_settings("default", FireMode::default(), &Settings::default())
+        Self::from_settings("auto", FireMode::default(), &Settings::default())
     }
 }
 
@@ -73,10 +89,19 @@ impl AudioConfig {
         if !self.av_offset_ms.is_finite() || !(-200.0..=200.0).contains(&self.av_offset_ms) {
             return Err("A/V offset must be between -200 and 200 ms".to_owned());
         }
-        Ok(json!({
+        let mut patch = json!({
             "audio": {"abs_threshold_db": self.threshold_dbfs, "refractory_ms": self.refractory_ms},
             "av_offset_us": libm::round(self.av_offset_ms * 1000.0) as i64,
-        }))
+        });
+        // The selected input is remembered across restarts (FR-CAP-009).
+        // `auto` is the schema default `null`. The simulated microphone is
+        // never stored, so a simulator run does not change the saved input.
+        match self.device_id.as_str() {
+            crate::sim::MICROPHONE_ID => {}
+            "auto" | "" => patch["audio"]["device_id"] = Value::Null,
+            id => patch["audio"]["device_id"] = json!(id),
+        }
+        Ok(patch)
     }
 }
 
@@ -164,6 +189,12 @@ struct AudioRun {
     clock: arc_swap::ArcSwap<ClockStats>,
     detector: arc_swap::ArcSwap<DetectorStats>,
     error: RwLock<Option<String>>,
+    /// The input that was opened and why (FR-CAP-009).
+    input: RwLock<Option<Value>>,
+    /// True after the input opened and capture started.
+    opened: AtomicBool,
+    /// µs after `epoch` of the newest audio (for the detection time).
+    last_data_us: AtomicI64,
 }
 
 impl AudioRun {
@@ -194,6 +225,9 @@ impl AudioRun {
             clock: arc_swap::ArcSwap::from_pointee(ClockStats::default()),
             detector: arc_swap::ArcSwap::from_pointee(DetectorStats::default()),
             error: RwLock::new(None),
+            input: RwLock::new(None),
+            opened: AtomicBool::new(false),
+            last_data_us: AtomicI64::new(i64::MIN),
         }
     }
 }
@@ -329,6 +363,16 @@ pub struct AudioService {
     accepted_features: RwLock<BTreeMap<FireMode, VecDeque<Features>>>,
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
+    /// Connection state of the microphone (FR-CAP-008).
+    pub link: Arc<crate::device_link::DeviceLink>,
+    /// Identity of the selected camera, for the camera microphone
+    /// preference (FR-CAP-009). The device watcher updates it.
+    pub camera: Arc<arc_swap::ArcSwapOption<oosst_core::devices::identity::DeviceIdentity>>,
+    /// The capture that the user started and did not stop. While it is
+    /// set and capture does not run, [`Self::supervise`] opens the input
+    /// again.
+    wanted: Mutex<Option<AudioConfig>>,
+    next_retry: Mutex<Instant>,
 }
 
 impl AudioService {
@@ -348,7 +392,7 @@ impl AudioService {
                 "id": crate::sim::MICROPHONE_ID,
                 "name": "Simulated microphone",
             }])),
-            None => devices(),
+            None => input::devices_json(self.camera.load().as_deref()),
         }
     }
 
@@ -371,6 +415,10 @@ impl AudioService {
             fingerprints: RwLock::new(BTreeMap::new()),
             accepted_features: RwLock::new(BTreeMap::new()),
             simulator: None,
+            link: Arc::new(crate::device_link::DeviceLink::default()),
+            camera: Arc::new(arc_swap::ArcSwapOption::empty()),
+            wanted: Mutex::new(None),
+            next_retry: Mutex::new(Instant::now()),
         }
     }
 
@@ -456,10 +504,16 @@ impl AudioService {
             .current
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let link = serde_json::to_value(self.link.snapshot()).unwrap_or(Value::Null);
         let Some(run) = current.as_ref() else {
             let mut status = json!({
                 "running": false,
-                "config": AudioConfig::from_settings("default", FireMode::default(), &settings),
+                "config": AudioConfig::from_settings(
+                    settings.audio.device_id.as_deref().unwrap_or("auto"),
+                    FireMode::default(),
+                    &settings,
+                ),
+                "link": link,
             });
             merge(&mut status, common);
             return status;
@@ -492,6 +546,8 @@ impl AudioService {
             "detector":detector,
             "snippet_drops":run.snippet_drops.load(Ordering::Relaxed),
             "error":*run.error.read().unwrap_or_else(std::sync::PoisonError::into_inner),
+            "input":*run.input.read().unwrap_or_else(std::sync::PoisonError::into_inner),
+            "link": link,
         });
         merge(&mut status, common);
         status
@@ -801,11 +857,55 @@ impl AudioService {
     }
 
     pub fn stop(&self) {
+        *self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         let mut worker = self
             .worker
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop_worker(&mut worker);
+        self.link.idle();
+    }
+
+    /// True when capture is wanted, does not run, and the next retry is
+    /// due. Cheap: the caller polls it.
+    pub fn needs_restart(&self) -> bool {
+        self.wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+            && !self.is_running()
+            && Instant::now()
+                >= *self
+                    .next_retry
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Opens the wanted input again after a loss (FR-CAP-008). Blocks for
+    /// the open; call it from a blocking task. A failed open is a retry of
+    /// the loss; the next attempt is 1 s later.
+    pub fn supervise(&self) {
+        if !self.needs_restart() {
+            return;
+        }
+        let Some(config) = self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        else {
+            return;
+        };
+        *self
+            .next_retry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now() + RETRY_INTERVAL;
+        if let Err(error) = self.start_run(config.clone(), false) {
+            self.link.lost(&config.device_id, &error, None);
+        }
     }
 
     fn stop_worker(&self, worker: &mut Option<JoinHandle<()>>) {
@@ -824,23 +924,36 @@ impl AudioService {
     }
 
     /// Starts capture. `settings` must already contain the config's
-    /// numeric fields (see [`AudioConfig::settings_patch`]).
+    /// numeric fields (see [`AudioConfig::settings_patch`]). The station
+    /// keeps the capture running: it opens the input again after a loss
+    /// until [`Self::stop`].
     pub fn start(&self, config: AudioConfig, settings: Arc<Settings>) -> Result<(), String> {
         config.settings_patch()?;
         self.apply_settings(settings);
+        self.start_run(config.clone(), true)?;
+        *self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(config);
+        Ok(())
+    }
+
+    fn start_run(&self, config: AudioConfig, clear_events: bool) -> Result<(), String> {
         let mut worker = self
             .worker
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop_worker(&mut worker);
-        *self
-            .last_event
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Value::Null;
-        self.recent_events
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+        if clear_events {
+            *self
+                .last_event
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Value::Null;
+            self.recent_events
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clear();
+        }
         let run = Arc::new(AudioRun::new(
             config,
             self.epoch,
@@ -859,13 +972,37 @@ impl AudioService {
         ));
         let (ready, result) = std::sync::mpsc::sync_channel(1);
         let simulator = self.simulator.clone();
+        let link = Arc::clone(&self.link);
+        let camera = self.camera.load_full();
         *worker = Some(std::thread::spawn(move || {
-            if let Err(error) = capture(&run, &queues, &ids, &ready, simulator) {
+            let result = capture(
+                &run,
+                &queues,
+                &ids,
+                &ready,
+                simulator,
+                camera.as_deref(),
+                &link,
+            );
+            if let Err(error) = result {
                 run.running.store(false, Ordering::Release);
                 *run.error
                     .write()
                     .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.clone());
                 let _ = ready.try_send(Err(error));
+            }
+            // A loss after a successful open (FR-CAP-008). A requested
+            // stop leaves no error.
+            let error = run
+                .error
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            if let (Some(error), true) = (error, run.opened.load(Ordering::Acquire)) {
+                let last = run.last_data_us.load(Ordering::Acquire);
+                let last_data_at = (last != i64::MIN)
+                    .then(|| run.epoch + Duration::from_micros(last.max(0) as u64));
+                link.lost(&run.config.device_id, &error, last_data_at);
             }
         }));
         result
@@ -902,17 +1039,14 @@ pub fn wav_pcm16(rate: u32, pcm: &[i16]) -> Vec<u8> {
     out
 }
 
-pub fn devices() -> Result<Value, String> {
-    let context = Context::new(&[], None).map_err(|error| error.to_string())?;
-    let mut devices = vec![json!({"id":"default","name":"System default input"})];
-    context
-        .with_capture_devices(|inputs| {
-            for (index, input) in inputs.iter().enumerate() {
-                devices.push(json!({"id":format!("input-{index}"),"name":input.name()}));
-            }
-        })
-        .map_err(|error| error.to_string())?;
-    Ok(json!(devices))
+/// Stops a run because its device stopped, and keeps the reason. A stop
+/// that the station requested (running is already false) keeps no error.
+fn device_stopped(run: &AudioRun, reason: &str) {
+    if run.running.swap(false, Ordering::AcqRel) {
+        *run.error
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_owned());
+    }
 }
 
 struct WorkerQueues {
@@ -1035,24 +1169,27 @@ impl PeriodSink {
     }
 }
 
-/// Opens the native input (not started) through miniaudio.
-fn open_native(run: &Arc<AudioRun>, sink: PeriodSink) -> Result<Device, String> {
+/// Opens the native input (not started) through miniaudio. The input is
+/// chosen by the preference and fallback rules (FR-CAP-009).
+fn open_native(
+    run: &Arc<AudioRun>,
+    sink: PeriodSink,
+    camera: Option<&oosst_core::devices::identity::DeviceIdentity>,
+) -> Result<Device, String> {
     let context = Context::new(&[], None).map_err(|error| error.to_string())?;
     let mut config = DeviceConfig::new(DeviceType::Capture);
-    if run.config.device_id != "default" {
-        let mut selected = None;
-        context
-            .with_capture_devices(|inputs| {
-                for (index, input) in inputs.iter().enumerate() {
-                    if format!("input-{index}") == run.config.device_id {
-                        selected = Some(input.id().clone());
-                    }
-                }
-            })
-            .map_err(|error| error.to_string())?;
-        config.capture_mut().set_device_id(Some(
-            selected.ok_or("Selected audio input is no longer available")?,
-        ));
+    let resolved = input::resolve(&context, &run.config.device_id, camera)?;
+    tracing::info!(
+        selection = run.config.device_id,
+        input = resolved.name,
+        reason = ?resolved.reason,
+        "Audio input selected"
+    );
+    *run.input
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(resolved.to_json());
+    if let Some(device) = resolved.device {
+        config.capture_mut().set_device_id(Some(device));
     }
     config.capture_mut().set_format(Format::F32);
     config.capture_mut().set_channels(1);
@@ -1074,7 +1211,8 @@ fn open_native(run: &Arc<AudioRun>, sink: PeriodSink) -> Result<Device, String> 
     });
     let stop_run = Arc::clone(run);
     config.set_stop_callback(move |_device| {
-        stop_run.running.store(false, Ordering::Release);
+        // A stop that the station did not request: the device is gone.
+        device_stopped(&stop_run, "Microphone lost: the audio input stopped");
     });
     Device::new(Some(context), &config).map_err(|error| error.to_string())
 }
@@ -1085,6 +1223,8 @@ fn capture(
     ids: &Arc<AtomicU64>,
     ready: &std::sync::mpsc::SyncSender<Result<(), String>>,
     simulator: Option<Arc<crate::sim::SimDevices>>,
+    camera: Option<&oosst_core::devices::identity::DeviceIdentity>,
+    link: &crate::device_link::DeviceLink,
 ) -> Result<(), String> {
     let samples = Arc::new(ArrayQueue::<AudioSample>::new(48_000 * 5));
     let periods = Arc::new(ArrayQueue::<(u64, i64)>::new(4096));
@@ -1106,7 +1246,7 @@ fn capture(
     };
     let native = match &simulated {
         Some(_) => None,
-        None => Some(open_native(run, sink.clone())?),
+        None => Some(open_native(run, sink.clone(), camera)?),
     };
     let rate = match (&native, &simulated) {
         (Some(device), _) => device.sample_rate(),
@@ -1123,13 +1263,56 @@ fn capture(
     if let Some(device) = &native {
         device.start().map_err(|error| error.to_string())?;
     }
-    let _simulated_input = simulated.map(|simulator| {
-        crate::sim::microphone::start(simulator, move |values, first_at| {
-            sink.push(values, first_at);
-        })
-    });
+    let _simulated_input = match simulated {
+        Some(simulator) => {
+            *run.input
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(json!({
+                "id": crate::sim::MICROPHONE_ID,
+                "name": "Simulated microphone",
+                "reason": "selected",
+            }));
+            let lost_run = Arc::clone(run);
+            Some(crate::sim::microphone::start(
+                simulator,
+                move |values, first_at| sink.push(values, first_at),
+                move |reason| device_stopped(&lost_run, reason),
+            )?)
+        }
+        None => None,
+    };
+    run.opened.store(true, Ordering::Release);
     let _ = ready.send(Ok(()));
+    let opened_at = Instant::now();
+    let mut seen = run.captured.load(Ordering::Relaxed);
+    let mut last_data_at: Option<Instant> = None;
     while run.running.load(Ordering::Acquire) {
+        // Watchdog (NFR-REL-003): audio must keep arriving.
+        let captured = run.captured.load(Ordering::Relaxed);
+        let now = Instant::now();
+        if captured != seen {
+            if last_data_at.is_none() {
+                link.connected(&run.config.device_id);
+            }
+            seen = captured;
+            last_data_at = Some(now);
+            run.last_data_us.store(
+                i64::try_from(now.saturating_duration_since(run.epoch).as_micros())
+                    .unwrap_or(i64::MAX),
+                Ordering::Release,
+            );
+        } else {
+            let (since, limit) = match last_data_at {
+                Some(at) => (at, WATCHDOG),
+                None => (opened_at, FIRST_AUDIO_TIMEOUT),
+            };
+            if now.saturating_duration_since(since) > limit {
+                return Err(format!(
+                    "Microphone lost: no audio for {} ms",
+                    limit.as_millis()
+                ));
+            }
+        }
         while let Some((first, host_us)) = periods.pop() {
             worker.processor.clock.observe(first, host_us);
         }

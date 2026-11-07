@@ -7,8 +7,15 @@ use super::{
 };
 use serde_json::Value;
 
-pub fn enumerate() -> Vec<CameraDevice> {
+pub fn enumerate(_settings: &CameraSettingsStore) -> Vec<CameraDevice> {
     Vec::new()
+}
+
+pub fn presence(
+    _id: &str,
+    _settings: &CameraSettingsStore,
+) -> Option<oosst_core::devices::identity::DeviceIdentity> {
+    None
 }
 
 pub fn ensure_session_capture(
@@ -18,7 +25,7 @@ pub fn ensure_session_capture(
     Err("Native camera capture is not implemented for this platform".to_owned())
 }
 
-pub fn modes(_id: &str) -> Result<Value, String> {
+pub fn modes(_id: &str, _settings: &CameraSettingsStore) -> Result<Value, String> {
     Err("Camera enumeration is not implemented for this platform yet".to_owned())
 }
 

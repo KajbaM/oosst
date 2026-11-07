@@ -15,6 +15,7 @@
 
 pub mod api;
 pub mod camera;
+pub mod controls;
 pub mod microphone;
 
 use crate::camera::{CameraCalibration, CameraDevice, CameraModeSetting};
@@ -38,6 +39,9 @@ pub const CAMERA_ID: &str = "oosst-sim-camera";
 /// Device id of the simulated microphone.
 pub const MICROPHONE_ID: &str = "oosst-sim-microphone";
 
+/// The frame-rate dividers of the simulated camera modes.
+const MODE_DIVIDERS: [u64; 3] = [1, 2, 4];
+
 /// Counters of the simulated devices (A10).
 #[derive(Default)]
 pub struct SimStats {
@@ -47,6 +51,8 @@ pub struct SimStats {
     /// Frames skipped because the simulator thread was late.
     pub frames_late: AtomicU64,
     pub camera_disconnects: AtomicU64,
+    /// Open microphone inputs stopped by a `microphone_disconnect` fault.
+    pub microphone_disconnects: AtomicU64,
     pub audio_periods: AtomicU64,
     /// Samples not delivered during audio dropouts.
     pub audio_samples_lost: AtomicU64,
@@ -60,6 +66,10 @@ pub struct SimDevices {
     pub trajectory: Trajectory,
     pub renderer: FrameRenderer,
     pub stats: SimStats,
+    /// The camera controls (E2E-08).
+    pub controls: controls::SimControls,
+    /// The errors of the last re-apply of the stored controls.
+    reapply_errors: Mutex<std::collections::BTreeMap<String, String>>,
     origin: Instant,
     /// Scenario events plus events injected at run time (FR-SIM-003).
     events: arc_swap::ArcSwap<Vec<Event>>,
@@ -84,6 +94,7 @@ impl SimDevices {
         let trajectory = Trajectory::new(&scenario, target.black.diameter_mm);
         let renderer = FrameRenderer::new(&scenario, &target);
         let events = arc_swap::ArcSwap::from_pointee(scenario.events.clone());
+        let controls = controls::SimControls::new(scenario.exposure_us);
         Ok(Arc::new(Self {
             path,
             scenario,
@@ -91,6 +102,8 @@ impl SimDevices {
             trajectory,
             renderer,
             stats: SimStats::default(),
+            controls,
+            reapply_errors: Mutex::new(std::collections::BTreeMap::new()),
             origin: Instant::now(),
             events,
             inject: Mutex::new(()),
@@ -160,7 +173,27 @@ impl SimDevices {
         !in_fault(&self.events(), self.now_us(), FaultDevice::Camera)
     }
 
-    /// The one camera mode of the scenario.
+    /// The errors of the last re-apply of the stored controls, by id.
+    pub fn reapply_errors(&self) -> std::collections::BTreeMap<String, String> {
+        self.reapply_errors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_reapply_errors(&self, errors: std::collections::BTreeMap<String, String>) {
+        *self
+            .reapply_errors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = errors;
+    }
+
+    /// True while no microphone disconnect window is open.
+    pub fn microphone_connected(&self) -> bool {
+        !in_fault(&self.events(), self.now_us(), FaultDevice::MicrophoneLink)
+    }
+
+    /// The scenario camera mode (the default mode).
     pub fn mode(&self) -> CameraModeSetting {
         let (numerator, denominator) = self.scenario.frame_interval();
         CameraModeSetting {
@@ -170,6 +203,29 @@ impl SimDevices {
             interval_numerator: numerator,
             interval_denominator: denominator,
         }
+    }
+
+    /// The camera modes: the scenario rate divided by 1, 2 and 4, while
+    /// the rate stays at least 1 fps.
+    pub fn modes(&self) -> Vec<CameraModeSetting> {
+        let base = self.mode();
+        MODE_DIVIDERS
+            .iter()
+            .filter(|&&divider| self.scenario.fps / divider as f64 >= 1.0)
+            .map(|&divider| CameraModeSetting {
+                interval_numerator: base.interval_numerator * divider as u32,
+                ..base.clone()
+            })
+            .collect()
+    }
+
+    /// The divider of a camera mode, when the camera has the mode.
+    pub fn divider(&self, mode: &CameraModeSetting) -> Option<u64> {
+        MODE_DIVIDERS
+            .iter()
+            .zip(self.modes())
+            .find(|(_, candidate)| candidate == mode)
+            .map(|(&divider, _)| divider)
     }
 
     /// The exact calibration of the scenario geometry: scale from
@@ -198,7 +254,13 @@ impl SimDevices {
 
     pub fn camera_device(&self) -> CameraDevice {
         let connected = self.camera_connected();
+        let speed = self.scenario.camera.usb_speed_mbps;
         CameraDevice {
+            identity: Some(oosst_core::devices::identity::DeviceIdentity {
+                name: self.display_name(),
+                ..Default::default()
+            }),
+            usb_speed_mbps: (speed > 0).then_some(speed),
             id: CAMERA_ID.to_owned(),
             name: self.display_name(),
             path: self.path.display().to_string(),
@@ -210,25 +272,37 @@ impl SimDevices {
         }
     }
 
-    /// `GET /devices/cameras/{id}/modes` of the simulated camera.
+    /// `GET /devices/cameras/{id}/modes` of the simulated camera, with
+    /// the bandwidth of each mode (FR-CAP-002).
     pub fn modes_json(&self) -> Value {
-        let mode = self.mode();
-        json!({
-            "id": CAMERA_ID,
-            "formats": [{
-                "fourcc": mode.fourcc,
-                "description": format!("Simulated {:?}", self.scenario.format),
-                "sizes": [{
-                    "width": mode.width,
-                    "height": mode.height,
-                    "frame_rates": [{
-                        "interval_numerator": mode.interval_numerator,
-                        "interval_denominator": mode.interval_denominator,
-                        "fps": self.scenario.fps,
+        let base = self.mode();
+        let rates: Vec<Value> = self
+            .modes()
+            .iter()
+            .map(|mode| {
+                json!({
+                    "interval_numerator": mode.interval_numerator,
+                    "interval_denominator": mode.interval_denominator,
+                    "fps": crate::camera::bandwidth::mode_fps(mode),
+                })
+            })
+            .collect();
+        let speed = self.scenario.camera.usb_speed_mbps;
+        crate::camera::bandwidth::annotate_modes(
+            json!({
+                "id": CAMERA_ID,
+                "formats": [{
+                    "fourcc": base.fourcc,
+                    "description": format!("Simulated {:?}", self.scenario.format),
+                    "sizes": [{
+                        "width": base.width,
+                        "height": base.height,
+                        "frame_rates": rates,
                     }],
                 }],
-            }],
-        })
+            }),
+            (speed > 0).then_some(speed),
+        )
     }
 
     /// The scheduled sounds with the injected events.
@@ -276,9 +350,12 @@ impl SimDevices {
                 "frames_dropped": stats.frames_dropped.load(Ordering::Relaxed),
                 "frames_late": stats.frames_late.load(Ordering::Relaxed),
                 "disconnects": stats.camera_disconnects.load(Ordering::Relaxed),
+                "half_rate": self.controls.half_rate(),
             },
             "microphone": {
                 "id": MICROPHONE_ID,
+                "connected": !in_fault(&events, now_us, FaultDevice::MicrophoneLink),
+                "disconnects": stats.microphone_disconnects.load(Ordering::Relaxed),
                 "dropout": in_fault(&events, now_us, FaultDevice::Microphone),
                 "periods": stats.audio_periods.load(Ordering::Relaxed),
                 "samples_lost": stats.audio_samples_lost.load(Ordering::Relaxed),
@@ -349,9 +426,22 @@ mod tests {
         other.interval_denominator = 30;
         assert!(crate::camera::set_mode(CAMERA_ID, &other, &store).is_err());
         assert!(crate::camera::set_mode(CAMERA_ID, &mode, &store).is_ok());
-        assert!(crate::camera::controls(CAMERA_ID, &store)
-            .expect("controls")
-            .is_empty());
+        let mut half = mode.clone();
+        half.interval_numerator = 2;
+        assert_eq!(simulator.divider(&half), Some(2));
+        assert!(crate::camera::set_mode(CAMERA_ID, &half, &store).is_ok());
+        assert_eq!(simulator.modes().len(), 3);
+        assert_eq!(
+            crate::camera::modes(CAMERA_ID, &store).expect("modes")["formats"][0]["sizes"][0]
+                ["frame_rates"][1]["fps"],
+            50.0
+        );
+        assert_eq!(
+            crate::camera::controls(CAMERA_ID, &store)
+                .expect("controls")
+                .len(),
+            10
+        );
     }
 
     #[test]
@@ -371,7 +461,7 @@ mod tests {
         assert!(!simulator.camera_connected());
         assert!(!simulator.camera_device().available);
         assert!(
-            camera::open(&simulator).is_err(),
+            camera::open(&simulator, &simulator.mode()).is_err(),
             "no open during the fault"
         );
         simulator
@@ -397,6 +487,71 @@ mod tests {
         let status = simulator.status_json();
         assert_eq!(status["camera"]["connected"], false);
         assert_eq!(status["events"], 5);
+    }
+
+    #[test]
+    fn fr_cap_002_simulated_usb_link_refuses_a_mode_above_the_budget() {
+        let mut scenario = Scenario::from_json(SCENARIO).expect("scenario");
+        scenario.format = oosst_core::simulator::scenario::PixelFormat::Grey;
+        scenario.camera.usb_speed_mbps = 480;
+        let simulator = SimDevices::new(scenario, PathBuf::from("usb2.json")).expect("devices");
+        let full = simulator.mode();
+        let error = camera::open(&simulator, &full)
+            .err()
+            .expect("100 fps GREY does not fit USB 2.0");
+        assert!(
+            error.ends_with("Select a lower mode: GREY 640×480 at 50 fps."),
+            "{error}"
+        );
+        let rates = &simulator.modes_json()["formats"][0]["sizes"][0]["frame_rates"];
+        assert_eq!(rates[0]["bandwidth"]["level"], "insufficient");
+        assert_eq!(rates[1]["bandwidth"]["level"], "ok");
+        assert_eq!(simulator.camera_device().usb_speed_mbps, Some(480));
+        let half = simulator.modes()[1].clone();
+        let mut source = camera::open(&simulator, &half).expect("50 fps fits");
+        assert_eq!(source.format().period_us, 20_000);
+        let first = source.next_frame().expect("frame");
+        let second = source.next_frame().expect("frame");
+        assert_eq!(second.sequence, first.sequence + 1);
+        let step = second.arrived_at.duration_since(first.arrived_at);
+        assert_eq!(step, std::time::Duration::from_millis(20));
+    }
+
+    #[test]
+    fn fr_cap_012_auto_exposure_priority_halves_the_delivered_rate() {
+        let simulator = devices();
+        simulator
+            .controls
+            .set(controls::EXPOSURE_DYNAMIC_FRAMERATE, &json!(true))
+            .expect("priority");
+        let mut source = camera::open(&simulator, &simulator.mode()).expect("open");
+        assert_eq!(
+            source.format().period_us,
+            10_000,
+            "the mode rate stays 100 fps"
+        );
+        let first = source.next_frame().expect("frame");
+        let second = source.next_frame().expect("frame");
+        assert_eq!(second.sequence, first.sequence + 1, "no driver drop");
+        assert_eq!(
+            second.arrived_at.duration_since(first.arrived_at),
+            std::time::Duration::from_millis(20)
+        );
+        assert_eq!(simulator.status_json()["camera"]["half_rate"], true);
+    }
+
+    #[test]
+    fn fr_cap_008_microphone_disconnect_window_is_reported() {
+        let simulator = devices();
+        assert!(simulator.microphone_connected());
+        simulator
+            .inject(Event::MicrophoneDisconnect {
+                t_s: 0.0,
+                duration_s: 2.0,
+            })
+            .expect("disconnect");
+        assert!(!simulator.microphone_connected());
+        assert_eq!(simulator.status_json()["microphone"]["connected"], false);
     }
 
     #[test]

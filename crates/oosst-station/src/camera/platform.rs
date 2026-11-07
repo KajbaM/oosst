@@ -1,6 +1,7 @@
 //! The Linux camera adapter (V4L2, docs/14 §8.1) and the camera pipeline
 //! (capture, vision worker and preview threads, docs/08 §1).
 
+use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::{
     CameraCalibration, CameraCircleObservation, CameraControl, CameraDevice, CameraModeSetting,
     CameraSettingsStore, DetectionSnapshot, FrameSource, LatestLumaFrame, RawFrame, SourceFormat,
@@ -8,14 +9,12 @@ use super::{
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
-    fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 use v4l::{
     buffer::Type as BufferType,
-    context,
     control::{Control, Value as ControlValue},
     frameinterval::FrameIntervalEnum,
     framesize::FrameSizeEnum,
@@ -28,55 +27,27 @@ use v4l::{
 
 const NEXT_CTRL: u32 = 0x8000_0000;
 const NEXT_COMPOUND: u32 = 0x4000_0000;
-const FLAG_GRABBED: u32 = 0x0000_0002;
-const FLAG_READ_ONLY: u32 = 0x0000_0004;
-const FLAG_INACTIVE: u32 = 0x0000_0010;
 
-struct RawControl {
-    id: u32,
-    kind: u32,
-    name: String,
-    minimum: i64,
-    maximum: i64,
-    step: u64,
-    default: i64,
-    flags: u32,
-    menu: Option<Vec<String>>,
+/// The device node of a camera id: by its id, or by its stored USB
+/// identity after a renumbering (FR-CAP-001, FR-CAP-008).
+fn node_path(id: &str, settings: &CameraSettingsStore) -> Result<PathBuf, String> {
+    find_node(id, settings).map(|node| node.path)
 }
 
-fn node_path(id: &str) -> Result<PathBuf, String> {
-    if id.is_empty()
-        || !id.chars().all(|character| {
-            character.is_ascii_alphanumeric()
-                || character == '-'
-                || character == '_'
-                || character == '.'
-        })
-    {
-        return Err("Invalid camera identifier".to_owned());
-    }
-    context::enum_devices()
+/// The identity of the camera when its node is present.
+pub fn presence(
+    id: &str,
+    settings: &CameraSettingsStore,
+) -> Option<oosst_core::devices::identity::DeviceIdentity> {
+    find_node(id, settings).ok().map(|node| node.identity)
+}
+
+fn find_node(id: &str, settings: &CameraSettingsStore) -> Result<super::nodes::Node, String> {
+    super::nodes::check_id(id)?;
+    super::nodes::list(&settings.identities())
         .into_iter()
-        .find(|node| stable_id(node.path()) == id)
-        .map(|node| node.path().to_path_buf())
+        .find(|node| node.id == id)
         .ok_or_else(|| format!("Camera {id} is no longer connected"))
-}
-
-fn stable_id(path: &Path) -> String {
-    if let Ok(aliases) = fs::read_dir("/dev/v4l/by-id") {
-        for entry in aliases.flatten() {
-            let alias_path = entry.path();
-            if fs::canonicalize(&alias_path).ok() == fs::canonicalize(path).ok() {
-                if let Some(name) = entry.file_name().to_str() {
-                    return name.to_owned();
-                }
-            }
-        }
-    }
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("unknown-camera")
-        .to_owned()
 }
 
 fn open_error(path: &Path, error: std::io::Error) -> String {
@@ -90,13 +61,19 @@ fn open_error(path: &Path, error: std::io::Error) -> String {
     }
 }
 
-pub fn enumerate() -> Vec<CameraDevice> {
-    let mut devices: Vec<_> = context::enum_devices()
+pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
+    super::nodes::list(&settings.identities())
         .into_iter()
         .map(|node| {
-            let path = node.path().to_path_buf();
-            let id = stable_id(&path);
-            let name = node.name().unwrap_or_else(|| id.clone());
+            let path = node.path;
+            let id = node.id;
+            let name = if node.identity.name.is_empty() {
+                id.clone()
+            } else {
+                node.identity.name.clone()
+            };
+            let identity = Some(node.identity);
+            let usb_speed_mbps = node.speed_mbps;
             match Device::with_path(&path) {
                 Ok(device) => match device.query_caps() {
                     Ok(caps) => {
@@ -118,6 +95,8 @@ pub fn enumerate() -> Vec<CameraDevice> {
                                 "This V4L2 node does not expose a supported video-capture stream"
                                     .to_owned()
                             }),
+                            identity,
+                            usb_speed_mbps,
                         }
                     }
                     Err(error) => CameraDevice {
@@ -128,6 +107,8 @@ pub fn enumerate() -> Vec<CameraDevice> {
                         driver: None,
                         available: false,
                         diagnostic: Some(error.to_string()),
+                        identity,
+                        usb_speed_mbps,
                     },
                 },
                 Err(error) => CameraDevice {
@@ -138,16 +119,17 @@ pub fn enumerate() -> Vec<CameraDevice> {
                     driver: None,
                     available: false,
                     diagnostic: Some(open_error(&path, error)),
+                    identity,
+                    usb_speed_mbps,
                 },
             }
         })
-        .collect();
-    devices.sort_by(|left, right| left.id.cmp(&right.id));
-    devices
+        .collect()
 }
 
-pub fn modes(id: &str) -> Result<Value, String> {
-    let path = node_path(id)?;
+pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
+    let node = find_node(id, settings)?;
+    let path = node.path;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let formats = device.enum_formats().map_err(|error| error.to_string())?;
     let formats = formats
@@ -199,7 +181,10 @@ pub fn modes(id: &str) -> Result<Value, String> {
             })
         })
         .collect::<Vec<_>>();
-    Ok(json!({"id": id, "formats": formats}))
+    Ok(super::bandwidth::annotate_modes(
+        json!({"id": id, "formats": formats}),
+        node.speed_mbps,
+    ))
 }
 
 pub fn set_mode(
@@ -220,7 +205,7 @@ pub fn set_mode(
         .try_into()
         .map_err(|_| "Pixel format must be a four-character code".to_owned())?;
     let fourcc = FourCC::new(&fourcc_bytes);
-    let path = node_path(id)?;
+    let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let supported_sizes = device
         .enum_framesizes(fourcc)
@@ -307,7 +292,7 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
         interval_denominator: 30,
     });
     let selected_mode = set_mode(id, &selected_mode, settings)?;
-    let path = node_path(id)?;
+    let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let fourcc_bytes: [u8; 4] = selected_mode
         .fourcc
@@ -378,6 +363,36 @@ struct V4l2Source {
     _device: Device,
     stream: MmapStream<'static>,
     format: SourceFormat,
+    /// False until the first frame arrives. The first frame can take
+    /// longer (camera start), so it has [`FIRST_FRAME_TIMEOUT`].
+    streaming: bool,
+    /// The bandwidth error text of this mode, made at open (FR-CAP-002).
+    bandwidth_message: String,
+}
+
+/// The longest wait for the first frame after the stream starts.
+const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The longest wait for a frame after the first frame: four frame
+/// periods, from 300 ms to 800 ms. A stall longer than this is a lost
+/// camera, so the station detects a disconnect within 1 s (NFR-REL-003).
+pub(super) fn lost_timeout(period_us: i64) -> Duration {
+    Duration::from_micros((period_us.max(1) as u64).saturating_mul(4))
+        .clamp(Duration::from_millis(300), Duration::from_millis(800))
+}
+
+/// The error text of a failed frame wait (FR-CAP-002, FR-CAP-008).
+fn capture_error(error: &std::io::Error, timeout: Duration, bandwidth_message: &str) -> String {
+    match error.raw_os_error() {
+        Some(libc::ENOSPC) => bandwidth_message.to_owned(),
+        Some(libc::ENODEV) | Some(libc::ENXIO) => {
+            "Camera disconnected: the device node is gone".to_owned()
+        }
+        _ if error.kind() == std::io::ErrorKind::TimedOut => {
+            format!("Camera lost: no frame for {} ms", timeout.as_millis())
+        }
+        _ => format!("Camera capture stopped: {error}"),
+    }
 }
 
 impl FrameSource for V4l2Source {
@@ -386,18 +401,31 @@ impl FrameSource for V4l2Source {
     }
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
-        let (buffer, metadata) = self
+        let timeout = if self.streaming {
+            lost_timeout(self.format.period_us)
+        } else {
+            FIRST_FRAME_TIMEOUT
+        };
+        let frame = self
             .stream
             .next()
-            .map_err(|error| format!("Camera capture stopped: {error}"))?;
-        let arrived_at = std::time::Instant::now();
-        let bytes_used = (metadata.bytesused as usize).min(buffer.len());
-        Ok(RawFrame {
-            bytes: buffer[..bytes_used].to_vec(),
-            sequence: metadata.sequence,
-            driver_timestamp_us: metadata.timestamp.sec * 1_000_000 + metadata.timestamp.usec,
-            arrived_at,
-        })
+            .map(|(buffer, metadata)| {
+                let arrived_at = std::time::Instant::now();
+                let bytes_used = (metadata.bytesused as usize).min(buffer.len());
+                RawFrame {
+                    bytes: buffer[..bytes_used].to_vec(),
+                    sequence: metadata.sequence,
+                    driver_timestamp_us: metadata.timestamp.sec * 1_000_000
+                        + metadata.timestamp.usec,
+                    arrived_at,
+                }
+            })
+            .map_err(|error| capture_error(&error, timeout, &self.bandwidth_message))?;
+        if !self.streaming {
+            self.streaming = true;
+            self.stream.set_timeout(lost_timeout(self.format.period_us));
+        }
+        Ok(frame)
     }
 }
 
@@ -405,7 +433,11 @@ impl FrameSource for V4l2Source {
 /// simulator mode, else the V4L2 node.
 fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn FrameSource>, String> {
     if let Some(simulator) = super::simulator_for(settings, id)? {
-        return crate::sim::camera::open(simulator);
+        let mode = settings.mode_for(id).unwrap_or_else(|| simulator.mode());
+        let source = crate::sim::camera::open(simulator, &mode)?;
+        // The device forgets its values when it loses power (FR-CAP-007).
+        simulator.set_reapply_errors(super::devices::reapply_simulated(simulator, settings));
+        return Ok(source);
     }
     let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
         fourcc: "MJPG".to_owned(),
@@ -415,7 +447,16 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
         interval_denominator: 30,
     });
     let selected_mode = set_mode(id, &selected_mode, settings)?;
-    let path = node_path(id)?;
+    let node = find_node(id, settings)?;
+    if let Err(error) = settings.refresh_identity(id, &node.identity) {
+        tracing::warn!(camera = id, %error, "Could not store the camera identity");
+    }
+    let bandwidth_message = super::bandwidth::insufficient_message(
+        &selected_mode,
+        &modes(id, settings).unwrap_or(Value::Null),
+        node.speed_mbps,
+    );
+    let path = node.path;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let fourcc_bytes: [u8; 4] = selected_mode
         .fourcc
@@ -431,10 +472,12 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
         .map_err(|error| format!("Could not open the saved camera mode: {error}"))?;
     let mut stream = MmapStream::with_buffers(&device, BufferType::VideoCapture, 3)
         .map_err(|error| format!("Could not start camera stream: {error}"))?;
-    stream.set_timeout(Duration::from_secs(2));
+    stream.set_timeout(FIRST_FRAME_TIMEOUT);
     Ok(Box::new(V4l2Source {
         _device: device,
         stream,
+        streaming: false,
+        bandwidth_message,
         format: SourceFormat {
             width: format.width,
             height: format.height,
@@ -615,6 +658,11 @@ fn stream_pipeline(
     counters
         .session_capture
         .store(session_capture, Ordering::Release);
+    counters
+        .period_us
+        .store(format.period_us, Ordering::Relaxed);
+    // The link state follows the selected camera only (FR-CAP-008).
+    let selected = settings.snapshot().selected_device_id.as_deref() == Some(id);
     drop(starting);
     if let Some(ready) = ready {
         let _ = ready.send(Ok(()));
@@ -791,6 +839,8 @@ fn stream_pipeline(
             }
         });
         let mut previous_sequence: Option<u32> = None;
+        let mut rate = oosst_core::devices::rate::RateMeter::default();
+        let mut last_arrival: Option<std::time::Instant> = None;
         let capture_result = loop {
             if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
                 break Ok(());
@@ -799,6 +849,23 @@ fn stream_pipeline(
                 Ok(frame) => frame,
                 Err(error) => break Err(error),
             };
+            if last_arrival.is_none() && selected {
+                settings.link.connected(id);
+            }
+            last_arrival = Some(frame.arrived_at);
+            // Delivered rate over the last 2 s (FR-CAP-012); no allocation.
+            rate.push(
+                i64::try_from(
+                    frame
+                        .arrived_at
+                        .saturating_duration_since(started_at)
+                        .as_micros(),
+                )
+                .unwrap_or(i64::MAX),
+            );
+            counters
+                .delivered_fps_bits
+                .store(rate.fps().unwrap_or(f64::NAN).to_bits(), Ordering::Relaxed);
             if let Some(previous) = previous_sequence {
                 let distance = frame.sequence.wrapping_sub(previous);
                 if distance > 1 && distance < u32::MAX / 2 {
@@ -814,6 +881,18 @@ fn stream_pipeline(
             }
         };
         running.store(false, Ordering::Release);
+        match &capture_result {
+            Err(error) => {
+                counters
+                    .error
+                    .store(Some(std::sync::Arc::new(error.clone())));
+                if selected {
+                    settings.link.lost(id, error, last_arrival);
+                }
+            }
+            Ok(()) if selected => settings.link.idle(),
+            Ok(()) => {}
+        }
         capture_result
     });
     let elapsed_s = started_at.elapsed().as_secs_f64();
@@ -1055,28 +1134,19 @@ fn encode_luma_jpeg(luma: &[u8], width: u32, height: u32) -> Result<Vec<u8>, Str
 }
 
 pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
-    let path = node_path(id)?;
+    let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let saved_controls = settings.saved_controls(id);
-    let mut saved_entries: Vec<_> = saved_controls.iter().collect();
-    saved_entries.sort_by_key(|(control_id, _)| {
-        let is_auto = raw_controls(&device)
-            .ok()
-            .and_then(|controls| {
-                controls
-                    .into_iter()
-                    .find(|control| control.id.to_string() == **control_id)
-            })
-            .is_some_and(|control| control.name.to_ascii_lowercase().contains("auto"));
-        !is_auto
-    });
+    let specs = raw_controls(&device)?;
     let mut reapply_errors = BTreeMap::new();
-    for (control_id, saved_value) in saved_entries {
+    for (control_id, saved_value) in super::controls::reapply_order(&specs, &saved_controls) {
+        // Each write can change the flags of other controls (an auto mode
+        // makes its manual value active), so read the descriptions again.
         let result = raw_controls(&device)
             .and_then(|controls| {
                 controls
                     .into_iter()
-                    .find(|control| control.id.to_string() == **control_id)
+                    .find(|control| control.id.to_string() == *control_id)
                     .ok_or_else(|| "Saved camera control no longer exists".to_owned())
             })
             .and_then(|control| apply_control(&device, &control, saved_value));
@@ -1084,36 +1154,28 @@ pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraCo
             reapply_errors.insert(control_id.clone(), error);
         }
     }
-    raw_controls(&device)?
-        .into_iter()
-        .map(|description| {
-            let current = if matches!(description.kind, 1 | 2 | 3 | 5 | 9) {
+    let specs = raw_controls(&device)?;
+    Ok(specs
+        .iter()
+        .map(|spec| {
+            let current = if spec.kind.has_value() {
                 device
-                    .control(description.id)
-                    .map(|control| control.value)
-                    .map(control_value_json)
+                    .control(spec.id)
+                    .map(|control| control_value_json(control.value))
                     .unwrap_or(Value::Null)
             } else {
                 Value::Null
             };
-            Ok(CameraControl {
-                id: description.id.to_string(),
-                name: description.name,
-                kind: control_type_name(description.kind).to_owned(),
-                minimum: description.minimum,
-                maximum: description.maximum,
-                step: description.step,
-                default: description.default,
+            let key = spec.id.to_string();
+            super::controls::describe(
+                spec,
+                &specs,
                 current,
-                read_only: description.flags & FLAG_READ_ONLY != 0,
-                inactive: description.flags & FLAG_INACTIVE != 0,
-                grabbed: description.flags & FLAG_GRABBED != 0,
-                menu: description.menu,
-                saved_value: saved_controls.get(&description.id.to_string()).cloned(),
-                reapply_error: reapply_errors.remove(&description.id.to_string()),
-            })
+                saved_controls.get(&key).cloned(),
+                reapply_errors.remove(&key),
+            )
         })
-        .collect()
+        .collect())
 }
 
 pub fn set_control(
@@ -1126,53 +1188,30 @@ pub fn set_control(
     let control_id = control_id
         .parse::<u32>()
         .map_err(|_| "Invalid control identifier".to_owned())?;
-    let path = node_path(id)?;
+    let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
     let description = raw_controls(&device)?
         .into_iter()
         .find(|description| description.id == control_id)
         .ok_or_else(|| "Control is not supported by this camera".to_owned())?;
     let read_back = apply_control(&device, &description, value)?;
-    settings.save_control(id, &control_id_key, read_back.clone())?;
+    // A button has no value to store or re-apply.
+    if description.kind.has_value() {
+        settings.save_control(id, &control_id_key, read_back.clone())?;
+    }
     Ok(read_back)
 }
 
+/// Writes one control and reads it back (FR-CAP-006).
 fn apply_control(
     device: &Device,
-    description: &RawControl,
+    description: &ControlSpec,
     value: &Value,
 ) -> Result<Value, String> {
-    if description.flags & (FLAG_READ_ONLY | FLAG_INACTIVE) != 0 {
-        return Err(format!("{} is read-only or inactive", description.name));
-    }
-    let requested_value = match description.kind {
-        2 => ControlValue::Boolean(
-            value
-                .as_bool()
-                .ok_or_else(|| "Boolean control requires true or false".to_owned())?,
-        ),
-        1 | 3 | 5 => {
-            let number = value
-                .as_i64()
-                .ok_or_else(|| "Numeric control requires an integer value".to_owned())?;
-            if number < description.minimum || number > description.maximum {
-                return Err(format!(
-                    "Value must be between {} and {}",
-                    description.minimum, description.maximum
-                ));
-            }
-            let step = i64::try_from(description.step).unwrap_or(1).max(1);
-            if (number - description.minimum).rem_euclid(step) != 0 {
-                return Err(format!("Value must use step size {step}"));
-            }
-            ControlValue::Integer(number)
-        }
-        _ => {
-            return Err(format!(
-                "{} has an unsupported control type",
-                description.name
-            ))
-        }
+    let requested_value = match super::controls::validate(description, value)? {
+        ControlInput::Integer(number) => ControlValue::Integer(number),
+        ControlInput::Boolean(state) => ControlValue::Boolean(state),
+        ControlInput::Press => ControlValue::None,
     };
     device
         .set_control(Control {
@@ -1180,13 +1219,16 @@ fn apply_control(
             value: requested_value,
         })
         .map_err(|error| error.to_string())?;
+    if !description.kind.has_value() {
+        return Ok(Value::Null);
+    }
     device
         .control(description.id)
         .map(|control| control_value_json(control.value))
         .map_err(|error| error.to_string())
 }
 
-fn raw_controls(device: &Device) -> Result<Vec<RawControl>, String> {
+fn raw_controls(device: &Device) -> Result<Vec<ControlSpec>, String> {
     // The ioctl fills this ABI struct; its result is checked before reading its fields.
     let mut query: v4l_sys::v4l2_query_ext_ctrl = unsafe { std::mem::zeroed() };
     let mut controls = Vec::new();
@@ -1218,9 +1260,9 @@ fn raw_controls(device: &Device) -> Result<Vec<RawControl>, String> {
                 } else {
                     None
                 };
-                controls.push(RawControl {
+                controls.push(ControlSpec {
                     id: query.id,
-                    kind: query.type_,
+                    kind: ControlKind::from_v4l2(query.type_),
                     name: String::from_utf8_lossy(&name).into_owned(),
                     minimum: query.minimum,
                     maximum: query.maximum,
@@ -1276,17 +1318,6 @@ fn menu_items(
             }
         })
         .collect()
-}
-
-fn control_type_name(kind: u32) -> &'static str {
-    match kind {
-        1 | 5 => "int",
-        2 => "bool",
-        3 => "menu",
-        4 => "button",
-        9 => "int_menu",
-        _ => "unsupported",
-    }
 }
 
 fn control_value_json(value: ControlValue) -> Value {
@@ -1446,6 +1477,7 @@ mod tests {
     fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
         let settings = super::CameraSettingsStore {
             tracking: super::super::TrackingInputs::default(),
+            link: crate::device_link::DeviceLink::default(),
             capture_start: std::sync::Mutex::new(()),
             path: std::path::PathBuf::new(),
             persist: true,

@@ -123,6 +123,10 @@ pub struct CameraModel {
     pub ring_lines: bool,
     /// Width of a ring line, nominal mm.
     pub ring_line_mm: f64,
+    /// USB link speed of the simulated camera, Mbit/s (480 = USB 2.0).
+    /// 0: not on USB, no bandwidth limit. With a speed, a mode that needs
+    /// more than the USB budget does not start (FR-CAP-002).
+    pub usb_speed_mbps: u32,
 }
 
 impl Default for CameraModel {
@@ -132,6 +136,7 @@ impl Default for CameraModel {
             jitter_us: 0.0,
             ring_lines: true,
             ring_line_mm: 0.2,
+            usb_speed_mbps: 0,
         }
     }
 }
@@ -438,6 +443,12 @@ impl Scenario {
             period_us / 4.0,
         )?;
         check_range("camera.ring_line_mm", self.camera.ring_line_mm, 0.0, 5.0)?;
+        check_range(
+            "camera.usb_speed_mbps",
+            f64::from(self.camera.usb_speed_mbps),
+            0.0,
+            20_000.0,
+        )?;
         let shooter = &self.shooter;
         check_range("shooter.hold_sigma_mm", shooter.hold_sigma_mm, 0.0, 200.0)?;
         check_range("shooter.tremor_hz", shooter.tremor_hz, 1.0, 30.0)?;

@@ -24,6 +24,8 @@ mod app_settings;
 mod audio;
 mod camera;
 mod cli;
+mod device_link;
+mod device_watch;
 mod diagnostics;
 mod history;
 mod hub;
@@ -202,6 +204,7 @@ async fn main() -> anyhow::Result<()> {
         hub,
     };
     tokio::spawn(run_inputs(state.clone()));
+    tokio::spawn(device_watch::run(state.clone()));
 
     let mut bound = None;
     let mut last_error = None;
@@ -1011,10 +1014,10 @@ async fn run_inputs(state: AppState) {
                     })
                     .await;
                     if let Ok(Err(error)) = started {
+                        // The camera is lost while a session wants it
+                        // (FR-CAP-008): retry every second (docs/14 §10).
                         retry_at = Instant::now() + Duration::from_secs(1);
-                        state
-                            .audio
-                            .record_event(json!({"accepted":false,"reason":error}));
+                        state.camera_settings.link.lost(id, &error, None);
                     }
                 }
                 // Forward every valid sample since the last poll, in order
@@ -1052,6 +1055,10 @@ async fn run_inputs(state: AppState) {
             state.camera_settings.stop_session_capture();
             last_camera_sequence = None;
             camera_visible = false;
+            // No session wants the camera, so a loss is not retried.
+            if state.camera_settings.link.status() == device_link::LinkStatus::Lost {
+                state.camera_settings.link.idle();
+            }
         }
         if !decider
             .poll(&state, &snapshot, active, selected.as_deref())
