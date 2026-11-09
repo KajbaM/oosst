@@ -779,8 +779,8 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         transaction
             .execute(
                 "INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,
-                    core_version,mode_preset_json,settings_json)
-                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                    core_version,mode_preset_json,settings_json,shooter_id,equipment_id,discipline_id,fire_mode)
+                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
                 params![
                     id,
                     snapshot.title,
@@ -792,7 +792,11 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                     target,
                     env!("CARGO_PKG_VERSION"),
                     preset,
-                    serde_json::to_string(request.settings.as_ref()).map_err(error)?
+                    serde_json::to_string(request.settings.as_ref()).map_err(error)?,
+                    snapshot.shooter_id,
+                    snapshot.equipment_id,
+                    snapshot.discipline_id,
+                    snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str)
                 ],
             )
             .map_err(error)?;

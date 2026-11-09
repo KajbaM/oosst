@@ -201,18 +201,31 @@ impl Target {
     }
 }
 
-/// Effective projectile diameter: equipment override > discipline >
-/// target default (FR-SCO-006, docs/07 §4). Non-positive or non-finite
-/// overrides are ignored in favour of the next source.
-pub fn effective_projectile_mm(
-    target: &Target,
-    discipline_mm: Option<f64>,
-    equipment_mm: Option<f64>,
-) -> f64 {
-    equipment_mm
-        .filter(|v| positive(*v))
-        .or(discipline_mm.filter(|v| positive(*v)))
-        .unwrap_or(target.default_projectile_diameter_mm)
+/// The projectile diameters that can set the effective value, mm
+/// (FR-SCO-006). `None` means that the source gives no value.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ProjectileSources {
+    /// `projectile_diameter_mm` of the discipline (`data/disciplines.json`).
+    pub discipline_mm: Option<f64>,
+    /// The projectile override of the equipment profile.
+    pub equipment_mm: Option<f64>,
+    /// The projectile override of the New session dialog.
+    pub session_mm: Option<f64>,
+}
+
+/// Effective projectile diameter: session override > equipment override >
+/// discipline > target default (FR-SCO-006, docs/07 §4). Non-positive or
+/// non-finite values are ignored in favour of the next source.
+pub fn effective_projectile_mm(target: &Target, sources: ProjectileSources) -> f64 {
+    [
+        sources.session_mm,
+        sources.equipment_mm,
+        sources.discipline_mm,
+    ]
+    .into_iter()
+    .flatten()
+    .find(|value| positive(*value))
+    .unwrap_or(target.default_projectile_diameter_mm)
 }
 
 #[cfg(test)]
@@ -371,13 +384,47 @@ mod tests {
     #[test]
     fn fr_sco_006_projectile_override_precedence() {
         let target = Target::load(BUILT_IN[1]).unwrap();
-        assert_eq!(effective_projectile_mm(&target, None, None), 4.5);
-        assert_eq!(effective_projectile_mm(&target, Some(5.6), None), 5.6);
-        assert_eq!(
-            effective_projectile_mm(&target, Some(5.6), Some(9.65)),
-            9.65
-        );
-        assert_eq!(effective_projectile_mm(&target, Some(5.6), Some(0.0)), 5.6);
-        assert_eq!(effective_projectile_mm(&target, Some(f64::NAN), None), 4.5);
+        let mm = |discipline_mm, equipment_mm| {
+            effective_projectile_mm(
+                &target,
+                ProjectileSources {
+                    discipline_mm,
+                    equipment_mm,
+                    session_mm: None,
+                },
+            )
+        };
+        assert_eq!(mm(None, None), 4.5);
+        assert_eq!(mm(Some(5.6), None), 5.6);
+        assert_eq!(mm(Some(5.6), Some(9.65)), 9.65);
+        assert_eq!(mm(Some(5.6), Some(0.0)), 5.6);
+        assert_eq!(mm(Some(f64::NAN), None), 4.5);
+    }
+
+    /// Session override > equipment override > discipline > target.
+    #[test]
+    fn fr_sco_006_override_order() {
+        let target = Target::load(BUILT_IN[1]).unwrap();
+        let all = ProjectileSources {
+            discipline_mm: Some(5.6),
+            equipment_mm: Some(7.62),
+            session_mm: Some(9.65),
+        };
+        assert_eq!(effective_projectile_mm(&target, all), 9.65);
+        let no_session = ProjectileSources {
+            session_mm: None,
+            ..all
+        };
+        assert_eq!(effective_projectile_mm(&target, no_session), 7.62);
+        let invalid_session = ProjectileSources {
+            session_mm: Some(-1.0),
+            ..all
+        };
+        assert_eq!(effective_projectile_mm(&target, invalid_session), 7.62);
+        let discipline_only = ProjectileSources {
+            discipline_mm: Some(5.6),
+            ..ProjectileSources::default()
+        };
+        assert_eq!(effective_projectile_mm(&target, discipline_only), 5.6);
     }
 }

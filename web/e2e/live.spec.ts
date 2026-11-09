@@ -799,6 +799,65 @@ test('FR-SES-001 camera sessions require a selected scale calibration', async ({
   expect(response.status()).toBe(409);
 });
 
+// docs/13 §4: the dialog selects shooter, equipment, discipline and fire
+// mode. Archived shooters are hidden; the current equipment is preselected.
+test('FR-SES-001 new session dialog takes shooter, equipment, discipline and fire mode', async ({
+  page,
+  request,
+}) => {
+  const suffix = randomUUID().slice(0, 8);
+  const shooter = (await (
+    await request.post('/api/v1/shooters', { data: { name: `Ana ${suffix}` } })
+  ).json()) as {
+    id: string;
+  };
+  const archived = (await (
+    await request.post('/api/v1/shooters', { data: { name: `Old ${suffix}` } })
+  ).json()) as {
+    id: string;
+  };
+  await request.patch(`/api/v1/shooters/${archived.id}`, { data: { archived: true } });
+  const { current_id: currentId } = (await (await request.get('/api/v1/equipment')).json()) as {
+    current_id: string;
+  };
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New session' }).click();
+  const dialog = page.getByRole('form', { name: 'New session' });
+  const shooterSelect = dialog.getByLabel('Shooter');
+  await expect(shooterSelect.locator('option', { hasText: `Ana ${suffix}` })).toHaveCount(1);
+  await expect(shooterSelect.locator('option', { hasText: `Old ${suffix}` })).toHaveCount(0);
+  await expect(dialog.getByLabel('Equipment profile')).toHaveValue(currentId);
+  await shooterSelect.selectOption(shooter.id);
+  await dialog.getByLabel('Discipline').selectOption('25m_center_fire_pistol');
+  // The discipline sets the target.
+  await expect(dialog.getByLabel('Target')).toHaveValue('issf_25m_precision_pistol');
+  await dialog.getByLabel('Fire mode').selectOption('air');
+  await dialog.getByRole('button', { name: 'Create session' }).click();
+  await expect(page.getByText('RUNNING')).toBeVisible();
+
+  const session = (await (await request.get('/api/v1/session')).json()) as {
+    session_id: string;
+    shooter_id: string;
+    discipline_id: string;
+    fire_mode: string;
+    target_id: string;
+  };
+  expect(session).toMatchObject({
+    shooter_id: shooter.id,
+    discipline_id: '25m_center_fire_pistol',
+    fire_mode: 'air',
+    target_id: 'issf_25m_precision_pistol',
+  });
+  const row = (await (await request.get(`/api/v1/sessions/${session.session_id}`)).json()) as {
+    shooter_id: string;
+    fire_mode: string;
+  };
+  expect(row).toMatchObject({ shooter_id: shooter.id, fire_mode: 'air' });
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByText('ENDED')).toBeVisible();
+});
+
 test('M0 serves the settings JSON Schema with appendix-A metadata', async ({ request }) => {
   const response = await request.get('/api/v1/settings/schema');
   expect(response.ok()).toBe(true);

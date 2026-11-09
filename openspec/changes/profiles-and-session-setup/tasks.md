@@ -17,12 +17,12 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 3. New session and scoring (FR-SES-001, FR-SCO-006, FR-SHOT-004)
 
-- [ ] 3.1 Add shooter, equipment, discipline and fire mode to `session.new` and the session row. Verify: `fr_ses_001_new_session_takes_all_overrides`.
-- [ ] 3.2 Pass the discipline to `effective_projectile_mm`, with the override order. Verify: `fr_sco_006_discipline_projectile_is_used` and `fr_sco_006_override_order`.
-- [ ] 3.3 Use the session fire mode for gate switches and fingerprints. Verify: `fr_shot_004_fire_mode_comes_from_the_session`.
-- [ ] 3.4 Add the selectors to the New session dialog. Verify: Playwright test and E2E-01 still passes.
+- [x] 3.1 Add shooter, equipment, discipline and fire mode to `session.new` and the session row. Verify: `fr_ses_001_new_session_takes_all_overrides`.
+- [x] 3.2 Pass the discipline to `effective_projectile_mm`, with the override order. Verify: `fr_sco_006_discipline_projectile_is_used` and `fr_sco_006_override_order`.
+- [x] 3.3 Use the session fire mode for gate switches and fingerprints. Verify: `fr_shot_004_fire_mode_comes_from_the_session`.
+- [x] 3.4 Add the selectors to the New session dialog. Verify: Playwright test and E2E-01 still passes.
 
 ## 4. Verification
 
-- [ ] 4.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
-- [ ] 4.2 Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 4.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 4.2 Run `openspec validate --all --strict`. Verify: it passes.

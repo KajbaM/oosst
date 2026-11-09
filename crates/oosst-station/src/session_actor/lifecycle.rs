@@ -50,7 +50,8 @@ fn shot_arg(args: &Value) -> Result<ShotId, String> {
 
 impl Actor {
     /// `session.new` (docs/17 §3.7, FR-SES-001): resolves the preset (default
-    /// `session.default_preset`) and the projectile override, creates the
+    /// `session.default_preset`) and the projectile diameter (FR-SCO-006),
+    /// keeps the shooter, equipment, discipline and fire mode, creates the
     /// engine state and, for `start: auto` presets, starts the first phase.
     pub fn new_session(&mut self, spec: NewSessionSpec) -> Result<(), String> {
         if matches!(self.snapshot.status.as_str(), "running" | "paused") {
@@ -65,6 +66,12 @@ impl Actor {
             .unwrap_or_else(|| self.settings.session.default_preset.clone());
         let preset = presets::built_in(&preset_id)?;
         crate::target_data(&spec.target_id).ok_or_else(|| "Unknown target id".to_owned())?;
+        let discipline = match spec.discipline_id.as_deref() {
+            Some(id) => Some(
+                crate::disciplines::get(id).ok_or_else(|| "Unknown discipline id".to_owned())?,
+            ),
+            None => None,
+        };
         // A pending discard commits now: its session is being replaced.
         if self.snapshot.status == "discarded" {
             if let Some(id) = self.snapshot.session_id.take() {
@@ -86,8 +93,13 @@ impl Actor {
         // The first phase's target takes precedence (docs/12 §3.1).
         let target_id = engine.current_target_id.clone();
         let target = load_target(&target_id)?;
-        let projectile_mm =
-            oosst_core::targets::effective_projectile_mm(&target, None, spec.projectile_mm);
+        let sources = oosst_core::targets::ProjectileSources {
+            discipline_mm: discipline.map(|discipline| discipline.projectile_diameter_mm),
+            equipment_mm: spec.equipment_projectile_mm,
+            session_mm: spec.projectile_mm,
+        };
+        let projectile_mm = oosst_core::targets::effective_projectile_mm(&target, sources);
+        self.projectile_sources = sources;
         self.trace_gate = oosst_core::trace::LiveTrace::default();
         self.trace_gate.set_gap_break_us(self.gap_break_us);
         self.trace_gate.set_settings(self.trace_settings)?;
@@ -113,6 +125,10 @@ impl Actor {
                 })
                 .collect(),
             projectile_mm: Some(projectile_mm),
+            shooter_id: spec.shooter_id,
+            equipment_id: spec.equipment_id,
+            discipline_id: spec.discipline_id,
+            fire_mode: spec.fire_mode,
             ..Snapshot::default()
         };
         self.engine = Some(engine);
@@ -411,7 +427,8 @@ impl Actor {
             Ok(target) => {
                 self.trace_gate.configure_target(&target);
                 self.snapshot.projectile_mm = Some(oosst_core::targets::effective_projectile_mm(
-                    &target, None, None,
+                    &target,
+                    self.projectile_sources,
                 ));
                 self.target = Some(target);
                 self.snapshot.target_id = target_id;

@@ -242,7 +242,7 @@ mod tests {
                     input_mode: "simulator".into(),
                     // A match preset stays CREATED until Start.
                     preset_id: Some("issf_10m_ap_qualification".into()),
-                    projectile_mm: None,
+                    ..NewSessionSpec::default()
                 },
                 reply,
             })

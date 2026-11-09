@@ -66,6 +66,16 @@ const en = {
   'equipment.saveError': 'Could not save the equipment profile: {message}',
   'equipment.selectError': 'Could not change the current equipment profile: {message}',
   'equipment.savedTo': 'Saved to equipment profile: {name}',
+  'session.shooter': 'Shooter',
+  'session.noShooter': 'No shooter',
+  'session.equipment': 'Equipment profile',
+  'session.discipline': 'Discipline',
+  'session.noDiscipline': 'No discipline',
+  'session.fireMode': 'Fire mode',
+  'session.fire.dry': 'Dry fire',
+  'session.fire.air': 'Air',
+  'session.fire.cartridge': 'Cartridge',
+  'session.setupLoadError': 'Could not load the session choices: {message}',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -51,3 +51,7 @@ The code closes these items. Their traceability rows are out of date.
 ## Unclear
 
 - FR-SCO-010: "full display and scope modes" is not precise enough to test. `live-ui-polish` adds a `docs/21` entry.
+
+## Flaky tests
+
+- E2E FR-UI-002 (`web/e2e/ui.spec.ts:211`) fails at random with "Target page, context or browser has been closed". It fails on unchanged code too. Find the cause before release (NFR-MAIN, docs/19).

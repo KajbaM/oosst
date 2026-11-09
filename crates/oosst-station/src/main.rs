@@ -27,6 +27,7 @@ mod cli;
 mod device_link;
 mod device_watch;
 mod diagnostics;
+mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
@@ -310,6 +311,7 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/session",
             get(session_api::session).post(session_api::new_session),
         )
+        .route("/api/v1/disciplines", get(disciplines::list))
         .route("/api/v1/presets", get(session_api::presets_list))
         .route("/api/v1/presets/{id}", get(session_api::preset))
         .route("/api/v1/history/sessions", get(history_sessions))
@@ -1100,8 +1102,7 @@ mod tests {
                     title: "Threshold integration".to_owned(),
                     target_id: "issf_10m_air_pistol".to_owned(),
                     input_mode: "camera".to_owned(),
-                    preset_id: None,
-                    projectile_mm: None,
+                    ..NewSessionSpec::default()
                 },
                 reply,
             })

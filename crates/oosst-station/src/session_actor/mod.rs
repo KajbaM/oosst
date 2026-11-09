@@ -46,16 +46,25 @@ const FLUSH_MARGIN: Duration = Duration::from_millis(150);
 /// Shot decisions kept in the snapshot; older ones stay counted.
 const SOUND_EVENT_LIMIT: usize = 200;
 
-/// Session parameters of `session.new` (docs/17 §3.7).
-#[derive(Clone, Debug)]
+/// Session parameters of `session.new` (docs/17 §3.7, FR-SES-001). The
+/// REST handler checks the shooter and equipment ids against the library.
+#[derive(Clone, Debug, Default)]
 pub struct NewSessionSpec {
     pub title: String,
     pub target_id: String,
     pub input_mode: String,
     /// Preset id; `None` uses `session.default_preset` (free training).
     pub preset_id: Option<String>,
-    /// Projectile diameter override, mm (FR-SCO-006, equipment level).
+    /// Projectile diameter override of the session, mm (FR-SCO-006).
     pub projectile_mm: Option<f64>,
+    pub shooter_id: Option<String>,
+    pub equipment_id: Option<String>,
+    /// Projectile override of the equipment profile, mm (FR-SCO-006).
+    pub equipment_projectile_mm: Option<f64>,
+    /// Discipline id of `data/disciplines.json`.
+    pub discipline_id: Option<String>,
+    /// `None` keeps the fire mode of the microphone (Q-SHOT-5).
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
 }
 
 pub enum Command {
@@ -198,6 +207,8 @@ pub struct Actor {
     shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
     /// `signal.cue`s already sent ahead of time (docs/17 §3.5).
     announced_cues: BTreeSet<(i64, String)>,
+    /// Projectile sources of the session; a target swap uses them again.
+    projectile_sources: oosst_core::targets::ProjectileSources,
     last_timer_us: i64,
     /// Session ids whose stored data must be deleted (cancel, discard).
     pub(crate) pending_deletes: Vec<String>,
@@ -250,6 +261,7 @@ impl Actor {
             pending_shot: None,
             shot_points: BTreeMap::new(),
             announced_cues: BTreeSet::new(),
+            projectile_sources: oosst_core::targets::ProjectileSources::default(),
             last_timer_us: i64::MIN,
             pending_deletes: Vec::new(),
             pending_audio: None,

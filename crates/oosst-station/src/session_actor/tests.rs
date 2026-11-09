@@ -13,8 +13,7 @@ pub(super) fn spec(title: &str, target_id: &str, input_mode: &str) -> NewSession
         title: title.into(),
         target_id: target_id.into(),
         input_mode: input_mode.into(),
-        preset_id: None,
-        projectile_mm: None,
+        ..NewSessionSpec::default()
     }
 }
 

@@ -17,8 +17,8 @@ use crate::{
     audio::SoundCandidate, session_actor::AudioMeta, AppState, Command, ServerEvent, Snapshot,
 };
 use oosst_core::audio::{
-    evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, GateDecision,
-    GateInputs, GateParams, RejectReason, SessionGate,
+    evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, FireMode,
+    GateDecision, GateInputs, GateParams, RejectReason, SessionGate,
 };
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde_json::{json, Value};
@@ -30,6 +30,8 @@ const DEFAULT_INTERP_MAX_US: i64 = 83_333;
 
 struct Pending {
     sound: SoundCandidate,
+    /// The session fire mode, else the microphone fire mode (FR-SHOT-004).
+    fire_mode: FireMode,
     t_shot_us: i64,
     timing: DecisionTiming,
 }
@@ -69,11 +71,12 @@ impl ShotDecider {
         }
         let settings = state.audio.settings();
         while let Some(sound) = state.audio.pop_candidate() {
-            let params = GateParams::from_settings(&settings, sound.fire_mode);
+            let fire_mode = snapshot.fire_mode.unwrap_or(sound.fire_mode);
+            let params = GateParams::from_settings(&settings, fire_mode);
             let t_shot_us = oosst_core::geometry::shot_time_us(
                 sound.onset_us,
                 i64::from(settings.av_offset_us),
-                sound.fire_mode.delay_us(&settings),
+                fire_mode.delay_us(&settings),
             );
             let interp_max_us = camera_id.map_or(DEFAULT_INTERP_MAX_US, |id| {
                 state.camera_settings.interp_max_us(id)
@@ -86,6 +89,7 @@ impl ShotDecider {
             );
             self.pending.push(Pending {
                 sound,
+                fire_mode,
                 t_shot_us,
                 timing,
             });
@@ -129,7 +133,7 @@ impl ShotDecider {
     ) -> bool {
         let settings = state.audio.settings();
         let sound = &pending.sound;
-        let params = GateParams::from_settings(&settings, sound.fire_mode);
+        let params = GateParams::from_settings(&settings, pending.fire_mode);
         let t_shot_at = state.audio.instant_at(pending.t_shot_us);
         // G1 from the session engine state in the snapshot (docs/09 §5.3).
         let session = match (snapshot.status.as_str(), snapshot.input_mode.as_str()) {
@@ -178,7 +182,7 @@ impl ShotDecider {
                 Some(error.clone()),
             ),
         };
-        let fingerprint = state.audio.fingerprint(sound.fire_mode);
+        let fingerprint = state.audio.fingerprint(pending.fire_mode);
         let mut decision = evaluate(
             &params,
             &GateInputs {
@@ -249,7 +253,7 @@ impl ShotDecider {
         if decision.accepted() {
             let features = sound.candidate.features;
             self.history.record(sound.onset_us, features.peak_db);
-            state.audio.remember_accepted(sound.fire_mode, features);
+            state.audio.remember_accepted(pending.fire_mode, features);
         }
         // A paused camera session logs its decisions too (G1 `paused`).
         let in_session = snapshot.input_mode == "camera"
@@ -341,7 +345,7 @@ fn decision_event(
         "reason": if accepted { "Shot recorded".to_owned() } else { decision.detail.clone() },
         "reason_code": decision.reason,
         "level_dbfs": candidate.features.peak_db,
-        "fire_mode": sound.fire_mode,
+        "fire_mode": pending.fire_mode,
         "onset_us": sound.onset_us,
         "t_shot_us": pending.t_shot_us,
         "noise_floor_dbfs": candidate.noise_floor_db,
@@ -360,7 +364,6 @@ fn decision_event(
 mod tests {
     use super::*;
     use crate::{app_settings, audio, camera, diagnostics};
-    use oosst_core::audio::FireMode;
     use std::time::Duration;
     use tokio::sync::{broadcast, mpsc};
 
@@ -666,6 +669,51 @@ mod tests {
         let events = h.events();
         assert_eq!(events[0]["reason_code"], "no_session");
         assert_eq!(events[0]["timing"], "immediate");
+    }
+
+    /// The session fire mode selects the gate set, the delay and the
+    /// fingerprint. The microphone fire mode does not apply.
+    #[tokio::test]
+    async fn fr_shot_004_fire_mode_comes_from_the_session() {
+        let mut actor = crate::session_actor::Actor::new(broadcast::channel(16).0);
+        actor
+            .new_session(crate::session_actor::NewSessionSpec {
+                title: "Dry".into(),
+                target_id: "issf_10m_air_pistol".into(),
+                input_mode: "camera".into(),
+                fire_mode: Some(FireMode::Dry),
+                ..Default::default()
+            })
+            .expect("session");
+        assert_eq!(actor.snapshot.fire_mode, Some(FireMode::Dry));
+        assert_eq!(actor.snapshot.status, "running");
+        // Steady aim: the cartridge switches would reject with `no_recoil`.
+        let at = Instant::now();
+        let mut h = harness(
+            store(at, -500, 300, steady),
+            json!({"shot": {"delay_us": {"dry": 2_000, "cartridge": 0}}}),
+        );
+        h.snapshot = actor.snapshot.clone();
+        let mut decider = ShotDecider::default();
+        h.state
+            .audio
+            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[0]["accepted"], true, "{}", events[0]);
+        assert_eq!(events[0]["fire_mode"], "dry");
+        assert_eq!(events[0]["gates"]["G7"], "off");
+        let shots = h.shots.lock().expect("shots").clone();
+        let error = shots[0].duration_since(at).as_micros() as i64 - 2_000;
+        assert!(error.abs() <= 1, "t_shot error {error} µs");
+        // A cartridge session uses G7 for a dry microphone candidate.
+        h.snapshot.fire_mode = Some(FireMode::Cartridge);
+        h.snapshot.session_id = Some("cartridge".to_owned());
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.poll(&mut decider).await;
+        let events = h.events();
+        assert_eq!(events[1]["fire_mode"], "cartridge");
+        assert_eq!(events[1]["reason_code"], "no_recoil", "{}", events[1]);
     }
 
     #[tokio::test]

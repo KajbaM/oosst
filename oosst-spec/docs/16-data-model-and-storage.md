@@ -115,7 +115,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | target_id | TEXT | Initial target. Phases may switch targets (`12` §3.1); each shot stores its own `target_id`. |
 | distance_m | REAL | Practice distance (snapshot) |
 | print_scale | REAL | k = distance / nominal distance (snapshot) |
-| projectile_mm | REAL | Effective projectile diameter. Precedence: equipment override > discipline > target default. |
+| projectile_mm | REAL | Effective projectile diameter. Precedence: session override > equipment override > discipline > target default (FR-SCO-006). |
 | fire_mode | TEXT | `dry`, `air`, `cartridge` |
 | mode_preset_json | TEXT | Snapshot of the preset |
 | settings_json | TEXT | Snapshot of the relevant settings |
@@ -229,6 +229,7 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 - Shot fingerprints are stored in `fingerprints_json` of the first `equipment_profile` row (the default profile) until equipment profiles exist (Q-DATA-8).
 - `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
 - The current equipment profile is saved as `selected_equipment_id` in the station settings file. At startup, an empty `camera_json` of the default profile gets the control values, mode and identity that the settings file holds for the selected camera. The settings file keeps these values.
+- `session` (version 2 columns, written since FR-SES-001): `shooter_id`, `equipment_id`, `discipline_id` and `fire_mode` come from `session.new` (`17` §4.4). `equipment_id` is the current profile when the request has none. `fire_mode` is the microphone fire mode when the request has none (Q-SHOT-5). NULL in sessions recorded before.
 - `shooter` (version 3): `handedness` and `dominant_eye` are `right` or `left` (default `right`). `prefs_json` defaults to `{}`. `archived` is 0 or 1. Archiving keeps the row, so the sessions of an archived shooter stay readable (FR-PRO-001).
 
 ### 4.7 Camera control persistence

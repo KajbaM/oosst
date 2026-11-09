@@ -291,6 +291,16 @@ pub struct Snapshot {
     /// Effective projectile diameter (FR-SCO-006).
     #[serde(default)]
     pub projectile_mm: Option<f64>,
+    /// Shooter, equipment profile and discipline of the session (FR-SES-001).
+    #[serde(default)]
+    pub shooter_id: Option<String>,
+    #[serde(default)]
+    pub equipment_id: Option<String>,
+    #[serde(default)]
+    pub discipline_id: Option<String>,
+    /// Fire mode of the gates, delay and fingerprint (FR-SHOT-004).
+    #[serde(default)]
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
     /// Discard commits at this session time unless undone (FR-SES-002).
     #[serde(default)]
     pub discard_at_us: Option<i64>,
@@ -353,6 +363,10 @@ impl Default for Snapshot {
             current_episode_id: None,
             phase_accepts_shots: None,
             projectile_mm: None,
+            shooter_id: None,
+            equipment_id: None,
+            discipline_id: None,
+            fire_mode: None,
             discard_at_us: None,
             snippets_stored: 0,
             snippets_capped: 0,

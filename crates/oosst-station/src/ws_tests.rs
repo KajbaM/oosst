@@ -50,8 +50,7 @@ async fn station(config: HubConfig, simulate: bool) -> Station {
                 title: "Protocol".into(),
                 target_id: crate::session_api::default_target(),
                 input_mode: "simulator".into(),
-                preset_id: None,
-                projectile_mm: None,
+                ..NewSessionSpec::default()
             },
             reply,
         };

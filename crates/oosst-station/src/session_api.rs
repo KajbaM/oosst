@@ -2,7 +2,9 @@
 //! the session actor (A5) and answers with the actor's snapshot.
 //!
 //! - `GET /api/v1/session`: current snapshot (docs/17 §3.4).
-//! - `POST /api/v1/session`: `session.new` with `preset` and `overrides`.
+//! - `POST /api/v1/session`: `session.new` with `shooter_id`,
+//!   `equipment_id`, `discipline_id`, `fire_mode`, `preset` and `overrides`
+//!   (FR-SES-001).
 //! - `POST /api/v1/session/action` `{name, args}`: any docs/17 §3.7 session
 //!   command (`session.*`, `shot.*`, `timer.*`, `target.confirm`, `sim.shot`).
 //! - `POST /api/v1/session/camera-shot`, `POST /api/v1/session/correct-shot`.
@@ -42,8 +44,19 @@ pub struct SessionOverrides {
 pub struct NewSessionRequest {
     #[serde(default = "default_title")]
     title: String,
-    #[serde(default = "default_target")]
-    target_id: String,
+    /// Omitted = the target of the discipline, else the default target.
+    #[serde(default)]
+    target_id: Option<String>,
+    #[serde(default)]
+    shooter_id: Option<String>,
+    /// Omitted = the current equipment profile.
+    #[serde(default)]
+    equipment_id: Option<String>,
+    #[serde(default)]
+    discipline_id: Option<String>,
+    /// Omitted = the fire mode of the microphone (Q-SHOT-5).
+    #[serde(default)]
+    fire_mode: Option<oosst_core::audio::FireMode>,
     #[serde(default = "default_input_mode")]
     input_mode: String,
     /// Preset id; omitted = `session.default_preset` (free training).
@@ -114,11 +127,90 @@ pub async fn preset(Path(id): Path<String>) -> Result<Json<Value>, StatusCode> {
         .ok_or(StatusCode::NOT_FOUND)
 }
 
+fn bad_request(message: &str) -> ApiError {
+    (StatusCode::BAD_REQUEST, message.to_owned())
+}
+
+/// Reads a library row with a read-only connection.
+async fn library_row(
+    state: &AppState,
+    read: impl FnOnce(&crate::history::HistoryStore) -> Result<Option<Value>, String> + Send + 'static,
+) -> Result<Option<Value>, ApiError> {
+    let history = state.history.clone().ok_or_else(|| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "History unavailable".to_owned(),
+        )
+    })?;
+    tokio::task::spawn_blocking(move || read(&history))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
+}
+
+/// Checks the shooter (FR-PRO-001): it exists and is not archived.
+async fn check_shooter(state: &AppState, id: Option<String>) -> Result<(), ApiError> {
+    let Some(id) = id else {
+        return Ok(());
+    };
+    let row = library_row(state, move |history| history.shooter(&id))
+        .await?
+        .ok_or_else(|| bad_request("Unknown shooter id"))?;
+    if row["archived"].as_bool() == Some(true) {
+        return Err(bad_request(
+            "The shooter is archived. Restore the shooter first",
+        ));
+    }
+    Ok(())
+}
+
+/// The equipment profile of the session (FR-PRO-002): the requested
+/// profile, else the current profile. A requested profile that is not
+/// current becomes current, so its settings apply to the session.
+/// Returns the profile id and its projectile override.
+async fn session_equipment(
+    state: &AppState,
+    requested: Option<String>,
+) -> Result<(Option<String>, Option<f64>), ApiError> {
+    let current = state.camera_settings.equipment().map(|(id, _)| id);
+    let Some(id) = requested.or_else(|| current.clone()) else {
+        return Ok((None, None));
+    };
+    let lookup = id.clone();
+    let row = library_row(state, move |history| history.equipment(&lookup))
+        .await?
+        .ok_or_else(|| bad_request("Unknown equipment id"))?;
+    if current.as_deref() != Some(id.as_str()) {
+        let status = snapshot(state).await?.status;
+        if matches!(status.as_str(), "running" | "paused") {
+            return Err((
+                StatusCode::CONFLICT,
+                "End the active session before creating another".to_owned(),
+            ));
+        }
+        crate::equipment_api::activate(state, &row)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    }
+    Ok((Some(id), row["projectile_mm"].as_f64()))
+}
+
 pub async fn new_session(
     State(state): State<AppState>,
     Json(request): Json<NewSessionRequest>,
 ) -> Result<Json<Snapshot>, ApiError> {
-    if target_data(&request.target_id).is_none() {
+    let discipline = match request.discipline_id.as_deref() {
+        Some(id) => {
+            Some(crate::disciplines::get(id).ok_or_else(|| bad_request("Unknown discipline id"))?)
+        }
+        None => None,
+    };
+    let target_id = request
+        .target_id
+        .clone()
+        .or_else(|| discipline.map(|discipline| discipline.target_id.clone()))
+        .unwrap_or_else(default_target);
+    if target_data(&target_id).is_none() {
         return Err((StatusCode::BAD_REQUEST, "Unknown target id".to_owned()));
     }
     if let Some(id) = request.preset.as_deref() {
@@ -134,8 +226,8 @@ pub async fn new_session(
             "Projectile diameter must be between 0 and 20 mm".to_owned(),
         ));
     }
-    match request.input_mode.as_str() {
-        "simulator" => {}
+    let camera = match request.input_mode.as_str() {
+        "simulator" => false,
         "camera" => {
             let settings = state.camera_settings.snapshot();
             let camera_id = settings.selected_device_id.ok_or_else(|| {
@@ -146,16 +238,14 @@ pub async fn new_session(
             })?;
             if !settings
                 .calibrations
-                .contains_key(&format!("{camera_id}|{}", request.target_id))
+                .contains_key(&format!("{camera_id}|{target_id}"))
             {
                 return Err((
                     StatusCode::CONFLICT,
                     "Lock the camera scale for this target in Settings first".to_owned(),
                 ));
             }
-            // The equipment control values apply before the first frame
-            // (FR-PRO-002, FR-CAP-007).
-            crate::equipment_api::apply_camera(&state).await;
+            true
         }
         _ => {
             return Err((
@@ -163,13 +253,26 @@ pub async fn new_session(
                 "Input mode must be simulator or camera".to_owned(),
             ))
         }
+    };
+    check_shooter(&state, request.shooter_id.clone()).await?;
+    let (equipment_id, equipment_projectile_mm) =
+        session_equipment(&state, request.equipment_id).await?;
+    if camera {
+        // The equipment control values apply before the first frame
+        // (FR-PRO-002, FR-CAP-007).
+        crate::equipment_api::apply_camera(&state).await;
     }
     let spec = NewSessionSpec {
         title: request.title,
-        target_id: request.target_id,
+        target_id,
         input_mode: request.input_mode,
         preset_id: request.preset,
         projectile_mm: request.overrides.projectile_mm,
+        shooter_id: request.shooter_id,
+        equipment_id,
+        equipment_projectile_mm,
+        discipline_id: request.discipline_id,
+        fire_mode: Some(request.fire_mode.unwrap_or_else(|| state.audio.fire_mode())),
     };
     ask(&state, |reply| Command::NewSession { spec, reply })
         .await?

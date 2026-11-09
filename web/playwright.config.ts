@@ -17,6 +17,13 @@ if (existsSync(userSettings)) copyFileSync(userSettings, fixtureSettings);
 export default defineConfig({
   testDir: './e2e',
   use: { baseURL: `http://127.0.0.1:${port}`, ...devices['Desktop Chrome'] },
+  // All tests share one station. The equipment test changes the current
+  // equipment profile, which holds equipment-scoped settings that other
+  // tests read. It runs only after all other tests are complete.
+  projects: [
+    { name: 'shared-station', testIgnore: /equipment\.spec\.ts/ },
+    { name: 'equipment-switch', testMatch: /equipment\.spec\.ts/, dependencies: ['shared-station'] },
+  ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',
     url: `http://127.0.0.1:${port}/api/v1/info`,

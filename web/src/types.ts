@@ -139,6 +139,20 @@ export interface Snapshot {
   rejections?: Record<string, number>;
   episodes_discarded?: number;
   discard_at_us?: number | null;
+  /** Effective projectile diameter (FR-SCO-006). */
+  projectile_mm?: number | null;
+  shooter_id?: string | null;
+  equipment_id?: string | null;
+  discipline_id?: string | null;
+  fire_mode?: 'dry' | 'air' | 'cartridge' | null;
+}
+
+/** A built-in discipline (`GET /api/v1/disciplines`, `data/disciplines.json`). */
+export interface Discipline {
+  id: string;
+  name: string;
+  target_id: string;
+  projectile_diameter_mm: number;
 }
 
 /** An applied shot placement correction (FR-CAL-011/014 audit entry). */

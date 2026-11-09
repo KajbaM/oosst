@@ -394,3 +394,36 @@ fn fr_trk_002_fr_trk_004_shot_episodes_end_after_the_post_shot_window() {
         Some(json!("NO_TARGET"))
     );
 }
+
+/// FR-SCO-006: without an override the discipline projectile scores the
+/// shot. A hit 29 mm from the centre of the 25 m precision target is a 10
+/// with 9.65 mm (centre fire) and a 9 with 5.6 mm (R10 = 25 mm).
+#[test]
+fn fr_sco_006_discipline_projectile_is_used() {
+    for (discipline, projectile_mm, score_int) in
+        [("25m_center_fire_pistol", 9.65, 10), ("25m_pistol", 5.6, 9)]
+    {
+        let (events, _) = broadcast::channel(256);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session(NewSessionSpec {
+                discipline_id: Some(discipline.into()),
+                ..spec("discipline", "issf_25m_precision_pistol", "camera")
+            })
+            .expect("session");
+        assert_eq!(actor.snapshot.discipline_id.as_deref(), Some(discipline));
+        assert_eq!(actor.snapshot.projectile_mm, Some(projectile_mm));
+        actor.record_camera_shot(29.0, 0.0).expect("shot");
+        assert_eq!(actor.snapshot.shots[0].score_int, score_int, "{discipline}");
+    }
+    let (events, _) = broadcast::channel(256);
+    let mut actor = Actor::new(events);
+    let unknown = NewSessionSpec {
+        discipline_id: Some("unknown".into()),
+        ..spec("discipline", "issf_25m_precision_pistol", "camera")
+    };
+    assert_eq!(
+        actor.new_session(unknown).unwrap_err(),
+        "Unknown discipline id"
+    );
+}
