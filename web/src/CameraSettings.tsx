@@ -6,6 +6,7 @@ import DetectionSettings from './DetectionSettings';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
+import ShooterProfiles from './ShooterProfiles';
 import { requestJson } from './api';
 import type {
   CameraCalibration,
@@ -733,6 +734,7 @@ export default function CameraSettings() {
         </>
       )}
       <AudioSettings />
+      <ShooterProfiles />
     </main>
   );
 }

@@ -4,9 +4,9 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 1. Shooter profiles (FR-PRO-001)
 
-- [ ] 1.1 Add the `shooter` table migration and tests on the previous-version fixture. Verify: `fr_pro_001_shooter_table_migrates`.
-- [ ] 1.2 Add REST endpoints to list, create, edit and archive shooters. Verify: station API tests.
-- [ ] 1.3 Add the shooter page in the UI. Verify: Playwright test creates, edits and archives a shooter.
+- [x] 1.1 Add the `shooter` table migration and tests on the previous-version fixture. Verify: `fr_pro_001_shooter_table_migrates`.
+- [x] 1.2 Add REST endpoints to list, create, edit and archive shooters. Verify: station API tests.
+- [x] 1.3 Add the shooter page in the UI. Verify: Playwright test creates, edits and archives a shooter.
 
 ## 2. Equipment profiles (FR-PRO-002, FR-CAP-007)
 

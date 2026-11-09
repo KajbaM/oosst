@@ -398,3 +398,18 @@ export interface CameraCalibration {
   /** Unix ms of the last save; `null`/absent for older calibrations. */
   saved_unix_ms?: number | null;
 }
+
+/** Shooter profile (docs/16 §4.1, docs/17 §4.3; FR-PRO-001). */
+export type ShooterSide = 'right' | 'left';
+
+export interface Shooter {
+  id: string;
+  name: string;
+  handedness: ShooterSide;
+  dominant_eye: ShooterSide;
+  birth_year: number | null;
+  notes: string;
+  prefs: Record<string, unknown>;
+  created_utc: string;
+  archived: boolean;
+}
