@@ -1,5 +1,7 @@
 # 04 — Functional Requirements
 
+> **Moved.** Requirements live in `openspec/specs/<capability>/spec.md` (milestones M0–M6) and `openspec/changes/<milestone>/specs/` (M7 and later). This table is a frozen snapshot from 2026-11-09. Do not edit it. Edit OpenSpec instead.
+
 Each requirement has an id `FR-<AREA>-NNN`, a priority (**M** Must for v1.0, **S** Should, **C** Could or later), a target milestone (`20-roadmap-and-milestones.md`) and a reference to the section of the spec that defines the details. Tests reference these ids (`19-testing-and-quality.md` §5).
 
 ---

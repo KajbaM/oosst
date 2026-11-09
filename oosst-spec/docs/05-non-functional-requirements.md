@@ -1,5 +1,7 @@
 # 05 — Non-Functional Requirements
 
+> **Moved.** NFRs live in `openspec/specs/nfr-*/spec.md`. This table is a frozen snapshot from 2026-11-09. Do not edit it. Edit OpenSpec instead.
+
 **Priority:** **M** = Must (v1.0), **S** = Should, **C** = Could.
 
 **Reference laptop:** 4-core x86-64 from 2018 or newer (for example Intel i5-8250U or Ryzen 5 3500U), 8 GB RAM, integrated GPU, Windows 11 or Ubuntu 24.04, Chromium-based browser.

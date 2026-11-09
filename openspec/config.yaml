@@ -1,0 +1,30 @@
+schema: spec-driven
+
+context: |
+  OOSST: open-source optical shooting trainer (Rust core, station, WASM, React web UI).
+  Narrative spec, ADRs, formulas and test vectors stay in oosst-spec/docs. Read them first.
+  Hard architecture rules A1-A16 are in oosst-spec/AGENTS.md. Obey them in every design.
+  Linux only through M6 (Windows deferred, Q-PLAT-2). Hardware is needed only for M6 and release.
+  Requirement ids look like FR-CAP-001 or NFR-PERF-001. Put the id in each requirement title.
+  Test names carry the id in lowercase with underscores (fr_cap_001_...).
+  Write all English text in ASD-STE100 Simplified Technical English.
+
+rules:
+  proposal:
+    - List the requirement ids the change touches.
+    - State what is out of scope.
+  specs:
+    - Start each requirement title with its id (FR-XXX-NNN or NFR-XXX-NNN).
+    - Write at least one concrete WHEN/THEN scenario per new or changed requirement.
+    - When a change refines behavior described in oosst-spec/docs, update that document in the same change.
+  design:
+    - Record an architecture decision as a new ADR in oosst-spec/docs/15-technology-decisions.md.
+  tasks:
+    - Write the test task before the implementation task.
+    - Keep one change at or below about 800 changed lines.
+
+operations:
+  apply:
+    guidance:
+      - Run cargo xtask ci, npm --prefix web test and the relevant Playwright tests before you tick the last task.
+      - Never weaken a test tolerance or delete a test without human approval.
