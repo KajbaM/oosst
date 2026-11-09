@@ -13,7 +13,7 @@ Each numbered group is one pull request of at most about 800 changed lines.
 - [x] 2.1 Store camera identity, mode, control values, detection, audio and projectile override in `equipment_profile`. Verify: `fr_pro_002_equipment_profile_round_trip`.
 - [x] 2.2 Move camera control values from the per-device store to the equipment profile. Keep the per-device values as the default profile. Verify: `fr_cap_007_control_values_are_scoped_to_equipment` with the simulated camera.
 - [x] 2.3 Apply the profile settings when a session opens, before the first frame. Verify: `fr_pro_002_selecting_equipment_applies_its_settings`.
-- [ ] 2.4 Add the equipment page in the UI. Verify: Playwright test.
+- [x] 2.4 Add the equipment page in the UI. Verify: Playwright test.
 
 ## 3. New session and scoring (FR-SES-001, FR-SCO-006, FR-SHOT-004)
 

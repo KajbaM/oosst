@@ -7,6 +7,8 @@ import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
+import EquipmentProfiles from './EquipmentProfiles';
+import { useEquipment } from './equipment';
 import { requestJson } from './api';
 import type {
   CameraCalibration,
@@ -126,6 +128,9 @@ export default function CameraSettings() {
   const [zeroX, setZeroX] = useState('0');
   const [zeroY, setZeroY] = useState('0');
   const [error, setError] = useState('');
+  // A different current equipment profile holds other equip settings
+  // (FR-PRO-002): the sections read them again when `generation` changes.
+  const { generation } = useEquipment();
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
@@ -185,7 +190,7 @@ export default function CameraSettings() {
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Detection settings are unavailable.'),
       );
-  }, []);
+  }, [generation]);
 
   function saveD1(patch: { threshold?: number; threshold_mode?: ThresholdMode }) {
     void requestJson('/api/v1/settings/app', { method: 'PATCH', body: JSON.stringify({ d1: patch }) }).catch(
@@ -196,7 +201,7 @@ export default function CameraSettings() {
 
   useEffect(() => {
     void loadDevices();
-  }, []);
+  }, [generation]);
 
   useEffect(() => {
     if (!selectedDevice) {
@@ -447,8 +452,8 @@ export default function CameraSettings() {
       </header>
 
       <TraceSettings />
-      <TrackingSettings />
-      <DetectionSettings deviceId={deviceId} />
+      <TrackingSettings key={`tracking-${generation}`} />
+      <DetectionSettings key={`detection-${generation}`} deviceId={deviceId} />
       <section className="settings-band">
         <div className="settings-section-heading">
           <span className="settings-section-icon">
@@ -659,7 +664,7 @@ export default function CameraSettings() {
 
       {selectedDevice?.available && (
         <>
-          <CameraControls deviceId={selectedDevice.id} onError={setError} />
+          <CameraControls key={`controls-${generation}`} deviceId={selectedDevice.id} onError={setError} />
 
           <section className="settings-band modes-band">
             <div className="settings-section-heading">
@@ -733,8 +738,9 @@ export default function CameraSettings() {
           </section>
         </>
       )}
-      <AudioSettings />
+      <AudioSettings key={`audio-${generation}`} />
       <ShooterProfiles />
+      <EquipmentProfiles />
     </main>
   );
 }

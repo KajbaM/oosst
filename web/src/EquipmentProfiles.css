@@ -1,0 +1,15 @@
+/* Equipment profiles (FR-PRO-002). The band uses the list and form styles
+   of ShooterProfiles.css; these rules add the parts that differ. */
+.equipment-profiles .settings-section-heading > .button {
+  margin-left: auto;
+}
+.equipment-profiles .shooter-tag {
+  color: var(--lime);
+}
+/* Name of the current equipment profile in a settings section heading. */
+.settings-section-heading .equipment-note {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10px;
+}

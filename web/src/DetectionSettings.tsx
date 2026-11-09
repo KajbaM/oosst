@@ -3,6 +3,7 @@ import { Cpu, RotateCcw } from 'lucide-react';
 import { requestJson } from './api';
 import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
+import { EquipmentNote } from './EquipmentProfiles';
 
 /** `detector.*` settings (docs/08 §5, appendix A). */
 type Fusion = 'single' | 'cascade' | 'consensus';
@@ -200,6 +201,7 @@ export default function DetectionSettings({ deviceId }: { deviceId: string }) {
         <div>
           <span className="eyebrow">ACCURACY VS CPU</span>
           <h2>Detection methods</h2>
+          <EquipmentNote />
         </div>
         <button
           className="button button-secondary detection-reset"

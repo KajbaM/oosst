@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, Pencil, Plus, Save, Users } from 'lucide-react';
-import { requestJson } from './api';
+import { errorMessage, requestJson } from './api';
 import { t } from './i18n';
 import type { Shooter, ShooterSide } from './types';
 import './ShooterProfiles.css';
@@ -30,21 +30,6 @@ function sideLabel(side: ShooterSide): string {
   return side === 'left' ? t('shooters.side.left') : t('shooters.side.right');
 }
 
-/** The message of a docs/17 §4 error body, or the plain error text. */
-function errorText(reason: unknown): string {
-  const text = reason instanceof Error ? reason.message : String(reason);
-  try {
-    const body: unknown = JSON.parse(text);
-    if (typeof body === 'object' && body !== null && 'error' in body) {
-      const error = (body as { error: { message?: unknown } }).error;
-      if (typeof error.message === 'string') return error.message;
-    }
-  } catch {
-    // The body is not JSON: show it as it is.
-  }
-  return text;
-}
-
 /** Settings → Profiles → Shooters (docs/13 §7.4; FR-PRO-001). */
 export default function ShooterProfiles() {
   const [shooters, setShooters] = useState<Shooter[] | null>(null);
@@ -58,7 +43,7 @@ export default function ShooterProfiles() {
       const body = await requestJson<{ shooters: Shooter[] }>('/api/v1/shooters?include_archived=true');
       setShooters(body.shooters);
     } catch (reason) {
-      setError(t('shooters.loadError', { message: errorText(reason) }));
+      setError(t('shooters.loadError', { message: errorMessage(reason) }));
     }
   }, []);
 
@@ -74,7 +59,7 @@ export default function ShooterProfiles() {
       await load();
       return true;
     } catch (reason) {
-      setError(t('shooters.saveError', { message: errorText(reason) }));
+      setError(t('shooters.saveError', { message: errorMessage(reason) }));
       return false;
     } finally {
       setBusy(false);

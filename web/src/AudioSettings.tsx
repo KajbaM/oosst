@@ -5,6 +5,7 @@ import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHin
 import { candidateDots, fireModes, reasonLabel, type SoundEvent } from './audioDetection';
 import AudioDetection from './AudioDetection';
 import './AudioSettings.css';
+import { EquipmentNote } from './EquipmentProfiles';
 
 interface AudioInput {
   id: string;
@@ -196,6 +197,7 @@ export default function AudioSettings() {
         <div>
           <span className="eyebrow">STATION INPUT</span>
           <h2>Microphone level</h2>
+          <EquipmentNote />
         </div>
         <button className="button button-secondary" onClick={() => void refreshInputs()} disabled={busy}>
           <RefreshCw size={14} /> Refresh

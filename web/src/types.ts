@@ -413,3 +413,22 @@ export interface Shooter {
   created_utc: string;
   archived: boolean;
 }
+
+/** Gun type of an equipment profile (docs/16 §4.1). */
+export type GunType = 'air_pistol' | 'air_rifle' | 'pistol_22' | 'rifle_22' | 'pistol_cf' | 'other';
+
+/** Equipment profile (docs/16 §4.1, §4.7a, docs/17 §4.3; FR-PRO-002). */
+export interface EquipmentProfile {
+  id: string;
+  shooter_id: string | null;
+  name: string;
+  gun_type: GunType;
+  camera: Record<string, unknown>;
+  detection: Record<string, unknown>;
+  audio: Record<string, unknown>;
+  fingerprints: Record<string, unknown>;
+  projectile_mm: number | null;
+  notes: string;
+  created_utc: string;
+  updated_utc: string;
+}

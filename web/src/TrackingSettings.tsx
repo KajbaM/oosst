@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Crosshair, RotateCcw, Save } from 'lucide-react';
 import schema from './generated/settings.schema.json';
 import { requestJson } from './api';
+import { EquipmentNote } from './EquipmentProfiles';
 
 /** Settings document subset this panel edits (`/api/v1/settings/app`). */
 type Group = Record<string, number | boolean | string>;
@@ -227,6 +228,7 @@ export default function TrackingSettings() {
         <div>
           <span className="eyebrow">TOLERANCES</span>
           <h2>Tracking and detection</h2>
+          <EquipmentNote />
         </div>
       </div>
       {draft && (
