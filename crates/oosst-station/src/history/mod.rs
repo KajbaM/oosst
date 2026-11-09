@@ -649,7 +649,11 @@ fn read_points(
                 x_mm: row.get(0)?,
                 y_mm: row.get(1)?,
                 t_us: row.get(2)?,
-                seq: row.get(3)?,
+                seq: {
+                    let seq: i64 = row.get(3)?;
+                    u64::try_from(seq)
+                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, seq))?
+                },
                 break_before: row.get(4)?,
             })
         })
