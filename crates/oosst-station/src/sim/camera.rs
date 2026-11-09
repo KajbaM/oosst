@@ -15,6 +15,7 @@
 //!   not start, as the V4L2 driver refuses it with `ENOSPC` (FR-CAP-002).
 
 use super::SimDevices;
+use crate::camera::frame_time::{DriverStamp, ExposurePoint};
 use crate::camera::{CameraModeSetting, FrameSource, RawFrame, SourceFormat};
 use oosst_core::simulator::render::frame_draws;
 use oosst_core::simulator::scenario::{in_fault, FaultDevice, PixelFormat};
@@ -193,10 +194,20 @@ impl FrameSource for SimCamera {
             return Ok(RawFrame {
                 bytes,
                 sequence,
-                driver_timestamp_us: t_us + jitter_us,
+                // The scenario renders the frame at mid-exposure.
+                stamp: Some(DriverStamp {
+                    t_us: t_us + jitter_us,
+                    point: ExposurePoint::Middle,
+                }),
+                exposure_us: None,
                 arrived_at,
             });
         }
+    }
+
+    /// The driver clock of the simulated camera is the scenario time.
+    fn driver_origin_us(&self, origin: std::time::Instant) -> Option<i64> {
+        Some(self.simulator.scenario_us(origin))
     }
 }
 

@@ -2,6 +2,8 @@
 //! (capture, vision worker and preview threads, docs/08 §1).
 
 use super::controls::{ControlInput, ControlKind, ControlSpec};
+use super::frame_time::{frame_time, v4l2_stamp};
+use super::luma::{decode_luma, decode_luma_into, FrameGeometry};
 use super::{
     CameraCalibration, CameraCircleObservation, CameraControl, CameraDevice, CameraModeSetting,
     CameraSettingsStore, DetectionSnapshot, FrameSource, LatestLumaFrame, RawFrame, SourceFormat,
@@ -328,10 +330,13 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
         }
         match encode_preview_jpeg(
             &buffer[..bytes_used],
-            format.width,
-            format.height,
-            format.stride,
-            &selected_mode.fourcc,
+            &FrameGeometry {
+                width: format.width,
+                height: format.height,
+                stride: format.stride,
+                fourcc: &selected_mode.fourcc,
+                y16_bits: settings.tracking.app.load().camera.y16_bits,
+            },
         ) {
             Ok(frame) => return Ok(frame),
             Err(error) if error.starts_with("Camera returned an incomplete") => {
@@ -362,12 +367,139 @@ fn push_latest<T>(queue: &crossbeam_queue::ArrayQueue<T>, item: T) -> bool {
 struct V4l2Source {
     _device: Device,
     stream: MmapStream<'static>,
+    /// The exposure read-back, kept current by a poller thread.
+    exposure: ExposurePoller,
     format: SourceFormat,
     /// False until the first frame arrives. The first frame can take
     /// longer (camera start), so it has [`FIRST_FRAME_TIMEOUT`].
     streaming: bool,
     /// The bandwidth error text of this mode, made at open (FR-CAP-002).
     bandwidth_message: String,
+}
+
+/// `V4L2_CID_EXPOSURE_ABSOLUTE`, in units of 100 µs.
+const EXPOSURE_ABSOLUTE: u32 = 0x009a_0902;
+
+/// The interval between two exposure read-backs. Auto exposure changes the
+/// exposure slowly.
+const EXPOSURE_READ_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The value of [`ExposurePoller`] when the exposure is not known.
+const EXPOSURE_UNKNOWN: u32 = u32::MAX;
+
+/// The exposure read-back, µs, of the device with `EXPOSURE_ABSOLUTE` in
+/// units of 100 µs. `None` means that the device has no absolute exposure
+/// control or that the read failed.
+fn read_exposure_us(device: &Device) -> Option<u32> {
+    match device.control(EXPOSURE_ABSOLUTE) {
+        Ok(Control {
+            value: ControlValue::Integer(value),
+            ..
+        }) => u32::try_from(value.saturating_mul(100))
+            .ok()
+            .filter(|&exposure_us| exposure_us != EXPOSURE_UNKNOWN),
+        _ => None,
+    }
+}
+
+/// Reads the exposure control on its own thread (FR-CAP-003). A control
+/// read is a USB control transfer, so the capture thread must not do it
+/// (A4). The capture thread only loads the last value.
+struct ExposurePoller {
+    exposure_us: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl ExposurePoller {
+    /// Reads the exposure once, then starts the poller on a second handle
+    /// of the device node at `path`. Without a second handle, the value
+    /// stays at the first read.
+    fn start(device: &Device, path: &std::path::Path) -> Self {
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+        use std::sync::Arc;
+        let exposure_us = Arc::new(AtomicU32::new(
+            read_exposure_us(device).unwrap_or(EXPOSURE_UNKNOWN),
+        ));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = match Device::with_path(path) {
+            Ok(control_device) => {
+                let (value, stop) = (Arc::clone(&exposure_us), Arc::clone(&stop));
+                std::thread::Builder::new()
+                    .name("camera-exposure".to_owned())
+                    .spawn(move || {
+                        while !stop.load(Ordering::Relaxed) {
+                            std::thread::park_timeout(EXPOSURE_READ_INTERVAL);
+                            if stop.load(Ordering::Relaxed) {
+                                break;
+                            }
+                            let read = read_exposure_us(&control_device);
+                            value.store(read.unwrap_or(EXPOSURE_UNKNOWN), Ordering::Relaxed);
+                        }
+                    })
+                    .map_err(|error| {
+                        tracing::warn!(%error, "Could not start the exposure poller");
+                    })
+                    .ok()
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Could not open the camera for exposure read-back");
+                None
+            }
+        };
+        Self {
+            exposure_us,
+            stop,
+            thread,
+        }
+    }
+
+    /// The last exposure read-back, µs. It never waits.
+    fn exposure_us(&self) -> Option<u32> {
+        let value = self.exposure_us.load(std::sync::atomic::Ordering::Relaxed);
+        (value != EXPOSURE_UNKNOWN).then_some(value)
+    }
+}
+
+impl Drop for ExposurePoller {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            if thread.join().is_err() {
+                tracing::warn!("The exposure poller stopped with a panic");
+            }
+        }
+    }
+}
+
+/// The CLOCK_MONOTONIC time now, µs. V4L2 buffer timestamps with
+/// `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC` use this clock.
+#[allow(clippy::useless_conversion)] // `time_t` and `c_long` are i32 on some targets.
+fn monotonic_now_us() -> Option<i64> {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `now` is a valid, writable timespec for the whole call.
+    let result = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    (result == 0).then(|| i64::from(now.tv_sec) * 1_000_000 + i64::from(now.tv_nsec) / 1_000)
+}
+
+/// The station instant at `t_us` on the session clock that starts at
+/// `origin` (A7).
+fn session_instant(origin: std::time::Instant, t_us: i64) -> std::time::Instant {
+    let offset = Duration::from_micros(t_us.unsigned_abs());
+    if t_us >= 0 {
+        origin + offset
+    } else {
+        origin.checked_sub(offset).unwrap_or(origin)
+    }
+}
+
+/// The time from `origin` to `at` on the session clock, µs.
+fn session_us(origin: std::time::Instant, at: std::time::Instant) -> i64 {
+    i64::try_from(at.saturating_duration_since(origin).as_micros()).unwrap_or(i64::MAX)
 }
 
 /// The longest wait for the first frame after the stream starts.
@@ -415,8 +547,12 @@ impl FrameSource for V4l2Source {
                 RawFrame {
                     bytes: buffer[..bytes_used].to_vec(),
                     sequence: metadata.sequence,
-                    driver_timestamp_us: metadata.timestamp.sec * 1_000_000
-                        + metadata.timestamp.usec,
+                    stamp: v4l2_stamp(
+                        metadata.flags.bits(),
+                        metadata.timestamp.sec,
+                        metadata.timestamp.usec,
+                    ),
+                    exposure_us: None,
                     arrived_at,
                 }
             })
@@ -425,7 +561,15 @@ impl FrameSource for V4l2Source {
             self.streaming = true;
             self.stream.set_timeout(lost_timeout(self.format.period_us));
         }
+        let mut frame = frame;
+        frame.exposure_us = self.exposure.exposure_us();
         Ok(frame)
+    }
+
+    fn driver_origin_us(&self, origin: std::time::Instant) -> Option<i64> {
+        let now = std::time::Instant::now();
+        let monotonic_us = monotonic_now_us()?;
+        Some(monotonic_us - session_us(origin, now))
     }
 }
 
@@ -473,8 +617,10 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
     let mut stream = MmapStream::with_buffers(&device, BufferType::VideoCapture, 3)
         .map_err(|error| format!("Could not start camera stream: {error}"))?;
     stream.set_timeout(FIRST_FRAME_TIMEOUT);
+    let exposure = ExposurePoller::start(&device, &path);
     Ok(Box::new(V4l2Source {
         _device: device,
+        exposure,
         stream,
         streaming: false,
         bandwidth_message,
@@ -653,6 +799,8 @@ fn stream_pipeline(
     let mut source = open_source(id, settings)?;
     let format = source.format().clone();
     let started_at = std::time::Instant::now();
+    // The session clock of the frames starts at `started_at` (A7).
+    let driver_origin_us = source.driver_origin_us(started_at);
     let running = AtomicBool::new(true);
     let counters = settings.start_performance(id);
     counters
@@ -688,28 +836,15 @@ fn stream_pipeline(
                 (format.width, format.height),
             ));
             let mut detector = build_detector(&app);
-            // Released samples lag one frame (spike look-ahead); map
-            // their sequence back to the frame's arrival time.
-            let mut arrivals = std::collections::VecDeque::with_capacity(8);
+            // The luma buffer of the next frame. It is the buffer of an
+            // earlier frame when no reader holds that frame (A4).
+            let mut spare_luma = Vec::new();
             while running.load(Ordering::Acquire) || !captured.is_empty() {
                 let Some(frame) = captured.pop() else {
                     std::thread::park_timeout(Duration::from_millis(1));
                     continue;
                 };
                 let processing_started_at = std::time::Instant::now();
-                let luma = match decode_luma(
-                    &frame.bytes,
-                    format.width,
-                    format.height,
-                    format.stride,
-                    fourcc,
-                ) {
-                    Ok(luma) => luma,
-                    Err(_) => {
-                        counters.decode_errors.fetch_add(1, Ordering::Relaxed);
-                        continue;
-                    }
-                };
                 let (now_app, now_target) = (
                     settings.tracking.app.load_full(),
                     settings.tracking.target_id.load_full(),
@@ -734,25 +869,37 @@ fn stream_pipeline(
                         (format.width, format.height),
                     ));
                 }
+                let mut luma = std::mem::take(&mut spare_luma);
+                let geometry = FrameGeometry {
+                    width: format.width,
+                    height: format.height,
+                    stride: format.stride,
+                    fourcc,
+                    y16_bits: app.camera.y16_bits,
+                };
+                if decode_luma_into(&frame.bytes, &geometry, &mut luma).is_err() {
+                    counters.decode_errors.fetch_add(1, Ordering::Relaxed);
+                    spare_luma = luma;
+                    continue;
+                }
                 let Some(luma_frame) =
                     oosst_core::vision::LumaFrame::packed(format.width, format.height, &luma)
                 else {
                     counters.decode_errors.fetch_add(1, Ordering::Relaxed);
+                    spare_luma = luma;
                     continue;
                 };
                 let sequence = u64::from(frame.sequence);
-                let t_us = i64::try_from(
-                    frame
-                        .arrived_at
-                        .saturating_duration_since(started_at)
-                        .as_micros(),
-                )
-                .unwrap_or(i64::MAX);
-                arrivals.push_back((sequence, frame.arrived_at));
-                while arrivals.len() > 8 {
-                    arrivals.pop_front();
-                }
-                let released = tracker.process(&luma_frame, t_us, sequence, &detector, None);
+                // Mid-exposure driver time, else the arrival time with the
+                // fallback counted (FR-CAP-003).
+                let time = frame_time(
+                    frame.stamp,
+                    frame.exposure_us,
+                    driver_origin_us,
+                    session_us(started_at, frame.arrived_at),
+                );
+                counters.count_frame_time(&time);
+                let released = tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
                 counters.processing_us.fetch_add(
                     processing_started_at.elapsed().as_micros() as u64,
                     Ordering::Relaxed,
@@ -760,10 +907,9 @@ fn stream_pipeline(
                 counters.processed.fetch_add(1, Ordering::Relaxed);
                 for item in released.iter() {
                     let sample = item.sample;
-                    let at = arrivals
-                        .iter()
-                        .find(|(seq, _)| *seq == sample.seq)
-                        .map_or(frame.arrived_at, |(_, at)| *at);
+                    // Released samples lag one frame (spike look-ahead).
+                    // The sample time is the frame time of its own frame.
+                    let at = session_instant(started_at, sample.t_us);
                     if sample.is_valid() {
                         counters.detected.fetch_add(1, Ordering::Relaxed);
                     }
@@ -787,23 +933,28 @@ fn stream_pipeline(
                     .store(Some(std::sync::Arc::new(DetectionSnapshot::of(&detector))));
                 counters
                     .last_driver_timestamp_us
-                    .store(frame.driver_timestamp_us, Ordering::Relaxed);
+                    .store(frame.stamp.map_or(0, |stamp| stamp.t_us), Ordering::Relaxed);
                 let latest = std::sync::Arc::new(LatestLumaFrame {
                     luma,
                     width: format.width,
                     height: format.height,
                     arrived_at: frame.arrived_at,
                 });
-                counters
-                    .latest_frame
-                    .store(Some(std::sync::Arc::clone(&latest)));
                 let preview_frame = if fourcc == "MJPG" {
                     PreviewFrame::Jpeg(frame.bytes)
                 } else {
-                    PreviewFrame::Luma(latest)
+                    PreviewFrame::Luma(std::sync::Arc::clone(&latest))
                 };
                 if push_latest(preview, preview_frame) {
                     counters.preview_superseded.fetch_add(1, Ordering::Relaxed);
+                }
+                // Push the preview first: it releases the preview's
+                // reference to the earlier frame, so its buffer is free
+                // for the next frame more often.
+                if let Some(previous) = counters.latest_frame.swap(Some(latest)) {
+                    if let Ok(previous) = std::sync::Arc::try_unwrap(previous) {
+                        spare_luma = previous.luma;
+                    }
                 }
             }
         });
@@ -1049,78 +1200,12 @@ fn scale_quality_warning(observation: &CameraCircleObservation) -> Option<String
     }
 }
 
-fn encode_preview_jpeg(
-    frame: &[u8],
-    width: u32,
-    height: u32,
-    stride: u32,
-    fourcc: &str,
-) -> Result<Vec<u8>, String> {
-    if fourcc == "MJPG" {
+fn encode_preview_jpeg(frame: &[u8], geometry: &FrameGeometry<'_>) -> Result<Vec<u8>, String> {
+    if geometry.fourcc == "MJPG" {
         return Ok(frame.to_vec());
     }
-    let luma = decode_luma(frame, width, height, stride, fourcc)?;
-    encode_luma_jpeg(&luma, width, height)
-}
-
-fn decode_luma(
-    frame: &[u8],
-    width: u32,
-    height: u32,
-    stride: u32,
-    fourcc: &str,
-) -> Result<Vec<u8>, String> {
-    if fourcc == "MJPG" {
-        let luma = image::load_from_memory(frame)
-            .map_err(|error| format!("Could not decode camera frame: {error}"))?
-            .into_luma8();
-        if luma.width() != width || luma.height() != height {
-            return Err("Camera JPEG dimensions do not match selected mode".to_owned());
-        }
-        return Ok(luma.into_raw());
-    }
-    let width_usize = width as usize;
-    let height_usize = height as usize;
-    let stride = stride as usize;
-    let mut luma = Vec::with_capacity(width_usize * height_usize);
-    match fourcc {
-        "GREY" | "Y800" | "NV12" | "YU12" | "I420" => {
-            for row in 0..height_usize {
-                let start = row * stride;
-                let end = start + width_usize;
-                luma.extend_from_slice(
-                    frame
-                        .get(start..end)
-                        .ok_or_else(|| "Camera returned an incomplete luma plane".to_owned())?,
-                );
-            }
-        }
-        "YUYV" | "UYVY" => {
-            let y_offset = usize::from(fourcc == "UYVY");
-            for row in 0..height_usize {
-                let start = row * stride;
-                let bytes = frame
-                    .get(start..start + width_usize * 2)
-                    .ok_or_else(|| "Camera returned an incomplete packed frame".to_owned())?;
-                luma.extend(bytes.chunks_exact(2).map(|pair| pair[y_offset]));
-            }
-        }
-        "Y16 " => {
-            for row in 0..height_usize {
-                let start = row * stride;
-                let bytes = frame
-                    .get(start..start + width_usize * 2)
-                    .ok_or_else(|| "Camera returned an incomplete Y16 frame".to_owned())?;
-                luma.extend(
-                    bytes
-                        .chunks_exact(2)
-                        .map(|word| (u16::from_le_bytes([word[0], word[1]]) >> 2) as u8),
-                );
-            }
-        }
-        _ => return Err(format!("Preview does not support {fourcc} frames yet")),
-    }
-    Ok(luma)
+    let luma = decode_luma(frame, geometry)?;
+    encode_luma_jpeg(&luma, geometry.width, geometry.height)
 }
 
 fn encode_luma_jpeg(luma: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
@@ -1596,7 +1681,18 @@ mod tests {
     }
 
     use super::{advance_preview_deadline, decode_luma, encode_luma_jpeg, push_latest};
+    use super::{session_instant, session_us, FrameGeometry};
     use std::time::Duration;
+
+    fn geometry(width: u32, height: u32, stride: u32, fourcc: &str) -> FrameGeometry<'_> {
+        FrameGeometry {
+            width,
+            height,
+            stride,
+            fourcc,
+            y16_bits: oosst_core::vision::luma::Y16_DEFAULT_BITS,
+        }
+    }
 
     #[test]
     fn fr_cap_003_full_rate_queue_drops_oldest_without_waiting() {
@@ -1616,21 +1712,30 @@ mod tests {
         let uyvy = [128, 12, 128, 34, 0, 0, 128, 56, 128, 78, 0, 0];
         for (bytes, fourcc) in [(&yuyv, "YUYV"), (&uyvy, "UYVY")] {
             assert_eq!(
-                decode_luma(bytes, 2, 2, 6, fourcc).expect("luma"),
+                decode_luma(bytes, &geometry(2, 2, 6, fourcc)).expect("luma"),
                 [12, 34, 56, 78]
             );
-            assert!(decode_luma(&bytes[..8], 2, 2, 6, fourcc).is_err());
+            assert!(decode_luma(&bytes[..8], &geometry(2, 2, 6, fourcc)).is_err());
         }
     }
 
     #[test]
     fn fr_cap_004_decodes_mjpeg_and_checks_frame_dimensions() {
         let jpeg = encode_luma_jpeg(&[64; 64], 8, 8).expect("JPEG");
-        let luma = decode_luma(&jpeg, 8, 8, 0, "MJPG").expect("decoded luma");
+        let luma = decode_luma(&jpeg, &geometry(8, 8, 0, "MJPG")).expect("decoded luma");
         assert_eq!(luma.len(), 64);
         assert!(luma.iter().all(|value| value.abs_diff(64) <= 2));
-        assert!(decode_luma(&jpeg, 16, 8, 0, "MJPG").is_err());
-        assert!(decode_luma(&jpeg[..10], 8, 8, 0, "MJPG").is_err());
+        assert!(decode_luma(&jpeg, &geometry(16, 8, 0, "MJPG")).is_err());
+        assert!(decode_luma(&jpeg[..10], &geometry(8, 8, 0, "MJPG")).is_err());
+    }
+
+    #[test]
+    fn fr_cap_003_session_instants_and_times_round_trip() {
+        let origin = std::time::Instant::now();
+        let later = session_instant(origin, 1_500);
+        assert_eq!(session_us(origin, later), 1_500);
+        assert_eq!(session_us(later, origin), 0);
+        assert_eq!(session_instant(later, -1_500), origin);
     }
 
     #[test]

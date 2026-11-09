@@ -137,4 +137,38 @@ describe('FR-SET-010 diagnostics view', () => {
     expect(copied.browser.wasm_core_version).toBe('0.1.0');
     expect(button?.textContent).toContain('Copied');
   });
+
+  it('fr_cap_003 shows frames without a mid-exposure driver time', async () => {
+    const performance = {
+      running: true,
+      elapsed_s: 10,
+      captured: 600,
+      processed: 600,
+      capture_fps: 60,
+      processing_fps: 60,
+      preview_fps: 15,
+      processing_mean_us: 900,
+      detections: 600,
+      tracker: null,
+      driver_gaps: 0,
+      pipeline_drops: 0,
+      decode_errors: 0,
+      timestamp_fallbacks: 3,
+      exposure_unknown: 2,
+      preview_errors: 0,
+      backpressure_drops: 0,
+      preview_superseded: 0,
+    };
+    const withCamera = { ...doc, camera: { selected_device_id: 'cam', performance } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(withCamera), { status: 200 }))),
+    );
+    await act(async () => {
+      root.render(createElement(DiagnosticsView));
+    });
+    const camera = container.querySelector('[aria-label="Camera diagnostics"]');
+    expect(camera?.textContent).toContain('Arrival-time frames3');
+    expect(camera?.textContent).toContain('Exposure unknown2');
+  });
 });

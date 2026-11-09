@@ -41,6 +41,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `camera.buffer_count` | int | 4 | 2–8 | Equip | R |
 | `camera.controls` | map | {} (driver defaults) | Enumerated per device | Equip | L |
 | `camera.reapply_on_open` | bool | true | | Equip | L |
+| `camera.y16_bits` | int | 10 | 8–16. Significant bits of a Y16 sample (docs/08 §2) | Equip | L |
 
 ## Orientation and calibration
 

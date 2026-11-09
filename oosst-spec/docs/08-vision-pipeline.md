@@ -27,13 +27,15 @@ Every frame delivered by a camera adapter (`14-system-architecture.md`) has:
 Rules:
 - The adapter must **never block** the driver queue. The driver buffer count is minimal (2–4). If processing falls behind, the **oldest unprocessed** frame is dropped and counted (`frames_dropped_pipeline`). Lag must never accumulate.
 - Timestamps must be monotonic. A non-monotonic timestamp is replaced by `prev + nominal_period`, and the frame is flagged `ts_repaired`.
+- The V4L2 adapter uses the buffer timestamp only when its clock flag is `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC` and it is at most 1 s before the arrival. The source flag (`TSTAMP_SRC_SOE` or `TSTAMP_SRC_EOF`) and the exposure read-back (`exposure_time_absolute`, read at most once per second) give the mid-exposure correction.
+- If the driver gives no usable timestamp, the frame time is `t_arrival_us`. The frame gets the timestamp-fallback flag, and the diagnostics count it (`timestamp_fallbacks`). If the exposure time is not known, the frame time is the uncorrected driver time, and the diagnostics count it (`exposure_unknown`).
 
 ## 2. Luma extraction
 
 | Format | Extraction |
 |---|---|
 | GREY8 | Use the plane directly |
-| Y16 | `y8 = y16 >> (bits − 8)`, where bits comes from the camera (default 10 → shift 2) |
+| Y16 | `y8 = y16 >> (bits − 8)`, where bits is the setting `camera.y16_bits` (default 10 → shift 2). Values above the declared depth saturate at 255. |
 | YUYV / UYVY | Take every Y byte (stride 2) |
 | NV12 / I420 | Use the Y plane |
 | MJPEG | Decode **luma only** (grayscale decode, for example libjpeg-turbo `TJPF_GRAY` or an equivalent Rust decoder). Budget ≤ 1.5 ms at 640×480. |

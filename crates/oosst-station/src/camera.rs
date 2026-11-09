@@ -13,6 +13,9 @@ use std::{
 pub(crate) mod bandwidth;
 pub(crate) mod controls;
 mod devices;
+pub(crate) mod frame_time;
+#[cfg(target_os = "linux")]
+mod luma;
 #[cfg(target_os = "linux")]
 mod nodes;
 mod source;
@@ -49,6 +52,12 @@ struct PipelineCounters {
     processing_us: AtomicU64,
     last_processed_sequence: AtomicU64,
     last_driver_timestamp_us: AtomicI64,
+    /// Frames timed by the arrival time: no usable driver timestamp
+    /// (FR-CAP-003, A10).
+    timestamp_fallbacks: AtomicU64,
+    /// Frames timed by the driver timestamp without the mid-exposure
+    /// correction: the exposure time is not known (FR-CAP-003, A10).
+    exposure_unknown: AtomicU64,
     /// Latest tracker counters (gating, spikes, drops), for diagnostics.
     tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
     /// Latest per-method detector work counters (FR-SET-004), copied from
@@ -139,6 +148,8 @@ impl Default for PipelineCounters {
             processing_us: AtomicU64::new(0),
             last_processed_sequence: AtomicU64::new(0),
             last_driver_timestamp_us: AtomicI64::new(0),
+            timestamp_fallbacks: AtomicU64::new(0),
+            exposure_unknown: AtomicU64::new(0),
             tracker: arc_swap::ArcSwapOption::empty(),
             detection: arc_swap::ArcSwapOption::empty(),
             period_us: AtomicI64::new(0),
@@ -204,6 +215,19 @@ fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::Ai
 }
 
 impl PipelineCounters {
+    /// Counts a frame time that is not the mid-exposure driver time
+    /// (FR-CAP-003, A10).
+    fn count_frame_time(&self, time: &frame_time::FrameTime) {
+        if !time.fallback() {
+            return;
+        }
+        let counter = match time.source {
+            frame_time::FrameTimeSource::Arrival => &self.timestamp_fallbacks,
+            _ => &self.exposure_unknown,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// The requested and delivered rates (FR-CAP-012). `low` is true when
     /// the delivered rate is below `warn_pct` % of the requested rate.
     fn rate(&self, warn_pct: f64) -> Value {
@@ -261,6 +285,8 @@ impl PipelineCounters {
             "backpressure_drops": self.backpressure_drops.load(Ordering::Relaxed),
             "last_processed_sequence": self.last_processed_sequence.load(Ordering::Relaxed),
             "last_driver_timestamp_us": self.last_driver_timestamp_us.load(Ordering::Relaxed),
+            "timestamp_fallbacks": self.timestamp_fallbacks.load(Ordering::Relaxed),
+            "exposure_unknown": self.exposure_unknown.load(Ordering::Relaxed),
             "rate": self.rate(warn_pct),
             "error": self.error.load_full().map(|error| (*error).clone()),
         })

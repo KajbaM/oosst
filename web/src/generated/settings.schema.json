@@ -341,6 +341,15 @@
           "maximum": 16384,
           "minimum": 1,
           "type": "integer"
+        },
+        "y16_bits": {
+          "default": 10,
+          "description": "Significant bits of a Y16 sample; `y8 = y16 >> (bits − 8)`\n(FR-CAP-004, docs/08 §2).",
+          "format": "uint8",
+          "maximum": 16,
+          "minimum": 8,
+          "type": "integer",
+          "x-apply": "live"
         }
       },
       "type": "object",
@@ -1950,7 +1959,8 @@
         "fps": null,
         "height": 480,
         "reapply_on_open": true,
-        "width": 640
+        "width": 640,
+        "y16_bits": 10
       }
     },
     "d1": {

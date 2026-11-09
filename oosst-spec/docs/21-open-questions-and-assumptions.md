@@ -76,7 +76,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | Q-DET-2 | D1 confidence factors the spec leaves open: circularity_score and the border-touch penalty | circularity_score = min(1, 4πA/P²) (Kulpa perimeter); border blobs are exempt from the circularity **and** eccentricity filters and their confidence is × 0.5 | Verify |
 | Q-DET-3 | Proximity score without `r_expected` (`08` §5) | Use the candidate's own radius as the distance scale | Verify |
 | Q-DET-4 | `d1.threshold_mode = adaptive` without a locked scale (box side `2·r_expected` is undefined) | Fall back to Otsu with hysteresis | Verify |
-| Q-DET-5 | Y16 bit depth when the camera does not report it (`08` §2) | 10 bits (`luma::Y16_DEFAULT_BITS`); values above the declared depth saturate at 255. Not a user setting yet. | Verify with Y16 cameras |
+| Q-DET-5 | Y16 bit depth when the camera does not report it (`08` §2) | 10 bits (`luma::Y16_DEFAULT_BITS`); values above the declared depth saturate at 255. The setting `camera.y16_bits` (8–16) changes it. | Verify with Y16 cameras |
 | Q-DET-6 | Otsu fails in full-frame acquisition under uneven light when the disk is a tiny fraction of the histogram (it splits the paper) | If no D1 candidate with confidence > 0 results, retry once with Otsu of the darker class; the hysteresis state still follows the plain Otsu value | Verify with real frames |
 
 ## 3. Technical assumptions to validate early (M6)

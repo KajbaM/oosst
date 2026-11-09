@@ -106,6 +106,10 @@ pub struct CameraSettings {
     /// Re-apply `controls` whenever the device is (re)opened.
     #[schemars(extend("x-apply" = "live"))]
     pub reapply_on_open: bool,
+    /// Significant bits of a Y16 sample; `y8 = y16 >> (bits − 8)`
+    /// (FR-CAP-004, docs/08 §2).
+    #[schemars(range(min = 8, max = 16), extend("x-apply" = "live"))]
+    pub y16_bits: u8,
 }
 
 impl Default for CameraSettings {
@@ -119,6 +123,7 @@ impl Default for CameraSettings {
             buffer_count: 4,
             controls: BTreeMap::new(),
             reapply_on_open: true,
+            y16_bits: crate::vision::luma::Y16_DEFAULT_BITS,
         }
     }
 }
