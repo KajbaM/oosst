@@ -10,6 +10,11 @@ use oosst_core::vision::EpisodeEndReason;
 /// while running).
 const V1_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v1.db");
 
+/// The version-2 library: the version-1 fixture migrated by the version-2
+/// station, plus one session that the version-2 station recorded with
+/// `aim.v1` chunks.
+const V2_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v2.db");
+
 fn temp_path(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("temp folder");
@@ -152,8 +157,11 @@ fn nfr_data_001_v1_fixture_migrates_to_v2_without_data_loss() {
     let version: u32 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .expect("version");
-    assert_eq!(version, 2);
-    assert_eq!(count(&c, "SELECT count(*) FROM schema_migration"), 2);
+    assert_eq!(version, LATEST_VERSION);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration"),
+        i64::from(LATEST_VERSION)
+    );
     assert!(path
         .parent()
         .expect("folder")
@@ -285,6 +293,90 @@ fn nfr_data_001_v1_fixture_migrates_to_v2_without_data_loss() {
     );
     drop(writer);
     drop(again);
+    cleanup(&path);
+}
+
+/// FR-PRO-001, NFR-DATA-001: the version-2 fixture migrates to version 3.
+/// The `shooter` table has the docs/16 §4.1 columns and every stored
+/// session stays readable.
+#[test]
+fn fr_pro_001_shooter_table_migrates() {
+    let path = temp_path("shooter-migrate");
+    std::fs::write(&path, V2_FIXTURE).expect("fixture");
+    let (sessions_v2, shots_v2, chunks_v2) = {
+        let c = Connection::open(&path).expect("v2");
+        let version: u32 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .expect("version");
+        assert_eq!(version, 2);
+        (
+            count(&c, "SELECT count(*) FROM session"),
+            count(&c, "SELECT count(*) FROM shot"),
+            count(&c, "SELECT count(*) FROM stream_chunk"),
+        )
+    };
+    assert!(sessions_v2 > 0 && shots_v2 > 0 && chunks_v2 > 0);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v3");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .expect("version");
+    assert_eq!(version, 3);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=3"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v2.db")
+        .exists());
+    let columns: Vec<(String, String, bool)> = c
+        .prepare("SELECT name,type,\"notnull\" FROM pragma_table_info('shooter') ORDER BY cid")
+        .expect("query")
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    let expected = [
+        ("id", "TEXT", false),
+        ("name", "TEXT", true),
+        ("handedness", "TEXT", true),
+        ("dominant_eye", "TEXT", true),
+        ("birth_year", "INTEGER", false),
+        ("notes", "TEXT", true),
+        ("prefs_json", "TEXT", true),
+        ("created_utc", "TEXT", true),
+        ("archived", "INTEGER", true),
+    ];
+    assert_eq!(
+        columns,
+        expected
+            .iter()
+            .map(|(name, kind, required)| ((*name).to_owned(), (*kind).to_owned(), *required))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(count(&c, "SELECT count(*) FROM shooter"), 0);
+    // The CHECK constraint refuses a handedness that docs/16 does not list.
+    assert!(c
+        .execute(
+            "INSERT INTO shooter(id,name,handedness,created_utc) VALUES('x','X','both','now')",
+            [],
+        )
+        .is_err());
+    assert_eq!(
+        c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .expect("check"),
+        "ok"
+    );
+    assert_eq!(count(&c, "SELECT count(*) FROM session"), sessions_v2);
+    assert_eq!(count(&c, "SELECT count(*) FROM shot"), shots_v2);
+    assert_eq!(count(&c, "SELECT count(*) FROM stream_chunk"), chunks_v2);
+    let replay = store.shot("v2-native", 1).expect("read").expect("shot");
+    assert_eq!(replay["points"].as_array().expect("points").len(), 201);
+    drop(writer);
+    drop(store);
+    drop(c);
     cleanup(&path);
 }
 

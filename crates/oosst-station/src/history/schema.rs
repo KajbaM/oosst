@@ -13,6 +13,7 @@
 //!   sound events and audit entries move from the snapshot JSON into rows.
 //!   Version-1 traces stay in `aim_sample` (read-only); new sessions store
 //!   `aim.v1` stream chunks.
+//! - Version 3: the `shooter` table (docs/16 §4.1, FR-PRO-001).
 
 use rusqlite::{params, Connection, Transaction};
 use std::path::Path;
@@ -20,7 +21,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 2;
+pub const LATEST_VERSION: u32 = 3;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -126,6 +127,17 @@ const V2_TABLES: &str = r#"
     CREATE TABLE app_setting (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_utc TEXT NOT NULL);
 "#;
 
+/// Version 3: shooter profiles (docs/16 §4.1, FR-PRO-001). An archived
+/// shooter keeps its row, so its sessions stay readable.
+const V3_SHOOTER: &str = "
+    CREATE TABLE shooter (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL,
+        handedness TEXT NOT NULL DEFAULT 'right' CHECK(handedness IN ('right','left')),
+        dominant_eye TEXT NOT NULL DEFAULT 'right' CHECK(dominant_eye IN ('right','left')),
+        birth_year INTEGER, notes TEXT NOT NULL DEFAULT '', prefs_json TEXT NOT NULL DEFAULT '{}',
+        created_utc TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)));
+";
+
 /// `strftime` expression for ISO-8601 UTC now (docs/16 §4).
 pub const NOW_UTC: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -183,6 +195,7 @@ pub fn migrate(connection: &mut Connection, path: &Path, from: u32) -> Result<()
         match version {
             1 => transaction.execute_batch(V1).map_err(error)?,
             2 => to_v2(&transaction)?,
+            3 => transaction.execute_batch(V3_SHOOTER).map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction

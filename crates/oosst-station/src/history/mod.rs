@@ -7,12 +7,14 @@
 //! - `aim`: the `aim.v1` stream chunks.
 //! - `recompute`: the FR-DATA-007 recompute job.
 //! - `query`: the `/api/v1/sessions` reads.
+//! - `shooters`: shooter profiles (FR-PRO-001).
 
 mod aim;
 pub mod query;
 mod recompute;
 mod rows;
 mod schema;
+pub mod shooters;
 #[cfg(test)]
 mod tests;
 
@@ -103,6 +105,8 @@ enum Op {
         control_ms: u32,
     },
     Fingerprints(Value),
+    /// Create a shooter (`None`) or patch one (FR-PRO-001).
+    Shooter(Option<String>, shooters::ShooterPatch),
 }
 
 struct WriteRequest {
@@ -239,6 +243,21 @@ impl HistoryWriter {
     pub async fn save_fingerprints(&self, fingerprints: Value) -> Result<(), String> {
         self.send(Op::Fingerprints(fingerprints)).await.map(|_| ())
     }
+
+    /// Stores a new shooter from a validated patch and returns its row.
+    pub async fn shooter_create(&self, patch: shooters::ShooterPatch) -> Result<Value, String> {
+        self.send(Op::Shooter(None, patch)).await
+    }
+
+    /// Applies a validated patch to a shooter. Returns `Null` for an
+    /// unknown id.
+    pub async fn shooter_update(
+        &self,
+        id: String,
+        patch: shooters::ShooterPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Shooter(Some(id), patch)).await
+    }
 }
 
 pub struct HistoryStore {
@@ -312,6 +331,8 @@ impl Writer {
                 )
                 .map(|_| Value::Null)
                 .map_err(error),
+            Op::Shooter(None, patch) => shooters::create(&self.connection, patch),
+            Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
         }
     }
 }

@@ -287,6 +287,16 @@ CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for:
 - `/api/v1/targets` (built-ins are read-only)
 - `/api/v1/presets`
 
+Shooters, implementation status (FR-PRO-001):
+- `GET /api/v1/shooters?include_archived=` returns `{shooters}`, ordered by name. Archived shooters are only in the list when `include_archived=true`.
+- `GET /api/v1/shooters/{id}` returns one shooter, also an archived one.
+- `POST /api/v1/shooters` `{name, handedness?, dominant_eye?, birth_year?, notes?, prefs?}` creates a shooter and returns it with status 201.
+- `PATCH /api/v1/shooters/{id}` takes the same fields and `archived`. `archived: true` archives the shooter and `archived: false` restores it. An absent field keeps its value. `birth_year: null` clears the year.
+- A shooter has `id`, `name`, `handedness`, `dominant_eye`, `birth_year`, `notes`, `prefs`, `created_utc` and `archived` (boolean), as in `16` §4.1.
+- Validation: `name` is trimmed and has 1–80 characters. `handedness` and `dominant_eye` are `right` or `left`. `birth_year` is 1900–2100. `notes` has 2000 characters or fewer. A new shooter cannot be archived. Unknown fields are refused.
+- Errors: 400 `invalid_args` with `details.field` for the refused field, 404 `not_found` for an unknown id.
+- Not implemented yet: `DELETE`. Archive a shooter instead, so that its sessions stay readable.
+
 ### 4.4 Sessions
 - `POST /api/v1/session/correct-shot` `{x_mm, y_mm, scope: from_shot|series|session}` (FR-CAL-011/014, docs/10 §6.6–6.7): moves the current session's last shot to (x, y); Δ = (x, y) − last shot is applied to the shots and samples in `scope` and to Z for all later samples (camera sessions: the camera calibration zero). Returns `{correction, camera_zero, session}`; 409 when there is no shot or the coordinate is invalid. All clients receive a `correction` message on the `shot` channel with the plan (`dx_mm`, `dy_mm`, `from_us` — `null` for the whole session —, `first_shot`, `scope`, `large`) followed by `state`; they translate their live and ghost traces the same way.
 - Implemented session endpoints (M4, the session actor in `crates/oosst-station/src/session_actor/`):

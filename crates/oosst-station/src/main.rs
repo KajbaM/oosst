@@ -35,6 +35,7 @@ mod security;
 mod session_actor;
 mod session_api;
 mod sessions_api;
+mod shooters_api;
 mod shot_decision;
 mod sim;
 mod ws;
@@ -343,6 +344,14 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route(
             "/api/v1/sessions/{id}/recompute",
             post(sessions_api::recompute),
+        )
+        .route(
+            "/api/v1/shooters",
+            get(shooters_api::list).post(shooters_api::create),
+        )
+        .route(
+            "/api/v1/shooters/{id}",
+            get(shooters_api::get).patch(shooters_api::update),
         )
         .route("/api/v1/session/action", post(session_api::action))
         .route(
