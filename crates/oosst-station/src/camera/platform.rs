@@ -917,6 +917,7 @@ fn stream_pipeline(
                         std::sync::Arc::new(super::TimedDetection {
                             at,
                             sample,
+                            interpolated_join: item.interpolated_join,
                             width: format.width,
                             height: format.height,
                         }),
@@ -1420,6 +1421,9 @@ fn control_value_json(value: ControlValue) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use oosst_core::vision::flags;
+    use std::sync::atomic::Ordering;
+
     #[test]
     fn fr_live_002_trace_settings_persist_and_reject_invalid_updates() {
         let mut store = settings_with_frame(std::time::Instant::now());
@@ -1454,6 +1458,66 @@ mod tests {
             serde_json::from_str("{\"schema_version\":1}").expect("legacy defaults");
         assert_eq!(legacy.trace.outside_hold_ms, 1500);
         std::fs::remove_file(&store.path).expect("cleanup");
+    }
+
+    /// FR-TRK-001, A4, A10: at 250 fps and a 20 ms input loop, every
+    /// sample reaches the actor in order, rejected ones without an aim
+    /// point. When the loop falls behind by more than the history ring,
+    /// the overwritten samples are counted.
+    #[test]
+    fn fr_trk_001_camera_samples_are_forwarded_at_250_fps_and_overruns_counted() {
+        let store = super::super::CameraSettingsStore::with_test_frames(&[]);
+        let (id, target) = ("synthetic-audio-camera", "issf_10m_air_pistol");
+        let counters = store
+            .performance
+            .read()
+            .expect("performance")
+            .get(id)
+            .expect("pipeline")
+            .clone();
+        let start = std::time::Instant::now();
+        let write = |seq: u64| {
+            let mut sample = super::super::valid_test_sample(seq, 48.0, 48.0, 20.0);
+            if seq % 5 == 4 {
+                sample.flags = flags::REJECTED | flags::REJ_JUMP;
+            }
+            counters.history[seq as usize % counters.history.len()].store(Some(
+                std::sync::Arc::new(super::super::TimedDetection {
+                    at: start + std::time::Duration::from_micros(seq * 4_000),
+                    sample,
+                    interpolated_join: seq.is_multiple_of(5) && seq > 0,
+                    width: 96,
+                    height: 96,
+                }),
+            ));
+        };
+        let (mut last, mut forwarded) = (None, Vec::new());
+        for seq in 0..250 {
+            write(seq);
+            if seq % 5 == 4 {
+                let aims = store.live_aims_since(id, target, last);
+                last = aims.latest_seq;
+                forwarded.extend(aims.samples);
+            }
+        }
+        let seqs: Vec<u64> = forwarded.iter().map(|s| s.sample.seq).collect();
+        assert_eq!(seqs, (0..250).collect::<Vec<_>>());
+        for sample in &forwarded {
+            let rejected = sample.sample.seq % 5 == 4;
+            assert_eq!(sample.aim.is_none(), rejected);
+            assert_eq!(sample.sample.flags & flags::REJ_JUMP != 0, rejected);
+            assert_eq!(
+                sample.interpolated_join,
+                sample.sample.seq.is_multiple_of(5) && sample.sample.seq > 0
+            );
+        }
+        assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 0);
+        for seq in 250..850 {
+            write(seq);
+        }
+        let aims = store.live_aims_since(id, target, last);
+        assert_eq!(aims.samples.len(), 512);
+        assert_eq!(counters.forward_overruns.load(Ordering::Relaxed), 600 - 512);
     }
 
     #[test]
@@ -1496,6 +1560,7 @@ mod tests {
                         47.5,
                         20.0,
                     ),
+                    interpolated_join: false,
                     width: 96,
                     height: 96,
                 },
@@ -1513,6 +1578,7 @@ mod tests {
                 super::super::TimedDetection {
                     at: at(index as u64 * 10),
                     sample,
+                    interpolated_join: false,
                     width: 96,
                     height: 96,
                 },
@@ -1540,6 +1606,7 @@ mod tests {
                         super::super::TimedDetection {
                             at: at(index as u64 * 10),
                             sample: super::super::valid_test_sample(index as u64, 47.5, 47.5, 20.0),
+                            interpolated_join: false,
                             width: 96,
                             height: 96,
                         },

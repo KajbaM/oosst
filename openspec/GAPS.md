@@ -30,6 +30,14 @@ Do these items on real devices or on the reference laptop. The simulator cannot 
 - NFR-PERF-005: render time on the reference laptop and a 2019 tablet.
 - NFR-REL-001: power-cut test.
 
+## Gaps found during implementation
+
+These items have no change yet.
+
+- FR-CAP-002: the fallback camera mode is MJPG 640x480 at 30 fps. A camera without a 30 fps mode (the WN Camera VGA has only 100 fps) fails to open. Pick a supported mode instead.
+- FR-CAP-003: the station does not report the difference between arrival time and frame time. Add its mean and maximum to diagnostics, so the hardware check can measure it.
+- A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags and raw pixels (docs/16 §5).
+
 ## Gaps moved to later milestones
 
 - NFR-DATA-002: `.oosst` file version checks. The `.oosst` format is M8 (FR-DATA-004, FR-DATA-005).

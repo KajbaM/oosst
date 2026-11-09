@@ -24,6 +24,7 @@ fn fr_met_001_stationary_and_linear_vectors_match_spec_forward_hold_weighting() 
             t_us: index * 10_000,
             seq: index as u64,
             break_before: index == 0,
+            interpolated_join: false,
         })
         .collect();
     let metrics = shot_metrics(
@@ -100,6 +101,7 @@ fn fr_met_001_circle_and_missing_frames_match_metric_vectors() {
                 t_us: index * 10_000,
                 seq: index as u64,
                 break_before: index == 0,
+                interpolated_join: false,
             }
         })
         .collect();
@@ -127,6 +129,7 @@ fn fr_met_001_circle_and_missing_frames_match_metric_vectors() {
             t_us: index * 10_000,
             seq: index as u64,
             break_before: index == 0,
+            interpolated_join: false,
         })
         .collect();
     let result = shot_metrics(
@@ -161,6 +164,7 @@ fn fr_met_001_mv5_aiming_time_starts_when_aim_enters_the_card() {
             t_us: index * 10_000,
             seq: index as u64,
             break_before: index == 0,
+            interpolated_join: false,
         })
         .collect();
     let metrics = shot_metrics(
@@ -208,6 +212,7 @@ fn fr_met_001_speed_windows_include_fractional_frame_boundaries() {
             t_us: index * 10_000,
             seq: index as u64,
             break_before: index == 0,
+            interpolated_join: false,
         })
         .collect();
     let metrics = shot_metrics(
@@ -236,6 +241,7 @@ fn fr_met_005_interval_stability_matches_spec_and_graphs_break_at_gaps() {
             t_us: 0,
             seq: 1,
             break_before: true,
+            interpolated_join: false,
         },
         TracePoint {
             x_mm: 1.0,
@@ -243,6 +249,7 @@ fn fr_met_005_interval_stability_matches_spec_and_graphs_break_at_gaps() {
             t_us: 10_000,
             seq: 2,
             break_before: false,
+            interpolated_join: false,
         },
         TracePoint {
             x_mm: 2.0,
@@ -250,6 +257,7 @@ fn fr_met_005_interval_stability_matches_spec_and_graphs_break_at_gaps() {
             t_us: 100_000,
             seq: 5,
             break_before: true,
+            interpolated_join: false,
         },
     ];
     let timeline = timeline(&points, &target(), 10_000);

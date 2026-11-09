@@ -8,6 +8,7 @@ use super::view::{EpisodeKind, SoundSource};
 use super::*;
 use crate::session_api::default_target;
 use oosst_core::session::{AuditAction, ShotKind, ShotStatus};
+use oosst_core::vision::AimingState;
 
 fn events(receiver: &mut broadcast::Receiver<ServerEvent>) -> Vec<ServerEvent> {
     let mut out = Vec::new();
@@ -426,4 +427,106 @@ fn fr_sco_006_discipline_projectile_is_used() {
         actor.new_session(unknown).unwrap_err(),
         "Unknown discipline id"
     );
+}
+
+/// One camera frame at `index` × 10 ms after the session origin: a valid
+/// sample at the target centre, or a sample without a candidate.
+fn camera_frame(origin: Instant, index: u64, valid: bool) -> camera::CameraSample {
+    let mut sample = camera::valid_test_sample(index, 48.0, 48.0, 20.0);
+    if !valid {
+        sample.flags =
+            oosst_core::vision::flags::REJECTED | oosst_core::vision::flags::REJ_NO_CANDIDATE;
+    }
+    camera::CameraSample {
+        at: origin + Duration::from_millis(index * 10),
+        sample,
+        aim: valid.then_some(oosst_core::AimPosition {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        }),
+        interpolated_join: false,
+    }
+}
+
+/// FR-TRK-001 (docs/08 §7): rejected camera samples reach the aiming
+/// machine with their reject reason. TRACKING becomes HOLD_LOST by frame
+/// time, without the stall timeout of the input loop.
+#[test]
+fn fr_trk_001_rejected_samples_reach_the_aiming_machine() {
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    for index in 0..10 {
+        actor.camera_sample(camera_frame(origin, index, true));
+    }
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::Tracking));
+    // 10 ms frames: 4 rejected frames stay inside the 40 ms gap break.
+    for index in 10..14 {
+        actor.camera_sample(camera_frame(origin, index, false));
+    }
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::Tracking));
+    for index in 14..17 {
+        actor.camera_sample(camera_frame(origin, index, false));
+    }
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::HoldLost));
+    let diagnostics = actor.diagnostics(0, 0);
+    assert_eq!(diagnostics.camera_samples, 17);
+    assert_eq!(diagnostics.camera_rejected.get("no_candidate"), Some(&7));
+    let sent = events(&mut rx);
+    assert_eq!(sent.iter().filter(|e| e.kind == "aim").count(), 10);
+    assert_eq!(
+        sent.iter().filter(|e| e.kind == "tracking_lost").count(),
+        1,
+        "the actor reports the loss itself"
+    );
+    // A later stall report from the input loop does not repeat it.
+    actor.tracking_lost();
+    assert!(events(&mut rx).iter().all(|e| e.kind != "tracking_lost"));
+    // A valid sample returns to TRACKING.
+    actor.camera_sample(camera_frame(origin, 17, true));
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::Tracking));
+}
+
+/// FR-DET-010 (docs/08 §6.3, docs/17 §3.5.1): a camera sample that the
+/// tracker joined across a short gap carries `INTERP_JOIN` in the `aim`
+/// flags, and the binary record keeps the bit.
+#[test]
+fn fr_det_010_interpolated_join_is_on_the_wire() {
+    use crate::protocol::AimRecord;
+    use oosst_core::vision::flags;
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    for index in 0..4 {
+        actor.camera_sample(camera_frame(origin, index, true));
+    }
+    actor.camera_sample(camera_frame(origin, 4, false));
+    let mut joined = camera_frame(origin, 5, true);
+    joined.interpolated_join = true;
+    actor.camera_sample(joined);
+    let records: Vec<AimRecord> = events(&mut rx)
+        .iter()
+        .filter(|e| e.kind == "aim")
+        .map(|e| AimRecord::from_event(e.t_us, &e.data).expect("aim record"))
+        .collect();
+    assert_eq!(records.len(), 5);
+    let (last, earlier) = records.split_last().expect("records");
+    assert_eq!(last.flags & flags::INTERP_JOIN, flags::INTERP_JOIN);
+    assert_eq!(last.flags & flags::VALID, flags::VALID);
+    assert!(earlier.iter().all(|r| r.flags & flags::INTERP_JOIN == 0));
+    assert_eq!(last.conf, 230, "the tracker confidence");
+    let mut bytes = Vec::new();
+    crate::protocol::encode_aim_batch(1, [0; 16], &records, &mut bytes);
+    let batch = crate::protocol::decode_aim_batch(&bytes).expect("batch");
+    assert_eq!(batch.records[4].flags, last.flags);
 }

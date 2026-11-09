@@ -142,6 +142,8 @@ impl Actor {
         self.last_timer_us = i64::MIN;
         self.accept_audio_after = None;
         self.aim_seq = 0;
+        self.camera_counts = crate::diagnostics::CameraSampleCounts::default();
+        self.camera_loss_reported = false;
         self.simulator_ticks = 0;
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;

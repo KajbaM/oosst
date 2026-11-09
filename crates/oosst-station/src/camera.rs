@@ -70,6 +70,9 @@ struct PipelineCounters {
     delivered_fps_bits: AtomicU64,
     /// Why the capture stopped, when it stopped with an error.
     error: arc_swap::ArcSwapOption<String>,
+    /// Samples that the vision thread overwrote in the history ring before
+    /// the input loop forwarded them to the session actor (A10).
+    forward_overruns: AtomicU64,
 }
 
 /// The vision worker's detector settings and work counters since those
@@ -155,6 +158,7 @@ impl Default for PipelineCounters {
             period_us: AtomicI64::new(0),
             delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
             error: arc_swap::ArcSwapOption::empty(),
+            forward_overruns: AtomicU64::new(0),
         }
     }
 }
@@ -164,6 +168,9 @@ struct TimedDetection {
     /// The tracker's released sample (docs/08 §8.1); only VALID samples
     /// carry a usable centre.
     sample: oosst_core::vision::AimSample,
+    /// The tracker joined this valid sample to the previous valid sample
+    /// across a short gap (FR-DET-010, docs/08 §6.3).
+    interpolated_join: bool,
     width: u32,
     height: u32,
 }
@@ -199,7 +206,7 @@ pub struct ShotContext {
 
 /// A valid tracker sample for tests that inject camera history.
 #[cfg(test)]
-fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
+pub(crate) fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
     oosst_core::vision::AimSample {
         t_us: 0,
         seq,
@@ -287,6 +294,7 @@ impl PipelineCounters {
             "last_driver_timestamp_us": self.last_driver_timestamp_us.load(Ordering::Relaxed),
             "timestamp_fallbacks": self.timestamp_fallbacks.load(Ordering::Relaxed),
             "exposure_unknown": self.exposure_unknown.load(Ordering::Relaxed),
+            "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
             "rate": self.rate(warn_pct),
             "error": self.error.load_full().map(|error| (*error).clone()),
         })
@@ -398,16 +406,34 @@ pub struct TrackingInputs {
     pub target_id: arc_swap::ArcSwapOption<String>,
 }
 
+/// One tracker sample of one camera frame for the session actor
+/// (FR-TRK-001, FR-DET-010). Valid and rejected samples both go to the
+/// actor, so its aiming state machine sees every frame (docs/08 §7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraSample {
+    /// The frame time as an instant.
+    pub at: Instant,
+    /// The released tracker sample: frame seq, raw pixels, confidence,
+    /// methods and flags. The `REJ_*` flag bits give the reject reason.
+    pub sample: oosst_core::vision::AimSample,
+    /// Calibrated aim point. `None` for a sample that is not valid, or
+    /// that does not match the calibration.
+    pub aim: Option<oosst_core::AimPosition>,
+    /// The tracker joined this sample to the previous valid sample across
+    /// a short gap (FR-DET-010, docs/08 §6.3).
+    pub interpolated_join: bool,
+}
+
 /// Result of [`CameraSettingsStore::live_aims_since`].
 #[derive(Default)]
 pub struct LiveAims {
-    /// Valid calibrated samples newer than the requested sequence.
-    pub samples: Vec<(u64, Instant, oosst_core::AimPosition)>,
+    /// Every sample newer than the requested sequence, in sequence order.
+    pub samples: Vec<CameraSample>,
     /// Newest processed sequence (valid or not).
     pub latest_seq: Option<u64>,
-    /// Arrival time of the newest valid sample.
-    pub last_valid_at: Option<Instant>,
-    /// Gap without valid samples after which tracking is lost.
+    /// Arrival time of the newest sample, valid or not.
+    pub last_sample_at: Option<Instant>,
+    /// Time without samples after which the input loop reports a stall.
     pub gap_break: std::time::Duration,
 }
 
@@ -493,6 +519,7 @@ impl CameraSettingsStore {
             counters.history[index % counters.history.len()].store(Some(Arc::new(
                 TimedDetection {
                     at,
+                    interpolated_join: false,
                     width: 96,
                     height: 96,
                     sample,
@@ -605,9 +632,12 @@ impl CameraSettingsStore {
         }
     }
 
-    /// Every valid tracker sample newer than `after_seq`, in sequence order
-    /// (A6: nothing between polls is skipped), plus the time of the newest
-    /// valid sample and the gap after which tracking counts as lost.
+    /// Every tracker sample newer than `after_seq`, valid or rejected, in
+    /// sequence order (A6, FR-TRK-001). The history ring is the bounded
+    /// queue between the vision thread and the input loop: the vision
+    /// thread overwrites the oldest entry and never waits (A4). Samples
+    /// overwritten before this call are counted in `forward_overruns`
+    /// (A10).
     pub fn live_aims_since(&self, id: &str, target_id: &str, after_seq: Option<u64>) -> LiveAims {
         let mut result = LiveAims {
             gap_break: self.gap_break(id),
@@ -635,35 +665,38 @@ impl CameraSettingsStore {
         // A restarted pipeline starts its sequence again; start over then.
         let after_seq = after_seq.filter(|after| newest.is_some_and(|newest| newest >= *after));
         result.latest_seq = newest.or(after_seq);
-        result.last_valid_at = history
-            .iter()
-            .filter(|sample| sample.sample.is_valid())
-            .map(|sample| sample.at)
-            .max();
+        result.last_sample_at = history.iter().map(|sample| sample.at).max();
+        if let (Some(after), Some(newest)) = (after_seq, newest) {
+            let capacity = counters.history.len() as u64;
+            let lost = newest.saturating_sub(after).saturating_sub(capacity);
+            counters.forward_overruns.fetch_add(lost, Ordering::Relaxed);
+        }
         let fresh = |sample: &TimedDetection| match after_seq {
             Some(after) => sample.sample.seq > after,
             // First poll: only samples from the last gap-break interval.
             None => sample.at.elapsed() <= result.gap_break,
         };
         for sample in history.iter().filter(|sample| fresh(sample)) {
-            let Some((u, v)) = sample.centre() else {
-                continue;
-            };
-            if sample.width != calibration.image_width || sample.height != calibration.image_height
-            {
-                continue;
-            }
-            if let Ok(aim) = oosst_core::camera_to_aim(
-                u,
-                v,
-                sample.width,
-                sample.height,
-                calibration.px_per_nominal_mm,
-                calibration.zero_x_mm,
-                calibration.zero_y_mm,
-            ) {
-                result.samples.push((sample.sample.seq, sample.at, aim));
-            }
+            let matches = sample.width == calibration.image_width
+                && sample.height == calibration.image_height;
+            let aim = sample.centre().filter(|_| matches).and_then(|(u, v)| {
+                oosst_core::camera_to_aim(
+                    u,
+                    v,
+                    sample.width,
+                    sample.height,
+                    calibration.px_per_nominal_mm,
+                    calibration.zero_x_mm,
+                    calibration.zero_y_mm,
+                )
+                .ok()
+            });
+            result.samples.push(CameraSample {
+                at: sample.at,
+                sample: sample.sample,
+                aim,
+                interpolated_join: sample.interpolated_join,
+            });
         }
         result
     }

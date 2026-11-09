@@ -9,6 +9,7 @@ use axum::{extract::State, Json};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -112,12 +113,55 @@ pub struct ActorDiagnostics {
     pub recording: bool,
     /// Aim events published in this session (the aim sequence number).
     pub aim_events: u64,
+    /// Camera samples that reached the actor, valid or rejected.
+    pub camera_samples: u64,
+    /// Camera samples without an aim point, by reason (FR-TRK-001, A10).
+    pub camera_rejected: BTreeMap<&'static str, u64>,
     pub shot_events: u64,
     pub state_events: u64,
     /// Events forwarded to the WebSocket broadcast since start.
     pub events_broadcast: u64,
     /// Events lost inside the actor's own staging queue (should stay 0).
     pub internal_lagged_events: u64,
+}
+
+/// Camera sample counters of the session actor (FR-TRK-001, A10).
+#[derive(Clone, Debug, Default)]
+pub struct CameraSampleCounts {
+    pub samples: u64,
+    /// Samples without an aim point, by reason. A sample that failed
+    /// several gates counts once for each gate.
+    pub rejected: BTreeMap<&'static str, u64>,
+}
+
+impl CameraSampleCounts {
+    /// Counts one camera sample. `aimed` is false when the sample has no
+    /// calibrated aim point.
+    pub fn count(&mut self, sample: &oosst_core::vision::AimSample, aimed: bool) {
+        use oosst_core::vision::flags;
+        self.samples += 1;
+        if aimed {
+            return;
+        }
+        let reasons = [
+            (flags::REJ_CONFIDENCE, "confidence"),
+            (flags::REJ_RADIUS, "radius"),
+            (flags::REJ_JUMP, "jump"),
+            (flags::REJ_NO_CANDIDATE, "no_candidate"),
+            (flags::SPIKE, "spike"),
+        ];
+        let mut counted = false;
+        for (bit, reason) in reasons {
+            if sample.flags & bit != 0 {
+                *self.rejected.entry(reason).or_default() += 1;
+                counted = true;
+            }
+        }
+        if !counted {
+            // A valid sample that does not match the calibration.
+            *self.rejected.entry("uncalibrated").or_default() += 1;
+        }
+    }
 }
 
 async fn actor_snapshot(commands: &mpsc::Sender<Command>) -> Result<ActorDiagnostics, String> {

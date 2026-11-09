@@ -700,6 +700,7 @@ fn read_points(
                         .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, seq))?
                 },
                 break_before: row.get(4)?,
+                interpolated_join: false,
             })
         })
         .map_err(error)?

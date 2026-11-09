@@ -12,10 +12,10 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 2. Rejected samples and interpolation joins (FR-TRK-001, FR-DET-010)
 
-- [ ] 2.1 Add the test `fr_trk_001_rejected_samples_reach_the_aiming_machine` in the session actor. Verify: it fails first.
-- [ ] 2.2 Forward one sample per frame (position, raw pixels, flags, reject reason, seq) from the camera thread to the actor. Feed rejected samples to the aiming machine. Verify: test 2.1 passes.
-- [ ] 2.3 Add the `interpolated_join` flag to the `aim` wire message. Verify: `fr_det_010_interpolated_join_is_on_the_wire` (station) passes.
-- [ ] 2.4 Draw an interpolated join dashed in the live trace. Verify: vitest `fr_det_010_join_is_dashed` and the E2E pixel probe.
+- [x] 2.1 Add the test `fr_trk_001_rejected_samples_reach_the_aiming_machine` in the session actor. Verify: it fails first.
+- [x] 2.2 Forward one sample per frame (position, raw pixels, flags, reject reason, seq) from the camera thread to the actor. Feed rejected samples to the aiming machine. Verify: test 2.1 passes.
+- [x] 2.3 Add the `interpolated_join` flag to the `aim` wire message. Verify: `fr_det_010_interpolated_join_is_on_the_wire` (station) passes.
+- [x] 2.4 Draw an interpolated join dashed in the live trace. Verify: vitest `fr_det_010_join_is_dashed` and the E2E pixel probe.
 
 ## 3. Provisional samples and retraction (FR-DET-009)
 

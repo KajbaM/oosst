@@ -23,6 +23,7 @@ fn still_then_moving() -> Vec<TracePoint> {
                 t_us: t,
                 seq: index as u64,
                 break_before: index == 0,
+                interpolated_join: false,
             }
         })
         .collect()
@@ -200,6 +201,7 @@ fn fr_met_001_hold_spread_of_a_circle_is_its_radius_over_root_two() {
                 t_us: index * 10_000,
                 seq: index as u64,
                 break_before: index == 0,
+                interpolated_join: false,
             }
         })
         .collect();

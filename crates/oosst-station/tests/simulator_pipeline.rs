@@ -136,6 +136,20 @@ async fn fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeli
         "shot position error {worst_mm} mm > 0.05 mm"
     );
 
+    // FR-TRK-001: every processed frame reaches the session actor, valid or
+    // rejected, and the input loop keeps up with the frame rate.
+    let diagnostics = get(port, "/api/v1/diagnostics").await;
+    let performance = &diagnostics["camera"]["performance"];
+    let processed = performance["processed"].as_u64().unwrap_or(0);
+    let forwarded = diagnostics["session"]["camera_samples"]
+        .as_u64()
+        .unwrap_or(0);
+    assert_eq!(performance["forward_overruns"], 0, "{performance}");
+    assert!(
+        forwarded + 50 >= processed && forwarded <= processed,
+        "{forwarded} samples forwarded of {processed} processed frames"
+    );
+
     // Fault injection: the camera disconnects for 1.5 s and comes back.
     let (status, injected) = json_request(
         port,

@@ -76,12 +76,10 @@ pub enum Command {
         settings: oosst_core::trace::TraceSettings,
         reply: oneshot::Sender<Result<(), String>>,
     },
+    /// The input loop saw no camera sample for `trace.gap_break_ms`.
     TrackingLost,
-    CameraAim {
-        at: Instant,
-        x_mm: f64,
-        y_mm: f64,
-    },
+    /// One camera frame's tracker sample, valid or rejected (FR-TRK-001).
+    CameraSample(camera::CameraSample),
     AudioShot {
         at: Instant,
         aim: Result<camera::TriggerAim, String>,
@@ -186,6 +184,12 @@ pub struct Actor {
     /// Latest aim sample time (follow-through completion, FR-TRK-004).
     last_aim_us: i64,
     pub(crate) aim_seq: u64,
+    /// Camera samples received and rejected ones by reason (FR-TRK-001,
+    /// A10).
+    pub(crate) camera_counts: diagnostics::CameraSampleCounts,
+    /// The actor already reported the current tracking loss from rejected
+    /// samples, so a stall report of the input loop does not repeat it.
+    pub(crate) camera_loss_reported: bool,
     shot_seq: u64,
     state_seq: u64,
     timer_seq: u64,
@@ -248,6 +252,8 @@ impl Actor {
             clock_us: 0,
             last_aim_us: 0,
             aim_seq: 0,
+            camera_counts: diagnostics::CameraSampleCounts::default(),
+            camera_loss_reported: false,
             shot_seq: 0,
             state_seq: 0,
             timer_seq: 0,
@@ -289,6 +295,8 @@ impl Actor {
             trace_points_pending: self.recorded_points.len(),
             recording: self.recording,
             aim_events: self.aim_seq,
+            camera_samples: self.camera_counts.samples,
+            camera_rejected: self.camera_counts.rejected.clone(),
             shot_events: self.shot_seq,
             state_events: self.state_seq,
             events_broadcast,
@@ -461,7 +469,7 @@ pub async fn run_actor_with_history(
                     let _ = reply.send(result);
                 }
                 Some(Command::TrackingLost) => actor.tracking_lost(),
-                Some(Command::CameraAim { at, x_mm, y_mm }) => actor.camera_aim(at, x_mm, y_mm),
+                Some(Command::CameraSample(sample)) => actor.camera_sample(sample),
                 Some(Command::AudioShot { at, aim, meta, reply }) => {
                     actor.pending_audio = meta;
                     let mut result = actor.record_audio_shot(at, aim);

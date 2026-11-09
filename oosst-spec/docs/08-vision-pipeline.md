@@ -199,6 +199,8 @@ HOLD_LOST ──(no valid sample > trace_gap_ms)──▶ NO_TARGET   [aiming ep
 - `acq_frames` (default 3): consecutive valid samples needed to enter TRACKING.
 - `trace_gap_ms` (default 1500): invisibility time that ends an aiming **episode**.
 
+*Refined 2026-11-09.* The station sends every released sample of every frame to the session actor, valid or rejected (FR-TRK-001). The rejected samples carry their reject reason in the flag bits. The machine thus leaves TRACKING by frame time. The station reports `tracking_lost` when TRACKING ends, or when no sample arrives for `gap_break_ms` (camera stall).
+
 **Aiming episode** (the stored "trace"): a continuous period of target visibility, bridged by HOLD_LOST gaps.
 - **Starts** at the first valid sample after NO_TARGET.
 - **Ends** at whichever comes first:
@@ -243,7 +245,8 @@ AimSample {
 | 9 | `REJ_RADIUS` | Gate: radius |
 | 10 | `REJ_JUMP` | Gate: jump |
 | 11 | `REJ_NO_CANDIDATE` | No candidate found (target not visible) |
-| 12–15 | reserved | Must be 0 |
+| 12 | `INTERP_JOIN` | Live `aim` channel only: the valid sample joins the previous valid sample across a short gap (§6.3). The tracker output and `aim.v1` keep this bit 0. |
+| 13–15 | reserved | Must be 0 |
 Storage encoding: `16-data-model-and-storage.md`.
 
 ### 8.2 Preview and debug channel

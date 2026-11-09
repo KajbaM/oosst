@@ -181,6 +181,21 @@ impl LiveTrace {
         }
     }
 
+    /// [`Self::push_sample`] with the live `aim` flags (docs/17 §3.5.1).
+    /// The flag `INTERP_JOIN` draws the join to the previous sample dashed
+    /// (FR-DET-010).
+    pub fn push_sample_flags(&mut self, x_mm: f64, y_mm: f64, t_us: f64, seq: f64, flags: f64) {
+        if t_us.is_finite() && seq.is_finite() && t_us >= 0.0 && seq >= 0.0 {
+            let flags = if (0.0..=f64::from(u16::MAX)).contains(&flags) {
+                flags as u16
+            } else {
+                0
+            };
+            self.inner
+                .push_flagged(x_mm, y_mm, t_us as i64, seq as u64, flags);
+        }
+    }
+
     pub fn observe_shot(&mut self, t_us: f64) {
         if t_us.is_finite() && t_us >= 0.0 {
             self.inner.shot(t_us as i64);
@@ -568,6 +583,16 @@ mod tests {
             serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
         assert_eq!(render["segments"][1]["interpolated"], false);
         assert_eq!(render["segments"][2]["interpolated"], true);
+    }
+
+    #[test]
+    fn fr_det_010_wasm_flagged_join_is_interpolated() {
+        let mut trace = super::LiveTrace::new();
+        trace.push_sample_flags(0.0, 0.0, 0.0, 1.0, 1.0);
+        trace.push_sample_flags(1.0, 0.0, 30_000.0, 2.0, f64::from(0x1001_u16));
+        let render: serde_json::Value =
+            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+        assert_eq!(render["segments"][0]["interpolated"], true);
     }
 
     #[test]

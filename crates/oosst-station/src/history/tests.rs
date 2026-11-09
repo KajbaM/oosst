@@ -48,6 +48,7 @@ fn point(
             t_us,
             seq,
             break_before,
+            interpolated_join: false,
         },
     }
 }

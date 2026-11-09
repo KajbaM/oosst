@@ -428,6 +428,7 @@ pub fn read_points(
                 t_us: timed.t_us,
                 seq: next,
                 break_before: std::mem::take(&mut pending_break),
+                interpolated_join: false,
             });
         }
     }

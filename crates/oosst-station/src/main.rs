@@ -1021,33 +1021,27 @@ async fn run_inputs(state: AppState) {
                         state.camera_settings.link.lost(id, &error, None);
                     }
                 }
-                // Forward every valid sample since the last poll, in order
-                // and at its own time (A6). Short detection dropouts become
-                // small time gaps that the trace bridges; tracking is lost
-                // only after no valid sample for `trace.gap_break_ms`.
+                // Forward every sample since the last poll, valid or
+                // rejected, in order and at its own time (A6, FR-TRK-001).
+                // The actor's aiming machine finds a tracking loss from the
+                // rejected samples. This loop reports a loss only when no
+                // sample arrives for `trace.gap_break_ms` (a stall).
                 let aims = state.camera_settings.live_aims_since(
                     id,
                     &snapshot.target_id,
                     last_camera_sequence,
                 );
                 last_camera_sequence = aims.latest_seq;
-                if !aims.samples.is_empty() {
+                if aims.samples.iter().any(|sample| sample.aim.is_some()) {
                     camera_visible = true;
                 }
-                for (_, at, aim) in aims.samples {
-                    let _ = state
-                        .commands
-                        .send(Command::CameraAim {
-                            at,
-                            x_mm: aim.x_mm,
-                            y_mm: aim.y_mm,
-                        })
-                        .await;
+                for sample in aims.samples {
+                    let _ = state.commands.send(Command::CameraSample(sample)).await;
                 }
-                let lost = aims
-                    .last_valid_at
+                let stalled = aims
+                    .last_sample_at
                     .is_none_or(|at| at.elapsed() > aims.gap_break);
-                if camera_visible && lost {
+                if camera_visible && stalled {
                     camera_visible = false;
                     let _ = state.commands.send(Command::TrackingLost).await;
                 }

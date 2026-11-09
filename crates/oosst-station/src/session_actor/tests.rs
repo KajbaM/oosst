@@ -510,6 +510,7 @@ fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
                 t_us,
                 seq: index as u64 + 1,
                 break_before: index == 0,
+                interpolated_join: false,
             },
         })
         .collect();

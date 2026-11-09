@@ -358,6 +358,7 @@ fn trace() -> Vec<TracePoint> {
                 t_us: k * 10_000,
                 seq: k as u64,
                 break_before: k == 0,
+                interpolated_join: false,
             }
         })
         .collect()

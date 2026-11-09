@@ -44,6 +44,7 @@ import { boolCodec, useViewSetting } from './viewSettings';
 import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
+import { pushAim } from './liveAim';
 import { formatScore } from './score';
 import { settingSchema } from './settingsSchema';
 import { StationStream, stationSocketUrl } from './stream';
@@ -245,12 +246,9 @@ export default function App() {
           // FR-DET-009: the station marked a provisional sample as a spike. Remove it.
           const { seq } = event.data as { seq?: number };
           if (typeof seq === 'number' && liveTrace.retract_sample(seq)) refreshTrace();
-        } else if (event.type === 'aim' && typeof event.data === 'object' && event.data !== null) {
-          const point = event.data as AimPoint;
-          if (typeof event.t_us === 'number' && typeof event.seq === 'number') {
-            liveTrace.push_sample(point.x_mm, point.y_mm, event.t_us, event.seq);
-            refreshTrace();
-          }
+        } else if (event.type === 'aim') {
+          // FR-DET-010: the flags mark an interpolated join (dashed).
+          if (pushAim(liveTrace, event)) refreshTrace();
         } else if (event.type === 'state' && isSnapshot(event.data)) {
           acceptSnapshot(event.data);
         } else if (event.type === 'shot.updated' && isShot(event.data)) {
