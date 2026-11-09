@@ -12,8 +12,10 @@
 //! - `x-odd`: integer values must be odd.
 //! - `x-format: "color-hex"`: `#rrggbb`.
 //!
-//! Layering (defaults → app → equipment → calibration → session) is not
-//! implemented yet; [`Settings::apply_patch`] is the validated building block.
+//! Layering (defaults → app → equipment → calibration → session): the
+//! station applies the app and equipment layers (FR-PRO-002).
+//! [`Settings::split_patch`] sends each key of a patch to the layer of its
+//! scope, and [`Settings::apply_patch`] is the validated building block.
 
 mod analysis;
 mod detection;
@@ -99,7 +101,9 @@ impl Settings {
 
     /// Validates `value` (a complete settings document) against the schema.
     pub fn validate_json(value: &Value) -> Result<(), SettingsError> {
-        let errors = validate_value(&Self::schema(), value);
+        // The schema is generated once: every patch validates against it.
+        static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+        let errors = validate_value(SCHEMA.get_or_init(Self::schema), value);
         if errors.is_empty() {
             Ok(())
         } else {
@@ -135,6 +139,21 @@ impl Settings {
         leaves
     }
 
+    /// Splits a merge patch into the keys of `scope` (second part) and all
+    /// other keys (first part). A leaf goes to the part of its scope. A
+    /// `null` goes to both parts, so a reset clears every layer. A key that
+    /// is not a setting goes to the first part, where validation refuses it.
+    pub fn split_patch(patch: &Value, scope: &str) -> (Value, Value) {
+        let Value::Object(patch) = patch else {
+            return (patch.clone(), Value::Object(Map::new()));
+        };
+        static LEAVES: std::sync::OnceLock<Vec<SettingLeaf>> = std::sync::OnceLock::new();
+        let leaves = LEAVES.get_or_init(Self::leaves);
+        let (mut other, mut scoped) = (Map::new(), Map::new());
+        split(leaves, scope, "", patch, &mut other, &mut scoped);
+        (Value::Object(other), Value::Object(scoped))
+    }
+
     /// Validates one value against the schema of the leaf `key`.
     pub fn validate_leaf(key: &str, value: &Value) -> Result<(), SettingsError> {
         let root = Self::schema();
@@ -167,18 +186,75 @@ impl Settings {
     }
 }
 
-fn merge_patch(target: &mut Value, patch: &Value) {
-    match (target, patch) {
-        (Value::Object(target), Value::Object(patch)) => {
-            for (key, value) in patch {
-                if value.is_null() {
-                    target.remove(key);
-                } else {
-                    merge_patch(target.entry(key.clone()).or_insert(Value::Null), value);
+fn split(
+    leaves: &[SettingLeaf],
+    scope: &str,
+    prefix: &str,
+    patch: &Map<String, Value>,
+    other: &mut Map<String, Value>,
+    scoped: &mut Map<String, Value>,
+) {
+    for (name, value) in patch {
+        let key = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{prefix}.{name}")
+        };
+        let leaf = leaves.iter().find(|leaf| leaf.key == key);
+        let group = format!("{key}.");
+        match (leaf, value) {
+            (_, Value::Null) => {
+                other.insert(name.clone(), Value::Null);
+                scoped.insert(name.clone(), Value::Null);
+            }
+            (Some(leaf), _) if leaf.scope == scope => {
+                scoped.insert(name.clone(), value.clone());
+            }
+            (None, Value::Object(children))
+                if leaves.iter().any(|leaf| leaf.key.starts_with(&group)) =>
+            {
+                let (mut child_other, mut child_scoped) = (Map::new(), Map::new());
+                split(
+                    leaves,
+                    scope,
+                    &key,
+                    children,
+                    &mut child_other,
+                    &mut child_scoped,
+                );
+                if !child_other.is_empty() {
+                    other.insert(name.clone(), Value::Object(child_other));
+                }
+                if !child_scoped.is_empty() {
+                    scoped.insert(name.clone(), Value::Object(child_scoped));
                 }
             }
+            _ => {
+                other.insert(name.clone(), value.clone());
+            }
         }
-        (target, patch) => *target = patch.clone(),
+    }
+}
+
+/// Applies an RFC 7386 merge patch to `target` without validation. An
+/// object patch on a value that is not an object starts from an empty
+/// object, so the patch leaves no `null` members.
+pub fn merge_patch(target: &mut Value, patch: &Value) {
+    let Value::Object(patch) = patch else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = Value::Object(Map::new());
+    }
+    if let Value::Object(target) = target {
+        for (key, value) in patch {
+            if value.is_null() {
+                target.remove(key);
+            } else {
+                merge_patch(target.entry(key.clone()).or_insert(Value::Null), value);
+            }
+        }
     }
 }
 

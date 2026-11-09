@@ -29,7 +29,7 @@ pub struct ApiError {
 }
 
 impl ApiError {
-    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status,
             code,
@@ -38,8 +38,16 @@ impl ApiError {
         }
     }
 
-    fn internal(message: impl Into<String>) -> Self {
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", message)
+    }
+
+    /// 400 `invalid_args` with the refused field in `details.field`.
+    pub(crate) fn invalid(invalid: crate::history::shooters::Invalid) -> Self {
+        Self {
+            details: json!({"field": invalid.field}),
+            ..Self::new(StatusCode::BAD_REQUEST, "invalid_args", invalid.message)
+        }
     }
 
     fn not_found() -> Self {
@@ -55,7 +63,7 @@ impl IntoResponse for ApiError {
     }
 }
 
-fn store(state: &AppState) -> Result<Arc<HistoryStore>, ApiError> {
+pub(crate) fn store(state: &AppState) -> Result<Arc<HistoryStore>, ApiError> {
     state.history.clone().ok_or_else(|| {
         ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -65,7 +73,7 @@ fn store(state: &AppState) -> Result<Arc<HistoryStore>, ApiError> {
     })
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(job)
@@ -80,10 +88,7 @@ fn parse(body: &Bytes, create: bool) -> Result<ShooterPatch, ApiError> {
     let patch: ShooterPatch = serde_json::from_slice(body).map_err(|error| {
         ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
     })?;
-    patch.validate(create).map_err(|invalid| ApiError {
-        details: json!({"field": invalid.field}),
-        ..ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", invalid.message)
-    })
+    patch.validate(create).map_err(ApiError::invalid)
 }
 
 #[derive(Default, Deserialize)]

@@ -23,7 +23,7 @@ mod source;
 pub(crate) mod sysfs;
 
 use devices::simulator_for;
-pub use devices::{controls, enumerate, modes, set_control, set_mode};
+pub use devices::{controls, enumerate, modes, reapply, set_control, set_mode};
 pub use source::{FrameSource, RawFrame, SourceFormat};
 
 struct LatestLumaFrame {
@@ -306,9 +306,25 @@ pub struct CameraSettings {
     /// station finds the camera again by this identity when its id is not
     /// found, for example after `/dev/video*` renumbering.
     pub identities: BTreeMap<String, oosst_core::devices::identity::DeviceIdentity>,
+    /// The current equipment profile (FR-PRO-002). The New session dialog
+    /// will choose it per session (FR-SES-001).
+    pub selected_equipment_id: Option<String>,
 }
 
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
+/// The camera part of an equipment profile (`equipment_profile.camera_json`,
+/// docs/16 §4.1, §4.7; FR-PRO-002, FR-CAP-007): the identity and id of the
+/// last camera used, the mode and the control values by control id. The
+/// control values apply to the selected camera.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct EquipmentCamera {
+    pub device_id: Option<String>,
+    pub identity: Option<oosst_core::devices::identity::DeviceIdentity>,
+    pub mode: Option<CameraModeSetting>,
+    pub controls: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct CameraModeSetting {
     pub fourcc: String,
     pub width: u32,
@@ -367,6 +383,7 @@ impl Default for CameraSettings {
             modes: BTreeMap::new(),
             calibrations: BTreeMap::new(),
             identities: BTreeMap::new(),
+            selected_equipment_id: None,
         }
     }
 }
@@ -406,6 +423,9 @@ pub struct CameraSettingsStore {
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
     settings: RwLock<CameraSettings>,
+    /// The current equipment profile id and its camera part. When it is
+    /// set, it holds the control values and the mode (FR-CAP-007).
+    equipment: RwLock<Option<(String, EquipmentCamera)>>,
     load_error: Option<String>,
     performance: RwLock<BTreeMap<String, Arc<PipelineCounters>>>,
 }
@@ -460,6 +480,7 @@ impl CameraSettingsStore {
             persist: true,
             simulator: None,
             settings: RwLock::new(settings),
+            equipment: RwLock::new(None),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         };
@@ -504,6 +525,7 @@ impl CameraSettingsStore {
             persist: true,
             simulator: None,
             settings: RwLock::new(settings),
+            equipment: RwLock::new(None),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -533,6 +555,7 @@ impl CameraSettingsStore {
             persist: false,
             simulator: Some(simulator),
             settings: RwLock::new(settings),
+            equipment: RwLock::new(None),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -942,6 +965,11 @@ impl CameraSettingsStore {
         device_id: &str,
         identity: Option<oosst_core::devices::identity::DeviceIdentity>,
     ) -> Result<(), String> {
+        // The current equipment profile uses the selected camera.
+        self.update_equipment(|camera| {
+            camera.device_id = Some(device_id.to_owned());
+            camera.identity.clone_from(&identity);
+        });
         self.update(|settings| {
             settings.selected_device_id = Some(device_id.to_owned());
             if let Some(identity) = identity {
@@ -990,7 +1018,82 @@ impl CameraSettingsStore {
             .clone()
     }
 
+    /// The current equipment profile id and its camera part.
+    pub fn equipment(&self) -> Option<(String, EquipmentCamera)> {
+        self.equipment
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Makes `id` the current equipment profile with its camera part
+    /// (FR-PRO-002). Its control values and mode apply at the next
+    /// (re)open of the camera. The selection is saved in the settings file.
+    pub fn set_equipment(&self, id: &str, camera: EquipmentCamera) -> Result<(), String> {
+        *self
+            .equipment
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((id.to_owned(), camera));
+        if self.snapshot().selected_equipment_id.as_deref() == Some(id) {
+            return Ok(());
+        }
+        self.update(|settings| settings.selected_equipment_id = Some(id.to_owned()))
+    }
+
+    /// The per-device values of the selected camera, as an equipment camera
+    /// part. Before FR-CAP-007 the station stored the control values per
+    /// camera; they become the content of the default profile.
+    pub fn legacy_camera(&self) -> EquipmentCamera {
+        let settings = self.snapshot();
+        let device = settings.selected_device_id.clone();
+        let get = |device: &String| {
+            (
+                settings.identities.get(device).cloned(),
+                settings.modes.get(device).cloned(),
+                settings.controls.get(device).cloned().unwrap_or_default(),
+            )
+        };
+        let (identity, mode, controls) = device.as_ref().map(get).unwrap_or_default();
+        EquipmentCamera {
+            device_id: device,
+            identity,
+            mode,
+            controls,
+        }
+    }
+
+    /// Changes the camera part of the current profile. Returns false when
+    /// no profile is current.
+    fn update_equipment(&self, change: impl FnOnce(&mut EquipmentCamera)) -> bool {
+        let mut equipment = self
+            .equipment
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        equipment
+            .as_mut()
+            .map(|(_, camera)| change(camera))
+            .is_some()
+    }
+
+    /// The camera part of the current profile when it applies to the
+    /// camera `device_id` (the profile camera, or a profile without one).
+    fn equipment_for(&self, device_id: &str) -> Option<Option<EquipmentCamera>> {
+        self.equipment().map(|(_, camera)| {
+            camera
+                .device_id
+                .as_deref()
+                .is_none_or(|id| id == device_id)
+                .then_some(camera)
+        })
+    }
+
+    /// Stores a control value in the current equipment profile
+    /// (FR-CAP-007). The settings file keeps the last value per camera,
+    /// which applies when no profile is current.
     fn save_control(&self, device_id: &str, control_id: &str, value: Value) -> Result<(), String> {
+        self.update_equipment(|camera| {
+            camera.controls.insert(control_id.to_owned(), value.clone());
+        });
         self.update(|settings| {
             settings
                 .controls
@@ -1001,13 +1104,17 @@ impl CameraSettingsStore {
     }
 
     fn save_mode(&self, device_id: &str, mode: CameraModeSetting) -> Result<(), String> {
+        self.update_equipment(|camera| camera.mode = Some(mode.clone()));
         self.update(|settings| {
             settings.modes.insert(device_id.to_owned(), mode);
         })
     }
 
     fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {
-        self.snapshot().modes.get(device_id).cloned()
+        self.equipment_for(device_id)
+            .flatten()
+            .and_then(|camera| camera.mode)
+            .or_else(|| self.snapshot().modes.get(device_id).cloned())
     }
 
     fn save_calibration(
@@ -1057,6 +1164,9 @@ impl CameraSettingsStore {
     }
 
     fn saved_controls(&self, device_id: &str) -> BTreeMap<String, Value> {
+        if let Some(camera) = self.equipment_for(device_id) {
+            return camera.map(|camera| camera.controls).unwrap_or_default();
+        }
         self.snapshot()
             .controls
             .get(device_id)

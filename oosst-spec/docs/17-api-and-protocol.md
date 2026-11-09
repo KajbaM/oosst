@@ -297,6 +297,17 @@ Shooters, implementation status (FR-PRO-001):
 - Errors: 400 `invalid_args` with `details.field` for the refused field, 404 `not_found` for an unknown id.
 - Not implemented yet: `DELETE`. Archive a shooter instead, so that its sessions stay readable.
 
+Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
+- `GET /api/v1/equipment` returns `{equipment, current_id}`, ordered by name. `GET /api/v1/equipment/{id}` returns one profile.
+- `POST /api/v1/equipment` `{name, gun_type?, shooter_id?, notes?, projectile_mm?, camera?, detection?, audio?}` creates a profile (201). `PATCH /api/v1/equipment/{id}` takes the same fields. `camera`, `detection` and `audio` replace the stored part.
+- A profile has `id`, `shooter_id`, `name`, `gun_type`, `camera`, `detection`, `audio`, `fingerprints`, `projectile_mm`, `notes`, `created_utc` and `updated_utc` (`16` §4.1, §4.7a).
+- `PUT /api/v1/equipment/current` `{id}` makes the profile current and applies its settings. It returns 409 while a session is running or paused.
+- The current profile holds the camera control values and mode. `PUT …/controls/{key}`, `PUT …/mode` and `PUT /api/v1/settings/camera` store the change in it. In simulator mode the camera change stays in memory.
+- `PATCH /api/v1/settings/app` stores the `equip` keys in the current profile and the other keys in the settings file. `GET /api/v1/settings/app` returns the effective settings (app layer, then equipment layer). A `null` resets the key in both layers.
+- `session.new` with `input_mode: camera` writes the control values of the current profile to the camera, in the defined order, before the capture opens.
+- Validation: as for shooters, plus `gun_type` of `16` §4.1, `projectile_mm` more than 0 and 20 or less, and `detection` and `audio` with only their `equip` settings. Errors: 400 `invalid_args` with `details.field`, 404 `not_found`.
+- Not implemented yet: `DELETE`, the equipment selector of the New session dialog (`session.new` `equipment_id`), and fingerprints per profile (they stay in the default profile).
+
 ### 4.4 Sessions
 - `POST /api/v1/session/correct-shot` `{x_mm, y_mm, scope: from_shot|series|session}` (FR-CAL-011/014, docs/10 §6.6–6.7): moves the current session's last shot to (x, y); Δ = (x, y) − last shot is applied to the shots and samples in `scope` and to Z for all later samples (camera sessions: the camera calibration zero). Returns `{correction, camera_zero, session}`; 409 when there is no shot or the coordinate is invalid. All clients receive a `correction` message on the `shot` channel with the plan (`dx_mm`, `dy_mm`, `from_us` — `null` for the whole session —, `first_shot`, `scope`, `large`) followed by `state`; they translate their live and ghost traces the same way.
 - Implemented session endpoints (M4, the session actor in `crates/oosst-station/src/session_actor/`):

@@ -1568,6 +1568,7 @@ mod tests {
             persist: true,
             simulator: None,
             settings: std::sync::RwLock::new(super::super::CameraSettings::default()),
+            equipment: std::sync::RwLock::new(None),
             load_error: None,
             performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
         };

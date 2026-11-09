@@ -220,3 +220,34 @@ fn fr_cap_004_y16_bit_depth_is_a_setting() {
         assert!(patch_err(json!({"camera": {"y16_bits": bits}})).contains("y16_bits"));
     }
 }
+
+#[test]
+fn fr_pro_002_patch_splits_by_scope() {
+    let (app, equip) = Settings::split_patch(
+        &json!({
+            "d1": {"threshold": 90},
+            "station": {"port": 8081},
+            "audio": {"abs_threshold_db": -20.0},
+            "gate": null,
+            "bogus": 1,
+            "trace": {"gap_break_ms": 50, "post_shot_ms": 1000}
+        }),
+        "equip",
+    );
+    assert_eq!(
+        app,
+        json!({"station": {"port": 8081}, "gate": null, "bogus": 1, "trace": {"post_shot_ms": 1000}})
+    );
+    assert_eq!(
+        equip,
+        json!({"d1": {"threshold": 90}, "audio": {"abs_threshold_db": -20.0}, "gate": null,
+            "trace": {"gap_break_ms": 50}})
+    );
+    // A reset of an absent group leaves no `null` members (RFC 7386).
+    let mut layer = json!({"gate": {"radius_pct": 15}});
+    merge_patch(
+        &mut layer,
+        &json!({"gate": {"radius_pct": null}, "kf": {"q": null}}),
+    );
+    assert_eq!(layer, json!({"gate": {}, "kf": {}}));
+}

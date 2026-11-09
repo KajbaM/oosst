@@ -11,7 +11,7 @@ This document defines the persistent data model, the storage layout, the binary 
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1).
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a).
 
 ## 2. Storage locations
 
@@ -227,6 +227,8 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 - `shot.source` also accepts `simulator` (Q-DATA-6).
 - Version-1 traces stay in the table `aim_sample` (read-only). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
 - Shot fingerprints are stored in `fingerprints_json` of the first `equipment_profile` row (the default profile) until equipment profiles exist (Q-DATA-8).
+- `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
+- The current equipment profile is saved as `selected_equipment_id` in the station settings file. At startup, an empty `camera_json` of the default profile gets the control values, mode and identity that the settings file holds for the selected camera. The settings file keeps these values.
 - `shooter` (version 3): `handedness` and `dominant_eye` are `right` or `left` (default `right`). `prefs_json` defaults to `{}`. `archived` is 0 or 1. Archiving keeps the row, so the sessions of an archived shooter stay readable (FR-PRO-001).
 
 ### 4.7 Camera control persistence

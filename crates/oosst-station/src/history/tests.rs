@@ -321,7 +321,7 @@ fn fr_pro_001_shooter_table_migrates() {
     let version: u32 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .expect("version");
-    assert_eq!(version, 3);
+    assert_eq!(version, LATEST_VERSION);
     assert_eq!(
         count(&c, "SELECT count(*) FROM schema_migration WHERE version=3"),
         1

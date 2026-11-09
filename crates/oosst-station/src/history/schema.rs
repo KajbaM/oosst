@@ -14,6 +14,8 @@
 //!   Version-1 traces stay in `aim_sample` (read-only); new sessions store
 //!   `aim.v1` stream chunks.
 //! - Version 3: the `shooter` table (docs/16 §4.1, FR-PRO-001).
+//! - Version 4: `equipment_profile.projectile_mm`, the projectile override
+//!   of the equipment (docs/16 §4.7a, FR-PRO-002).
 
 use rusqlite::{params, Connection, Transaction};
 use std::path::Path;
@@ -21,7 +23,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 3;
+pub const LATEST_VERSION: u32 = 4;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -138,6 +140,10 @@ const V3_SHOOTER: &str = "
         created_utc TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)));
 ";
 
+/// Version 4: the projectile override of an equipment profile, mm. NULL
+/// means no override (FR-PRO-002).
+const V4_EQUIPMENT: &str = "ALTER TABLE equipment_profile ADD COLUMN projectile_mm REAL;";
+
 /// `strftime` expression for ISO-8601 UTC now (docs/16 §4).
 pub const NOW_UTC: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -196,6 +202,7 @@ pub fn migrate(connection: &mut Connection, path: &Path, from: u32) -> Result<()
             1 => transaction.execute_batch(V1).map_err(error)?,
             2 => to_v2(&transaction)?,
             3 => transaction.execute_batch(V3_SHOOTER).map_err(error)?,
+            4 => transaction.execute_batch(V4_EQUIPMENT).map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction

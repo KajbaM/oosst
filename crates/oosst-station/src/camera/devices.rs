@@ -86,6 +86,19 @@ pub(super) fn reapply_simulated(
     errors
 }
 
+/// Re-applies the stored control values of the camera in the defined
+/// order (FR-CAP-007), for example when a session opens with an equipment
+/// profile (FR-PRO-002).
+pub fn reapply(id: &str, settings: &CameraSettingsStore) -> Result<(), String> {
+    match simulator_for(settings, id)? {
+        Some(simulator) => {
+            simulator.set_reapply_errors(reapply_simulated(simulator, settings));
+            Ok(())
+        }
+        None => platform::controls(id, settings).map(|_| ()),
+    }
+}
+
 /// Camera controls (FR-CAP-005). The simulated camera has one control of
 /// every type (E2E-08).
 pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraControl>, String> {
@@ -197,5 +210,57 @@ mod tests {
             kinds.into_iter().collect::<Vec<_>>(),
             ["bitmask", "bool", "button", "int", "int_menu", "menu"]
         );
+    }
+
+    /// FR-CAP-007: two equipment profiles use the same simulated camera
+    /// with different exposure values. Each (re)open applies the values of
+    /// the current profile, the auto mode first. A change goes into the
+    /// current profile only.
+    #[test]
+    fn fr_cap_007_control_values_are_scoped_to_equipment() {
+        let scenario =
+            oosst_core::simulator::scenario::Scenario::from_json(SCENARIO).expect("scenario");
+        let simulator =
+            crate::sim::SimDevices::new(scenario, "basic_ap10.json".into()).expect("devices");
+        let store = CameraSettingsStore::simulated(Arc::clone(&simulator));
+        let id = crate::sim::CAMERA_ID;
+        let auto = crate::sim::controls::AUTO_EXPOSURE.to_string();
+        let exposure = crate::sim::controls::EXPOSURE_ABSOLUTE.to_string();
+        let profile = |value: i64| crate::camera::EquipmentCamera {
+            device_id: Some(id.to_owned()),
+            controls: [
+                (exposure.clone(), json!(value)),
+                (auto.clone(), json!(crate::sim::controls::EXPOSURE_MANUAL)),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        let current = |store: &CameraSettingsStore| {
+            controls(id, store)
+                .expect("controls")
+                .into_iter()
+                .find(|control| control.id == exposure)
+                .map(|control| control.current)
+        };
+        for (name, value) in [("a", 20), ("b", 50), ("a", 20)] {
+            store.set_equipment(name, profile(value)).expect("current");
+            // The camera opens again with its default values: the auto
+            // mode makes the exposure inactive until the manual mode is set.
+            simulator.controls.reset();
+            reapply(id, &store).expect("reapply");
+            assert!(simulator.reapply_errors().is_empty(), "{name}");
+            assert_eq!(current(&store), Some(json!(value)), "profile {name}");
+        }
+        assert_eq!(
+            set_control(id, &exposure, &json!(30), &store),
+            Ok(json!(30))
+        );
+        let (name, camera) = store.equipment().expect("current profile");
+        assert_eq!(
+            (name.as_str(), &camera.controls[&exposure]),
+            ("a", &json!(30))
+        );
+        store.set_equipment("b", profile(50)).expect("current");
+        assert_eq!(store.saved_controls(id)[&exposure], json!(50));
     }
 }

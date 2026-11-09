@@ -27,6 +27,7 @@ mod cli;
 mod device_link;
 mod device_watch;
 mod diagnostics;
+mod equipment_api;
 mod history;
 mod hub;
 mod presets;
@@ -204,6 +205,9 @@ async fn main() -> anyhow::Result<()> {
         stats,
         hub,
     };
+    if let Err(error) = equipment_api::start(&state).await {
+        tracing::warn!(%error, "current equipment profile not applied");
+    }
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
 
@@ -353,6 +357,15 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/shooters/{id}",
             get(shooters_api::get).patch(shooters_api::update),
         )
+        .route(
+            "/api/v1/equipment",
+            get(equipment_api::list).post(equipment_api::create),
+        )
+        .route("/api/v1/equipment/current", put(equipment_api::select))
+        .route(
+            "/api/v1/equipment/{id}",
+            get(equipment_api::get).patch(equipment_api::update),
+        )
         .route("/api/v1/session/action", post(session_api::action))
         .route(
             "/api/v1/session/camera-shot",
@@ -465,18 +478,9 @@ async fn patch_app_settings(
     state: &AppState,
     patch: Value,
 ) -> Result<Arc<oosst_core::settings::Settings>, (StatusCode, String)> {
-    let store = Arc::clone(&state.app_settings);
-    let settings = tokio::task::spawn_blocking(move || store.patch(&patch))
+    equipment_api::patch_settings(state, patch)
         .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
-    state
-        .camera_settings
-        .tracking
-        .app
-        .store(Arc::clone(&settings));
-    state.audio.apply_settings(Arc::clone(&settings));
-    Ok(settings)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -606,33 +610,9 @@ async fn app_settings_patch(
     State(state): State<AppState>,
     Json(patch): Json<Value>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let store = Arc::clone(&state.app_settings);
-    let result = tokio::task::spawn_blocking(move || store.patch(&patch))
-        .await
-        .map_err(|error| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"errors": [error.to_string()]})),
-            )
-        })?;
-    match result {
-        Ok(settings) => {
-            // Live settings reach the vision worker on its next frame.
-            state
-                .camera_settings
-                .tracking
-                .app
-                .store(Arc::clone(&settings));
-            let _ = state
-                .commands
-                .send(Command::GapBreak(gap_break_override(&settings)))
-                .await;
-            let _ = state
-                .commands
-                .send(Command::AppSettings(Arc::clone(&settings)))
-                .await;
-            Ok(Json(json!({"settings": *settings})))
-        }
+    // Live settings reach the vision worker on its next frame.
+    match equipment_api::patch_settings(&state, patch).await {
+        Ok(settings) => Ok(Json(json!({"settings": *settings}))),
         Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
     }
 }
@@ -672,6 +652,7 @@ async fn select_camera(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     camera::select_device(&state.camera_settings, &request.device_id)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    save_equipment_camera(&state).await?;
     Ok(Json(
         serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
     ))
@@ -693,6 +674,7 @@ async fn camera_set_mode(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let actual = camera::set_mode(&id, &mode, &state.camera_settings)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    save_equipment_camera(&state).await?;
     serde_json::to_value(actual)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -713,9 +695,17 @@ async fn camera_set_control(
     Path((id, control_id)): Path<(String, String)>,
     Json(request): Json<CameraControlRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    camera::set_control(&id, &control_id, &request.value, &state.camera_settings)
-        .map(Json)
-        .map_err(|error| (StatusCode::BAD_REQUEST, error))
+    let value = camera::set_control(&id, &control_id, &request.value, &state.camera_settings)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    save_equipment_camera(&state).await?;
+    Ok(Json(value))
+}
+
+/// Stores a camera change in the current equipment profile (FR-CAP-007).
+async fn save_equipment_camera(state: &AppState) -> Result<(), (StatusCode, String)> {
+    equipment_api::save_camera(state)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn camera_performance(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {

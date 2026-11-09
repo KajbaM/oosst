@@ -153,6 +153,9 @@ pub async fn new_session(
                     "Lock the camera scale for this target in Settings first".to_owned(),
                 ));
             }
+            // The equipment control values apply before the first frame
+            // (FR-PRO-002, FR-CAP-007).
+            crate::equipment_api::apply_camera(&state).await;
         }
         _ => {
             return Err((

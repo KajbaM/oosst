@@ -8,8 +8,10 @@
 //! - `recompute`: the FR-DATA-007 recompute job.
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
+//! - `equipment`: equipment profiles (FR-PRO-002).
 
 mod aim;
+pub mod equipment;
 pub mod query;
 mod recompute;
 mod rows;
@@ -107,6 +109,8 @@ enum Op {
     Fingerprints(Value),
     /// Create a shooter (`None`) or patch one (FR-PRO-001).
     Shooter(Option<String>, shooters::ShooterPatch),
+    /// Create an equipment profile (`None`) or patch one (FR-PRO-002).
+    Equipment(Option<String>, equipment::EquipmentPatch),
 }
 
 struct WriteRequest {
@@ -258,6 +262,24 @@ impl HistoryWriter {
     ) -> Result<Value, String> {
         self.send(Op::Shooter(Some(id), patch)).await
     }
+
+    /// Stores a new equipment profile from a validated patch.
+    pub async fn equipment_create(
+        &self,
+        patch: equipment::EquipmentPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Equipment(None, patch)).await
+    }
+
+    /// Applies a validated patch to an equipment profile. Returns `Null`
+    /// for an unknown id.
+    pub async fn equipment_update(
+        &self,
+        id: String,
+        patch: equipment::EquipmentPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Equipment(Some(id), patch)).await
+    }
 }
 
 pub struct HistoryStore {
@@ -333,6 +355,8 @@ impl Writer {
                 .map_err(error),
             Op::Shooter(None, patch) => shooters::create(&self.connection, patch),
             Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
+            Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
+            Op::Equipment(Some(id), patch) => equipment::update(&self.connection, id, patch),
         }
     }
 }

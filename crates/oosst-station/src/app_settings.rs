@@ -5,6 +5,10 @@
 //! the vision worker) take a cheap snapshot per use; writers apply a
 //! validated merge patch.
 //!
+//! Layers (docs/14 §6): the file holds the app layer. The current
+//! equipment profile adds the equipment layer, a merge patch of `equip`
+//! settings (FR-PRO-002). `current` is the effective settings.
+//!
 //! Transitional (until the M5 settings consolidation): camera device,
 //! mode, control and calibration state still live in `camera::CameraSettings`
 //! at `/api/v1/settings`; this store is exposed at `/api/v1/settings/app`.
@@ -27,6 +31,11 @@ struct SettingsFile {
 
 pub struct AppSettingsStore {
     path: PathBuf,
+    /// The app layer, as stored in the file.
+    base: ArcSwap<Settings>,
+    /// The equipment layer (an RFC 7386 merge patch).
+    equipment: ArcSwap<Value>,
+    /// The effective settings: the app layer plus the equipment layer.
     current: ArcSwap<Settings>,
     /// Serialises writers; readers never take it.
     write: Mutex<()>,
@@ -64,6 +73,8 @@ impl AppSettingsStore {
         };
         Self {
             path,
+            base: ArcSwap::from_pointee(settings.clone()),
+            equipment: ArcSwap::from_pointee(Value::Object(serde_json::Map::new())),
             current: ArcSwap::from_pointee(settings),
             write: Mutex::new(()),
             load_error,
@@ -78,18 +89,46 @@ impl AppSettingsStore {
         self.load_error.as_deref()
     }
 
-    /// Applies a validated RFC 7386 merge patch and persists the result.
-    /// Nothing changes (in memory or on disk) when validation or the write
-    /// fails.
+    /// The equipment layer.
+    pub fn equipment_layer(&self) -> Arc<Value> {
+        self.equipment.load_full()
+    }
+
+    /// Applies a validated RFC 7386 merge patch to the app layer and
+    /// persists it. Returns the effective settings. Nothing changes (in
+    /// memory or on disk) when validation or the write fails.
     pub fn patch(&self, patch: &Value) -> Result<Arc<Settings>, SettingsError> {
+        self.apply(patch, None)
+    }
+
+    /// Applies `app` to the app layer and, when given, replaces the
+    /// equipment layer. Persists the app layer and returns the effective
+    /// settings. Nothing changes when validation or the write fails.
+    pub fn apply(&self, app: &Value, layer: Option<Value>) -> Result<Arc<Settings>, SettingsError> {
         let _guard = self
             .write
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let next = self.current.load().apply_patch(patch)?;
-        write_atomically(&self.path, &next)
+        let base = self.base.load().apply_patch(app)?;
+        let layer = layer.map_or_else(|| self.equipment.load_full(), Arc::new);
+        let next = Arc::new(base.apply_patch(&layer)?);
+        write_atomically(&self.path, &base)
             .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
-        let next = Arc::new(next);
+        self.base.store(Arc::new(base));
+        self.equipment.store(layer);
+        self.current.store(Arc::clone(&next));
+        Ok(next)
+    }
+
+    /// Replaces the equipment layer (FR-PRO-002). Returns the effective
+    /// settings. Nothing changes when the layer is not valid.
+    pub fn set_equipment_layer(&self, layer: Value) -> Result<Arc<Settings>, SettingsError> {
+        let _guard = self
+            .write
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let next = Arc::new(self.base.load().apply_patch(&layer)?);
+        self.equipment.store(Arc::new(layer));
         self.current.store(Arc::clone(&next));
         Ok(next)
     }
@@ -161,6 +200,33 @@ mod tests {
         assert_eq!(*reopened.current(), *updated);
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved["schema"], FILE_SCHEMA);
+    }
+
+    /// The equipment layer overrides the app layer, and the file keeps
+    /// only the app layer (docs/14 §6, FR-PRO-002).
+    #[test]
+    fn fr_pro_002_equipment_layer_overrides_the_app_layer() {
+        let path = temp_path("settings.v1.json");
+        let store = AppSettingsStore::load_from(path.clone());
+        store.patch(&json!({"d1": {"threshold": 90}})).unwrap();
+        let effective = store
+            .set_equipment_layer(json!({"d1": {"threshold": 70}}))
+            .unwrap();
+        assert_eq!(effective.d1.threshold, 70);
+        let effective = store
+            .patch(&json!({"gate": {"min_confidence": 0.7}}))
+            .unwrap();
+        assert_eq!(
+            (effective.d1.threshold, effective.gate.min_confidence),
+            (70, 0.7)
+        );
+        assert!(store
+            .set_equipment_layer(json!({"d1": {"threshold": 999}}))
+            .is_err());
+        assert_eq!(store.current().d1.threshold, 70);
+        assert_eq!(AppSettingsStore::load_from(path).current().d1.threshold, 90);
+        store.set_equipment_layer(json!({})).unwrap();
+        assert_eq!(store.current().d1.threshold, 90);
     }
 
     #[test]
