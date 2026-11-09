@@ -12,6 +12,7 @@ The live, replay and settings views miss several M5 and M6 items. These items ne
 - Trace group values in session statistics (FR-MET-004).
 - UI controls for simulator fault and noise injection (FR-SIM-003).
 - The F11 full-screen shortcut (FR-UI-003). Ctrl+P stays with the PDF report in M8.
+- Move every user-visible string to the `en` catalogue in `web/src/i18n.ts`, and add a check against inline strings (FR-UI-005).
 - Replay locked to the running session with a Browse switch, and scope filters (FR-REP-001).
 - The settings coverage test (FR-SET-001).
 
@@ -33,7 +34,7 @@ None.
 - `sessions`: FR-SES-004.
 - `metrics`: FR-MET-004.
 - `simulator`: FR-SIM-003.
-- `ui-general`: FR-UI-003.
+- `ui-general`: FR-UI-003, FR-UI-005.
 - `replay`: FR-REP-001.
 - `settings`: FR-SET-001.
 

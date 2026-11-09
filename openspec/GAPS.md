@@ -11,7 +11,7 @@ This file lists the M0–M6 gaps that no OpenSpec change covers yet. Status was 
 | `calibration-wizard` | FR-CAL-002, FR-CAL-004, FR-CAL-005, FR-CAL-006, FR-CAL-007, FR-CAL-010, FR-SIM-001 |
 | `profiles-and-session-setup` | FR-PRO-001, FR-PRO-002, FR-CAP-007, FR-SES-001, FR-SCO-006, FR-SHOT-004 |
 | `runtime-and-storage-gaps` | FR-NET-002, FR-NET-005, FR-DATA-003, FR-SHOT-008, FR-SES-005, FR-EXT-002, NFR-MAIN-003, NFR-INST-002 |
-| `live-ui-polish` | FR-LIVE-001, FR-LIVE-002, FR-PAR-002, FR-PAR-003, FR-SHOT-013, FR-SES-004, FR-MET-004, FR-SIM-003, FR-UI-003, FR-REP-001, FR-SET-001 |
+| `live-ui-polish` | FR-LIVE-001, FR-LIVE-002, FR-PAR-002, FR-PAR-003, FR-SHOT-013, FR-SES-004, FR-MET-004, FR-SIM-003, FR-UI-003, FR-UI-005, FR-REP-001, FR-SET-001 |
 
 ## Gaps that need hardware
 
