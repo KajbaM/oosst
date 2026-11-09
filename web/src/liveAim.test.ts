@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pushAim, type AimSink } from './liveAim';
+import { pushAim, retractAim, type AimSink, type RetractSink } from './liveAim';
 import { drawSegments } from './targetRenderer';
 import type { TraceSegment } from './types';
 
@@ -51,5 +51,34 @@ describe('FR-DET-010 interpolated joins', () => {
     expect(strokes[0][0].length).toBeGreaterThan(0);
     expect(strokes[1][0]).toEqual([]);
     expect(dashes.at(-1)).toEqual([]);
+  });
+});
+
+/** `PROVISIONAL` (bit 13) plus `VALID` (bit 0), docs/08 §8.1. */
+const PROVISIONAL = 0x2001;
+
+describe('FR-DET-009 provisional samples', () => {
+  it('fr_det_009_retracted_sample_is_removed', () => {
+    const points = new Map<number, number>();
+    const trace: AimSink & RetractSink = {
+      push_sample_flags: (x_mm, _y_mm, _t_us, seq) => void points.set(seq, x_mm),
+      retract_sample: (seq) => points.delete(seq),
+    };
+    for (const seq of [1, 2, 3]) {
+      const x_mm = seq === 2 ? 9 : seq;
+      const data = { x_mm, y_mm: 0, flags: PROVISIONAL, provisional: true };
+      expect(pushAim(trace, { type: 'aim', ch: 'aim', seq, t_us: seq * 10_000, data })).toBe(true);
+    }
+    const retract = { type: 'aim.retract', ch: 'aim.retract', seq: 1, t_us: 20_000, data: { seq: 2, t_us: 20_000 } };
+    expect(retractAim(trace, retract)).toBe(true);
+    expect([...points.entries()]).toEqual([
+      [1, 1],
+      [3, 3],
+    ]);
+    // A second retraction or a malformed one changes nothing.
+    expect(retractAim(trace, retract)).toBe(false);
+    expect(retractAim(trace, { type: 'aim.retract', data: { seq: '3' } })).toBe(false);
+    expect(retractAim(trace, { type: 'aim', data: { seq: 3 } })).toBe(false);
+    expect(points.size).toBe(2);
   });
 });

@@ -36,6 +36,9 @@ struct LatestLumaFrame {
 struct PipelineCounters {
     session_capture: AtomicBool,
     history: Vec<arc_swap::ArcSwapOption<TimedDetection>>,
+    /// The valid sample that the tracker holds for look-ahead after the
+    /// newest frame (FR-DET-009, docs/08 §6.2), if any.
+    held: arc_swap::ArcSwapOption<TimedDetection>,
     latest_frame: arc_swap::ArcSwapOption<LatestLumaFrame>,
     started_at: Instant,
     elapsed_us: AtomicU64,
@@ -135,6 +138,7 @@ impl Default for PipelineCounters {
         Self {
             session_capture: AtomicBool::new(false),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
+            held: arc_swap::ArcSwapOption::empty(),
             latest_frame: arc_swap::ArcSwapOption::empty(),
             started_at: Instant::now(),
             elapsed_us: AtomicU64::new(0),
@@ -173,6 +177,47 @@ struct TimedDetection {
     interpolated_join: bool,
     width: u32,
     height: u32,
+}
+
+impl PipelineCounters {
+    /// Stores one tracker call's output for the input loop: the released
+    /// samples in the history ring (A4: overwrite the oldest, never wait),
+    /// then the held sample. `at` maps a sample time to its instant. The
+    /// held sample is stored last, so a reader that loads it first also
+    /// finds every sample released before it (FR-DET-009).
+    fn record_released(
+        &self,
+        released: &oosst_core::vision::Released,
+        at: impl Fn(i64) -> Instant,
+        (width, height): (u32, u32),
+    ) {
+        for item in released.iter() {
+            let sample = item.sample;
+            if sample.is_valid() {
+                self.detected.fetch_add(1, Ordering::Relaxed);
+            }
+            self.history[sample.seq as usize % self.history.len()].store(Some(Arc::new(
+                TimedDetection {
+                    at: at(sample.t_us),
+                    sample,
+                    interpolated_join: item.interpolated_join,
+                    width,
+                    height,
+                },
+            )));
+            self.last_processed_sequence
+                .store(sample.seq, Ordering::Relaxed);
+        }
+        self.held.store(released.held.map(|sample| {
+            Arc::new(TimedDetection {
+                at: at(sample.t_us),
+                sample,
+                interpolated_join: released.held_interpolated_join,
+                width,
+                height,
+            })
+        }));
+    }
 }
 
 impl TimedDetection {
@@ -422,6 +467,9 @@ pub struct CameraSample {
     /// The tracker joined this sample to the previous valid sample across
     /// a short gap (FR-DET-010, docs/08 §6.3).
     pub interpolated_join: bool,
+    /// The tracker holds this valid sample for its look-ahead frame
+    /// (FR-DET-009, docs/08 §6.2). The classified sample follows.
+    pub provisional: bool,
 }
 
 /// Result of [`CameraSettingsStore::live_aims_since`].
@@ -429,6 +477,9 @@ pub struct CameraSample {
 pub struct LiveAims {
     /// Every sample newer than the requested sequence, in sequence order.
     pub samples: Vec<CameraSample>,
+    /// The sample that the tracker holds for look-ahead, when it is newer
+    /// than every classified sample (FR-DET-009).
+    pub provisional: Option<CameraSample>,
     /// Newest processed sequence (valid or not).
     pub latest_seq: Option<u64>,
     /// Arrival time of the newest sample, valid or not.
@@ -530,6 +581,21 @@ impl CameraSettingsStore {
             .last_processed_sequence
             .store(frames.len().saturating_sub(1) as u64, Ordering::Relaxed);
         store
+    }
+
+    /// Stores one tracker call's output of the test camera `id` as the
+    /// vision thread does. Sample times count from `started`.
+    #[cfg(test)]
+    pub fn record_test_output(
+        &self,
+        id: &str,
+        released: &oosst_core::vision::Released,
+        started: Instant,
+        size: (u32, u32),
+    ) {
+        let counters = self.performance.read().expect("performance")[id].clone();
+        let at = |t_us: i64| started + std::time::Duration::from_micros(t_us.max(0) as u64);
+        counters.record_released(released, at, size);
     }
 
     pub fn load() -> Self {
@@ -655,6 +721,9 @@ impl CameraSettingsStore {
         else {
             return result;
         };
+        // Load the held sample before the history: the vision thread
+        // stores it after the samples released with it.
+        let held = counters.held.load_full();
         let mut history: Vec<_> = counters
             .history
             .iter()
@@ -676,7 +745,7 @@ impl CameraSettingsStore {
             // First poll: only samples from the last gap-break interval.
             None => sample.at.elapsed() <= result.gap_break,
         };
-        for sample in history.iter().filter(|sample| fresh(sample)) {
+        let forward = |sample: &TimedDetection, provisional: bool| {
             let matches = sample.width == calibration.image_width
                 && sample.height == calibration.image_height;
             let aim = sample.centre().filter(|_| matches).and_then(|(u, v)| {
@@ -691,13 +760,20 @@ impl CameraSettingsStore {
                 )
                 .ok()
             });
-            result.samples.push(CameraSample {
+            CameraSample {
                 at: sample.at,
                 sample: sample.sample,
                 aim,
                 interpolated_join: sample.interpolated_join,
-            });
+                provisional,
+            }
+        };
+        for sample in history.iter().filter(|sample| fresh(sample)) {
+            result.samples.push(forward(sample, false));
         }
+        result.provisional = held
+            .filter(|held| newest.is_none_or(|newest| held.sample.seq > newest) && fresh(held))
+            .map(|held| forward(&held, true));
         result
     }
 

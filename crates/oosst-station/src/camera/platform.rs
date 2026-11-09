@@ -905,27 +905,13 @@ fn stream_pipeline(
                     Ordering::Relaxed,
                 );
                 counters.processed.fetch_add(1, Ordering::Relaxed);
-                for item in released.iter() {
-                    let sample = item.sample;
-                    // Released samples lag one frame (spike look-ahead).
-                    // The sample time is the frame time of its own frame.
-                    let at = session_instant(started_at, sample.t_us);
-                    if sample.is_valid() {
-                        counters.detected.fetch_add(1, Ordering::Relaxed);
-                    }
-                    counters.history[sample.seq as usize % counters.history.len()].store(Some(
-                        std::sync::Arc::new(super::TimedDetection {
-                            at,
-                            sample,
-                            interpolated_join: item.interpolated_join,
-                            width: format.width,
-                            height: format.height,
-                        }),
-                    ));
-                    counters
-                        .last_processed_sequence
-                        .store(sample.seq, Ordering::Relaxed);
-                }
+                // Released samples lag one frame (spike look-ahead). The
+                // sample time is the frame time of its own frame.
+                counters.record_released(
+                    &released,
+                    |t_us| session_instant(started_at, t_us),
+                    (format.width, format.height),
+                );
                 counters
                     .tracker
                     .store(Some(std::sync::Arc::new(*tracker.counters())));

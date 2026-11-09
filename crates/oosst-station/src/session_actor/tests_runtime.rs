@@ -445,6 +445,7 @@ fn camera_frame(origin: Instant, index: u64, valid: bool) -> camera::CameraSampl
             y_mm: 0.0,
         }),
         interpolated_join: false,
+        provisional: false,
     }
 }
 
@@ -529,4 +530,51 @@ fn fr_det_010_interpolated_join_is_on_the_wire() {
     crate::protocol::encode_aim_batch(1, [0; 16], &records, &mut bytes);
     let batch = crate::protocol::decode_aim_batch(&bytes).expect("batch");
     assert_eq!(batch.records[4].flags, last.flags);
+}
+
+/// FR-DET-009 (docs/08 §6.2, docs/17 §3.3): the actor sends a provisional
+/// camera sample to the hub at once, marked `provisional`. Only the
+/// classified sample feeds the aiming machine and the counts. A confirmed
+/// sample is not sent again; a spike is retracted by its seq.
+#[test]
+fn fr_det_009_only_classified_camera_samples_feed_the_session() {
+    use oosst_core::vision::flags;
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    let provisional = |index| camera::CameraSample {
+        provisional: true,
+        ..camera_frame(origin, index, true)
+    };
+    actor.camera_sample(provisional(0));
+    let sent = events(&mut rx);
+    let aims: Vec<_> = sent.iter().filter(|e| e.kind == "aim").collect();
+    assert_eq!(aims.len(), 1);
+    assert_eq!(aims[0].data["provisional"], true);
+    assert_eq!(actor.diagnostics(0, 0).camera_samples, 0);
+    // The classified copy of sample 0 is not sent again.
+    actor.camera_sample(camera_frame(origin, 0, true));
+    assert!(events(&mut rx).iter().all(|e| e.kind != "aim"));
+    assert_eq!(actor.diagnostics(0, 0).camera_samples, 1);
+    // Sample 1 is a spike: the hub gets a retraction of producer seq 1.
+    actor.camera_sample(provisional(1));
+    let mut spike = camera_frame(origin, 1, false);
+    spike.sample.flags = flags::SPIKE | flags::REJECTED;
+    actor.camera_sample(spike);
+    let sent = events(&mut rx);
+    let retract = sent
+        .iter()
+        .find(|e| e.kind == "aim.retract")
+        .expect("aim.retract");
+    let t_us = sent.iter().find(|e| e.kind == "aim").expect("aim").t_us;
+    assert_eq!(retract.data, json!({"seq": 1, "t_us": t_us}));
+    // A classified sample without a provisional copy is sent as before.
+    actor.camera_sample(camera_frame(origin, 2, true));
+    let sent = events(&mut rx);
+    let aim = sent.iter().find(|e| e.kind == "aim").expect("aim");
+    assert!(aim.data.get("provisional").is_none());
+    assert_eq!(actor.diagnostics(0, 0).camera_samples, 3);
 }

@@ -239,6 +239,7 @@ impl Tracker {
                 if self.config.gate.spike_filter {
                     self.pending = Some(pending);
                     released.held = Some(self.provisional(&pending));
+                    released.held_interpolated_join = self.would_join(&pending.sample);
                 } else {
                     released.push(self.confirm(&pending));
                 }
@@ -529,18 +530,33 @@ impl Tracker {
         self.release(sample)
     }
 
+    /// docs/08 §6.3: a valid sample that does not start a segment joins
+    /// the previous valid sample across frames without a valid sample,
+    /// within `interp_max`.
+    fn joins(&self, sample: &AimSample, segment_start: bool) -> bool {
+        sample.is_valid()
+            && !segment_start
+            && self.not_valid_since > 0
+            && self.last_released_valid_us.is_some_and(|last| {
+                sample.t_us.saturating_sub(last) <= self.config.limits.interp_max_us
+            })
+    }
+
+    /// The join of the held sample if the next call releases it as valid
+    /// (FR-DET-009, FR-DET-010). Nothing is released between the hold and
+    /// that release, so a copy of the aiming machine gives the result.
+    fn would_join(&self, sample: &AimSample) -> bool {
+        let segment_start = self.machine.clone().observe(sample).segment_start;
+        self.joins(sample, segment_start)
+    }
+
     fn release(&mut self, sample: AimSample) -> TrackedSample {
         self.counters.processed += 1;
         let observation = self.machine.observe(&sample);
         if observation.segment_start {
             self.counters.segments += 1;
         }
-        let interpolated_join = sample.is_valid()
-            && !observation.segment_start
-            && self.not_valid_since > 0
-            && self.last_released_valid_us.is_some_and(|last| {
-                sample.t_us.saturating_sub(last) <= self.config.limits.interp_max_us
-            });
+        let interpolated_join = self.joins(&sample, observation.segment_start);
         if sample.is_valid() {
             self.last_released_valid_us = Some(sample.t_us);
             self.not_valid_since = 0;

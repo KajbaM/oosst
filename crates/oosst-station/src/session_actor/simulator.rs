@@ -105,11 +105,13 @@ impl Actor {
 
     /// One accepted aim sample: live trace, recording, episodes, `aim`.
     fn push_aim(&mut self, t_us: i64, x_mm: f64, y_mm: f64) {
-        self.push_aim_data(t_us, x_mm, y_mm, json!({"x_mm": x_mm, "y_mm": y_mm}));
+        let data = json!({"x_mm": x_mm, "y_mm": y_mm});
+        self.push_aim_data(t_us, x_mm, y_mm, Some(data));
     }
 
-    /// [`Self::push_aim`] with the `aim` event data to publish.
-    fn push_aim_data(&mut self, t_us: i64, x_mm: f64, y_mm: f64, data: Value) {
+    /// [`Self::push_aim`] with the `aim` event data to publish. `None`:
+    /// the sample was sent before as provisional (FR-DET-009).
+    fn push_aim_data(&mut self, t_us: i64, x_mm: f64, y_mm: f64, data: Option<Value>) {
         self.aim_seq += 1;
         let seq = self.aim_seq;
         self.trace_gate.push(x_mm, y_mm, t_us, seq);
@@ -123,7 +125,9 @@ impl Actor {
             .as_mut()
             .map(|tracker| tracker.observe(t_us, seq, inside, trace_start, preview))
             .unwrap_or_default();
-        self.emit_aim_data(t_us, seq, data);
+        if let Some(data) = data {
+            self.emit_aim_data(t_us, seq, data);
+        }
         self.emit_episode_changes(changes);
     }
 
@@ -146,6 +150,11 @@ impl Actor {
     /// channel with its flags (FR-DET-010: `INTERP_JOIN`). A rejected
     /// sample goes to the aiming machine only, so TRACKING becomes
     /// HOLD_LOST by frame time (docs/08 §7).
+    ///
+    /// FR-DET-009 (docs/08 §6.2): a provisional sample goes to the `aim`
+    /// channel only, marked `provisional`. Its classified sample then
+    /// feeds the session without a second `aim` message, or, as a spike,
+    /// sends `aim.retract` with the frame seq.
     pub(crate) fn camera_sample(&mut self, camera: crate::camera::CameraSample) {
         if self.snapshot.input_mode != "camera" || !self.simulator_tracking() {
             return;
@@ -155,24 +164,50 @@ impl Actor {
             return;
         };
         let sample = camera.sample;
+        let data = camera.aim.map(|aim| {
+            let mut flags = sample.flags;
+            if camera.interpolated_join {
+                flags |= oosst_core::vision::flags::INTERP_JOIN;
+            }
+            let mut data = json!({
+                "x_mm": aim.x_mm,
+                "y_mm": aim.y_mm,
+                "flags": flags,
+                "conf": f64::from(sample.conf) / 255.0,
+                "methods": sample.methods,
+            });
+            if camera.provisional {
+                data["provisional"] = json!(true);
+            }
+            data
+        });
+        if camera.provisional {
+            if let Some(data) = data {
+                self.camera_provisional = Some(sample.seq);
+                self.emit_aim_data(t_us, sample.seq, data);
+            }
+            return;
+        }
+        let sent = self.camera_provisional == Some(sample.seq);
+        if self.camera_provisional.is_some_and(|seq| seq <= sample.seq) {
+            self.camera_provisional = None;
+        }
         self.camera_counts.count(&sample, camera.aim.is_some());
-        let Some(aim) = camera.aim else {
+        let (Some(aim), Some(data)) = (camera.aim, data) else {
+            if sent && sample.flags & oosst_core::vision::flags::SPIKE != 0 {
+                let _ = self.events.send(crate::ServerEvent {
+                    kind: crate::hub::AIM_RETRACT,
+                    ch: crate::hub::AIM_RETRACT,
+                    seq: sample.seq,
+                    t_us,
+                    data: json!({"seq": sample.seq, "t_us": t_us}),
+                });
+            }
             self.camera_rejected(t_us);
             return;
         };
         self.camera_loss_reported = false;
-        let mut flags = sample.flags;
-        if camera.interpolated_join {
-            flags |= oosst_core::vision::flags::INTERP_JOIN;
-        }
-        let data = json!({
-            "x_mm": aim.x_mm,
-            "y_mm": aim.y_mm,
-            "flags": flags,
-            "conf": f64::from(sample.conf) / 255.0,
-            "methods": sample.methods,
-        });
-        self.push_aim_data(t_us, aim.x_mm, aim.y_mm, data);
+        self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
     }
 
     /// A camera sample without an aim point: the aiming machine sees the

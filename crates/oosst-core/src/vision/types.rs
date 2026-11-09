@@ -179,6 +179,11 @@ pub mod flags {
     /// The tracker output and `aim.v1` keep this bit 0, so it is inside
     /// [`RESERVED`].
     pub const INTERP_JOIN: u16 = 1 << 12;
+    /// Live `aim` channel only (docs/17 §3.3): the sample is not yet
+    /// spike-classified (docs/08 §6.2). Only clients without
+    /// `spike_delay` receive it (FR-DET-009). The tracker output and
+    /// `aim.v1` keep this bit 0, so it is inside [`RESERVED`].
+    pub const PROVISIONAL: u16 = 1 << 13;
     /// Bits 12–15 are reserved and must be 0.
     pub const RESERVED: u16 = 0xF000;
 }

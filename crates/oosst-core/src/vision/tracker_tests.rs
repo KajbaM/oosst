@@ -286,6 +286,39 @@ fn fr_det_010_short_gaps_mark_an_interpolated_join_and_long_gaps_do_not() {
     assert_eq!(fills, [6]);
 }
 
+/// FR-DET-009, FR-DET-010: the held sample predicts the interpolated join
+/// of its later release, so a provisional sample is drawn as it will be.
+#[test]
+fn fr_det_009_held_sample_predicts_its_interpolated_join() {
+    let mut run = Run::new(config(LOCKED, true));
+    let blank = vec![200; 640 * 480];
+    let frame = LumaFrame::packed(640, 480, &blank).unwrap();
+    let mut predicted = Vec::new();
+    for k in 0..14_i64 {
+        let candidates = match k {
+            6 | 9 | 10 => vec![],
+            _ => vec![cand(300.0 + 0.5 * k as f64, 200.0, 20.0, 0.9)],
+        };
+        run.det.set(candidates);
+        let released = run
+            .tracker
+            .process(&frame, k * PERIOD, k as u64, &run.det, None);
+        run.out.extend(released.iter().copied());
+        if let Some(held) = released.held {
+            predicted.push((held.seq, released.held_interpolated_join));
+        }
+    }
+    run.flush();
+    let actual: Vec<(u64, bool)> = run
+        .out
+        .iter()
+        .filter(|s| s.sample.is_valid())
+        .map(|s| (s.sample.seq, s.interpolated_join))
+        .collect();
+    assert_eq!(predicted, actual);
+    assert!(actual.contains(&(7, true)));
+}
+
 #[test]
 fn fr_det_009_spike_during_steady_motion_is_caught() {
     // 3 px/frame sway: the original §6.2 neighbour test (‖k+1 − k−1‖ <

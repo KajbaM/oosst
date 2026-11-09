@@ -33,23 +33,34 @@ struct Station {
     addr: SocketAddr,
     hub: Hub,
     stats: Arc<StationStats>,
+    commands: mpsc::Sender<Command>,
 }
 
 async fn station(config: HubConfig, simulate: bool) -> Station {
+    let camera = camera::CameraSettingsStore::with_audio_test_history(Instant::now());
+    station_with(config, simulate.then_some("simulator"), Arc::new(camera)).await
+}
+
+/// A station with a running session of `input_mode`, if one is given.
+async fn station_with(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+) -> Station {
     let (commands, receiver) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     let stats = Arc::new(StationStats::new());
     let hub = Hub::new(config, Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
     tokio::spawn(run_actor(receiver, events.clone()));
-    if simulate {
+    if let Some(input_mode) = input_mode {
         let (reply, result) = oneshot::channel();
         // Free training starts when it is created (preset `start: auto`).
         let new = Command::NewSession {
             spec: NewSessionSpec {
                 title: "Protocol".into(),
                 target_id: crate::session_api::default_target(),
-                input_mode: "simulator".into(),
+                input_mode: input_mode.into(),
                 ..NewSessionSpec::default()
             },
             reply,
@@ -59,11 +70,9 @@ async fn station(config: HubConfig, simulate: bool) -> Station {
     }
     let state = AppState {
         history: None,
-        commands,
+        commands: commands.clone(),
         events,
-        camera_settings: Arc::new(camera::CameraSettingsStore::with_audio_test_history(
-            Instant::now(),
-        )),
+        camera_settings,
         app_settings: Arc::new(app_settings::AppSettingsStore::load_from(
             std::env::temp_dir().join(format!("oosst-ws-test-{}.json", uuid::Uuid::now_v7())),
         )),
@@ -75,7 +84,12 @@ async fn station(config: HubConfig, simulate: bool) -> Station {
     let addr = listener.local_addr().expect("address");
     let app = crate::router(state, security::Policy::new(addr.port(), &[]));
     tokio::spawn(async move { axum::serve(listener, app).await });
-    Station { addr, hub, stats }
+    Station {
+        addr,
+        hub,
+        stats,
+        commands,
+    }
 }
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -108,8 +122,6 @@ struct Client {
 
 impl Client {
     async fn connect(station: &Station, resume: Option<&Client>) -> Self {
-        let origin = format!("http://127.0.0.1:{}", station.addr.port());
-        let mut socket = open(station.addr, Some(&origin)).await.expect("connect");
         let resume = resume.map(|previous| {
             let from: BTreeMap<&String, u64> = previous
                 .last_seq
@@ -120,6 +132,17 @@ impl Client {
         });
         let hello = json!({"type": "hello", "data": {"protocol": PROTOCOL, "client_id": "test",
             "client_name": "Protocol test", "want": ["*"], "resume": resume}});
+        Self::connect_hello(station, hello).await
+    }
+
+    /// Connects with the given `hello` message.
+    async fn connect_hello(station: &Station, hello: Value) -> Self {
+        let origin = format!("http://127.0.0.1:{}", station.addr.port());
+        let mut socket = open(station.addr, Some(&origin)).await.expect("connect");
+        let resume = hello["data"]
+            .get("resume")
+            .filter(|resume| !resume.is_null());
+        let last_seq = resume_seqs(resume);
         socket
             .send(Message::text(hello.to_string()))
             .await
@@ -128,7 +151,7 @@ impl Client {
             socket,
             aims: BTreeMap::new(),
             gaps: Vec::new(),
-            last_seq: resume_seqs(resume.as_ref()),
+            last_seq,
             welcome: Value::Null,
             others: Vec::new(),
         };
@@ -469,6 +492,9 @@ async fn fr_ext_005_sensor_announce_and_frames_are_validated_not_streamed() {
     let reply = client.next_json().await.expect("reply");
     assert_eq!(reply["data"]["code"], "invalid_frame");
 }
+
+#[path = "ws_spike_tests.rs"]
+mod spike;
 
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");

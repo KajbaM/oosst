@@ -44,7 +44,7 @@ import { boolCodec, useViewSetting } from './viewSettings';
 import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
-import { pushAim } from './liveAim';
+import { pushAim, retractAim } from './liveAim';
 import { formatScore } from './score';
 import { settingSchema } from './settingsSchema';
 import { StationStream, stationSocketUrl } from './stream';
@@ -242,10 +242,9 @@ export default function App() {
       onStatus: setStreamStatus,
       onEvent: (event: WireEvent) => {
         if (!active) return;
-        if (event.type === 'aim.retract' && typeof event.data === 'object' && event.data !== null) {
+        if (event.type === 'aim.retract') {
           // FR-DET-009: the station marked a provisional sample as a spike. Remove it.
-          const { seq } = event.data as { seq?: number };
-          if (typeof seq === 'number' && liveTrace.retract_sample(seq)) refreshTrace();
+          if (retractAim(liveTrace, event)) refreshTrace();
         } else if (event.type === 'aim') {
           // FR-DET-010: the flags mark an interpolated join (dashed).
           if (pushAim(liveTrace, event)) refreshTrace();

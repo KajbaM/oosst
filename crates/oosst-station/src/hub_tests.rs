@@ -458,6 +458,38 @@ fn fr_det_009_spike_delay_holds_one_frame_and_retracts_spikes() {
     assert_eq!(hub.diagnostics()["retract_unmatched"], 1);
 }
 
+/// FR-DET-009 (docs/17 §3.3): a client without `spike_delay` sees the
+/// provisional mark (flag bit `PROVISIONAL`, JSON `provisional: true`).
+/// A `spike_delay` client gets the classified sample without it.
+#[test]
+fn fr_det_009_only_clients_without_spike_delay_see_the_provisional_mark() {
+    use oosst_core::vision::flags::{PROVISIONAL, VALID};
+    let hub = hub(HubConfig::default());
+    let delayed = connect(&hub, &[ALL], true);
+    let early = connect(&hub, &[ALL], false);
+    drain(&hub, &delayed);
+    drain(&hub, &early);
+    let now = Instant::now();
+    hub.ingest(provisional(10_000, 1.0, 41), now);
+    hub.ingest(aim(20_000, 2.0), now);
+    let early_seen = of_type(&drain(&hub, &early), "aim")
+        .into_iter()
+        .map(|m| (m["data"]["flags"].clone(), m["data"]["provisional"].clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        early_seen,
+        [
+            (json!(VALID | PROVISIONAL), json!(true)),
+            (json!(VALID), Value::Null)
+        ]
+    );
+    let delayed_seen = drain(&hub, &delayed);
+    assert_eq!(seqs(&delayed_seen, "aim"), [1, 2]);
+    assert!(delayed_seen
+        .iter()
+        .all(|m| m["data"]["flags"] == json!(VALID) && m["data"]["provisional"].is_null()));
+}
+
 fn flags_spike_rejected() -> u16 {
     oosst_core::vision::flags::SPIKE | oosst_core::vision::flags::REJECTED
 }

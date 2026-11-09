@@ -82,7 +82,7 @@ Sent on `welcome` and on `{"type":"snapshot.get"}`:
 |---|---|---|---|---|
 | `state` | — | JSON | On change + 1 Hz | Devices, session status, aiming state, counters, warnings |
 | `aim` | 0x01 | binary | Batches every ≤ 16 ms | Aim samples (§3.5.1) |
-| `aim.retract` | — | JSON | Event | `{seq}` of a sample later classified as a spike (`08-vision-pipeline.md` §6.2) |
+| `aim.retract` | — | JSON | Event | `{seq, t_us}` of a provisional sample later classified as a spike (`08-vision-pipeline.md` §6.2) |
 | `episode` | — | JSON | Event | `episode.start {id, t_start_us, first_seq}`, `episode.end {id, t_end_us, kind, stored}` |
 | `shot` | — | JSON | Event | `shot.created`, `shot.updated`, `shot.metrics_patch`, `shot.deleted`, `shot.restored` (§3.6) |
 | `sound` | — | JSON | Event | Sound candidates with features summary, decision and reason |
@@ -223,7 +223,12 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - The station holds a provisional sample for `spike_delay` clients until the next `aim` message, an `aim.retract`, or 100 ms.
 - A retracted sample goes to `spike_delay` clients with `x_mm`/`y_mm` = NaN and `SPIKE` + `REJECTED` flags. Reason: the `aim` seqs stay continuous, so the client sees no gap.
 - `aim.retract` is a channel with its own `seq`. Its data is `{seq, t_us}` with the hub `seq` of the sample. Only clients with `spike_delay: false` receive it.
-- The vision pipeline releases only classified samples (one-frame look-ahead in the core). Thus live streams do not contain provisional samples yet.
+- A client with `spike_delay: false` gets a provisional sample with flag bit 13 `PROVISIONAL` (`08` §8.1). In the JSON encoding, `data.provisional` is `true`. A `spike_delay` client never sees the bit. The bit was reserved before, so older clients ignore it.
+- *Added 2026-11-09.* The camera path sends provisional samples. The core tracker holds each valid sample one frame for the spike look-ahead (`08` §6.2). The station sends the held sample as provisional, with its predicted `INTERP_JOIN` flag. The classified sample then does one of these:
+  1. A valid sample feeds the session (aiming machine, trace, storage). The station sends no second `aim` message.
+  2. A spike feeds the aiming machine as rejected. The station sends `aim.retract` with the frame seq as the producer seq.
+- Only classified samples feed the aiming machine, the shot position and storage.
+- The input loop forwards camera samples every 20 ms. At each step, it sends the newest held sample as provisional. A sample that is already classified at that step goes out classified, without a provisional copy and without `aim.retract`.
 
 **Aim records.** The station builds the record from the producer `aim` data: `x_mm`, `y_mm` (`null` = not valid), optional `flags`, `conf` (0..1 or 0..255) and `methods`. Without `flags`, a valid sample has `VALID` and an invalid sample has `REJECTED`. `episode_id` (UUID) goes to the batch header. Other fields of the producer data are not sent.
 - *Added 2026-11-09 (FR-DET-010).* Camera samples carry the tracker flags, confidence and methods. Flag bit 12 `INTERP_JOIN` (`08` §8.1) marks a valid sample that the tracker joined to the previous valid sample across a short gap. The client draws that join dashed (`display.show_interpolated`). The bit was reserved before, so older clients ignore it. The record size and the batch version do not change.

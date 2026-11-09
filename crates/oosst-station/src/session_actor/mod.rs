@@ -190,6 +190,8 @@ pub struct Actor {
     /// The actor already reported the current tracking loss from rejected
     /// samples, so a stall report of the input loop does not repeat it.
     pub(crate) camera_loss_reported: bool,
+    /// Frame seq of the provisional camera sample sent last (FR-DET-009).
+    pub(crate) camera_provisional: Option<u64>,
     shot_seq: u64,
     state_seq: u64,
     timer_seq: u64,
@@ -254,6 +256,7 @@ impl Actor {
             aim_seq: 0,
             camera_counts: diagnostics::CameraSampleCounts::default(),
             camera_loss_reported: false,
+            camera_provisional: None,
             shot_seq: 0,
             state_seq: 0,
             timer_seq: 0,

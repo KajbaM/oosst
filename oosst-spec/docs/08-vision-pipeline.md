@@ -246,7 +246,8 @@ AimSample {
 | 10 | `REJ_JUMP` | Gate: jump |
 | 11 | `REJ_NO_CANDIDATE` | No candidate found (target not visible) |
 | 12 | `INTERP_JOIN` | Live `aim` channel only: the valid sample joins the previous valid sample across a short gap (§6.3). The tracker output and `aim.v1` keep this bit 0. |
-| 13–15 | reserved | Must be 0 |
+| 13 | `PROVISIONAL` | Live `aim` channel only, for clients without `spike_delay`: the sample is not yet spike-classified (§6.2). The tracker output and `aim.v1` keep this bit 0. |
+| 14–15 | reserved | Must be 0 |
 Storage encoding: `16-data-model-and-storage.md`.
 
 ### 8.2 Preview and debug channel

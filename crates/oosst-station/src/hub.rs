@@ -18,6 +18,7 @@ use crate::diagnostics::StationStats;
 use crate::protocol::AimRecord;
 use crate::ServerEvent;
 use axum::extract::ws::Utf8Bytes;
+use oosst_core::vision::flags;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -122,18 +123,40 @@ impl Entry {
                         Value::Null
                     }
                 };
-                json!({"type": self.kind, "ch": self.ch, "seq": self.seq, "t_us": self.t_us,
-                    "data": {"x_mm": coordinate(record.x_mm), "y_mm": coordinate(record.y_mm),
-                        "flags": record.flags, "conf": record.conf, "methods": record.methods}})
+                let mut message = json!({"type": self.kind, "ch": self.ch, "seq": self.seq,
+                    "t_us": self.t_us, "data": {"x_mm": coordinate(record.x_mm),
+                    "y_mm": coordinate(record.y_mm), "flags": record.flags, "conf": record.conf,
+                    "methods": record.methods}});
+                if record.flags & flags::PROVISIONAL != 0 {
+                    message["data"]["provisional"] = json!(true);
+                }
+                message
             }
         }
     }
 
-    /// The record as a `spike_delay` client must see it: a retracted
-    /// sample has no position (FR-DET-009).
+    /// The record as the client must see it (FR-DET-009): a client without
+    /// `spike_delay` gets a provisional sample with the `PROVISIONAL` flag.
+    /// A `spike_delay` client gets a retracted sample without a position.
     pub fn effective(&self, record: AimRecord, spike_delay: bool) -> AimRecord {
+        let record = AimRecord {
+            flags: record.flags & !flags::PROVISIONAL,
+            ..record
+        };
+        let provisional = matches!(
+            self.body,
+            Body::Aim {
+                provisional: true,
+                ..
+            }
+        );
         if spike_delay && self.retracted.load(Ordering::Relaxed) {
             record.retracted()
+        } else if provisional && !spike_delay {
+            AimRecord {
+                flags: record.flags | flags::PROVISIONAL,
+                ..record
+            }
         } else {
             record
         }

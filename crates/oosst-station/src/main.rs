@@ -974,11 +974,47 @@ fn target_data(id: &str) -> Option<&'static str> {
     }
 }
 
+/// The camera samples that the input loop forwarded last.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CameraCursor {
+    /// Newest classified sample seq.
+    classified: Option<u64>,
+    /// Newest provisional sample seq.
+    provisional: Option<u64>,
+}
+
+/// Forwards every classified camera sample since the last call, valid or
+/// rejected, in order and at its own time (A6, FR-TRK-001). Then forwards
+/// the held sample as provisional, once (FR-DET-009, docs/08 §6.2). A
+/// sample that is classified before a call is forwarded classified only.
+pub(crate) async fn forward_camera_samples(
+    store: &camera::CameraSettingsStore,
+    commands: &mpsc::Sender<Command>,
+    id: &str,
+    target_id: &str,
+    cursor: &mut CameraCursor,
+) -> camera::LiveAims {
+    let aims = store.live_aims_since(id, target_id, cursor.classified);
+    cursor.classified = aims.latest_seq;
+    for sample in &aims.samples {
+        let _ = commands.send(Command::CameraSample(*sample)).await;
+    }
+    // The held sample is newer than every classified sample. It stays in
+    // its slot until the next frame, so forward each one once.
+    if let Some(held) = aims.provisional {
+        if cursor.provisional != Some(held.sample.seq) {
+            cursor.provisional = Some(held.sample.seq);
+            let _ = commands.send(Command::CameraSample(held)).await;
+        }
+    }
+    aims
+}
+
 async fn run_inputs(state: AppState) {
     let mut ticker = time::interval(Duration::from_millis(20));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut decider = shot_decision::ShotDecider::default();
-    let mut last_camera_sequence = None;
+    let mut camera_cursor = CameraCursor::default();
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
     loop {
@@ -1021,22 +1057,19 @@ async fn run_inputs(state: AppState) {
                         state.camera_settings.link.lost(id, &error, None);
                     }
                 }
-                // Forward every sample since the last poll, valid or
-                // rejected, in order and at its own time (A6, FR-TRK-001).
                 // The actor's aiming machine finds a tracking loss from the
                 // rejected samples. This loop reports a loss only when no
                 // sample arrives for `trace.gap_break_ms` (a stall).
-                let aims = state.camera_settings.live_aims_since(
+                let aims = forward_camera_samples(
+                    &state.camera_settings,
+                    &state.commands,
                     id,
                     &snapshot.target_id,
-                    last_camera_sequence,
-                );
-                last_camera_sequence = aims.latest_seq;
+                    &mut camera_cursor,
+                )
+                .await;
                 if aims.samples.iter().any(|sample| sample.aim.is_some()) {
                     camera_visible = true;
-                }
-                for sample in aims.samples {
-                    let _ = state.commands.send(Command::CameraSample(sample)).await;
                 }
                 let stalled = aims
                     .last_sample_at
@@ -1048,7 +1081,7 @@ async fn run_inputs(state: AppState) {
             }
         } else {
             state.camera_settings.stop_session_capture();
-            last_camera_sequence = None;
+            camera_cursor = CameraCursor::default();
             camera_visible = false;
             // No session wants the camera, so a loss is not retried.
             if state.camera_settings.link.status() == device_link::LinkStatus::Lost {
