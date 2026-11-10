@@ -1386,6 +1386,90 @@ test('FR-CAL-011 last shot is adjusted on the target and the calibration change 
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
 });
 
+test('FR-CAL-011 a shot of an ended session is corrected in History with scope whole session', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const created = await request.post('/api/v1/session', {
+    data: { title: 'History correction', target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+  });
+  expect(created.ok()).toBe(true);
+  const id = ((await created.json()) as { session_id: string }).session_id;
+  type StoredShot = { number: number; x_mm: number; y_mm: number; score_tenths: number };
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return ((await (await request.get('/api/v1/session')).json()) as { shots: unknown[] }).shots.length;
+      },
+      { timeout: 60_000, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(2);
+  // The running session is corrected only in Live (A5).
+  const refused = await request.post(`/api/v1/sessions/${id}/correct-shot`, {
+    data: { shot_number: 1, x_mm: 0, y_mm: 0, scope: 'session' },
+  });
+  expect(refused.status()).toBe(409);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  const stored = async () =>
+    (
+      (await (await request.get(`/api/v1/history/sessions/${id}`)).json()) as {
+        snapshot: { shots: StoredShot[] };
+      }
+    ).snapshot.shots;
+  const before = await stored();
+  const last = before.at(-1)!;
+
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page
+    .getByRole('button', { name: /History correction/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: `Replay shot ${last.number}`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: `Shot ${last.number} replay`, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Adjust shot', exact: true }).click();
+  const bar = page.getByRole('region', { name: 'Shot correction' });
+  await expect(bar).toContainText(`Correct shot ${last.number}`);
+  const canvas = page.locator('canvas.target-canvas');
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await page.mouse.click(box.x + box.width / 2 + 20, box.y + box.height / 2 - 10);
+  await expect
+    .poll(async () => Number(await canvas.getAttribute('data-correction-x')))
+    .not.toBeCloseTo(last.x_mm, 2);
+  const corrected = {
+    x: Number(await canvas.getAttribute('data-correction-x')),
+    y: Number(await canvas.getAttribute('data-correction-y')),
+  };
+  await bar.getByRole('button', { name: 'Apply…' }).click();
+  const dialog = page.getByRole('form', { name: 'Apply shot correction' });
+  await expect(dialog).toContainText('The live calibration does not change.');
+  await dialog.getByLabel(/All shots in this session/).check();
+  await expect(dialog).toContainText(`All ${before.length} shots and their traces move by the same offset.`);
+  await dialog.getByRole('button', { name: 'Apply correction' }).click();
+  await expect(bar).toHaveCount(0);
+
+  // Every shot moves by the same delta, and the core scores it again.
+  const after = await stored();
+  const dx = corrected.x - last.x_mm;
+  const dy = corrected.y - last.y_mm;
+  expect(after).toHaveLength(before.length);
+  after.forEach((shot, index) => {
+    expect(shot.x_mm).toBeCloseTo(before[index].x_mm + dx, 6);
+    expect(shot.y_mm).toBeCloseTo(before[index].y_mm + dy, 6);
+  });
+  const audit = JSON.stringify(await (await request.get(`/api/v1/sessions/${id}/audit`)).json());
+  expect(audit).toContain('recalibrate');
+  expect(audit).toContain('rescore');
+  // The shot table shows the score of the corrected shot.
+  await expect(page.locator('.history-shots tbody tr.selected td').nth(1)).toHaveText(
+    (after.at(-1)!.score_tenths / 10).toFixed(1),
+  );
+});
+
 // --- M4/M5 session runtime (docs/19 E2E-01, 04, 05, 15) -------------------
 
 type RuntimeShot = {

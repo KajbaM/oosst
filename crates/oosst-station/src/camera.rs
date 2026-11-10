@@ -542,6 +542,7 @@ impl CameraSettingsStore {
     /// A store with a calibrated synthetic camera (`synthetic-audio-camera`,
     /// 96×96 px, 1 px/mm, target `issf_10m_air_pistol`) and the frames
     /// `(arrival, u, v, valid)`. NaN coordinates mean no detection.
+    /// Nothing is saved to disk.
     #[cfg(test)]
     pub fn with_test_frames(frames: &[(Instant, f64, f64, bool)]) -> Self {
         let id = "synthetic-audio-camera";
@@ -569,7 +570,7 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
-            persist: true,
+            persist: false,
             simulator: None,
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),

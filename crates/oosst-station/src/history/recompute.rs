@@ -17,7 +17,7 @@ use oosst_core::{
     session::{resummarize, Shot, ShotId, ShotScore},
     Target,
 };
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction};
 use serde_json::{json, Value};
 
 fn error(error: impl std::fmt::Display) -> String {
@@ -65,8 +65,22 @@ fn shot_target(shot: &ShotView, session_target_id: &str) -> Result<Option<Target
 /// Runs the job for session `id` with the control time `control_ms`.
 /// Returns the job result (`docs/17` §4 `POST …/recompute`).
 pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Value, String> {
+    let transaction = connection.transaction().map_err(error)?;
+    let result = rederive(&transaction, id, control_ms)?;
+    transaction.commit().map_err(error)?;
+    Ok(result)
+}
+
+/// Re-derives the session in `transaction` and adds the `rescore` audit
+/// entry. The shot correction of a stored session (FR-CAL-011) uses it in
+/// its own transaction.
+pub(super) fn rederive(
+    transaction: &Transaction<'_>,
+    id: &str,
+    control_ms: u32,
+) -> Result<Value, String> {
     let params = MetricParams::default().with_control_ms(control_ms)?;
-    let (text, target_json, status): (String, String, String) = connection
+    let (text, target_json, status): (String, String, String) = transaction
         .query_row(
             "SELECT snapshot_json,target_json,status FROM session WHERE id=?1",
             [id],
@@ -129,7 +143,7 @@ pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Val
     for view in &snapshot.shots {
         let own = shot_target(view, &snapshot.target_id)?;
         let target = own.as_ref().unwrap_or(&session_target);
-        let points = read_points(connection, id, view)?;
+        let points = read_points(transaction, id, view)?;
         let previous = snapshot
             .shots
             .iter()
@@ -157,7 +171,6 @@ pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Val
         .map(serde_json::to_string)
         .transpose()
         .map_err(error)?;
-    let transaction = connection.transaction().map_err(error)?;
     transaction
         .execute(
             &format!(
@@ -168,7 +181,7 @@ pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Val
         )
         .map_err(error)?;
     rows::sync(
-        &transaction,
+        transaction,
         id,
         &snapshot,
         &rows::Extra::default(),
@@ -202,6 +215,5 @@ pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Val
             ],
         )
         .map_err(error)?;
-    transaction.commit().map_err(error)?;
     Ok(result)
 }

@@ -1,0 +1,464 @@
+//! Shot correction of a stored session (FR-CAL-011, FR-CAL-014; docs/10
+//! §6.6–§6.7, docs/16 §4.7a). The history writer applies it in one
+//! transaction. The session actor owns an active session (A5), so the
+//! writer refuses a session that is not ended or recovered.
+//!
+//! The core plans the correction (`plan_last_shot_correction`) with the
+//! corrected shot as the last shot. A zero change Δ moves every aim point by
+//! exactly Δ. Thus the writer moves the stored shots and samples in scope,
+//! adds a `last_shot` version for each version in scope with Z + Δ, and
+//! re-derives scores, totals and metrics with the recompute job.
+
+use super::{aim, calibration, error, recompute, SampleShift};
+use crate::session_actor::{view::CorrectionRecord, SERIES_SIZE};
+use crate::Snapshot;
+use oosst_core::{
+    correction::{plan_last_shot_correction, CorrectionError, CorrectionScope, CorrectionShot},
+    AimPosition, Target,
+};
+use rusqlite::{params, Connection};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+/// `POST /api/v1/sessions/{id}/correct-shot` (docs/17 §4.4).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShotCorrection {
+    /// The corrected shot (`ShotView::number`).
+    pub shot_number: usize,
+    /// Where the shot really landed or should have landed (mm).
+    pub x_mm: f64,
+    pub y_mm: f64,
+    #[serde(default)]
+    pub scope: CorrectionScope,
+}
+
+/// Applies `request` to the stored session `id`. Returns the plan, the new
+/// calibration versions and the recompute result.
+pub(super) fn run(
+    connection: &mut Connection,
+    id: &str,
+    request: &ShotCorrection,
+) -> Result<Value, String> {
+    let transaction = connection.transaction().map_err(error)?;
+    let (text, target_json, status): (String, String, String) = transaction
+        .query_row(
+            "SELECT snapshot_json,target_json,status FROM session WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => "Session not found".to_owned(),
+            other => other.to_string(),
+        })?;
+    match status.as_str() {
+        "ended" | "recovered" => {}
+        "discarded" => return Err("Session is discarded".to_owned()),
+        _ => return Err("Session is active: correct its last shot in Live".to_owned()),
+    }
+    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    let target: Target = serde_json::from_str(&target_json).map_err(error)?;
+    // Deleted shots are not corrected, as in Live.
+    let shots: Vec<CorrectionShot> = snapshot
+        .shots
+        .iter()
+        .filter(|shot| shot.counts_in_statistics() && shot.number <= request.shot_number)
+        .map(|shot| CorrectionShot {
+            number: shot.number,
+            episode_start_us: shot.episode_start_us,
+            x_mm: shot.x_mm,
+            y_mm: shot.y_mm,
+        })
+        .collect();
+    let Some(corrected) = shots.last().filter(|s| s.number == request.shot_number) else {
+        return Err(format!("Shot {} not found", request.shot_number));
+    };
+    let corrected_t_us = snapshot
+        .shots
+        .iter()
+        .find(|shot| shot.number == corrected.number)
+        .map_or(corrected.episode_start_us, |shot| shot.t_us);
+    let events = calibration::session_events(&transaction, id)?;
+    let zero_old = match events
+        .iter()
+        .rev()
+        .find(|event| event.t_us <= corrected_t_us)
+    {
+        Some(event) => AimPosition {
+            x_mm: event.params.zero_mm[0],
+            y_mm: event.params.zero_mm[1],
+        },
+        None => AimPosition {
+            x_mm: snapshot.zero_x_mm,
+            y_mm: snapshot.zero_y_mm,
+        },
+    };
+    let click = AimPosition {
+        x_mm: request.x_mm,
+        y_mm: request.y_mm,
+    };
+    let plan =
+        plan_last_shot_correction(&target, zero_old, &shots, click, request.scope, SERIES_SIZE)
+            .map_err(|error| match error {
+                CorrectionError::NoShot => "No shot to correct".to_owned(),
+                other => format!("Invalid correction: {other:?}"),
+            })?;
+
+    for shot in snapshot
+        .shots
+        .iter_mut()
+        .filter(|shot| shot.counts_in_statistics() && plan.moves_shot(shot.number))
+    {
+        let moved = plan.apply(AimPosition {
+            x_mm: shot.x_mm,
+            y_mm: shot.y_mm,
+        });
+        shot.x_mm = moved.x_mm;
+        shot.y_mm = moved.y_mm;
+    }
+    if snapshot.input_mode != "camera" {
+        snapshot.zero_x_mm = plan.zero_x_mm;
+        snapshot.zero_y_mm = plan.zero_y_mm;
+    }
+    snapshot.corrections.push(CorrectionRecord {
+        shot_number: plan.shot_number,
+        scope: plan.scope,
+        dx_mm: plan.dx_mm,
+        dy_mm: plan.dy_mm,
+        from_us: plan.from_us,
+        first_shot: plan.first_shot,
+        applied_us: snapshot.now_us.max(snapshot.elapsed_us),
+        applied_unix_ms: crate::session_actor::view::unix_ms(),
+    });
+    aim::shift_session(
+        &transaction,
+        id,
+        &SampleShift {
+            from_us: plan.from_us,
+            dx_mm: plan.dx_mm,
+            dy_mm: plan.dy_mm,
+        },
+    )?;
+
+    // Each version in force in the scope gets a copy with Z + Δ, at the
+    // same time or at the cut (docs/16 §4.7a).
+    let cut = plan.from_us.unwrap_or(i64::MIN);
+    let first = events
+        .iter()
+        .rposition(|event| event.t_us <= cut)
+        .unwrap_or(0);
+    let mut versions = Vec::new();
+    for event in events.get(first..).unwrap_or_default() {
+        let mut params = event.params.clone();
+        params.zero_mm[0] += plan.dx_mm;
+        params.zero_mm[1] += plan.dy_mm;
+        versions.push(calibration::derive_version(
+            &transaction,
+            id,
+            event.t_us.max(plan.from_us.unwrap_or(event.t_us)),
+            &event.version_id,
+            calibration::VersionReason::LastShot,
+            &params,
+        )?);
+    }
+    if !versions.is_empty() {
+        calibration::resolve_all(&transaction, id)?;
+    }
+
+    transaction
+        .execute(
+            "UPDATE session SET snapshot_json=?2 WHERE id=?1",
+            params![id, serde_json::to_string(&snapshot).map_err(error)?],
+        )
+        .map_err(error)?;
+    // Keep the control time of the last recompute.
+    let control_ms = snapshot
+        .shots
+        .iter()
+        .find_map(|shot| shot.metrics.as_ref()?["control_ms"].as_u64())
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or_else(oosst_core::metrics::default_control_ms);
+    let recompute = recompute::rederive(&transaction, id, control_ms)?;
+    transaction.commit().map_err(error)?;
+    Ok(json!({"correction": plan, "versions": versions, "recompute": recompute}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::{
+        calibration::{CalibrationEvent, NewVersion, VersionReason},
+        HistoryStore, HistoryWriter, RecordedPoint, SaveRequest,
+    };
+    use oosst_core::{geometry::CalibrationParams, trace::TracePoint};
+    use std::{path::PathBuf, sync::Arc};
+
+    const SESSION: &str = "ended-camera";
+
+    /// An ended camera session with 12 shots at (1, 0) mm, one trace
+    /// episode per shot and the version `zero_mm` = (0.5, 0) from t = 0.
+    async fn ended_session(name: &str) -> (PathBuf, Arc<HistoryStore>, HistoryWriter, Value) {
+        let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
+        let path = folder.join("oosst.db");
+        let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let equipment = store
+            .default_equipment_id()
+            .expect("read")
+            .expect("default");
+        let version = writer
+            .calibration_version_create(NewVersion {
+                equipment_id: equipment.clone(),
+                target_id: "issf_10m_air_pistol".to_owned(),
+                reason: VersionReason::Wizard,
+                params: CalibrationParams {
+                    zero_mm: [0.5, 0.0],
+                    ..CalibrationParams::default()
+                },
+            })
+            .await
+            .expect("version");
+        let shots = (1..=12)
+            .map(|number: i64| {
+                serde_json::from_value(json!({
+                    "id": number - 1, "episode_start_us": number * 1_000_000,
+                    "t_us": number * 1_000_000 + 500_000, "timing_approx": false,
+                    "number": number, "x_mm": 1.0, "y_mm": 0.0, "score_int": 10,
+                    "score_tenths": 108, "inner_ten": true, "counted_int": 10,
+                    "counted_tenths": 108, "series_index": (number - 1) / 10,
+                }))
+                .expect("shot")
+            })
+            .collect();
+        let points = (1..=12_i64)
+            .flat_map(|number| {
+                (0..10_i64).map(move |k| RecordedPoint {
+                    episode_start_us: number * 1_000_000,
+                    point: TracePoint {
+                        x_mm: 1.0,
+                        y_mm: 0.0,
+                        t_us: number * 1_000_000 + k * 100_000,
+                        seq: (number * 10 + k) as u64,
+                        break_before: k == 0,
+                        interpolated_join: false,
+                    },
+                })
+            })
+            .collect();
+        let snapshot = Snapshot {
+            session_id: Some(SESSION.into()),
+            status: "ended".into(),
+            title: "Ended camera session".into(),
+            target_id: "issf_10m_air_pistol".into(),
+            input_mode: "camera".into(),
+            elapsed_us: 14_000_000,
+            shots,
+            equipment_id: Some(equipment),
+            ..Default::default()
+        };
+        writer
+            .commit(SaveRequest {
+                points,
+                calibration_events: vec![CalibrationEvent {
+                    t_us: 0,
+                    version_id: version["id"].as_str().expect("id").to_owned(),
+                }],
+                ..SaveRequest::new(snapshot)
+            })
+            .await
+            .expect("saved");
+        (path, store, writer, version)
+    }
+
+    fn request(shot_number: usize, scope: CorrectionScope) -> ShotCorrection {
+        ShotCorrection {
+            shot_number,
+            x_mm: 0.0,
+            y_mm: 0.0,
+            scope,
+        }
+    }
+
+    /// x, score_tenths and calib_version_id of a shot row.
+    type StoredShot = (f64, i64, String);
+
+    /// (x, score_tenths, calib_version_id) of each shot row, and (t, x) of
+    /// the trace samples of each shot.
+    fn stored(store: &HistoryStore, path: &PathBuf) -> (Vec<StoredShot>, Vec<Vec<(i64, f64)>>) {
+        let c = Connection::open(path).expect("reader");
+        let shots = c
+            .prepare("SELECT x_mm,score_tenths,calib_version_id FROM shot ORDER BY number")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .collect()
+            })
+            .expect("shots");
+        let traces = (1..=12)
+            .map(|number| {
+                let shot = store.shot(SESSION, number).expect("read").expect("shot");
+                shot["points"]
+                    .as_array()
+                    .expect("points")
+                    .iter()
+                    .map(|point| {
+                        let t_us = point["t_us"].as_i64().expect("t");
+                        (t_us, point["x_mm"].as_f64().expect("x"))
+                    })
+                    .collect()
+            })
+            .collect();
+        (shots, traces)
+    }
+
+    fn cleanup(path: &std::path::Path) {
+        if let Some(folder) = path.parent() {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+
+    /// FR-CAL-011: a whole-session correction of an ended session moves every
+    /// shot and sample by the same delta, recomputes the scores, stores a
+    /// `last_shot` version and writes an audit entry (docs/10 §6.7).
+    #[tokio::test]
+    async fn fr_cal_011_correct_an_ended_session() {
+        let (path, store, writer, version) = ended_session("correct-session").await;
+        let result = writer
+            .correct_shot(SESSION.into(), request(12, CorrectionScope::Session))
+            .await
+            .expect("corrected");
+        assert_eq!(result["correction"]["dx_mm"], -1.0);
+        assert_eq!(result["correction"]["first_shot"], 1);
+        let versions = result["versions"].as_array().expect("versions");
+        assert_eq!(versions.len(), 1, "{result}");
+        let new = &versions[0];
+        assert_eq!(new["reason"], "last_shot");
+        assert_eq!(new["parent_id"], version["id"]);
+        assert_eq!(new["profile_id"], version["profile_id"]);
+        assert_eq!(new["params"]["zero_mm"], json!([-0.5, 0.0]));
+        assert_eq!(
+            result["recompute"]["changed_shots"]
+                .as_array()
+                .map(Vec::len),
+            Some(12)
+        );
+
+        let new_id = new["id"].as_str().expect("id");
+        let (shots, traces) = stored(&store, &path);
+        for (x_mm, score_tenths, version_id) in &shots {
+            assert_eq!((*x_mm, *score_tenths), (0.0, 109));
+            assert_eq!(version_id, new_id);
+        }
+        assert!(
+            traces.iter().flatten().all(|(_, x)| *x == 0.0),
+            "{traces:?}"
+        );
+        let detail = store.session(SESSION).expect("read").expect("session");
+        assert_eq!(detail["analysis"]["total_tenths"], 12 * 109);
+        let c = Connection::open(&path).expect("reader");
+        let payload: String = c
+            .query_row(
+                "SELECT payload_json FROM audit_entry WHERE action='recalibrate'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("one audit entry");
+        let payload: Value = serde_json::from_str(&payload).expect("JSON");
+        assert_eq!(
+            (payload["scope"].clone(), payload["dx_mm"].clone()),
+            (json!("session"), json!(-1.0))
+        );
+        let chunks: i64 = c
+            .query_row(
+                "SELECT count(*) FROM stream_chunk WHERE calib_version_id IS NOT ?1",
+                [new_id],
+                |row| row.get(0),
+            )
+            .expect("chunks");
+        assert_eq!(chunks, 0);
+        // The live calibration does not change.
+        let current: String = c
+            .query_row(
+                "SELECT current_version_id FROM calibration_profile",
+                [],
+                |row| row.get(0),
+            )
+            .expect("profile");
+        assert_eq!(current, version["id"].as_str().expect("id"));
+        drop((c, store, writer));
+        cleanup(&path);
+    }
+
+    /// FR-CAL-011, FR-CAL-014: the series scope moves the series of the
+    /// corrected shot and the later samples. Earlier series keep their
+    /// positions, scores and version. Active sessions and unknown shots are
+    /// refused.
+    #[tokio::test]
+    async fn fr_cal_014_correct_an_ended_session_series_scope() {
+        let (path, store, writer, version) = ended_session("correct-series").await;
+        let refused = |message: String, part: &str| assert!(message.contains(part), "{message}");
+        refused(
+            writer
+                .correct_shot(SESSION.into(), request(13, CorrectionScope::Series))
+                .await
+                .expect_err("unknown shot"),
+            "not found",
+        );
+        refused(
+            writer
+                .correct_shot("missing".into(), request(1, CorrectionScope::Series))
+                .await
+                .expect_err("unknown session"),
+            "not found",
+        );
+        let result = writer
+            .correct_shot(SESSION.into(), request(12, CorrectionScope::Series))
+            .await
+            .expect("corrected");
+        assert_eq!(result["correction"]["first_shot"], 11);
+        assert_eq!(result["correction"]["from_us"], 11_000_000);
+        let new = &result["versions"][0];
+        assert_eq!(new["params"]["zero_mm"], json!([-0.5, 0.0]));
+        let (shots, traces) = stored(&store, &path);
+        for (index, (x_mm, score_tenths, version_id)) in shots.iter().enumerate() {
+            if index < 10 {
+                assert_eq!((*x_mm, *score_tenths), (1.0, 108), "shot {}", index + 1);
+                assert_eq!(version_id, version["id"].as_str().expect("id"));
+            } else {
+                assert_eq!((*x_mm, *score_tenths), (0.0, 109), "shot {}", index + 1);
+                assert_eq!(version_id, new["id"].as_str().expect("id"));
+            }
+        }
+        for (t_us, x_mm) in traces.iter().flatten() {
+            let moved = *t_us >= 11_000_000;
+            assert_eq!(*x_mm, if moved { 0.0 } else { 1.0 }, "sample at {t_us}");
+        }
+        let c = Connection::open(&path).expect("reader");
+        let events: Vec<(i64, String)> = c
+            .prepare("SELECT t_us,version_id FROM calibration_event ORDER BY t_us,rowid")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect()
+            })
+            .expect("events");
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1].0, 11_000_000);
+
+        // The session that the actor runs is refused (A5).
+        let mut running: Snapshot = serde_json::from_value(
+            store.session(SESSION).expect("read").expect("session")["snapshot"].clone(),
+        )
+        .expect("snapshot");
+        running.status = "running".into();
+        writer.save(running, Vec::new()).await.expect("saved");
+        refused(
+            writer
+                .correct_shot(SESSION.into(), request(12, CorrectionScope::Session))
+                .await
+                .expect_err("active"),
+            "active",
+        );
+        drop((c, store, writer));
+        cleanup(&path);
+    }
+}

@@ -9,8 +9,9 @@
 //! - `GET /api/v1/sessions/{id}/streams/{stream_id}/chunks?t_from_us=&t_to_us=`
 //! - `GET /api/v1/sessions/{id}/attachments/{aid}`
 //! - `POST /api/v1/sessions/{id}/recompute` `{params: {control_time_ms}}`
+//! - `POST /api/v1/sessions/{id}/correct-shot` `{shot_number, x_mm, y_mm, scope}`
 
-use crate::history::{query::Rows, query::SessionFilter, HistoryStore};
+use crate::history::{correction::ShotCorrection, query::Rows, query::SessionFilter, HistoryStore};
 use crate::AppState;
 use axum::{
     body::Bytes,
@@ -204,14 +205,46 @@ pub async fn recompute(
         .recompute(id, control_ms)
         .await
         .map(Json)
-        .map_err(|message| {
-            let status = if message.contains("not found") {
-                StatusCode::NOT_FOUND
-            } else if message.contains("active") {
-                StatusCode::CONFLICT
-            } else {
-                StatusCode::INTERNAL_SERVER_ERROR
-            };
-            (status, message)
-        })
+        .map_err(writer_error)
+}
+
+/// The status of a refused history writer job.
+fn writer_error(message: String) -> ApiError {
+    let status = if message.contains("not found") {
+        StatusCode::NOT_FOUND
+    } else if message.contains("active") || message.contains("discarded") {
+        StatusCode::CONFLICT
+    } else if message.starts_with("Invalid") || message.starts_with("No shot") {
+        StatusCode::BAD_REQUEST
+    } else {
+        StatusCode::INTERNAL_SERVER_ERROR
+    };
+    (status, message)
+}
+
+/// `POST /api/v1/sessions/{id}/correct-shot` (FR-CAL-011, FR-CAL-014): the
+/// shot correction of an ended or recovered session, on the history writer.
+/// 404 for an unknown session or shot, 409 for the session that the actor
+/// runs (A5: use the Live correction), 400 for an invalid correction.
+pub async fn correct_shot(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(correction): Json<ShotCorrection>,
+) -> Result<Json<Value>, ApiError> {
+    let current = crate::session_api::snapshot(&state).await?;
+    if current.session_id.as_deref() == Some(id.as_str())
+        && matches!(current.status.as_str(), "created" | "running" | "paused")
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            "Session is active: correct its last shot in Live".to_owned(),
+        ));
+    }
+    let store = store(&state)?;
+    store
+        .writer()
+        .correct_shot(id, correction)
+        .await
+        .map(Json)
+        .map_err(writer_error)
 }

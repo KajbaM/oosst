@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crosshair, Play, RefreshCw } from 'lucide-react';
+import { Crosshair, MousePointerClick, Play, RefreshCw } from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { formatScore } from './score';
 import TargetView from './TargetView';
+import ShotCorrection from './ShotCorrection';
+import type { CorrectionScope } from './ShotCorrection';
+import { t } from './i18n';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import SessionStats from './SessionStats';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
-import type { LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
+import type { AimPoint, LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
 import { useTracePalette } from './displayPreferences';
 
 interface GroupAnalysis {
@@ -100,6 +103,9 @@ export default function HistoryView({
   const [palette] = useTracePalette();
   const classic = palette === 'classic';
   const [recordedLive, setRecordedLive] = useState<LiveMetrics | null>(null);
+  // Shot correction of an ended session (FR-CAL-011): the true position.
+  const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
+  useEffect(() => setCorrectionPoint(null), [sessionId, shotNumber]);
 
   useEffect(() => {
     let active = true;
@@ -221,7 +227,7 @@ export default function HistoryView({
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms]);
+  }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms, reload]);
 
   const shown = sessions.filter((session) =>
     `${session.title} ${session.target_id} ${session.input_mode} ${session.status}`
@@ -231,6 +237,19 @@ export default function HistoryView({
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   const metricsByNumber = new Map(metricRows?.rows.map((row) => [row.number, row.metrics]));
+  const counted = detail?.snapshot.shots.filter((shot) => shot.status !== 'deleted') ?? [];
+  const selectedShot = counted.find((shot) => shot.number === shotNumber);
+  const correctable =
+    selectedShot !== undefined &&
+    (detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered');
+  async function submitCorrection(point: AimPoint, scope: CorrectionScope) {
+    await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/correct-shot`, {
+      method: 'POST',
+      body: JSON.stringify({ shot_number: shotNumber, x_mm: point.x_mm, y_mm: point.y_mm, scope }),
+    });
+    setCorrectionPoint(null);
+    setReload((value) => value + 1);
+  }
   return (
     <main className="history-page">
       <header className="history-heading">
@@ -400,6 +419,15 @@ export default function HistoryView({
               <div className="history-target-band">
                 <div className="history-replay-heading">
                   <h3>{shotNumber ? `Shot ${shotNumber} replay` : 'Session shot group'}</h3>
+                  {correctable && !correctionPoint && (
+                    <button
+                      className="button button-secondary"
+                      title={t('history.adjustShotHelp')}
+                      onClick={() => setCorrectionPoint({ x_mm: selectedShot.x_mm, y_mm: selectedShot.y_mm })}
+                    >
+                      <MousePointerClick size={15} /> {t('history.adjustShot')}
+                    </button>
+                  )}
                   <span>
                     {shot?.shot.timing_approx
                       ? 'APPROXIMATE A/V TIMING'
@@ -411,8 +439,31 @@ export default function HistoryView({
                 {shot && shot.points.length === 0 && (
                   <div className="history-empty">No recorded trace is available for this shot.</div>
                 )}
+                {correctionPoint && selectedShot && (
+                  <ShotCorrection
+                    target={detail.target}
+                    shots={counted.filter((shot) => shot.number <= selectedShot.number)}
+                    inputMode={detail.snapshot.input_mode}
+                    point={correctionPoint}
+                    onPoint={setCorrectionPoint}
+                    onCancel={() => setCorrectionPoint(null)}
+                    stored={{
+                      laterShots: counted.filter((shot) => shot.number > selectedShot.number).length,
+                      submit: submitCorrection,
+                    }}
+                  />
+                )}
                 <TargetView
                   key={`${sessionId}:${shotNumber ?? 'group'}`}
+                  correction={
+                    correctionPoint && selectedShot
+                      ? {
+                          shotNumber: selectedShot.number,
+                          point: correctionPoint,
+                          onPoint: setCorrectionPoint,
+                        }
+                      : null
+                  }
                   target={detail.target}
                   trace={trace}
                   recorded

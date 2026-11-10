@@ -207,43 +207,80 @@ impl OpenStream {
     /// Moves stored samples by a retroactive correction (FR-CAL-014).
     fn shift(&mut self, transaction: &Transaction<'_>, shift: &SampleShift) -> Result<(), String> {
         self.close(transaction)?;
-        let rows: Vec<(i64, Vec<u8>)> = transaction
-            .prepare(
-                "SELECT chunk_index,data FROM stream_chunk WHERE stream_id=?1 AND (?2 IS NULL OR t1_us>=?2)",
-            )
-            .map_err(error)?
-            .query_map(params![self.stream_id, shift.from_us], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
-            .map_err(error)?
-            .collect::<Result<_, _>>()
-            .map_err(error)?;
-        for (index, data) in rows {
-            let mut records = decode(&data)?;
-            for timed in &mut records {
-                let moves = shift.from_us.is_none_or(|from| timed.t_us >= from);
-                if moves && timed.record.flags & FLAG_VALID != 0 {
-                    timed.record.x_mm = (f64::from(timed.record.x_mm) + shift.dx_mm) as f32;
-                    timed.record.y_mm = (f64::from(timed.record.y_mm) + shift.dy_mm) as f32;
-                }
-            }
-            let (Some(first), Some(last)) = (records.first(), records.last()) else {
-                continue;
-            };
-            let chunk = EncodedChunk {
-                t0_us: first.t_us,
-                t1_us: last.t_us,
-                n: u32::try_from(records.len()).map_err(error)?,
-                data: AimRecord::encode_chunk(first.t_us, &records)
-                    .map_err(|e| format!("{e:?}"))?,
-            };
-            let compressed = ChunkHeader::parse(&data)
-                .map(|(header, _)| header.flags & FLAG_PAYLOAD_ZSTD != 0)
-                .unwrap_or(false);
-            write_chunk(transaction, &self.stream_id, index, &chunk, compressed)?;
-        }
-        Ok(())
+        shift_stream(transaction, &self.stream_id, shift)
     }
+}
+
+/// Moves the valid samples of one stored stream by a retroactive zero
+/// correction (FR-CAL-014, docs/10 §6.7).
+fn shift_stream(
+    transaction: &Transaction<'_>,
+    stream_id: &str,
+    shift: &SampleShift,
+) -> Result<(), String> {
+    let rows: Vec<(i64, Vec<u8>)> = transaction
+        .prepare(
+            "SELECT chunk_index,data FROM stream_chunk WHERE stream_id=?1 AND (?2 IS NULL OR t1_us>=?2)",
+        )
+        .map_err(error)?
+        .query_map(params![stream_id, shift.from_us], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    for (index, data) in rows {
+        let mut records = decode(&data)?;
+        for timed in &mut records {
+            let moves = shift.from_us.is_none_or(|from| timed.t_us >= from);
+            if moves && timed.record.flags & FLAG_VALID != 0 {
+                timed.record.x_mm = (f64::from(timed.record.x_mm) + shift.dx_mm) as f32;
+                timed.record.y_mm = (f64::from(timed.record.y_mm) + shift.dy_mm) as f32;
+            }
+        }
+        let (Some(first), Some(last)) = (records.first(), records.last()) else {
+            continue;
+        };
+        let chunk = EncodedChunk {
+            t0_us: first.t_us,
+            t1_us: last.t_us,
+            n: u32::try_from(records.len()).map_err(error)?,
+            data: AimRecord::encode_chunk(first.t_us, &records).map_err(|e| format!("{e:?}"))?,
+        };
+        let compressed = ChunkHeader::parse(&data)
+            .map(|(header, _)| header.flags & FLAG_PAYLOAD_ZSTD != 0)
+            .unwrap_or(false);
+        write_chunk(transaction, stream_id, index, &chunk, compressed)?;
+    }
+    Ok(())
+}
+
+/// Moves the stored samples of an ended session by a retroactive zero
+/// correction (FR-CAL-011, docs/10 §6.7): the `aim.*` streams, and the
+/// version-1 `aim_sample` rows. A zero translation is the only change that
+/// version-1 traces accept (docs/16 §4.7a).
+pub fn shift_session(
+    transaction: &Transaction<'_>,
+    session_id: &str,
+    shift: &SampleShift,
+) -> Result<(), String> {
+    let streams: Vec<String> = transaction
+        .prepare("SELECT id FROM stream WHERE session_id=?1 AND kind LIKE 'aim.%' ORDER BY id")
+        .map_err(error)?
+        .query_map([session_id], |row| row.get(0))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    for stream_id in streams {
+        shift_stream(transaction, &stream_id, shift)?;
+    }
+    transaction
+        .execute(
+            "UPDATE aim_sample SET x_mm=x_mm+?2,y_mm=y_mm+?3 WHERE session_id=?1 AND (?4 IS NULL OR t_us>=?4)",
+            params![session_id, shift.dx_mm, shift.dy_mm, shift.from_us],
+        )
+        .map_err(error)?;
+    Ok(())
 }
 
 impl AimStreams {

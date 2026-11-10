@@ -217,6 +217,8 @@ Recomputation uses the stored raw detections (§8). Scores and metrics are re-de
 
 Because Z is the last term of the transform (§4.6, `a = R·a_cam + Z`), a zero change Δ moves every aim point computed with it by exactly Δ. A zero-only correction is therefore applied retroactively by translating the stored shots and trace samples in scope (samples at or after the episode start of the first repositioned shot) and re-scoring the shots; this equals recomputation from raw detections. Corrections that change scale, roll or orientation still need the raw recomputation above. The session stores each applied correction (shot, scope, Δ, first moved shot, cut-off time, time applied) as its audit entry. Camera sessions update the camera calibration zero for the target, so later sessions use it; simulator sessions keep Z in the session.
 
+**Correction of a stored session (FR-CAL-011).** In History, the user can correct any shot of an ended or recovered session with the same click, nudge and scope prompt. The corrected shot takes the place of the last shot in the plan, so later shots always move: `from_shot` moves the corrected shot and all later shots, and `series` moves its series and all later shots. The station translates the stored shots and samples (also the version-1 `aim_sample` rows), and re-derives the scores, totals and metrics with the recompute job. The audit log records the correction and the rescore. The live calibration does not change, because the mount can have moved since the session. A running or paused session is corrected only in Live, because the session actor owns it (A5).
+
 ---
 
 ## 7. Reduced-distance practice
@@ -240,6 +242,7 @@ h = h_eye + (H_target_real − h_eye) · D / D_nom
 - Every aim sample is attributable to one calibration version, through version-change events in the session stream.
 - The station applies the current version of the current equipment profile and the target to live samples and shots. The camera path does not read the library. The station loads the versions on equipment change and at startup, and swaps them in as one immutable value (A4).
 - The input loop knows the version of each sample. Before the first sample of a new version, it tells the session actor, which records the version-change event at the time of that frame. The first event of a camera session is at t = 0.
+- The correction of a stored session (§6.7) adds, for each version in force in the scope, a version with Z + Δ and reason `last_shot`. Its parent is the version that it copies. Each new version gets an event at the time of the copied event, or at the cut-off time when that is later. The current version of the profile does not change.
 - A manual change of the orientation or the roll creates a version with reason `manual` (`17` §4.3). The station refuses it while a session is running or paused, because the samples of the session are not recomputed.
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).
 - Without a version (simulator mode, no library), the station uses the scale and zero of the camera calibration in the station settings file, with the default orientation, roll and reference pixel.

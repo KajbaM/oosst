@@ -20,8 +20,9 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 3. Versioned corrections (FR-CAL-011, FR-CAL-012)
 
-- [ ] 3.1 Make nudge, numeric zero and last-shot correction create versions with reasons `nudge`, `manual` and `last_shot`. Verify: `fr_cal_012_nudge_creates_a_version`.
-- [ ] 3.2 Add last-shot correction of ended sessions to History, with scope. Verify: `fr_cal_011_correct_an_ended_session` and a Playwright test.
+- [x] 3.1 Make nudge, numeric zero and last-shot correction create versions with reasons `nudge`, `manual` and `last_shot`. Verify: `fr_cal_012_nudge_creates_a_version`.
+- [x] 3.2 Add last-shot correction of ended sessions to History, with scope. Verify: `fr_cal_011_correct_an_ended_session` and a Playwright test.
+- [ ] 3.3 After a History correction or a recompute of a session that the session actor still holds (ended), make the actor drop or reload that session, so its next save cannot overwrite the stored changes and the Live view shows the corrected positions. Verify: station test that corrects an ended session in History, then discards and undoes the discard, and the corrected positions stay.
 
 ## 4. Recompute over the timeline (FR-CAL-014, FR-DATA-007)
 

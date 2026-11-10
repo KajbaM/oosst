@@ -373,6 +373,10 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             post(sessions_api::recompute),
         )
         .route(
+            "/api/v1/sessions/{id}/correct-shot",
+            post(sessions_api::correct_shot),
+        )
+        .route(
             "/api/v1/shooters",
             get(shooters_api::list).post(shooters_api::create),
         )

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, X } from 'lucide-react';
 import { shot_correction_preview_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
+import { t } from './i18n';
 import { formatScore } from './score';
 import { settingSchema } from './settingsSchema';
 import type { AimPoint, Shot, Snapshot, Target } from './types';
@@ -27,7 +28,15 @@ interface Props {
   point: AimPoint;
   onPoint: (point: AimPoint) => void;
   onCancel: () => void;
-  onApplied: (snapshot: Snapshot) => void;
+  onApplied?: (snapshot: Snapshot) => void;
+  /**
+   * A stored session (History): the last of `shots` is the corrected shot,
+   * `laterShots` shots follow it, and `submit` applies the correction.
+   */
+  stored?: {
+    laterShots: number;
+    submit: (point: AimPoint, scope: CorrectionScope) => Promise<void>;
+  };
 }
 
 // Nudge steps and default come from `calibration.nudge_step_mm` (A3).
@@ -61,6 +70,14 @@ const SCOPES: {
   },
 ];
 
+/** The scope text for a stored session, where later shots move too. */
+function storedScope(scope: CorrectionScope, preview: Preview, shot: number, laterShots: number) {
+  const moved = preview.moved_shots + laterShots;
+  if (scope === 'session') return t('correction.stored.session', { moved });
+  if (scope === 'series') return t('correction.stored.series', { first: preview.plan.first_shot, moved });
+  return t('correction.stored.fromShot', { shot, moved });
+}
+
 function signed(value: number) {
   return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`;
 }
@@ -78,6 +95,7 @@ export default function ShotCorrection({
   onPoint,
   onCancel,
   onApplied,
+  stored,
 }: Props) {
   const last = shots.at(-1);
   const [step, setStep] = useState(NUDGE_DEFAULT);
@@ -128,11 +146,15 @@ export default function ShotCorrection({
     setBusy(true);
     setError('');
     try {
-      const result = await requestJson<{ session: Snapshot }>('/api/v1/session/correct-shot', {
-        method: 'POST',
-        body: JSON.stringify({ x_mm: point.x_mm, y_mm: point.y_mm, scope }),
-      });
-      onApplied(result.session);
+      if (stored) {
+        await stored.submit(point, scope);
+      } else {
+        const result = await requestJson<{ session: Snapshot }>('/api/v1/session/correct-shot', {
+          method: 'POST',
+          body: JSON.stringify({ x_mm: point.x_mm, y_mm: point.y_mm, scope }),
+        });
+        onApplied?.(result.session);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Correction failed');
     } finally {
@@ -253,13 +275,20 @@ export default function ShotCorrection({
                     />
                     <span>
                       <strong>{option.label}</strong>
-                      <small>{optionPreview ? option.describe(optionPreview, last.number) : ''}</small>
+                      <small>
+                        {optionPreview
+                          ? stored
+                            ? storedScope(option.value, optionPreview, last.number, stored.laterShots)
+                            : option.describe(optionPreview, last.number)
+                          : ''}
+                      </small>
                     </span>
                   </label>
                 );
               })}
             </fieldset>
-            {inputMode === 'camera' && (
+            {stored && <p className="dialog-hint">{t('correction.stored.note')}</p>}
+            {!stored && inputMode === 'camera' && (
               <p className="dialog-hint">
                 The camera zero offset for this target is updated, so later sessions use it too.
               </p>

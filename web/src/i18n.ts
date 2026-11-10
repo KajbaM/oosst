@@ -133,6 +133,16 @@ const en = {
   'calibration.versionSummary': '{time} · {reason} · rotation {rotate}° · roll {roll}° · zero {x}, {y} mm',
   'calibration.loadError': 'Could not load the calibration: {message}',
   'calibration.saveError': 'Could not save the orientation: {message}',
+  'correction.stored.fromShot':
+    'Shot {shot} and all later shots move ({moved}). Earlier shots keep their positions.',
+  'correction.stored.series':
+    'Shots from {first} to the end of the session move ({moved}). Earlier series keep their positions.',
+  'correction.stored.session': 'All {moved} shots and their traces move by the same offset.',
+  'correction.stored.note':
+    'The station moves the stored shots and traces and calculates the scores again. The live calibration does not change.',
+  'history.adjustShot': 'Adjust shot',
+  'history.adjustShotHelp':
+    'Move the selected shot to where it really landed and correct the calibration of this session',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -37,7 +37,7 @@ pub use view::{ShotView, Snapshot};
 
 /// Shots per series for the correction scope `series` when the preset has
 /// no series size (matches the UI and `session_stats` default).
-const SERIES_SIZE: usize = 10;
+pub(crate) const SERIES_SIZE: usize = 10;
 
 /// Time before the flush deadline at which the actor commits trace
 /// samples (one 33 ms tick plus the write; NFR-REL-001).

@@ -6,6 +6,7 @@
 //! - `rows`: the normalised docs/16 §4.3 rows from the session snapshot.
 //! - `aim`: the `aim.v1` stream chunks.
 //! - `recompute`: the FR-DATA-007 recompute job.
+//! - `correction`: the shot correction of a stored session (FR-CAL-011).
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
@@ -13,6 +14,7 @@
 
 mod aim;
 pub mod calibration;
+pub mod correction;
 pub mod equipment;
 pub mod query;
 mod recompute;
@@ -110,6 +112,11 @@ enum Op {
     Recompute {
         id: String,
         control_ms: u32,
+    },
+    /// Shot correction of a stored session (FR-CAL-011).
+    CorrectShot {
+        id: String,
+        correction: correction::ShotCorrection,
     },
     Fingerprints(Value),
     /// Create a shooter (`None`) or patch one (FR-PRO-001).
@@ -256,6 +263,16 @@ impl HistoryWriter {
         self.send(Op::Recompute { id, control_ms }).await
     }
 
+    /// Corrects a shot of an ended or recovered session (FR-CAL-011,
+    /// FR-CAL-014).
+    pub async fn correct_shot(
+        &self,
+        id: String,
+        correction: correction::ShotCorrection,
+    ) -> Result<Value, String> {
+        self.send(Op::CorrectShot { id, correction }).await
+    }
+
     /// Stores the shot fingerprints of the default equipment profile.
     pub async fn save_fingerprints(&self, fingerprints: Value) -> Result<(), String> {
         self.send(Op::Fingerprints(fingerprints)).await.map(|_| ())
@@ -376,6 +393,11 @@ impl Writer {
                     self.stats.recomputed.fetch_add(1, Ordering::Relaxed);
                 }
                 result
+            }
+            Op::CorrectShot { id, correction } => {
+                self.cache.clear();
+                self.aim.forget(id);
+                correction::run(&mut self.connection, id, correction)
             }
             Op::Fingerprints(value) => self
                 .connection

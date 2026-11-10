@@ -417,3 +417,200 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     drop((state, store, writer));
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// Sends frames `ks` of a target near the centre through the camera path.
+async fn feed(
+    camera: &camera::CameraSettingsStore,
+    commands: &mpsc::Sender<Command>,
+    tracker: &mut Tracker,
+    cursor: &mut crate::CameraCursor,
+    started: Instant,
+    ks: std::ops::Range<u64>,
+) {
+    let blank = vec![200; 96 * 96];
+    let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
+    for k in ks {
+        let detector = Fixed(CENTRE + 0.1 * (k % 5) as f64, CENTRE);
+        let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
+        camera.record_test_output(CAMERA, &released, started, (96, 96));
+        crate::forward_camera_samples(camera, commands, CAMERA, TARGET, cursor).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// FR-CAL-012, FR-CAL-011, FR-CAL-015: in a camera session, a nudge one
+/// step right (`POST /api/v1/session/zero`) adds `calibration.nudge_step_mm`
+/// to zero x and stores a `nudge` version. A numeric zero entry stores a
+/// `manual` version and a last-shot correction a `last_shot` version. The
+/// session records an event for each version (docs/10 §6.6, §8).
+#[tokio::test]
+async fn fr_cal_012_nudge_creates_a_version() {
+    use crate::zero::{change_zero, ZeroRequest};
+    use axum::{extract::State, Json};
+    use oosst_core::correction::{CorrectionScope, NudgeArrow, ZeroChange};
+    let folder = std::env::temp_dir().join(format!("oosst-calib-nudge-{}", uuid::Uuid::now_v7()));
+    let path = folder.join("oosst.db");
+    let (store, writer) = crate::history::HistoryStore::open(path.clone()).expect("database");
+    let equipment = store
+        .default_equipment_id()
+        .expect("read")
+        .expect("default");
+    let camera = Arc::new(camera::CameraSettingsStore::with_test_frames(&[]));
+    camera.set_test_equipment(&equipment);
+    let (commands, receiver) = mpsc::channel(128);
+    let (events, _) = broadcast::channel(4096);
+    tokio::spawn(crate::session_actor::run_actor_with_history(
+        receiver,
+        events.clone(),
+        Some(writer.clone()),
+    ));
+    let stats = Arc::new(StationStats::new());
+    let state = AppState {
+        history: Some(Arc::clone(&store)),
+        commands: commands.clone(),
+        events,
+        camera_settings: Arc::clone(&camera),
+        app_settings: Arc::new(app_settings::AppSettingsStore::load_from(
+            folder.join("app-settings.json"),
+        )),
+        audio: Arc::new(audio::AudioService::new()),
+        hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
+        stats,
+    };
+    crate::calibration_sync::import(&state)
+        .await
+        .expect("import");
+    let current = || {
+        let version = camera.calibration_version(TARGET).expect("version");
+        let row = store
+            .calibration_current(&equipment, TARGET)
+            .expect("read")
+            .expect("profile");
+        assert_eq!(row["version"]["id"], version.id.as_str());
+        (
+            version.id.clone(),
+            row["version"]["reason"].clone(),
+            version.params.zero_mm,
+        )
+    };
+    let (import, reason, zero) = current();
+    assert_eq!((reason, zero), (json!("import"), [0.0, 0.0]));
+    ask(&commands, |reply| Command::NewSession {
+        spec: NewSessionSpec {
+            title: "Zero changes".into(),
+            target_id: TARGET.into(),
+            input_mode: "camera".into(),
+            equipment_id: Some(equipment.clone()),
+            ..NewSessionSpec::default()
+        },
+        reply,
+    })
+    .await;
+    let config = TrackerConfig::from_settings(
+        &oosst_core::settings::Settings::default(),
+        10_000,
+        ScaleHints::default(),
+    )
+    .expect("tracker configuration");
+    let mut tracker = Tracker::new(config);
+    let mut cursor = crate::CameraCursor::default();
+    let started = Instant::now();
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        0..10,
+    )
+    .await;
+
+    // One step right.
+    let step_mm = oosst_core::settings::Settings::default()
+        .calibration
+        .nudge_step_mm;
+    let zero = |change| {
+        change_zero(
+            State(state.clone()),
+            Json(ZeroRequest {
+                change,
+                scope: Some(CorrectionScope::FromNow),
+            }),
+        )
+    };
+    let Json(nudged) = zero(ZeroChange::Nudge {
+        direction: NudgeArrow::Right,
+        step_mm,
+    })
+    .await
+    .expect("nudge");
+    assert_eq!(nudged["camera_zero"]["zero_x_mm"], step_mm);
+    let (nudge, reason, zero_mm) = current();
+    assert_eq!((reason, zero_mm), (json!("nudge"), [step_mm, 0.0]));
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        10..20,
+    )
+    .await;
+
+    // Numeric zero entry.
+    let _ = zero(ZeroChange::Set {
+        x_mm: 1.0,
+        y_mm: -1.0,
+    })
+    .await
+    .expect("numeric zero");
+    let (manual, reason, zero_mm) = current();
+    assert_eq!((reason, zero_mm), (json!("manual"), [1.0, -1.0]));
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        20..30,
+    )
+    .await;
+
+    // Last-shot correction: Z_new = Z_old + (p_click − p_last).
+    ask(&commands, |reply| Command::CameraShot {
+        x_mm: 2.0,
+        y_mm: 0.0,
+        reply,
+    })
+    .await;
+    let body = serde_json::from_value(json!({"x_mm": 0.0, "y_mm": 0.5})).expect("request");
+    let _ = crate::session_api::correct_shot(State(state.clone()), Json(body))
+        .await
+        .expect("correction");
+    let (last_shot, reason, zero_mm) = current();
+    assert_eq!((reason, zero_mm), (json!("last_shot"), [-1.0, -0.5]));
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        30..40,
+    )
+    .await;
+    ask(&commands, |reply| Command::Action {
+        name: "session.end".into(),
+        args: Value::Null,
+        reply,
+    })
+    .await;
+
+    let c = rusqlite::Connection::open(&path).expect("reader");
+    let recorded: Vec<String> = c
+        .prepare("SELECT version_id FROM calibration_event ORDER BY t_us,rowid")
+        .and_then(|mut statement| statement.query_map([], |row| row.get(0))?.collect())
+        .expect("events");
+    assert_eq!(recorded, [import, nudge, manual, last_shot]);
+    drop((c, state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}

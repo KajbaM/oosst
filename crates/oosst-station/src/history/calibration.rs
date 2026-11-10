@@ -106,6 +106,112 @@ pub(super) fn resolve_shots(transaction: &Transaction<'_>, session_id: &str) -> 
         .map_err(error)
 }
 
+/// A stored version change of a session with the parameters of its
+/// version.
+pub(super) struct StoredEvent {
+    pub t_us: i64,
+    pub version_id: String,
+    pub params: CalibrationParams,
+}
+
+/// The version changes of a session in resolution order (`t_us`, then
+/// insertion).
+pub(super) fn session_events(
+    transaction: &Transaction<'_>,
+    session_id: &str,
+) -> Result<Vec<StoredEvent>, String> {
+    let rows: Vec<(i64, String, String)> = transaction
+        .prepare(
+            "SELECT e.t_us,e.version_id,v.params_json FROM calibration_event e
+            JOIN calibration_version v ON v.id=e.version_id WHERE e.session_id=?1
+            ORDER BY e.t_us,e.rowid",
+        )
+        .map_err(error)?
+        .query_map([session_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    rows.into_iter()
+        .map(|(t_us, version_id, params)| {
+            let params = serde_json::from_str(&params)
+                .map_err(|e| format!("Calibration version {version_id}: {e}"))?;
+            Ok(StoredEvent {
+                t_us,
+                version_id,
+                params,
+            })
+        })
+        .collect()
+}
+
+/// Appends a version derived from `parent_id` to the profile of the parent
+/// and records it in the session at `t_us`. The current version of the
+/// profile does not change: the correction of a stored session does not
+/// change the live calibration (docs/16 §4.7a). Returns the version row.
+pub(super) fn derive_version(
+    transaction: &Transaction<'_>,
+    session_id: &str,
+    t_us: i64,
+    parent_id: &str,
+    reason: VersionReason,
+    params: &CalibrationParams,
+) -> Result<Value, String> {
+    let id = uuid::Uuid::now_v7().to_string();
+    transaction
+        .execute(
+            &format!(
+                "INSERT INTO calibration_version(id,profile_id,created_utc,reason,params_json,parent_id)
+                SELECT ?1,profile_id,{NOW_UTC},?2,?3,id FROM calibration_version WHERE id=?4"
+            ),
+            params![
+                id,
+                reason.as_str(),
+                serde_json::to_string(params).map_err(error)?,
+                parent_id
+            ],
+        )
+        .map_err(error)?;
+    insert_events(
+        transaction,
+        session_id,
+        &[CalibrationEvent {
+            t_us,
+            version_id: id.clone(),
+        }],
+    )?;
+    find_version(transaction, &id)?
+        .ok_or_else(|| "The derived calibration version was not stored".to_owned())
+}
+
+/// Resolves the version of every shot and every `aim.*` chunk of a session
+/// again, after new events (docs/16 §4.7a).
+pub(super) fn resolve_all(transaction: &Transaction<'_>, session_id: &str) -> Result<(), String> {
+    const LAST_EVENT: &str = "(SELECT e.version_id FROM calibration_event e WHERE e.session_id=?1
+        AND e.t_us<=TIME ORDER BY e.t_us DESC,e.rowid DESC LIMIT 1)";
+    transaction
+        .execute(
+            &format!(
+                "UPDATE shot SET calib_version_id={} WHERE session_id=?1",
+                LAST_EVENT.replace("TIME", "shot.t_shot_us")
+            ),
+            [session_id],
+        )
+        .map_err(error)?;
+    transaction
+        .execute(
+            &format!(
+                "UPDATE stream_chunk SET calib_version_id={} WHERE stream_id IN
+                (SELECT id FROM stream WHERE session_id=?1 AND kind LIKE 'aim.%')",
+                LAST_EVENT.replace("TIME", "stream_chunk.t0_us")
+            ),
+            [session_id],
+        )
+        .map(|_| ())
+        .map_err(error)
+}
+
 const PROFILE_COLUMNS: &str =
     "id,equipment_id,target_id,distance_m,print_scale,current_version_id,created_utc";
 const VERSION_COLUMNS: &str = "id,profile_id,created_utc,reason,params_json,parent_id";
