@@ -13,7 +13,7 @@
 //! sample is stored as a not-valid record (x and y NaN, flag `REJECTED`) at
 //! the time of that sample (docs/21 Q-DATA-5).
 
-use crate::history::{RecordedPoint, SampleShift};
+use crate::history::{calibration::CalibrationEvent, RecordedPoint, SampleShift};
 use oosst_core::{
     settings::{Compression, StorageSettings},
     stream::{
@@ -54,6 +54,9 @@ struct OpenStream {
 #[derive(Clone, Default)]
 pub struct AimStreams {
     open: Option<OpenStream>,
+    /// Session and times of calibration version changes that the open
+    /// chunk has not passed yet. A chunk never spans a change.
+    splits: Vec<(String, i64)>,
 }
 
 fn record(point: &TracePoint) -> AimRecord {
@@ -128,7 +131,10 @@ fn write_chunk(
     transaction
         .prepare_cached(
             "INSERT INTO stream_chunk(stream_id,chunk_index,t0_us,t1_us,n,codec,calib_version_id,data)
-            VALUES(?1,?2,?3,?4,?5,?6,NULL,?7) ON CONFLICT(stream_id,chunk_index) DO UPDATE SET
+            VALUES(?1,?2,?3,?4,?5,?6,(SELECT e.version_id FROM calibration_event e JOIN stream s
+                ON s.session_id=e.session_id WHERE s.id=?1 AND e.t_us<=?3
+                ORDER BY e.t_us DESC,e.rowid DESC LIMIT 1),?7)
+            ON CONFLICT(stream_id,chunk_index) DO UPDATE SET
             t0_us=excluded.t0_us,t1_us=excluded.t1_us,n=excluded.n,codec=excluded.codec,data=excluded.data",
         )
         .map_err(error)?
@@ -261,11 +267,18 @@ impl AimStreams {
         snapshot: &crate::Snapshot,
         points: &[RecordedPoint],
         shifts: &[SampleShift],
+        calibration: &[CalibrationEvent],
         storage: &StorageSettings,
     ) -> Result<(), String> {
         let Some(session_id) = snapshot.session_id.as_deref() else {
             return Ok(());
         };
+        self.splits.retain(|(session, _)| session == session_id);
+        self.splits.extend(
+            calibration
+                .iter()
+                .map(|event| (session_id.to_owned(), event.t_us)),
+        );
         let (input_mode, status) = (snapshot.input_mode.as_str(), snapshot.status.as_str());
         if self
             .open
@@ -286,9 +299,20 @@ impl AimStreams {
             open.shift(transaction, shift)?;
         }
         for point in points {
-            if open
-                .episode_start_us
-                .is_some_and(|start| start != point.episode_start_us)
+            let last_us = open.records.last().map(|timed| timed.t_us);
+            let passed = self
+                .splits
+                .iter()
+                .filter(|(_, t_us)| *t_us <= point.point.t_us)
+                .count();
+            let split = self
+                .splits
+                .drain(..passed)
+                .any(|(_, t_us)| last_us.is_some_and(|last_us| last_us < t_us));
+            if split
+                || open
+                    .episode_start_us
+                    .is_some_and(|start| start != point.episode_start_us)
             {
                 open.close(transaction)?;
             }

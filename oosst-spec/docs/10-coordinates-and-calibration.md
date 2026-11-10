@@ -236,6 +236,9 @@ h = h_eye + (H_target_real − h_eye) · D / D_nom
 
 - Every change to `orientation`, `s_locked`, `φ`, `Z`, `lens.*` or `p0` creates a new immutable **calibration version** record with a timestamp and reason.
 - Every aim sample is attributable to one calibration version, through version-change events in the session stream.
+- The station applies the current version of the current equipment profile and the target to live samples and shots. The camera path does not read the library. The station loads the versions on equipment change and at startup, and swaps them in as one immutable value (A4).
+- The input loop knows the version of each sample. Before the first sample of a new version, it tells the session actor, which records the version-change event at the time of that frame. The first event of a camera session is at t = 0.
+- Without a version (simulator mode, no library), the station uses the scale and zero of the camera calibration in the station settings file, with the default orientation, roll and reference pixel.
 - Raw detections (u_r, v_r, r, quality) are always stored. Therefore:
   - a later correction can be applied retroactively (§6.7);
   - analysis tools can compare raw and calibrated values;

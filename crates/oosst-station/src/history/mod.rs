@@ -82,6 +82,8 @@ pub struct SaveRequest {
     pub shifts: Vec<SampleShift>,
     pub extra: Extra,
     pub snippets: Vec<SnippetAttachment>,
+    /// Calibration version changes of the session stream (FR-CAL-015).
+    pub calibration_events: Vec<calibration::CalibrationEvent>,
     pub settings: Arc<Settings>,
 }
 
@@ -94,6 +96,7 @@ impl SaveRequest {
             shifts: Vec::new(),
             extra: Extra::default(),
             snippets: Vec::new(),
+            calibration_events: Vec::new(),
             settings: Arc::new(Settings::default()),
         }
     }
@@ -115,15 +118,11 @@ enum Op {
     Equipment(Option<String>, equipment::EquipmentPatch),
     /// Get or create the calibration profile of an equipment and a target
     /// (FR-CAL-015).
-    // The session actor uses these from `calibration-versions` group 2.
-    #[cfg_attr(not(test), expect(dead_code))]
     CalibrationProfile {
         equipment_id: String,
         target_id: String,
     },
     /// Append a calibration version (FR-CAL-015).
-    // The session actor uses these from `calibration-versions` group 2.
-    #[cfg_attr(not(test), expect(dead_code))]
     CalibrationVersion(calibration::NewVersion),
 }
 
@@ -297,8 +296,6 @@ impl HistoryWriter {
 
     /// The calibration profile of the equipment and the target. Creates an
     /// empty profile when none exists (FR-CAL-015).
-    // The session actor uses these from `calibration-versions` group 2.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub async fn calibration_profile(
         &self,
         equipment_id: String,
@@ -313,8 +310,6 @@ impl HistoryWriter {
 
     /// Appends an immutable calibration version and makes it current.
     /// Returns the version row (FR-CAL-015).
-    // The session actor uses these from `calibration-versions` group 2.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub async fn calibration_version_create(
         &self,
         version: calibration::NewVersion,
@@ -874,6 +869,8 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
             ],
         )
         .map_err(error)?;
+    // Events first: shots and chunks resolve their version from them.
+    calibration::insert_events(&transaction, id, &request.calibration_events)?;
     rows::sync(
         &transaction,
         id,
@@ -881,11 +878,13 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         &request.extra,
         &mut writer.cache,
     )?;
+    calibration::resolve_shots(&transaction, id)?;
     writer.aim.write(
         &transaction,
         snapshot,
         &request.points,
         &request.shifts,
+        &request.calibration_events,
         &request.settings.storage,
     )?;
     for snippet in &request.snippets {

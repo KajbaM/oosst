@@ -80,6 +80,12 @@ pub enum Command {
     TrackingLost,
     /// One camera frame's tracker sample, valid or rejected (FR-TRK-001).
     CameraSample(camera::CameraSample),
+    /// The camera samples from the frame at `at` use this calibration
+    /// version (FR-CAL-015).
+    CalibrationVersion {
+        at: Instant,
+        version_id: String,
+    },
     AudioShot {
         at: Instant,
         aim: Result<camera::TriggerAim, String>,
@@ -222,6 +228,11 @@ pub struct Actor {
     pub(crate) pending_audio: Option<AudioMeta>,
     /// Snippets to store with the next commit (FR-SHOT-009).
     pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
+    /// The calibration version of the camera samples (FR-CAL-015), the
+    /// time of its event and the events to store with the next commit.
+    calibration_version: Option<String>,
+    calibration_event_us: Option<i64>,
+    pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
     /// Snippets whose sound event is not logged yet (bounded).
     pub(crate) unmatched_snippets: VecDeque<(u64, u32, Arc<Vec<i16>>, Instant)>,
     /// Stored snippets of rejected candidates in this session (cap 300).
@@ -275,6 +286,9 @@ impl Actor {
             pending_deletes: Vec::new(),
             pending_audio: None,
             pending_snippets: Vec::new(),
+            calibration_version: None,
+            calibration_event_us: None,
+            pending_calibration_events: Vec::new(),
             unmatched_snippets: VecDeque::new(),
             rejected_snippets: 0,
             dirty: false,
@@ -412,18 +426,21 @@ async fn commit_history(
     let points = std::mem::take(&mut actor.recorded_points);
     let shifts = std::mem::take(&mut actor.pending_shifts);
     let snippets = std::mem::take(&mut actor.pending_snippets);
+    let calibration_events = std::mem::take(&mut actor.pending_calibration_events);
     let request = history::SaveRequest {
         snapshot: actor.snapshot.clone(),
         points: points.clone(),
         shifts: shifts.clone(),
         extra: actor.storage_extra(),
         snippets: snippets.clone(),
+        calibration_events: calibration_events.clone(),
         settings: Arc::clone(&actor.settings),
     };
     if let Err(error) = writer.commit(request).await {
         actor.recorded_points = points;
         actor.pending_shifts = shifts;
         actor.pending_snippets = snippets;
+        actor.pending_calibration_events = calibration_events;
         actor.rollback(saved.snapshot.clone(), saved.engine.clone());
         return Err(format!("History write failed; session stopped: {error}"));
     }
@@ -473,6 +490,9 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::TrackingLost) => actor.tracking_lost(),
                 Some(Command::CameraSample(sample)) => actor.camera_sample(sample),
+                Some(Command::CalibrationVersion { at, version_id }) => {
+                    actor.calibration_version(at, version_id);
+                }
                 Some(Command::AudioShot { at, aim, meta, reply }) => {
                     actor.pending_audio = meta;
                     let mut result = actor.record_audio_shot(at, aim);

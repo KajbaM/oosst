@@ -327,6 +327,8 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 
 Calibration profiles, implementation status (FR-CAL-015):
 - The endpoints are read-only. Calibration changes create versions in the station.
+- These calls create a version of the current equipment profile and the target, when the selected camera changes: `POST /api/v1/devices/cameras/{id}/calibration/scale` (reason `wizard`), `PUT …/calibration/zero` (`manual`), `POST /api/v1/session/zero` (`nudge` or `manual`) and `POST /api/v1/session/correct-shot` (`last_shot`). A call that does not change the values creates no version. A failed version write returns 500. Simulator mode creates no versions.
+- `session.new` creates the empty profile of the equipment and the target when none exists.
 - `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns `{profiles}`, ordered by equipment and target. Both filters are optional.
 - `GET /api/v1/calibration-profiles/{id}` returns one profile. `GET /api/v1/calibration-profiles/{id}/versions` returns `{versions}`, oldest first.
 - `GET /api/v1/calibration-profiles/current?target_id=&equipment_id=` returns `{profile, version}` for the equipment and the target. Without `equipment_id`, the current equipment profile applies. `version` is `null` for an empty profile.

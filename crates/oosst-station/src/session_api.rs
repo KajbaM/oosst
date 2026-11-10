@@ -257,6 +257,15 @@ pub async fn new_session(
     check_shooter(&state, request.shooter_id.clone()).await?;
     let (equipment_id, equipment_projectile_mm) =
         session_equipment(&state, request.equipment_id).await?;
+    // The calibration profile of the equipment and the target exists
+    // from the session start (FR-CAL-015).
+    if let (Some(history), Some(equipment)) = (&state.history, &equipment_id) {
+        history
+            .writer()
+            .calibration_profile(equipment.clone(), target_id.clone())
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    }
     if camera {
         // The equipment control values apply before the first frame
         // (FR-PRO-002, FR-CAP-007).
@@ -324,6 +333,14 @@ pub async fn correct_shot(
                     &state.camera_settings,
                 )
                 .map_err(|error| (StatusCode::CONFLICT, error))?;
+                crate::calibration_sync::record(
+                    &state,
+                    device,
+                    &current.target_id,
+                    crate::history::calibration::VersionReason::LastShot,
+                )
+                .await
+                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
                 camera_zero =
                     json!({"zero_x_mm": updated.zero_x_mm, "zero_y_mm": updated.zero_y_mm});
             }

@@ -151,6 +151,9 @@ impl Actor {
         self.recorded_points.clear();
         self.unmatched_snippets.clear();
         self.rejected_snippets = 0;
+        self.calibration_version = None;
+        self.calibration_event_us = None;
+        self.pending_calibration_events.clear();
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())

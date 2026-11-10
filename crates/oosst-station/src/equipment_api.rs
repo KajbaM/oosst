@@ -169,7 +169,8 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
         .set_equipment_layer(layer)
         .map_err(|error| format!("Equipment profile {id}: {error}"))?;
     publish(state, settings).await;
-    state.camera_settings.set_equipment(id, camera)
+    state.camera_settings.set_equipment(id, camera)?;
+    crate::calibration_sync::load(state).await
 }
 
 /// Writes the camera control values of the current profile to the

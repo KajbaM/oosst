@@ -496,6 +496,9 @@ async fn fr_ext_005_sensor_announce_and_frames_are_validated_not_streamed() {
 #[path = "ws_spike_tests.rs"]
 mod spike;
 
+#[path = "ws_calibration_tests.rs"]
+mod calibration;
+
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");
     stream.write_all(request.as_bytes()).await.expect("write");

@@ -1,0 +1,321 @@
+//! FR-CAL-001 through the camera path (docs/10 §10 AT-CAL-01..04): a
+//! synthetic camera delivers a target at a known pixel displacement. The
+//! samples go through the core tracker, the camera history, the
+//! input-loop transform of the current calibration version, the session
+//! actor and the hub to a client.
+
+use super::*;
+use oosst_core::geometry::{CalibrationParams, ScaleParams};
+use oosst_core::settings::{OrientationSettings, ScaleMode};
+use oosst_core::vision::{
+    Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi, ScaleHints, Tracker, TrackerConfig,
+};
+
+const CAMERA: &str = "synthetic-audio-camera";
+const TARGET: &str = "issf_10m_air_pistol";
+/// Oriented centre of the 96×96 px synthetic camera.
+const CENTRE: f64 = 47.5;
+
+/// One candidate per frame at a fixed pixel.
+struct Fixed(f64, f64);
+
+impl Detector for Fixed {
+    fn method(&self) -> Method {
+        Method::D1
+    }
+
+    fn detect(&self, _frame: &LumaFrame<'_>, _roi: &Roi, _hints: &Hints) -> Vec<Candidate> {
+        vec![Candidate {
+            u: self.0,
+            v: self.1,
+            r: 10.0,
+            confidence: 0.9,
+            method: Method::D1,
+            quality: Quality::default(),
+        }]
+    }
+}
+
+/// A locked scale of 2 px/mm with no zero (docs/10 §10).
+fn locked() -> CalibrationParams {
+    CalibrationParams {
+        scale: ScaleParams {
+            mode: ScaleMode::Locked,
+            s_locked: Some(2.0),
+            ..ScaleParams::default()
+        },
+        ..CalibrationParams::default()
+    }
+}
+
+/// The aim points that a client receives for a target at raw pixel
+/// (u, v), with `params` as the current calibration version.
+async fn station_aims(params: CalibrationParams, u: f64, v: f64) -> Vec<(f64, f64)> {
+    let camera = Arc::new(camera::CameraSettingsStore::with_test_frames(&[]));
+    camera.set_calibration_versions(BTreeMap::from([(
+        TARGET.to_owned(),
+        Arc::new(camera::CalibrationVersion {
+            id: "test-version".to_owned(),
+            params,
+        }),
+    )]));
+    let station = station_with(HubConfig::default(), Some("camera"), Arc::clone(&camera)).await;
+    let hello = json!({"type": "hello", "data": {"protocol": PROTOCOL, "client_id": "calibration",
+        "client_name": "Calibration test", "want": ["*"], "spike_delay": true,
+        "aim_encoding": "json"}});
+    let mut client = Client::connect_hello(&station, hello).await;
+    let config = TrackerConfig::from_settings(
+        &oosst_core::settings::Settings::default(),
+        10_000,
+        ScaleHints::default(),
+    )
+    .expect("tracker configuration");
+    let mut tracker = Tracker::new(config);
+    let detector = Fixed(u, v);
+    let blank = vec![200; 96 * 96];
+    let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
+    let started = Instant::now();
+    let mut cursor = crate::CameraCursor::default();
+    for k in 0..8_u64 {
+        let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
+        camera.record_test_output(CAMERA, &released, started, (96, 96));
+        crate::forward_camera_samples(&camera, &station.commands, CAMERA, TARGET, &mut cursor)
+            .await;
+    }
+    client.collect(Duration::from_millis(400)).await;
+    let aims: Vec<(f64, f64)> = client
+        .others
+        .iter()
+        .filter(|message| message["type"] == "aim")
+        .filter_map(|aim| Some((aim["data"]["x_mm"].as_f64()?, aim["data"]["y_mm"].as_f64()?)))
+        .collect();
+    assert!(aims.len() >= 6, "{:?}", client.others);
+    aims
+}
+
+fn assert_aims(aims: &[(f64, f64)], x_mm: f64, y_mm: f64, tolerance_mm: f64) {
+    for &(x, y) in aims {
+        assert!(
+            (x - x_mm).abs() <= tolerance_mm && (y - y_mm).abs() <= tolerance_mm,
+            "aim ({x}, {y}) is not ({x_mm}, {y_mm})"
+        );
+    }
+}
+
+/// AT-CAL-01 and AT-CAL-03: +10 px in u gives −5 mm in x; +10 px in v
+/// (down) gives +5 mm in y.
+#[tokio::test]
+async fn fr_cal_001_station_scales_the_camera_offset_at_cal_01_and_03() {
+    assert_aims(
+        &station_aims(locked(), CENTRE + 10.0, CENTRE).await,
+        -5.0,
+        0.0,
+        1e-6,
+    );
+    assert_aims(
+        &station_aims(locked(), CENTRE, CENTRE + 10.0).await,
+        0.0,
+        5.0,
+        1e-6,
+    );
+}
+
+/// AT-CAL-02: the same +10 px in u with mirror_h gives +5 mm in x.
+#[tokio::test]
+async fn fr_cal_001_station_applies_mirror_h_at_cal_02() {
+    let mirrored = CalibrationParams {
+        orientation: OrientationSettings {
+            mirror_h: true,
+            ..OrientationSettings::default()
+        },
+        ..locked()
+    };
+    assert_aims(
+        &station_aims(mirrored, CENTRE + 10.0, CENTRE).await,
+        5.0,
+        0.0,
+        1e-6,
+    );
+}
+
+/// AT-CAL-04: roll 10° and a_cam = (10, 0) mm (u − u0 = −20 px at
+/// 2 px/mm) gives (9.848, −1.736) mm.
+#[tokio::test]
+async fn fr_cal_001_station_applies_roll_at_cal_04() {
+    let rolled = CalibrationParams {
+        roll_deg: 10.0,
+        ..locked()
+    };
+    assert_aims(
+        &station_aims(rolled, CENTRE - 20.0, CENTRE).await,
+        9.848,
+        -1.736,
+        0.001,
+    );
+}
+
+async fn ask(
+    commands: &mpsc::Sender<Command>,
+    command: impl FnOnce(oneshot::Sender<Result<(), String>>) -> Command,
+) {
+    let (reply, result) = oneshot::channel();
+    commands.send(command(reply)).await.expect("command");
+    result.await.expect("reply").expect("accepted");
+}
+
+/// FR-CAL-015: a version change during a camera session writes a
+/// `calibration_event`. Each aim chunk and each shot resolves to exactly
+/// one version, and no chunk spans a change (docs/10 §8, docs/16 §4.7a).
+#[tokio::test]
+async fn fr_cal_015_aim_samples_resolve_to_one_version() {
+    use crate::history::calibration::{NewVersion, VersionReason};
+    let folder = std::env::temp_dir().join(format!("oosst-calib-events-{}", uuid::Uuid::now_v7()));
+    let path = folder.join("oosst.db");
+    let (store, writer) = crate::history::HistoryStore::open(path.clone()).expect("database");
+    let equipment = store
+        .default_equipment_id()
+        .expect("read")
+        .expect("default");
+    let version = async |params: CalibrationParams, reason| {
+        let row = writer
+            .calibration_version_create(NewVersion {
+                equipment_id: equipment.clone(),
+                target_id: TARGET.to_owned(),
+                reason,
+                params,
+            })
+            .await
+            .expect("version");
+        camera::CalibrationVersion {
+            id: row["id"].as_str().expect("id").to_owned(),
+            params: serde_json::from_value(row["params"].clone()).expect("params"),
+        }
+    };
+    let first = version(locked(), VersionReason::Wizard).await;
+    let camera = Arc::new(camera::CameraSettingsStore::with_test_frames(&[]));
+    camera.set_calibration_version(TARGET, first.clone());
+    let (commands, receiver) = mpsc::channel(128);
+    let (events, _) = broadcast::channel(4096);
+    tokio::spawn(crate::session_actor::run_actor_with_history(
+        receiver,
+        events,
+        Some(writer.clone()),
+    ));
+    ask(&commands, |reply| Command::NewSession {
+        spec: NewSessionSpec {
+            title: "Calibration events".into(),
+            target_id: TARGET.into(),
+            input_mode: "camera".into(),
+            equipment_id: Some(equipment.clone()),
+            ..NewSessionSpec::default()
+        },
+        reply,
+    })
+    .await;
+
+    let config = TrackerConfig::from_settings(
+        &oosst_core::settings::Settings::default(),
+        10_000,
+        ScaleHints::default(),
+    )
+    .expect("tracker configuration");
+    let mut tracker = Tracker::new(config);
+    let blank = vec![200; 96 * 96];
+    let frame = LumaFrame::packed(96, 96, &blank).expect("frame");
+    let started = Instant::now();
+    let mut cursor = crate::CameraCursor::default();
+    let mut second = None;
+    for k in 0..60_u64 {
+        if k == 30 {
+            let nudged = CalibrationParams {
+                zero_mm: [0.5, 0.0],
+                ..locked()
+            };
+            let next = version(nudged, VersionReason::Nudge).await;
+            camera.set_calibration_version(TARGET, next.clone());
+            second = Some(next);
+        }
+        let detector = Fixed(CENTRE + 0.1 * (k % 5) as f64, CENTRE);
+        let released = tracker.process(&frame, k as i64 * 10_000, k, &detector, None);
+        camera.record_test_output(CAMERA, &released, started, (96, 96));
+        crate::forward_camera_samples(&camera, &commands, CAMERA, TARGET, &mut cursor).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let second = second.expect("second version");
+    ask(&commands, |reply| Command::CameraShot {
+        x_mm: 0.5,
+        y_mm: 0.0,
+        reply,
+    })
+    .await;
+    ask(&commands, |reply| Command::Action {
+        name: "session.end".into(),
+        args: Value::Null,
+        reply,
+    })
+    .await;
+
+    let c = rusqlite::Connection::open(&path).expect("reader");
+    let (session, profile): (String, Option<String>) = c
+        .query_row("SELECT id,calibration_profile_id FROM session", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .expect("session");
+    let events: Vec<(i64, String)> = c
+        .prepare("SELECT t_us,version_id FROM calibration_event WHERE session_id=?1 ORDER BY t_us")
+        .and_then(|mut statement| {
+            statement
+                .query_map([&session], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .expect("events");
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0], (0, first.id.clone()));
+    assert!(events[1].0 > 0 && events[1].1 == second.id, "{events:?}");
+    let profile_of_first: String = c
+        .query_row(
+            "SELECT profile_id FROM calibration_version WHERE id=?1",
+            [&first.id],
+            |row| row.get(0),
+        )
+        .expect("profile");
+    assert_eq!(profile, Some(profile_of_first));
+    let resolve = |t_us: i64| {
+        events
+            .iter()
+            .rev()
+            .find(|(at, _)| *at <= t_us)
+            .map(|(_, id)| id.clone())
+    };
+    let chunks: Vec<(i64, i64, Option<String>)> = c
+        .prepare(
+            "SELECT k.t0_us,k.t1_us,k.calib_version_id FROM stream_chunk k
+            JOIN stream m ON m.id=k.stream_id WHERE m.session_id=?1 ORDER BY k.chunk_index",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([&session], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })?
+                .collect()
+        })
+        .expect("chunks");
+    let mut seen = std::collections::BTreeSet::new();
+    for (t0_us, t1_us, version_id) in &chunks {
+        assert_eq!(*version_id, resolve(*t0_us), "{chunks:?} {events:?}");
+        assert_eq!(resolve(*t1_us), resolve(*t0_us), "a chunk spans a change");
+        seen.extend(version_id.clone());
+    }
+    assert_eq!(seen.len(), 2, "both versions have samples: {chunks:?}");
+    let (shot_t_us, shot_version): (i64, Option<String>) = c
+        .query_row(
+            "SELECT t_shot_us,calib_version_id FROM shot WHERE session_id=?1",
+            [&session],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("shot");
+    assert_eq!(shot_version, resolve(shot_t_us));
+    assert_eq!(shot_version, Some(second.id));
+    drop((c, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}

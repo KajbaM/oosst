@@ -8,6 +8,7 @@
 //! calibration of the selected device and target. Simulator sessions keep Z
 //! in the session (docs/10 §6.6–6.7).
 
+use crate::history::calibration::VersionReason;
 use crate::session_actor::Command;
 use crate::session_api::{ask, snapshot, ApiError};
 use crate::{camera, AppState};
@@ -102,6 +103,13 @@ pub async fn change_zero(
             &state.camera_settings,
         )
         .map_err(|error| (StatusCode::CONFLICT, error))?;
+        let reason = match request.change {
+            ZeroChange::Nudge { .. } => VersionReason::Nudge,
+            ZeroChange::Set { .. } => VersionReason::Manual,
+        };
+        crate::calibration_sync::record(&state, &device, &current.target_id, reason)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
         camera_zero = json!({"zero_x_mm": updated.zero_x_mm, "zero_y_mm": updated.zero_y_mm});
     }
     let session = snapshot(&state).await?;

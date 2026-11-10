@@ -11,7 +11,7 @@
 
 use super::{error, schema::NOW_UTC, HistoryStore};
 use oosst_core::geometry::CalibrationParams;
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -50,6 +50,60 @@ pub struct NewVersion {
     pub target_id: String,
     pub reason: VersionReason,
     pub params: CalibrationParams,
+}
+
+/// A calibration version change of the session stream at `t_us` on the
+/// session clock (`calibration_event`, docs/10 §8).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalibrationEvent {
+    pub t_us: i64,
+    pub version_id: String,
+}
+
+/// Stores the version changes of a session. The first one also sets the
+/// calibration profile of the session.
+pub(super) fn insert_events(
+    transaction: &Transaction<'_>,
+    session_id: &str,
+    events: &[CalibrationEvent],
+) -> Result<(), String> {
+    for event in events {
+        transaction
+            .execute(
+                "INSERT INTO calibration_event(id,session_id,t_us,version_id) VALUES(?1,?2,?3,?4)",
+                params![
+                    uuid::Uuid::now_v7().to_string(),
+                    session_id,
+                    event.t_us,
+                    event.version_id
+                ],
+            )
+            .map_err(error)?;
+        transaction
+            .execute(
+                "UPDATE session SET calibration_profile_id=(SELECT profile_id FROM calibration_version
+                WHERE id=?2) WHERE id=?1 AND calibration_profile_id IS NULL",
+                params![session_id, event.version_id],
+            )
+            .map_err(error)?;
+    }
+    Ok(())
+}
+
+/// Sets the version of the new shots of a session: the version of the
+/// last event with `t_us` ≤ `t_shot_us` (docs/16 §4.7a).
+pub(super) fn resolve_shots(transaction: &Transaction<'_>, session_id: &str) -> Result<(), String> {
+    transaction
+        .execute(
+            "UPDATE shot SET calib_version_id=(SELECT e.version_id FROM calibration_event e
+                WHERE e.session_id=shot.session_id AND e.t_us<=shot.t_shot_us
+                ORDER BY e.t_us DESC,e.rowid DESC LIMIT 1)
+            WHERE session_id=?1 AND calib_version_id IS NULL
+                AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1)",
+            [session_id],
+        )
+        .map(|_| ())
+        .map_err(error)
 }
 
 const PROFILE_COLUMNS: &str =

@@ -1177,14 +1177,17 @@ pub fn capture_aim(
     target_id: &str,
     settings: &CameraSettingsStore,
 ) -> Result<oosst_core::AimPosition, String> {
-    let calibration = settings
-        .calibration_for(id, target_id)
-        .ok_or_else(|| "Lock the camera scale for this target first".to_owned())?;
+    let calibration = settings.aim_calibration(id, target_id).map_err(|error| {
+        match settings.calibration_for(id, target_id) {
+            Some(_) => error,
+            None => "Lock the camera scale for this target first".to_owned(),
+        }
+    })?;
     let observation =
         detect_target(id, settings)?.ok_or_else(|| "No dark target circle detected".to_owned())?;
     let min_confidence = settings.tracking.app.load().gate.min_confidence;
-    if observation.image_width != calibration.image_width
-        || observation.image_height != calibration.image_height
+    if observation.image_width != calibration.camera.image_width
+        || observation.image_height != calibration.camera.image_height
     {
         return Err("Camera mode changed; lock the scale again".to_owned());
     }
@@ -1194,16 +1197,10 @@ pub fn capture_aim(
             observation.confidence
         ));
     }
-    oosst_core::camera_to_aim(
-        observation.center_x_px,
-        observation.center_y_px,
-        observation.image_width,
-        observation.image_height,
-        calibration.px_per_nominal_mm,
-        calibration.zero_x_mm,
-        calibration.zero_y_mm,
-    )
-    .map_err(|error| format!("Camera calibration failed: {error:?}"))
+    calibration
+        .transform
+        .raw_to_aim(observation.center_x_px, observation.center_y_px)
+        .map_err(|error| format!("Camera calibration failed: {error:?}"))
 }
 
 fn scale_quality_warning(observation: &CameraCircleObservation) -> Option<String> {
@@ -1660,6 +1657,7 @@ mod tests {
             equipment: std::sync::RwLock::new(None),
             load_error: None,
             performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
+            versions: arc_swap::ArcSwap::default(),
         };
         let mut luma = vec![220; 96 * 96];
         for row in 0..96 {

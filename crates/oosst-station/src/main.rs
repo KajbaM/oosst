@@ -23,6 +23,7 @@ use tokio::{
 mod app_settings;
 mod audio;
 mod calibration_api;
+mod calibration_sync;
 mod camera;
 mod cli;
 mod device_link;
@@ -224,6 +225,10 @@ async fn main() -> anyhow::Result<()> {
         }));
     if let Err(error) = equipment_api::start(&state).await {
         tracing::warn!(%error, "current equipment profile not applied");
+    }
+    // The camera path uses the versions from now on (docs/16 §4.7a).
+    if let Err(error) = calibration_sync::import(&state).await {
+        tracing::warn!(%error, "camera calibrations not imported as versions");
     }
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
@@ -818,6 +823,14 @@ async fn camera_lock_scale(
         &state.camera_settings,
     )
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    calibration_sync::record(
+        &state,
+        &id,
+        &request.target_id,
+        history::calibration::VersionReason::Wizard,
+    )
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -836,6 +849,14 @@ async fn camera_set_zero(
         &state.camera_settings,
     )
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    calibration_sync::record(
+        &state,
+        &id,
+        &request.target_id,
+        history::calibration::VersionReason::Manual,
+    )
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -1004,12 +1025,14 @@ fn target_data(id: &str) -> Option<&'static str> {
 }
 
 /// The camera samples that the input loop forwarded last.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct CameraCursor {
     /// Newest classified sample seq.
     classified: Option<u64>,
     /// Newest provisional sample seq.
     provisional: Option<u64>,
+    /// Calibration version of the forwarded samples (FR-CAL-015).
+    calib_version: Option<String>,
 }
 
 /// Forwards every classified camera sample since the last call, valid or
@@ -1025,6 +1048,20 @@ pub(crate) async fn forward_camera_samples(
 ) -> camera::LiveAims {
     let aims = store.live_aims_since(id, target_id, cursor.classified);
     cursor.classified = aims.latest_seq;
+    // The session actor records a version change before the first sample
+    // of the new version (FR-CAL-015).
+    let first = aims.samples.first().or(aims.provisional.as_ref());
+    if let (Some(first), Some(version_id)) = (first, aims.calib_version_id.as_ref()) {
+        if cursor.calib_version.as_ref() != Some(version_id) {
+            cursor.calib_version = Some(version_id.clone());
+            let _ = commands
+                .send(Command::CalibrationVersion {
+                    at: first.at,
+                    version_id: version_id.clone(),
+                })
+                .await;
+        }
+    }
     for sample in &aims.samples {
         let _ = commands.send(Command::CameraSample(*sample)).await;
     }
@@ -1044,6 +1081,7 @@ async fn run_inputs(state: AppState) {
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut decider = shot_decision::ShotDecider::default();
     let mut camera_cursor = CameraCursor::default();
+    let mut camera_session = None;
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
     loop {
@@ -1055,6 +1093,10 @@ async fn run_inputs(state: AppState) {
         let Ok(snapshot) = result.await else { break };
         let selected = state.camera_settings.snapshot().selected_device_id;
         let active = snapshot.status == "running" && snapshot.input_mode == "camera";
+        if camera_session != snapshot.session_id {
+            camera_session.clone_from(&snapshot.session_id);
+            camera_cursor = CameraCursor::default();
+        }
         // The session target selects the calibration that locks the
         // tracker's expected radius (docs/08 §3, §6.1).
         let tracking_target = active.then(|| snapshot.target_id.clone());

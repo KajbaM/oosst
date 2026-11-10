@@ -10,6 +10,7 @@ use std::{
     time::Instant,
 };
 
+mod aim;
 pub(crate) mod bandwidth;
 pub(crate) mod controls;
 pub(crate) mod debug;
@@ -23,6 +24,7 @@ mod source;
 #[cfg(target_os = "linux")]
 pub(crate) mod sysfs;
 
+pub use aim::{with_camera, CalibrationVersion, CalibrationVersions};
 use devices::simulator_for;
 pub use devices::{controls, enumerate, modes, reapply, set_control, set_mode};
 pub use source::{FrameSource, RawFrame, SourceFormat};
@@ -493,6 +495,9 @@ pub struct LiveAims {
     pub last_sample_at: Option<Instant>,
     /// Time without samples after which the input loop reports a stall.
     pub gap_break: std::time::Duration,
+    /// The calibration version of the aim points; `None` without a
+    /// version (FR-CAL-015).
+    pub calib_version_id: Option<String>,
 }
 
 pub struct CameraSettingsStore {
@@ -512,6 +517,9 @@ pub struct CameraSettingsStore {
     equipment: RwLock<Option<(String, EquipmentCamera)>>,
     load_error: Option<String>,
     performance: RwLock<BTreeMap<String, Arc<PipelineCounters>>>,
+    /// The current calibration versions of the current equipment profile
+    /// (FR-CAL-015). Swapped in whole, read without waiting (A4).
+    versions: arc_swap::ArcSwap<CalibrationVersions>,
 }
 
 impl CameraSettingsStore {
@@ -565,6 +573,7 @@ impl CameraSettingsStore {
             simulator: None,
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),
+            versions: arc_swap::ArcSwap::default(),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         };
@@ -626,6 +635,7 @@ impl CameraSettingsStore {
             simulator: None,
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),
+            versions: arc_swap::ArcSwap::default(),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -656,6 +666,7 @@ impl CameraSettingsStore {
             simulator: Some(simulator),
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),
+            versions: arc_swap::ArcSwap::default(),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -716,9 +727,10 @@ impl CameraSettingsStore {
             gap_break: self.gap_break(id),
             ..LiveAims::default()
         };
-        let Some(calibration) = self.calibration_for(id, target_id) else {
+        let Ok(calibration) = self.aim_calibration(id, target_id) else {
             return result;
         };
+        result.calib_version_id.clone_from(&calibration.version_id);
         let Some(counters) = self
             .performance
             .read()
@@ -753,20 +765,12 @@ impl CameraSettingsStore {
             None => sample.at.elapsed() <= result.gap_break,
         };
         let forward = |sample: &TimedDetection, provisional: bool| {
-            let matches = sample.width == calibration.image_width
-                && sample.height == calibration.image_height;
-            let aim = sample.centre().filter(|_| matches).and_then(|(u, v)| {
-                oosst_core::camera_to_aim(
-                    u,
-                    v,
-                    sample.width,
-                    sample.height,
-                    calibration.px_per_nominal_mm,
-                    calibration.zero_x_mm,
-                    calibration.zero_y_mm,
-                )
-                .ok()
-            });
+            let matches = sample.width == calibration.camera.image_width
+                && sample.height == calibration.camera.image_height;
+            let aim = sample
+                .centre()
+                .filter(|_| matches)
+                .and_then(|(u, v)| calibration.transform.raw_to_aim(u, v).ok());
             CameraSample {
                 at: sample.at,
                 sample: sample.sample,
@@ -871,9 +875,7 @@ impl CameraSettingsStore {
         at: Instant,
         motion: Option<(i64, f64)>,
     ) -> Result<ShotContext, String> {
-        let calibration = self
-            .calibration_for(id, target_id)
-            .ok_or("Lock camera scale first")?;
+        let calibration = self.aim_calibration(id, target_id)?;
         let counters = self
             .performance
             .read()
@@ -895,7 +897,8 @@ impl CameraSettingsStore {
             }
         };
         let same_mode = |sample: &TimedDetection| {
-            sample.width == calibration.image_width && sample.height == calibration.image_height
+            sample.width == calibration.camera.image_width
+                && sample.height == calibration.camera.image_height
         };
         let mut mode_changed = false;
         let valid: Vec<_> = history
@@ -944,25 +947,19 @@ impl CameraSettingsStore {
                 }
             })
             .and_then(|(u, v, approx)| {
-                oosst_core::camera_to_aim(
-                    u,
-                    v,
-                    calibration.image_width,
-                    calibration.image_height,
-                    calibration.px_per_nominal_mm,
-                    calibration.zero_x_mm,
-                    calibration.zero_y_mm,
-                )
-                .map(|aim| TriggerAim {
-                    aim,
-                    pos_approx: approx,
-                })
-                .map_err(|error| format!("Invalid aim: {error:?}"))
+                calibration
+                    .transform
+                    .raw_to_aim(u, v)
+                    .map(|aim| TriggerAim {
+                        aim,
+                        pos_approx: approx,
+                    })
+                    .map_err(|error| format!("Invalid aim: {error:?}"))
             });
         // G7 uses the raw (pre-gate) detections of all frames, in
         // scale-only millimetres.
         let motion = motion.map(|(window_us, speed_mm_s)| {
-            let scale = calibration.px_per_nominal_mm;
+            let scale = calibration.transform.px_per_mm;
             let samples: Vec<_> = history
                 .iter()
                 .filter(|sample| same_mode(sample))
