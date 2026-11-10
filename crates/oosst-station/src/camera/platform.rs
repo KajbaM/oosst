@@ -2,6 +2,7 @@
 //! (capture, vision worker and preview threads, docs/08 §1).
 
 use super::controls::{ControlInput, ControlKind, ControlSpec};
+use super::debug::{DebugItem, DebugOutput};
 use super::frame_time::{frame_time, v4l2_stamp};
 use super::luma::{decode_luma, decode_luma_into, FrameGeometry};
 use super::{
@@ -817,11 +818,14 @@ fn stream_pipeline(
     }
     let captured = crossbeam_queue::ArrayQueue::<RawFrame>::new(3);
     let preview = crossbeam_queue::ArrayQueue::<PreviewFrame>::new(1);
+    let debug = crossbeam_queue::ArrayQueue::<DebugItem>::new(super::debug::QUEUE_FRAMES);
+    let demand = &settings.tracking.debug;
     let result = std::thread::scope(|scope| {
         let running = &running;
         let counters = counters.as_ref();
         let captured = &captured;
         let preview = &preview;
+        let debug = &debug;
         let fourcc = &format.fourcc;
         let period_us = format.period_us;
         scope.spawn(move || {
@@ -899,7 +903,26 @@ fn stream_pipeline(
                     session_us(started_at, frame.arrived_at),
                 );
                 counters.count_frame_time(&time);
+                // One atomic read; no debug work without a client mode
+                // (FR-DET-012, A4).
+                let debug_request = demand.request();
+                if let Some(request) = debug_request {
+                    detector.request_debug(request);
+                }
                 let released = tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
+                if let Some(frame) = debug_request.and_then(|_| detector.take_debug()) {
+                    counters.debug.frames.fetch_add(1, Ordering::Relaxed);
+                    let item = DebugItem {
+                        seq: sequence,
+                        t_us: time.t_us,
+                        width: format.width,
+                        height: format.height,
+                        frame,
+                    };
+                    if push_latest(debug, item) {
+                        counters.debug.dropped.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
                 counters.processing_us.fetch_add(
                     processing_started_at.elapsed().as_micros() as u64,
                     Ordering::Relaxed,
@@ -946,15 +969,29 @@ fn stream_pipeline(
             }
         });
         let preview_sender = frames.clone();
+        // The preview thread also sends the debug data (FR-DET-012). It
+        // runs while a preview client or a debug client is present.
         scope.spawn(move || {
             let mut next_preview_at = Duration::ZERO;
-            while running.load(Ordering::Acquire) && !preview_sender.is_closed() {
+            let mut debug_output = DebugOutput::default();
+            while running.load(Ordering::Acquire) {
+                let open = !preview_sender.is_closed();
+                if !open && demand.request().is_none() && debug.is_empty() {
+                    std::thread::park_timeout(Duration::from_millis(40));
+                    continue;
+                }
+                debug_output.collect(debug, &counters.debug);
                 let now = started_at.elapsed();
-                if now < next_preview_at || preview.is_empty() {
+                let ready = (open && !preview.is_empty()) || debug_output.has_pending();
+                if now < next_preview_at || !ready {
                     std::thread::park_timeout(Duration::from_millis(1));
                     continue;
                 }
-                let Some(frame) = preview.pop() else { continue };
+                debug_output.publish(now, demand, &counters.debug);
+                next_preview_at = advance_preview_deadline(next_preview_at, now);
+                let Some(frame) = preview.pop().filter(|_| open) else {
+                    continue;
+                };
                 let jpeg = match frame {
                     PreviewFrame::Jpeg(bytes) => Ok(bytes),
                     PreviewFrame::Luma(frame) => {
@@ -973,7 +1010,6 @@ fn stream_pipeline(
                         counters.preview_errors.fetch_add(1, Ordering::Relaxed);
                     }
                 }
-                next_preview_at = advance_preview_deadline(next_preview_at, now);
             }
         });
         let mut previous_sequence: Option<u32> = None;

@@ -206,6 +206,21 @@ async fn main() -> anyhow::Result<()> {
         stats,
         hub,
     };
+    let debug_events = state.events.clone();
+    state
+        .camera_settings
+        .tracking
+        .debug
+        .set_publisher(Box::new(move |t_us, data| {
+            // No receiver only means that no hub runs yet.
+            let _ = debug_events.send(ServerEvent {
+                kind: "preview.debug",
+                ch: hub::PREVIEW,
+                seq: 0,
+                t_us,
+                data,
+            });
+        }));
     if let Err(error) = equipment_api::start(&state).await {
         tracing::warn!(%error, "current equipment profile not applied");
     }

@@ -8,6 +8,7 @@ import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
+import PreviewDebugOverlay, { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
 import type {
@@ -117,6 +118,7 @@ export default function CameraSettings() {
   const [activeMode, setActiveMode] = useState<CameraModeSetting | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
+  const [debugView, setDebugView] = useState<DebugView>('raw');
   const [pipelinePerformance, setPipelinePerformance] = useState<CameraPerformance | null>(null);
   // D1 threshold settings live in the station settings document (A3).
   const [threshold, setThreshold] = useState<number | null>(null);
@@ -552,14 +554,29 @@ export default function CameraSettings() {
           >
             <Camera size={15} /> {previewing ? 'Stop preview' : 'Start preview'}
           </button>
+          {previewing && (
+            <label>
+              Debug view
+              <select value={debugView} onChange={(event) => setDebugView(event.target.value as DebugView)}>
+                {DEBUG_VIEWS.map((view) => (
+                  <option key={view.value} value={view.value}>
+                    {view.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         {previewing && selectedDevice?.available ? (
-          <img
-            className="camera-preview-image"
-            src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
-            alt="Live frame from the selected camera"
-            onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
-          />
+          <div className="camera-preview-frame">
+            <img
+              className="camera-preview-image"
+              src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
+              alt="Live frame from the selected camera"
+              onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
+            />
+            {debugView !== 'raw' && <PreviewDebugOverlay view={debugView} />}
+          </div>
         ) : (
           <div className="camera-preview-empty">
             Preview is off. Starting it briefly opens the selected V4L2 camera.

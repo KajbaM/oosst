@@ -10,12 +10,14 @@ anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
 axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
 bytes = "1"
 crossbeam-queue = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 jpeg-encoder = "0.7"
 libm.workspace = true
 mime_guess = "2"
+miniz_oxide = "0.8"
 miniaudio = { package = "om-fork-miniaudio", version = "0.12.2" }
 oosst-core = { path = "../oosst-core" }
 rust-embed = "8"

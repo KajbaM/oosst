@@ -26,10 +26,10 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 4. Debug channel (FR-DET-012)
 
-- [ ] 4.1 Add tests `fr_det_012_*`: no debug work without a request, vectors with a request, mask PNG at most 5 fps. Verify: they fail first.
-- [ ] 4.2 Arm debug from `preview.config` through one atomic flag. Send `DebugFrame` to the preview thread through a bounded drop-oldest queue with a counter. Verify: tests 4.1 pass.
-- [ ] 4.3 Encode the mask PNG on the preview thread and send vectors with the preview. Verify: station test and `docs/17` message table updated.
-- [ ] 4.4 Draw the debug overlay over the preview for modes raw, mask, edges+fit, roi and all. Verify: Playwright test with the simulator.
+- [x] 4.1 Add tests `fr_det_012_*`: no debug work without a request, vectors with a request, mask PNG at most 5 fps. Verify: they fail first.
+- [x] 4.2 Arm debug from `preview.config` through one atomic flag. Send `DebugFrame` to the preview thread through a bounded drop-oldest queue with a counter. Verify: tests 4.1 pass.
+- [x] 4.3 Encode the mask PNG on the preview thread and send vectors with the preview. Verify: station test and `docs/17` message table updated.
+- [x] 4.4 Draw the debug overlay over the preview for modes raw, mask, edges+fit, roi and all. Verify: Playwright test with the simulator.
 
 ## 5. Detection settings page (FR-SET-004)
 

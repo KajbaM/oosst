@@ -8,6 +8,7 @@
 //! client's messages; it never touches session state (A5).
 
 use crate::{
+    camera::debug::{DebugClient, DebugMode},
     hub::{Body, ClientHandle, Connect, Hub, Outgoing, Subscribe, ALL},
     protocol::{self, PROTOCOL},
     AppState,
@@ -242,6 +243,8 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             .to_string()
         },
     );
+    // The client's preview debug mode; dropping it disarms (FR-DET-012).
+    let debug = state.camera_settings.tracking.debug.client();
     loop {
         tokio::select! {
             () = client.notified() => {
@@ -249,7 +252,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             }
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
-                    if handle_text(&mut socket, &hub, &client, text.as_str()).await.is_err() { break; }
+                    if handle_text(&mut socket, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
                 }
                 Some(Ok(Message::Binary(bytes))) => {
                     let reply = match protocol::classify_client_frame(&bytes) {
@@ -379,6 +382,7 @@ async fn handle_text(
     socket: &mut WebSocket,
     hub: &Hub,
     client: &ClientHandle,
+    debug: &DebugClient<'_>,
     text: &str,
 ) -> Result<(), axum::Error> {
     let received = hub.station_us(Instant::now());
@@ -412,10 +416,32 @@ async fn handle_text(
         "unsubscribe" => {
             let result = match data.get("ch").and_then(Value::as_str) {
                 Some(ch) => {
+                    if ch == crate::hub::PREVIEW {
+                        debug.set(DebugMode::Raw);
+                    }
                     hub.unsubscribe(client, ch);
                     Ok(json!({"ch": ch}))
                 }
                 None => Err(("invalid_args", "ch must be a channel name".to_owned())),
+            };
+            hub.push_control(client, ack(id, result));
+        }
+        "preview.config" => {
+            // Only `debug` is applied; the HTTP preview keeps its rate
+            // and size (docs/17 §3.5.3).
+            let mode = match data.get("debug") {
+                None | Some(Value::Null) => Some(DebugMode::Raw),
+                Some(value) => value.as_str().and_then(DebugMode::parse),
+            };
+            let result = match mode {
+                Some(mode) => {
+                    debug.set(mode);
+                    Ok(json!({"debug": mode.name()}))
+                }
+                None => Err((
+                    "invalid_args",
+                    "debug must be raw, roi, edges+fit, mask or all".to_owned(),
+                )),
             };
             hub.push_control(client, ack(id, result));
         }

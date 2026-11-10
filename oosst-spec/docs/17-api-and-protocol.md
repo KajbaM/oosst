@@ -87,7 +87,7 @@ Sent on `welcome` and on `{"type":"snapshot.get"}`:
 | `shot` | — | JSON | Event | `shot.created`, `shot.updated`, `shot.metrics_patch`, `shot.deleted`, `shot.restored` (§3.6) |
 | `sound` | — | JSON | Event | Sound candidates with features summary, decision and reason |
 | `audio.level` | 0x02 | binary | 20 Hz | 32 B: `u8 0x02, u8 version=1, u16 reserved=0, u64 seq, i64 t_us, f32 peak_db, f32 noise_floor_db, f32 threshold_db` (little-endian) |
-| `preview` | 0x03 | binary | ≤ `preview.max_fps` | JPEG frame + overlay JSON (§3.5.2). **Only produced while at least one client subscribes.** |
+| `preview` | 0x03 | binary | ≤ `preview.max_fps` | JPEG frame + overlay JSON (§3.5.2). **Only produced while at least one client subscribes.** JSON `preview.debug` debug vectors (§3.5.3) only while a client asks for a debug mode. |
 | `timer` | — | JSON | 4 Hz + events | Phase, remaining time, windows open/closed. **`signal.cue`** events `{type: voice\|beep\|light, value, t_us}` are sent ≥ 200 ms before `t_us`; clients play them at `t_us`, converted with the clock offset (§3.8). |
 | `perf` | — | JSON | 1 Hz | cap_fps, proc_fps, drops, latency p50/p95, CPU, tracking quality |
 | `notes` | — | JSON | Event | Annotation created, edited or deleted |
@@ -122,6 +122,16 @@ Record (20 bytes): `t_us i64`, `x_mm f32` (NaN if not valid), `y_mm f32`, `flags
 | 4+json_len | … | JPEG bytes |
 
 The client configures the preview with `{"type":"preview.config","data":{"max_fps":15,"max_width":640,"debug":"raw|mask|edges|roi|all"}}`.
+
+#### 3.5.3 `preview.debug` (FR-DET-012)
+*Refined 2026-11-10:* the station sends the preview image as the HTTP MJPEG stream `GET /api/v1/devices/cameras/{id}/preview`. The binary `preview` frame of §3.5.2 is not produced yet. The debug overlay goes as JSON on the `preview` channel:
+
+- `preview.config` `debug` accepts `raw` (or `none`), `roi`, `edges` (or `edges+fit`), `mask` and `all`. The ack gives the applied mode. `max_fps` and `max_width` are not applied yet. Unsubscribing from `preview` or closing the connection sets the client mode to `raw`.
+- The station collects debug data only while at least one client has a mode other than `raw`. The union of the client modes selects what it collects.
+- Message: `{"type":"preview.debug","ch":"preview","seq":…,"t_us":<frame time>,"data":{"frame_seq","w","h","request":{"edges","mask","mask_max_side"},"calls":[…]}}`. The station sends the newest frame at the preview cadence (≤ 25 fps). Older frames are counted, not sent.
+- Each entry of `calls` is one detector call (`08` §8.2): `roi {x0,y0,x1,y1}` (half-open, frame pixels), `predicted [u,v]|null`, `fused {u,v,r,confidence,method,quality}|null`, `methods` (bitmask) and `per_method [{method, candidates[], edges[{u,v,gradient,inlier}]}]`.
+- A D1 entry has `mask {roi, scale, width, height, png}` at most every 200 ms (≤ 5 fps). `png` is a base64 8-bit greyscale PNG. Thumbnail pixel (x, y) covers the frame pixels from `(roi.x0 + x·scale, roi.y0 + y·scale)`, `scale` pixels on each side.
+- The performance endpoint reports `debug {frames, dropped, superseded, sent, masks}`. `frames` stays 0 while no client asks for debug data.
 
 ### 3.6 Shot messages
 `shot.created` is sent right after the shot decision. It contains every value that can be computed at shot time:

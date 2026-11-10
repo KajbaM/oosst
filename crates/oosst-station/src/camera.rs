@@ -12,6 +12,7 @@ use std::{
 
 pub(crate) mod bandwidth;
 pub(crate) mod controls;
+pub(crate) mod debug;
 mod devices;
 pub(crate) mod frame_time;
 #[cfg(target_os = "linux")]
@@ -76,6 +77,8 @@ struct PipelineCounters {
     /// Samples that the vision thread overwrote in the history ring before
     /// the input loop forwarded them to the session actor (A10).
     forward_overruns: AtomicU64,
+    /// Debug channel counters (FR-DET-012).
+    debug: debug::DebugCounters,
 }
 
 /// The vision worker's detector settings and work counters since those
@@ -163,6 +166,7 @@ impl Default for PipelineCounters {
             delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
             error: arc_swap::ArcSwapOption::empty(),
             forward_overruns: AtomicU64::new(0),
+            debug: debug::DebugCounters::default(),
         }
     }
 }
@@ -340,6 +344,7 @@ impl PipelineCounters {
             "timestamp_fallbacks": self.timestamp_fallbacks.load(Ordering::Relaxed),
             "exposure_unknown": self.exposure_unknown.load(Ordering::Relaxed),
             "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
+            "debug": self.debug.to_json(),
             "rate": self.rate(warn_pct),
             "error": self.error.load_full().map(|error| (*error).clone()),
         })
@@ -449,6 +454,8 @@ pub struct TrackingInputs {
     /// Target of the running camera session; selects the calibration whose
     /// radius locks the tracker. `None` outside camera sessions.
     pub target_id: arc_swap::ArcSwapOption<String>,
+    /// Debug modes of the preview clients (FR-DET-012).
+    pub debug: debug::DebugDemand,
 }
 
 /// One tracker sample of one camera frame for the session actor

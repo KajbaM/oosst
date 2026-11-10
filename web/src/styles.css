@@ -1648,6 +1648,50 @@ td {
   background: #101311;
   border: 1px solid #465148;
 }
+.camera-preview-frame {
+  position: relative;
+  width: min(100%, 640px);
+}
+.camera-preview-frame .camera-preview-image {
+  width: 100%;
+}
+.preview-debug-overlay {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  pointer-events: none;
+  fill: none;
+  stroke-width: 1.5;
+}
+.preview-debug-overlay * {
+  vector-effect: non-scaling-stroke;
+}
+.debug-roi {
+  stroke: #e3b341;
+  stroke-dasharray: 4 3;
+}
+.debug-candidate {
+  stroke: #7aa2f7;
+}
+.debug-prediction {
+  stroke: #c678dd;
+}
+.debug-fit {
+  stroke: #3fb950;
+  stroke-width: 2;
+}
+.debug-edge-inlier {
+  fill: #3fb950;
+  stroke: none;
+}
+.debug-edge-outlier {
+  fill: #f85149;
+  stroke: none;
+}
+.debug-mask {
+  opacity: 0.45;
+}
 .camera-preview-empty {
   min-height: 120px;
   display: grid;

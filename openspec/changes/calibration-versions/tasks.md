@@ -14,6 +14,7 @@ Each numbered group is one pull request of at most about 800 changed lines.
 - [ ] 2.1 Add station tests for AT-CAL-02 and AT-CAL-04 through the camera path with the simulator. Verify: they fail first.
 - [ ] 2.2 Replace `camera_to_aim` calls with `AimTransform` built from the current version. Verify: tests 2.1 and AT-CAL-01, 03 pass.
 - [ ] 2.3 Write a `calibration_event` row when the version changes during a session. Verify: `fr_cal_015_aim_samples_resolve_to_one_version`.
+- [ ] 2.4 Add the calibrated centre crosshair (reference pixel p0 adjusted for Z) to the preview debug vectors and the overlay (docs/08 §8.2). Verify: station test on the `preview.debug` message and the Playwright debug overlay test.
 
 ## 3. Versioned corrections (FR-CAL-011, FR-CAL-012)
 
