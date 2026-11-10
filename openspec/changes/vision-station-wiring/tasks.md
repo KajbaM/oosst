@@ -38,5 +38,5 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 6. Verification
 
-- [ ] 6.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
-- [ ] 6.2 Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 6.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 6.2 Run `openspec validate --all --strict`. Verify: it passes.
