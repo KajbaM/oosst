@@ -15,6 +15,7 @@ Each numbered group is one pull request of at most about 800 changed lines.
 - [ ] 2.2 Replace `camera_to_aim` calls with `AimTransform` built from the current version. Verify: tests 2.1 and AT-CAL-01, 03 pass.
 - [ ] 2.3 Write a `calibration_event` row when the version changes during a session. Verify: `fr_cal_015_aim_samples_resolve_to_one_version`.
 - [ ] 2.4 Add the calibrated centre crosshair (reference pixel p0 adjusted for Z) to the preview debug vectors and the overlay (docs/08 §8.2). Verify: station test on the `preview.debug` message and the Playwright debug overlay test.
+- [ ] 2.5 Add manual orientation controls (rotate 0/90/180/270, mirror_h, mirror_v) and a roll angle in degrees to Settings, Calibration. Each change creates a calibration version. Show the camera preview and its debug overlay in the oriented, roll-corrected frame. Verify: station test that rotate 90 and roll 5 degrees give the AT-CAL aim values, and a Playwright test that the preview turns with the setting.
 
 ## 3. Versioned corrections (FR-CAL-011, FR-CAL-012)
 
