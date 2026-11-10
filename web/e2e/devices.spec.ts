@@ -219,14 +219,54 @@ test('FR-DET-012 a debug view draws the detection vectors over the preview', asy
   await openCameraSettings(page);
   await page.getByRole('button', { name: 'Start preview' }).click();
   await expect(page.locator('.camera-preview-image')).toBeVisible();
-  await expect.poll(debugFrames).toBe(0);
+  // The counter is cumulative over earlier previews of this camera. Without
+  // a debug request it must not increase while frames are processed.
+  await expect.poll(debugFrames).toBeGreaterThanOrEqual(0);
+  const before = await debugFrames();
+  await page.waitForTimeout(500);
+  expect(await debugFrames()).toBe(before);
   await page.getByLabel('Debug view').selectOption('all');
   const overlay = page.getByRole('img', { name: 'Detection debug overlay' });
   await expect(overlay).toHaveAttribute('data-view', 'all');
   await expect(overlay.locator('rect.debug-roi').first()).toBeAttached();
   await expect(overlay.locator('image.debug-mask')).toBeAttached();
-  await expect.poll(debugFrames).toBeGreaterThan(0);
+  await expect.poll(debugFrames).toBeGreaterThan(before);
   await page.getByLabel('Debug view').selectOption('raw');
   await expect(overlay).toHaveCount(0);
   await page.getByRole('button', { name: 'Stop preview' }).click();
+});
+
+test('FR-SET-004 the Detection page debug view shows the overlay on the preview', async ({
+  page,
+  request,
+}) => {
+  // The 25 fps mode fits the simulated USB 1.1 link.
+  const mode = await request.put(`${base}/api/v1/devices/cameras/${camera}/mode`, {
+    data: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 4, interval_denominator: 100 },
+  });
+  expect(mode.ok()).toBe(true);
+  await openCameraSettings(page);
+  const detection = page.getByRole('region', { name: 'Detection methods' });
+  const debugView = detection.getByLabel('Debug view');
+  // The debug view needs the preview.
+  await expect(debugView).toBeDisabled();
+  await expect(detection).toContainText('Start the camera preview to see the debug overlay.');
+  // The Detection page holds the only debug view selector.
+  await expect(page.getByLabel('Debug view')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  await expect(page.locator('.camera-preview-image')).toBeVisible();
+  await expect(debugView).toBeEnabled();
+  await debugView.selectOption('edges+fit');
+  const overlay = page.getByRole('img', { name: 'Detection debug overlay' });
+  await expect(overlay).toHaveAttribute('data-view', 'edges+fit');
+  await expect(overlay.locator('.debug-edge-inlier').first()).toBeAttached();
+  await expect(overlay.locator('.debug-fit')).toBeAttached();
+  await expect(overlay.locator('image.debug-mask')).toHaveCount(0);
+  await debugView.selectOption('mask');
+  await expect(overlay).toHaveAttribute('data-view', 'mask');
+  await expect(overlay.locator('image.debug-mask')).toBeAttached();
+  await debugView.selectOption('raw');
+  await expect(overlay).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop preview' }).click();
+  await expect(debugView).toBeDisabled();
 });

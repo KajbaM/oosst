@@ -76,6 +76,49 @@ const en = {
   'session.fire.air': 'Air',
   'session.fire.cartridge': 'Cartridge',
   'session.setupLoadError': 'Could not load the session choices: {message}',
+  'detection.params.title': 'Detector parameters',
+  'detection.params.group.d2': 'D2 · edge fit',
+  'detection.params.group.d3': 'D3 · circle search',
+  'detection.params.range': 'Default {default}. Range {min} to {max}.',
+  'detection.params.default': 'Default {default}.',
+  'detection.params.invalid.range': 'Enter a value from {min} to {max}.',
+  'detection.params.invalid.integer': 'Enter a whole number from {min} to {max}.',
+  'detection.params.apply': 'Apply parameters',
+  'detection.params.reset': 'Reset parameters',
+  'detection.params.applied': 'Applied. The station uses these values from the next frame.',
+  'detection.params.loadError': 'Could not load the detector parameters: {message}',
+  'detection.params.saveError': 'Could not save the detector parameters: {message}',
+  'detection.param.d2.rays': 'Rays',
+  'detection.param.d2.rays.help':
+    'Number of rays from the estimated centre. More rays give a more precise fit and use more CPU.',
+  'detection.param.d2.search_band': 'Search band (× radius)',
+  'detection.param.d2.search_band.help':
+    'Part of the radius that each ray searches on each side of the expected edge.',
+  'detection.param.d2.min_gradient': 'Minimum edge gradient (levels/px)',
+  'detection.param.d2.min_gradient.help':
+    'D2 rejects a ray with a weaker edge. Decrease this value for a target with low contrast.',
+  'detection.param.d2.ransac_iters': 'RANSAC iterations',
+  'detection.param.d2.ransac_iters.help':
+    'Number of random 3-point circle tests in the robust fit. More tests reject more outliers and use more CPU.',
+  'detection.param.d2.inlier_tol_px': 'Inlier tolerance (px)',
+  'detection.param.d2.inlier_tol_px.help':
+    'Largest distance from the circle for an edge point that the fit uses.',
+  'detection.param.d2.fixed_radius': 'Fixed radius',
+  'detection.param.d2.fixed_radius.help':
+    'On fits only the centre at the expected radius. Automatic is on when the scale is locked.',
+  'detection.param.d2.fixed_radius.auto': 'Automatic',
+  'detection.param.d2.fixed_radius.on': 'On',
+  'detection.param.d2.fixed_radius.off': 'Off',
+  'detection.param.d3.min_gradient': 'Minimum edge gradient',
+  'detection.param.d3.min_gradient.help':
+    'Only pixels with a stronger Sobel gradient vote for a circle centre. Decrease this value for a blurred image.',
+  'detection.param.d3.max_peaks': 'Centre candidates',
+  'detection.param.d3.max_peaks.help': 'Number of the strongest centre peaks that D3 examines.',
+  'detection.param.d3.min_contrast': 'Minimum contrast (levels)',
+  'detection.param.d3.min_contrast.help':
+    'The disk interior must be darker than its surround by this number of grey levels.',
+  'detection.debugView': 'Debug view',
+  'detection.debugView.help': 'Start the camera preview to see the debug overlay.',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -85,4 +128,9 @@ export function t(key: MessageKey, values: Record<string, string | number> = {})
   return en[key].replace(/\{(\w+)\}/g, (match: string, name: string) =>
     name in values ? String(values[name]) : match,
   );
+}
+
+/** Whether the catalogue has a message for `key` (for keys made from data). */
+export function hasMessage(key: string): key is MessageKey {
+  return Object.prototype.hasOwnProperty.call(en, key);
 }

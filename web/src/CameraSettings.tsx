@@ -8,7 +8,7 @@ import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
-import PreviewDebugOverlay, { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
+import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
 import type {
@@ -455,7 +455,13 @@ export default function CameraSettings() {
 
       <TraceSettings />
       <TrackingSettings key={`tracking-${generation}`} />
-      <DetectionSettings key={`detection-${generation}`} deviceId={deviceId} />
+      <DetectionSettings
+        key={`detection-${generation}`}
+        deviceId={deviceId}
+        debugView={debugView}
+        onDebugViewChange={setDebugView}
+        previewing={previewing && Boolean(selectedDevice?.available)}
+      />
       <section className="settings-band">
         <div className="settings-section-heading">
           <span className="settings-section-icon">
@@ -554,18 +560,6 @@ export default function CameraSettings() {
           >
             <Camera size={15} /> {previewing ? 'Stop preview' : 'Start preview'}
           </button>
-          {previewing && (
-            <label>
-              Debug view
-              <select value={debugView} onChange={(event) => setDebugView(event.target.value as DebugView)}>
-                {DEBUG_VIEWS.map((view) => (
-                  <option key={view.value} value={view.value}>
-                    {view.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
         {previewing && selectedDevice?.available ? (
           <div className="camera-preview-frame">

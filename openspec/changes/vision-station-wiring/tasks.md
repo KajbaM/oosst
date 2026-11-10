@@ -33,8 +33,8 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 5. Detection settings page (FR-SET-004)
 
-- [ ] 5.1 Add D2 and D3 parameters to the Detection page from the served schema. Verify: vitest and the settings coverage list.
-- [ ] 5.2 Add the debug view selector to the Detection page. Verify: Playwright test shows the overlay.
+- [x] 5.1 Add D2 and D3 parameters to the Detection page from the served schema. Verify: vitest and the settings coverage list.
+- [x] 5.2 Add the debug view selector to the Detection page. Verify: Playwright test shows the overlay.
 
 ## 6. Verification
 

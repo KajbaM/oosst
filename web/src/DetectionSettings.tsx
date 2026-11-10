@@ -4,6 +4,9 @@ import { requestJson } from './api';
 import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
+import DetectorParameters from './DetectorParameters';
+import { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
+import { t } from './i18n';
 
 /** `detector.*` settings (docs/08 §5, appendix A). */
 type Fusion = 'single' | 'cascade' | 'consensus';
@@ -100,7 +103,19 @@ function errorText(reason: unknown, fallback: string): string {
  * method in the running camera pipeline. Option values come from the
  * generated schema (AGENTS.md A3).
  */
-export default function DetectionSettings({ deviceId }: { deviceId: string }) {
+export default function DetectionSettings({
+  deviceId,
+  debugView,
+  onDebugViewChange,
+  previewing,
+}: {
+  deviceId: string;
+  /** Debug overlay mode of the camera preview (FR-DET-012). */
+  debugView: DebugView;
+  onDebugViewChange: (view: DebugView) => void;
+  /** Whether the camera preview is on; the debug view needs it. */
+  previewing: boolean;
+}) {
   const [settings, setSettings] = useState<DetectorSettings | null>(null);
   const [work, setWork] = useState<DetectionWork | null>(null);
   // Share of frames failing the tracker's confidence gate over the last
@@ -324,6 +339,25 @@ export default function DetectionSettings({ deviceId }: { deviceId: string }) {
           </fieldset>
         </div>
       )}
+
+      <DetectorParameters />
+
+      <label className="detection-debug-view" htmlFor="detection-debug-view">
+        <span>{t('detection.debugView')}</span>
+        <select
+          id="detection-debug-view"
+          value={debugView}
+          disabled={!previewing}
+          onChange={(event) => onDebugViewChange(event.target.value as DebugView)}
+        >
+          {DEBUG_VIEWS.map((view) => (
+            <option key={view.value} value={view.value}>
+              {view.label}
+            </option>
+          ))}
+        </select>
+        {!previewing && <small>{t('detection.debugView.help')}</small>}
+      </label>
 
       <div className="detection-work" role="status" aria-label="Detection cost">
         {work ? (

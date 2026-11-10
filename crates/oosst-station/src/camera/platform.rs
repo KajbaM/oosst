@@ -1761,6 +1761,74 @@ mod tests {
     }
 
     #[test]
+    fn fr_set_004_d2_and_d3_parameters_reach_the_station_detector() {
+        // D2: the edge points of the refinement follow `d2.rays`.
+        let edge_count = |patch: serde_json::Value| {
+            let app = oosst_core::settings::Settings::default()
+                .apply_patch(&patch)
+                .expect("valid settings");
+            let mut pixels = vec![220u8; 96 * 96];
+            for row in 0..96i32 {
+                for column in 0..96i32 {
+                    if (column - 48).pow(2) + (row - 48).pow(2) <= 400 {
+                        pixels[(row * 96 + column) as usize] = 24;
+                    }
+                }
+            }
+            let luma = oosst_core::vision::LumaFrame::packed(96, 96, &pixels).expect("frame");
+            let detector = super::build_detector(&app);
+            detector.request_debug(oosst_core::vision::debug::DebugRequest {
+                edges: true,
+                ..Default::default()
+            });
+            assert!(detector
+                .run(
+                    &luma,
+                    &luma.full_roi(),
+                    &oosst_core::vision::Hints::default()
+                )
+                .fused
+                .is_some());
+            let debug = detector.take_debug().expect("debug frame");
+            debug.calls[0]
+                .per_method
+                .iter()
+                .find(|method| method.method == oosst_core::vision::Method::D2)
+                .map_or(0, |method| method.detail.edges.len())
+        };
+        assert!(edge_count(serde_json::json!({})) > 24);
+        let few = edge_count(serde_json::json!({"d2": {"rays": 24}}));
+        assert!((12..=24).contains(&few), "{few} edge points");
+
+        // D3: the dark-interior contrast check follows `d3.min_contrast`.
+        let settings = settings_with_frame(std::time::Instant::now());
+        let d3_only = |patch: serde_json::Value| {
+            let mut doc = serde_json::json!({"detector": {"fusion": "single", "primary": "D3"}});
+            doc.as_object_mut()
+                .expect("object")
+                .extend(patch.as_object().expect("object").clone());
+            std::sync::Arc::new(
+                oosst_core::settings::Settings::default()
+                    .apply_patch(&doc)
+                    .expect("valid settings"),
+            )
+        };
+        settings.tracking.app.store(d3_only(serde_json::json!({})));
+        assert!(super::detect_target("not-a-connected-camera", &settings)
+            .expect("probe")
+            .is_some());
+        // The disk is 196 levels darker than its surround: a minimum
+        // contrast of 255 rejects it.
+        settings
+            .tracking
+            .app
+            .store(d3_only(serde_json::json!({"d3": {"min_contrast": 255}})));
+        assert!(super::detect_target("not-a-connected-camera", &settings)
+            .expect("probe")
+            .is_none());
+    }
+
+    #[test]
     fn fr_det_001_find_target_rejects_stale_live_frames_without_reopening() {
         let settings =
             settings_with_frame(std::time::Instant::now() - std::time::Duration::from_secs(1));

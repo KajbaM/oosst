@@ -916,6 +916,56 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   expect(reset.settings.trace.gap_break_ms).toBe('auto');
 });
 
+test('FR-SET-004 D2 and D3 parameters are edited on the Detection page and read back', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const form = page.getByRole('form', { name: 'Detector parameters' });
+  const rays = form.getByLabel('Rays', { exact: true });
+  const contrast = form.getByLabel('Minimum contrast (levels)', { exact: true });
+  const apply = form.getByRole('button', { name: 'Apply parameters' });
+  // Range and default come from the settings schema.
+  await expect(rays).toHaveValue('90');
+  await expect(rays).toHaveAttribute('min', '24');
+  await expect(rays).toHaveAttribute('max', '360');
+  await expect(form).toContainText('Default 90. Range 24 to 360.');
+  await expect(contrast).toHaveValue('25');
+  await expect(apply).toBeDisabled();
+  // A value out of the schema range is not sent.
+  await rays.fill('400');
+  await expect(form.getByRole('alert')).toHaveText('Enter a value from 24 to 360.');
+  await expect(apply).toBeDisabled();
+  await rays.fill('120');
+  await contrast.fill('40');
+  await form.getByLabel('Fixed radius', { exact: true }).selectOption('on');
+  await apply.click();
+  await expect(form.getByRole('status')).toHaveText(
+    'Applied. The station uses these values from the next frame.',
+  );
+  await expect(apply).toBeDisabled();
+  await expect(rays).toHaveValue('120');
+  await expect(contrast).toHaveValue('40');
+  const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
+    settings: { d2: { rays: number; fixed_radius: string }; d3: { min_contrast: number } };
+  };
+  expect(saved.settings.d2.rays).toBe(120);
+  expect(saved.settings.d2.fixed_radius).toBe('on');
+  expect(saved.settings.d3.min_contrast).toBe(40);
+  // A reload shows the values that the station holds.
+  await page.reload();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(rays).toHaveValue('120');
+  await form.getByRole('button', { name: 'Reset parameters' }).click();
+  await expect(rays).toHaveValue('90');
+  await expect(contrast).toHaveValue('25');
+  await expect(form.getByLabel('Fixed radius', { exact: true })).toHaveValue('auto');
+  const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
+  expect(reset.settings.d2.rays).toBe(90);
+  expect(reset.settings.d3.min_contrast).toBe(25);
+});
+
 test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async ({ page }) => {
   const snapshot = {
     session_id: 'live-metrics-fixture',
