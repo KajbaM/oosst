@@ -1,0 +1,364 @@
+//! Calibration profiles and immutable calibration versions (FR-CAL-015;
+//! docs/10 §8–§9, docs/16 §4.1). The writer thread creates the rows.
+//! Reads use read-only connections.
+//!
+//! - A profile belongs to an equipment profile and a target. `distance_m`
+//!   and `print_scale` stay NULL until sessions record a range setup.
+//! - A version is never changed or deleted (database triggers). A change
+//!   appends a version whose parent is the current version, and then moves
+//!   `calibration_profile.current_version_id`.
+//! - `params_json` holds one [`CalibrationParams`] value.
+
+use super::{error, schema::NOW_UTC, HistoryStore};
+use oosst_core::geometry::CalibrationParams;
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+/// Why a calibration version was made (`calibration_version.reason`,
+/// docs/16 §4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VersionReason {
+    Wizard,
+    Nudge,
+    LastShot,
+    Mpi,
+    Hole,
+    Manual,
+    Import,
+}
+
+impl VersionReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Wizard => "wizard",
+            Self::Nudge => "nudge",
+            Self::LastShot => "last_shot",
+            Self::Mpi => "mpi",
+            Self::Hole => "hole",
+            Self::Manual => "manual",
+            Self::Import => "import",
+        }
+    }
+}
+
+/// A new version of the profile of an equipment and a target.
+#[derive(Clone, Debug)]
+pub struct NewVersion {
+    pub equipment_id: String,
+    pub target_id: String,
+    pub reason: VersionReason,
+    pub params: CalibrationParams,
+}
+
+const PROFILE_COLUMNS: &str =
+    "id,equipment_id,target_id,distance_m,print_scale,current_version_id,created_utc";
+const VERSION_COLUMNS: &str = "id,profile_id,created_utc,reason,params_json,parent_id";
+
+fn profile_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "id": row.get::<_, String>(0)?,
+        "equipment_id": row.get::<_, String>(1)?,
+        "target_id": row.get::<_, String>(2)?,
+        "distance_m": row.get::<_, Option<f64>>(3)?,
+        "print_scale": row.get::<_, Option<f64>>(4)?,
+        "current_version_id": row.get::<_, Option<String>>(5)?,
+        "created_utc": row.get::<_, String>(6)?,
+    }))
+}
+
+/// A version row as JSON; `params_json` becomes `params`.
+fn version_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    let params = serde_json::from_str(&row.get::<_, String>(4)?).unwrap_or(Value::Null);
+    Ok(json!({
+        "id": row.get::<_, String>(0)?,
+        "profile_id": row.get::<_, String>(1)?,
+        "created_utc": row.get::<_, String>(2)?,
+        "reason": row.get::<_, String>(3)?,
+        "params": params,
+        "parent_id": row.get::<_, Option<String>>(5)?,
+    }))
+}
+
+fn find_profile(
+    connection: &Connection,
+    equipment_id: &str,
+    target_id: &str,
+) -> Result<Option<Value>, String> {
+    connection
+        .query_row(
+            &format!(
+                "SELECT {PROFILE_COLUMNS} FROM calibration_profile WHERE equipment_id=?1
+                AND target_id=?2 AND distance_m IS NULL AND print_scale IS NULL"
+            ),
+            [equipment_id, target_id],
+            profile_row,
+        )
+        .optional()
+        .map_err(error)
+}
+
+fn find_version(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
+    connection
+        .query_row(
+            &format!("SELECT {VERSION_COLUMNS} FROM calibration_version WHERE id=?1"),
+            [id],
+            version_row,
+        )
+        .optional()
+        .map_err(error)
+}
+
+/// Returns the profile of the equipment and the target. Creates an empty
+/// profile when none exists (FR-CAL-015).
+pub(super) fn profile(
+    connection: &Connection,
+    equipment_id: &str,
+    target_id: &str,
+) -> Result<Value, String> {
+    if let Some(found) = find_profile(connection, equipment_id, target_id)? {
+        return Ok(found);
+    }
+    let known = connection
+        .query_row(
+            "SELECT 1 FROM equipment_profile WHERE id=?1",
+            [equipment_id],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(error)?
+        .is_some();
+    if !known {
+        return Err(format!("Unknown equipment profile {equipment_id}"));
+    }
+    connection
+        .execute(
+            &format!(
+                "INSERT INTO calibration_profile(id,equipment_id,target_id,created_utc)
+                VALUES(?1,?2,?3,{NOW_UTC})"
+            ),
+            params![uuid::Uuid::now_v7().to_string(), equipment_id, target_id],
+        )
+        .map_err(error)?;
+    find_profile(connection, equipment_id, target_id)?
+        .ok_or_else(|| "The new calibration profile was not stored".to_owned())
+}
+
+/// Appends a version to the profile and makes it current, in one
+/// transaction. Returns the version row.
+pub(super) fn create_version(
+    connection: &mut Connection,
+    version: &NewVersion,
+) -> Result<Value, String> {
+    let transaction = connection.transaction().map_err(error)?;
+    let profile = profile(&transaction, &version.equipment_id, &version.target_id)?;
+    let id = uuid::Uuid::now_v7().to_string();
+    transaction
+        .execute(
+            &format!(
+                "INSERT INTO calibration_version(id,profile_id,created_utc,reason,params_json,parent_id)
+                VALUES(?1,?2,{NOW_UTC},?3,?4,?5)"
+            ),
+            params![
+                id,
+                profile["id"].as_str(),
+                version.reason.as_str(),
+                serde_json::to_string(&version.params).map_err(error)?,
+                profile["current_version_id"].as_str(),
+            ],
+        )
+        .map_err(error)?;
+    transaction
+        .execute(
+            "UPDATE calibration_profile SET current_version_id=?2 WHERE id=?1",
+            params![profile["id"].as_str(), id],
+        )
+        .map_err(error)?;
+    let row = find_version(&transaction, &id)?;
+    transaction.commit().map_err(error)?;
+    row.ok_or_else(|| "The new calibration version was not stored".to_owned())
+}
+
+impl HistoryStore {
+    /// All calibration profiles, ordered by equipment and target.
+    pub fn calibration_profiles(&self) -> Result<Vec<Value>, String> {
+        let connection = self.reader()?;
+        let rows = connection
+            .prepare(&format!(
+                "SELECT {PROFILE_COLUMNS} FROM calibration_profile ORDER BY equipment_id,target_id,id"
+            ))
+            .map_err(error)?
+            .query_map([], profile_row)
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error);
+        rows
+    }
+
+    /// One calibration profile.
+    pub fn calibration_profile(&self, id: &str) -> Result<Option<Value>, String> {
+        self.reader()?
+            .query_row(
+                &format!("SELECT {PROFILE_COLUMNS} FROM calibration_profile WHERE id=?1"),
+                [id],
+                profile_row,
+            )
+            .optional()
+            .map_err(error)
+    }
+
+    /// The versions of a profile, oldest first.
+    pub fn calibration_versions(&self, profile_id: &str) -> Result<Vec<Value>, String> {
+        let connection = self.reader()?;
+        let rows = connection
+            .prepare(&format!(
+                "SELECT {VERSION_COLUMNS} FROM calibration_version WHERE profile_id=?1 ORDER BY rowid"
+            ))
+            .map_err(error)?
+            .query_map([profile_id], version_row)
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error);
+        rows
+    }
+
+    /// `{profile, version}` for the equipment and the target. `version` is
+    /// `null` for an empty profile. `None` when no profile exists.
+    pub fn calibration_current(
+        &self,
+        equipment_id: &str,
+        target_id: &str,
+    ) -> Result<Option<Value>, String> {
+        let connection = self.reader()?;
+        let Some(profile) = find_profile(&connection, equipment_id, target_id)? else {
+            return Ok(None);
+        };
+        let version = match profile["current_version_id"].as_str() {
+            Some(id) => find_version(&connection, id)?,
+            None => None,
+        };
+        Ok(Some(json!({"profile": profile, "version": version})))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::HistoryStore;
+    use oosst_core::settings::ScaleMode;
+
+    /// FR-CAL-015: each change appends a version with its parent and moves
+    /// the current version. Earlier versions stay readable and unchanged.
+    #[tokio::test]
+    async fn fr_cal_015_every_change_creates_an_immutable_version() {
+        let folder =
+            std::env::temp_dir().join(format!("oosst-calibration-{}", uuid::Uuid::now_v7()));
+        let path = folder.join("oosst.db");
+        let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+        let equipment = store
+            .default_equipment_id()
+            .expect("read")
+            .expect("default");
+        let target = "issf_10m_air_pistol".to_owned();
+
+        // An unknown pair gets an empty profile, once.
+        let empty = writer
+            .calibration_profile(equipment.clone(), target.clone())
+            .await
+            .expect("profile");
+        assert_eq!(empty["current_version_id"], Value::Null);
+        let again = writer
+            .calibration_profile(equipment.clone(), target.clone())
+            .await
+            .expect("profile");
+        assert_eq!(again, empty);
+        assert_eq!(
+            store
+                .calibration_current(&equipment, &target)
+                .expect("read")
+                .expect("profile")["version"],
+            Value::Null
+        );
+
+        let locked = CalibrationParams {
+            scale: oosst_core::geometry::ScaleParams {
+                mode: ScaleMode::Locked,
+                s_locked: Some(2.0),
+                ..oosst_core::geometry::ScaleParams::default()
+            },
+            ..CalibrationParams::default()
+        };
+        let first = writer
+            .calibration_version_create(NewVersion {
+                equipment_id: equipment.clone(),
+                target_id: target.clone(),
+                reason: VersionReason::Wizard,
+                params: locked.clone(),
+            })
+            .await
+            .expect("first version");
+        assert_eq!(first["parent_id"], Value::Null);
+        assert_eq!(first["reason"], "wizard");
+        assert_eq!(first["profile_id"], empty["id"]);
+        let nudged = CalibrationParams {
+            zero_mm: [0.5, 0.0],
+            ..locked
+        };
+        let second = writer
+            .calibration_version_create(NewVersion {
+                equipment_id: equipment.clone(),
+                target_id: target.clone(),
+                reason: VersionReason::Nudge,
+                params: nudged.clone(),
+            })
+            .await
+            .expect("second version");
+        assert_eq!(second["parent_id"], first["id"]);
+        assert_ne!(second["id"], first["id"]);
+
+        let current = store
+            .calibration_current(&equipment, &target)
+            .expect("read")
+            .expect("profile");
+        assert_eq!(current["version"], second);
+        assert_eq!(current["profile"]["current_version_id"], second["id"]);
+        let params: CalibrationParams =
+            serde_json::from_value(current["version"]["params"].clone()).expect("params");
+        assert_eq!(params, nudged);
+        let profile_id = empty["id"].as_str().expect("id");
+        let versions = store.calibration_versions(profile_id).expect("versions");
+        assert_eq!(versions, vec![first.clone(), second]);
+        assert_eq!(store.calibration_profiles().expect("list").len(), 1);
+
+        // The database refuses to change or delete a version.
+        let connection = rusqlite::Connection::open(&path).expect("open");
+        let id = first["id"].as_str().expect("id");
+        assert!(connection
+            .execute(
+                "UPDATE calibration_version SET params_json='{}' WHERE id=?1",
+                [id]
+            )
+            .is_err());
+        assert!(connection
+            .execute("DELETE FROM calibration_version WHERE id=?1", [id])
+            .is_err());
+        assert_eq!(
+            store.calibration_versions(profile_id).expect("versions")[0],
+            first
+        );
+
+        // A version needs a known equipment profile.
+        assert!(writer
+            .calibration_version_create(NewVersion {
+                equipment_id: "missing".to_owned(),
+                target_id: target,
+                reason: VersionReason::Manual,
+                params: CalibrationParams::default(),
+            })
+            .await
+            .is_err());
+        drop((store, writer, connection));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}

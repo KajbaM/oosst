@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// An error response with the docs/17 §4 body.
+#[derive(Debug)]
 pub struct ApiError {
     status: StatusCode,
     code: &'static str,

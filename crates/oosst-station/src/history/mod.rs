@@ -9,8 +9,10 @@
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
+//! - `calibration`: calibration profiles and versions (FR-CAL-015).
 
 mod aim;
+pub mod calibration;
 pub mod equipment;
 pub mod query;
 mod recompute;
@@ -111,6 +113,18 @@ enum Op {
     Shooter(Option<String>, shooters::ShooterPatch),
     /// Create an equipment profile (`None`) or patch one (FR-PRO-002).
     Equipment(Option<String>, equipment::EquipmentPatch),
+    /// Get or create the calibration profile of an equipment and a target
+    /// (FR-CAL-015).
+    // The session actor uses these from `calibration-versions` group 2.
+    #[cfg_attr(not(test), expect(dead_code))]
+    CalibrationProfile {
+        equipment_id: String,
+        target_id: String,
+    },
+    /// Append a calibration version (FR-CAL-015).
+    // The session actor uses these from `calibration-versions` group 2.
+    #[cfg_attr(not(test), expect(dead_code))]
+    CalibrationVersion(calibration::NewVersion),
 }
 
 struct WriteRequest {
@@ -280,6 +294,33 @@ impl HistoryWriter {
     ) -> Result<Value, String> {
         self.send(Op::Equipment(Some(id), patch)).await
     }
+
+    /// The calibration profile of the equipment and the target. Creates an
+    /// empty profile when none exists (FR-CAL-015).
+    // The session actor uses these from `calibration-versions` group 2.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub async fn calibration_profile(
+        &self,
+        equipment_id: String,
+        target_id: String,
+    ) -> Result<Value, String> {
+        self.send(Op::CalibrationProfile {
+            equipment_id,
+            target_id,
+        })
+        .await
+    }
+
+    /// Appends an immutable calibration version and makes it current.
+    /// Returns the version row (FR-CAL-015).
+    // The session actor uses these from `calibration-versions` group 2.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub async fn calibration_version_create(
+        &self,
+        version: calibration::NewVersion,
+    ) -> Result<Value, String> {
+        self.send(Op::CalibrationVersion(version)).await
+    }
 }
 
 pub struct HistoryStore {
@@ -357,6 +398,13 @@ impl Writer {
             Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
             Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
             Op::Equipment(Some(id), patch) => equipment::update(&self.connection, id, patch),
+            Op::CalibrationProfile {
+                equipment_id,
+                target_id,
+            } => calibration::profile(&self.connection, equipment_id, target_id),
+            Op::CalibrationVersion(version) => {
+                calibration::create_version(&mut self.connection, version)
+            }
         }
     }
 }

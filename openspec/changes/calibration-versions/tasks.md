@@ -4,10 +4,10 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 1. Data model (FR-DATA-001, FR-CAL-015)
 
-- [ ] 1.1 Add the calibration parameter type to the core with serde and JSON Schema. Verify: core round-trip test.
-- [ ] 1.2 Add the migration for `calibration_profile`, `calibration_version` and `calibration_event`, with version-zero rows. Verify: `fr_data_001_calibration_tables_migrate_from_previous_version` on the fixture.
-- [ ] 1.3 Add station functions to create a version and read the current version. Verify: `fr_cal_015_every_change_creates_an_immutable_version`.
-- [ ] 1.4 Add REST endpoints to list profiles and versions. Update `docs/17`. Verify: station API test.
+- [x] 1.1 Add the calibration parameter type to the core with serde and JSON Schema. Verify: core round-trip test.
+- [x] 1.2 Add the migration for `calibration_profile`, `calibration_version` and `calibration_event`, with version-zero rows. Verify: `fr_data_001_calibration_tables_migrate_from_previous_version` on the fixture.
+- [x] 1.3 Add station functions to create a version and read the current version. Verify: `fr_cal_015_every_change_creates_an_immutable_version`.
+- [x] 1.4 Add REST endpoints to list profiles and versions. Update `docs/17`. Verify: station API test.
 
 ## 2. Transform in the station (FR-CAL-001)
 
@@ -16,6 +16,7 @@ Each numbered group is one pull request of at most about 800 changed lines.
 - [ ] 2.3 Write a `calibration_event` row when the version changes during a session. Verify: `fr_cal_015_aim_samples_resolve_to_one_version`.
 - [ ] 2.4 Add the calibrated centre crosshair (reference pixel p0 adjusted for Z) to the preview debug vectors and the overlay (docs/08 §8.2). Verify: station test on the `preview.debug` message and the Playwright debug overlay test.
 - [ ] 2.5 Add manual orientation controls (rotate 0/90/180/270, mirror_h, mirror_v) and a roll angle in degrees to Settings, Calibration. Each change creates a calibration version. Show the camera preview and its debug overlay in the oriented, roll-corrected frame. Verify: station test that rotate 90 and roll 5 degrees give the AT-CAL aim values, and a Playwright test that the preview turns with the setting.
+- [ ] 2.6 At startup, import the camera calibrations of the station settings file (scale and zero per device and target) as `import` versions of the current equipment profile, before the station builds the transform from the current version. Remove the `expect(dead_code)` attributes of the group 1 writer methods. Verify: station test with a settings file that holds a camera calibration.
 
 ## 3. Versioned corrections (FR-CAL-011, FR-CAL-012)
 

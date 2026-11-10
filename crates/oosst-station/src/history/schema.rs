@@ -16,14 +16,18 @@
 //! - Version 3: the `shooter` table (docs/16 §4.1, FR-PRO-001).
 //! - Version 4: `equipment_profile.projectile_mm`, the projectile override
 //!   of the equipment (docs/16 §4.7a, FR-PRO-002).
+//! - Version 5: `calibration_profile`, `calibration_version` and
+//!   `calibration_event` (docs/16 §4.1, §4.7a; FR-CAL-015). Each equipment ×
+//!   target pair of the stored sessions gets version zero.
 
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde_json::{Map, Value};
 use std::path::Path;
 
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 4;
+pub const LATEST_VERSION: u32 = 5;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -144,6 +148,30 @@ const V3_SHOOTER: &str = "
 /// means no override (FR-PRO-002).
 const V4_EQUIPMENT: &str = "ALTER TABLE equipment_profile ADD COLUMN projectile_mm REAL;";
 
+/// Version 5: calibration profiles, immutable versions and the version
+/// events of the session stream (docs/16 §4.1, §4.7a; FR-CAL-015).
+const V5_CALIBRATION: &str = "
+    CREATE TABLE calibration_profile (
+        id TEXT PRIMARY KEY, equipment_id TEXT NOT NULL, target_id TEXT NOT NULL,
+        distance_m REAL, print_scale REAL, current_version_id TEXT, created_utc TEXT NOT NULL);
+    CREATE UNIQUE INDEX calibration_profile_key ON calibration_profile(
+        equipment_id, target_id, ifnull(distance_m,-1), ifnull(print_scale,-1));
+    CREATE TABLE calibration_version (
+        id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES calibration_profile(id),
+        created_utc TEXT NOT NULL,
+        reason TEXT NOT NULL CHECK(reason IN ('wizard','nudge','last_shot','mpi','hole','manual','import')),
+        params_json TEXT NOT NULL, parent_id TEXT REFERENCES calibration_version(id));
+    CREATE INDEX calibration_version_profile ON calibration_version(profile_id);
+    CREATE TRIGGER calibration_version_no_update BEFORE UPDATE ON calibration_version
+        BEGIN SELECT RAISE(ABORT,'calibration versions are immutable'); END;
+    CREATE TRIGGER calibration_version_no_delete BEFORE DELETE ON calibration_version
+        BEGIN SELECT RAISE(ABORT,'calibration versions are immutable'); END;
+    CREATE TABLE calibration_event (
+        id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+        t_us INTEGER NOT NULL, version_id TEXT NOT NULL REFERENCES calibration_version(id));
+    CREATE INDEX calibration_event_time ON calibration_event(session_id, t_us);
+";
+
 /// `strftime` expression for ISO-8601 UTC now (docs/16 §4).
 pub const NOW_UTC: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -191,10 +219,21 @@ pub fn check(connection: &Connection) -> Result<u32, String> {
 /// Brings the database to [`LATEST_VERSION`]. `path` locates the
 /// pre-migration backup of an existing library.
 pub fn migrate(connection: &mut Connection, path: &Path, from: u32) -> Result<(), String> {
-    if from > 0 && from < LATEST_VERSION {
+    migrate_to(connection, path, from, LATEST_VERSION)
+}
+
+/// Brings the database from version `from` to version `to`. Tests use it
+/// to make libraries of earlier versions.
+pub(super) fn migrate_to(
+    connection: &mut Connection,
+    path: &Path,
+    from: u32,
+    to: u32,
+) -> Result<(), String> {
+    if from > 0 && from < to {
         backup(connection, path, from)?;
     }
-    for version in (from + 1)..=LATEST_VERSION {
+    for version in (from + 1)..=to {
         let transaction = connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(error)?;
@@ -203,6 +242,7 @@ pub fn migrate(connection: &mut Connection, path: &Path, from: u32) -> Result<()
             2 => to_v2(&transaction)?,
             3 => transaction.execute_batch(V3_SHOOTER).map_err(error)?,
             4 => transaction.execute_batch(V4_EQUIPMENT).map_err(error)?,
+            5 => to_v5(&transaction)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -321,6 +361,133 @@ fn to_v2(transaction: &Transaction<'_>) -> Result<(), String> {
             &super::rows::Extra::default(),
             &mut super::rows::RowCache::default(),
         )?;
+    }
+    Ok(())
+}
+
+/// The calibration values that a session recorded before version 5 used:
+/// `orientation`, `calibration.scale_mode`, `calibration.scale_locked_px_per_mm`,
+/// `calibration.roll_deg`, `calibration.zero_mm`, `calibration.reference_px`,
+/// `lens` and `av_offset_us` of `session.settings_json`. Missing or invalid
+/// values take the settings defaults.
+fn stored_params(settings_json: Option<&str>) -> oosst_core::geometry::CalibrationParams {
+    use oosst_core::{geometry::CalibrationParams, settings::Settings};
+    let Some(stored) = settings_json.and_then(|text| serde_json::from_str::<Value>(text).ok())
+    else {
+        return CalibrationParams::default();
+    };
+    let mut patch = Map::new();
+    for key in ["orientation", "lens", "av_offset_us"] {
+        if let Some(value) = stored.get(key) {
+            patch.insert(key.to_owned(), value.clone());
+        }
+    }
+    let calibration: Map<String, Value> = [
+        "scale_mode",
+        "scale_locked_px_per_mm",
+        "roll_deg",
+        "zero_mm",
+        "reference_px",
+    ]
+    .into_iter()
+    .filter_map(|key| Some((key.to_owned(), stored.get("calibration")?.get(key)?.clone())))
+    .collect();
+    patch.insert("calibration".to_owned(), Value::Object(calibration));
+    Settings::default()
+        .apply_patch(&Value::Object(patch))
+        .map(|settings| CalibrationParams::from_settings(&settings))
+        .unwrap_or_default()
+}
+
+/// Creates the calibration tables and version zero (FR-CAL-015). Sources,
+/// all in the library:
+/// - The pairs: every equipment × target of the stored sessions. A session
+///   without `equipment_id` uses the default equipment profile.
+/// - The values: [`stored_params`] of the newest session of the pair.
+///
+/// Version zero has the reason `import` and the time of the first session
+/// of the pair. Each session gets its profile, one `calibration_event` at
+/// t = 0, and the version id on its shots and `aim.*` chunks. The camera
+/// calibrations of the settings file are not in the library; this
+/// migration does not read them.
+fn to_v5(transaction: &Transaction<'_>) -> Result<(), String> {
+    transaction.execute_batch(V5_CALIBRATION).map_err(error)?;
+    let default: Option<String> = transaction
+        .query_row(
+            "SELECT id FROM equipment_profile ORDER BY created_utc,id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?;
+    let pairs: Vec<(String, String, String, Option<String>)> = transaction
+        .prepare(
+            "SELECT e, target_id, min(started_utc),
+                (SELECT settings_json FROM session n WHERE coalesce(n.equipment_id,?1)=e
+                    AND n.target_id=s.target_id ORDER BY n.started_utc DESC, n.id DESC LIMIT 1)
+            FROM (SELECT *, coalesce(equipment_id,?1) AS e FROM session) s
+            WHERE e IS NOT NULL GROUP BY e, target_id ORDER BY e, target_id",
+        )
+        .map_err(error)?
+        .query_map([&default], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    for (equipment, target, first_utc, settings) in pairs {
+        let profile = uuid::Uuid::now_v7().to_string();
+        let version = uuid::Uuid::now_v7().to_string();
+        let params = serde_json::to_string(&stored_params(settings.as_deref())).map_err(error)?;
+        transaction
+            .execute(
+                "INSERT INTO calibration_profile(id,equipment_id,target_id,current_version_id,created_utc)
+                VALUES(?1,?2,?3,?4,?5)",
+                params![profile, equipment, target, version, first_utc],
+            )
+            .map_err(error)?;
+        transaction
+            .execute(
+                "INSERT INTO calibration_version(id,profile_id,created_utc,reason,params_json)
+                VALUES(?1,?2,?3,'import',?4)",
+                params![version, profile, first_utc, params],
+            )
+            .map_err(error)?;
+        let sessions = "SELECT id FROM session WHERE coalesce(equipment_id,?1)=?2 AND target_id=?3";
+        transaction
+            .execute(
+                &format!("UPDATE session SET calibration_profile_id=?4 WHERE id IN ({sessions})"),
+                params![default, equipment, target, profile],
+            )
+            .map_err(error)?;
+        let ids: Vec<String> = transaction
+            .prepare(sessions)
+            .map_err(error)?
+            .query_map(params![default, equipment, target], |row| row.get(0))
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error)?;
+        for id in ids {
+            transaction
+                .execute(
+                    "INSERT INTO calibration_event(id,session_id,t_us,version_id) VALUES(?1,?2,0,?3)",
+                    params![uuid::Uuid::now_v7().to_string(), id, version],
+                )
+                .map_err(error)?;
+            transaction
+                .execute(
+                    "UPDATE shot SET calib_version_id=?2 WHERE session_id=?1",
+                    params![id, version],
+                )
+                .map_err(error)?;
+            transaction
+                .execute(
+                    "UPDATE stream_chunk SET calib_version_id=?2 WHERE stream_id IN
+                    (SELECT id FROM stream WHERE session_id=?1 AND kind LIKE 'aim.%')",
+                    params![id, version],
+                )
+                .map_err(error)?;
+        }
     }
     Ok(())
 }

@@ -22,6 +22,7 @@ use tokio::{
 
 mod app_settings;
 mod audio;
+mod calibration_api;
 mod camera;
 mod cli;
 mod device_link;
@@ -382,6 +383,19 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route(
             "/api/v1/equipment/{id}",
             get(equipment_api::get).patch(equipment_api::update),
+        )
+        .route("/api/v1/calibration-profiles", get(calibration_api::list))
+        .route(
+            "/api/v1/calibration-profiles/current",
+            get(calibration_api::current),
+        )
+        .route(
+            "/api/v1/calibration-profiles/{id}",
+            get(calibration_api::get),
+        )
+        .route(
+            "/api/v1/calibration-profiles/{id}/versions",
+            get(calibration_api::versions),
         )
         .route("/api/v1/session/action", post(session_api::action))
         .route(

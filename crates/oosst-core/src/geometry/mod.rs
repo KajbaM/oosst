@@ -5,10 +5,12 @@
 
 pub mod calibration;
 pub mod interpolate;
+pub mod params;
 pub mod transform;
 
 pub use calibration::*;
 pub use interpolate::*;
+pub use params::*;
 pub use transform::*;
 
 #[cfg(test)]

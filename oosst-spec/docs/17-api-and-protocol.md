@@ -325,6 +325,15 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 - Validation: as for shooters, plus `gun_type` of `16` §4.1, `projectile_mm` more than 0 and 20 or less, and `detection` and `audio` with only their `equip` settings. Errors: 400 `invalid_args` with `details.field`, 404 `not_found`.
 - Not implemented yet: `DELETE` and fingerprints per profile (they stay in the default profile).
 
+Calibration profiles, implementation status (FR-CAL-015):
+- The endpoints are read-only. Calibration changes create versions in the station.
+- `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns `{profiles}`, ordered by equipment and target. Both filters are optional.
+- `GET /api/v1/calibration-profiles/{id}` returns one profile. `GET /api/v1/calibration-profiles/{id}/versions` returns `{versions}`, oldest first.
+- `GET /api/v1/calibration-profiles/current?target_id=&equipment_id=` returns `{profile, version}` for the equipment and the target. Without `equipment_id`, the current equipment profile applies. `version` is `null` for an empty profile.
+- A profile has `id`, `equipment_id`, `target_id`, `distance_m`, `print_scale`, `current_version_id` and `created_utc`. A version has `id`, `profile_id`, `created_utc`, `reason`, `params` (the `params_json` of `16` §4.7a) and `parent_id`.
+- Errors: 400 `invalid_args` when `target_id` is missing, 404 `not_found` for an unknown profile or when no profile exists.
+- Not implemented yet: `POST`, `PATCH` and `DELETE`.
+
 Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `GET /api/v1/disciplines` returns `{disciplines}`: the documents of `data/disciplines.json` in file order. They are read-only.
 

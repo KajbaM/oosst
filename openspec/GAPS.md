@@ -63,3 +63,4 @@ The code closes these items. Their traceability rows are out of date.
 ## Flaky tests
 
 - E2E FR-UI-002 (`web/e2e/ui.spec.ts:211`) fails at random with "Target page, context or browser has been closed". It fails on unchanged code too. Find the cause before release (NFR-MAIN, docs/19).
+- `nfr_rel_003_camera_and_microphone_disconnects_are_detected_and_recovered` (`crates/oosst-station/tests/device_recovery.rs:166`) fails at random under `cargo xtask ci`: `audio.running` is still true when `audio.link.status` is already `lost`. It passed 10 of 10 runs alone. The two fields are not updated in one step.
