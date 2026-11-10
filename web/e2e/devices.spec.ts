@@ -230,6 +230,10 @@ test('FR-DET-012 a debug view draws the detection vectors over the preview', asy
   await expect(overlay).toHaveAttribute('data-view', 'all');
   await expect(overlay.locator('rect.debug-roi').first()).toBeAttached();
   await expect(overlay.locator('image.debug-mask')).toBeAttached();
+  // The calibrated centre crosshair: p0 of the 160×120 frame, zero 0 (docs/08 §8.2).
+  const centre = overlay.locator('path.debug-centre');
+  await expect(centre).toHaveAttribute('data-u', '79.5');
+  await expect(centre).toHaveAttribute('data-v', '59.5');
   await expect.poll(debugFrames).toBeGreaterThan(before);
   await page.getByLabel('Debug view').selectOption('raw');
   await expect(overlay).toHaveCount(0);

@@ -9,6 +9,8 @@ import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
+import CalibrationSettings from './CalibrationSettings';
+import { previewTransform, type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
 import type {
@@ -129,6 +131,7 @@ export default function CameraSettings() {
   const [calibration, setCalibration] = useState<CameraCalibration | null>(null);
   const [zeroX, setZeroX] = useState('0');
   const [zeroY, setZeroY] = useState('0');
+  const [orientation, setOrientation] = useState<PreviewOrientation | null>(null);
   const [error, setError] = useState('');
   // A different current equipment profile holds other equip settings
   // (FR-PRO-002): the sections read them again when `generation` changes.
@@ -563,13 +566,29 @@ export default function CameraSettings() {
         </div>
         {previewing && selectedDevice?.available ? (
           <div className="camera-preview-frame">
-            <img
-              className="camera-preview-image"
-              src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
-              alt="Live frame from the selected camera"
-              onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
-            />
-            {debugView !== 'raw' && <PreviewDebugOverlay view={debugView} />}
+            {/* The oriented, roll-corrected frame (docs/10 §3): the image and its overlay turn together. */}
+            <div
+              className="camera-preview-oriented"
+              style={
+                orientation
+                  ? {
+                      transform: previewTransform(
+                        orientation,
+                        activeMode?.width ?? calibration?.image_width ?? 4,
+                        activeMode?.height ?? calibration?.image_height ?? 3,
+                      ),
+                    }
+                  : undefined
+              }
+            >
+              <img
+                className="camera-preview-image"
+                src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
+                alt="Live frame from the selected camera"
+                onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
+              />
+              {debugView !== 'raw' && <PreviewDebugOverlay view={debugView} targetId={targetId} />}
+            </div>
           </div>
         ) : (
           <div className="camera-preview-empty">
@@ -662,6 +681,12 @@ export default function CameraSettings() {
           </div>
         )}
       </section>
+
+      <CalibrationSettings
+        key={`calibration-${generation}`}
+        targetId={targetId}
+        onOrientation={setOrientation}
+      />
 
       {error && (
         <div className="settings-warning" role="alert">

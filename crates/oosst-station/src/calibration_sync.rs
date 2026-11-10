@@ -128,6 +128,64 @@ pub async fn record(
             Some(calibration.px_per_nominal_mm),
         )
         .map_err(|error| format!("Invalid calibration: {error:?}"))?;
+    store(state, &history, equipment_id, target_id, reason, params).await
+}
+
+/// Applies `change` to the current values of the current equipment profile
+/// and the target and stores the result as a new version (FR-CAL-015).
+/// Without a version, the values come from the app settings and the
+/// camera calibration of the selected camera. Returns `false` when the
+/// values do not change. Simulator mode has no versions: it returns an
+/// error.
+pub async fn change(
+    state: &AppState,
+    target_id: &str,
+    reason: VersionReason,
+    change: impl FnOnce(&mut CalibrationParams),
+) -> Result<bool, String> {
+    let Some((history, equipment_id)) = context(state) else {
+        return Err("Simulator mode has no calibration versions".to_owned());
+    };
+    let current = state.camera_settings.calibration_version(target_id);
+    let mut params = match &current {
+        Some(version) => version.params.clone(),
+        None => {
+            let base = CalibrationParams::from_settings(&state.app_settings.current());
+            let settings = state.camera_settings.snapshot();
+            let camera = settings
+                .selected_device_id
+                .as_deref()
+                .and_then(|device_id| {
+                    settings
+                        .calibrations
+                        .get(&format!("{device_id}|{target_id}"))
+                });
+            match camera {
+                Some(camera) => with_camera(base, camera),
+                None => base,
+            }
+        }
+    };
+    let before = params.clone();
+    change(&mut params);
+    if current.is_some() && params == before {
+        return Ok(false);
+    }
+    oosst_core::geometry::Orientation::from_settings(&params.orientation)
+        .map_err(|error| format!("Invalid calibration: {error}"))?;
+    store(state, &history, equipment_id, target_id, reason, params).await?;
+    Ok(true)
+}
+
+/// Writes a version and makes it current in the camera path.
+async fn store(
+    state: &AppState,
+    history: &HistoryStore,
+    equipment_id: String,
+    target_id: &str,
+    reason: VersionReason,
+    params: CalibrationParams,
+) -> Result<(), String> {
     let row = history
         .writer()
         .calibration_version_create(NewVersion {

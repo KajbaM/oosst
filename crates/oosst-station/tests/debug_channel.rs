@@ -6,7 +6,8 @@
 //! - Without a `preview.config` debug mode, the vision thread collects no
 //!   debug data: the debug frame counter stays at 0.
 //! - With `debug: "all"`, `preview.debug` messages on the `preview`
-//!   channel carry the debug vectors (ROI, candidates, fused circle).
+//!   channel carry the debug vectors (ROI, candidates, fused circle) and
+//!   the calibrated centre crosshair.
 //! - The threshold-mask PNG comes at no more than 5 fps.
 //! - When the client sets `debug: "raw"`, the debug collection stops.
 
@@ -114,6 +115,12 @@ async fn fr_det_012_debug_data_follows_preview_config_only() {
                 assert_eq!(
                     (data["w"].as_u64(), data["h"].as_u64()),
                     (Some(640), Some(480))
+                );
+                // The calibrated centre crosshair: p0 adjusted for Z in
+                // raw pixels (docs/08 §8.2); the scenario has zero 0.
+                assert_eq!(
+                    data["centres"],
+                    json!([{"target_id": "issf_10m_air_pistol", "u": 319.5, "v": 239.5}])
                 );
                 let call = &data["calls"][0];
                 assert!(

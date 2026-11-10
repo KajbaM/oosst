@@ -1139,6 +1139,17 @@ impl CameraSettingsStore {
             .clone()
     }
 
+    /// Makes `id` the current equipment profile without a camera part and
+    /// without a save.
+    #[cfg(test)]
+    pub fn set_test_equipment(&self, id: &str) {
+        *self
+            .equipment
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((id.to_owned(), EquipmentCamera::default()));
+    }
+
     /// Makes `id` the current equipment profile with its camera part
     /// (FR-PRO-002). Its control values and mode apply at the next
     /// (re)open of the camera. The selection is saved in the settings file.

@@ -319,3 +319,101 @@ async fn fr_cal_015_aim_samples_resolve_to_one_version() {
     drop((c, store, writer));
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// FR-CAL-002, FR-CAL-005, FR-CAL-015: a manual orientation and roll
+/// change (`PATCH /api/v1/calibration-profiles/current`) creates a
+/// `manual` version. The camera path applies it: with rotate 90 and roll
+/// 5°, +10 px in u is a_cam = (0, 10) mm at 1 px/mm, and the aim point is
+/// R(−5°)·a_cam = (0.872, 9.962) mm.
+#[tokio::test]
+async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
+    use crate::calibration_api::update_current;
+    use axum::{body::Bytes, extract::State, response::IntoResponse, Json};
+    let folder = std::env::temp_dir().join(format!("oosst-calib-manual-{}", uuid::Uuid::now_v7()));
+    let (store, writer) =
+        crate::history::HistoryStore::open(folder.join("oosst.db")).expect("database");
+    let equipment = store
+        .default_equipment_id()
+        .expect("read")
+        .expect("default");
+    let camera = Arc::new(camera::CameraSettingsStore::with_test_frames(&[]));
+    camera.set_test_equipment(&equipment);
+    let (commands, receiver) = mpsc::channel(16);
+    let (events, _) = broadcast::channel(256);
+    tokio::spawn(run_actor(receiver, events.clone()));
+    let stats = Arc::new(StationStats::new());
+    let state = AppState {
+        history: Some(Arc::clone(&store)),
+        commands: commands.clone(),
+        events,
+        camera_settings: Arc::clone(&camera),
+        app_settings: Arc::new(app_settings::AppSettingsStore::load_from(
+            folder.join("app-settings.json"),
+        )),
+        audio: Arc::new(audio::AudioService::new()),
+        hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
+        stats,
+    };
+    let patch = |body: Value| update_current(State(state.clone()), Bytes::from(body.to_string()));
+    let status = |result: Result<Json<Value>, crate::shooters_api::ApiError>| {
+        result.map_or_else(|error| error.into_response().status().as_u16(), |_| 200)
+    };
+
+    let body = json!({"target_id": TARGET, "orientation": {"rotate": 90}, "roll_deg": 5.0});
+    let Json(current) = patch(body.clone()).await.expect("manual change");
+    let version = &current["version"];
+    assert_eq!(version["reason"], "manual", "{current}");
+    assert_eq!(version["params"]["orientation"]["rotate"], 90);
+    assert_eq!(version["params"]["roll_deg"], 5.0);
+    assert_eq!(version["params"]["scale"]["s_locked"], 1.0, "camera scale");
+    let params = camera
+        .calibration_version(TARGET)
+        .expect("current version")
+        .params
+        .clone();
+    assert_eq!(
+        serde_json::to_value(&params).expect("params"),
+        version["params"]
+    );
+    assert_aims(
+        &station_aims(params, CENTRE + 10.0, CENTRE).await,
+        10.0 * libm::sin(5f64.to_radians()),
+        10.0 * libm::cos(5f64.to_radians()),
+        1e-6,
+    );
+
+    // The same values create no version; invalid values are refused.
+    let Json(same) = patch(body).await.expect("same values");
+    assert_eq!(same["version"]["id"], version["id"]);
+    for invalid in [
+        json!({"target_id": TARGET, "roll_deg": 45.5}),
+        json!({"target_id": TARGET, "orientation": {"rotate": 45}}),
+        json!({"target_id": TARGET, "orientation": {"spin": true}}),
+        json!({"target_id": "unknown", "roll_deg": 1.0}),
+        json!({"roll_deg": 1.0}),
+    ] {
+        assert_eq!(status(patch(invalid).await), 400);
+    }
+    // A running session refuses the change.
+    let (reply, result) = oneshot::channel();
+    let spec = NewSessionSpec {
+        title: "Manual calibration".into(),
+        target_id: TARGET.into(),
+        input_mode: "simulator".into(),
+        ..NewSessionSpec::default()
+    };
+    commands
+        .send(Command::NewSession { spec, reply })
+        .await
+        .expect("command");
+    result.await.expect("reply").expect("session");
+    let body = json!({"target_id": TARGET, "roll_deg": 1.0});
+    assert_eq!(status(patch(body).await), 409);
+    let profile = current["profile"]["id"].as_str().expect("profile");
+    assert_eq!(
+        store.calibration_versions(profile).expect("versions").len(),
+        1
+    );
+    drop((state, store, writer));
+    let _ = std::fs::remove_dir_all(folder);
+}

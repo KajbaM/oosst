@@ -9,16 +9,22 @@
 //! - `GET /api/v1/calibration-profiles/{id}` returns one profile.
 //! - `GET /api/v1/calibration-profiles/{id}/versions` returns `{versions}`,
 //!   oldest first.
+//! - `PATCH /api/v1/calibration-profiles/current` changes the orientation
+//!   and the roll of the current equipment profile and a target. The
+//!   change creates a `manual` version (FR-CAL-002, FR-CAL-005).
 
+use crate::history::calibration::VersionReason;
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{
+    body::Bytes,
     extract::{Path, Query, State},
     http::StatusCode,
     Json,
 };
+use oosst_core::settings::Settings;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 fn not_found() -> ApiError {
     ApiError::new(
@@ -79,6 +85,95 @@ pub async fn current(
     .await?
     .map(Json)
     .ok_or_else(not_found)
+}
+
+fn invalid(field: &str, message: impl Into<String>) -> ApiError {
+    let mut error = ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message);
+    error.details = json!({ "field": field });
+    error
+}
+
+fn conflict(message: impl Into<String>) -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "conflict", message)
+}
+
+/// Checks a `PATCH …/current` body against the settings schema (A3) and
+/// returns the target and the fields to change.
+fn parse_change(body: &Bytes) -> Result<(String, Map<String, Value>), ApiError> {
+    let Ok(Value::Object(mut fields)) = serde_json::from_slice(body) else {
+        return Err(invalid("body", "The body must be a JSON object"));
+    };
+    let target_id = match fields.remove("target_id") {
+        Some(Value::String(id)) if crate::target_data(&id).is_some() => id,
+        _ => return Err(invalid("target_id", "Unknown target id")),
+    };
+    for (key, value) in &fields {
+        let leaves: Vec<(String, &Value)> = match (key.as_str(), value) {
+            ("roll_deg", _) => vec![("calibration.roll_deg".to_owned(), value)],
+            ("orientation", Value::Object(orientation)) => orientation
+                .iter()
+                .map(|(name, value)| (format!("orientation.{name}"), value))
+                .collect(),
+            _ => return Err(invalid(key, format!("`{key}` cannot be changed here"))),
+        };
+        for (leaf, value) in leaves {
+            Settings::validate_leaf(&leaf, value)
+                .map_err(|error| invalid(&leaf, error.to_string()))?;
+        }
+    }
+    Ok((target_id, fields))
+}
+
+/// `PATCH /api/v1/calibration-profiles/current` `{target_id, orientation?,
+/// roll_deg?}`: stores the orientation and the roll as a new `manual`
+/// version of the current equipment profile and the target (FR-CAL-002,
+/// FR-CAL-005, FR-CAL-015). Returns `{profile, version}`. Values that do
+/// not change create no version. 409 while a session runs, because the
+/// session samples are not recomputed, and in simulator mode.
+pub async fn update_current(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let (target_id, fields) = parse_change(&body)?;
+    let session = crate::session_api::snapshot(&state)
+        .await
+        .map_err(|(_, message)| ApiError::internal(message))?;
+    if matches!(session.status.as_str(), "running" | "paused") {
+        return Err(conflict(
+            "End the session before you change the orientation or the roll",
+        ));
+    }
+    if state.camera_settings.simulator().is_some() {
+        return Err(conflict("Simulator mode has no calibration versions"));
+    }
+    let store = store(&state)?;
+    crate::calibration_sync::change(&state, &target_id, VersionReason::Manual, |params| {
+        let orientation = &mut params.orientation;
+        for (name, value) in fields["orientation"].as_object().into_iter().flatten() {
+            match (name.as_str(), value) {
+                ("rotate", value) => {
+                    orientation.rotate = value.as_u64().map_or(0, |rotate| rotate as u16);
+                }
+                ("mirror_h", value) => orientation.mirror_h = value == true,
+                ("mirror_v", value) => orientation.mirror_v = value == true,
+                _ => {}
+            }
+        }
+        if let Some(roll_deg) = fields.get("roll_deg").and_then(Value::as_f64) {
+            params.roll_deg = roll_deg;
+        }
+    })
+    .await
+    .map_err(ApiError::internal)?;
+    let equipment_id = state
+        .camera_settings
+        .equipment()
+        .map(|(id, _)| id)
+        .ok_or_else(|| ApiError::internal("No current equipment profile"))?;
+    blocking(move || store.calibration_current(&equipment_id, &target_id))
+        .await?
+        .map(Json)
+        .ok_or_else(not_found)
 }
 
 pub async fn get(

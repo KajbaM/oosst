@@ -119,6 +119,20 @@ const en = {
     'The disk interior must be darker than its surround by this number of grey levels.',
   'detection.debugView': 'Debug view',
   'detection.debugView.help': 'Start the camera preview to see the debug overlay.',
+  'calibration.eyebrow': 'EQUIPMENT AND TARGET',
+  'calibration.title': 'Calibration',
+  'calibration.rotate': 'Rotation (clockwise)',
+  'calibration.rotateOption': '{degrees}°',
+  'calibration.mirrorH': 'Mirror horizontally',
+  'calibration.mirrorV': 'Mirror vertically',
+  'calibration.roll': 'Roll (degrees)',
+  'calibration.rollInvalid': 'Enter a roll from {min}° to {max}°.',
+  'calibration.apply': 'Apply orientation',
+  'calibration.versions': 'Calibration versions',
+  'calibration.noVersions': 'No calibration versions yet.',
+  'calibration.versionSummary': '{time} · {reason} · rotation {rotate}° · roll {roll}° · zero {x}, {y} mm',
+  'calibration.loadError': 'Could not load the calibration: {message}',
+  'calibration.saveError': 'Could not save the orientation: {message}',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -987,7 +987,9 @@ fn stream_pipeline(
                     std::thread::park_timeout(Duration::from_millis(1));
                     continue;
                 }
-                debug_output.publish(now, demand, &counters.debug);
+                debug_output.publish(now, demand, &counters.debug, |item| {
+                    settings.calibrated_centres(id, item.width, item.height)
+                });
                 next_preview_at = advance_preview_deadline(next_preview_at, now);
                 let Some(frame) = preview.pop().filter(|_| open) else {
                     continue;

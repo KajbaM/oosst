@@ -180,6 +180,34 @@ mod tests {
         );
     }
 
+    /// docs/08 §8.2: the calibrated centre is the raw pixel that gives the
+    /// aim point (0, 0), that is p0 adjusted for Z.
+    #[test]
+    fn fr_cal_001_calibrated_centre_is_p0_adjusted_for_zero() {
+        let t = AimTransform {
+            zero: aim(2.0, 0.0),
+            ..transform(OrientationSettings::default())
+        };
+        let (u, v) = t.aim_to_raw(aim(0.0, 0.0)).unwrap();
+        assert!(
+            (u - 323.5).abs() < EPS && (v - 239.5).abs() < EPS,
+            "{u} {v}"
+        );
+        let lens = AimTransform {
+            lens: Some(LensCorrection {
+                k1: -0.05,
+                focal_px: 600.0,
+            }),
+            ..t.clone()
+        };
+        let (u, v) = lens.aim_to_raw(aim(30.0, -20.0)).unwrap();
+        assert_near(lens.raw_to_aim(u, v).unwrap(), aim(30.0, -20.0), 1e-6);
+        assert_eq!(
+            t.aim_to_raw(aim(f64::NAN, 0.0)),
+            Err(TransformError::InvalidCoordinate)
+        );
+    }
+
     #[test]
     fn fr_cal_011_c1_last_shot_correction() {
         let z = last_shot_correction(aim(0.5, 0.5), aim(3.0, -1.0), aim(0.0, 0.0)).unwrap();

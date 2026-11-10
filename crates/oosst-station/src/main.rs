@@ -392,7 +392,7 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route("/api/v1/calibration-profiles", get(calibration_api::list))
         .route(
             "/api/v1/calibration-profiles/current",
-            get(calibration_api::current),
+            get(calibration_api::current).patch(calibration_api::update_current),
         )
         .route(
             "/api/v1/calibration-profiles/{id}",

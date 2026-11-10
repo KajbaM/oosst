@@ -128,9 +128,10 @@ The client configures the preview with `{"type":"preview.config","data":{"max_fp
 
 - `preview.config` `debug` accepts `raw` (or `none`), `roi`, `edges` (or `edges+fit`), `mask` and `all`. The ack gives the applied mode. `max_fps` and `max_width` are not applied yet. Unsubscribing from `preview` or closing the connection sets the client mode to `raw`.
 - The station collects debug data only while at least one client has a mode other than `raw`. The union of the client modes selects what it collects.
-- Message: `{"type":"preview.debug","ch":"preview","seq":…,"t_us":<frame time>,"data":{"frame_seq","w","h","request":{"edges","mask","mask_max_side"},"calls":[…]}}`. The station sends the newest frame at the preview cadence (≤ 25 fps). Older frames are counted, not sent.
+- Message: `{"type":"preview.debug","ch":"preview","seq":…,"t_us":<frame time>,"data":{"frame_seq","w","h","request":{"edges","mask","mask_max_side"},"calls":[…],"centres":[…]}}`. The station sends the newest frame at the preview cadence (≤ 25 fps). Older frames are counted, not sent.
 - Each entry of `calls` is one detector call (`08` §8.2): `roi {x0,y0,x1,y1}` (half-open, frame pixels), `predicted [u,v]|null`, `fused {u,v,r,confidence,method,quality}|null`, `methods` (bitmask) and `per_method [{method, candidates[], edges[{u,v,gradient,inlier}]}]`.
 - A D1 entry has `mask {roi, scale, width, height, png}` at most every 200 ms (≤ 5 fps). `png` is a base64 8-bit greyscale PNG. Thumbnail pixel (x, y) covers the frame pixels from `(roi.x0 + x·scale, roi.y0 + y·scale)`, `scale` pixels on each side.
+- `centres` has one entry `{target_id, u, v}` for each target with a camera calibration of the camera and the frame size. (u, v) is the calibrated centre crosshair in raw frame pixels: the raw pixel that gives the aim point (0, 0), that is p0 adjusted for Z (`08` §8.2). The current calibration version of the target applies. The preview thread computes it.
 - The performance endpoint reports `debug {frames, dropped, superseded, sent, masks}`. `frames` stays 0 while no client asks for debug data.
 
 ### 3.6 Shot messages
@@ -326,15 +327,16 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 - Not implemented yet: `DELETE` and fingerprints per profile (they stay in the default profile).
 
 Calibration profiles, implementation status (FR-CAL-015):
-- The endpoints are read-only. Calibration changes create versions in the station.
+- The endpoints are read-only, except `PATCH …/current`. Calibration changes create versions in the station.
 - These calls create a version of the current equipment profile and the target, when the selected camera changes: `POST /api/v1/devices/cameras/{id}/calibration/scale` (reason `wizard`), `PUT …/calibration/zero` (`manual`), `POST /api/v1/session/zero` (`nudge` or `manual`) and `POST /api/v1/session/correct-shot` (`last_shot`). A call that does not change the values creates no version. A failed version write returns 500. Simulator mode creates no versions.
 - `session.new` creates the empty profile of the equipment and the target when none exists.
 - `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns `{profiles}`, ordered by equipment and target. Both filters are optional.
 - `GET /api/v1/calibration-profiles/{id}` returns one profile. `GET /api/v1/calibration-profiles/{id}/versions` returns `{versions}`, oldest first.
 - `GET /api/v1/calibration-profiles/current?target_id=&equipment_id=` returns `{profile, version}` for the equipment and the target. Without `equipment_id`, the current equipment profile applies. `version` is `null` for an empty profile.
 - A profile has `id`, `equipment_id`, `target_id`, `distance_m`, `print_scale`, `current_version_id` and `created_utc`. A version has `id`, `profile_id`, `created_utc`, `reason`, `params` (the `params_json` of `16` §4.7a) and `parent_id`.
+- `PATCH /api/v1/calibration-profiles/current` `{target_id, orientation?: {rotate?, mirror_h?, mirror_v?}, roll_deg?}` (FR-CAL-002, FR-CAL-005) applies the values to the current version of the current equipment profile and the target. It stores the result as a new version with reason `manual` and returns `{profile, version}`. Without a version, the other values come from the app settings and the camera calibration of the selected camera. Values that do not change create no version. The settings schema validates each value (`orientation.rotate` 0, 90, 180 or 270; `calibration.roll_deg` −45 to 45). Errors: 400 `invalid_args` with `details.field`, 409 `conflict` while a session is running or paused (the session samples are not recomputed) and in simulator mode.
 - Errors: 400 `invalid_args` when `target_id` is missing, 404 `not_found` for an unknown profile or when no profile exists.
-- Not implemented yet: `POST`, `PATCH` and `DELETE`.
+- Not implemented yet: `POST`, `PATCH /{id}` and `DELETE`.
 
 Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `GET /api/v1/disciplines` returns `{disciplines}`: the documents of `data/disciplines.json` in file order. They are read-only.

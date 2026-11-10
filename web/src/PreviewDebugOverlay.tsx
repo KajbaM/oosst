@@ -44,6 +44,8 @@ interface PreviewDebug {
   w: number;
   h: number;
   calls: DebugCall[];
+  /** Calibrated centre of each calibrated target, raw pixels (docs/08 §8.2). */
+  centres?: { target_id: string; u: number; v: number }[];
 }
 
 /**
@@ -80,10 +82,14 @@ function usePreviewDebug(view: DebugView) {
   return { debug, mask };
 }
 
-/** Draws the debug vectors over the preview image; the image itself is not changed. */
-export default function PreviewDebugOverlay({ view }: { view: DebugView }) {
+/**
+ * Draws the debug vectors over the preview image; the image itself is not
+ * changed. The calibrated centre crosshair is the one of `targetId`.
+ */
+export default function PreviewDebugOverlay({ view, targetId }: { view: DebugView; targetId: string }) {
   const { debug, mask } = usePreviewDebug(view);
   if (!debug) return null;
+  const centre = debug.centres?.find((item) => item.target_id === targetId);
   const show = (...views: DebugView[]) => view === 'all' || views.includes(view);
   const rect = (roi: Roi) => ({ x: roi.x0, y: roi.y0, width: roi.x1 - roi.x0, height: roi.y1 - roi.y0 });
   return (
@@ -137,6 +143,14 @@ export default function PreviewDebugOverlay({ view }: { view: DebugView }) {
           )}
         </g>
       ))}
+      {centre && (
+        <path
+          className="debug-centre"
+          data-u={centre.u}
+          data-v={centre.v}
+          d={`M${centre.u - 12} ${centre.v}h24M${centre.u} ${centre.v - 12}v24`}
+        />
+      )}
     </svg>
   );
 }

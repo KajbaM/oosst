@@ -206,15 +206,23 @@ impl DebugOutput {
     }
 
     /// Sends the newest frame, with the mask PNG when 200 ms have passed
-    /// since the last one. `now` is the pipeline time.
-    pub fn publish(&mut self, now: Duration, demand: &DebugDemand, counters: &DebugCounters) {
+    /// since the last one. `now` is the pipeline time. `centres` gives the
+    /// calibrated centres for the frame (docs/08 §8.2).
+    pub fn publish(
+        &mut self,
+        now: Duration,
+        demand: &DebugDemand,
+        counters: &DebugCounters,
+        centres: impl FnOnce(&DebugItem) -> Value,
+    ) {
         let Some(item) = self.pending.take() else {
             return;
         };
         let mask_due = self
             .last_mask
             .is_none_or(|last| now.saturating_sub(last) >= MASK_INTERVAL);
-        let (t_us, data, masked) = message(item, mask_due);
+        let centres = centres(&item);
+        let (t_us, data, masked) = message(item, mask_due, centres);
         if masked {
             self.last_mask = Some(now);
             counters.masks.fetch_add(1, Ordering::Relaxed);
@@ -227,9 +235,10 @@ impl DebugOutput {
 }
 
 /// The `preview.debug` data of one frame. Without `with_mask`, the mask
-/// thumbnails are left out. Returns the frame time, the data and whether
+/// thumbnails are left out. `centres` holds the calibrated centre
+/// crosshairs in raw pixels. Returns the frame time, the data and whether
 /// the data has a mask PNG.
-pub fn message(mut item: DebugItem, with_mask: bool) -> (i64, Value, bool) {
+pub fn message(mut item: DebugItem, with_mask: bool, centres: Value) -> (i64, Value, bool) {
     // Take the raw thumbnails out first, so the JSON has no mask bytes.
     let masks: Vec<Vec<Option<MaskThumbnail>>> = item
         .frame
@@ -264,7 +273,7 @@ pub fn message(mut item: DebugItem, with_mask: bool) -> (i64, Value, bool) {
         }
     }
     let data = json!({"frame_seq": item.seq, "w": item.width, "h": item.height,
-        "request": item.frame.request, "calls": calls});
+        "request": item.frame.request, "calls": calls, "centres": centres});
     (item.t_us, data, masked)
 }
 
@@ -376,8 +385,10 @@ mod tests {
 
     #[test]
     fn fr_det_012_debug_message_carries_vectors_and_a_png_mask() {
-        let (t_us, data, masked) = message(item(true), true);
+        let centres = json!([{"target_id": "issf_10m_air_pistol", "u": 320.5, "v": 239.5}]);
+        let (t_us, data, masked) = message(item(true), true, centres.clone());
         assert!(masked);
+        assert_eq!(data["centres"], centres, "calibrated centre crosshair");
         assert_eq!(t_us, 1_000);
         assert_eq!(
             (data["frame_seq"].as_u64(), data["w"].as_u64()),
@@ -400,7 +411,7 @@ mod tests {
         assert_eq!(&png[16..24], &[0, 0, 0, 25, 0, 0, 0, 25]);
         assert_eq!(crc32(b"IEND"), 0xAE42_6082);
         assert!(png.ends_with(&[0xAE, 0x42, 0x60, 0x82]));
-        let (_, data, masked) = message(item(true), false);
+        let (_, data, masked) = message(item(true), false, json!([]));
         assert!(!masked);
         assert!(data["calls"][0]["per_method"][0].get("mask").is_none());
     }
@@ -424,7 +435,12 @@ mod tests {
             }
             if frame % 4 == 3 {
                 output.collect(&queue, &counters);
-                output.publish(Duration::from_millis(frame * 10), &demand, &counters);
+                output.publish(
+                    Duration::from_millis(frame * 10),
+                    &demand,
+                    &counters,
+                    |_| json!([]),
+                );
             }
         }
         let sent = sent.lock().expect("log");
