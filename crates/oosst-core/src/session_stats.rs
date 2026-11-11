@@ -305,7 +305,7 @@ fn decimal_buckets(shots: &[SessionShot]) -> Vec<DecimalBucket> {
 }
 
 /// Series key of the session actor: run, kind and `series_index`.
-type SeriesKey = (Option<usize>, Option<ShotKind>, u32);
+pub type SeriesKey = (Option<usize>, Option<ShotKind>, u32);
 
 /// The 0-based series of each shot (FR-SES-007). Shots group by the
 /// session actor's series when every shot carries `series_index`, in the

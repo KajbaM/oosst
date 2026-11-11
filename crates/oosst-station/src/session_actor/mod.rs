@@ -35,10 +35,6 @@ use tokio::{
 };
 pub use view::{ShotView, Snapshot};
 
-/// Shots per series for the correction scope `series` when the preset has
-/// no series size (matches the UI and `session_stats` default).
-pub(crate) const SERIES_SIZE: usize = 10;
-
 /// Time before the flush deadline at which the actor commits trace
 /// samples (one 33 ms tick plus the write; NFR-REL-001).
 const FLUSH_MARGIN: Duration = Duration::from_millis(150);

@@ -12,7 +12,6 @@
 //! correction (`POST …/correct-shot`).
 
 use super::{aim, calibration, correction, error, recompute, schema::NOW_UTC};
-use crate::session_actor::SERIES_SIZE;
 use oosst_core::{
     correction::{plan_last_shot_correction, CorrectionScope, CorrectionShot},
     geometry::CalibrationParams,
@@ -151,12 +150,7 @@ pub(super) fn run(
         .shots
         .iter()
         .filter(|shot| shot.counts_in_statistics() && shot.number <= last)
-        .map(|shot| CorrectionShot {
-            number: shot.number,
-            episode_start_us: shot.episode_start_us,
-            x_mm: shot.x_mm,
-            y_mm: shot.y_mm,
-        })
+        .map(crate::ShotView::correction_shot)
         .collect();
     let corrected = shots
         .last()
@@ -175,7 +169,6 @@ pub(super) fn run(
         &shots,
         position,
         request.scope,
-        SERIES_SIZE,
     )
     .map_err(|e| format!("Invalid recalibration: {e:?}"))?;
 

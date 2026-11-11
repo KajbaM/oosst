@@ -15,7 +15,7 @@
 //! metric changes as one `shot.metrics_patch`.
 
 use super::view::{ShotView, SoundEventView, SoundSource};
-use super::{Actor, PendingShot, SERIES_SIZE, SOUND_EVENT_LIMIT};
+use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
 use crate::{camera, history};
 use oosst_core::analysis::{group_analysis, AnalysisShot};
 use oosst_core::metrics::{shot_metrics, MetricParams};
@@ -63,6 +63,26 @@ impl Actor {
             Some(reason) => Err(reason),
             None => Ok(()),
         }
+    }
+
+    /// The series (run, kind, `series_index`) that the engine gives a shot
+    /// now, from a trial shot on a copy of the engine (docs/12 §4). `None`
+    /// when the engine refuses a shot now.
+    fn next_shot_series(&self) -> Option<oosst_core::session_stats::SeriesKey> {
+        let probe = SessionEvent::new(
+            self.clock_us,
+            EngineCommand::Shot(ShotInput {
+                score: None,
+                position_mm: None,
+            }),
+        );
+        let effects = self.engine.clone()?.apply_mut(&probe).ok()?;
+        effects.iter().find_map(|effect| match effect {
+            Effect::ShotCreated { shot } => {
+                Some((Some(shot.run), Some(shot.kind), shot.series_index))
+            }
+            _ => None,
+        })
     }
 
     fn record_engine_rejection(&mut self, t_us: i64) {
@@ -659,7 +679,7 @@ impl Actor {
         y_mm: f64,
         scope: oosst_core::correction::CorrectionScope,
     ) -> Result<oosst_core::correction::CorrectionPlan, String> {
-        use oosst_core::correction::{plan_last_shot_correction, CorrectionShot};
+        use oosst_core::correction::plan_last_shot_correction;
         if self.snapshot.session_id.is_none() {
             return Err("No session is active".to_owned());
         }
@@ -674,12 +694,7 @@ impl Actor {
             .shots
             .iter()
             .filter(|shot| shot.counts_in_statistics())
-            .map(|shot| CorrectionShot {
-                number: shot.number,
-                episode_start_us: shot.episode_start_us,
-                x_mm: shot.x_mm,
-                y_mm: shot.y_mm,
-            })
+            .map(ShotView::correction_shot)
             .collect();
         let plan = plan_last_shot_correction(
             target,
@@ -690,7 +705,6 @@ impl Actor {
             &shots,
             oosst_core::AimPosition { x_mm, y_mm },
             scope,
-            SERIES_SIZE,
         )
         .map_err(|error| match error {
             oosst_core::correction::CorrectionError::NoShot => "No shot to correct".to_owned(),
@@ -710,7 +724,7 @@ impl Actor {
         zero_new: oosst_core::AimPosition,
         scope: oosst_core::correction::CorrectionScope,
     ) -> Result<oosst_core::correction::CorrectionPlan, String> {
-        use oosst_core::correction::{plan_zero_change, CorrectionShot};
+        use oosst_core::correction::plan_zero_change;
         if self.snapshot.session_id.is_none() {
             return Err("No session is active".to_owned());
         }
@@ -724,12 +738,7 @@ impl Actor {
             .shots
             .iter()
             .filter(|shot| shot.counts_in_statistics())
-            .map(|shot| CorrectionShot {
-                number: shot.number,
-                episode_start_us: shot.episode_start_us,
-                x_mm: shot.x_mm,
-                y_mm: shot.y_mm,
-            })
+            .map(ShotView::correction_shot)
             .collect();
         let plan = plan_zero_change(
             target,
@@ -737,7 +746,7 @@ impl Actor {
             zero_new,
             &shots,
             scope,
-            SERIES_SIZE,
+            self.next_shot_series(),
             self.clock_us,
         )
         .map_err(|error| format!("Invalid zero change: {error:?}"))?;

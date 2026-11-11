@@ -18,6 +18,7 @@ One pull request.
 - [x] 3.2 Filter Composite series by `series_index`. Remove `SERIES_SIZE` from `CompositeView.tsx`. Verify: vitest for the filter.
 - [x] 3.3 Show the display label in the History shot table and in the session statistics shot references (best, worst, series first and last), and keep the record number for links. Verify: vitest for the label lookup.
 - [x] 3.4 Use the display label in the Replay, Delete and Restore button names. Give deleted rows unique names without a display number. Update E2E-04 to the new names. Verify: E2E-04 passes with every assertion kept.
+- [x] 3.5 Give the core correction planner the series_index of each shot, so the series scope of a last-shot correction follows the session actor, and remove the station SERIES_SIZE constant (A3). Live and History corrections use it. Verify: core test where a delete in series 1 moves the series start, a station test for the Live and the History correction with scope series after a delete, and `cargo xtask ci`.
 
 ## 4. Verification
 

@@ -323,7 +323,8 @@ pub fn stream_kinds_json() -> Result<String, JsValue> {
 }
 
 /// Preview of a last-shot correction (FR-CAL-011/014) for `shots_json`
-/// (station shots, number order): Δ, first repositioned shot, the
+/// (station shots without deleted shots, number order, with `run`, `kind`
+/// and `series_index` for the series scope): Δ, first repositioned shot, the
 /// large-correction warning and the corrected last-shot score. Uses the same
 /// core planner as the station.
 #[wasm_bindgen]
@@ -340,22 +341,10 @@ pub fn shot_correction_preview_json(
     };
     let target: Target =
         serde_json::from_str(target_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
-    let values: Vec<serde_json::Value> =
-        serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let shots: Vec<CorrectionShot> = serde_json::from_str(shots_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid shot list: {error}")))?;
     let scope: CorrectionScope = serde_json::from_value(serde_json::Value::String(scope.into()))
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    let shots = values
-        .iter()
-        .map(|shot| {
-            Some(CorrectionShot {
-                number: usize::try_from(shot["number"].as_u64()?).ok()?,
-                episode_start_us: shot["episode_start_us"].as_i64().unwrap_or(0),
-                x_mm: shot["x_mm"].as_f64()?,
-                y_mm: shot["y_mm"].as_f64()?,
-            })
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| JsValue::from_str("Invalid shot list"))?;
     let click = oosst_core::AimPosition {
         x_mm: click_x_mm,
         y_mm: click_y_mm,
@@ -369,7 +358,6 @@ pub fn shot_correction_preview_json(
         &shots,
         click,
         scope,
-        10,
     )
     .map_err(|error| JsValue::from_str(&format!("{error:?}")))?;
     let score =
@@ -570,6 +558,17 @@ mod tests {
         )
         .expect("JSON");
         assert_eq!(session["moved_shots"], 2);
+        // The series scope uses the station's run, kind and series_index.
+        let series_shots = r#"[{"number":1,"x_mm":3,"y_mm":-1,"run":0,"kind":"match","series_index":1},
+            {"number":2,"episode_start_us":10000000,"x_mm":3,"y_mm":-1,"run":0,"kind":"match","series_index":1},
+            {"number":4,"episode_start_us":30000000,"x_mm":3,"y_mm":-1,"run":0,"kind":"match","series_index":2}]"#;
+        let series: serde_json::Value = serde_json::from_str(
+            &super::shot_correction_preview_json(target, series_shots, 0.0, 0.0, "series")
+                .expect("preview"),
+        )
+        .expect("JSON");
+        assert_eq!(series["plan"]["first_shot"], 4);
+        assert_eq!(series["moved_shots"], 1);
         let mut trace = super::LiveTrace::new();
         trace.push_sample(3.0, -1.0, 0.0, 1.0);
         trace.translate_from(-3.0, 1.0, f64::NAN);

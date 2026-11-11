@@ -10,7 +10,7 @@
 //! re-derives scores, totals and metrics with the recompute job.
 
 use super::{aim, calibration, error, recompute, SampleShift};
-use crate::session_actor::{view::CorrectionRecord, SERIES_SIZE};
+use crate::session_actor::view::CorrectionRecord;
 use crate::Snapshot;
 use oosst_core::{
     correction::{plan_last_shot_correction, CorrectionError, CorrectionScope, CorrectionShot},
@@ -83,12 +83,7 @@ pub(super) fn run(
         .shots
         .iter()
         .filter(|shot| shot.counts_in_statistics() && shot.number <= request.shot_number)
-        .map(|shot| CorrectionShot {
-            number: shot.number,
-            episode_start_us: shot.episode_start_us,
-            x_mm: shot.x_mm,
-            y_mm: shot.y_mm,
-        })
+        .map(crate::ShotView::correction_shot)
         .collect();
     let Some(corrected) = shots.last().filter(|s| s.number == request.shot_number) else {
         return Err(format!("Shot {} not found", request.shot_number));
@@ -117,12 +112,12 @@ pub(super) fn run(
         x_mm: request.x_mm,
         y_mm: request.y_mm,
     };
-    let plan =
-        plan_last_shot_correction(&target, zero_old, &shots, click, request.scope, SERIES_SIZE)
-            .map_err(|error| match error {
-                CorrectionError::NoShot => "No shot to correct".to_owned(),
-                other => format!("Invalid correction: {other:?}"),
-            })?;
+    let plan = plan_last_shot_correction(&target, zero_old, &shots, click, request.scope).map_err(
+        |error| match error {
+            CorrectionError::NoShot => "No shot to correct".to_owned(),
+            other => format!("Invalid correction: {other:?}"),
+        },
+    )?;
 
     for shot in snapshot
         .shots
@@ -465,6 +460,37 @@ mod tests {
             "active",
         );
         drop((c, store, writer));
+        cleanup(&path);
+    }
+
+    /// FR-CAL-014, FR-SES-007: the series scope follows the session actor's
+    /// series. Shot 3 of series 1 is deleted, so series 1 ends at record 11
+    /// and series 2 holds only record 12 (docs/12 §4).
+    #[tokio::test]
+    async fn fr_cal_014_correct_an_ended_session_series_scope_after_a_delete() {
+        let (path, store, writer, _version) = ended_session("correct-series-delete").await;
+        let mut snapshot: Snapshot = serde_json::from_value(
+            store.session(SESSION).expect("read").expect("session")["snapshot"].clone(),
+        )
+        .expect("snapshot");
+        for shot in &mut snapshot.shots {
+            shot.series_index = if shot.number <= 11 { 0 } else { 1 };
+            if shot.number == 3 {
+                shot.status = oosst_core::session::ShotStatus::Deleted;
+            }
+        }
+        writer.save(snapshot, Vec::new()).await.expect("saved");
+        let result = writer
+            .correct_shot(SESSION.into(), request(12, CorrectionScope::Series))
+            .await
+            .expect("corrected");
+        assert_eq!(result["correction"]["first_shot"], 12);
+        assert_eq!(result["correction"]["from_us"], 12_000_000);
+        let (shots, _) = stored(&store, &path);
+        let xs: Vec<f64> = shots.iter().map(|shot| shot.0).collect();
+        assert_eq!(xs[..11], [1.0; 11]);
+        assert_eq!(xs[11], 0.0);
+        drop((store, writer));
         cleanup(&path);
     }
 }

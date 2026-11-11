@@ -102,6 +102,20 @@ impl ShotView {
         self.status == ShotStatus::Valid
     }
 
+    /// The shot as the core correction planner sees it, with the session
+    /// actor's series (run, kind, `series_index`; docs/12 §4).
+    pub fn correction_shot(&self) -> oosst_core::correction::CorrectionShot {
+        oosst_core::correction::CorrectionShot {
+            number: self.number,
+            episode_start_us: self.episode_start_us,
+            x_mm: self.x_mm,
+            y_mm: self.y_mm,
+            run: self.run,
+            kind: Some(self.kind),
+            series_index: Some(self.series_index),
+        }
+    }
+
     /// Copies the engine's session-rule fields (kind, status, numbering,
     /// series, counted values) onto the view.
     pub fn apply_engine(&mut self, shot: &Shot) {
