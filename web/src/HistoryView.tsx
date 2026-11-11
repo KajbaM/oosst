@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crosshair, MousePointerClick, Play, RefreshCw } from 'lucide-react';
+import { Crosshair, MousePointerClick, Play, RefreshCw, RotateCw } from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { formatScore } from './score';
 import TargetView from './TargetView';
 import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
+import Recalibrate from './Recalibrate';
 import { t } from './i18n';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
@@ -49,6 +50,10 @@ interface SessionDetail {
   analysis: GroupAnalysis;
   started_utc: string;
   updated_utc: string;
+  /** The calibration profile of the session (docs/17 §4.3). */
+  calibration_profile_id?: string | null;
+  /** The session has raw detections for a recalibration (FR-CAL-014). */
+  raw_detections?: boolean;
   timing: {
     duration_s: number;
     average_interval_s: number | null;
@@ -106,6 +111,14 @@ export default function HistoryView({
   // Shot correction of an ended session (FR-CAL-011): the true position.
   const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
   useEffect(() => setCorrectionPoint(null), [sessionId, shotNumber]);
+  // Recalibration of an ended session (FR-CAL-014): the open panel and the
+  // number of shots that the last recalibration moved.
+  const [recalibrating, setRecalibrating] = useState(false);
+  const [recalibrated, setRecalibrated] = useState<number | null>(null);
+  useEffect(() => {
+    setRecalibrating(false);
+    setRecalibrated(null);
+  }, [sessionId]);
 
   useEffect(() => {
     let active = true;
@@ -239,9 +252,8 @@ export default function HistoryView({
   const metricsByNumber = new Map(metricRows?.rows.map((row) => [row.number, row.metrics]));
   const counted = detail?.snapshot.shots.filter((shot) => shot.status !== 'deleted') ?? [];
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
-  const correctable =
-    selectedShot !== undefined &&
-    (detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered');
+  const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
+  const correctable = selectedShot !== undefined && stored;
   async function submitCorrection(point: AimPoint, scope: CorrectionScope) {
     await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/correct-shot`, {
       method: 'POST',
@@ -428,6 +440,18 @@ export default function HistoryView({
                       <MousePointerClick size={15} /> {t('history.adjustShot')}
                     </button>
                   )}
+                  {stored && !recalibrating && (
+                    <button
+                      className="button button-secondary"
+                      title={t('history.recalibrateHelp')}
+                      onClick={() => {
+                        setRecalibrated(null);
+                        setRecalibrating(true);
+                      }}
+                    >
+                      <RotateCw size={15} /> {t('history.recalibrate')}
+                    </button>
+                  )}
                   <span>
                     {shot?.shot.timing_approx
                       ? 'APPROXIMATE A/V TIMING'
@@ -436,6 +460,28 @@ export default function HistoryView({
                         : 'RECORDED DATA'}
                   </span>
                 </div>
+                {recalibrated !== null && (
+                  <div className="calibration-warning" role="status">
+                    {t('recalibrate.applied', {
+                      moved: recalibrated,
+                      total: formatScore(analysis.total_tenths),
+                    })}
+                  </div>
+                )}
+                {recalibrating && sessionId && (
+                  <Recalibrate
+                    sessionId={sessionId}
+                    shotNumber={selectedShot?.number ?? null}
+                    profileId={detail.calibration_profile_id ?? null}
+                    rawDetections={detail.raw_detections ?? false}
+                    onCancel={() => setRecalibrating(false)}
+                    onApplied={(result) => {
+                      setRecalibrating(false);
+                      setRecalibrated(result.moved_shots.length);
+                      setReload((value) => value + 1);
+                    }}
+                  />
+                )}
                 {shot && shot.points.length === 0 && (
                   <div className="history-empty">No recorded trace is available for this shot.</div>
                 )}

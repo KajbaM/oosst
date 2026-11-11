@@ -143,6 +143,33 @@ const en = {
   'history.adjustShot': 'Adjust shot',
   'history.adjustShotHelp':
     'Move the selected shot to where it really landed and correct the calibration of this session',
+  'history.recalibrate': 'Recalibrate',
+  'history.recalibrateHelp':
+    'Calculate the shots of this session again with an earlier calibration version or new calibration values',
+  'recalibrate.title': 'Recalibrate session',
+  'recalibrate.intro':
+    'The station calculates the shots and traces in the scope again from the raw detections. Shots before the scope do not change.',
+  'recalibrate.noRaw':
+    'This session has no raw detections. Only a zero correction is possible: use Adjust shot.',
+  'recalibrate.scope': 'Apply to',
+  'recalibrate.scope.fromShot': 'From {shot} to the end of the session',
+  'recalibrate.scope.series': 'From the series of {shot} to the end of the session',
+  'recalibrate.scope.session': 'All shots in this session',
+  'recalibrate.shot': 'shot {number}',
+  'recalibrate.lastShot': 'the last valid shot',
+  'recalibrate.calibration': 'Calibration',
+  'recalibrate.restore': 'Restore an earlier version',
+  'recalibrate.version': 'Calibration version',
+  'recalibrate.noVersions': 'The calibration profile of this session has no versions.',
+  'recalibrate.change': 'Change the values',
+  'recalibrate.changeOrientation': 'Change the orientation',
+  'recalibrate.scale': 'Locked scale (px/mm)',
+  'recalibrate.noChange': 'No change',
+  'recalibrate.scaleInvalid': 'Enter a scale more than {min} px/mm.',
+  'recalibrate.apply': 'Apply recalibration',
+  'recalibrate.cancel': 'Close',
+  'recalibrate.error': 'Could not recalibrate: {message}',
+  'recalibrate.applied': 'Recalibration applied: {moved} shots moved. Decimal total: {total}.',
 } as const;
 
 export type MessageKey = keyof typeof en;

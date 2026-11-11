@@ -149,7 +149,9 @@ pub async fn update_current(
     let store = store(&state)?;
     crate::calibration_sync::change(&state, &target_id, VersionReason::Manual, |params| {
         let orientation = &mut params.orientation;
-        for (name, value) in fields["orientation"].as_object().into_iter().flatten() {
+        // A change without `orientation` keeps the orientation.
+        let changed = fields.get("orientation").and_then(Value::as_object);
+        for (name, value) in changed.into_iter().flatten() {
             match (name.as_str(), value) {
                 ("rotate", value) => {
                     orientation.rotate = value.as_u64().map_or(0, |rotate| rotate as u16);

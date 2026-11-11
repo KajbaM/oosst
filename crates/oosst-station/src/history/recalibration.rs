@@ -521,6 +521,32 @@ mod tests {
         .await;
     }
 
+    /// FR-CAL-014: the History detail tells if the session has raw
+    /// detections, so the UI can show that only a zero correction is
+    /// possible before the user applies a recalibration.
+    #[tokio::test]
+    async fn fr_cal_014_session_detail_reports_raw_detections() {
+        let fixture = session("detail", &[], "ended").await;
+        let detail = || {
+            fixture
+                .store
+                .session(SESSION)
+                .expect("read")
+                .expect("session")
+        };
+        assert_eq!(detail()["raw_detections"], true);
+        assert_eq!(
+            detail()["calibration_profile_id"],
+            fixture.version["profile_id"]
+        );
+        Connection::open(&fixture.path)
+            .expect("writer")
+            .execute("UPDATE stream SET meta_json='{}'", [])
+            .expect("no raw frame");
+        assert_eq!(detail()["raw_detections"], false);
+        fixture.cleanup();
+    }
+
     /// FR-CAL-014: the previous version applied with scope whole session
     /// gives the positions and scores from before the change. A session
     /// without raw detections allows only a zero correction.

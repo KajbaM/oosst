@@ -385,6 +385,12 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     // The same values create no version; invalid values are refused.
     let Json(same) = patch(body).await.expect("same values");
     assert_eq!(same["version"]["id"], version["id"]);
+    // A roll without an orientation keeps the orientation.
+    let Json(roll) = patch(json!({"target_id": TARGET, "roll_deg": 4.0}))
+        .await
+        .expect("roll only");
+    assert_eq!(roll["version"]["params"]["orientation"]["rotate"], 90);
+    assert_eq!(roll["version"]["params"]["roll_deg"], 4.0);
     for invalid in [
         json!({"target_id": TARGET, "roll_deg": 45.5}),
         json!({"target_id": TARGET, "orientation": {"rotate": 45}}),
@@ -412,7 +418,7 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     let profile = current["profile"]["id"].as_str().expect("profile");
     assert_eq!(
         store.calibration_versions(profile).expect("versions").len(),
-        1
+        2
     );
     drop((state, store, writer));
     let _ = std::fs::remove_dir_all(folder);

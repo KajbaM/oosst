@@ -747,15 +747,31 @@ impl HistoryStore {
 }
 
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
-    let row: Option<(String, String, String, String)> = connection
+    // `raw_detections`: a recalibration can recompute the session from its
+    // raw detections (a raw frame and calibration events, docs/10 §8).
+    // Sessions without them allow only a zero correction (FR-CAL-014).
+    let row: Option<(String, String, String, String, Option<String>, bool)> = connection
         .query_row(
-            "SELECT snapshot_json,target_json,started_utc,updated_utc FROM session WHERE id=?1",
+            "SELECT snapshot_json,target_json,started_utc,updated_utc,calibration_profile_id,
+            EXISTS(SELECT 1 FROM stream WHERE session_id=?1 AND kind='aim.v1'
+                AND json_extract(meta_json,'$.raw_frame') IS NOT NULL)
+            AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1)
+            FROM session WHERE id=?1",
             [id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            },
         )
         .optional()
         .map_err(error)?;
-    let Some((text, target, started, updated)) = row else {
+    let Some((text, target, started, updated, profile_id, raw_detections)) = row else {
         return Ok(None);
     };
     let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
@@ -771,7 +787,8 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     );
     Ok(Some(
         json!({"snapshot":snapshot,"target":target,"analysis":analysis,
-        "timing":timing,"started_utc":started,"updated_utc":updated}),
+        "timing":timing,"started_utc":started,"updated_utc":updated,
+        "calibration_profile_id":profile_id,"raw_detections":raw_detections}),
     ))
 }
 

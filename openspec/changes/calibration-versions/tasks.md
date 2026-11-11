@@ -28,7 +28,7 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 - [x] 4.1 Add tests for AT-CAL-07 with a scale and a roll change, and for restore of a previous version. Verify: they fail first.
 - [x] 4.2 Recompute samples and shots from raw pixels with the version in force at each time. Stamp results with the core version. Verify: tests 4.1 and `fr_data_007_recompute_follows_the_calibration_timeline`.
-- [ ] 4.3 Show a clear message for version-1 sessions that allow only translation. Verify: Playwright test.
+- [x] 4.3 Add a Recalibrate panel to History for ended and recovered sessions: restore an earlier version, or change orientation, roll or scale, with the scope from_shot, series or session, through POST /api/v1/sessions/{id}/recalibrate. For a version-1 session (no raw pixels) show a clear message that only a zero correction is possible. Verify: Playwright tests for a restore, a roll change and the version-1 message.
 
 ## 5. Verification
 

@@ -12,6 +12,7 @@ export interface SchemaNode {
   enum?: unknown[];
   minimum?: number;
   maximum?: number;
+  exclusiveMinimum?: number;
   minItems?: number;
   default?: unknown;
   anyOf?: SchemaNode[];
