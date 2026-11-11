@@ -5,8 +5,8 @@
 use super::Actor;
 use crate::history;
 use oosst_core::session::SessionStatus;
-use serde_json::json;
-use std::time::Instant;
+use oosst_core::vision::AimingState;
+use serde_json::{json, Value};
 
 impl Actor {
     /// Aim is tracked while running, and in CREATED with preview on
@@ -105,10 +105,18 @@ impl Actor {
 
     /// One accepted aim sample: live trace, recording, episodes, `aim`.
     fn push_aim(&mut self, t_us: i64, x_mm: f64, y_mm: f64) {
+        let data = json!({"x_mm": x_mm, "y_mm": y_mm});
+        self.push_aim_data(t_us, x_mm, y_mm, Some(data));
+    }
+
+    /// [`Self::push_aim`] with the `aim` event data to publish. `None`:
+    /// the sample was sent before as provisional (FR-DET-009).
+    fn push_aim_data(&mut self, t_us: i64, x_mm: f64, y_mm: f64, data: Option<Value>) {
         self.aim_seq += 1;
         let seq = self.aim_seq;
         self.trace_gate.push(x_mm, y_mm, t_us, seq);
         self.record_trace_point();
+        self.raw_pixels = None;
         self.last_aim_us = self.last_aim_us.max(t_us);
         let inside = !self.trace_gate.outside_canvas(x_mm, y_mm);
         let trace_start = self.trace_gate.episode_start_us();
@@ -118,42 +126,138 @@ impl Actor {
             .as_mut()
             .map(|tracker| tracker.observe(t_us, seq, inside, trace_start, preview))
             .unwrap_or_default();
-        self.emit_aim(t_us, seq, x_mm, y_mm);
+        if let Some(data) = data {
+            self.emit_aim_data(t_us, seq, data);
+        }
         self.emit_episode_changes(changes);
     }
 
     pub(crate) fn emit_aim(&mut self, t_us: i64, seq: u64, x_mm: f64, y_mm: f64) {
+        self.emit_aim_data(t_us, seq, json!({"x_mm": x_mm, "y_mm": y_mm}));
+    }
+
+    fn emit_aim_data(&mut self, t_us: i64, seq: u64, data: Value) {
         let _ = self.events.send(crate::ServerEvent {
             kind: "aim",
             ch: "aim",
             seq,
             t_us,
-            data: json!({"x_mm": x_mm, "y_mm": y_mm}),
+            data,
         });
     }
 
-    /// A valid camera sample (A6: in order, at its own time).
-    pub(crate) fn camera_aim(&mut self, at: Instant, x_mm: f64, y_mm: f64) {
+    /// One camera frame's tracker sample, in frame order (A6, FR-TRK-001).
+    /// A sample with an aim point goes to the live trace and the `aim`
+    /// channel with its flags (FR-DET-010: `INTERP_JOIN`). A rejected
+    /// sample goes to the aiming machine only, so TRACKING becomes
+    /// HOLD_LOST by frame time (docs/08 §7).
+    ///
+    /// FR-DET-009 (docs/08 §6.2): a provisional sample goes to the `aim`
+    /// channel only, marked `provisional`. Its classified sample then
+    /// feeds the session without a second `aim` message, or, as a spike,
+    /// sends `aim.retract` with the frame seq.
+    pub(crate) fn camera_sample(&mut self, camera: crate::camera::CameraSample) {
         if self.snapshot.input_mode != "camera" || !self.simulator_tracking() {
             return;
         }
         self.refresh_clock();
-        let Some(t_us) = self.session_time(at) else {
+        let Some(t_us) = self.session_time(camera.at) else {
             return;
         };
-        self.push_aim(t_us, x_mm, y_mm);
+        let sample = camera.sample;
+        let data = camera.aim.map(|aim| {
+            let mut flags = sample.flags;
+            if camera.interpolated_join {
+                flags |= oosst_core::vision::flags::INTERP_JOIN;
+            }
+            let mut data = json!({
+                "x_mm": aim.x_mm,
+                "y_mm": aim.y_mm,
+                "flags": flags,
+                "conf": f64::from(sample.conf) / 255.0,
+                "methods": sample.methods,
+            });
+            if camera.provisional {
+                data["provisional"] = json!(true);
+            }
+            data
+        });
+        if camera.provisional {
+            if let Some(data) = data {
+                self.camera_provisional = Some(sample.seq);
+                self.emit_aim_data(t_us, sample.seq, data);
+            }
+            return;
+        }
+        let sent = self.camera_provisional == Some(sample.seq);
+        if self.camera_provisional.is_some_and(|seq| seq <= sample.seq) {
+            self.camera_provisional = None;
+        }
+        self.camera_counts.count(&sample, camera.aim.is_some());
+        let (Some(aim), Some(data)) = (camera.aim, data) else {
+            if sent && sample.flags & oosst_core::vision::flags::SPIKE != 0 {
+                let _ = self.events.send(crate::ServerEvent {
+                    kind: crate::hub::AIM_RETRACT,
+                    ch: crate::hub::AIM_RETRACT,
+                    seq: sample.seq,
+                    t_us,
+                    data: json!({"seq": sample.seq, "t_us": t_us}),
+                });
+            }
+            self.camera_rejected(t_us);
+            return;
+        };
+        self.camera_loss_reported = false;
+        // The raw detection is stored with the sample (FR-DATA-007).
+        self.raw_pixels = Some(history::RawPixels {
+            u_px: sample.u_px,
+            v_px: sample.v_px,
+            r_px: sample.r_px,
+        });
+        if camera.raw_frame.is_some() {
+            self.raw_frame = camera.raw_frame;
+        }
+        self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
     }
 
+    /// A camera sample without an aim point: the aiming machine sees the
+    /// frame as not visible. The first frame that ends TRACKING reports the
+    /// tracking loss.
+    fn camera_rejected(&mut self, t_us: i64) {
+        let trace_start = self.trace_gate.episode_start_us();
+        let preview = self.engine.as_ref().is_some_and(|engine| engine.preview);
+        let seq = self.aim_seq;
+        let Some(tracker) = self.episodes.as_mut() else {
+            return;
+        };
+        let tracking = tracker.state() == AimingState::Tracking;
+        let changes = tracker.observe(t_us, seq, false, trace_start, preview);
+        let lost = tracking && tracker.state() != AimingState::Tracking;
+        self.emit_episode_changes(changes);
+        if lost {
+            self.report_tracking_lost(t_us);
+            self.camera_loss_reported = true;
+        }
+    }
+
+    /// The input loop saw no camera sample for the gap break (a stall).
     pub(crate) fn tracking_lost(&mut self) {
         self.refresh_clock();
+        if self.camera_loss_reported {
+            return;
+        }
         let now = self.clock_us;
-        self.trace_gate.observe_absence(now);
+        self.report_tracking_lost(now);
+    }
+
+    fn report_tracking_lost(&mut self, t_us: i64) {
+        self.trace_gate.observe_absence(t_us);
         let seq = self.aim_seq;
         let _ = self.events.send(crate::ServerEvent {
             kind: "tracking_lost",
             ch: "aim",
             seq,
-            t_us: now,
+            t_us,
             data: json!({}),
         });
     }
@@ -175,6 +279,7 @@ impl Actor {
                 self.recorded_points.push(history::RecordedPoint {
                     episode_start_us,
                     point,
+                    raw: self.raw_pixels,
                 });
             }
         }

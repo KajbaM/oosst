@@ -6,6 +6,12 @@ import DetectionSettings from './DetectionSettings';
 import ThresholdEditor from './ThresholdEditor';
 import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
+import ShooterProfiles from './ShooterProfiles';
+import EquipmentProfiles from './EquipmentProfiles';
+import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
+import CalibrationSettings from './CalibrationSettings';
+import { previewTransform, type PreviewOrientation } from './previewOrientation';
+import { useEquipment } from './equipment';
 import { requestJson } from './api';
 import type {
   CameraCalibration,
@@ -114,6 +120,7 @@ export default function CameraSettings() {
   const [activeMode, setActiveMode] = useState<CameraModeSetting | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
+  const [debugView, setDebugView] = useState<DebugView>('raw');
   const [pipelinePerformance, setPipelinePerformance] = useState<CameraPerformance | null>(null);
   // D1 threshold settings live in the station settings document (A3).
   const [threshold, setThreshold] = useState<number | null>(null);
@@ -124,7 +131,11 @@ export default function CameraSettings() {
   const [calibration, setCalibration] = useState<CameraCalibration | null>(null);
   const [zeroX, setZeroX] = useState('0');
   const [zeroY, setZeroY] = useState('0');
+  const [orientation, setOrientation] = useState<PreviewOrientation | null>(null);
   const [error, setError] = useState('');
+  // A different current equipment profile holds other equip settings
+  // (FR-PRO-002): the sections read them again when `generation` changes.
+  const { generation } = useEquipment();
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
@@ -184,7 +195,7 @@ export default function CameraSettings() {
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Detection settings are unavailable.'),
       );
-  }, []);
+  }, [generation]);
 
   function saveD1(patch: { threshold?: number; threshold_mode?: ThresholdMode }) {
     void requestJson('/api/v1/settings/app', { method: 'PATCH', body: JSON.stringify({ d1: patch }) }).catch(
@@ -195,7 +206,7 @@ export default function CameraSettings() {
 
   useEffect(() => {
     void loadDevices();
-  }, []);
+  }, [generation]);
 
   useEffect(() => {
     if (!selectedDevice) {
@@ -446,8 +457,14 @@ export default function CameraSettings() {
       </header>
 
       <TraceSettings />
-      <TrackingSettings />
-      <DetectionSettings deviceId={deviceId} />
+      <TrackingSettings key={`tracking-${generation}`} />
+      <DetectionSettings
+        key={`detection-${generation}`}
+        deviceId={deviceId}
+        debugView={debugView}
+        onDebugViewChange={setDebugView}
+        previewing={previewing && Boolean(selectedDevice?.available)}
+      />
       <section className="settings-band">
         <div className="settings-section-heading">
           <span className="settings-section-icon">
@@ -548,12 +565,31 @@ export default function CameraSettings() {
           </button>
         </div>
         {previewing && selectedDevice?.available ? (
-          <img
-            className="camera-preview-image"
-            src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
-            alt="Live frame from the selected camera"
-            onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
-          />
+          <div className="camera-preview-frame">
+            {/* The oriented, roll-corrected frame (docs/10 §3): the image and its overlay turn together. */}
+            <div
+              className="camera-preview-oriented"
+              style={
+                orientation
+                  ? {
+                      transform: previewTransform(
+                        orientation,
+                        activeMode?.width ?? calibration?.image_width ?? 4,
+                        activeMode?.height ?? calibration?.image_height ?? 3,
+                      ),
+                    }
+                  : undefined
+              }
+            >
+              <img
+                className="camera-preview-image"
+                src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
+                alt="Live frame from the selected camera"
+                onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
+              />
+              {debugView !== 'raw' && <PreviewDebugOverlay view={debugView} targetId={targetId} />}
+            </div>
+          </div>
         ) : (
           <div className="camera-preview-empty">
             Preview is off. Starting it briefly opens the selected V4L2 camera.
@@ -646,6 +682,12 @@ export default function CameraSettings() {
         )}
       </section>
 
+      <CalibrationSettings
+        key={`calibration-${generation}`}
+        targetId={targetId}
+        onOrientation={setOrientation}
+      />
+
       {error && (
         <div className="settings-warning" role="alert">
           <AlertTriangle size={17} />
@@ -658,7 +700,7 @@ export default function CameraSettings() {
 
       {selectedDevice?.available && (
         <>
-          <CameraControls deviceId={selectedDevice.id} onError={setError} />
+          <CameraControls key={`controls-${generation}`} deviceId={selectedDevice.id} onError={setError} />
 
           <section className="settings-band modes-band">
             <div className="settings-section-heading">
@@ -732,7 +774,9 @@ export default function CameraSettings() {
           </section>
         </>
       )}
-      <AudioSettings />
+      <AudioSettings key={`audio-${generation}`} />
+      <ShooterProfiles />
+      <EquipmentProfiles />
     </main>
   );
 }

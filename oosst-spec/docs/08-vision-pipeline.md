@@ -27,13 +27,15 @@ Every frame delivered by a camera adapter (`14-system-architecture.md`) has:
 Rules:
 - The adapter must **never block** the driver queue. The driver buffer count is minimal (2–4). If processing falls behind, the **oldest unprocessed** frame is dropped and counted (`frames_dropped_pipeline`). Lag must never accumulate.
 - Timestamps must be monotonic. A non-monotonic timestamp is replaced by `prev + nominal_period`, and the frame is flagged `ts_repaired`.
+- The V4L2 adapter uses the buffer timestamp only when its clock flag is `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC` and it is at most 1 s before the arrival. The source flag (`TSTAMP_SRC_SOE` or `TSTAMP_SRC_EOF`) and the exposure read-back (`exposure_time_absolute`, read at most once per second) give the mid-exposure correction.
+- If the driver gives no usable timestamp, the frame time is `t_arrival_us`. The frame gets the timestamp-fallback flag, and the diagnostics count it (`timestamp_fallbacks`). If the exposure time is not known, the frame time is the uncorrected driver time, and the diagnostics count it (`exposure_unknown`).
 
 ## 2. Luma extraction
 
 | Format | Extraction |
 |---|---|
 | GREY8 | Use the plane directly |
-| Y16 | `y8 = y16 >> (bits − 8)`, where bits comes from the camera (default 10 → shift 2) |
+| Y16 | `y8 = y16 >> (bits − 8)`, where bits is the setting `camera.y16_bits` (default 10 → shift 2). Values above the declared depth saturate at 255. |
 | YUYV / UYVY | Take every Y byte (stride 2) |
 | NV12 / I420 | Use the Y plane |
 | MJPEG | Decode **luma only** (grayscale decode, for example libjpeg-turbo `TJPF_GRAY` or an equivalent Rust decoder). Budget ≤ 1.5 ms at 640×480. |
@@ -197,6 +199,8 @@ HOLD_LOST ──(no valid sample > trace_gap_ms)──▶ NO_TARGET   [aiming ep
 - `acq_frames` (default 3): consecutive valid samples needed to enter TRACKING.
 - `trace_gap_ms` (default 1500): invisibility time that ends an aiming **episode**.
 
+*Refined 2026-11-09.* The station sends every released sample of every frame to the session actor, valid or rejected (FR-TRK-001). The rejected samples carry their reject reason in the flag bits. The machine thus leaves TRACKING by frame time. The station reports `tracking_lost` when TRACKING ends, or when no sample arrives for `gap_break_ms` (camera stall).
+
 **Aiming episode** (the stored "trace"): a continuous period of target visibility, bridged by HOLD_LOST gaps.
 - **Starts** at the first valid sample after NO_TARGET.
 - **Ends** at whichever comes first:
@@ -241,7 +245,9 @@ AimSample {
 | 9 | `REJ_RADIUS` | Gate: radius |
 | 10 | `REJ_JUMP` | Gate: jump |
 | 11 | `REJ_NO_CANDIDATE` | No candidate found (target not visible) |
-| 12–15 | reserved | Must be 0 |
+| 12 | `INTERP_JOIN` | Live `aim` channel only: the valid sample joins the previous valid sample across a short gap (§6.3). The tracker output and `aim.v1` keep this bit 0. |
+| 13 | `PROVISIONAL` | Live `aim` channel only, for clients without `spike_delay`: the sample is not yet spike-classified (§6.2). The tracker output and `aim.v1` keep this bit 0. |
+| 14–15 | reserved | Must be 0 |
 Storage encoding: `16-data-model-and-storage.md`.
 
 ### 8.2 Preview and debug channel
@@ -256,6 +262,7 @@ Storage encoding: `16-data-model-and-storage.md`.
   - Optional threshold-mask thumbnail (PNG, on demand, ≤ 5 fps).
 - Debug view modes: `raw`, `mask`, `edges+fit`, `roi`, `all`.
 - Core interface (FR-DET-012): the station calls `FusedDetector::request_debug(DebugRequest)` before a frame and `take_debug()` after it. The result `DebugFrame` has one entry per detector call (the tracker can search a frame two times). Each entry has the ROI, the prediction, every method's candidates, the fused circle and the method bits. On request, it also has the D2 edge points with the inlier state and the D1 mask as a binary thumbnail (at most `mask_max_side` px, default 160). The station encodes the thumbnail as PNG. Without a request, the detectors do no debug work.
+- Station wiring (*refined 2026-11-10*): the union of the client debug modes is one atomic value. The vision thread reads it once per frame and calls `request_debug` and `take_debug` only when it is set. It sends the `DebugFrame` to the preview thread through a bounded drop-oldest queue (4 frames) with a counter. The preview thread sends the newest frame as `preview.debug` (`17` §3.5.3) and encodes the mask PNG at most every 200 ms.
 
 ## 9. Performance budgets
 

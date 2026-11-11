@@ -285,6 +285,42 @@ impl AimTransform {
         let a_cam = camera_aim(u, v, u0, v0, self.px_per_mm);
         Ok(apply_zero(apply_roll(a_cam, self.roll_deg), self.zero))
     }
+
+    /// Inverse of [`AimTransform::raw_to_aim`]: the raw pixel whose
+    /// detection gives the aim point `aim`. For (0, 0) this is the
+    /// calibrated centre, p0 adjusted for Z (FR-CAL-001, docs/08 §8.2).
+    /// The lens step is inverted with fixed-point steps.
+    pub fn aim_to_raw(&self, aim: AimPosition) -> Result<(f64, f64), TransformError> {
+        if !aim.x_mm.is_finite() || !aim.y_mm.is_finite() {
+            return Err(TransformError::InvalidCoordinate);
+        }
+        self.validate()?;
+        let a_cam = rotate(
+            AimPosition {
+                x_mm: aim.x_mm - self.zero.x_mm,
+                y_mm: aim.y_mm - self.zero.y_mm,
+            },
+            self.roll_deg,
+        );
+        let (cx, cy) = self.oriented_centre();
+        let [u0, v0] = self.reference_px.unwrap_or([cx, cy]);
+        let (mut u, mut v) = (
+            u0 - a_cam.x_mm * self.px_per_mm,
+            v0 + a_cam.y_mm * self.px_per_mm,
+        );
+        if let Some(lens) = self.lens {
+            let (xu, yu) = ((u - cx) / lens.focal_px, (v - cy) / lens.focal_px);
+            let (mut xn, mut yn) = (xu, yu);
+            for _ in 0..50 {
+                let factor = 1.0 + lens.k1 * (xn * xn + yn * yn);
+                (xn, yn) = (xu * factor, yu * factor);
+            }
+            (u, v) = (cx + xn * lens.focal_px, cy + yn * lens.focal_px);
+        }
+        Ok(self
+            .orientation
+            .invert(u, v, self.raw_width_px, self.raw_height_px))
+    }
 }
 
 /// Converts a detected target centre to nominal aim coordinates with no

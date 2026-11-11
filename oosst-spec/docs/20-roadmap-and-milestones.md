@@ -1,5 +1,7 @@
 # 20 — Roadmap and Milestones
 
+> **Tracking moved.** Open milestones M7–M10 are OpenSpec changes in `openspec/changes/`. This file stays the milestone narrative. Open M0–M6 gaps: `openspec/GAPS.md`.
+
 The project is built in **milestones**. Each milestone ends in a working, tested increment. Milestones are ordered so that everything can be developed and verified **without hardware**, using the simulator, until real devices are added in M6. Each milestone lists its scope, its requirement areas (see `04-functional-requirements.md`) and **acceptance criteria**. A milestone is done only when all its criteria pass in CI on Windows and Linux (`19-testing-and-quality.md` §9). **Exception (Q-PLAT-2, decided 2026-11-05):** Windows support is deferred; M0–M6 close on Linux only, and the Windows adapters, Windows CI and Windows packaging are completed before 1.0.
 
 Requirement area prefixes:

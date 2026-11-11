@@ -117,3 +117,6 @@ The live scored session has two explicit input modes. Simulator mode produces a 
 **Real hardware is required for the intended product and release.** The simulator only enables development and early UI testing; it does not replace camera/microphone adapters, hardware calibration, or the real-device acceptance checks in M6 and the release checklist.
 
 Windows Media Foundation, full vision/audio processing, full storage/profile/audit schema, calibration wizards, the full match-mode UI (phase timer display, signal cue playback, preset editor), advanced analytics, coach pairing, exports, and complete replay timeline/overlay tools remain roadmap work. The simulator does not yet synthesize camera frames or audio, consume scenario files, or export ground truth. See [`oosst-spec/docs/20-roadmap-and-milestones.md`](oosst-spec/docs/20-roadmap-and-milestones.md) for the complete implementation sequence.
+## Licence
+
+OOSST is free software under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See [`LICENSE`](LICENSE) and ADR-008 in [`oosst-spec/docs/15-technology-decisions.md`](oosst-spec/docs/15-technology-decisions.md).

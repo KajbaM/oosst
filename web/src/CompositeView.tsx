@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { defaultAt, enumAt } from './settingsSchema';
+import { seriesShots, seriesTitle, sessionStatistics, shotLabel } from './shotNumbers';
 import {
   OVERLAY_COLORS,
   drawCentre,
@@ -16,7 +17,6 @@ import { enumCodec, jsonCodec, useViewSetting } from './viewSettings';
 import { fitZoom } from './zoom';
 import './CompositeView.css';
 
-const SERIES_SIZE = 10;
 type Scope = 'series' | 'session' | 'custom';
 const scopeCodec = enumCodec<Scope>(['series', 'session', 'custom']);
 const OVERLAYS = enumAt<GroupOverlayKind>('display.group_overlay');
@@ -57,20 +57,21 @@ export default function CompositeView({ shots, target }: Props) {
     overlayCodec,
     defaultAt<GroupOverlayKind[]>('display.group_overlay'),
   );
-  const seriesCount = Math.max(1, Math.ceil((shots.at(-1)?.number ?? 1) / SERIES_SIZE));
+  // Series come from the core (session actor `series_index`, FR-SES-007).
+  const statistics = useMemo(() => sessionStatistics(shots), [shots]);
+  const groups = useMemo(() => seriesShots(shots, statistics), [shots, statistics]);
   const [series, setSeries] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
-  const currentSeries = series || seriesCount;
+  // 0 selects the series of the newest shot.
+  const currentSeries = series || statistics.trend.points.at(-1)?.series || 1;
   const scoped = useMemo(
     () =>
-      shots.filter((shot) =>
-        scope === 'session'
-          ? true
-          : scope === 'series'
-            ? Math.floor((shot.number - 1) / SERIES_SIZE) + 1 === currentSeries
-            : picked.includes(shot.number),
-      ),
-    [shots, scope, currentSeries, picked],
+      scope === 'session'
+        ? shots
+        : scope === 'series'
+          ? (groups[currentSeries - 1] ?? [])
+          : shots.filter((shot) => picked.includes(shot.number)),
+    [shots, groups, scope, currentSeries, picked],
   );
   const group = useMemo(
     () => JSON.parse(group_summary_json(JSON.stringify(scoped))) as GroupGeometry,
@@ -110,9 +111,9 @@ export default function CompositeView({ shots, target }: Props) {
             onChange={(event) => setSeries(Number(event.target.value))}
           >
             <option value={0}>Current series</option>
-            {Array.from({ length: seriesCount }, (_, index) => (
-              <option key={index} value={index + 1}>
-                Series {index + 1}
+            {statistics.series.map((item) => (
+              <option key={item.number} value={item.number}>
+                {seriesTitle(item)}
               </option>
             ))}
           </select>
@@ -148,7 +149,7 @@ export default function CompositeView({ shots, target }: Props) {
                 )
               }
             >
-              {shot.number}
+              {shotLabel(shot, false)}
             </button>
           ))}
         </div>

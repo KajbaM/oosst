@@ -3,6 +3,7 @@ import { AlertTriangle, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { requestJson } from './api';
 import type { CameraControl } from './types';
 import './CameraControls.css';
+import { EquipmentNote } from './EquipmentProfiles';
 
 /**
  * The camera controls panel, generated from the device's control list
@@ -234,6 +235,7 @@ export default function CameraControls({
         <div>
           <span className="eyebrow">LIVE READ-BACK</span>
           <h2>Camera controls</h2>
+          <EquipmentNote />
         </div>
         <span className="settings-count">{controls.length} CONTROLS</span>
         <button className="button button-secondary" onClick={() => void reload()} disabled={loading}>

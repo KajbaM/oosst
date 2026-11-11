@@ -29,7 +29,11 @@ export interface Shot {
   out_of_window?: boolean;
   /** Renumbered number within the kind; null while deleted. */
   display_number?: number | null;
+  /** Series from the session actor (docs/12 §4), per run and kind. */
   series_index?: number;
+  number_in_series?: number | null;
+  /** Engine run (phase occurrence); absent in older sessions. */
+  run?: number;
   counted_int?: number;
   counted_tenths?: number;
   sound_event_id?: number | null;
@@ -139,6 +143,20 @@ export interface Snapshot {
   rejections?: Record<string, number>;
   episodes_discarded?: number;
   discard_at_us?: number | null;
+  /** Effective projectile diameter (FR-SCO-006). */
+  projectile_mm?: number | null;
+  shooter_id?: string | null;
+  equipment_id?: string | null;
+  discipline_id?: string | null;
+  fire_mode?: 'dry' | 'air' | 'cartridge' | null;
+}
+
+/** A built-in discipline (`GET /api/v1/disciplines`, `data/disciplines.json`). */
+export interface Discipline {
+  id: string;
+  name: string;
+  target_id: string;
+  projectile_diameter_mm: number;
 }
 
 /** An applied shot placement correction (FR-CAL-011/014 audit entry). */
@@ -397,4 +415,38 @@ export interface CameraCalibration {
   quality_warning: string | null;
   /** Unix ms of the last save; `null`/absent for older calibrations. */
   saved_unix_ms?: number | null;
+}
+
+/** Shooter profile (docs/16 §4.1, docs/17 §4.3; FR-PRO-001). */
+export type ShooterSide = 'right' | 'left';
+
+export interface Shooter {
+  id: string;
+  name: string;
+  handedness: ShooterSide;
+  dominant_eye: ShooterSide;
+  birth_year: number | null;
+  notes: string;
+  prefs: Record<string, unknown>;
+  created_utc: string;
+  archived: boolean;
+}
+
+/** Gun type of an equipment profile (docs/16 §4.1). */
+export type GunType = 'air_pistol' | 'air_rifle' | 'pistol_22' | 'rifle_22' | 'pistol_cf' | 'other';
+
+/** Equipment profile (docs/16 §4.1, §4.7a, docs/17 §4.3; FR-PRO-002). */
+export interface EquipmentProfile {
+  id: string;
+  shooter_id: string | null;
+  name: string;
+  gun_type: GunType;
+  camera: Record<string, unknown>;
+  detection: Record<string, unknown>;
+  audio: Record<string, unknown>;
+  fingerprints: Record<string, unknown>;
+  projectile_mm: number | null;
+  notes: string;
+  created_utc: string;
+  updated_utc: string;
 }

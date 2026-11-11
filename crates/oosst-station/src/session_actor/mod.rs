@@ -35,10 +35,6 @@ use tokio::{
 };
 pub use view::{ShotView, Snapshot};
 
-/// Shots per series for the correction scope `series` when the preset has
-/// no series size (matches the UI and `session_stats` default).
-const SERIES_SIZE: usize = 10;
-
 /// Time before the flush deadline at which the actor commits trace
 /// samples (one 33 ms tick plus the write; NFR-REL-001).
 const FLUSH_MARGIN: Duration = Duration::from_millis(150);
@@ -46,16 +42,25 @@ const FLUSH_MARGIN: Duration = Duration::from_millis(150);
 /// Shot decisions kept in the snapshot; older ones stay counted.
 const SOUND_EVENT_LIMIT: usize = 200;
 
-/// Session parameters of `session.new` (docs/17 §3.7).
-#[derive(Clone, Debug)]
+/// Session parameters of `session.new` (docs/17 §3.7, FR-SES-001). The
+/// REST handler checks the shooter and equipment ids against the library.
+#[derive(Clone, Debug, Default)]
 pub struct NewSessionSpec {
     pub title: String,
     pub target_id: String,
     pub input_mode: String,
     /// Preset id; `None` uses `session.default_preset` (free training).
     pub preset_id: Option<String>,
-    /// Projectile diameter override, mm (FR-SCO-006, equipment level).
+    /// Projectile diameter override of the session, mm (FR-SCO-006).
     pub projectile_mm: Option<f64>,
+    pub shooter_id: Option<String>,
+    pub equipment_id: Option<String>,
+    /// Projectile override of the equipment profile, mm (FR-SCO-006).
+    pub equipment_projectile_mm: Option<f64>,
+    /// Discipline id of `data/disciplines.json`.
+    pub discipline_id: Option<String>,
+    /// `None` keeps the fire mode of the microphone (Q-SHOT-5).
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
 }
 
 pub enum Command {
@@ -67,11 +72,15 @@ pub enum Command {
         settings: oosst_core::trace::TraceSettings,
         reply: oneshot::Sender<Result<(), String>>,
     },
+    /// The input loop saw no camera sample for `trace.gap_break_ms`.
     TrackingLost,
-    CameraAim {
+    /// One camera frame's tracker sample, valid or rejected (FR-TRK-001).
+    CameraSample(camera::CameraSample),
+    /// The camera samples from the frame at `at` use this calibration
+    /// version (FR-CAL-015).
+    CalibrationVersion {
         at: Instant,
-        x_mm: f64,
-        y_mm: f64,
+        version_id: String,
     },
     AudioShot {
         at: Instant,
@@ -122,6 +131,15 @@ pub enum Command {
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
+    /// A History job on session `id`. When the actor holds `id` as an
+    /// ended or recovered session, it runs the job and reloads the stored
+    /// session, so its next save keeps the result (A5). Otherwise it replies
+    /// `None` and the caller runs the job on the history writer.
+    StoredJob {
+        id: String,
+        job: StoredJob,
+        reply: oneshot::Sender<Option<Result<Value, String>>>,
+    },
     /// Manual zero change (FR-CAL-012) from `zero_old` to `zero_new`,
     /// applied through the correction path (`crate::zero`).
     ChangeZero {
@@ -130,6 +148,26 @@ pub enum Command {
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
+}
+
+/// A History job on a stored session (FR-CAL-011, FR-CAL-014,
+/// FR-DATA-007). The history writer runs it.
+#[derive(Clone, Debug)]
+pub enum StoredJob {
+    Correct(history::correction::ShotCorrection),
+    Recompute { control_ms: u32 },
+    Recalibrate(history::recalibration::Recalibration),
+}
+
+impl StoredJob {
+    /// Runs the job on the history writer.
+    pub async fn run(self, writer: &history::HistoryWriter, id: String) -> Result<Value, String> {
+        match self {
+            Self::Correct(correction) => writer.correct_shot(id, correction).await,
+            Self::Recompute { control_ms } => writer.recompute(id, control_ms).await,
+            Self::Recalibrate(request) => writer.recalibrate(id, request).await,
+        }
+    }
 }
 
 /// The audio candidate behind a decision (docs/16 `sound_event`).
@@ -177,6 +215,14 @@ pub struct Actor {
     /// Latest aim sample time (follow-through completion, FR-TRK-004).
     last_aim_us: i64,
     pub(crate) aim_seq: u64,
+    /// Camera samples received and rejected ones by reason (FR-TRK-001,
+    /// A10).
+    pub(crate) camera_counts: diagnostics::CameraSampleCounts,
+    /// The actor already reported the current tracking loss from rejected
+    /// samples, so a stall report of the input loop does not repeat it.
+    pub(crate) camera_loss_reported: bool,
+    /// Frame seq of the provisional camera sample sent last (FR-DET-009).
+    pub(crate) camera_provisional: Option<u64>,
     shot_seq: u64,
     state_seq: u64,
     timer_seq: u64,
@@ -198,6 +244,8 @@ pub struct Actor {
     shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
     /// `signal.cue`s already sent ahead of time (docs/17 §3.5).
     announced_cues: BTreeSet<(i64, String)>,
+    /// Projectile sources of the session; a target swap uses them again.
+    projectile_sources: oosst_core::targets::ProjectileSources,
     last_timer_us: i64,
     /// Session ids whose stored data must be deleted (cancel, discard).
     pub(crate) pending_deletes: Vec<String>,
@@ -205,6 +253,15 @@ pub struct Actor {
     pub(crate) pending_audio: Option<AudioMeta>,
     /// Snippets to store with the next commit (FR-SHOT-009).
     pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
+    /// The calibration version of the camera samples (FR-CAL-015), the
+    /// time of its event and the events to store with the next commit.
+    calibration_version: Option<String>,
+    calibration_event_us: Option<i64>,
+    pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
+    /// The raw detection of the camera sample being recorded, and the raw
+    /// frame of the camera samples of the session (FR-DATA-007).
+    pub(crate) raw_pixels: Option<history::RawPixels>,
+    pub(crate) raw_frame: Option<history::RawFrame>,
     /// Snippets whose sound event is not logged yet (bounded).
     pub(crate) unmatched_snippets: VecDeque<(u64, u32, Arc<Vec<i16>>, Instant)>,
     /// Stored snippets of rejected candidates in this session (cap 300).
@@ -237,6 +294,9 @@ impl Actor {
             clock_us: 0,
             last_aim_us: 0,
             aim_seq: 0,
+            camera_counts: diagnostics::CameraSampleCounts::default(),
+            camera_loss_reported: false,
+            camera_provisional: None,
             shot_seq: 0,
             state_seq: 0,
             timer_seq: 0,
@@ -250,10 +310,16 @@ impl Actor {
             pending_shot: None,
             shot_points: BTreeMap::new(),
             announced_cues: BTreeSet::new(),
+            projectile_sources: oosst_core::targets::ProjectileSources::default(),
             last_timer_us: i64::MIN,
             pending_deletes: Vec::new(),
             pending_audio: None,
             pending_snippets: Vec::new(),
+            calibration_version: None,
+            calibration_event_us: None,
+            pending_calibration_events: Vec::new(),
+            raw_pixels: None,
+            raw_frame: None,
             unmatched_snippets: VecDeque::new(),
             rejected_snippets: 0,
             dirty: false,
@@ -277,6 +343,8 @@ impl Actor {
             trace_points_pending: self.recorded_points.len(),
             recording: self.recording,
             aim_events: self.aim_seq,
+            camera_samples: self.camera_counts.samples,
+            camera_rejected: self.camera_counts.rejected.clone(),
             shot_events: self.shot_seq,
             state_events: self.state_seq,
             events_broadcast,
@@ -389,18 +457,22 @@ async fn commit_history(
     let points = std::mem::take(&mut actor.recorded_points);
     let shifts = std::mem::take(&mut actor.pending_shifts);
     let snippets = std::mem::take(&mut actor.pending_snippets);
+    let calibration_events = std::mem::take(&mut actor.pending_calibration_events);
     let request = history::SaveRequest {
         snapshot: actor.snapshot.clone(),
         points: points.clone(),
         shifts: shifts.clone(),
         extra: actor.storage_extra(),
         snippets: snippets.clone(),
+        calibration_events: calibration_events.clone(),
+        raw_frame: actor.raw_frame,
         settings: Arc::clone(&actor.settings),
     };
     if let Err(error) = writer.commit(request).await {
         actor.recorded_points = points;
         actor.pending_shifts = shifts;
         actor.pending_snippets = snippets;
+        actor.pending_calibration_events = calibration_events;
         actor.rollback(saved.snapshot.clone(), saved.engine.clone());
         return Err(format!("History write failed; session stopped: {error}"));
     }
@@ -408,6 +480,25 @@ async fn commit_history(
     saved.snapshot = actor.snapshot.clone();
     saved.engine.clone_from(&actor.engine);
     Ok(())
+}
+
+/// Runs a History job on the ended session that the actor holds, then
+/// reloads the stored session (A5, docs/16 §4.7a).
+async fn run_stored_job(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+    id: String,
+    job: StoredJob,
+) -> Result<Value, String> {
+    commit_history(actor, Some(writer), saved).await?;
+    let result = job.run(writer, id.clone()).await?;
+    if let Some(stored) = writer.stored_snapshot(id).await? {
+        actor.reload_stored(stored);
+        saved.snapshot = actor.snapshot.clone();
+        saved.engine.clone_from(&actor.engine);
+    }
+    Ok(result)
 }
 
 pub async fn run_actor_with_history(
@@ -449,7 +540,10 @@ pub async fn run_actor_with_history(
                     let _ = reply.send(result);
                 }
                 Some(Command::TrackingLost) => actor.tracking_lost(),
-                Some(Command::CameraAim { at, x_mm, y_mm }) => actor.camera_aim(at, x_mm, y_mm),
+                Some(Command::CameraSample(sample)) => actor.camera_sample(sample),
+                Some(Command::CalibrationVersion { at, version_id }) => {
+                    actor.calibration_version(at, version_id);
+                }
                 Some(Command::AudioShot { at, aim, meta, reply }) => {
                     actor.pending_audio = meta;
                     let mut result = actor.record_audio_shot(at, aim);
@@ -523,6 +617,17 @@ pub async fn run_actor_with_history(
                             failed = true;
                         }
                     }
+                    let _ = reply.send(result);
+                }
+                Some(Command::StoredJob { id, job, reply }) => {
+                    let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())
+                        && matches!(actor.snapshot.status.as_str(), "ended" | "recovered");
+                    let result = match writer.as_ref().filter(|_| held) {
+                        Some(writer) => {
+                            Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
+                        }
+                        None => None,
+                    };
                     let _ = reply.send(result);
                 }
                 Some(Command::CameraShot { x_mm, y_mm, reply }) => {

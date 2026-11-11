@@ -6,13 +6,24 @@
 //! - `rows`: the normalised docs/16 §4.3 rows from the session snapshot.
 //! - `aim`: the `aim.v1` stream chunks.
 //! - `recompute`: the FR-DATA-007 recompute job.
+//! - `correction`: the shot correction of a stored session (FR-CAL-011).
+//! - `recalibration`: scale, roll and orientation changes of a stored
+//!   session from raw detections (FR-CAL-014).
 //! - `query`: the `/api/v1/sessions` reads.
+//! - `shooters`: shooter profiles (FR-PRO-001).
+//! - `equipment`: equipment profiles (FR-PRO-002).
+//! - `calibration`: calibration profiles and versions (FR-CAL-015).
 
 mod aim;
+pub mod calibration;
+pub mod correction;
+pub mod equipment;
 pub mod query;
+pub mod recalibration;
 mod recompute;
 mod rows;
 mod schema;
+pub mod shooters;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +54,28 @@ pub struct RecordedPoint {
     pub episode_start_us: i64,
     #[serde(flatten)]
     pub point: TracePoint,
+    /// The raw detection of a camera sample (docs/16 §5.3 `aim.v1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<RawPixels>,
+}
+
+/// The raw image position and radius of a detection (docs/10 §2).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct RawPixels {
+    pub u_px: f32,
+    pub v_px: f32,
+    pub r_px: f32,
+}
+
+/// The raw camera frame of the samples of a session: the image size and
+/// the scale estimate of an `auto` scale (docs/10 §4.2), as the camera
+/// path used them. Recompute from raw detections needs them
+/// (`stream.meta_json.raw_frame`, docs/16 §5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct RawFrame {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub auto_px_per_mm: f64,
 }
 
 /// A retroactive zero correction of stored samples (FR-CAL-014): samples
@@ -52,6 +85,9 @@ pub struct SampleShift {
     pub from_us: Option<i64>,
     pub dx_mm: f64,
     pub dy_mm: f64,
+    /// Session time of the correction. The versions of the events before
+    /// it get a copy with Z + Δ (docs/16 §4.7a). `None`: no copies.
+    pub applied_us: Option<i64>,
 }
 
 /// An audio snippet for a logged sound event (docs/09 §8, FR-SHOT-009),
@@ -76,6 +112,10 @@ pub struct SaveRequest {
     pub shifts: Vec<SampleShift>,
     pub extra: Extra,
     pub snippets: Vec<SnippetAttachment>,
+    /// Calibration version changes of the session stream (FR-CAL-015).
+    pub calibration_events: Vec<calibration::CalibrationEvent>,
+    /// The raw frame of the camera samples (FR-DATA-007).
+    pub raw_frame: Option<RawFrame>,
     pub settings: Arc<Settings>,
 }
 
@@ -88,6 +128,8 @@ impl SaveRequest {
             shifts: Vec::new(),
             extra: Extra::default(),
             snippets: Vec::new(),
+            calibration_events: Vec::new(),
+            raw_frame: None,
             settings: Arc::new(Settings::default()),
         }
     }
@@ -102,7 +144,31 @@ enum Op {
         id: String,
         control_ms: u32,
     },
+    /// Shot correction of a stored session (FR-CAL-011).
+    CorrectShot {
+        id: String,
+        correction: correction::ShotCorrection,
+    },
+    /// Retroactive recalibration of a stored session (FR-CAL-014).
+    Recalibrate {
+        id: String,
+        request: recalibration::Recalibration,
+    },
     Fingerprints(Value),
+    /// Read the stored snapshot of a session.
+    Snapshot(String),
+    /// Create a shooter (`None`) or patch one (FR-PRO-001).
+    Shooter(Option<String>, shooters::ShooterPatch),
+    /// Create an equipment profile (`None`) or patch one (FR-PRO-002).
+    Equipment(Option<String>, equipment::EquipmentPatch),
+    /// Get or create the calibration profile of an equipment and a target
+    /// (FR-CAL-015).
+    CalibrationProfile {
+        equipment_id: String,
+        target_id: String,
+    },
+    /// Append a calibration version (FR-CAL-015).
+    CalibrationVersion(calibration::NewVersion),
 }
 
 struct WriteRequest {
@@ -235,9 +301,91 @@ impl HistoryWriter {
         self.send(Op::Recompute { id, control_ms }).await
     }
 
+    /// Corrects a shot of an ended or recovered session (FR-CAL-011,
+    /// FR-CAL-014).
+    pub async fn correct_shot(
+        &self,
+        id: String,
+        correction: correction::ShotCorrection,
+    ) -> Result<Value, String> {
+        self.send(Op::CorrectShot { id, correction }).await
+    }
+
+    /// Recalibrates an ended or recovered session from its raw detections
+    /// (FR-CAL-014, FR-DATA-007).
+    pub async fn recalibrate(
+        &self,
+        id: String,
+        request: recalibration::Recalibration,
+    ) -> Result<Value, String> {
+        self.send(Op::Recalibrate { id, request }).await
+    }
+
+    /// The stored snapshot of a session (`None` when unknown).
+    pub async fn stored_snapshot(&self, id: String) -> Result<Option<Snapshot>, String> {
+        let value = self.send(Op::Snapshot(id)).await?;
+        serde_json::from_value(value).map_err(error)
+    }
+
     /// Stores the shot fingerprints of the default equipment profile.
     pub async fn save_fingerprints(&self, fingerprints: Value) -> Result<(), String> {
         self.send(Op::Fingerprints(fingerprints)).await.map(|_| ())
+    }
+
+    /// Stores a new shooter from a validated patch and returns its row.
+    pub async fn shooter_create(&self, patch: shooters::ShooterPatch) -> Result<Value, String> {
+        self.send(Op::Shooter(None, patch)).await
+    }
+
+    /// Applies a validated patch to a shooter. Returns `Null` for an
+    /// unknown id.
+    pub async fn shooter_update(
+        &self,
+        id: String,
+        patch: shooters::ShooterPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Shooter(Some(id), patch)).await
+    }
+
+    /// Stores a new equipment profile from a validated patch.
+    pub async fn equipment_create(
+        &self,
+        patch: equipment::EquipmentPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Equipment(None, patch)).await
+    }
+
+    /// Applies a validated patch to an equipment profile. Returns `Null`
+    /// for an unknown id.
+    pub async fn equipment_update(
+        &self,
+        id: String,
+        patch: equipment::EquipmentPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Equipment(Some(id), patch)).await
+    }
+
+    /// The calibration profile of the equipment and the target. Creates an
+    /// empty profile when none exists (FR-CAL-015).
+    pub async fn calibration_profile(
+        &self,
+        equipment_id: String,
+        target_id: String,
+    ) -> Result<Value, String> {
+        self.send(Op::CalibrationProfile {
+            equipment_id,
+            target_id,
+        })
+        .await
+    }
+
+    /// Appends an immutable calibration version and makes it current.
+    /// Returns the version row (FR-CAL-015).
+    pub async fn calibration_version_create(
+        &self,
+        version: calibration::NewVersion,
+    ) -> Result<Value, String> {
+        self.send(Op::CalibrationVersion(version)).await
     }
 }
 
@@ -300,6 +448,24 @@ impl Writer {
                 }
                 result
             }
+            Op::CorrectShot { id, correction } => {
+                self.cache.clear();
+                self.aim.forget(id);
+                correction::run(&mut self.connection, id, correction)
+            }
+            Op::Recalibrate { id, request } => {
+                self.cache.clear();
+                self.aim.forget(id);
+                recalibration::run(&mut self.connection, id, request)
+            }
+            Op::Snapshot(id) => self
+                .connection
+                .query_row("SELECT snapshot_json FROM session WHERE id=?1", [id], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()
+                .map_err(error)?
+                .map_or(Ok(Value::Null), |text| serde_json::from_str(&text).map_err(error)),
             Op::Fingerprints(value) => self
                 .connection
                 .execute(
@@ -312,6 +478,17 @@ impl Writer {
                 )
                 .map(|_| Value::Null)
                 .map_err(error),
+            Op::Shooter(None, patch) => shooters::create(&self.connection, patch),
+            Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
+            Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
+            Op::Equipment(Some(id), patch) => equipment::update(&self.connection, id, patch),
+            Op::CalibrationProfile {
+                equipment_id,
+                target_id,
+            } => calibration::profile(&self.connection, equipment_id, target_id),
+            Op::CalibrationVersion(version) => {
+                calibration::create_version(&mut self.connection, version)
+            }
         }
     }
 }
@@ -570,15 +747,31 @@ impl HistoryStore {
 }
 
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
-    let row: Option<(String, String, String, String)> = connection
+    // `raw_detections`: a recalibration can recompute the session from its
+    // raw detections (a raw frame and calibration events, docs/10 §8).
+    // Sessions without them allow only a zero correction (FR-CAL-014).
+    let row: Option<(String, String, String, String, Option<String>, bool)> = connection
         .query_row(
-            "SELECT snapshot_json,target_json,started_utc,updated_utc FROM session WHERE id=?1",
+            "SELECT snapshot_json,target_json,started_utc,updated_utc,calibration_profile_id,
+            EXISTS(SELECT 1 FROM stream WHERE session_id=?1 AND kind='aim.v1'
+                AND json_extract(meta_json,'$.raw_frame') IS NOT NULL)
+            AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1)
+            FROM session WHERE id=?1",
             [id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            },
         )
         .optional()
         .map_err(error)?;
-    let Some((text, target, started, updated)) = row else {
+    let Some((text, target, started, updated, profile_id, raw_detections)) = row else {
         return Ok(None);
     };
     let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
@@ -594,7 +787,8 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     );
     Ok(Some(
         json!({"snapshot":snapshot,"target":target,"analysis":analysis,
-        "timing":timing,"started_utc":started,"updated_utc":updated}),
+        "timing":timing,"started_utc":started,"updated_utc":updated,
+        "calibration_profile_id":profile_id,"raw_detections":raw_detections}),
     ))
 }
 
@@ -649,8 +843,13 @@ fn read_points(
                 x_mm: row.get(0)?,
                 y_mm: row.get(1)?,
                 t_us: row.get(2)?,
-                seq: row.get(3)?,
+                seq: {
+                    let seq: i64 = row.get(3)?;
+                    u64::try_from(seq)
+                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, seq))?
+                },
                 break_before: row.get(4)?,
+                interpolated_join: false,
             })
         })
         .map_err(error)?
@@ -730,8 +929,8 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         transaction
             .execute(
                 "INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,
-                    core_version,mode_preset_json,settings_json)
-                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                    core_version,mode_preset_json,settings_json,shooter_id,equipment_id,discipline_id,fire_mode)
+                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
                 params![
                     id,
                     snapshot.title,
@@ -743,7 +942,11 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                     target,
                     env!("CARGO_PKG_VERSION"),
                     preset,
-                    serde_json::to_string(request.settings.as_ref()).map_err(error)?
+                    serde_json::to_string(request.settings.as_ref()).map_err(error)?,
+                    snapshot.shooter_id,
+                    snapshot.equipment_id,
+                    snapshot.discipline_id,
+                    snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str)
                 ],
             )
             .map_err(error)?;
@@ -772,6 +975,8 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
             ],
         )
         .map_err(error)?;
+    // Events first: shots and chunks resolve their version from them.
+    calibration::insert_events(&transaction, id, &request.calibration_events)?;
     rows::sync(
         &transaction,
         id,
@@ -779,13 +984,32 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         &request.extra,
         &mut writer.cache,
     )?;
-    writer.aim.write(
-        &transaction,
-        snapshot,
-        &request.points,
-        &request.shifts,
-        &request.settings.storage,
-    )?;
+    calibration::resolve_shots(&transaction, id)?;
+    writer.aim.write(&transaction, request)?;
+    // A retroactive zero correction of the live session copies the
+    // versions in its scope with Z + Δ, so a recompute from raw
+    // detections gives the moved samples (docs/16 §4.7a).
+    for shift in &request.shifts {
+        let Some(applied_us) = shift.applied_us else {
+            continue;
+        };
+        if shift.from_us.is_some_and(|from| from >= applied_us) {
+            continue;
+        }
+        calibration::derive_in_scope(
+            &transaction,
+            id,
+            shift.from_us,
+            Some(applied_us),
+            calibration::VersionReason::LastShot,
+            |params| {
+                let mut params = params.clone();
+                params.zero_mm[0] += shift.dx_mm;
+                params.zero_mm[1] += shift.dy_mm;
+                params
+            },
+        )?;
+    }
     for snippet in &request.snippets {
         rows::insert_snippet(&transaction, id, snippet)?;
     }

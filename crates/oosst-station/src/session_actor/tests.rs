@@ -13,8 +13,7 @@ pub(super) fn spec(title: &str, target_id: &str, input_mode: &str) -> NewSession
         title: title.into(),
         target_id: target_id.into(),
         input_mode: input_mode.into(),
-        preset_id: None,
-        projectile_mm: None,
+        ..NewSessionSpec::default()
     }
 }
 
@@ -504,6 +503,7 @@ fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
         .into_iter()
         .enumerate()
         .map(|(index, t_us)| history::RecordedPoint {
+            raw: None,
             episode_start_us: t_us - 5_000_000,
             point: oosst_core::trace::TracePoint {
                 x_mm: 3.0,
@@ -511,6 +511,7 @@ fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
                 t_us,
                 seq: index as u64 + 1,
                 break_before: index == 0,
+                interpolated_join: false,
             },
         })
         .collect();
@@ -558,6 +559,64 @@ fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
     assert!(actor
         .correct_last_shot(f64::NAN, 0.0, CorrectionScope::Session)
         .is_err());
+}
+
+/// FR-CAL-014, FR-SES-007: the series scope follows the session actor's
+/// series. Shot 3 of series 1 is deleted, so series 1 ends at record 11 and
+/// series 2 starts at record 12 (docs/12 §4).
+#[test]
+fn fr_cal_014_live_series_scope_follows_the_series_after_a_delete() {
+    use oosst_core::correction::CorrectionScope;
+    let (events, _received) = broadcast::channel(256);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("series", &default_target(), "simulator"))
+        .expect("session");
+    actor.snapshot.shots = (1..=13)
+        .map(|number| {
+            let mut shot = shot_view(number, 3.0, -1.0);
+            shot.series_index = if number <= 11 { 1 } else { 2 };
+            if number == 3 {
+                shot.status = ShotStatus::Deleted;
+                shot.display_number = None;
+            }
+            shot
+        })
+        .collect();
+    let plan = actor
+        .correct_last_shot(0.0, 0.0, CorrectionScope::Series)
+        .expect("corrected");
+    assert_eq!(plan.first_shot, 12);
+    assert_eq!(plan.from_us, Some(110_000_000));
+    let xs: Vec<_> = actor.snapshot.shots.iter().map(|shot| shot.x_mm).collect();
+    assert_eq!(xs[..11], [3.0; 11]);
+    assert_eq!(xs[11..], [0.0, 0.0]);
+}
+
+/// FR-CAL-014: the series scope of a zero change is the series that the
+/// engine gives the next shot (docs/10 §6.7).
+#[test]
+fn fr_cal_014_live_zero_change_series_is_the_series_of_the_next_shot() {
+    use oosst_core::correction::CorrectionScope;
+    use oosst_core::AimPosition;
+    let (mut actor, _receiver) = simulator_actor(&default_target());
+    actor.set_manual_clock(oosst_core::simulator_cycle(0).shot_us);
+    act(&mut actor, "sim.shot").expect("shot");
+    let shot = actor.snapshot.shots[0].clone();
+    let zero_old = AimPosition {
+        x_mm: actor.snapshot.zero_x_mm,
+        y_mm: actor.snapshot.zero_y_mm,
+    };
+    let zero_new = AimPosition {
+        x_mm: zero_old.x_mm + 0.5,
+        y_mm: zero_old.y_mm,
+    };
+    let plan = actor
+        .change_zero(zero_old, zero_new, CorrectionScope::Series)
+        .expect("plan");
+    assert_eq!(plan.first_shot, shot.number);
+    assert_eq!(plan.from_us, Some(shot.episode_start_us));
+    assert_eq!(actor.snapshot.shots[0].x_mm, shot.x_mm + 0.5);
 }
 
 #[test]

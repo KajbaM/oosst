@@ -260,6 +260,14 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - Score by aiming-time buckets.
 - **Export:** CSV (shots, trace), PNG/SVG (target, charts), PDF report (§8), `.oosst`.
 
+### 6.4 Recalibration of a stored session
+- An ended or recovered session has a **Recalibrate** button next to **Adjust shot** (FR-CAL-014, FR-DATA-007, `10` §6.7).
+- The panel has a scope: from the selected shot (or the last valid shot) to the end, from the series of that shot to the end, or the whole session.
+- The user restores an earlier version of the session's calibration profile, or changes the orientation, the roll or the locked scale. An empty field does not change the value.
+- The settings schema gives the ranges and the options. The station recomputes the shots and traces in the scope from the raw detections (`POST /api/v1/sessions/{id}/recalibrate`).
+- After the change, the view loads the session again and shows the number of moved shots and the new decimal total.
+- A session without raw detections (for example a version-1 session) shows that only a zero correction is possible (**Adjust shot**). The apply button is disabled. The view shows the error message of the station for a 400 or 409 response.
+
 ## 7. Settings view
 
 ### 7.1 Devices → Camera
@@ -294,7 +302,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 | Section | Content |
 |---|---|
-| Calibration | Profile list, current values and version history (diff view), the wizard, manual edit, scope rules |
+| Calibration | Profile list, current values and version history (diff view), the wizard, manual edit, scope rules. *Implementation status (2026-11-10):* the section edits the orientation (rotate 0/90/180/270 clockwise, mirror horizontally, mirror vertically) and the roll in degrees for the current equipment profile and the target of the camera page. The roll range comes from the settings schema. Each apply creates a version. The section lists the versions of the profile, newest first. The camera preview and its debug overlay show the oriented, roll-corrected frame. |
 | Scoring and metrics | Defaults for decimal/integer, control time, aiming-zone rule, metric parameters |
 | Trace and display | Colour-mode thresholds, palette (default or CVD-safe), line width, shot marker (true calibre or fixed px), default zooms, smoothing, spike delay, theme (dark/light), language, shortcut editor |
 | Profiles | Shooters, equipment profiles |

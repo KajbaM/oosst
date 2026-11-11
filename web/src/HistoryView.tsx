@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { Crosshair, Play, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Crosshair, MousePointerClick, Play, RefreshCw, RotateCw } from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { formatScore } from './score';
+import { recordLabel, shotLabel, shotName } from './shotNumbers';
 import TargetView from './TargetView';
+import ShotCorrection from './ShotCorrection';
+import type { CorrectionScope } from './ShotCorrection';
+import Recalibrate from './Recalibrate';
+import { t } from './i18n';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import SessionStats from './SessionStats';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
-import type { LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
+import type { AimPoint, LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
 import { useTracePalette } from './displayPreferences';
 
 interface GroupAnalysis {
@@ -46,6 +51,10 @@ interface SessionDetail {
   analysis: GroupAnalysis;
   started_utc: string;
   updated_utc: string;
+  /** The calibration profile of the session (docs/17 §4.3). */
+  calibration_profile_id?: string | null;
+  /** The session has raw detections for a recalibration (FR-CAL-014). */
+  raw_detections?: boolean;
   timing: {
     duration_s: number;
     average_interval_s: number | null;
@@ -100,6 +109,17 @@ export default function HistoryView({
   const [palette] = useTracePalette();
   const classic = palette === 'classic';
   const [recordedLive, setRecordedLive] = useState<LiveMetrics | null>(null);
+  // Shot correction of an ended session (FR-CAL-011): the true position.
+  const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
+  useEffect(() => setCorrectionPoint(null), [sessionId, shotNumber]);
+  // Recalibration of an ended session (FR-CAL-014): the open panel and the
+  // number of shots that the last recalibration moved.
+  const [recalibrating, setRecalibrating] = useState(false);
+  const [recalibrated, setRecalibrated] = useState<number | null>(null);
+  useEffect(() => {
+    setRecalibrating(false);
+    setRecalibrated(null);
+  }, [sessionId]);
 
   useEffect(() => {
     let active = true;
@@ -221,7 +241,7 @@ export default function HistoryView({
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms]);
+  }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms, reload]);
 
   const shown = sessions.filter((session) =>
     `${session.title} ${session.target_id} ${session.input_mode} ${session.status}`
@@ -231,6 +251,20 @@ export default function HistoryView({
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   const metricsByNumber = new Map(metricRows?.rows.map((row) => [row.number, row.metrics]));
+  // Deleted shots keep their table row but leave the target, graphs and statistics.
+  const allShots = detail?.snapshot.shots;
+  const counted = useMemo(() => allShots?.filter((shot) => shot.status !== 'deleted') ?? [], [allShots]);
+  const selectedShot = counted.find((shot) => shot.number === shotNumber);
+  const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
+  const correctable = selectedShot !== undefined && stored;
+  async function submitCorrection(point: AimPoint, scope: CorrectionScope) {
+    await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/correct-shot`, {
+      method: 'POST',
+      body: JSON.stringify({ shot_number: shotNumber, x_mm: point.x_mm, y_mm: point.y_mm, scope }),
+    });
+    setCorrectionPoint(null);
+    setReload((value) => value + 1);
+  }
   return (
     <main className="history-page">
       <header className="history-heading">
@@ -395,11 +429,36 @@ export default function HistoryView({
               )}
               <details className="history-statistics" open>
                 <summary>Statistics</summary>
-                <SessionStats shots={detail.snapshot.shots} metrics={metricRows} onShot={setShotNumber} />
+                <SessionStats shots={counted} metrics={metricRows} onShot={setShotNumber} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
-                  <h3>{shotNumber ? `Shot ${shotNumber} replay` : 'Session shot group'}</h3>
+                  <h3>
+                    {shotNumber
+                      ? `Shot ${recordLabel(detail.snapshot.shots, shotNumber, false)} replay`
+                      : 'Session shot group'}
+                  </h3>
+                  {correctable && !correctionPoint && (
+                    <button
+                      className="button button-secondary"
+                      title={t('history.adjustShotHelp')}
+                      onClick={() => setCorrectionPoint({ x_mm: selectedShot.x_mm, y_mm: selectedShot.y_mm })}
+                    >
+                      <MousePointerClick size={15} /> {t('history.adjustShot')}
+                    </button>
+                  )}
+                  {stored && !recalibrating && (
+                    <button
+                      className="button button-secondary"
+                      title={t('history.recalibrateHelp')}
+                      onClick={() => {
+                        setRecalibrated(null);
+                        setRecalibrating(true);
+                      }}
+                    >
+                      <RotateCw size={15} /> {t('history.recalibrate')}
+                    </button>
+                  )}
                   <span>
                     {shot?.shot.timing_approx
                       ? 'APPROXIMATE A/V TIMING'
@@ -408,17 +467,63 @@ export default function HistoryView({
                         : 'RECORDED DATA'}
                   </span>
                 </div>
+                {recalibrated !== null && (
+                  <div className="calibration-warning" role="status">
+                    {t('recalibrate.applied', {
+                      moved: recalibrated,
+                      total: formatScore(analysis.total_tenths),
+                    })}
+                  </div>
+                )}
+                {recalibrating && sessionId && (
+                  <Recalibrate
+                    sessionId={sessionId}
+                    shotNumber={selectedShot?.number ?? null}
+                    shotLabel={selectedShot ? shotLabel(selectedShot, false) : null}
+                    profileId={detail.calibration_profile_id ?? null}
+                    rawDetections={detail.raw_detections ?? false}
+                    onCancel={() => setRecalibrating(false)}
+                    onApplied={(result) => {
+                      setRecalibrating(false);
+                      setRecalibrated(result.moved_shots.length);
+                      setReload((value) => value + 1);
+                    }}
+                  />
+                )}
                 {shot && shot.points.length === 0 && (
                   <div className="history-empty">No recorded trace is available for this shot.</div>
                 )}
+                {correctionPoint && selectedShot && (
+                  <ShotCorrection
+                    target={detail.target}
+                    shots={counted.filter((shot) => shot.number <= selectedShot.number)}
+                    inputMode={detail.snapshot.input_mode}
+                    point={correctionPoint}
+                    onPoint={setCorrectionPoint}
+                    onCancel={() => setCorrectionPoint(null)}
+                    stored={{
+                      laterShots: counted.filter((shot) => shot.number > selectedShot.number).length,
+                      submit: submitCorrection,
+                    }}
+                  />
+                )}
                 <TargetView
                   key={`${sessionId}:${shotNumber ?? 'group'}`}
+                  correction={
+                    correctionPoint && selectedShot
+                      ? {
+                          shotNumber: selectedShot.number,
+                          point: correctionPoint,
+                          onPoint: setCorrectionPoint,
+                        }
+                      : null
+                  }
                   target={detail.target}
                   trace={trace}
                   recorded
                   live={shot ? recordedLive : null}
                   selectedShotNumber={shotNumber}
-                  shots={detail.snapshot.shots}
+                  shots={counted}
                   externalPlayhead={seekAt}
                   renderStyled={(settings, at, x, y, classicColors) =>
                     model.current
@@ -460,7 +565,7 @@ export default function HistoryView({
                 </div>
               )}
               <AnalysisGraphs
-                shots={detail.snapshot.shots}
+                shots={counted}
                 timeline={shot?.timeline}
                 shift={shot?.shift}
                 onSeek={setSeekAt}
@@ -524,7 +629,7 @@ export default function HistoryView({
                   <tbody>
                     {detail.snapshot.shots.map((shot) => (
                       <tr key={shot.number} className={shot.number === shotNumber ? 'selected' : ''}>
-                        <td>{shot.number}</td>
+                        <td>{shotLabel(shot)}</td>
                         <td>{formatScore(shot.score_tenths)}</td>
                         <td>{(shot.t_us / 1_000_000).toFixed(2)} s</td>
                         <td>{shot.x_mm.toFixed(2)} mm</td>
@@ -538,8 +643,8 @@ export default function HistoryView({
                         <td>
                           <button
                             className="button button-secondary icon-button"
-                            aria-label={`Replay shot ${shot.number}`}
-                            title={`Replay shot ${shot.number}`}
+                            aria-label={t('shot.replay', { shot: shotName(shot) })}
+                            title={t('shot.replay', { shot: shotName(shot) })}
                             onClick={() => setShotNumber(shot.number)}
                           >
                             <Play size={14} />

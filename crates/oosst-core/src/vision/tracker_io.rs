@@ -149,6 +149,10 @@ pub struct Released {
     /// [`TrackedSample::retract_seq`]. A client with `display.spike_delay`
     /// off can draw it at once. Implements FR-DET-009.
     pub held: Option<AimSample>,
+    /// The [`TrackedSample::interpolated_join`] that the held sample will
+    /// have when the next call releases it as valid (FR-DET-010). A live
+    /// client draws the provisional join as the classified one.
+    pub held_interpolated_join: bool,
 }
 
 impl Released {

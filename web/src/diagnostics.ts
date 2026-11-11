@@ -126,6 +126,10 @@ export interface CameraPerformance {
   driver_gaps: number;
   pipeline_drops: number;
   decode_errors: number;
+  /** Frames timed by the arrival time: no usable driver timestamp (FR-CAP-003). */
+  timestamp_fallbacks?: number;
+  /** Frames timed without the mid-exposure correction: exposure not known (FR-CAP-003). */
+  exposure_unknown?: number;
   preview_errors: number;
   backpressure_drops: number;
   preview_superseded: number;

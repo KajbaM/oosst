@@ -50,7 +50,8 @@ fn shot_arg(args: &Value) -> Result<ShotId, String> {
 
 impl Actor {
     /// `session.new` (docs/17 §3.7, FR-SES-001): resolves the preset (default
-    /// `session.default_preset`) and the projectile override, creates the
+    /// `session.default_preset`) and the projectile diameter (FR-SCO-006),
+    /// keeps the shooter, equipment, discipline and fire mode, creates the
     /// engine state and, for `start: auto` presets, starts the first phase.
     pub fn new_session(&mut self, spec: NewSessionSpec) -> Result<(), String> {
         if matches!(self.snapshot.status.as_str(), "running" | "paused") {
@@ -65,6 +66,12 @@ impl Actor {
             .unwrap_or_else(|| self.settings.session.default_preset.clone());
         let preset = presets::built_in(&preset_id)?;
         crate::target_data(&spec.target_id).ok_or_else(|| "Unknown target id".to_owned())?;
+        let discipline = match spec.discipline_id.as_deref() {
+            Some(id) => Some(
+                crate::disciplines::get(id).ok_or_else(|| "Unknown discipline id".to_owned())?,
+            ),
+            None => None,
+        };
         // A pending discard commits now: its session is being replaced.
         if self.snapshot.status == "discarded" {
             if let Some(id) = self.snapshot.session_id.take() {
@@ -86,8 +93,13 @@ impl Actor {
         // The first phase's target takes precedence (docs/12 §3.1).
         let target_id = engine.current_target_id.clone();
         let target = load_target(&target_id)?;
-        let projectile_mm =
-            oosst_core::targets::effective_projectile_mm(&target, None, spec.projectile_mm);
+        let sources = oosst_core::targets::ProjectileSources {
+            discipline_mm: discipline.map(|discipline| discipline.projectile_diameter_mm),
+            equipment_mm: spec.equipment_projectile_mm,
+            session_mm: spec.projectile_mm,
+        };
+        let projectile_mm = oosst_core::targets::effective_projectile_mm(&target, sources);
+        self.projectile_sources = sources;
         self.trace_gate = oosst_core::trace::LiveTrace::default();
         self.trace_gate.set_gap_break_us(self.gap_break_us);
         self.trace_gate.set_settings(self.trace_settings)?;
@@ -113,6 +125,10 @@ impl Actor {
                 })
                 .collect(),
             projectile_mm: Some(projectile_mm),
+            shooter_id: spec.shooter_id,
+            equipment_id: spec.equipment_id,
+            discipline_id: spec.discipline_id,
+            fire_mode: spec.fire_mode,
             ..Snapshot::default()
         };
         self.engine = Some(engine);
@@ -126,12 +142,19 @@ impl Actor {
         self.last_timer_us = i64::MIN;
         self.accept_audio_after = None;
         self.aim_seq = 0;
+        self.camera_counts = crate::diagnostics::CameraSampleCounts::default();
+        self.camera_loss_reported = false;
+        self.camera_provisional = None;
         self.simulator_ticks = 0;
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;
         self.recorded_points.clear();
         self.unmatched_snippets.clear();
         self.rejected_snippets = 0;
+        self.calibration_version = None;
+        self.calibration_event_us = None;
+        self.pending_calibration_events.clear();
+        self.raw_frame = None;
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())
@@ -411,13 +434,42 @@ impl Actor {
             Ok(target) => {
                 self.trace_gate.configure_target(&target);
                 self.snapshot.projectile_mm = Some(oosst_core::targets::effective_projectile_mm(
-                    &target, None, None,
+                    &target,
+                    self.projectile_sources,
                 ));
                 self.target = Some(target);
                 self.snapshot.target_id = target_id;
             }
             Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
         }
+    }
+
+    /// Takes the shot positions, scores, metrics, corrections and zero of
+    /// the stored session after a History job changed it (FR-CAL-011,
+    /// FR-CAL-014). The engine gets the stored scores, so the totals match.
+    pub(crate) fn reload_stored(&mut self, stored: Snapshot) {
+        if let Some(engine) = self.engine.as_mut() {
+            for view in &stored.shots {
+                if let Some(shot) = engine.shots.get_mut(view.id as usize) {
+                    shot.position_mm = Some([view.x_mm, view.y_mm]);
+                    if shot.score.is_some() {
+                        shot.rescore(session::ShotScore {
+                            score_int: view.score_int,
+                            score_tenths: view.score_tenths,
+                            inner_ten: view.inner_ten,
+                        });
+                    }
+                }
+            }
+        }
+        self.snapshot.shots = stored.shots;
+        self.snapshot.corrections = stored.corrections;
+        self.snapshot.zero_x_mm = stored.zero_x_mm;
+        self.snapshot.zero_y_mm = stored.zero_y_mm;
+        // The in-memory samples are the old ones.
+        self.shot_points.clear();
+        self.publish_pending = true;
+        self.derived_stale = true;
     }
 
     /// Restores the last committed state after a failed write and pauses a

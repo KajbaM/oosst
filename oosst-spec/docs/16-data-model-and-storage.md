@@ -11,7 +11,7 @@ This document defines the persistent data model, the storage layout, the binary 
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a).
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a).
 
 ## 2. Storage locations
 
@@ -80,9 +80,10 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 | id | TEXT | |
 | equipment_id | TEXT | |
 | target_id | TEXT | |
-| distance_m | REAL | |
-| print_scale | REAL | |
-| current_version_id | TEXT | |
+| distance_m | REAL? | NULL until sessions record a range setup |
+| print_scale | REAL? | NULL until sessions record a range setup |
+| current_version_id | TEXT? | NULL = empty profile (no version yet) |
+| created_utc | TEXT | |
 
 **calibration_version**
 
@@ -94,6 +95,15 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 | reason | TEXT | `wizard`, `nudge`, `last_shot`, `mpi`, `hole`, `manual`, `import` |
 | params_json | TEXT | orientation, scale, roll, zero, av_offset, lens, reference_px |
 | parent_id | TEXT? | |
+
+**calibration_event** (the version changes of the session stream, `10` §8)
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | |
+| session_id | TEXT | |
+| t_us | INT | Session clock. The version is in force from this time until the next event. |
+| version_id | TEXT | |
 
 ### 4.2 Definitions
 **target_definition**: id, name, source (`builtin`\|`custom`), json (`07-targets-and-scoring.md` §3 schema), version.
@@ -115,7 +125,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | target_id | TEXT | Initial target. Phases may switch targets (`12` §3.1); each shot stores its own `target_id`. |
 | distance_m | REAL | Practice distance (snapshot) |
 | print_scale | REAL | k = distance / nominal distance (snapshot) |
-| projectile_mm | REAL | Effective projectile diameter. Precedence: equipment override > discipline > target default. |
+| projectile_mm | REAL | Effective projectile diameter. Precedence: session override > equipment override > discipline > target default (FR-SCO-006). |
 | fire_mode | TEXT | `dry`, `air`, `cartridge` |
 | mode_preset_json | TEXT | Snapshot of the preset |
 | settings_json | TEXT | Snapshot of the relevant settings |
@@ -222,11 +232,30 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 | phase | `index` | Engine run index. `params_json` holds `phase_index` and `label`. |
 | episode, sound_event | `number` | Station episode id and sound event id (unique per session) |
 | sound_event | `detail_json` | Decision source, message, aim at decision, promoted flag, audio candidate id |
-| audit_entry | `ref` | Station key: `audit:<n>`, `correction:<n>`, `recompute:<n>` |
+| audit_entry | `ref` | Station key: `audit:<n>`, `correction:<n>`, `recompute:<n>`, `recalibrate:<n>` |
 
 - `shot.source` also accepts `simulator` (Q-DATA-6).
-- Version-1 traces stay in the table `aim_sample` (read-only). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
+- Version-1 traces stay in the table `aim_sample`. They are read-only, except for the zero translation of a stored-session correction (`10` §6.7). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
 - Shot fingerprints are stored in `fingerprints_json` of the first `equipment_profile` row (the default profile) until equipment profiles exist (Q-DATA-8).
+- `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
+- The current equipment profile is saved as `selected_equipment_id` in the station settings file. At startup, an empty `camera_json` of the default profile gets the control values, mode and identity that the settings file holds for the selected camera. The settings file keeps these values.
+- `session` (version 2 columns, written since FR-SES-001): `shooter_id`, `equipment_id`, `discipline_id` and `fire_mode` come from `session.new` (`17` §4.4). `equipment_id` is the current profile when the request has none. `fire_mode` is the microphone fire mode when the request has none (Q-SHOT-5). NULL in sessions recorded before.
+- Calibration tables (version 5, FR-CAL-015):
+  - The key of `calibration_profile` is (`equipment_id`, `target_id`, `distance_m`, `print_scale`). NULL counts as one value in this key.
+  - `calibration_version` rows are never changed or deleted. Triggers refuse `UPDATE` and `DELETE`. A change adds a row whose `parent_id` is the current version, then moves `current_version_id`.
+  - `params_json` is the core type `CalibrationParams`: `orientation` {rotate, mirror_h, mirror_v}, `scale` {mode, s_locked, r_ref_mm, measured_at}, `roll_deg`, `zero_mm` [x, y], `av_offset_us`, `lens` (NULL or {focal_mm, pixel_pitch_mm, k1, focal_px}) and `reference_px` (NULL or [u0, v0]). A missing key takes the settings default.
+  - `calibration_event` rows cascade with their session. An aim sample at time t resolves to the version of the last event with `t_us` ≤ t.
+  - The correction of a stored session (`17` §4.4 `POST …/correct-shot`) adds a `last_shot` version for each version in force in the scope, with Z + Δ and the copied version as parent. It does not move `current_version_id`, so the live calibration does not change. It adds one event per new version, at the time of the copied event or at the cut-off time when that is later. Events at the same time resolve by insertion order, so the new event wins. Then the station sets `calib_version_id` of all shots and `aim.*` chunks of the session again. The cut-off is the start of an episode, and a chunk never spans an episode boundary, so no chunk spans the new event.
+  - The migration to version 5 gives each equipment × target pair of the stored sessions one profile and version zero, with `reason` = `import`. A session without `equipment_id` uses the default profile. The values come from `settings_json` of the newest session of the pair: `orientation`, `calibration.scale_mode`, `calibration.scale_locked_px_per_mm`, `calibration.roll_deg`, `calibration.zero_mm`, `calibration.reference_px`, `lens` and `av_offset_us`. Missing values take the defaults. `created_utc` of version zero is the start of the first session of the pair.
+  - The migration also sets `session.calibration_profile_id`, writes one event at `t_us` = 0 per session, and sets `calib_version_id` on its shots and `aim.*` chunks.
+  - The camera calibrations of the station settings file (scale and zero per camera and target) are not in the library. The migration does not read them.
+  - At startup, the station imports the camera calibrations of the selected camera from the station settings file. Each becomes an `import` version of the current equipment profile and its target: the current version (else the calibration values of the app settings) with `scale.mode` = `locked`, `s_locked` and `zero_mm` from the camera calibration. The station skips a target whose current version already has these values. Simulator mode imports nothing.
+  - A change of the camera calibration (scale lock, zero entry, nudge, last-shot correction) updates the settings file and creates a version in the same way. The settings file keeps the image size and the tracker radius.
+  - The recalibration of a stored session (`17` §4.4 `POST …/recalibrate`) adds a `manual` version for each version in force in the scope, with the change applied, in the same way as the correction. A restore adds events of the earlier version at the same times. Then the station recomputes the samples and shots in scope from the raw detections (§6) and adds an `audit_entry` with `ref` = `recalibrate:<n>` and `action` = `recalibrate`.
+  - A retroactive zero correction of the live session adds a `last_shot` copy with Z + Δ of each version whose event is before the time of the correction, in the same way. A version event that follows a correction is never earlier than the correction.
+  - Camera samples store `u_px`, `v_px` and `r_px` in `aim.v1`. `stream.meta_json.raw_frame` is `{width_px, height_px, auto_px_per_mm}`: the raw frame and the scale estimate of an `auto` scale that the camera path used. A stream without `raw_frame` has no raw detections.
+  - A camera session writes a `calibration_event` at t = 0 and one at each version change. The first event sets `session.calibration_profile_id`. `shot.calib_version_id` and `stream_chunk.calib_version_id` are the version of the last event with `t_us` ≤ `t_shot_us` or `t0_us`. The aim writer closes the open chunk at each event. Simulator-input sessions have no events.
+- `shooter` (version 3): `handedness` and `dominant_eye` are `right` or `left` (default `right`). `prefs_json` defaults to `{}`. `archived` is 0 or 1. Archiving keeps the row, so the sessions of an archived shooter stay readable (FR-PRO-001).
 
 ### 4.7 Camera control persistence
 `equipment_profile.camera_json.controls` is a map from stable control key to value. The key is the V4L2 control name normalised to snake_case, or the Media Foundation/DirectShow property name, plus the numeric id. When the device opens or reopens, the station **re-applies all stored controls in a defined order**: auto modes off first, then manual values. It then reads them back and reports any mismatch in the UI.
@@ -299,7 +328,7 @@ The core library exposes deterministic, pure functions:
 - `score_shot(shot, target_def, scoring_mode)`: `07-targets-and-scoring.md`.
 - `shot_metrics(session, shot)` and `group_stats(shots)`: `11-metrics-and-analytics.md`.
 
-A **recompute job** re-derives all caches for a session (`POST /api/v1/sessions/{id}/recompute`, `17` §4.4). It uses only stored inputs: the shot positions, the target definition of each shot, the projectile diameter and the stored samples. It rescores each shot and keeps the stored counting decision (counted, or zeroed by the out-of-window policy). It then rebuilds the totals, the series rows and the shot metrics, stamps `computed_with` and adds an `audit_entry` (`rescore`). The session timeline (rejections, pauses, active time) stays as stored. An active session is not recomputed. At startup, the station recomputes ended and recovered sessions whose `computed_with` differs, when the writer is idle. It runs after retroactive calibration, a scoring-mode change, metric-parameter changes (for example the control time), or a core version upgrade (`computed_with` differs). The result must be identical across platforms for the same core version. This is guaranteed by the determinism rules in `14-system-architecture.md` §1, principle 8: IEEE-754 f64 basic operations, the pure-Rust `libm` for all transcendental functions, seeded `ChaCha8` PRNGs, and deterministic iteration order.
+A **recompute job** re-derives all caches for a session (`POST /api/v1/sessions/{id}/recompute`, `17` §4.4). It uses only stored inputs: the raw detections with the calibration timeline, the shot positions, the target definition of each shot, the projectile diameter and the stored samples. When the session has raw detections and calibration events, the job first recomputes each sample from its raw detection with the version in force at its time, and each shot position from the recomputed samples at the shot time (`10` §6.7). It rescores each shot and keeps the stored counting decision (counted, or zeroed by the out-of-window policy). It then rebuilds the totals, the series rows and the shot metrics, stamps `computed_with` and adds an `audit_entry` (`rescore`). The session timeline (rejections, pauses, active time) stays as stored. An active session is not recomputed. At startup, the station recomputes ended and recovered sessions whose `computed_with` differs, when the writer is idle. It runs after retroactive calibration, a scoring-mode change, metric-parameter changes (for example the control time), or a core version upgrade (`computed_with` differs). The result must be identical across platforms for the same core version. This is guaranteed by the determinism rules in `14-system-architecture.md` §1, principle 8: IEEE-754 f64 basic operations, the pure-Rust `libm` for all transcendental functions, seeded `ChaCha8` PRNGs, and deterministic iteration order.
 
 ## 7. Export and import
 

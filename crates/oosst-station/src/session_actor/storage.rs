@@ -1,6 +1,7 @@
 //! Session data for storage that is not in the snapshot: engine runs and
 //! pauses (docs/16 `phase`, `pause_interval`), rejected audio decisions
-//! and audio snippets (docs/09 §5.3, §8; FR-SHOT-009).
+//! and audio snippets (docs/09 §5.3, §8; FR-SHOT-009), and calibration
+//! version changes (docs/10 §8; FR-CAL-015).
 
 use super::{view::SoundSource, Actor, AudioMeta};
 use crate::history;
@@ -18,6 +19,33 @@ const UNMATCHED_SNIPPETS: usize = 16;
 const UNMATCHED_TTL: Duration = Duration::from_secs(10);
 
 impl Actor {
+    /// The input loop applies calibration version `version_id` from the
+    /// camera frame at `at` (FR-CAL-015). A camera session records a
+    /// version-change event. The first event of a session is at t = 0, so
+    /// each aim sample resolves to exactly one version (docs/10 §8).
+    pub(crate) fn calibration_version(&mut self, at: Instant, version_id: String) {
+        let open = matches!(
+            self.snapshot.status.as_str(),
+            "created" | "running" | "paused"
+        );
+        if self.snapshot.input_mode != "camera"
+            || !open
+            || self.calibration_version.as_deref() == Some(version_id.as_str())
+        {
+            return;
+        }
+        self.refresh_clock();
+        let t_us = match self.calibration_event_us {
+            Some(last_us) => self.session_time(at).unwrap_or(self.clock_us).max(last_us),
+            None => 0,
+        };
+        self.calibration_event_us = Some(t_us);
+        self.calibration_version = Some(version_id.clone());
+        self.pending_calibration_events
+            .push(history::calibration::CalibrationEvent { t_us, version_id });
+        self.dirty = true;
+    }
+
     /// Engine runs and pauses for the `phase` and `pause_interval` rows.
     pub(crate) fn storage_extra(&self) -> history::Extra {
         let Some(engine) = self.engine.as_ref() else {

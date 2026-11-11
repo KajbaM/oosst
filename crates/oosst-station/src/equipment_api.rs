@@ -1,0 +1,316 @@
+//! Equipment profile REST handlers and the current profile (docs/17 §4.3;
+//! FR-PRO-002, FR-CAP-007). Reads use read-only connections; the history
+//! writer thread stores the changes. Errors use the docs/17 §4 body.
+//!
+//! - `GET /api/v1/equipment` returns `{equipment, current_id}`.
+//! - `GET /api/v1/equipment/{id}`
+//! - `POST /api/v1/equipment` `{name, gun_type?, shooter_id?, notes?,
+//!   projectile_mm?, camera?, detection?, audio?}`
+//! - `PATCH /api/v1/equipment/{id}` (the same fields)
+//! - `PUT /api/v1/equipment/current` `{id}` makes a profile current and
+//!   applies its settings (409 while a session is running or paused).
+//!
+//! The current profile holds the camera control values and mode, and the
+//! equipment layer of the settings (docs/14 §6). A settings patch stores
+//! its `equip` keys in the current profile.
+
+use crate::camera::EquipmentCamera;
+use crate::history::equipment::{EquipmentPatch, AUDIO_GROUPS};
+use crate::shooters_api::{blocking, store, ApiError};
+use crate::{AppState, Command};
+use axum::{
+    body::Bytes,
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
+use oosst_core::settings::{merge_patch, Settings, SettingsError};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
+
+/// Serialises the changes of the settings layers. A patch reads the
+/// equipment layer, stores the profile and then sets the layer, so two
+/// patches must not overlap.
+static LAYERS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        "Equipment profile not found",
+    )
+}
+
+fn parse(body: &Bytes, create: bool) -> Result<EquipmentPatch, ApiError> {
+    let patch: EquipmentPatch = serde_json::from_slice(body).map_err(|error| {
+        ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
+    })?;
+    patch.validate(create).map_err(ApiError::invalid)
+}
+
+fn current_id(state: &AppState) -> Option<String> {
+    state.camera_settings.equipment().map(|(id, _)| id)
+}
+
+pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    let store = store(&state)?;
+    let equipment = blocking(move || store.equipment_list()).await?;
+    Ok(Json(
+        json!({"equipment": equipment, "current_id": current_id(&state)}),
+    ))
+}
+
+pub async fn get(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let store = store(&state)?;
+    blocking(move || store.equipment(&id))
+        .await?
+        .map(Json)
+        .ok_or_else(not_found)
+}
+
+/// `POST /api/v1/equipment`: 201 with the new profile.
+pub async fn create(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let patch = parse(&body, true)?;
+    let row = store(&state)?
+        .writer()
+        .equipment_create(patch)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+/// `PATCH /api/v1/equipment/{id}`. A change of the current profile
+/// applies at once.
+pub async fn update(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let patch = parse(&body, false)?;
+    let row = store(&state)?
+        .writer()
+        .equipment_update(id.clone(), patch)
+        .await
+        .map_err(ApiError::internal)?;
+    if row.is_null() {
+        return Err(not_found());
+    }
+    if current_id(&state).as_deref() == Some(id.as_str()) {
+        activate(&state, &row).await.map_err(ApiError::internal)?;
+    }
+    Ok(Json(row))
+}
+
+#[derive(Deserialize)]
+pub struct CurrentRequest {
+    id: String,
+}
+
+/// `PUT /api/v1/equipment/current`: makes the profile current and applies
+/// its settings (FR-PRO-002).
+pub async fn select(
+    State(state): State<AppState>,
+    Json(request): Json<CurrentRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let session = crate::session_api::snapshot(&state)
+        .await
+        .map_err(|(_, message)| ApiError::internal(message))?;
+    if matches!(session.status.as_str(), "running" | "paused") {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "conflict",
+            "End the session before you change the equipment",
+        ));
+    }
+    let store = store(&state)?;
+    let row = blocking(move || store.equipment(&request.id))
+        .await?
+        .ok_or_else(not_found)?;
+    activate(&state, &row).await.map_err(ApiError::internal)?;
+    apply_camera(&state).await;
+    Ok(Json(json!({"current_id": row["id"]})))
+}
+
+/// Gives the effective settings to the vision worker, the audio service
+/// and the session actor.
+async fn publish(state: &AppState, settings: Arc<Settings>) {
+    state
+        .camera_settings
+        .tracking
+        .app
+        .store(Arc::clone(&settings));
+    state.audio.apply_settings(Arc::clone(&settings));
+    let _ = state
+        .commands
+        .send(Command::GapBreak(crate::gap_break_override(&settings)))
+        .await;
+    let _ = state.commands.send(Command::AppSettings(settings)).await;
+}
+
+/// Makes the profile `row` current (FR-PRO-002). Its detection and audio
+/// settings become the equipment layer at once. Its camera control values
+/// and mode apply at the next camera (re)open (FR-CAP-007).
+pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
+    let _layers = LAYERS.lock().await;
+    let id = row["id"].as_str().unwrap_or_default();
+    let camera: EquipmentCamera =
+        serde_json::from_value(row["camera"].clone()).map_err(|error| error.to_string())?;
+    let mut layer = row["detection"].clone();
+    merge_patch(&mut layer, &row["audio"]);
+    let settings = state
+        .app_settings
+        .set_equipment_layer(layer)
+        .map_err(|error| format!("Equipment profile {id}: {error}"))?;
+    publish(state, settings).await;
+    state.camera_settings.set_equipment(id, camera)?;
+    crate::calibration_sync::load(state).await
+}
+
+/// Writes the camera control values of the current profile to the
+/// selected camera in the defined order (FR-CAP-007). A session calls it
+/// before its camera capture opens (FR-PRO-002). A failure is logged: the
+/// device link reports a missing camera.
+pub async fn apply_camera(state: &AppState) {
+    let Some(device) = state.camera_settings.snapshot().selected_device_id else {
+        return;
+    };
+    if state.camera_settings.equipment().is_none() {
+        return;
+    }
+    let settings = Arc::clone(&state.camera_settings);
+    let result =
+        tokio::task::spawn_blocking(move || crate::camera::reapply(&device, &settings)).await;
+    if let Ok(Err(error)) = result {
+        tracing::warn!(%error, "equipment camera values not applied");
+    }
+}
+
+/// Makes the saved current profile, else the default profile, current at
+/// startup. An empty camera part of the default profile gets the
+/// per-device values of the selected camera, so values saved before
+/// FR-CAP-007 stay in use. The settings file keeps them.
+pub async fn start(state: &AppState) -> Result<(), String> {
+    let Some(history) = state.history.clone() else {
+        return Ok(());
+    };
+    let selected = state.camera_settings.snapshot().selected_equipment_id;
+    let lookup = Arc::clone(&history);
+    let (default, row) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let default = lookup.default_equipment_id()?;
+        let saved = match selected {
+            Some(id) => lookup.equipment(&id)?,
+            None => None,
+        };
+        let row = match (saved, default.as_deref()) {
+            (Some(row), _) => Some(row),
+            (None, Some(id)) => lookup.equipment(id)?,
+            (None, None) => None,
+        };
+        Ok((default, row))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let Some(mut row) = row else {
+        return Ok(());
+    };
+    let id = row["id"].as_str().unwrap_or_default().to_owned();
+    let empty = row["camera"].as_object().is_some_and(Map::is_empty);
+    if empty
+        && default.as_deref() == Some(id.as_str())
+        && state.camera_settings.simulator().is_none()
+    {
+        let camera = serde_json::to_value(state.camera_settings.legacy_camera())
+            .map_err(|error| error.to_string())?;
+        let patch = EquipmentPatch {
+            camera: Some(camera),
+            ..EquipmentPatch::default()
+        };
+        row = history.writer().equipment_update(id, patch).await?;
+    }
+    activate(state, &row).await
+}
+
+/// Stores the camera part of the current profile after a camera change
+/// (FR-CAP-007). In simulator mode the change stays in memory, as the
+/// other camera settings do.
+pub async fn save_camera(state: &AppState) -> Result<(), String> {
+    let (Some((id, camera)), Some(history)) =
+        (state.camera_settings.equipment(), state.history.as_ref())
+    else {
+        return Ok(());
+    };
+    if state.camera_settings.simulator().is_some() {
+        return Ok(());
+    }
+    let patch = EquipmentPatch {
+        camera: Some(serde_json::to_value(camera).map_err(|error| error.to_string())?),
+        ..EquipmentPatch::default()
+    };
+    history
+        .writer()
+        .equipment_update(id, patch)
+        .await
+        .map(|_| ())
+}
+
+/// Applies a settings patch (docs/14 §6) and gives the effective settings
+/// to the workers. The `equip` keys go to the current equipment profile and
+/// the other keys to the app settings file. Without a library or a current
+/// profile, all keys go to the file. The effective settings change before
+/// the profile is stored, so a read during the store sees the new values.
+/// A failed store restores the previous equipment layer.
+pub async fn patch_settings(
+    state: &AppState,
+    patch: Value,
+) -> Result<Arc<Settings>, SettingsError> {
+    let fail = |error: String| SettingsError(vec![error]);
+    let _layers = LAYERS.lock().await;
+    let app_store = Arc::clone(&state.app_settings);
+    let (Some(id), Some(history)) = (current_id(state), state.history.as_ref()) else {
+        let settings = tokio::task::spawn_blocking(move || app_store.patch(&patch))
+            .await
+            .map_err(|error| fail(error.to_string()))??;
+        publish(state, Arc::clone(&settings)).await;
+        return Ok(settings);
+    };
+    let (app, equip) = Settings::split_patch(&patch, "equip");
+    let old = app_store.equipment_layer();
+    let mut layer = (*old).clone();
+    merge_patch(&mut layer, &equip);
+    let store = Arc::clone(&app_store);
+    let next = layer.clone();
+    let settings = tokio::task::spawn_blocking(move || store.apply(&app, Some(next)))
+        .await
+        .map_err(|error| fail(error.to_string()))??;
+    publish(state, Arc::clone(&settings)).await;
+    if layer == *old {
+        return Ok(settings);
+    }
+    let (mut detection, mut audio) = (Map::new(), Map::new());
+    for (group, value) in layer.as_object().into_iter().flatten() {
+        let part = if AUDIO_GROUPS.contains(&group.as_str()) {
+            &mut audio
+        } else {
+            &mut detection
+        };
+        part.insert(group.clone(), value.clone());
+    }
+    let patch = EquipmentPatch {
+        detection: Some(Value::Object(detection)),
+        audio: Some(Value::Object(audio)),
+        ..EquipmentPatch::default()
+    };
+    if let Err(error) = history.writer().equipment_update(id, patch).await {
+        let previous = app_store.set_equipment_layer((*old).clone())?;
+        publish(state, previous).await;
+        return Err(fail(error));
+    }
+    Ok(settings)
+}

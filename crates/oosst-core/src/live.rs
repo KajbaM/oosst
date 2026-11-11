@@ -313,6 +313,7 @@ mod tests {
             t_us,
             seq: 0,
             break_before,
+            interpolated_join: false,
         };
         // 10 ms samples over 1 s: complete.
         let full: Vec<_> = (0..=100).map(|i| point(i * 10_000, i == 0)).collect();
@@ -351,6 +352,7 @@ mod tests {
                 t_us: index * period_us,
                 seq: index as u64 + 1,
                 break_before: index == 0,
+                interpolated_join: false,
             })
             .collect()
     }

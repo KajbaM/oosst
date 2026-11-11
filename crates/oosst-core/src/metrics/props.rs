@@ -29,6 +29,7 @@ fn walk(start: (f64, f64), steps: &[(f64, f64)]) -> Vec<TracePoint> {
                 t_us: index as i64 * PERIOD_US,
                 seq: index as u64,
                 break_before: index == 0,
+                interpolated_join: false,
             }
         })
         .collect()

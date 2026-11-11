@@ -44,10 +44,12 @@ import { boolCodec, useViewSetting } from './viewSettings';
 import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
+import { pushAim, retractAim } from './liveAim';
 import { formatScore } from './score';
 import { settingSchema } from './settingsSchema';
 import { StationStream, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
+import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import SessionStats from './SessionStats';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
@@ -134,6 +136,7 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [presetId, setPresetId] = useState('free_training');
+  const [setup, setSetup] = useState<SessionSetup>(emptySetup);
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [title, setTitle] = useState('Practice session');
@@ -239,16 +242,12 @@ export default function App() {
       onStatus: setStreamStatus,
       onEvent: (event: WireEvent) => {
         if (!active) return;
-        if (event.type === 'aim.retract' && typeof event.data === 'object' && event.data !== null) {
+        if (event.type === 'aim.retract') {
           // FR-DET-009: the station marked a provisional sample as a spike. Remove it.
-          const { seq } = event.data as { seq?: number };
-          if (typeof seq === 'number' && liveTrace.retract_sample(seq)) refreshTrace();
-        } else if (event.type === 'aim' && typeof event.data === 'object' && event.data !== null) {
-          const point = event.data as AimPoint;
-          if (typeof event.t_us === 'number' && typeof event.seq === 'number') {
-            liveTrace.push_sample(point.x_mm, point.y_mm, event.t_us, event.seq);
-            refreshTrace();
-          }
+          if (retractAim(liveTrace, event)) refreshTrace();
+        } else if (event.type === 'aim') {
+          // FR-DET-010: the flags mark an interpolated join (dashed).
+          if (pushAim(liveTrace, event)) refreshTrace();
         } else if (event.type === 'state' && isSnapshot(event.data)) {
           acceptSnapshot(event.data);
         } else if (event.type === 'shot.updated' && isShot(event.data)) {
@@ -372,7 +371,13 @@ export default function App() {
       }
       const sessionData = await requestJson<Snapshot>('/api/v1/session', {
         method: 'POST',
-        body: JSON.stringify({ title, target_id: selectedTarget, input_mode: inputMode, preset: presetId }),
+        body: JSON.stringify({
+          title,
+          target_id: selectedTarget,
+          input_mode: inputMode,
+          preset: presetId,
+          ...setupRequest(setup),
+        }),
       });
       snapshotHandler.current?.(sessionData);
       setCreating(false);
@@ -1060,6 +1065,7 @@ export default function App() {
                     maxLength={80}
                   />
                 </label>
+                <SessionSetupFields value={setup} setValue={setSetup} onTarget={setSelectedTarget} />
                 <label>
                   Mode
                   <select

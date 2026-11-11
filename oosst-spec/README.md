@@ -19,7 +19,7 @@ This folder is the **complete, standalone specification** for building OOSST fro
 ## How to use this folder in a new repository
 1. Copy `AGENTS.md` to the repository root.
 2. Copy `docs/`, `data/` and `schemas/` to the repository root (`/docs`, `/data`, `/schemas`).
-3. Resolve or acknowledge the items in `docs/21-open-questions-and-assumptions.md`, especially the **licence**.
+3. Resolve or acknowledge the items in `docs/21-open-questions-and-assumptions.md`. The licence is decided: AGPL-3.0-or-later (ADR-008).
 4. Start with **milestone M0** in `docs/20-roadmap-and-milestones.md`. AI agents follow `AGENTS.md`.
 
 ## Contents and reading order

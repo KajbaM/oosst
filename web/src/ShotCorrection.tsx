@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, X } from 'lucide-react';
 import { shot_correction_preview_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
+import { t } from './i18n';
 import { formatScore } from './score';
+import { recordLabel, shotLabel } from './shotNumbers';
 import { settingSchema } from './settingsSchema';
 import type { AimPoint, Shot, Snapshot, Target } from './types';
 
@@ -27,7 +29,15 @@ interface Props {
   point: AimPoint;
   onPoint: (point: AimPoint) => void;
   onCancel: () => void;
-  onApplied: (snapshot: Snapshot) => void;
+  onApplied?: (snapshot: Snapshot) => void;
+  /**
+   * A stored session (History): the last of `shots` is the corrected shot,
+   * `laterShots` shots follow it, and `submit` applies the correction.
+   */
+  stored?: {
+    laterShots: number;
+    submit: (point: AimPoint, scope: CorrectionScope) => Promise<void>;
+  };
 }
 
 // Nudge steps and default come from `calibration.nudge_step_mm` (A3).
@@ -39,7 +49,8 @@ const NUDGE_DEFAULT =
 const SCOPES: {
   value: CorrectionScope;
   label: string;
-  describe: (preview: Preview, last: number) => string;
+  /** `last` and `first` are the shown numbers of the shots (FR-SES-006). */
+  describe: (preview: Preview, last: string, first: string) => string;
 }[] = [
   {
     value: 'from_shot',
@@ -50,8 +61,8 @@ const SCOPES: {
   {
     value: 'series',
     label: 'Current series',
-    describe: (preview, last) =>
-      `Shots ${preview.plan.first_shot}–${last} of this series move (${preview.moved_shots}), and following shots use the corrected calibration.`,
+    describe: (preview, last, first) =>
+      `Shots ${first}–${last} of this series move (${preview.moved_shots}), and following shots use the corrected calibration.`,
   },
   {
     value: 'session',
@@ -60,6 +71,20 @@ const SCOPES: {
       `All ${preview.moved_shots} shots and their traces move by the same offset, as if the calibration had been right from the start.`,
   },
 ];
+
+/** The scope text for a stored session, where later shots move too. */
+function storedScope(
+  scope: CorrectionScope,
+  preview: Preview,
+  shot: string,
+  first: string,
+  laterShots: number,
+) {
+  const moved = preview.moved_shots + laterShots;
+  if (scope === 'session') return t('correction.stored.session', { moved });
+  if (scope === 'series') return t('correction.stored.series', { first, moved });
+  return t('correction.stored.fromShot', { shot, moved });
+}
 
 function signed(value: number) {
   return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`;
@@ -78,6 +103,7 @@ export default function ShotCorrection({
   onPoint,
   onCancel,
   onApplied,
+  stored,
 }: Props) {
   const last = shots.at(-1);
   const [step, setStep] = useState(NUDGE_DEFAULT);
@@ -128,11 +154,15 @@ export default function ShotCorrection({
     setBusy(true);
     setError('');
     try {
-      const result = await requestJson<{ session: Snapshot }>('/api/v1/session/correct-shot', {
-        method: 'POST',
-        body: JSON.stringify({ x_mm: point.x_mm, y_mm: point.y_mm, scope }),
-      });
-      onApplied(result.session);
+      if (stored) {
+        await stored.submit(point, scope);
+      } else {
+        const result = await requestJson<{ session: Snapshot }>('/api/v1/session/correct-shot', {
+          method: 'POST',
+          body: JSON.stringify({ x_mm: point.x_mm, y_mm: point.y_mm, scope }),
+        });
+        onApplied?.(result.session);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Correction failed');
     } finally {
@@ -145,7 +175,7 @@ export default function ShotCorrection({
     <>
       <section className="correction-bar" aria-label="Shot correction">
         <div className="correction-heading">
-          <strong>Correct shot {last.number}</strong>
+          <strong>Correct shot {shotLabel(last, false)}</strong>
           <span>Click or drag on the target where the shot actually landed, or nudge it.</span>
         </div>
         <div className="correction-readout" role="status" aria-label="Correction offset">
@@ -234,9 +264,10 @@ export default function ShotCorrection({
               </div>
             </div>
             <p className="dialog-hint">
-              Shot {last.number} moves by {signed(current.plan.dx_mm)}, {signed(current.plan.dy_mm)} mm (
-              {Math.hypot(current.plan.dx_mm, current.plan.dy_mm).toFixed(2)} mm) and scores{' '}
-              {formatScore(current.score.score_tenths)}. Which shots should the new calibration apply to?
+              Shot {shotLabel(last, false)} moves by {signed(current.plan.dx_mm)},{' '}
+              {signed(current.plan.dy_mm)} mm ({Math.hypot(current.plan.dx_mm, current.plan.dy_mm).toFixed(2)}{' '}
+              mm) and scores {formatScore(current.score.score_tenths)}. Which shots should the new calibration
+              apply to?
             </p>
             <fieldset className="correction-scopes">
               <legend>Apply to</legend>
@@ -253,13 +284,30 @@ export default function ShotCorrection({
                     />
                     <span>
                       <strong>{option.label}</strong>
-                      <small>{optionPreview ? option.describe(optionPreview, last.number) : ''}</small>
+                      <small>
+                        {optionPreview
+                          ? stored
+                            ? storedScope(
+                                option.value,
+                                optionPreview,
+                                shotLabel(last, false),
+                                recordLabel(shots, optionPreview.plan.first_shot, false),
+                                stored.laterShots,
+                              )
+                            : option.describe(
+                                optionPreview,
+                                shotLabel(last, false),
+                                recordLabel(shots, optionPreview.plan.first_shot, false),
+                              )
+                          : ''}
+                      </small>
                     </span>
                   </label>
                 );
               })}
             </fieldset>
-            {inputMode === 'camera' && (
+            {stored && <p className="dialog-hint">{t('correction.stored.note')}</p>}
+            {!stored && inputMode === 'camera' && (
               <p className="dialog-hint">
                 The camera zero offset for this target is updated, so later sessions use it too.
               </p>

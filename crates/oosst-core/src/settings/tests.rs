@@ -194,3 +194,60 @@ fn fr_det_005_detector_selection_settings_validate() {
     assert!(Settings::validate_leaf("detector.consensus_set", &json!([])).is_err());
     assert!(Settings::validate_leaf("detector.consensus_set", &json!(["D2"])).is_ok());
 }
+
+#[test]
+fn fr_cap_004_y16_bit_depth_is_a_setting() {
+    use crate::vision::luma::{extract_luma, PixelFormat, RawFrame, Y16_DEFAULT_BITS};
+    let y16 = leaf("camera.y16_bits");
+    assert_eq!(y16.default, json!(Y16_DEFAULT_BITS));
+    assert_eq!((y16.scope.as_str(), y16.apply.as_str()), ("equip", "live"));
+    let settings = Settings::default()
+        .apply_patch(&json!({"camera": {"y16_bits": 12}}))
+        .unwrap();
+    // A 12-bit full-scale sample gives full-scale luma.
+    let data = 4095u16.to_le_bytes();
+    let raw = RawFrame {
+        width: 1,
+        height: 1,
+        stride: 2,
+        format: PixelFormat::Y16 {
+            bits: settings.camera.y16_bits,
+        },
+        data: &data,
+    };
+    assert_eq!(extract_luma(&raw).unwrap(), [255]);
+    for bits in [7, 17] {
+        assert!(patch_err(json!({"camera": {"y16_bits": bits}})).contains("y16_bits"));
+    }
+}
+
+#[test]
+fn fr_pro_002_patch_splits_by_scope() {
+    let (app, equip) = Settings::split_patch(
+        &json!({
+            "d1": {"threshold": 90},
+            "station": {"port": 8081},
+            "audio": {"abs_threshold_db": -20.0},
+            "gate": null,
+            "bogus": 1,
+            "trace": {"gap_break_ms": 50, "post_shot_ms": 1000}
+        }),
+        "equip",
+    );
+    assert_eq!(
+        app,
+        json!({"station": {"port": 8081}, "gate": null, "bogus": 1, "trace": {"post_shot_ms": 1000}})
+    );
+    assert_eq!(
+        equip,
+        json!({"d1": {"threshold": 90}, "audio": {"abs_threshold_db": -20.0}, "gate": null,
+            "trace": {"gap_break_ms": 50}})
+    );
+    // A reset of an absent group leaves no `null` members (RFC 7386).
+    let mut layer = json!({"gate": {"radius_pct": 15}});
+    merge_patch(
+        &mut layer,
+        &json!({"gate": {"radius_pct": null}, "kf": {"q": null}}),
+    );
+    assert_eq!(layer, json!({"gate": {}, "kf": {}}));
+}

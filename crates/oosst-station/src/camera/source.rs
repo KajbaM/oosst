@@ -7,6 +7,7 @@
 //! Everything after the source (decode, detection cascade, tracker,
 //! calibration transform, history) is the same for both.
 
+use super::frame_time::DriverStamp;
 use std::time::Instant;
 
 /// One raw frame from a camera device.
@@ -15,10 +16,15 @@ pub struct RawFrame {
     pub bytes: Vec<u8>,
     /// Driver sequence number. A jump of more than one is a driver drop.
     pub sequence: u32,
-    /// Driver timestamp, µs (device clock).
-    pub driver_timestamp_us: i64,
-    /// The station instant of the frame. The pipeline uses it as the
-    /// frame time.
+    /// Driver timestamp (driver clock), `None` when the driver gave no
+    /// usable timestamp.
+    pub stamp: Option<DriverStamp>,
+    /// Exposure time read back from the device, µs, `None` when it is not
+    /// known.
+    pub exposure_us: Option<u32>,
+    /// The station instant when the source dequeued the frame. The
+    /// pipeline uses it as the frame time only when `stamp` is not usable
+    /// (FR-CAP-003).
     pub arrived_at: Instant,
 }
 
@@ -44,4 +50,9 @@ pub trait FrameSource: Send {
     /// the pipeline stops and the station opens the device again later
     /// (docs/14 §10).
     fn next_frame(&mut self) -> Result<RawFrame, String>;
+
+    /// The driver clock at the station instant `origin`, µs. The pipeline
+    /// uses it to map driver timestamps to the session clock. `None` means
+    /// that the station cannot read the driver clock.
+    fn driver_origin_us(&self, origin: Instant) -> Option<i64>;
 }

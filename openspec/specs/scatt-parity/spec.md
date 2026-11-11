@@ -1,0 +1,60 @@
+# Scatt Parity Specification
+
+## Purpose
+Requirements for scatt parity. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+
+## Requirements
+
+### Requirement: FR-PAR-001 Auto-replay after shot
+The system SHALL satisfy this requirement: **Auto-replay after shot:** after the post-shot window plus `live.auto_replay.pause_ms` (default 1000), replay the shot's trace in the Live target at `live.auto_replay.speed_pct` (default 100 %). It can be interrupted by a new aiming episode. On by default in the Live view.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the behaviour is exercised as the referenced document describes
+- **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-PAR-002 Colour-interval model
+The system SHALL satisfy this requirement: **Colour-interval model:** before-shot colour, after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour} relative to the shot. Presets "OOSST default" and "SCATT classic". Optional trace-heading highlight of the last `display.trace_heading_ms` (default 0 = off; SCATT style 100 ms).
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the behaviour is exercised as the referenced document describes
+- **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-PAR-003 Zoom shortcuts
+The system SHALL satisfy this requirement: Zoom shortcuts: number keys zoom to rings (1 → ring 1 … 9 → ring 9, 0 → ring 10). Double-click a ring to zoom to it. Rubber-band zoom. Reset with double-click on the background or Esc. "Smooth zoom" animation option.
+
+Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the behaviour is exercised as the referenced document describes
+- **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-PAR-008 Preview mode (toggle)
+The system SHALL satisfy this requirement: **Preview mode** (toggle): tracking and trace display run, but no shots are registered (sounds logged with reason `preview`). For setup and hold practice.
+
+Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the behaviour is exercised as the referenced document describes
+- **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-PAR-011 Expose the camera's power-line-frequency control
+The system SHALL satisfy this requirement: Expose the camera's power-line-frequency control. Detect brightness modulation (frame-to-frame mean-intensity oscillation at 100/120 Hz aliases) and warn about flickering light.
+
+Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the behaviour is exercised as the referenced document describes
+- **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-PAR-012 Warn when a correction moves shots by more than the ring-8 scoring…
+The system SHALL satisfy this requirement: Warn when a correction moves shots by more than the ring-8 scoring radius: suggest re-running calibration instead.
+
+Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the behaviour is exercised as the referenced document describes
+- **THEN** the result satisfies the requirement text above

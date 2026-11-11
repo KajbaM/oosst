@@ -18,9 +18,9 @@ This repository builds **OOSST**, an open-source optical shooting trainer compar
 ## 2. Workflow rules
 1. **Work milestone by milestone** (`docs/20`). Do not start M(n+1) features while M(n) acceptance criteria fail.
 2. **Test first.** Encode the spec's vectors and acceptance tests as tests, then implement.
-3. **Small pull requests** (≤ ~800 changed lines) that each implement named requirement ids. Put the ids in the PR title or description and in test names (`fr_sco_003_…`).
-4. **Keep `docs/traceability.md` updated:** requirement → tests.
-5. **Update the spec** in the same PR when you refine behaviour. Record architectural changes as a new ADR in `docs/15`.
+3. **Small pull requests** (≤ ~800 changed lines) that each implement one OpenSpec change. Put the requirement ids in the PR title or description and in test names (`fr_sco_003_…`).
+4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). `docs/traceability.md` is archived. Test names carry the ids.
+5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `docs/` for narrative. Record architectural changes as a new ADR in `docs/15`.
 6. **Never weaken a test tolerance or delete a test** to make CI pass without a spec change approved by a human.
 7. **Golden datasets** (`testdata/golden`) are updated only through `oosst-station replay --emit`, with human approval noted in the PR.
 8. If a requirement is ambiguous, add an entry to `docs/21-open-questions-and-assumptions.md` and continue with the most conservative, configurable default.

@@ -116,7 +116,7 @@ Custom targets (user-defined, for example national or club targets) use the same
 Inputs:
 - Aim point (x, y) in nominal mm (`10-coordinates-and-calibration.md`).
 - Target definition T.
-- Projectile diameter P. **Precedence:** equipment-profile override > discipline (`data/disciplines.json`) > `T.default_projectile_diameter_mm`. For example, set 9.65 mm for .38 centre fire. The effective value is stored per session (`session.projectile_mm`).
+- Projectile diameter P. **Precedence:** session override (New session dialog) > equipment-profile override > discipline (`data/disciplines.json`) > `T.default_projectile_diameter_mm`. For example, set 9.65 mm for .38 centre fire. The effective value is stored per session (`session.projectile_mm`).
 
 **All comparisons use integer micrometres** to avoid floating-point boundary errors. A naive float implementation gets these wrong. Example: AR d = 19.75 mm gives `(10 + (2.5 − 19.75)/2.5) × 10` = 30.999999999999996 in IEEE double, so the naive floor yields **3.0** instead of the correct **3.1**.
 

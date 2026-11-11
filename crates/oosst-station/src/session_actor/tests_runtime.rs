@@ -8,6 +8,7 @@ use super::view::{EpisodeKind, SoundSource};
 use super::*;
 use crate::session_api::default_target;
 use oosst_core::session::{AuditAction, ShotKind, ShotStatus};
+use oosst_core::vision::AimingState;
 
 fn events(receiver: &mut broadcast::Receiver<ServerEvent>) -> Vec<ServerEvent> {
     let mut out = Vec::new();
@@ -393,4 +394,188 @@ fn fr_trk_002_fr_trk_004_shot_episodes_end_after_the_post_shot_window() {
         actor.snapshot.aiming_state.map(|s| json!(s)),
         Some(json!("NO_TARGET"))
     );
+}
+
+/// FR-SCO-006: without an override the discipline projectile scores the
+/// shot. A hit 29 mm from the centre of the 25 m precision target is a 10
+/// with 9.65 mm (centre fire) and a 9 with 5.6 mm (R10 = 25 mm).
+#[test]
+fn fr_sco_006_discipline_projectile_is_used() {
+    for (discipline, projectile_mm, score_int) in
+        [("25m_center_fire_pistol", 9.65, 10), ("25m_pistol", 5.6, 9)]
+    {
+        let (events, _) = broadcast::channel(256);
+        let mut actor = Actor::new(events);
+        actor
+            .new_session(NewSessionSpec {
+                discipline_id: Some(discipline.into()),
+                ..spec("discipline", "issf_25m_precision_pistol", "camera")
+            })
+            .expect("session");
+        assert_eq!(actor.snapshot.discipline_id.as_deref(), Some(discipline));
+        assert_eq!(actor.snapshot.projectile_mm, Some(projectile_mm));
+        actor.record_camera_shot(29.0, 0.0).expect("shot");
+        assert_eq!(actor.snapshot.shots[0].score_int, score_int, "{discipline}");
+    }
+    let (events, _) = broadcast::channel(256);
+    let mut actor = Actor::new(events);
+    let unknown = NewSessionSpec {
+        discipline_id: Some("unknown".into()),
+        ..spec("discipline", "issf_25m_precision_pistol", "camera")
+    };
+    assert_eq!(
+        actor.new_session(unknown).unwrap_err(),
+        "Unknown discipline id"
+    );
+}
+
+/// One camera frame at `index` × 10 ms after the session origin: a valid
+/// sample at the target centre, or a sample without a candidate.
+fn camera_frame(origin: Instant, index: u64, valid: bool) -> camera::CameraSample {
+    let mut sample = camera::valid_test_sample(index, 48.0, 48.0, 20.0);
+    if !valid {
+        sample.flags =
+            oosst_core::vision::flags::REJECTED | oosst_core::vision::flags::REJ_NO_CANDIDATE;
+    }
+    camera::CameraSample {
+        at: origin + Duration::from_millis(index * 10),
+        sample,
+        aim: valid.then_some(oosst_core::AimPosition {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        }),
+        interpolated_join: false,
+        provisional: false,
+        raw_frame: None,
+    }
+}
+
+/// FR-TRK-001 (docs/08 §7): rejected camera samples reach the aiming
+/// machine with their reject reason. TRACKING becomes HOLD_LOST by frame
+/// time, without the stall timeout of the input loop.
+#[test]
+fn fr_trk_001_rejected_samples_reach_the_aiming_machine() {
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    for index in 0..10 {
+        actor.camera_sample(camera_frame(origin, index, true));
+    }
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::Tracking));
+    // 10 ms frames: 4 rejected frames stay inside the 40 ms gap break.
+    for index in 10..14 {
+        actor.camera_sample(camera_frame(origin, index, false));
+    }
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::Tracking));
+    for index in 14..17 {
+        actor.camera_sample(camera_frame(origin, index, false));
+    }
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::HoldLost));
+    let diagnostics = actor.diagnostics(0, 0);
+    assert_eq!(diagnostics.camera_samples, 17);
+    assert_eq!(diagnostics.camera_rejected.get("no_candidate"), Some(&7));
+    let sent = events(&mut rx);
+    assert_eq!(sent.iter().filter(|e| e.kind == "aim").count(), 10);
+    assert_eq!(
+        sent.iter().filter(|e| e.kind == "tracking_lost").count(),
+        1,
+        "the actor reports the loss itself"
+    );
+    // A later stall report from the input loop does not repeat it.
+    actor.tracking_lost();
+    assert!(events(&mut rx).iter().all(|e| e.kind != "tracking_lost"));
+    // A valid sample returns to TRACKING.
+    actor.camera_sample(camera_frame(origin, 17, true));
+    actor.sync_snapshot();
+    assert_eq!(actor.snapshot.aiming_state, Some(AimingState::Tracking));
+}
+
+/// FR-DET-010 (docs/08 §6.3, docs/17 §3.5.1): a camera sample that the
+/// tracker joined across a short gap carries `INTERP_JOIN` in the `aim`
+/// flags, and the binary record keeps the bit.
+#[test]
+fn fr_det_010_interpolated_join_is_on_the_wire() {
+    use crate::protocol::AimRecord;
+    use oosst_core::vision::flags;
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    for index in 0..4 {
+        actor.camera_sample(camera_frame(origin, index, true));
+    }
+    actor.camera_sample(camera_frame(origin, 4, false));
+    let mut joined = camera_frame(origin, 5, true);
+    joined.interpolated_join = true;
+    actor.camera_sample(joined);
+    let records: Vec<AimRecord> = events(&mut rx)
+        .iter()
+        .filter(|e| e.kind == "aim")
+        .map(|e| AimRecord::from_event(e.t_us, &e.data).expect("aim record"))
+        .collect();
+    assert_eq!(records.len(), 5);
+    let (last, earlier) = records.split_last().expect("records");
+    assert_eq!(last.flags & flags::INTERP_JOIN, flags::INTERP_JOIN);
+    assert_eq!(last.flags & flags::VALID, flags::VALID);
+    assert!(earlier.iter().all(|r| r.flags & flags::INTERP_JOIN == 0));
+    assert_eq!(last.conf, 230, "the tracker confidence");
+    let mut bytes = Vec::new();
+    crate::protocol::encode_aim_batch(1, [0; 16], &records, &mut bytes);
+    let batch = crate::protocol::decode_aim_batch(&bytes).expect("batch");
+    assert_eq!(batch.records[4].flags, last.flags);
+}
+
+/// FR-DET-009 (docs/08 §6.2, docs/17 §3.3): the actor sends a provisional
+/// camera sample to the hub at once, marked `provisional`. Only the
+/// classified sample feeds the aiming machine and the counts. A confirmed
+/// sample is not sent again; a spike is retracted by its seq.
+#[test]
+fn fr_det_009_only_classified_camera_samples_feed_the_session() {
+    use oosst_core::vision::flags;
+    let (sender, mut rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    let provisional = |index| camera::CameraSample {
+        provisional: true,
+        ..camera_frame(origin, index, true)
+    };
+    actor.camera_sample(provisional(0));
+    let sent = events(&mut rx);
+    let aims: Vec<_> = sent.iter().filter(|e| e.kind == "aim").collect();
+    assert_eq!(aims.len(), 1);
+    assert_eq!(aims[0].data["provisional"], true);
+    assert_eq!(actor.diagnostics(0, 0).camera_samples, 0);
+    // The classified copy of sample 0 is not sent again.
+    actor.camera_sample(camera_frame(origin, 0, true));
+    assert!(events(&mut rx).iter().all(|e| e.kind != "aim"));
+    assert_eq!(actor.diagnostics(0, 0).camera_samples, 1);
+    // Sample 1 is a spike: the hub gets a retraction of producer seq 1.
+    actor.camera_sample(provisional(1));
+    let mut spike = camera_frame(origin, 1, false);
+    spike.sample.flags = flags::SPIKE | flags::REJECTED;
+    actor.camera_sample(spike);
+    let sent = events(&mut rx);
+    let retract = sent
+        .iter()
+        .find(|e| e.kind == "aim.retract")
+        .expect("aim.retract");
+    let t_us = sent.iter().find(|e| e.kind == "aim").expect("aim").t_us;
+    assert_eq!(retract.data, json!({"seq": 1, "t_us": t_us}));
+    // A classified sample without a provisional copy is sent as before.
+    actor.camera_sample(camera_frame(origin, 2, true));
+    let sent = events(&mut rx);
+    let aim = sent.iter().find(|e| e.kind == "aim").expect("aim");
+    assert!(aim.data.get("provisional").is_none());
+    assert_eq!(actor.diagnostics(0, 0).camera_samples, 3);
 }

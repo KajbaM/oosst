@@ -9,7 +9,10 @@
 
 use crate::{
     geometry::{last_shot_correction, nudge_zero, NudgeDirection},
-    score_shot, AimPosition, Score, Target,
+    score_shot,
+    session::ShotKind,
+    session_stats::{SeriesKey, DEFAULT_SERIES_SIZE},
+    AimPosition, Score, Target,
 };
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +39,6 @@ pub enum CorrectionScope {
 pub enum CorrectionError {
     NoShot,
     InvalidCoordinate,
-    InvalidSeriesSize,
     /// `from_now` would leave the corrected shot itself in place.
     InvalidScope,
     /// The nudge step is not one of `calibration.nudge_step_mm`.
@@ -106,21 +108,18 @@ pub fn zero_after_change(
 /// Plans a manual zero change from `zero_old` to `zero_new` (FR-CAL-012)
 /// with a calibration scope (FR-CAL-014, docs/10 §6.7): `from_now` moves
 /// nothing recorded and cuts at `now_us`; `series` moves the current
-/// series (the series of the next shot) from its first episode; `session`
-/// moves everything. The plan is applied exactly like a last-shot
-/// correction, so both share one application path in the station.
+/// series (`next_series`, the series of the next shot) from its first
+/// episode; `session` moves everything. The plan is applied exactly like a
+/// last-shot correction, so both share one application path in the station.
 pub fn plan_zero_change(
     target: &Target,
     zero_old: AimPosition,
     zero_new: AimPosition,
     shots: &[CorrectionShot],
     scope: CorrectionScope,
-    series_size: usize,
+    next_series: Option<SeriesKey>,
     now_us: i64,
 ) -> Result<CorrectionPlan, CorrectionError> {
-    if series_size == 0 {
-        return Err(CorrectionError::InvalidSeriesSize);
-    }
     let finite = |p: AimPosition| p.x_mm.is_finite() && p.y_mm.is_finite();
     if !finite(zero_old) || !finite(zero_new) {
         return Err(CorrectionError::InvalidCoordinate);
@@ -133,7 +132,9 @@ pub fn plan_zero_change(
         scope
     };
     let first_shot = match scope {
-        CorrectionScope::Series => last / series_size * series_size + 1,
+        CorrectionScope::Series => {
+            series_start(shots, next_series, shots.len()).unwrap_or(last + 1)
+        }
         CorrectionScope::Session => 1,
         CorrectionScope::FromNow | CorrectionScope::FromShot => last + 1,
     };
@@ -160,14 +161,53 @@ pub fn plan_zero_change(
     })
 }
 
-/// A recorded shot as seen by the correction planner.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The series of a shot: run, kind and `series_index` (docs/12 §4).
+fn series_key(shot: &CorrectionShot) -> Option<SeriesKey> {
+    shot.series_index.map(|index| (shot.run, shot.kind, index))
+}
+
+/// The number of the first recorded shot of a series (FR-SES-007): the
+/// first shot with the session actor's series `key`. When `key` is unknown
+/// or a shot has no `series_index`, it is the first shot of the
+/// `DEFAULT_SERIES_SIZE` chunk at list position `position`. `None` when no
+/// recorded shot is in the series.
+fn series_start(
+    shots: &[CorrectionShot],
+    key: Option<SeriesKey>,
+    position: usize,
+) -> Option<usize> {
+    match key {
+        Some(key) if shots.iter().all(|shot| shot.series_index.is_some()) => shots
+            .iter()
+            .find(|shot| series_key(shot) == Some(key))
+            .map(|shot| shot.number),
+        _ => shots
+            .get(position / DEFAULT_SERIES_SIZE * DEFAULT_SERIES_SIZE)
+            .map(|shot| shot.number),
+    }
+}
+
+/// A recorded shot as seen by the correction planner. The JSON form is a
+/// station shot (`number`, `episode_start_us`, `x_mm`, `y_mm`, `run`,
+/// `kind`, `series_index`); other fields are ignored.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct CorrectionShot {
     pub number: usize,
     /// Start of the aiming episode that produced the shot (µs).
+    #[serde(default)]
     pub episode_start_us: i64,
     pub x_mm: f64,
     pub y_mm: f64,
+    /// The session actor's series (docs/12 §4): run, kind and
+    /// `series_index`, as in `session_stats::SessionShot`. When a shot has
+    /// no `series_index`, series are `DEFAULT_SERIES_SIZE` chunks in list
+    /// order, as in the statistics.
+    #[serde(default)]
+    pub run: Option<usize>,
+    #[serde(default)]
+    pub kind: Option<ShotKind>,
+    #[serde(default)]
+    pub series_index: Option<u32>,
 }
 
 /// The effect of one correction.
@@ -225,19 +265,16 @@ pub fn large_correction_limit_mm(target: &Target) -> f64 {
 }
 
 /// Plans the correction of the last shot to `click` (FR-CAL-011) with
-/// `scope` (FR-CAL-014). `shots` are in shot-number order; `series_size`
-/// groups them into series.
+/// `scope` (FR-CAL-014). `shots` are the recorded shots in shot-number
+/// order without deleted shots; the series scope starts at the first shot
+/// of the last shot's series.
 pub fn plan_last_shot_correction(
     target: &Target,
     zero_old: AimPosition,
     shots: &[CorrectionShot],
     click: AimPosition,
     scope: CorrectionScope,
-    series_size: usize,
 ) -> Result<CorrectionPlan, CorrectionError> {
-    if series_size == 0 {
-        return Err(CorrectionError::InvalidSeriesSize);
-    }
     if scope == CorrectionScope::FromNow {
         return Err(CorrectionError::InvalidScope);
     }
@@ -258,7 +295,9 @@ pub fn plan_last_shot_correction(
     let (dx, dy) = (click.x_mm - last.x_mm, click.y_mm - last.y_mm);
     let first_shot = match scope {
         CorrectionScope::FromShot => last.number,
-        CorrectionScope::Series => (last.number.max(1) - 1) / series_size * series_size + 1,
+        CorrectionScope::Series => {
+            series_start(shots, series_key(last), shots.len() - 1).unwrap_or(last.number)
+        }
         CorrectionScope::Session => 1,
         // Rejected above.
         CorrectionScope::FromNow => last.number + 1,
@@ -313,6 +352,9 @@ mod tests {
                 episode_start_us: number as i64 * 10_000_000,
                 x_mm: 3.0,
                 y_mm: -1.0,
+                run: Some(0),
+                kind: Some(ShotKind::Match),
+                series_index: Some((number as u32 - 1) / 10 + 1),
             })
             .collect()
     }
@@ -331,7 +373,6 @@ mod tests {
                 y_mm: 0.0,
             },
             CorrectionScope::FromShot,
-            10,
         )
         .expect("plan");
         assert_eq!((plan.zero_x_mm, plan.zero_y_mm), (-2.5, 1.5));
@@ -357,7 +398,7 @@ mod tests {
             y_mm: 0.0,
         };
         let plan = |scope| {
-            plan_last_shot_correction(&target(), zero, &shots(13), click, scope, 10).expect("plan")
+            plan_last_shot_correction(&target(), zero, &shots(13), click, scope).expect("plan")
         };
         let from_shot = plan(CorrectionScope::FromShot);
         assert_eq!(from_shot.first_shot, 13);
@@ -373,6 +414,76 @@ mod tests {
         assert_eq!(session.first_shot, 1);
         assert_eq!(session.from_us, None);
         assert!(session.moves_sample(0));
+    }
+
+    /// FR-CAL-014, FR-SES-007: the series scope follows the session
+    /// actor's series. Record 3 of series 1 is deleted (callers leave it
+    /// out), so series 1 ends at record 11 and series 2 starts at record 12.
+    #[test]
+    fn fr_cal_014_series_scope_follows_the_session_actor_series_after_a_delete() {
+        let zero = AimPosition {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        };
+        let mut recorded: Vec<CorrectionShot> = shots(13)
+            .into_iter()
+            .filter(|shot| shot.number != 3)
+            .collect();
+        for shot in &mut recorded {
+            shot.series_index = Some(if shot.number <= 11 { 1 } else { 2 });
+        }
+        let series = |shots: &[CorrectionShot]| {
+            plan_last_shot_correction(&target(), zero, shots, zero, CorrectionScope::Series)
+                .expect("plan")
+        };
+        let plan = series(&recorded);
+        assert_eq!(plan.first_shot, 12);
+        assert_eq!(plan.from_us, Some(120_000_000));
+        assert!(plan.moves_shot(12) && !plan.moves_shot(11));
+        // Sighter series 1 and match series 1 are different series.
+        let mut sighters = shots(2);
+        for shot in &mut sighters {
+            shot.kind = Some(ShotKind::Sighter);
+        }
+        let mut mixed = sighters;
+        mixed.extend(shots(5).into_iter().map(|shot| CorrectionShot {
+            number: shot.number + 2,
+            ..shot
+        }));
+        assert_eq!(series(&mixed).first_shot, 3);
+        // Without `series_index`, series are chunks of the shots in list
+        // order, as in the statistics.
+        for shot in &mut recorded {
+            shot.series_index = None;
+        }
+        assert_eq!(series(&recorded).first_shot, 12);
+        // A zero change moves the series of the next shot.
+        let new = AimPosition {
+            x_mm: 0.5,
+            y_mm: 0.0,
+        };
+        let mut recorded = shots(13);
+        for shot in &mut recorded {
+            shot.series_index = Some(if shot.number <= 11 { 1 } else { 2 });
+        }
+        let zero_change = |next| {
+            plan_zero_change(
+                &target(),
+                zero,
+                new,
+                &recorded,
+                CorrectionScope::Series,
+                next,
+                999,
+            )
+            .expect("plan")
+        };
+        assert_eq!(
+            zero_change(Some((Some(0), Some(ShotKind::Match), 2))).first_shot,
+            12
+        );
+        let fresh = zero_change(Some((Some(0), Some(ShotKind::Match), 3)));
+        assert_eq!((fresh.first_shot, fresh.from_us), (14, Some(999)));
     }
 
     #[test]
@@ -429,7 +540,8 @@ mod tests {
             y_mm: 0.0,
         };
         let plan = |scope, count| {
-            plan_zero_change(&target(), old, new, &shots(count), scope, 10, 999_000_000)
+            let next = Some((Some(0), Some(ShotKind::Match), count as u32 / 10 + 1));
+            plan_zero_change(&target(), old, new, &shots(count), scope, next, 999_000_000)
                 .expect("plan")
         };
         let now = plan(CorrectionScope::FromNow, 13);
@@ -458,11 +570,11 @@ mod tests {
             x_mm: 30.0,
             y_mm: 0.0,
         };
-        let far = plan_zero_change(&target(), old, far, &[], CorrectionScope::FromNow, 10, 0)
+        let far = plan_zero_change(&target(), old, far, &[], CorrectionScope::FromNow, None, 0)
             .expect("plan");
         assert!(far.large);
         assert_eq!(
-            plan_last_shot_correction(&target(), old, &shots(1), old, CorrectionScope::FromNow, 10),
+            plan_last_shot_correction(&target(), old, &shots(1), old, CorrectionScope::FromNow),
             Err(CorrectionError::InvalidScope)
         );
     }
@@ -479,15 +591,9 @@ mod tests {
             x_mm: 3.0 + 24.5,
             y_mm: -1.0,
         };
-        let plan = plan_last_shot_correction(
-            &target(),
-            zero,
-            &shots(1),
-            far,
-            CorrectionScope::FromShot,
-            10,
-        )
-        .expect("plan");
+        let plan =
+            plan_last_shot_correction(&target(), zero, &shots(1), far, CorrectionScope::FromShot)
+                .expect("plan");
         assert!(plan.large);
         for click in [
             AimPosition {
@@ -506,25 +612,13 @@ mod tests {
                     &shots(1),
                     click,
                     CorrectionScope::Session,
-                    10
                 ),
                 Err(CorrectionError::InvalidCoordinate)
             );
         }
         assert_eq!(
-            plan_last_shot_correction(&target(), zero, &[], zero, CorrectionScope::Session, 10),
+            plan_last_shot_correction(&target(), zero, &[], zero, CorrectionScope::Session),
             Err(CorrectionError::NoShot)
-        );
-        assert_eq!(
-            plan_last_shot_correction(
-                &target(),
-                zero,
-                &shots(1),
-                zero,
-                CorrectionScope::Session,
-                0
-            ),
-            Err(CorrectionError::InvalidSeriesSize)
         );
     }
 }

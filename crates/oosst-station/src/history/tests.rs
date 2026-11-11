@@ -10,6 +10,11 @@ use oosst_core::vision::EpisodeEndReason;
 /// while running).
 const V1_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v1.db");
 
+/// The version-2 library: the version-1 fixture migrated by the version-2
+/// station, plus one session that the version-2 station recorded with
+/// `aim.v1` chunks.
+const V2_FIXTURE: &[u8] = include_bytes!("../../../../testdata/storage/history-v2.db");
+
 fn temp_path(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("temp folder");
@@ -36,6 +41,7 @@ fn point(
     break_before: bool,
 ) -> RecordedPoint {
     RecordedPoint {
+        raw: None,
         episode_start_us,
         point: TracePoint {
             x_mm,
@@ -43,6 +49,7 @@ fn point(
             t_us,
             seq,
             break_before,
+            interpolated_join: false,
         },
     }
 }
@@ -152,8 +159,11 @@ fn nfr_data_001_v1_fixture_migrates_to_v2_without_data_loss() {
     let version: u32 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .expect("version");
-    assert_eq!(version, 2);
-    assert_eq!(count(&c, "SELECT count(*) FROM schema_migration"), 2);
+    assert_eq!(version, LATEST_VERSION);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration"),
+        i64::from(LATEST_VERSION)
+    );
     assert!(path
         .parent()
         .expect("folder")
@@ -288,6 +298,90 @@ fn nfr_data_001_v1_fixture_migrates_to_v2_without_data_loss() {
     cleanup(&path);
 }
 
+/// FR-PRO-001, NFR-DATA-001: the version-2 fixture migrates to version 3.
+/// The `shooter` table has the docs/16 §4.1 columns and every stored
+/// session stays readable.
+#[test]
+fn fr_pro_001_shooter_table_migrates() {
+    let path = temp_path("shooter-migrate");
+    std::fs::write(&path, V2_FIXTURE).expect("fixture");
+    let (sessions_v2, shots_v2, chunks_v2) = {
+        let c = Connection::open(&path).expect("v2");
+        let version: u32 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .expect("version");
+        assert_eq!(version, 2);
+        (
+            count(&c, "SELECT count(*) FROM session"),
+            count(&c, "SELECT count(*) FROM shot"),
+            count(&c, "SELECT count(*) FROM stream_chunk"),
+        )
+    };
+    assert!(sessions_v2 > 0 && shots_v2 > 0 && chunks_v2 > 0);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v3");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .expect("version");
+    assert_eq!(version, LATEST_VERSION);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=3"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v2.db")
+        .exists());
+    let columns: Vec<(String, String, bool)> = c
+        .prepare("SELECT name,type,\"notnull\" FROM pragma_table_info('shooter') ORDER BY cid")
+        .expect("query")
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    let expected = [
+        ("id", "TEXT", false),
+        ("name", "TEXT", true),
+        ("handedness", "TEXT", true),
+        ("dominant_eye", "TEXT", true),
+        ("birth_year", "INTEGER", false),
+        ("notes", "TEXT", true),
+        ("prefs_json", "TEXT", true),
+        ("created_utc", "TEXT", true),
+        ("archived", "INTEGER", true),
+    ];
+    assert_eq!(
+        columns,
+        expected
+            .iter()
+            .map(|(name, kind, required)| ((*name).to_owned(), (*kind).to_owned(), *required))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(count(&c, "SELECT count(*) FROM shooter"), 0);
+    // The CHECK constraint refuses a handedness that docs/16 does not list.
+    assert!(c
+        .execute(
+            "INSERT INTO shooter(id,name,handedness,created_utc) VALUES('x','X','both','now')",
+            [],
+        )
+        .is_err());
+    assert_eq!(
+        c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .expect("check"),
+        "ok"
+    );
+    assert_eq!(count(&c, "SELECT count(*) FROM session"), sessions_v2);
+    assert_eq!(count(&c, "SELECT count(*) FROM shot"), shots_v2);
+    assert_eq!(count(&c, "SELECT count(*) FROM stream_chunk"), chunks_v2);
+    let replay = store.shot("v2-native", 1).expect("read").expect("shot");
+    assert_eq!(replay["points"].as_array().expect("points").len(), 201);
+    drop(writer);
+    drop(store);
+    drop(c);
+    cleanup(&path);
+}
+
 #[tokio::test]
 async fn fr_data_001_history_survives_reopen_with_shots_traces_and_analysis() {
     let path = temp_path("history");
@@ -342,6 +436,7 @@ async fn fr_data_001_history_survives_reopen_with_shots_traces_and_analysis() {
                 from_us: Some(1_000_000),
                 dx_mm: 2.0,
                 dy_mm: -1.0,
+                applied_us: None,
             }],
         )
         .await
@@ -696,5 +791,176 @@ async fn fr_ses_002_deleting_the_recording_session_keeps_the_writer_usable() {
     assert_eq!(count(&c, "SELECT sum(n) FROM stream_chunk"), 21);
     drop(writer);
     drop(store);
+    cleanup(&path);
+}
+
+/// The calibration rows of a migrated library: (equipment, target,
+/// version reason, version params) per profile, ordered by target and
+/// equipment.
+fn calibration_rows(c: &Connection) -> Vec<(String, String, String, Value)> {
+    c.prepare(
+        "SELECT p.equipment_id,p.target_id,v.reason,v.params_json FROM calibration_profile p
+        JOIN calibration_version v ON v.id=p.current_version_id ORDER BY p.target_id,p.equipment_id",
+    )
+    .expect("query")
+    .query_map([], |r| {
+        Ok((
+            r.get(0)?,
+            r.get(1)?,
+            r.get(2)?,
+            serde_json::from_str(&r.get::<_, String>(3)?).expect("params"),
+        ))
+    })
+    .expect("rows")
+    .collect::<Result<_, _>>()
+    .expect("calibration rows")
+}
+
+/// Checks that each session has its profile and one version-zero event,
+/// and that its shots and `aim.*` chunks carry that version.
+fn assert_sessions_resolve_to_version_zero(c: &Connection) {
+    assert_eq!(
+        count(
+            c,
+            "SELECT count(*) FROM session WHERE calibration_profile_id IS NULL"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            c,
+            "SELECT count(*) FROM session s WHERE (SELECT count(*) FROM calibration_event e
+            JOIN calibration_profile p ON p.current_version_id=e.version_id
+            WHERE e.session_id=s.id AND e.t_us=0 AND p.id=s.calibration_profile_id)!=1"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            c,
+            "SELECT count(*) FROM shot t JOIN session s ON s.id=t.session_id
+            JOIN calibration_profile p ON p.id=s.calibration_profile_id
+            WHERE t.calib_version_id IS NOT p.current_version_id"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            c,
+            "SELECT count(*) FROM stream_chunk k JOIN stream m ON m.id=k.stream_id
+            JOIN session s ON s.id=m.session_id JOIN calibration_profile p ON p.id=s.calibration_profile_id
+            WHERE m.kind LIKE 'aim.%' AND k.calib_version_id IS NOT p.current_version_id"
+        ),
+        0
+    );
+}
+
+/// FR-DATA-001, FR-CAL-015, NFR-DATA-001: version 5 adds the calibration
+/// tables. Each equipment × target pair of the stored sessions gets one
+/// profile with an `import` version zero, from the newest session settings
+/// of the pair. Tested on the version-2 fixture and on a version-4 library.
+#[test]
+fn fr_data_001_calibration_tables_migrate_from_previous_version() {
+    let defaults =
+        serde_json::to_value(oosst_core::geometry::CalibrationParams::default()).expect("defaults");
+    // The version-2 fixture: all sessions use the default equipment.
+    let path = temp_path("calibration-v2");
+    std::fs::write(&path, V2_FIXTURE).expect("fixture");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v5");
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=5"),
+        1
+    );
+    let default_id: String = c
+        .query_row(
+            "SELECT id FROM equipment_profile ORDER BY created_utc,id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .expect("default equipment");
+    let rows = calibration_rows(&c);
+    let pairs: Vec<(&str, &str)> = rows
+        .iter()
+        .map(|(e, t, _, _)| (e.as_str(), t.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            (default_id.as_str(), "issf_10m_air_pistol"),
+            (default_id.as_str(), "issf_10m_air_rifle")
+        ]
+    );
+    for (_, _, reason, params) in &rows {
+        assert_eq!(reason, "import");
+        assert_eq!(params, &defaults);
+    }
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM calibration_version WHERE parent_id IS NOT NULL"
+        ),
+        0
+    );
+    assert_sessions_resolve_to_version_zero(&c);
+    assert_eq!(
+        c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .expect("check"),
+        "ok"
+    );
+    drop((store, writer, c));
+    cleanup(&path);
+
+    // A version-4 library with a second equipment profile and stored
+    // calibration settings in the newest pistol session.
+    let path = temp_path("calibration-v4");
+    std::fs::write(&path, V2_FIXTURE).expect("fixture");
+    {
+        let mut c = Connection::open(&path).expect("v2");
+        schema::migrate_to(&mut c, &path, 2, 4).expect("v4");
+        c.execute_batch(
+            "INSERT INTO equipment_profile(id,name,gun_type,created_utc,updated_utc)
+                VALUES('rifle-kit','Rifle','air_rifle','2026-11-09T12:00:00.000Z','2026-11-09T12:00:00.000Z');
+            UPDATE session SET equipment_id='rifle-kit' WHERE target_id='issf_10m_air_rifle';
+            UPDATE session SET settings_json=json_set(settings_json,
+                '$.av_offset_us',12000,'$.calibration.zero_mm',json('[1.5,-0.5]'),
+                '$.calibration.scale_mode','locked','$.calibration.scale_locked_px_per_mm',2.5,
+                '$.calibration.roll_deg',1.25,'$.orientation.mirror_h',json('true'))
+                WHERE id='v2-native';",
+        )
+        .expect("v4 data");
+    }
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v5");
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v4.db")
+        .exists());
+    let rows = calibration_rows(&c);
+    assert_eq!(rows.len(), 2);
+    let (equipment, target, _, pistol) = &rows[0];
+    assert_eq!(
+        (equipment.as_str(), target.as_str()),
+        (default_id.as_str(), "issf_10m_air_pistol")
+    );
+    assert_eq!(pistol["av_offset_us"], 12000);
+    assert_eq!(pistol["zero_mm"], json!([1.5, -0.5]));
+    assert_eq!(pistol["scale"]["mode"], "locked");
+    assert_eq!(pistol["scale"]["s_locked"], 2.5);
+    assert_eq!(pistol["roll_deg"], 1.25);
+    assert_eq!(pistol["orientation"]["mirror_h"], true);
+    let (equipment, target, _, rifle) = &rows[1];
+    assert_eq!(
+        (equipment.as_str(), target.as_str()),
+        ("rifle-kit", "issf_10m_air_rifle")
+    );
+    assert_eq!(rifle, &defaults);
+    assert_sessions_resolve_to_version_zero(&c);
+    // Versions are immutable.
+    assert!(c
+        .execute("UPDATE calibration_version SET reason='manual'", [])
+        .is_err());
+    drop((store, writer, c));
     cleanup(&path);
 }

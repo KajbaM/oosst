@@ -451,6 +451,7 @@ mod tests {
                 t_us: index * 10_000,
                 seq: index as u64,
                 break_before: index == 0,
+                interpolated_join: false,
             })
             .collect();
         let result = shot_trace_analysis(&points, &shot, 1_000_000);

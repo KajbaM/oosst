@@ -1,0 +1,173 @@
+//! The aim transform of the camera path (FR-CAL-001, FR-CAL-015;
+//! docs/10 §4.7, §8).
+//!
+//! The non-real-time side loads the current calibration version of each
+//! target for the current equipment profile from the library. It swaps
+//! the versions in as one immutable map, so readers never wait (A4) and
+//! never touch the library. Without a version (simulator mode, no library)
+//! the transform uses the scale and zero of the camera calibration.
+
+use super::{CameraCalibration, CameraSettingsStore};
+use oosst_core::geometry::{AimPosition, AimTransform, CalibrationParams, ScaleParams};
+use oosst_core::settings::ScaleMode;
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, sync::Arc};
+
+/// One current calibration version (`calibration_version`, docs/16 §4.1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalibrationVersion {
+    pub id: String,
+    pub params: CalibrationParams,
+}
+
+/// The current versions of the current equipment profile by target id.
+pub type CalibrationVersions = BTreeMap<String, Arc<CalibrationVersion>>;
+
+/// The calibration that the camera path applies to one sample.
+pub(crate) struct AimCalibration {
+    /// The camera calibration: image size and tracker radius.
+    pub camera: CameraCalibration,
+    pub transform: AimTransform,
+    /// The version of `transform`; `None` without a version.
+    pub version_id: Option<String>,
+}
+
+/// Returns `base` with the locked scale and the zero of a camera
+/// calibration (the station settings file). Other values stay.
+pub fn with_camera(base: CalibrationParams, camera: &CameraCalibration) -> CalibrationParams {
+    CalibrationParams {
+        scale: ScaleParams {
+            mode: ScaleMode::Locked,
+            s_locked: Some(camera.px_per_nominal_mm),
+            ..base.scale
+        },
+        zero_mm: [camera.zero_x_mm, camera.zero_y_mm],
+        ..base
+    }
+}
+
+impl CameraSettingsStore {
+    /// Replaces the current calibration versions (FR-CAL-015).
+    pub fn set_calibration_versions(&self, versions: CalibrationVersions) {
+        self.versions.store(Arc::new(versions));
+    }
+
+    /// Makes `version` the current version of the target.
+    pub fn set_calibration_version(&self, target_id: &str, version: CalibrationVersion) {
+        let version = Arc::new(version);
+        self.versions.rcu(|versions| {
+            let mut versions = (**versions).clone();
+            versions.insert(target_id.to_owned(), Arc::clone(&version));
+            versions
+        });
+    }
+
+    /// The current calibration version of the target, if one is loaded.
+    pub fn calibration_version(&self, target_id: &str) -> Option<Arc<CalibrationVersion>> {
+        self.versions.load().get(target_id).cloned()
+    }
+
+    /// The transform of the current version for the camera and the target
+    /// (FR-CAL-001, docs/10 §4.7). The camera calibration gives the raw
+    /// frame size. An `auto` scale uses the camera calibration scale.
+    pub(crate) fn aim_calibration(
+        &self,
+        device_id: &str,
+        target_id: &str,
+    ) -> Result<AimCalibration, String> {
+        let camera = self
+            .calibration_for(device_id, target_id)
+            .ok_or("Lock camera scale first")?;
+        let version = self.calibration_version(target_id);
+        let params = match &version {
+            Some(version) => version.params.clone(),
+            None => with_camera(CalibrationParams::default(), &camera),
+        };
+        let transform = params
+            .aim_transform(
+                camera.image_width,
+                camera.image_height,
+                Some(camera.px_per_nominal_mm),
+            )
+            .map_err(|error| format!("Invalid calibration: {error:?}"))?;
+        Ok(AimCalibration {
+            camera,
+            transform,
+            version_id: version.map(|version| version.id.clone()),
+        })
+    }
+
+    /// The calibrated centre of each calibrated target of the camera, in
+    /// raw pixels of a W×H frame: the raw pixel that gives the aim point
+    /// (0, 0), that is p0 adjusted for Z (docs/08 §8.2). A calibration of
+    /// another frame size has no centre. The preview thread calls it.
+    pub fn calibrated_centres(&self, device_id: &str, width: u32, height: u32) -> Value {
+        let prefix = format!("{device_id}|");
+        self.snapshot()
+            .calibrations
+            .iter()
+            .filter(|(key, camera)| {
+                key.starts_with(&prefix)
+                    && (camera.image_width, camera.image_height) == (width, height)
+            })
+            .filter_map(|(_, camera)| {
+                let calibration = self.aim_calibration(device_id, &camera.target_id).ok()?;
+                let origin = AimPosition {
+                    x_mm: 0.0,
+                    y_mm: 0.0,
+                };
+                let (u, v) = calibration.transform.aim_to_raw(origin).ok()?;
+                Some(json!({"target_id": camera.target_id, "u": u, "v": v}))
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oosst_core::settings::OrientationSettings;
+    use serde_json::json;
+
+    /// docs/08 §8.2: the calibrated centre is p0 adjusted for Z, in raw
+    /// pixels, from the current version of each calibrated target.
+    #[test]
+    fn fr_det_012_calibrated_centre_follows_the_current_version() {
+        let store = CameraSettingsStore::with_test_frames(&[]);
+        let camera = "synthetic-audio-camera";
+        // The settings-file calibration: 96×96 px, zero 0.
+        assert_eq!(
+            store.calibrated_centres(camera, 96, 96),
+            json!([{"target_id": "issf_10m_air_pistol", "u": 47.5, "v": 47.5}])
+        );
+        let params = CalibrationParams {
+            orientation: OrientationSettings {
+                rotate: 90,
+                ..OrientationSettings::default()
+            },
+            scale: ScaleParams {
+                mode: ScaleMode::Locked,
+                s_locked: Some(2.0),
+                ..ScaleParams::default()
+            },
+            zero_mm: [2.0, 0.0],
+            ..CalibrationParams::default()
+        };
+        store.set_calibration_version(
+            "issf_10m_air_pistol",
+            CalibrationVersion {
+                id: "v".to_owned(),
+                params,
+            },
+        );
+        // a_cam = −Z = (−2, 0) mm: 4 px right of the oriented centre,
+        // then rotate 90 back to the raw frame.
+        assert_eq!(
+            store.calibrated_centres(camera, 96, 96),
+            json!([{"target_id": "issf_10m_air_pistol", "u": 47.5, "v": 43.5}])
+        );
+        // A frame of another size has no calibrated centre.
+        assert_eq!(store.calibrated_centres(camera, 640, 480), json!([]));
+        assert_eq!(store.calibrated_centres("other", 96, 96), json!([]));
+    }
+}

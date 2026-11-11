@@ -181,6 +181,21 @@ impl LiveTrace {
         }
     }
 
+    /// [`Self::push_sample`] with the live `aim` flags (docs/17 §3.5.1).
+    /// The flag `INTERP_JOIN` draws the join to the previous sample dashed
+    /// (FR-DET-010).
+    pub fn push_sample_flags(&mut self, x_mm: f64, y_mm: f64, t_us: f64, seq: f64, flags: f64) {
+        if t_us.is_finite() && seq.is_finite() && t_us >= 0.0 && seq >= 0.0 {
+            let flags = if (0.0..=f64::from(u16::MAX)).contains(&flags) {
+                flags as u16
+            } else {
+                0
+            };
+            self.inner
+                .push_flagged(x_mm, y_mm, t_us as i64, seq as u64, flags);
+        }
+    }
+
     pub fn observe_shot(&mut self, t_us: f64) {
         if t_us.is_finite() && t_us >= 0.0 {
             self.inner.shot(t_us as i64);
@@ -275,6 +290,13 @@ pub fn session_statistics_json(
     serde_json::to_string(&statistics).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The core default series size (`DEFAULT_SERIES_SIZE`, A3). Statistics
+/// use it for shots without the session actor's `series_index`.
+#[wasm_bindgen]
+pub fn default_series_size() -> u32 {
+    oosst_core::session_stats::DEFAULT_SERIES_SIZE as u32
+}
+
 #[wasm_bindgen]
 pub fn analysis_settings_json(input: &str) -> Result<String, JsValue> {
     let settings: oosst_core::metrics::AnalysisPreferences = if input.is_empty() {
@@ -301,7 +323,8 @@ pub fn stream_kinds_json() -> Result<String, JsValue> {
 }
 
 /// Preview of a last-shot correction (FR-CAL-011/014) for `shots_json`
-/// (station shots, number order): Δ, first repositioned shot, the
+/// (station shots without deleted shots, number order, with `run`, `kind`
+/// and `series_index` for the series scope): Δ, first repositioned shot, the
 /// large-correction warning and the corrected last-shot score. Uses the same
 /// core planner as the station.
 #[wasm_bindgen]
@@ -318,22 +341,10 @@ pub fn shot_correction_preview_json(
     };
     let target: Target =
         serde_json::from_str(target_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
-    let values: Vec<serde_json::Value> =
-        serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let shots: Vec<CorrectionShot> = serde_json::from_str(shots_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid shot list: {error}")))?;
     let scope: CorrectionScope = serde_json::from_value(serde_json::Value::String(scope.into()))
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    let shots = values
-        .iter()
-        .map(|shot| {
-            Some(CorrectionShot {
-                number: usize::try_from(shot["number"].as_u64()?).ok()?,
-                episode_start_us: shot["episode_start_us"].as_i64().unwrap_or(0),
-                x_mm: shot["x_mm"].as_f64()?,
-                y_mm: shot["y_mm"].as_f64()?,
-            })
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| JsValue::from_str("Invalid shot list"))?;
     let click = oosst_core::AimPosition {
         x_mm: click_x_mm,
         y_mm: click_y_mm,
@@ -347,7 +358,6 @@ pub fn shot_correction_preview_json(
         &shots,
         click,
         scope,
-        10,
     )
     .map_err(|error| JsValue::from_str(&format!("{error:?}")))?;
     let score =
@@ -514,6 +524,19 @@ mod tests {
         assert_eq!(stats["timing"]["duration_s"], 5.0);
         assert!(super::session_statistics_json(shots, "", None).is_ok());
     }
+
+    #[test]
+    fn fr_ses_007_wasm_statistics_follow_the_series_index() {
+        // Record 2 was deleted; records 1 and 3 are series 1 and 2.
+        let shots = r#"[{"number":1,"x_mm":0,"y_mm":0,"score_int":10,"score_tenths":100,"inner_ten":false,"kind":"practice","run":0,"series_index":1},
+            {"number":3,"x_mm":0,"y_mm":0,"score_int":9,"score_tenths":90,"inner_ten":false,"kind":"practice","run":0,"series_index":2}]"#;
+        let stats: serde_json::Value =
+            serde_json::from_str(&super::session_statistics_json(shots, "", None).expect("stats"))
+                .expect("JSON");
+        assert_eq!(stats["series"][1]["first_shot"], 3);
+        assert_eq!(stats["series_size"], super::default_series_size());
+        assert_eq!(super::default_series_size(), 10);
+    }
     #[test]
     fn fr_cal_011_wasm_correction_preview_matches_the_core_planner() {
         let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
@@ -535,6 +558,17 @@ mod tests {
         )
         .expect("JSON");
         assert_eq!(session["moved_shots"], 2);
+        // The series scope uses the station's run, kind and series_index.
+        let series_shots = r#"[{"number":1,"x_mm":3,"y_mm":-1,"run":0,"kind":"match","series_index":1},
+            {"number":2,"episode_start_us":10000000,"x_mm":3,"y_mm":-1,"run":0,"kind":"match","series_index":1},
+            {"number":4,"episode_start_us":30000000,"x_mm":3,"y_mm":-1,"run":0,"kind":"match","series_index":2}]"#;
+        let series: serde_json::Value = serde_json::from_str(
+            &super::shot_correction_preview_json(target, series_shots, 0.0, 0.0, "series")
+                .expect("preview"),
+        )
+        .expect("JSON");
+        assert_eq!(series["plan"]["first_shot"], 4);
+        assert_eq!(series["moved_shots"], 1);
         let mut trace = super::LiveTrace::new();
         trace.push_sample(3.0, -1.0, 0.0, 1.0);
         trace.translate_from(-3.0, 1.0, f64::NAN);
@@ -568,6 +602,16 @@ mod tests {
             serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
         assert_eq!(render["segments"][1]["interpolated"], false);
         assert_eq!(render["segments"][2]["interpolated"], true);
+    }
+
+    #[test]
+    fn fr_det_010_wasm_flagged_join_is_interpolated() {
+        let mut trace = super::LiveTrace::new();
+        trace.push_sample_flags(0.0, 0.0, 0.0, 1.0, 1.0);
+        trace.push_sample_flags(1.0, 0.0, 30_000.0, 2.0, f64::from(0x1001_u16));
+        let render: serde_json::Value =
+            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+        assert_eq!(render["segments"][0]["interpolated"], true);
     }
 
     #[test]

@@ -99,6 +99,48 @@
   font-weight: 500;
 }
 
+/* D2 and D3 parameters and the debug view selector. */
+.detection-parameters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px 24px;
+  margin-top: 16px;
+  color: var(--soft);
+  font-size: 11px;
+}
+.detection-parameters .tracking-actions {
+  grid-column: 1 / -1;
+}
+.detection-parameter,
+.detection-debug-view {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.detection-parameter label,
+.detection-debug-view span {
+  color: var(--paper);
+  font-weight: 600;
+}
+.detection-parameter small,
+.detection-debug-view small,
+.detection-parameters .tracking-actions small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.detection-parameter .detection-parameter-error {
+  color: var(--orange);
+}
+.detection-parameter input[aria-invalid='true'] {
+  border-color: var(--orange);
+}
+.detection-debug-view {
+  max-width: 280px;
+  margin-top: 16px;
+  color: var(--soft);
+  font-size: 11px;
+}
+
 @media (max-width: 760px) {
   .detection-threshold {
     flex-wrap: wrap;

@@ -1,5 +1,7 @@
 # 03 — SCATT Feature Parity
 
+> **Moved.** The FR-PAR requirements of §10 live in `openspec/specs/scatt-parity/spec.md` and in the milestone changes. The tables stay as parity analysis only.
+
 The user's requirement: *"cover all the functionality that SCATT software provides."* This document lists SCATT's features, gathered from official SCATT manuals (MX-W2/Expert, MX-02/Professional, Basic, WS-1/WM9, Biathlon, Trigger/Pulse) and scatt.com (Appendix C). Each feature is mapped to OOSST requirements, with its status: **v1** (in release 1.0), **later** (post-1.0 milestone), **n/a** (not applicable to OOSST's hardware or scope), or **better** (OOSST intentionally goes further).
 
 Requirements marked `FR-PAR-*` are defined in §10 of this document. All other ids are in `04-functional-requirements.md`.

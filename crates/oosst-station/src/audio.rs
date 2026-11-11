@@ -58,7 +58,8 @@ pub struct AudioConfig {
     pub threshold_dbfs: f64,
     pub refractory_ms: u32,
     pub av_offset_ms: f64,
-    /// Fire mode until sessions carry one (Q-SHOT-5).
+    /// Fire mode of the microphone. A session fire mode replaces it
+    /// (Q-SHOT-5, FR-SHOT-004).
     pub fire_mode: FireMode,
 }
 
@@ -673,6 +674,16 @@ impl AudioService {
         while shots.len() > TRAINING_SHOTS {
             shots.pop_front();
         }
+    }
+
+    /// The fire mode of the running microphone, else `dry` (Q-SHOT-5). A
+    /// new session without a fire mode takes it.
+    pub fn fire_mode(&self) -> FireMode {
+        self.current
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map_or_else(FireMode::default, |run| run.config.fire_mode)
     }
 
     pub fn fingerprint(&self, mode: FireMode) -> Option<Fingerprint> {

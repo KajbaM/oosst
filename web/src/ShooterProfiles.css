@@ -1,0 +1,102 @@
+/* Shooter profiles (FR-PRO-001): list, form and archive state. Selectors are
+   qualified so they win over styles.css regardless of bundle order. */
+.shooter-profiles .settings-section-heading .shooter-archived-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 11px;
+}
+.shooter-profiles .shooter-form {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) repeat(3, minmax(110px, 1fr));
+  gap: 12px 15px;
+  margin-bottom: 17px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.shooter-profiles .shooter-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 10px;
+}
+.shooter-profiles .shooter-form input,
+.shooter-profiles .shooter-form select,
+.shooter-profiles .shooter-form textarea {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+}
+.shooter-profiles .shooter-form .shooter-notes {
+  grid-column: 1 / -1;
+}
+.shooter-profiles .shooter-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.shooter-profiles .shooter-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.shooter-profiles .shooter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shooter-profiles .shooter-row.archived .shooter-identity strong {
+  color: var(--muted);
+}
+.shooter-profiles .shooter-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.shooter-profiles .shooter-identity strong {
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 620;
+}
+.shooter-profiles .shooter-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+.shooter-profiles .shooter-tag {
+  color: var(--orange);
+  font:
+    8px/1 ui-monospace,
+    SFMono-Regular,
+    monospace;
+  letter-spacing: 0.7px;
+}
+.shooter-profiles .shooter-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .shooter-profiles .shooter-form {
+    grid-template-columns: 1fr;
+  }
+  .shooter-profiles .shooter-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -358,6 +358,7 @@ fn trace() -> Vec<TracePoint> {
                 t_us: k * 10_000,
                 seq: k as u64,
                 break_before: k == 0,
+                interpolated_join: false,
             }
         })
         .collect()
@@ -421,6 +422,9 @@ fn metrics_section(h: &mut Fnv) {
             score_tenths: shot.score_tenths,
             inner_ten: shot.inner_ten,
             t_us: Some(shot_us),
+            series_index: None,
+            kind: None,
+            run: None,
         });
     }
     let stats = session_statistics(&shots, &rows, &SessionStatsOptions::default()).expect("stats");

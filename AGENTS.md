@@ -2,7 +2,15 @@
 
 The specification and engineering constraints are in [`oosst-spec/AGENTS.md`](oosst-spec/AGENTS.md) and [`oosst-spec/docs/`](oosst-spec/docs/). Treat them as the source of truth.
 
-The current implementation is an early simulator-backed vertical slice. Do not mark a roadmap milestone complete unless its full acceptance criteria pass. Keep requirement traceability current in `oosst-spec/docs/traceability.md` and run the relevant Rust, web, and browser tests for changes.
+The current implementation is an early simulator-backed vertical slice. Do not mark a roadmap milestone complete unless its full acceptance criteria pass. Track all work with OpenSpec (see below). Run the relevant Rust, web, and browser tests for changes.
+
+## OpenSpec workflow
+
+- Requirements live in `openspec/specs/`. Open work lives in `openspec/changes/`. Open M0–M6 gaps are in `openspec/GAPS.md`.
+- Start work with `/opsx:propose "<idea>"`. Build with `/opsx:apply`. Finish with `/opsx:archive`.
+- Run `openspec validate --all --strict` before each commit that touches `openspec/`.
+- Do not edit `oosst-spec/docs/04`, `05`, `traceability.md`. They are frozen snapshots.
+- OpenSpec needs Node 22.12 or newer. Use `export PATH=~/.local/opt/node22/bin:$PATH`.
 
 <!-- caveman-begin -->
 Respond terse like smart caveman. All technical substance stay. Only fluff die.

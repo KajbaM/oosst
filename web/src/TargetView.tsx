@@ -6,6 +6,7 @@ import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTranspo
 import { formatScore } from './score';
 import { boundsAt, defaultAt, enumAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
+import { seriesShots, seriesTitle, sessionStatistics, shotLabel } from './shotNumbers';
 import {
   LOGICAL_SIZE,
   appendStart,
@@ -221,18 +222,24 @@ export default function TargetView({
   const shotUs = trace?.shot_t_us ?? null;
   const canReplay = Boolean(trace?.finished && trace.points > 1 && last > first);
   const selectedNumber = pickedShot || selectedShotNumber || shots.at(-1)?.number || 1;
-  const currentSeries = series || Math.floor((selectedNumber - 1) / 10) + 1;
-  const scopedShots = useMemo(
-    () =>
-      shots.filter(
-        (shot) =>
-          display.shot_scope === 'all' ||
-          (display.shot_scope === 'last' && shot.number === shots.at(-1)?.number) ||
-          (display.shot_scope === 'selected' && shot.number === selectedNumber) ||
-          (display.shot_scope === 'series' && Math.floor((shot.number - 1) / 10) + 1 === currentSeries),
-      ),
-    [shots, display.shot_scope, selectedNumber, currentSeries],
-  );
+  // Series come from the core (session actor `series_index`, FR-SES-007).
+  const statistics = useMemo(() => sessionStatistics(shots), [shots]);
+  const groups = useMemo(() => seriesShots(shots, statistics), [shots, statistics]);
+  const selectedIndex = shots.findIndex((shot) => shot.number === selectedNumber);
+  const currentSeries =
+    series ||
+    statistics.trend.points.at(selectedIndex)?.series ||
+    statistics.trend.points.at(-1)?.series ||
+    1;
+  const scopedShots = useMemo(() => {
+    if (display.shot_scope === 'series') return groups[currentSeries - 1] ?? [];
+    return shots.filter(
+      (shot) =>
+        display.shot_scope === 'all' ||
+        (display.shot_scope === 'last' && shot.number === shots.at(-1)?.number) ||
+        (display.shot_scope === 'selected' && shot.number === selectedNumber),
+    );
+  }, [shots, groups, display.shot_scope, selectedNumber, currentSeries]);
   // Group colouring uses the shown group; with markers hidden, the session.
   const group = useMemo(
     () => groupGeometry(display.shot_scope === 'none' ? shots : scopedShots),
@@ -620,7 +627,6 @@ export default function TargetView({
     const y = ((event.clientY - bounds.top) * LOGICAL_SIZE) / bounds.height;
     return { x_mm: (x - centerX) / scale, y_mm: -(y - centerY) / scale };
   }
-  const seriesCount = Math.max(1, Math.ceil((shots.at(-1)?.number ?? 1) / 10));
   const interpolatedCount = displayTrace?.segments.filter((segment) => segment.interpolated).length ?? 0;
   return (
     <div className="target-view">
@@ -668,9 +674,9 @@ export default function TargetView({
             onChange={(event) => setSeries(Number(event.target.value))}
           >
             <option value="0">Current series</option>
-            {Array.from({ length: seriesCount }, (_, index) => (
-              <option key={index} value={index + 1}>
-                Series {index + 1}
+            {statistics.series.map((item) => (
+              <option key={item.number} value={item.number}>
+                {seriesTitle(item)}
               </option>
             ))}
           </select>
@@ -683,7 +689,7 @@ export default function TargetView({
           >
             {shots.map((shot) => (
               <option key={shot.number} value={shot.number}>
-                Shot {shot.number}
+                Shot {shotLabel(shot, false)}
               </option>
             ))}
           </select>

@@ -211,6 +211,8 @@ export default function DiagnosticsView() {
                 <Row label="Pipeline drops" value={performance.pipeline_drops} />
                 <Row label="Driver gaps" value={performance.driver_gaps} />
                 <Row label="Decode errors" value={performance.decode_errors} />
+                <Row label="Arrival-time frames" value={performance.timestamp_fallbacks ?? 0} />
+                <Row label="Exposure unknown" value={performance.exposure_unknown ?? 0} />
                 <Row label="Backpressure" value={performance.backpressure_drops} />
                 {performance.tracker &&
                   Object.entries(performance.tracker).map(([key, value]) => (

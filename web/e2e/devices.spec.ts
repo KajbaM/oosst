@@ -203,3 +203,74 @@ test('FR-CAP-008 a microphone disconnect shows a banner and the station reconnec
   expect(audio.link.recoveries).toBe(1);
   expect(audio.link.last_detection_ms).toBeLessThanOrEqual(1000);
 });
+
+test('FR-DET-012 a debug view draws the detection vectors over the preview', async ({ page, request }) => {
+  // The 25 fps mode fits the simulated USB 1.1 link.
+  const mode = await request.put(`${base}/api/v1/devices/cameras/${camera}/mode`, {
+    data: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 4, interval_denominator: 100 },
+  });
+  expect(mode.ok()).toBe(true);
+  const debugFrames = async () =>
+    (
+      (await (await request.get(`${base}/api/v1/devices/cameras/${camera}/performance`)).json()) as {
+        debug?: { frames: number };
+      } | null
+    )?.debug?.frames ?? -1;
+  await openCameraSettings(page);
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  await expect(page.locator('.camera-preview-image')).toBeVisible();
+  // The counter is cumulative over earlier previews of this camera. Without
+  // a debug request it must not increase while frames are processed.
+  await expect.poll(debugFrames).toBeGreaterThanOrEqual(0);
+  const before = await debugFrames();
+  await page.waitForTimeout(500);
+  expect(await debugFrames()).toBe(before);
+  await page.getByLabel('Debug view').selectOption('all');
+  const overlay = page.getByRole('img', { name: 'Detection debug overlay' });
+  await expect(overlay).toHaveAttribute('data-view', 'all');
+  await expect(overlay.locator('rect.debug-roi').first()).toBeAttached();
+  await expect(overlay.locator('image.debug-mask')).toBeAttached();
+  // The calibrated centre crosshair: p0 of the 160×120 frame, zero 0 (docs/08 §8.2).
+  const centre = overlay.locator('path.debug-centre');
+  await expect(centre).toHaveAttribute('data-u', '79.5');
+  await expect(centre).toHaveAttribute('data-v', '59.5');
+  await expect.poll(debugFrames).toBeGreaterThan(before);
+  await page.getByLabel('Debug view').selectOption('raw');
+  await expect(overlay).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop preview' }).click();
+});
+
+test('FR-SET-004 the Detection page debug view shows the overlay on the preview', async ({
+  page,
+  request,
+}) => {
+  // The 25 fps mode fits the simulated USB 1.1 link.
+  const mode = await request.put(`${base}/api/v1/devices/cameras/${camera}/mode`, {
+    data: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 4, interval_denominator: 100 },
+  });
+  expect(mode.ok()).toBe(true);
+  await openCameraSettings(page);
+  const detection = page.getByRole('region', { name: 'Detection methods' });
+  const debugView = detection.getByLabel('Debug view');
+  // The debug view needs the preview.
+  await expect(debugView).toBeDisabled();
+  await expect(detection).toContainText('Start the camera preview to see the debug overlay.');
+  // The Detection page holds the only debug view selector.
+  await expect(page.getByLabel('Debug view')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Start preview' }).click();
+  await expect(page.locator('.camera-preview-image')).toBeVisible();
+  await expect(debugView).toBeEnabled();
+  await debugView.selectOption('edges+fit');
+  const overlay = page.getByRole('img', { name: 'Detection debug overlay' });
+  await expect(overlay).toHaveAttribute('data-view', 'edges+fit');
+  await expect(overlay.locator('.debug-edge-inlier').first()).toBeAttached();
+  await expect(overlay.locator('.debug-fit')).toBeAttached();
+  await expect(overlay.locator('image.debug-mask')).toHaveCount(0);
+  await debugView.selectOption('mask');
+  await expect(overlay).toHaveAttribute('data-view', 'mask');
+  await expect(overlay.locator('image.debug-mask')).toBeAttached();
+  await debugView.selectOption('raw');
+  await expect(overlay).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop preview' }).click();
+  await expect(debugView).toBeDisabled();
+});

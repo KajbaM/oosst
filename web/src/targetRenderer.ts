@@ -1,3 +1,4 @@
+import { shotLabel } from './shotNumbers';
 import type { AimPoint, Shot, Target, TraceSegment } from './types';
 
 /**
@@ -160,7 +161,7 @@ export function drawShots(
     context.font = `${radius >= 10 ? 12 : 9}px sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(String(shot.number), point.x, point.y);
+    context.fillText(shotLabel(shot, false), point.x, point.y);
     const label = options.label?.(shot);
     if (label) {
       context.font = '12px sans-serif';

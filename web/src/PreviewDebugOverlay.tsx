@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react';
+import { PROTOCOL, stationSocketUrl } from './stream';
+
+/** Debug view modes of the camera preview (docs/08 §8.2, FR-DET-012). */
+export const DEBUG_VIEWS = [
+  { value: 'raw', label: 'Image only' },
+  { value: 'roi', label: 'ROI and candidates' },
+  { value: 'edges+fit', label: 'Edges and fit' },
+  { value: 'mask', label: 'Threshold mask' },
+  { value: 'all', label: 'All' },
+] as const;
+export type DebugView = (typeof DEBUG_VIEWS)[number]['value'];
+
+interface Roi {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+interface Circle {
+  u: number;
+  v: number;
+  r: number;
+}
+interface Mask {
+  roi: Roi;
+  scale: number;
+  width: number;
+  height: number;
+  png: string;
+}
+interface DebugCall {
+  roi: Roi;
+  predicted: [number, number] | null;
+  fused: Circle | null;
+  per_method: {
+    method: string;
+    candidates: Circle[];
+    edges?: { u: number; v: number; inlier: boolean }[];
+    mask?: Mask;
+  }[];
+}
+interface PreviewDebug {
+  w: number;
+  h: number;
+  calls: DebugCall[];
+  /** Calibrated centre of each calibrated target, raw pixels (docs/08 §8.2). */
+  centres?: { target_id: string; u: number; v: number }[];
+}
+
+/**
+ * Asks the station for the debug data of `view` over its own WebSocket
+ * connection (`preview.config`, docs/17 §3.5.3). It returns the newest
+ * `preview.debug` data and the newest mask, which comes at most 5 fps.
+ */
+function usePreviewDebug(view: DebugView) {
+  const [debug, setDebug] = useState<PreviewDebug | null>(null);
+  const [mask, setMask] = useState<Mask | null>(null);
+  useEffect(() => {
+    const socket = new WebSocket(stationSocketUrl());
+    socket.onopen = () => {
+      const clientId = `preview-debug-${Math.random().toString(36).slice(2)}`;
+      socket.send(
+        JSON.stringify({
+          type: 'hello',
+          data: { protocol: PROTOCOL, client_id: clientId, want: ['preview'] },
+        }),
+      );
+      socket.send(JSON.stringify({ type: 'preview.config', data: { debug: view } }));
+    };
+    socket.onmessage = (event: MessageEvent) => {
+      if (typeof event.data !== 'string') return;
+      const message = JSON.parse(event.data) as { type?: string; data?: PreviewDebug };
+      if (message.type !== 'preview.debug' || !message.data) return;
+      const data = message.data;
+      setDebug(data);
+      const found = data.calls.flatMap((call) => call.per_method).find((method) => method.mask);
+      if (found?.mask) setMask(found.mask);
+    };
+    return () => socket.close();
+  }, [view]);
+  return { debug, mask };
+}
+
+/**
+ * Draws the debug vectors over the preview image; the image itself is not
+ * changed. The calibrated centre crosshair is the one of `targetId`.
+ */
+export default function PreviewDebugOverlay({ view, targetId }: { view: DebugView; targetId: string }) {
+  const { debug, mask } = usePreviewDebug(view);
+  if (!debug) return null;
+  const centre = debug.centres?.find((item) => item.target_id === targetId);
+  const show = (...views: DebugView[]) => view === 'all' || views.includes(view);
+  const rect = (roi: Roi) => ({ x: roi.x0, y: roi.y0, width: roi.x1 - roi.x0, height: roi.y1 - roi.y0 });
+  return (
+    <svg
+      className="preview-debug-overlay"
+      viewBox={`0 0 ${debug.w} ${debug.h}`}
+      data-view={view}
+      aria-label="Detection debug overlay"
+      role="img"
+    >
+      {show('mask') && mask && (
+        <image
+          className="debug-mask"
+          href={`data:image/png;base64,${mask.png}`}
+          x={mask.roi.x0}
+          y={mask.roi.y0}
+          width={mask.width * mask.scale}
+          height={mask.height * mask.scale}
+          preserveAspectRatio="none"
+        />
+      )}
+      {debug.calls.map((call, index) => (
+        <g key={index}>
+          {show('roi', 'mask') && <rect className="debug-roi" {...rect(call.roi)} />}
+          {show('roi') &&
+            call.per_method.flatMap((method) =>
+              method.candidates.map((c, i) => (
+                <circle key={`${method.method}-${i}`} className="debug-candidate" cx={c.u} cy={c.v} r={c.r} />
+              )),
+            )}
+          {show('roi') && call.predicted && (
+            <path
+              className="debug-prediction"
+              d={`M${call.predicted[0] - 6} ${call.predicted[1]}h12M${call.predicted[0]} ${call.predicted[1] - 6}v12`}
+            />
+          )}
+          {show('edges+fit') &&
+            call.per_method.flatMap((method) =>
+              (method.edges ?? []).map((edge, i) => (
+                <circle
+                  key={`${method.method}-e${i}`}
+                  className={edge.inlier ? 'debug-edge-inlier' : 'debug-edge-outlier'}
+                  cx={edge.u}
+                  cy={edge.v}
+                  r={1.5}
+                />
+              )),
+            )}
+          {show('roi', 'edges+fit') && call.fused && (
+            <circle className="debug-fit" cx={call.fused.u} cy={call.fused.v} r={call.fused.r} />
+          )}
+        </g>
+      ))}
+      {centre && (
+        <path
+          className="debug-centre"
+          data-u={centre.u}
+          data-v={centre.v}
+          d={`M${centre.u - 12} ${centre.v}h24M${centre.u} ${centre.v - 12}v24`}
+        />
+      )}
+    </svg>
+  );
+}

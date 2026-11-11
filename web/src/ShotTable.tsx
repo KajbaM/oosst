@@ -2,7 +2,8 @@ import { memo } from 'react';
 import { Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { formatMetricValue, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
-import { shotLabel } from './SessionRuntime';
+import { t } from './i18n';
+import { shotLabel, shotName } from './shotNumbers';
 import { shotDirection } from './ShotSummary';
 import type { Shot } from './types';
 import { jsonCodec, useViewSetting } from './viewSettings';
@@ -172,8 +173,8 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
               <td>
                 <button
                   className="button button-secondary icon-button"
-                  aria-label={`Replay shot ${shot.number}`}
-                  title={`Replay shot ${shot.number}`}
+                  aria-label={t('shot.replay', { shot: shotName(shot) })}
+                  title={t('shot.replay', { shot: shotName(shot) })}
                   onClick={() => onReplay(shot.number)}
                 >
                   <Play size={13} />
@@ -184,7 +185,7 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
                   {shot.status === 'deleted' ? (
                     <button
                       className="button button-secondary icon-button"
-                      aria-label={`Restore shot ${shot.number}`}
+                      aria-label={t('shot.restore', { shot: shotName(shot) })}
                       title="Restore shot"
                       onClick={() => onEdit('shot.restore', shot.id ?? shot.number - 1)}
                     >
@@ -193,7 +194,7 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
                   ) : (
                     <button
                       className="button button-secondary icon-button"
-                      aria-label={`Delete shot ${shot.number}`}
+                      aria-label={t('shot.delete', { shot: shotName(shot) })}
                       title="Delete shot"
                       onClick={() => onEdit('shot.delete', shot.id ?? shot.number - 1)}
                     >

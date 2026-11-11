@@ -10,17 +10,23 @@ use std::{
     time::Instant,
 };
 
+mod aim;
 pub(crate) mod bandwidth;
 pub(crate) mod controls;
+pub(crate) mod debug;
 mod devices;
+pub(crate) mod frame_time;
+#[cfg(target_os = "linux")]
+mod luma;
 #[cfg(target_os = "linux")]
 mod nodes;
 mod source;
 #[cfg(target_os = "linux")]
 pub(crate) mod sysfs;
 
+pub use aim::{with_camera, CalibrationVersion, CalibrationVersions};
 use devices::simulator_for;
-pub use devices::{controls, enumerate, modes, set_control, set_mode};
+pub use devices::{controls, enumerate, modes, reapply, set_control, set_mode};
 pub use source::{FrameSource, RawFrame, SourceFormat};
 
 struct LatestLumaFrame {
@@ -33,6 +39,9 @@ struct LatestLumaFrame {
 struct PipelineCounters {
     session_capture: AtomicBool,
     history: Vec<arc_swap::ArcSwapOption<TimedDetection>>,
+    /// The valid sample that the tracker holds for look-ahead after the
+    /// newest frame (FR-DET-009, docs/08 §6.2), if any.
+    held: arc_swap::ArcSwapOption<TimedDetection>,
     latest_frame: arc_swap::ArcSwapOption<LatestLumaFrame>,
     started_at: Instant,
     elapsed_us: AtomicU64,
@@ -49,6 +58,12 @@ struct PipelineCounters {
     processing_us: AtomicU64,
     last_processed_sequence: AtomicU64,
     last_driver_timestamp_us: AtomicI64,
+    /// Frames timed by the arrival time: no usable driver timestamp
+    /// (FR-CAP-003, A10).
+    timestamp_fallbacks: AtomicU64,
+    /// Frames timed by the driver timestamp without the mid-exposure
+    /// correction: the exposure time is not known (FR-CAP-003, A10).
+    exposure_unknown: AtomicU64,
     /// Latest tracker counters (gating, spikes, drops), for diagnostics.
     tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
     /// Latest per-method detector work counters (FR-SET-004), copied from
@@ -61,6 +76,11 @@ struct PipelineCounters {
     delivered_fps_bits: AtomicU64,
     /// Why the capture stopped, when it stopped with an error.
     error: arc_swap::ArcSwapOption<String>,
+    /// Samples that the vision thread overwrote in the history ring before
+    /// the input loop forwarded them to the session actor (A10).
+    forward_overruns: AtomicU64,
+    /// Debug channel counters (FR-DET-012).
+    debug: debug::DebugCounters,
 }
 
 /// The vision worker's detector settings and work counters since those
@@ -123,6 +143,7 @@ impl Default for PipelineCounters {
         Self {
             session_capture: AtomicBool::new(false),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
+            held: arc_swap::ArcSwapOption::empty(),
             latest_frame: arc_swap::ArcSwapOption::empty(),
             started_at: Instant::now(),
             elapsed_us: AtomicU64::new(0),
@@ -139,11 +160,15 @@ impl Default for PipelineCounters {
             processing_us: AtomicU64::new(0),
             last_processed_sequence: AtomicU64::new(0),
             last_driver_timestamp_us: AtomicI64::new(0),
+            timestamp_fallbacks: AtomicU64::new(0),
+            exposure_unknown: AtomicU64::new(0),
             tracker: arc_swap::ArcSwapOption::empty(),
             detection: arc_swap::ArcSwapOption::empty(),
             period_us: AtomicI64::new(0),
             delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
             error: arc_swap::ArcSwapOption::empty(),
+            forward_overruns: AtomicU64::new(0),
+            debug: debug::DebugCounters::default(),
         }
     }
 }
@@ -153,8 +178,52 @@ struct TimedDetection {
     /// The tracker's released sample (docs/08 §8.1); only VALID samples
     /// carry a usable centre.
     sample: oosst_core::vision::AimSample,
+    /// The tracker joined this valid sample to the previous valid sample
+    /// across a short gap (FR-DET-010, docs/08 §6.3).
+    interpolated_join: bool,
     width: u32,
     height: u32,
+}
+
+impl PipelineCounters {
+    /// Stores one tracker call's output for the input loop: the released
+    /// samples in the history ring (A4: overwrite the oldest, never wait),
+    /// then the held sample. `at` maps a sample time to its instant. The
+    /// held sample is stored last, so a reader that loads it first also
+    /// finds every sample released before it (FR-DET-009).
+    fn record_released(
+        &self,
+        released: &oosst_core::vision::Released,
+        at: impl Fn(i64) -> Instant,
+        (width, height): (u32, u32),
+    ) {
+        for item in released.iter() {
+            let sample = item.sample;
+            if sample.is_valid() {
+                self.detected.fetch_add(1, Ordering::Relaxed);
+            }
+            self.history[sample.seq as usize % self.history.len()].store(Some(Arc::new(
+                TimedDetection {
+                    at: at(sample.t_us),
+                    sample,
+                    interpolated_join: item.interpolated_join,
+                    width,
+                    height,
+                },
+            )));
+            self.last_processed_sequence
+                .store(sample.seq, Ordering::Relaxed);
+        }
+        self.held.store(released.held.map(|sample| {
+            Arc::new(TimedDetection {
+                at: at(sample.t_us),
+                sample,
+                interpolated_join: released.held_interpolated_join,
+                width,
+                height,
+            })
+        }));
+    }
 }
 
 impl TimedDetection {
@@ -188,7 +257,7 @@ pub struct ShotContext {
 
 /// A valid tracker sample for tests that inject camera history.
 #[cfg(test)]
-fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
+pub(crate) fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::AimSample {
     oosst_core::vision::AimSample {
         t_us: 0,
         seq,
@@ -204,6 +273,19 @@ fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core::vision::Ai
 }
 
 impl PipelineCounters {
+    /// Counts a frame time that is not the mid-exposure driver time
+    /// (FR-CAP-003, A10).
+    fn count_frame_time(&self, time: &frame_time::FrameTime) {
+        if !time.fallback() {
+            return;
+        }
+        let counter = match time.source {
+            frame_time::FrameTimeSource::Arrival => &self.timestamp_fallbacks,
+            _ => &self.exposure_unknown,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// The requested and delivered rates (FR-CAP-012). `low` is true when
     /// the delivered rate is below `warn_pct` % of the requested rate.
     fn rate(&self, warn_pct: f64) -> Value {
@@ -261,6 +343,10 @@ impl PipelineCounters {
             "backpressure_drops": self.backpressure_drops.load(Ordering::Relaxed),
             "last_processed_sequence": self.last_processed_sequence.load(Ordering::Relaxed),
             "last_driver_timestamp_us": self.last_driver_timestamp_us.load(Ordering::Relaxed),
+            "timestamp_fallbacks": self.timestamp_fallbacks.load(Ordering::Relaxed),
+            "exposure_unknown": self.exposure_unknown.load(Ordering::Relaxed),
+            "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
+            "debug": self.debug.to_json(),
             "rate": self.rate(warn_pct),
             "error": self.error.load_full().map(|error| (*error).clone()),
         })
@@ -280,9 +366,25 @@ pub struct CameraSettings {
     /// station finds the camera again by this identity when its id is not
     /// found, for example after `/dev/video*` renumbering.
     pub identities: BTreeMap<String, oosst_core::devices::identity::DeviceIdentity>,
+    /// The current equipment profile (FR-PRO-002). The New session dialog
+    /// will choose it per session (FR-SES-001).
+    pub selected_equipment_id: Option<String>,
 }
 
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
+/// The camera part of an equipment profile (`equipment_profile.camera_json`,
+/// docs/16 §4.1, §4.7; FR-PRO-002, FR-CAP-007): the identity and id of the
+/// last camera used, the mode and the control values by control id. The
+/// control values apply to the selected camera.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct EquipmentCamera {
+    pub device_id: Option<String>,
+    pub identity: Option<oosst_core::devices::identity::DeviceIdentity>,
+    pub mode: Option<CameraModeSetting>,
+    pub controls: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct CameraModeSetting {
     pub fourcc: String,
     pub width: u32,
@@ -341,6 +443,7 @@ impl Default for CameraSettings {
             modes: BTreeMap::new(),
             calibrations: BTreeMap::new(),
             identities: BTreeMap::new(),
+            selected_equipment_id: None,
         }
     }
 }
@@ -353,19 +456,50 @@ pub struct TrackingInputs {
     /// Target of the running camera session; selects the calibration whose
     /// radius locks the tracker. `None` outside camera sessions.
     pub target_id: arc_swap::ArcSwapOption<String>,
+    /// Debug modes of the preview clients (FR-DET-012).
+    pub debug: debug::DebugDemand,
+}
+
+/// One tracker sample of one camera frame for the session actor
+/// (FR-TRK-001, FR-DET-010). Valid and rejected samples both go to the
+/// actor, so its aiming state machine sees every frame (docs/08 §7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraSample {
+    /// The frame time as an instant.
+    pub at: Instant,
+    /// The released tracker sample: frame seq, raw pixels, confidence,
+    /// methods and flags. The `REJ_*` flag bits give the reject reason.
+    pub sample: oosst_core::vision::AimSample,
+    /// Calibrated aim point. `None` for a sample that is not valid, or
+    /// that does not match the calibration.
+    pub aim: Option<oosst_core::AimPosition>,
+    /// The tracker joined this sample to the previous valid sample across
+    /// a short gap (FR-DET-010, docs/08 §6.3).
+    pub interpolated_join: bool,
+    /// The tracker holds this valid sample for its look-ahead frame
+    /// (FR-DET-009, docs/08 §6.2). The classified sample follows.
+    pub provisional: bool,
+    /// The raw frame of the transform that gave `aim` (FR-DATA-007).
+    pub raw_frame: Option<crate::history::RawFrame>,
 }
 
 /// Result of [`CameraSettingsStore::live_aims_since`].
 #[derive(Default)]
 pub struct LiveAims {
-    /// Valid calibrated samples newer than the requested sequence.
-    pub samples: Vec<(u64, Instant, oosst_core::AimPosition)>,
+    /// Every sample newer than the requested sequence, in sequence order.
+    pub samples: Vec<CameraSample>,
+    /// The sample that the tracker holds for look-ahead, when it is newer
+    /// than every classified sample (FR-DET-009).
+    pub provisional: Option<CameraSample>,
     /// Newest processed sequence (valid or not).
     pub latest_seq: Option<u64>,
-    /// Arrival time of the newest valid sample.
-    pub last_valid_at: Option<Instant>,
-    /// Gap without valid samples after which tracking is lost.
+    /// Arrival time of the newest sample, valid or not.
+    pub last_sample_at: Option<Instant>,
+    /// Time without samples after which the input loop reports a stall.
     pub gap_break: std::time::Duration,
+    /// The calibration version of the aim points; `None` without a
+    /// version (FR-CAL-015).
+    pub calib_version_id: Option<String>,
 }
 
 pub struct CameraSettingsStore {
@@ -380,8 +514,14 @@ pub struct CameraSettingsStore {
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
     settings: RwLock<CameraSettings>,
+    /// The current equipment profile id and its camera part. When it is
+    /// set, it holds the control values and the mode (FR-CAP-007).
+    equipment: RwLock<Option<(String, EquipmentCamera)>>,
     load_error: Option<String>,
     performance: RwLock<BTreeMap<String, Arc<PipelineCounters>>>,
+    /// The current calibration versions of the current equipment profile
+    /// (FR-CAL-015). Swapped in whole, read without waiting (A4).
+    versions: arc_swap::ArcSwap<CalibrationVersions>,
 }
 
 impl CameraSettingsStore {
@@ -404,6 +544,7 @@ impl CameraSettingsStore {
     /// A store with a calibrated synthetic camera (`synthetic-audio-camera`,
     /// 96×96 px, 1 px/mm, target `issf_10m_air_pistol`) and the frames
     /// `(arrival, u, v, valid)`. NaN coordinates mean no detection.
+    /// Nothing is saved to disk.
     #[cfg(test)]
     pub fn with_test_frames(frames: &[(Instant, f64, f64, bool)]) -> Self {
         let id = "synthetic-audio-camera";
@@ -431,9 +572,11 @@ impl CameraSettingsStore {
             tracking: TrackingInputs::default(),
             capture_start: Mutex::new(()),
             path: PathBuf::new(),
-            persist: true,
+            persist: false,
             simulator: None,
             settings: RwLock::new(settings),
+            equipment: RwLock::new(None),
+            versions: arc_swap::ArcSwap::default(),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         };
@@ -446,6 +589,7 @@ impl CameraSettingsStore {
             counters.history[index % counters.history.len()].store(Some(Arc::new(
                 TimedDetection {
                     at,
+                    interpolated_join: false,
                     width: 96,
                     height: 96,
                     sample,
@@ -456,6 +600,21 @@ impl CameraSettingsStore {
             .last_processed_sequence
             .store(frames.len().saturating_sub(1) as u64, Ordering::Relaxed);
         store
+    }
+
+    /// Stores one tracker call's output of the test camera `id` as the
+    /// vision thread does. Sample times count from `started`.
+    #[cfg(test)]
+    pub fn record_test_output(
+        &self,
+        id: &str,
+        released: &oosst_core::vision::Released,
+        started: Instant,
+        size: (u32, u32),
+    ) {
+        let counters = self.performance.read().expect("performance")[id].clone();
+        let at = |t_us: i64| started + std::time::Duration::from_micros(t_us.max(0) as u64);
+        counters.record_released(released, at, size);
     }
 
     pub fn load() -> Self {
@@ -478,6 +637,8 @@ impl CameraSettingsStore {
             persist: true,
             simulator: None,
             settings: RwLock::new(settings),
+            equipment: RwLock::new(None),
+            versions: arc_swap::ArcSwap::default(),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -507,6 +668,8 @@ impl CameraSettingsStore {
             persist: false,
             simulator: Some(simulator),
             settings: RwLock::new(settings),
+            equipment: RwLock::new(None),
+            versions: arc_swap::ArcSwap::default(),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -556,17 +719,21 @@ impl CameraSettingsStore {
         }
     }
 
-    /// Every valid tracker sample newer than `after_seq`, in sequence order
-    /// (A6: nothing between polls is skipped), plus the time of the newest
-    /// valid sample and the gap after which tracking counts as lost.
+    /// Every tracker sample newer than `after_seq`, valid or rejected, in
+    /// sequence order (A6, FR-TRK-001). The history ring is the bounded
+    /// queue between the vision thread and the input loop: the vision
+    /// thread overwrites the oldest entry and never waits (A4). Samples
+    /// overwritten before this call are counted in `forward_overruns`
+    /// (A10).
     pub fn live_aims_since(&self, id: &str, target_id: &str, after_seq: Option<u64>) -> LiveAims {
         let mut result = LiveAims {
             gap_break: self.gap_break(id),
             ..LiveAims::default()
         };
-        let Some(calibration) = self.calibration_for(id, target_id) else {
+        let Ok(calibration) = self.aim_calibration(id, target_id) else {
             return result;
         };
+        result.calib_version_id.clone_from(&calibration.version_id);
         let Some(counters) = self
             .performance
             .read()
@@ -576,6 +743,9 @@ impl CameraSettingsStore {
         else {
             return result;
         };
+        // Load the held sample before the history: the vision thread
+        // stores it after the samples released with it.
+        let held = counters.held.load_full();
         let mut history: Vec<_> = counters
             .history
             .iter()
@@ -586,36 +756,43 @@ impl CameraSettingsStore {
         // A restarted pipeline starts its sequence again; start over then.
         let after_seq = after_seq.filter(|after| newest.is_some_and(|newest| newest >= *after));
         result.latest_seq = newest.or(after_seq);
-        result.last_valid_at = history
-            .iter()
-            .filter(|sample| sample.sample.is_valid())
-            .map(|sample| sample.at)
-            .max();
+        result.last_sample_at = history.iter().map(|sample| sample.at).max();
+        if let (Some(after), Some(newest)) = (after_seq, newest) {
+            let capacity = counters.history.len() as u64;
+            let lost = newest.saturating_sub(after).saturating_sub(capacity);
+            counters.forward_overruns.fetch_add(lost, Ordering::Relaxed);
+        }
         let fresh = |sample: &TimedDetection| match after_seq {
             Some(after) => sample.sample.seq > after,
             // First poll: only samples from the last gap-break interval.
             None => sample.at.elapsed() <= result.gap_break,
         };
+        let forward = |sample: &TimedDetection, provisional: bool| {
+            let matches = sample.width == calibration.camera.image_width
+                && sample.height == calibration.camera.image_height;
+            let aim = sample
+                .centre()
+                .filter(|_| matches)
+                .and_then(|(u, v)| calibration.transform.raw_to_aim(u, v).ok());
+            CameraSample {
+                at: sample.at,
+                sample: sample.sample,
+                raw_frame: aim.map(|_| crate::history::RawFrame {
+                    width_px: calibration.camera.image_width,
+                    height_px: calibration.camera.image_height,
+                    auto_px_per_mm: calibration.camera.px_per_nominal_mm,
+                }),
+                aim,
+                interpolated_join: sample.interpolated_join,
+                provisional,
+            }
+        };
         for sample in history.iter().filter(|sample| fresh(sample)) {
-            let Some((u, v)) = sample.centre() else {
-                continue;
-            };
-            if sample.width != calibration.image_width || sample.height != calibration.image_height
-            {
-                continue;
-            }
-            if let Ok(aim) = oosst_core::camera_to_aim(
-                u,
-                v,
-                sample.width,
-                sample.height,
-                calibration.px_per_nominal_mm,
-                calibration.zero_x_mm,
-                calibration.zero_y_mm,
-            ) {
-                result.samples.push((sample.sample.seq, sample.at, aim));
-            }
+            result.samples.push(forward(sample, false));
         }
+        result.provisional = held
+            .filter(|held| newest.is_none_or(|newest| held.sample.seq > newest) && fresh(held))
+            .map(|held| forward(&held, true));
         result
     }
 
@@ -706,9 +883,7 @@ impl CameraSettingsStore {
         at: Instant,
         motion: Option<(i64, f64)>,
     ) -> Result<ShotContext, String> {
-        let calibration = self
-            .calibration_for(id, target_id)
-            .ok_or("Lock camera scale first")?;
+        let calibration = self.aim_calibration(id, target_id)?;
         let counters = self
             .performance
             .read()
@@ -730,7 +905,8 @@ impl CameraSettingsStore {
             }
         };
         let same_mode = |sample: &TimedDetection| {
-            sample.width == calibration.image_width && sample.height == calibration.image_height
+            sample.width == calibration.camera.image_width
+                && sample.height == calibration.camera.image_height
         };
         let mut mode_changed = false;
         let valid: Vec<_> = history
@@ -779,25 +955,19 @@ impl CameraSettingsStore {
                 }
             })
             .and_then(|(u, v, approx)| {
-                oosst_core::camera_to_aim(
-                    u,
-                    v,
-                    calibration.image_width,
-                    calibration.image_height,
-                    calibration.px_per_nominal_mm,
-                    calibration.zero_x_mm,
-                    calibration.zero_y_mm,
-                )
-                .map(|aim| TriggerAim {
-                    aim,
-                    pos_approx: approx,
-                })
-                .map_err(|error| format!("Invalid aim: {error:?}"))
+                calibration
+                    .transform
+                    .raw_to_aim(u, v)
+                    .map(|aim| TriggerAim {
+                        aim,
+                        pos_approx: approx,
+                    })
+                    .map_err(|error| format!("Invalid aim: {error:?}"))
             });
         // G7 uses the raw (pre-gate) detections of all frames, in
         // scale-only millimetres.
         let motion = motion.map(|(window_us, speed_mm_s)| {
-            let scale = calibration.px_per_nominal_mm;
+            let scale = calibration.transform.px_per_mm;
             let samples: Vec<_> = history
                 .iter()
                 .filter(|sample| same_mode(sample))
@@ -916,6 +1086,11 @@ impl CameraSettingsStore {
         device_id: &str,
         identity: Option<oosst_core::devices::identity::DeviceIdentity>,
     ) -> Result<(), String> {
+        // The current equipment profile uses the selected camera.
+        self.update_equipment(|camera| {
+            camera.device_id = Some(device_id.to_owned());
+            camera.identity.clone_from(&identity);
+        });
         self.update(|settings| {
             settings.selected_device_id = Some(device_id.to_owned());
             if let Some(identity) = identity {
@@ -964,7 +1139,93 @@ impl CameraSettingsStore {
             .clone()
     }
 
+    /// The current equipment profile id and its camera part.
+    pub fn equipment(&self) -> Option<(String, EquipmentCamera)> {
+        self.equipment
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Makes `id` the current equipment profile without a camera part and
+    /// without a save.
+    #[cfg(test)]
+    pub fn set_test_equipment(&self, id: &str) {
+        *self
+            .equipment
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((id.to_owned(), EquipmentCamera::default()));
+    }
+
+    /// Makes `id` the current equipment profile with its camera part
+    /// (FR-PRO-002). Its control values and mode apply at the next
+    /// (re)open of the camera. The selection is saved in the settings file.
+    pub fn set_equipment(&self, id: &str, camera: EquipmentCamera) -> Result<(), String> {
+        *self
+            .equipment
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((id.to_owned(), camera));
+        if self.snapshot().selected_equipment_id.as_deref() == Some(id) {
+            return Ok(());
+        }
+        self.update(|settings| settings.selected_equipment_id = Some(id.to_owned()))
+    }
+
+    /// The per-device values of the selected camera, as an equipment camera
+    /// part. Before FR-CAP-007 the station stored the control values per
+    /// camera; they become the content of the default profile.
+    pub fn legacy_camera(&self) -> EquipmentCamera {
+        let settings = self.snapshot();
+        let device = settings.selected_device_id.clone();
+        let get = |device: &String| {
+            (
+                settings.identities.get(device).cloned(),
+                settings.modes.get(device).cloned(),
+                settings.controls.get(device).cloned().unwrap_or_default(),
+            )
+        };
+        let (identity, mode, controls) = device.as_ref().map(get).unwrap_or_default();
+        EquipmentCamera {
+            device_id: device,
+            identity,
+            mode,
+            controls,
+        }
+    }
+
+    /// Changes the camera part of the current profile. Returns false when
+    /// no profile is current.
+    fn update_equipment(&self, change: impl FnOnce(&mut EquipmentCamera)) -> bool {
+        let mut equipment = self
+            .equipment
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        equipment
+            .as_mut()
+            .map(|(_, camera)| change(camera))
+            .is_some()
+    }
+
+    /// The camera part of the current profile when it applies to the
+    /// camera `device_id` (the profile camera, or a profile without one).
+    fn equipment_for(&self, device_id: &str) -> Option<Option<EquipmentCamera>> {
+        self.equipment().map(|(_, camera)| {
+            camera
+                .device_id
+                .as_deref()
+                .is_none_or(|id| id == device_id)
+                .then_some(camera)
+        })
+    }
+
+    /// Stores a control value in the current equipment profile
+    /// (FR-CAP-007). The settings file keeps the last value per camera,
+    /// which applies when no profile is current.
     fn save_control(&self, device_id: &str, control_id: &str, value: Value) -> Result<(), String> {
+        self.update_equipment(|camera| {
+            camera.controls.insert(control_id.to_owned(), value.clone());
+        });
         self.update(|settings| {
             settings
                 .controls
@@ -975,13 +1236,17 @@ impl CameraSettingsStore {
     }
 
     fn save_mode(&self, device_id: &str, mode: CameraModeSetting) -> Result<(), String> {
+        self.update_equipment(|camera| camera.mode = Some(mode.clone()));
         self.update(|settings| {
             settings.modes.insert(device_id.to_owned(), mode);
         })
     }
 
     fn mode_for(&self, device_id: &str) -> Option<CameraModeSetting> {
-        self.snapshot().modes.get(device_id).cloned()
+        self.equipment_for(device_id)
+            .flatten()
+            .and_then(|camera| camera.mode)
+            .or_else(|| self.snapshot().modes.get(device_id).cloned())
     }
 
     fn save_calibration(
@@ -1031,6 +1296,9 @@ impl CameraSettingsStore {
     }
 
     fn saved_controls(&self, device_id: &str) -> BTreeMap<String, Value> {
+        if let Some(camera) = self.equipment_for(device_id) {
+            return camera.map(|camera| camera.controls).unwrap_or_default();
+        }
         self.snapshot()
             .controls
             .get(device_id)

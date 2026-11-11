@@ -64,6 +64,16 @@ function aims(mock: Mock, from: number, to: number, position: (index: number) =>
   }
 }
 
+// A test can end while the page still has requests in flight, for example
+// after a final reload. Their route handlers then fulfil on a closed page,
+// and Playwright reports "Target page, context or browser has been closed"
+// after the test body passed. Remove the handlers, then leave the app so
+// the mocked WebSocket closes before the page closes.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+});
+
 const wiggle = (index: number): [number, number] => [Math.sin(index * 0.05) * 6, Math.cos(index * 0.07) * 5];
 
 async function pixelCount(page: Page, colors: string[]) {
@@ -310,19 +320,22 @@ test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', 
   expect(await zoomOf()).toBeGreaterThan(10);
 });
 
-test('FR-LIVE-002 interpolated segments are dashed, solid or hidden', async ({ page }) => {
+test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);
   await page.getByLabel('Zoom mode').selectOption('fit_black');
   const canvas = page.locator('canvas.target-canvas');
   // 10 ms samples with one missing sample (within `trace.interp_max_ms`).
+  // One sample at the normal interval carries the station flag
+  // `INTERP_JOIN` (bit 12, FR-DET-010), so its join is interpolated too.
   let t = 0;
   for (let index = 0; index < 80; index++) {
     t += index % 8 === 7 ? 20_000 : 10_000;
-    mock.send({ type: 'aim', seq: index + 1, t_us: t, data: { x_mm: -24 + t / 16_000, y_mm: 4 } });
+    const flags = index === 3 ? 0x1001 : undefined;
+    mock.send({ type: 'aim', seq: index + 1, t_us: t, data: { x_mm: -24 + t / 16_000, y_mm: 4, flags } });
   }
   await expect(canvas).toHaveAttribute('data-trace-points', '80');
-  await expect(canvas).toHaveAttribute('data-interpolated-segments', '10');
+  await expect(canvas).toHaveAttribute('data-interpolated-segments', '11');
   const green = '#29a34a';
   const [dashed] = await pixelCount(page, [green]);
   await page.locator('.display-options > summary').click();

@@ -22,11 +22,15 @@ use tokio::{
 
 mod app_settings;
 mod audio;
+mod calibration_api;
+mod calibration_sync;
 mod camera;
 mod cli;
 mod device_link;
 mod device_watch;
 mod diagnostics;
+mod disciplines;
+mod equipment_api;
 mod history;
 mod hub;
 mod presets;
@@ -35,6 +39,7 @@ mod security;
 mod session_actor;
 mod session_api;
 mod sessions_api;
+mod shooters_api;
 mod shot_decision;
 mod sim;
 mod ws;
@@ -203,6 +208,28 @@ async fn main() -> anyhow::Result<()> {
         stats,
         hub,
     };
+    let debug_events = state.events.clone();
+    state
+        .camera_settings
+        .tracking
+        .debug
+        .set_publisher(Box::new(move |t_us, data| {
+            // No receiver only means that no hub runs yet.
+            let _ = debug_events.send(ServerEvent {
+                kind: "preview.debug",
+                ch: hub::PREVIEW,
+                seq: 0,
+                t_us,
+                data,
+            });
+        }));
+    if let Err(error) = equipment_api::start(&state).await {
+        tracing::warn!(%error, "current equipment profile not applied");
+    }
+    // The camera path uses the versions from now on (docs/16 §4.7a).
+    if let Err(error) = calibration_sync::import(&state).await {
+        tracing::warn!(%error, "camera calibrations not imported as versions");
+    }
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
 
@@ -305,6 +332,7 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/session",
             get(session_api::session).post(session_api::new_session),
         )
+        .route("/api/v1/disciplines", get(disciplines::list))
         .route("/api/v1/presets", get(session_api::presets_list))
         .route("/api/v1/presets/{id}", get(session_api::preset))
         .route("/api/v1/history/sessions", get(history_sessions))
@@ -343,6 +371,44 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route(
             "/api/v1/sessions/{id}/recompute",
             post(sessions_api::recompute),
+        )
+        .route(
+            "/api/v1/sessions/{id}/correct-shot",
+            post(sessions_api::correct_shot),
+        )
+        .route(
+            "/api/v1/sessions/{id}/recalibrate",
+            post(sessions_api::recalibrate),
+        )
+        .route(
+            "/api/v1/shooters",
+            get(shooters_api::list).post(shooters_api::create),
+        )
+        .route(
+            "/api/v1/shooters/{id}",
+            get(shooters_api::get).patch(shooters_api::update),
+        )
+        .route(
+            "/api/v1/equipment",
+            get(equipment_api::list).post(equipment_api::create),
+        )
+        .route("/api/v1/equipment/current", put(equipment_api::select))
+        .route(
+            "/api/v1/equipment/{id}",
+            get(equipment_api::get).patch(equipment_api::update),
+        )
+        .route("/api/v1/calibration-profiles", get(calibration_api::list))
+        .route(
+            "/api/v1/calibration-profiles/current",
+            get(calibration_api::current).patch(calibration_api::update_current),
+        )
+        .route(
+            "/api/v1/calibration-profiles/{id}",
+            get(calibration_api::get),
+        )
+        .route(
+            "/api/v1/calibration-profiles/{id}/versions",
+            get(calibration_api::versions),
         )
         .route("/api/v1/session/action", post(session_api::action))
         .route(
@@ -456,18 +522,9 @@ async fn patch_app_settings(
     state: &AppState,
     patch: Value,
 ) -> Result<Arc<oosst_core::settings::Settings>, (StatusCode, String)> {
-    let store = Arc::clone(&state.app_settings);
-    let settings = tokio::task::spawn_blocking(move || store.patch(&patch))
+    equipment_api::patch_settings(state, patch)
         .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
-    state
-        .camera_settings
-        .tracking
-        .app
-        .store(Arc::clone(&settings));
-    state.audio.apply_settings(Arc::clone(&settings));
-    Ok(settings)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -597,33 +654,9 @@ async fn app_settings_patch(
     State(state): State<AppState>,
     Json(patch): Json<Value>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let store = Arc::clone(&state.app_settings);
-    let result = tokio::task::spawn_blocking(move || store.patch(&patch))
-        .await
-        .map_err(|error| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"errors": [error.to_string()]})),
-            )
-        })?;
-    match result {
-        Ok(settings) => {
-            // Live settings reach the vision worker on its next frame.
-            state
-                .camera_settings
-                .tracking
-                .app
-                .store(Arc::clone(&settings));
-            let _ = state
-                .commands
-                .send(Command::GapBreak(gap_break_override(&settings)))
-                .await;
-            let _ = state
-                .commands
-                .send(Command::AppSettings(Arc::clone(&settings)))
-                .await;
-            Ok(Json(json!({"settings": *settings})))
-        }
+    // Live settings reach the vision worker on its next frame.
+    match equipment_api::patch_settings(&state, patch).await {
+        Ok(settings) => Ok(Json(json!({"settings": *settings}))),
         Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
     }
 }
@@ -663,6 +696,7 @@ async fn select_camera(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     camera::select_device(&state.camera_settings, &request.device_id)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    save_equipment_camera(&state).await?;
     Ok(Json(
         serde_json::to_value(state.camera_settings.snapshot()).unwrap_or(Value::Null),
     ))
@@ -684,6 +718,7 @@ async fn camera_set_mode(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let actual = camera::set_mode(&id, &mode, &state.camera_settings)
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    save_equipment_camera(&state).await?;
     serde_json::to_value(actual)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -704,9 +739,17 @@ async fn camera_set_control(
     Path((id, control_id)): Path<(String, String)>,
     Json(request): Json<CameraControlRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    camera::set_control(&id, &control_id, &request.value, &state.camera_settings)
-        .map(Json)
-        .map_err(|error| (StatusCode::BAD_REQUEST, error))
+    let value = camera::set_control(&id, &control_id, &request.value, &state.camera_settings)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    save_equipment_camera(&state).await?;
+    Ok(Json(value))
+}
+
+/// Stores a camera change in the current equipment profile (FR-CAP-007).
+async fn save_equipment_camera(state: &AppState) -> Result<(), (StatusCode, String)> {
+    equipment_api::save_camera(state)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn camera_performance(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
@@ -788,6 +831,14 @@ async fn camera_lock_scale(
         &state.camera_settings,
     )
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    calibration_sync::record(
+        &state,
+        &id,
+        &request.target_id,
+        history::calibration::VersionReason::Wizard,
+    )
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -806,6 +857,14 @@ async fn camera_set_zero(
         &state.camera_settings,
     )
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    calibration_sync::record(
+        &state,
+        &id,
+        &request.target_id,
+        history::calibration::VersionReason::Manual,
+    )
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
@@ -973,11 +1032,64 @@ fn target_data(id: &str) -> Option<&'static str> {
     }
 }
 
+/// The camera samples that the input loop forwarded last.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CameraCursor {
+    /// Newest classified sample seq.
+    classified: Option<u64>,
+    /// Newest provisional sample seq.
+    provisional: Option<u64>,
+    /// Calibration version of the forwarded samples (FR-CAL-015).
+    calib_version: Option<String>,
+}
+
+/// Forwards every classified camera sample since the last call, valid or
+/// rejected, in order and at its own time (A6, FR-TRK-001). Then forwards
+/// the held sample as provisional, once (FR-DET-009, docs/08 §6.2). A
+/// sample that is classified before a call is forwarded classified only.
+pub(crate) async fn forward_camera_samples(
+    store: &camera::CameraSettingsStore,
+    commands: &mpsc::Sender<Command>,
+    id: &str,
+    target_id: &str,
+    cursor: &mut CameraCursor,
+) -> camera::LiveAims {
+    let aims = store.live_aims_since(id, target_id, cursor.classified);
+    cursor.classified = aims.latest_seq;
+    // The session actor records a version change before the first sample
+    // of the new version (FR-CAL-015).
+    let first = aims.samples.first().or(aims.provisional.as_ref());
+    if let (Some(first), Some(version_id)) = (first, aims.calib_version_id.as_ref()) {
+        if cursor.calib_version.as_ref() != Some(version_id) {
+            cursor.calib_version = Some(version_id.clone());
+            let _ = commands
+                .send(Command::CalibrationVersion {
+                    at: first.at,
+                    version_id: version_id.clone(),
+                })
+                .await;
+        }
+    }
+    for sample in &aims.samples {
+        let _ = commands.send(Command::CameraSample(*sample)).await;
+    }
+    // The held sample is newer than every classified sample. It stays in
+    // its slot until the next frame, so forward each one once.
+    if let Some(held) = aims.provisional {
+        if cursor.provisional != Some(held.sample.seq) {
+            cursor.provisional = Some(held.sample.seq);
+            let _ = commands.send(Command::CameraSample(held)).await;
+        }
+    }
+    aims
+}
+
 async fn run_inputs(state: AppState) {
     let mut ticker = time::interval(Duration::from_millis(20));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut decider = shot_decision::ShotDecider::default();
-    let mut last_camera_sequence = None;
+    let mut camera_cursor = CameraCursor::default();
+    let mut camera_session = None;
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
     loop {
@@ -989,6 +1101,10 @@ async fn run_inputs(state: AppState) {
         let Ok(snapshot) = result.await else { break };
         let selected = state.camera_settings.snapshot().selected_device_id;
         let active = snapshot.status == "running" && snapshot.input_mode == "camera";
+        if camera_session != snapshot.session_id {
+            camera_session.clone_from(&snapshot.session_id);
+            camera_cursor = CameraCursor::default();
+        }
         // The session target selects the calibration that locks the
         // tracker's expected radius (docs/08 §3, §6.1).
         let tracking_target = active.then(|| snapshot.target_id.clone());
@@ -1020,40 +1136,31 @@ async fn run_inputs(state: AppState) {
                         state.camera_settings.link.lost(id, &error, None);
                     }
                 }
-                // Forward every valid sample since the last poll, in order
-                // and at its own time (A6). Short detection dropouts become
-                // small time gaps that the trace bridges; tracking is lost
-                // only after no valid sample for `trace.gap_break_ms`.
-                let aims = state.camera_settings.live_aims_since(
+                // The actor's aiming machine finds a tracking loss from the
+                // rejected samples. This loop reports a loss only when no
+                // sample arrives for `trace.gap_break_ms` (a stall).
+                let aims = forward_camera_samples(
+                    &state.camera_settings,
+                    &state.commands,
                     id,
                     &snapshot.target_id,
-                    last_camera_sequence,
-                );
-                last_camera_sequence = aims.latest_seq;
-                if !aims.samples.is_empty() {
+                    &mut camera_cursor,
+                )
+                .await;
+                if aims.samples.iter().any(|sample| sample.aim.is_some()) {
                     camera_visible = true;
                 }
-                for (_, at, aim) in aims.samples {
-                    let _ = state
-                        .commands
-                        .send(Command::CameraAim {
-                            at,
-                            x_mm: aim.x_mm,
-                            y_mm: aim.y_mm,
-                        })
-                        .await;
-                }
-                let lost = aims
-                    .last_valid_at
+                let stalled = aims
+                    .last_sample_at
                     .is_none_or(|at| at.elapsed() > aims.gap_break);
-                if camera_visible && lost {
+                if camera_visible && stalled {
                     camera_visible = false;
                     let _ = state.commands.send(Command::TrackingLost).await;
                 }
             }
         } else {
             state.camera_settings.stop_session_capture();
-            last_camera_sequence = None;
+            camera_cursor = CameraCursor::default();
             camera_visible = false;
             // No session wants the camera, so a loss is not retried.
             if state.camera_settings.link.status() == device_link::LinkStatus::Lost {
@@ -1101,8 +1208,7 @@ mod tests {
                     title: "Threshold integration".to_owned(),
                     target_id: "issf_10m_air_pistol".to_owned(),
                     input_mode: "camera".to_owned(),
-                    preset_id: None,
-                    projectile_mm: None,
+                    ..NewSessionSpec::default()
                 },
                 reply,
             })

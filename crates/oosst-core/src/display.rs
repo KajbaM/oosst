@@ -589,6 +589,7 @@ mod tests {
             t_us: 1_000_000,
             seq: 1,
             break_before: false,
+            interpolated_join: false,
         };
         let faded = color(
             point,

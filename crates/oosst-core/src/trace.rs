@@ -40,6 +40,11 @@ pub struct TracePoint {
     pub t_us: i64,
     pub seq: u64,
     pub break_before: bool,
+    /// The tracker joined this point to the previous point across a short
+    /// gap (live `aim` flag `INTERP_JOIN`, FR-DET-010, docs/08 §6.3). Views
+    /// draw that join dashed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub interpolated_join: bool,
 }
 
 #[derive(Serialize)]
@@ -488,6 +493,13 @@ impl LiveTrace {
     }
 
     pub fn push(&mut self, x_mm: f64, y_mm: f64, t_us: i64, seq: u64) {
+        self.push_flagged(x_mm, y_mm, t_us, seq, 0);
+    }
+
+    /// [`Self::push`] with the live `aim` flags. The flag
+    /// [`crate::vision::flags::INTERP_JOIN`] makes the join to the previous
+    /// point an interpolated (dashed) segment (FR-DET-010).
+    pub fn push_flagged(&mut self, x_mm: f64, y_mm: f64, t_us: i64, seq: u64, flags: u16) {
         if !x_mm.is_finite() || !y_mm.is_finite() || t_us < 0 {
             return;
         }
@@ -562,6 +574,7 @@ impl LiveTrace {
             t_us,
             seq,
             break_before,
+            interpolated_join: !break_before && flags & crate::vision::flags::INTERP_JOIN != 0,
         });
         if self.points.len() > MAX_POINTS {
             self.points.pop_front();
@@ -577,8 +590,8 @@ impl LiveTrace {
         for point in self.points.iter().copied() {
             if let Some(start) = previous.filter(|_| !point.break_before) {
                 let span = point.t_us.saturating_sub(start.t_us);
-                let interpolated =
-                    bridged.is_some_and(|(above, up_to)| span > above && span <= up_to);
+                let interpolated = point.interpolated_join
+                    || bridged.is_some_and(|(above, up_to)| span > above && span <= up_to);
                 let mut from = start;
                 if let Some(shot) = self.shot_t_us {
                     for boundary in time_boundaries(classic, control_us) {
@@ -744,6 +757,29 @@ mod tests {
         let render = long.render(false);
         assert_eq!(render.segments.len(), 4);
         assert!(render.segments.iter().all(|segment| !segment.interpolated));
+    }
+
+    #[test]
+    fn fr_det_010_flagged_join_is_an_interpolated_segment() {
+        use crate::vision::flags::{INTERP_JOIN, VALID};
+        // A single pair has no median interval, so only the flag marks it.
+        let mut trace = LiveTrace::default();
+        trace.push_flagged(0.0, 0.0, 0, 1, VALID);
+        trace.push_flagged(1.0, 0.0, 30_000, 2, VALID | INTERP_JOIN);
+        trace.push_flagged(2.0, 0.0, 40_000, 3, VALID);
+        let flags: Vec<_> = trace
+            .render(false)
+            .segments
+            .iter()
+            .map(|s| s.interpolated)
+            .collect();
+        assert_eq!(flags, [true, false]);
+        // The flag never joins across a polyline break.
+        let mut broken = LiveTrace::default();
+        broken.push_flagged(0.0, 0.0, 0, 1, VALID);
+        broken.push_flagged(1.0, 0.0, 500_000, 2, VALID | INTERP_JOIN);
+        assert!(broken.render(false).segments.is_empty());
+        assert!(!broken.points()[1].interpolated_join);
     }
 
     #[test]

@@ -799,6 +799,65 @@ test('FR-SES-001 camera sessions require a selected scale calibration', async ({
   expect(response.status()).toBe(409);
 });
 
+// docs/13 §4: the dialog selects shooter, equipment, discipline and fire
+// mode. Archived shooters are hidden; the current equipment is preselected.
+test('FR-SES-001 new session dialog takes shooter, equipment, discipline and fire mode', async ({
+  page,
+  request,
+}) => {
+  const suffix = randomUUID().slice(0, 8);
+  const shooter = (await (
+    await request.post('/api/v1/shooters', { data: { name: `Ana ${suffix}` } })
+  ).json()) as {
+    id: string;
+  };
+  const archived = (await (
+    await request.post('/api/v1/shooters', { data: { name: `Old ${suffix}` } })
+  ).json()) as {
+    id: string;
+  };
+  await request.patch(`/api/v1/shooters/${archived.id}`, { data: { archived: true } });
+  const { current_id: currentId } = (await (await request.get('/api/v1/equipment')).json()) as {
+    current_id: string;
+  };
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New session' }).click();
+  const dialog = page.getByRole('form', { name: 'New session' });
+  const shooterSelect = dialog.getByLabel('Shooter');
+  await expect(shooterSelect.locator('option', { hasText: `Ana ${suffix}` })).toHaveCount(1);
+  await expect(shooterSelect.locator('option', { hasText: `Old ${suffix}` })).toHaveCount(0);
+  await expect(dialog.getByLabel('Equipment profile')).toHaveValue(currentId);
+  await shooterSelect.selectOption(shooter.id);
+  await dialog.getByLabel('Discipline').selectOption('25m_center_fire_pistol');
+  // The discipline sets the target.
+  await expect(dialog.getByLabel('Target')).toHaveValue('issf_25m_precision_pistol');
+  await dialog.getByLabel('Fire mode').selectOption('air');
+  await dialog.getByRole('button', { name: 'Create session' }).click();
+  await expect(page.getByText('RUNNING')).toBeVisible();
+
+  const session = (await (await request.get('/api/v1/session')).json()) as {
+    session_id: string;
+    shooter_id: string;
+    discipline_id: string;
+    fire_mode: string;
+    target_id: string;
+  };
+  expect(session).toMatchObject({
+    shooter_id: shooter.id,
+    discipline_id: '25m_center_fire_pistol',
+    fire_mode: 'air',
+    target_id: 'issf_25m_precision_pistol',
+  });
+  const row = (await (await request.get(`/api/v1/sessions/${session.session_id}`)).json()) as {
+    shooter_id: string;
+    fire_mode: string;
+  };
+  expect(row).toMatchObject({ shooter_id: shooter.id, fire_mode: 'air' });
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByText('ENDED')).toBeVisible();
+});
+
 test('M0 serves the settings JSON Schema with appendix-A metadata', async ({ request }) => {
   const response = await request.get('/api/v1/settings/schema');
   expect(response.ok()).toBe(true);
@@ -857,6 +916,56 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   expect(reset.settings.trace.gap_break_ms).toBe('auto');
 });
 
+test('FR-SET-004 D2 and D3 parameters are edited on the Detection page and read back', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const form = page.getByRole('form', { name: 'Detector parameters' });
+  const rays = form.getByLabel('Rays', { exact: true });
+  const contrast = form.getByLabel('Minimum contrast (levels)', { exact: true });
+  const apply = form.getByRole('button', { name: 'Apply parameters' });
+  // Range and default come from the settings schema.
+  await expect(rays).toHaveValue('90');
+  await expect(rays).toHaveAttribute('min', '24');
+  await expect(rays).toHaveAttribute('max', '360');
+  await expect(form).toContainText('Default 90. Range 24 to 360.');
+  await expect(contrast).toHaveValue('25');
+  await expect(apply).toBeDisabled();
+  // A value out of the schema range is not sent.
+  await rays.fill('400');
+  await expect(form.getByRole('alert')).toHaveText('Enter a value from 24 to 360.');
+  await expect(apply).toBeDisabled();
+  await rays.fill('120');
+  await contrast.fill('40');
+  await form.getByLabel('Fixed radius', { exact: true }).selectOption('on');
+  await apply.click();
+  await expect(form.getByRole('status')).toHaveText(
+    'Applied. The station uses these values from the next frame.',
+  );
+  await expect(apply).toBeDisabled();
+  await expect(rays).toHaveValue('120');
+  await expect(contrast).toHaveValue('40');
+  const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
+    settings: { d2: { rays: number; fixed_radius: string }; d3: { min_contrast: number } };
+  };
+  expect(saved.settings.d2.rays).toBe(120);
+  expect(saved.settings.d2.fixed_radius).toBe('on');
+  expect(saved.settings.d3.min_contrast).toBe(40);
+  // A reload shows the values that the station holds.
+  await page.reload();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(rays).toHaveValue('120');
+  await form.getByRole('button', { name: 'Reset parameters' }).click();
+  await expect(rays).toHaveValue('90');
+  await expect(contrast).toHaveValue('25');
+  await expect(form.getByLabel('Fixed radius', { exact: true })).toHaveValue('auto');
+  const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
+  expect(reset.settings.d2.rays).toBe(90);
+  expect(reset.settings.d3.min_contrast).toBe(25);
+});
+
 test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async ({ page }) => {
   const snapshot = {
     session_id: 'live-metrics-fixture',
@@ -909,7 +1018,8 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
     inner_ten: false,
   };
   send({ type: 'shot', seq: 1, t_us: shot.t_us, data: shot });
-  await expect(panel).toContainText('AT SHOT 1');
+  // The live panel shows the padded display number of the shot table.
+  await expect(panel).toContainText('AT SHOT 01');
   await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('2.00');
   // A rejected audio trigger is shown with its reason (A10).
   send({
@@ -1277,6 +1387,90 @@ test('FR-CAL-011 last shot is adjusted on the target and the calibration change 
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
 });
 
+test('FR-CAL-011 a shot of an ended session is corrected in History with scope whole session', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const created = await request.post('/api/v1/session', {
+    data: { title: 'History correction', target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+  });
+  expect(created.ok()).toBe(true);
+  const id = ((await created.json()) as { session_id: string }).session_id;
+  type StoredShot = { number: number; x_mm: number; y_mm: number; score_tenths: number };
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        return ((await (await request.get('/api/v1/session')).json()) as { shots: unknown[] }).shots.length;
+      },
+      { timeout: 60_000, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(2);
+  // The running session is corrected only in Live (A5).
+  const refused = await request.post(`/api/v1/sessions/${id}/correct-shot`, {
+    data: { shot_number: 1, x_mm: 0, y_mm: 0, scope: 'session' },
+  });
+  expect(refused.status()).toBe(409);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  const stored = async () =>
+    (
+      (await (await request.get(`/api/v1/history/sessions/${id}`)).json()) as {
+        snapshot: { shots: StoredShot[] };
+      }
+    ).snapshot.shots;
+  const before = await stored();
+  const last = before.at(-1)!;
+
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page
+    .getByRole('button', { name: /History correction/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: `Replay shot ${last.number}`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: `Shot ${last.number} replay`, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Adjust shot', exact: true }).click();
+  const bar = page.getByRole('region', { name: 'Shot correction' });
+  await expect(bar).toContainText(`Correct shot ${last.number}`);
+  const canvas = page.locator('canvas.target-canvas');
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await page.mouse.click(box.x + box.width / 2 + 20, box.y + box.height / 2 - 10);
+  await expect
+    .poll(async () => Number(await canvas.getAttribute('data-correction-x')))
+    .not.toBeCloseTo(last.x_mm, 2);
+  const corrected = {
+    x: Number(await canvas.getAttribute('data-correction-x')),
+    y: Number(await canvas.getAttribute('data-correction-y')),
+  };
+  await bar.getByRole('button', { name: 'Apply…' }).click();
+  const dialog = page.getByRole('form', { name: 'Apply shot correction' });
+  await expect(dialog).toContainText('The live calibration does not change.');
+  await dialog.getByLabel(/All shots in this session/).check();
+  await expect(dialog).toContainText(`All ${before.length} shots and their traces move by the same offset.`);
+  await dialog.getByRole('button', { name: 'Apply correction' }).click();
+  await expect(bar).toHaveCount(0);
+
+  // Every shot moves by the same delta, and the core scores it again.
+  const after = await stored();
+  const dx = corrected.x - last.x_mm;
+  const dy = corrected.y - last.y_mm;
+  expect(after).toHaveLength(before.length);
+  after.forEach((shot, index) => {
+    expect(shot.x_mm).toBeCloseTo(before[index].x_mm + dx, 6);
+    expect(shot.y_mm).toBeCloseTo(before[index].y_mm + dy, 6);
+  });
+  const audit = JSON.stringify(await (await request.get(`/api/v1/sessions/${id}/audit`)).json());
+  expect(audit).toContain('recalibrate');
+  expect(audit).toContain('rescore');
+  // The shot table shows the score of the corrected shot.
+  await expect(page.locator('.history-shots tbody tr.selected td').nth(1)).toHaveText(
+    (after.at(-1)!.score_tenths / 10).toFixed(1),
+  );
+});
+
 // --- M4/M5 session runtime (docs/19 E2E-01, 04, 05, 15) -------------------
 
 type RuntimeShot = {
@@ -1387,7 +1581,8 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   const rows = page.locator('.shots-section .table-scroll tbody tr');
   await expect(rows).toHaveCount(valid.length);
   const first = valid[0];
-  await page.getByRole('button', { name: `Delete shot ${first.number}`, exact: true }).click();
+  // Button names carry the shown display number, not the record number.
+  await page.getByRole('button', { name: `Delete shot ${first.display_number}`, exact: true }).click();
   await expect(rows).toHaveCount(valid.length - 1);
   session = await runtimeSnapshot(request);
   expect(total()).toBe(before - first.score_tenths);
@@ -1396,7 +1591,8 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   await page.getByLabel('Show deleted').check();
   const deletedRows = page.locator('.shots-section .table-scroll tbody tr[data-status="deleted"]');
   await expect(deletedRows).toHaveCount(1);
-  await page.getByRole('button', { name: `Restore shot ${first.number}`, exact: true }).click();
+  // A deleted row has no display number; its name gives the shot time.
+  await deletedRows.getByRole('button', { name: /^Restore deleted shot at \d\d:\d\d\.\d$/ }).click();
   await expect(deletedRows).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo shot' }).click();
   await expect(deletedRows).toHaveCount(1);
@@ -1417,6 +1613,59 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   expect(session.shots.filter((shot) => shot.status === 'valid')).toHaveLength(valid.length);
   expect(total()).toBeGreaterThanOrEqual(afterUndo);
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const title = 'Renumber after undo test';
+  await freeTraining(request, title);
+  await page.goto('/');
+  await shotsUntil(request, 3, 60_000);
+  const validShots = (session: RuntimeSnapshot) => session.shots.filter((shot) => shot.status === 'valid');
+  const count = validShots(await runtimeSnapshot(request)).length;
+  await page.getByRole('button', { name: 'Undo shot' }).click();
+  await expect.poll(async () => validShots(await runtimeSnapshot(request)).length).toBe(count - 1);
+  await shotsUntil(request, count, 60_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  const session = await runtimeSnapshot(request);
+  const newest = validShots(session).at(-1);
+  expect(newest).toBeDefined();
+  const shown = newest?.display_number ?? 0;
+  // The undone shot keeps its record number, so the new shot has a higher one.
+  expect(newest?.number).toBeGreaterThan(shown);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const labels = session.shots.map((shot) =>
+    shot.status === 'deleted' ? '—' : pad(shot.display_number ?? 0),
+  );
+
+  const card = page.getByRole('region', { name: 'Last shot and series' });
+  await expect(card.locator('.last-shot-number')).toHaveText(`#${pad(shown)}`);
+  await expect(card.locator('.series-dot')).toHaveCount(validShots(session).length);
+  await expect(
+    page.getByRole('region', { name: 'Live control window metrics' }).locator('.live-state'),
+  ).toHaveText(`AT SHOT ${pad(shown)}`);
+  const numbers = page.locator('.shots-section .table-scroll tbody .shot-number');
+  await expect(numbers).toHaveText(
+    validShots(session)
+      .map((shot) => pad(shot.display_number ?? 0))
+      .reverse(),
+  );
+  await expect(page.getByRole('button', { name: `Delete shot ${shown}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Delete shot ${newest?.number}`, exact: true })).toHaveCount(
+    0,
+  );
+
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  // A reload skips the end-of-session summary dialog.
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.locator('.history-shots tbody tr td:first-child')).toHaveText(labels);
+  await expect(page.getByRole('button', { name: `Replay shot ${shown}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Replay shot ${newest?.number}`, exact: true })).toHaveCount(
+    0,
+  );
 });
 
 test('E2E-05 FR-SES-003 pause stops the timer and rejects shots with reason paused', async ({

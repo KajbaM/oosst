@@ -76,6 +76,15 @@ proptest! {
     }
 
     #[test]
+    fn fr_cal_001_aim_to_raw_inverts_raw_to_aim(
+        t in transform(), x in -40.0..40.0f64, y in -40.0..40.0f64,
+    ) {
+        let a = AimPosition { x_mm: x, y_mm: y };
+        let (u, v) = t.aim_to_raw(a).unwrap();
+        prop_assert!(near(t.raw_to_aim(u, v).unwrap(), a, 1e-6));
+    }
+
+    #[test]
     fn fr_cal_001_zero_offset_is_additive(
         t in transform(), fu in 0.0..1.0f64, fv in 0.0..1.0f64,
         dx in -20.0..20.0f64, dy in -20.0..20.0f64,
