@@ -196,11 +196,14 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 |---|---|---|
 | `name` | `""` | Informative name |
 | `format` | — | `MJPEG`, `GREY`, `Y16`, `YUYV`, `UYVY`, `NV12` or `I420` |
-| `orientation.rotate` | `0` | Only 0 is accepted (docs/21 Q-SIM-2) |
+| `orientation.rotate` | `0` | 0, 90, 180 or 270: the clockwise `orientation.rotate` setting that makes the frames upright (docs/10 §3, docs/21 Q-SIM-2) |
+| `orientation.mirror_h`, `orientation.mirror_v` | `false` | The mirror settings that make the frames upright |
 | `lighting.blur_sigma` | `1.0` | Optical blur, px |
 | `camera.drop_probability` | `0` | Probability of a driver frame drop (the sequence number jumps) |
 | `camera.jitter_us` | `0` | σ of the frame timestamp error, µs |
 | `camera.ring_lines`, `camera.ring_line_mm` | `true`, `0.2` | White ring lines inside the black area |
+| `camera.ring_numbers` | `true` | Draw the ring numbers when the target has `labels.numbers` (docs/07 §3): scores 1 to 8, in the middle of each ring band, on the four axes, with a height of half the band width. A number has the opposite colour of its background. |
+| `camera.roll_deg` | `0` | Camera roll φ, degrees, counter-clockwise positive, in [−45, 45] (docs/10 §4.5). The ground truth exports it. |
 | `camera.usb_speed_mbps` | `0` | USB link speed of the simulated camera, Mbit/s. 0: no bandwidth limit. With a speed, a mode above the USB budget does not start (FR-CAP-002, docs/21 Q-CAP-2) |
 | `shooter.off_target_s`, `shooter.approach_s` | `[3, 8]`, `[1, 2]` | Phase durations, s (§4.2) |
 | `shooter.follow_through_s` | `1.5` | Follow-through, s |
@@ -208,6 +211,7 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 | `shooter.corrections_per_s` | `0.3` | Mean rate of step corrections |
 | `shots.count`, `shots.fire_mode`, `shots.recoil` | `10`, `dry`, `false` | Planned shots. A shot after `duration_s` is not planned. |
 | `audio.drift_ppm` | `0` | Sample-clock error against the host clock |
+| `script` | none | A scripted path in place of the shooter model: `path` is a list of `{t_s, x_mm, y_mm}` waypoints of the true aim, with a raised-cosine ease between them. `shots` is a list of `{t_s, jolt_mm}`. A shot with `jolt_mm` is a tap: the aim moves by the offset in 10 ms and returns in 100 ms. `shots.count` must equal the number of script shots. The aim is always in the hold phase. |
 
 Event types (`t_s` and the listed fields):
 - `neighbour_shot` (`db`): a neighbour shot with peak `db` dBFS.
@@ -217,7 +221,7 @@ Event types (`t_s` and the listed fields):
 - `microphone_disconnect` (`duration_s`): the open microphone input stops with an error, and the input cannot be opened until the window ends.
 - `clock_jump` (`jump_ms`): the host timestamps of the audio periods jump.
 
-The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY 160×120 on a simulated USB 1.1 link).
+The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY 160×120 on a simulated USB 1.1 link). The calibration scenarios use a `script`: `cal_right_up.json` (orientation step: right, then up), `cal_sweep_horizontal.json` and `cal_sweep_vertical.json` (roll step, 7° camera roll), `cal_taps.json` (tap test: 6 taps, sound 12 ms before the video) and `cal_shots.json` (MPI zero, AT-CAL-06 shots).
 
 ### 4.5 Simulator devices in the station
 - `oosst-station --simulate <scenario.json>` replaces the real camera and microphone with the simulated devices. Only these two devices are listed. The station selects the simulated camera, sets the scenario mode and installs the exact calibration of the scenario geometry (scale `px_per_mm`, zero 0). It starts the simulated microphone with the scenario fire mode. In this mode the camera settings are not saved (docs/21 Q-SIM-3).

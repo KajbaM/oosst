@@ -56,6 +56,8 @@ Here W', H' are the frame dimensions before rotation. The oriented frame size (W
 
 **Orientation wizard requirement (FR-CAL-002):** the wizard asks the user to move the muzzle to the right, then up. It checks that the computed aim point moves +x, then +y. If not, it proposes the matching mirror and rotate setting.
 
+*Refined 2026-11-11 (`oosst_core::wizard`):* a move is complete when the raw target centre has moved at least 30 px from the start of the move and then stays still for 300 ms. "Still" means that the samples of the last 300 ms are within 15 % of the move length of the newest sample. The step maps each raw move through the current orientation and roll. The right move must have a positive, dominant x component. The up move must have a positive, dominant y component. If a move fails, the step tries rotate 0, 90, 180 and 270 with and without `mirror_h` (with `mirror_v` false, because `mirror_v` equals `mirror_h` plus 180°) and proposes the first setting that passes both moves. If no setting passes, the step has no proposal and the user repeats the moves.
+
 ---
 
 ## 4. From detection to aim point

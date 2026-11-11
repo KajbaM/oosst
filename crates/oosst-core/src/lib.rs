@@ -23,6 +23,7 @@ pub mod stream;
 pub mod targets;
 pub mod trace;
 pub mod vision;
+pub mod wizard;
 
 pub use geometry::{
     camera_to_aim, interpolate_aim, scale_from_black_diameter, AimPosition, CalibrationError,
@@ -47,6 +48,17 @@ pub struct Target {
     pub decimal: DecimalScoring,
     #[serde(default)]
     pub detection_reference: Option<DetectionReference>,
+    /// Printed labels (docs/07 §3 `labels`); absent = no labels.
+    #[serde(default)]
+    pub labels: TargetLabels,
+}
+
+/// The labels that the target card shows (docs/07 §3, docs/13 §10.1).
+#[derive(Debug, Default, Deserialize)]
+pub struct TargetLabels {
+    /// Ring numbers on the horizontal and vertical axes.
+    #[serde(default)]
+    pub numbers: bool,
 }
 
 /// The feature the vision pipeline locks scale on (docs/07 §3).

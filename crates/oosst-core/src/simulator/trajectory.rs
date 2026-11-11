@@ -18,6 +18,7 @@
 //! (FR-SIM-002) for every µs.
 
 use super::scenario::{seconds_to_us, Scenario};
+use super::script::Script;
 use super::{ease_in, ease_out};
 use crate::AimPosition;
 use rand_chacha::ChaCha8Rng;
@@ -117,6 +118,8 @@ pub struct Trajectory {
     pulse_mm: f64,
     pulse_dir: (f64, f64),
     breath_mm: f64,
+    /// A scripted path replaces the shooter model.
+    script: Option<Script>,
 }
 
 impl Trajectory {
@@ -139,7 +142,17 @@ impl Trajectory {
             pulse_mm: shooter.pulse_mm,
             pulse_dir: (libm::cos(direction), libm::sin(direction)),
             breath_mm: shooter.breath_mm,
+            script: scenario.script.clone(),
         };
+        if let Some(script) = &scenario.script {
+            trajectory.cycles = script
+                .shot_times_us()
+                .into_iter()
+                .zip(0..)
+                .map(|(shot_us, index)| Cycle::scripted(index, shot_us))
+                .collect();
+            return trajectory;
+        }
         let duration_us = scenario.duration_us();
         let mut start_us = 0;
         for index in 0..scenario.shots.count {
@@ -262,8 +275,11 @@ impl Trajectory {
         (t_us < cycle.lift_end_us).then_some(cycle)
     }
 
-    /// The phase at scenario time `t_us`.
+    /// The phase at scenario time `t_us`. A scripted path is always held.
     pub fn phase_at(&self, t_us: i64) -> Phase {
+        if self.script.is_some() {
+            return Phase::Hold;
+        }
         match self.active(t_us) {
             None => Phase::OffTarget,
             Some(c) if t_us < c.hold_start_us => Phase::Approach,
@@ -275,6 +291,9 @@ impl Trajectory {
 
     /// The true aim point at scenario time `t_us` (ground truth).
     pub fn aim_at(&self, t_us: i64) -> AimPosition {
+        if let Some(script) = &self.script {
+            return script.aim_at(t_us);
+        }
         let Some(cycle) = self.active(t_us) else {
             return self.park();
         };
@@ -345,6 +364,29 @@ impl Recoil {
 }
 
 impl Cycle {
+    /// A scripted shot: every phase boundary is the shot time.
+    fn scripted(index: u32, shot_us: i64) -> Self {
+        Self {
+            index,
+            start_us: shot_us,
+            approach_start_us: shot_us,
+            hold_start_us: shot_us,
+            shot_us,
+            follow_end_us: shot_us,
+            lift_end_us: shot_us,
+            ou_from_us: shot_us,
+            ou: Vec::new(),
+            tremor_hz: (0.0, 0.0),
+            tremor_phase: (0.0, 0.0),
+            pulse_hz: 0.0,
+            pulse_phase: 0.0,
+            breath_phase: 0.0,
+            corrections: Vec::new(),
+            flinch: (0.0, 0.0),
+            recoil: None,
+        }
+    }
+
     /// The OU drift at `t_us`: Catmull–Rom interpolation of the 20 Hz
     /// samples (C1 continuous).
     fn drift(&self, t_us: i64) -> (f64, f64) {

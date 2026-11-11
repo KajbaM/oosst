@@ -1,0 +1,14 @@
+{
+  "name": "Calibration: 3 MPI zero shots at (1,1), (3,1) and (2,4) mm (AT-CAL-06)",
+  "seed": 15, "duration_s": 6, "fps": 100, "format": "GREY", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500,
+  "shots": {"count": 3, "fire_mode": "air"},
+  "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 0.0},
+  "script": {"path": [{"t_s": 0, "x_mm": 0, "y_mm": 0}, {"t_s": 1, "x_mm": 1, "y_mm": 1},
+                      {"t_s": 2, "x_mm": 1, "y_mm": 1}, {"t_s": 2.5, "x_mm": 3, "y_mm": 1},
+                      {"t_s": 3.5, "x_mm": 3, "y_mm": 1}, {"t_s": 4, "x_mm": 2, "y_mm": 4},
+                      {"t_s": 5, "x_mm": 2, "y_mm": 4}],
+             "shots": [{"t_s": 1.5}, {"t_s": 3.0}, {"t_s": 4.5}]}
+}

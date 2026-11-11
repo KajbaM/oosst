@@ -277,10 +277,13 @@ pub fn simulator_aim(target: &Target, elapsed_us: i64) -> AimPosition {
 
 pub mod render;
 pub mod scenario;
+pub mod script;
 pub mod sound;
 pub mod trajectory;
 pub mod truth;
 
+#[cfg(test)]
+mod render_tests;
 #[cfg(test)]
 mod scenario_tests;
 #[cfg(test)]

@@ -1,0 +1,10 @@
+{
+  "name": "Calibration: move the muzzle right, then up",
+  "seed": 13, "duration_s": 4, "fps": 100, "format": "GREY", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500,
+  "shots": {"count": 0},
+  "script": {"path": [{"t_s": 0.5, "x_mm": 0, "y_mm": 0}, {"t_s": 1.5, "x_mm": 40, "y_mm": 0},
+                      {"t_s": 2.5, "x_mm": 40, "y_mm": 0}, {"t_s": 3.5, "x_mm": 40, "y_mm": 40}]}
+}

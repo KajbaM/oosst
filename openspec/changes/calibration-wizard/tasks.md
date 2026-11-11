@@ -4,14 +4,14 @@ Each numbered group is one pull request of at most about 800 changed lines. Star
 
 ## 1. Simulator (FR-SIM-001)
 
-- [ ] 1.1 Add tests for rotated frames and ring numbers. Verify: `fr_sim_001_rotation_is_rendered` and `fr_sim_001_ring_numbers_are_drawn` fail first.
-- [ ] 1.2 Allow rotate 90, 180 and 270, and draw ring numbers. Verify: tests 1.1 pass. Update docs/21 Q-SIM-2.
-- [ ] 1.3 Add scripted scenarios for a horizontal sweep, a vertical sweep, taps and calibration shots, with truth values. Verify: scenario load test.
+- [x] 1.1 Add tests for rotated frames and ring numbers. Verify: `fr_sim_001_rotation_is_rendered` and `fr_sim_001_ring_numbers_are_drawn` fail first.
+- [x] 1.2 Allow rotate 90, 180 and 270, and draw ring numbers. Verify: tests 1.1 pass. Update docs/21 Q-SIM-2.
+- [x] 1.3 Add scripted scenarios for a horizontal sweep, a vertical sweep, taps and calibration shots, with truth values. Verify: scenario load test.
 
 ## 2. Wizard core and orientation (FR-CAL-007, FR-CAL-002)
 
-- [ ] 2.1 Add the core wizard state machine with step order and single-step runs. Verify: `fr_cal_007_wizard_chains_the_steps`.
-- [ ] 2.2 Add the orientation step. Verify: `fr_cal_002_wizard_detects_a_mirrored_axis` and `fr_cal_002_wizard_detects_a_rotation` with simulated sweeps.
+- [x] 2.1 Add the core wizard state machine with step order and single-step runs. Verify: `fr_cal_007_wizard_chains_the_steps`.
+- [x] 2.2 Add the orientation step. Verify: `fr_cal_002_wizard_detects_a_mirrored_axis` and `fr_cal_002_wizard_detects_a_rotation` with simulated sweeps.
 - [ ] 2.3 Add station REST endpoints to start, feed and finish a step, and to store the result as a version. Verify: station API test.
 
 ## 3. Scale lock and roll (FR-CAL-004, FR-CAL-005)

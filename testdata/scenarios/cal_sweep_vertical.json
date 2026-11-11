@@ -1,0 +1,12 @@
+{
+  "name": "Calibration: vertical sweep at 7 degrees camera roll",
+  "seed": 12, "duration_s": 4, "fps": 100, "format": "GREY", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500,
+  "camera": {"roll_deg": 7.0},
+  "shots": {"count": 0},
+  "script": {"path": [{"t_s": 0, "x_mm": 0, "y_mm": -30}, {"t_s": 1, "x_mm": 0, "y_mm": 30},
+                      {"t_s": 2, "x_mm": 0, "y_mm": -30}, {"t_s": 3, "x_mm": 0, "y_mm": 30},
+                      {"t_s": 4, "x_mm": 0, "y_mm": -30}]}
+}
