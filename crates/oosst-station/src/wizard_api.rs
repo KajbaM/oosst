@@ -10,11 +10,13 @@
 //!   During a session, the session enters a calibration phase.
 //! - `POST …/accept`, `POST …/retry` and `POST …/skip` act on the active
 //!   step. An accepted result that changes the parameters is stored as a
-//!   `wizard` version that applies from now.
+//!   version that applies from now: reason `mpi` for the zeroing step
+//!   (FR-CAL-010), else reason `wizard`.
 //! - `DELETE /api/v1/calibration/wizard` stops the wizard and ends its
 //!   calibration phase.
 
 use crate::calibration_sync;
+use crate::history::calibration::VersionReason;
 use crate::session_actor::{Command, WizardReply, WizardRequest, WizardStart};
 use crate::session_api::{ask, snapshot};
 use crate::shooters_api::ApiError;
@@ -65,8 +67,12 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<Value>, ApiError>
 }
 
 /// Creates the camera session of the wizard when no session is active and
-/// returns the target of the wizard.
-async fn wizard_session(state: &AppState, requested: Option<String>) -> Result<String, ApiError> {
+/// returns the target of the wizard. The flag is true when this call
+/// created the session.
+async fn wizard_session(
+    state: &AppState,
+    requested: Option<String>,
+) -> Result<(String, bool), ApiError> {
     let session = snapshot(state).await.map_err(unavailable)?;
     if matches!(session.status.as_str(), "running" | "paused" | "created") {
         if requested
@@ -75,7 +81,7 @@ async fn wizard_session(state: &AppState, requested: Option<String>) -> Result<S
         {
             return Err(conflict("The wizard target must be the session target"));
         }
-        return Ok(session.target_id);
+        return Ok((session.target_id, false));
     }
     let target_id = requested.unwrap_or(session.target_id);
     let request = serde_json::from_value(json!({
@@ -88,7 +94,23 @@ async fn wizard_session(state: &AppState, requested: Option<String>) -> Result<S
     let Json(session) = crate::session_api::new_session(State(state.clone()), Json(request))
         .await
         .map_err(|(status, message)| ApiError::new(status, "invalid_state", message))?;
-    Ok(session.target_id)
+    Ok((session.target_id, true))
+}
+
+/// Ends and discards the session that a failed wizard start created, so no
+/// empty calibration session stays in the history.
+async fn discard_session(state: &AppState) {
+    for (name, args) in [
+        ("session.end", Value::Null),
+        ("session.discard", json!({"confirm": true})),
+    ] {
+        let name = name.to_owned();
+        let result = ask(state, |reply| Command::Action { name, args, reply }).await;
+        if !matches!(result, Ok(Ok(()))) {
+            tracing::warn!(?result, "session of a failed wizard start not discarded");
+            return;
+        }
+    }
 }
 
 pub async fn start(State(state): State<AppState>, bytes: Bytes) -> Result<Json<Value>, ApiError> {
@@ -114,24 +136,36 @@ pub async fn start(State(state): State<AppState>, bytes: Bytes) -> Result<Json<V
     if active.state.active {
         return Err(conflict("The calibration wizard runs already"));
     }
-    let target_id = wizard_session(&state, request.target_id).await?;
+    let (target_id, created) = wizard_session(&state, request.target_id).await?;
+    let started = start_wizard(&state, request.step, target_id).await;
+    if started.is_err() && created {
+        discard_session(&state).await;
+    }
+    Ok(body(&started?, Value::Null))
+}
+
+async fn start_wizard(
+    state: &AppState,
+    step: Option<WizardStep>,
+    target_id: String,
+) -> Result<WizardReply, ApiError> {
     let (params, width, height) =
-        calibration_sync::wizard_base(&state, &target_id).map_err(conflict)?;
-    let black_diameter_mm = crate::target_data(&target_id)
+        calibration_sync::wizard_base(state, &target_id).map_err(conflict)?;
+    let target = crate::target_data(&target_id)
         .and_then(|json| oosst_core::Target::load(json).ok())
-        .map(|target| target.black.diameter_mm)
         .ok_or_else(|| conflict("The session target has no target data"))?;
     let start = WizardRequest::Start(Box::new(WizardStart {
-        step: request.step,
+        step,
         target_id,
         params,
         width,
         height,
-        black_diameter_mm,
-        storage: calibration_sync::wizard_storage(&state),
+        black_diameter_mm: target.black.diameter_mm,
+        mpi_shots: state.app_settings.current().calibration.mpi_shots,
+        large_limit_mm: oosst_core::correction::large_correction_limit_mm(&target),
+        storage: calibration_sync::wizard_storage(state),
     }));
-    let reply = send(&state, start).await?;
-    Ok(body(&reply, Value::Null))
+    send(state, start).await
 }
 
 /// Accepts the result of the active step. A changed result is stored as a
@@ -143,9 +177,14 @@ pub async fn accept(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
         .storage
         .as_ref()
         .is_some_and(|storage| storage.stored);
+    // The MPI zero is a zeroing change (FR-CAL-010, docs/10 §6.6).
+    let reason = match reply.accepted {
+        Some(WizardStep::Zeroing) => VersionReason::Mpi,
+        _ => VersionReason::Wizard,
+    };
     let version = match (&reply.changed, &reply.state.target_id) {
         (Some(params), Some(target_id)) if stored => {
-            calibration_sync::store_wizard(&state, target_id, params.clone())
+            calibration_sync::store_wizard(&state, target_id, params.clone(), reason)
                 .await
                 .map_err(ApiError::internal)?
         }

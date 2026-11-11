@@ -1,15 +1,16 @@
 //! The calibration wizard in the session actor (FR-CAL-007, docs/10 §6,
 //! docs/12 §3.5). The actor owns the wizard (A5). The wizard runs inside a
 //! camera session in a calibration phase, and the actor gives it the valid
-//! camera samples of the session. The REST handler stores an accepted
-//! result as a calibration version (`crate::calibration_sync`).
+//! camera samples, the audio onsets of the taps and the calibration shots
+//! of the session. The REST handler stores an accepted result as a
+//! calibration version (`crate::calibration_sync`).
 
 use super::view::PhaseInfo;
 use super::Actor;
 use crate::calibration_sync::WizardStorage;
 use oosst_core::geometry::CalibrationParams;
-use oosst_core::session::{Command as EngineCommand, PhaseKind, SessionStatus};
-use oosst_core::wizard::{Wizard, WizardSample, WizardStep, WizardView};
+use oosst_core::session::{Command as EngineCommand, PhaseKind, SessionStatus, ShotKind};
+use oosst_core::wizard::{OrientationPhase, Wizard, WizardSample, WizardStep, WizardView};
 use serde::Serialize;
 use serde_json::json;
 
@@ -26,6 +27,10 @@ pub struct WizardStart {
     pub height: u32,
     /// Diameter of the black area of the target, mm.
     pub black_diameter_mm: f64,
+    /// Calibration shots of the zeroing step (`calibration.mpi_shots`).
+    pub mpi_shots: u32,
+    /// Ring-8 scoring radius of the target, mm (FR-PAR-012).
+    pub large_limit_mm: f64,
     pub storage: WizardStorage,
 }
 
@@ -58,6 +63,8 @@ pub struct WizardReply {
     pub state: WizardState,
     /// The accepted parameters, when the request changed them.
     pub changed: Option<CalibrationParams>,
+    /// The step that the request accepted.
+    pub accepted: Option<WizardStep>,
 }
 
 /// The running wizard.
@@ -71,6 +78,7 @@ impl Actor {
     /// Runs one wizard request (FR-CAL-007).
     pub(crate) fn wizard_request(&mut self, request: WizardRequest) -> Result<WizardReply, String> {
         let mut changed = None;
+        let mut accepted = None;
         match request {
             WizardRequest::Get => {}
             WizardRequest::Start(start) => self.start_wizard(*start)?,
@@ -87,8 +95,12 @@ impl Actor {
                     .as_mut()
                     .ok_or("The calibration wizard does not run")?;
                 let before = run.wizard.params().clone();
+                let step = run.wizard.current_step();
                 match action {
-                    WizardRequest::Accept => run.wizard.accept(),
+                    WizardRequest::Accept => {
+                        accepted = step;
+                        run.wizard.accept()
+                    }
                     WizardRequest::Retry => run.wizard.retry(),
                     _ => run.wizard.skip(),
                 }
@@ -101,6 +113,7 @@ impl Actor {
         Ok(WizardReply {
             state: self.wizard_state(),
             changed,
+            accepted,
         })
     }
 
@@ -112,6 +125,8 @@ impl Actor {
             width,
             height,
             black_diameter_mm,
+            mpi_shots,
+            large_limit_mm,
             storage,
         } = start;
         if self.wizard.is_some() {
@@ -144,7 +159,8 @@ impl Actor {
         let wizard = match step {
             Some(step) => Wizard::single(step, params, width, height, black_diameter_mm),
             None => Wizard::chain(params, width, height, black_diameter_mm),
-        };
+        }
+        .with_zeroing(mpi_shots, large_limit_mm);
         self.wizard = Some(WizardRun {
             wizard,
             target_id,
@@ -187,21 +203,48 @@ impl Actor {
         let Some(run) = self.wizard.as_mut() else {
             return;
         };
-        let before = (
-            run.wizard.current_step(),
-            run.wizard.view().orientation_phase,
-        );
+        let before = feed_state(&run.wizard);
         run.wizard.feed(WizardSample {
             t_us,
             raw_u_px: f64::from(u_px),
             raw_v_px: f64::from(v_px),
             r_px: f64::from(r_px),
         });
-        let after = (
-            run.wizard.current_step(),
-            run.wizard.view().orientation_phase,
-        );
+        let after = feed_state(&run.wizard);
         if before != after {
+            self.publish_wizard();
+        }
+    }
+
+    /// The audio onset of a sound: the tap-test step takes it as a tap
+    /// (FR-CAL-006). Returns true when the wizard waits for taps, so the
+    /// sound is not a shot candidate.
+    pub(crate) fn wizard_tap(&mut self, onset_at: std::time::Instant) -> bool {
+        self.session_time(onset_at)
+            .is_some_and(|t_us| self.wizard_tap_at(t_us))
+    }
+
+    /// [`Self::wizard_tap`] with the onset on the session clock, µs.
+    pub(crate) fn wizard_tap_at(&mut self, t_us: i64) -> bool {
+        let Some(run) = self.wizard.as_mut().filter(|run| run.wizard.wants_taps()) else {
+            return false;
+        };
+        run.wizard.tap(t_us);
+        self.publish_wizard();
+        true
+    }
+
+    /// A shot of the session: a calibration shot goes to the zeroing step
+    /// (FR-CAL-010).
+    pub(crate) fn wizard_shot(&mut self, kind: ShotKind, x_mm: f64, y_mm: f64) {
+        if kind != ShotKind::Calibration {
+            return;
+        }
+        let used = self
+            .wizard
+            .as_mut()
+            .is_some_and(|run| run.wizard.wants_shots() && run.wizard.shot(x_mm, y_mm));
+        if used {
             self.publish_wizard();
         }
     }
@@ -239,4 +282,12 @@ impl Actor {
         let t_us = self.clock_us;
         self.emit("calibration.wizard", "state", t_us, data);
     }
+}
+
+/// The wizard state that a camera sample can change: the step, the
+/// orientation phase and the number of evaluated taps.
+fn feed_state(wizard: &Wizard) -> (Option<WizardStep>, Option<OrientationPhase>, usize) {
+    let view = wizard.view();
+    let taps = view.tap_test.map_or(0, |taps| taps.taps.len());
+    (view.current, view.orientation_phase, taps)
 }

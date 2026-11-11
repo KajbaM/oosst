@@ -211,7 +211,7 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 | `shooter.corrections_per_s` | `0.3` | Mean rate of step corrections |
 | `shots.count`, `shots.fire_mode`, `shots.recoil` | `10`, `dry`, `false` | Planned shots. A shot after `duration_s` is not planned. |
 | `audio.drift_ppm` | `0` | Sample-clock error against the host clock |
-| `script` | none | A scripted path in place of the shooter model: `path` is a list of `{t_s, x_mm, y_mm}` waypoints of the true aim, with a raised-cosine ease between them. `shots` is a list of `{t_s, jolt_mm}`. A shot with `jolt_mm` is a tap: the aim moves by the offset in 10 ms and returns in 100 ms. `shots.count` must equal the number of script shots. The aim is always in the hold phase. |
+| `script` | none | A scripted path in place of the shooter model: `path` is a list of `{t_s, x_mm, y_mm}` waypoints of the true aim, with a raised-cosine ease between them. `shots` is a list of `{t_s, jolt_mm, jolt_delay_ms}`. A shot with `jolt_mm` is a tap: the aim moves by the offset at a constant speed in 10 ms and returns in 100 ms. The jolt starts `jolt_delay_ms` (default 0, range ±100) after the shot time; a tap scenario uses it for the jitter of the video delay. `shots.count` must equal the number of script shots. The aim is always in the hold phase. |
 
 Event types (`t_s` and the listed fields):
 - `neighbour_shot` (`db`): a neighbour shot with peak `db` dBFS.

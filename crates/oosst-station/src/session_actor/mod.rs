@@ -99,6 +99,13 @@ pub enum Command {
         reason: String,
         message: String,
     },
+    /// The audio onset of a sound candidate. The tap-test step of the
+    /// wizard takes it as a tap (FR-CAL-006). The reply is true when the
+    /// sound is a tap: it is then not a shot candidate.
+    WizardTap {
+        onset_at: Instant,
+        reply: oneshot::Sender<bool>,
+    },
     /// A finished audio snippet (docs/09 §8, FR-SHOT-009).
     AudioSnippet {
         candidate_id: u64,
@@ -660,6 +667,9 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::Wizard { request, reply }) => {
                     let _ = reply.send(actor.wizard_request(request));
+                }
+                Some(Command::WizardTap { onset_at, reply }) => {
+                    let _ = reply.send(actor.wizard_tap(onset_at));
                 }
                 Some(Command::StoredJob { id, job, reply }) => {
                     let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())

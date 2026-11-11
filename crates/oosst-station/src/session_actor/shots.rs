@@ -360,6 +360,7 @@ impl Actor {
             .partition_point(|other| (other.t_us, other.id) <= (view.t_us, view.id));
         self.snapshot.shots.insert(index, view);
         self.emit("shot.created", "shot", shot.t_us, data);
+        self.wizard_shot(shot.kind, pending.x_mm, pending.y_mm);
     }
 
     /// `shot.updated` with the full record after an engine change.
@@ -377,18 +378,19 @@ impl Actor {
         self.snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics() && shot.t_us < t_us)
+            .filter(|shot| shot.counts_in_results() && shot.t_us < t_us)
             .map(|shot| shot.t_us)
             .max()
     }
 
     /// Session MPI of the valid shots (the 10a0 centre, docs/11 §2.2).
+    /// Calibration shots are not in it (FR-CAL-010).
     fn session_center(&self) -> (f64, f64) {
         let shots: Vec<AnalysisShot> = self
             .snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics())
+            .filter(|shot| shot.counts_in_results())
             .map(analysis_shot)
             .collect();
         let group = group_analysis(&shots);

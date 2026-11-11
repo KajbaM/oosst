@@ -103,9 +103,11 @@ pub fn series_rows(state: &SessionState) -> Vec<SeriesRow> {
 }
 
 /// Derived series rows of a shot list (FR-SES-007, FR-DATA-007).
+/// Calibration shots are in no series (FR-CAL-010).
 pub fn series_rows_of(shots: &[Shot]) -> Vec<SeriesRow> {
     let mut map: BTreeMap<(usize, ShotKind, u32), SeriesRow> = BTreeMap::new();
-    for shot in shots.iter().filter(|s| s.status != ShotStatus::Deleted) {
+    let in_series = |s: &&Shot| s.status != ShotStatus::Deleted && s.kind != ShotKind::Calibration;
+    for shot in shots.iter().filter(in_series) {
         let row = map
             .entry((shot.run, shot.kind, shot.series_index))
             .or_insert_with(|| SeriesRow {

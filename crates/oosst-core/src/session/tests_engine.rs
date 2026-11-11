@@ -558,6 +558,28 @@ fn fr_mod_005_validation_reports_semantic_problems() {
 }
 
 #[test]
+fn fr_cal_010_calibration_shots_are_not_in_series() {
+    let mut sim = Sim::new("free_training");
+    if sim.state.status == SessionStatus::Created {
+        sim.cmd(0, Command::Start);
+    }
+    created(&sim.shot(S, score(9, 90))).expect("practice");
+    sim.cmd(2 * S, Command::EnterCalibration);
+    created(&sim.shot(3 * S, score(10, 100))).expect("calibration");
+    let summary = summary(&sim.state);
+    assert!(
+        summary
+            .series
+            .iter()
+            .all(|row| row.kind != ShotKind::Calibration),
+        "{:?}",
+        summary.series
+    );
+    assert_eq!(summary.series.len(), 1);
+    assert_eq!(summary.series[0].totals.total_int, 9);
+}
+
+#[test]
 fn fr_cal_007_wizard_enters_a_calibration_phase_and_resumes_free_training() {
     let mut sim = Sim::new("free_training");
     if sim.state.status == SessionStatus::Created {

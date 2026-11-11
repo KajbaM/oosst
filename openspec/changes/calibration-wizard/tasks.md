@@ -21,12 +21,14 @@ Each numbered group is one pull request of at most about 800 changed lines. Star
 
 ## 4. Tap test (FR-CAL-006)
 
-- [ ] 4.1 Add video onset per tap with interpolation. Verify: core test with a synthetic tap at a known time.
-- [ ] 4.2 Add the tap-test step with the acceptance rule. Verify: `fr_cal_006_tap_test_accepts_a_consistent_offset` and `fr_cal_006_tap_test_rejects_inconsistent_taps`.
+- [x] 4.1 Add video onset per tap with interpolation. Verify: core test with a synthetic tap at a known time.
+- [x] 4.2 Add the tap-test step with the acceptance rule. Verify: `fr_cal_006_tap_test_accepts_a_consistent_offset` and `fr_cal_006_tap_test_rejects_inconsistent_taps`.
 
 ## 5. MPI zero (FR-CAL-010)
 
-- [ ] 5.1 Add the MPI zero step with calibration shots and exclusion. Verify: AT-CAL-06 through the station and `fr_cal_010_calibration_shots_are_excluded`.
+- [x] 5.1 Add the MPI zero step with calibration shots and exclusion. Verify: AT-CAL-06 through the station and `fr_cal_010_calibration_shots_are_excluded`.
+- [ ] 5.2 Make the shot decision use the A/V offset of the current calibration version, so an accepted tap test changes the shot time (docs/09 §6, t_shot = t_onset + av_offset_us + shot_delay_us). Verify: station test where a tap-test version with a known offset moves the shot time by that offset.
+- [ ] 5.3 Make the tracker take its expected radius from the locked scale of the current calibration version (s_locked × r_ref_mm) and rebuild its config when the version changes. Verify: station test where a scale-lock accept changes the tracker radius gate.
 
 ## 6. Wizard UI
 

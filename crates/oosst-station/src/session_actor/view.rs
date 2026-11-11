@@ -102,6 +102,12 @@ impl ShotView {
         self.status == ShotStatus::Valid
     }
 
+    /// Valid shots that are not calibration shots: calibration shots are
+    /// not in totals, statistics or metrics (FR-CAL-010, docs/10 §6.6).
+    pub fn counts_in_results(&self) -> bool {
+        self.counts_in_statistics() && self.kind != ShotKind::Calibration
+    }
+
     /// The shot as the core correction planner sees it, with the session
     /// actor's series (run, kind, `series_index`; docs/12 §4).
     pub fn correction_shot(&self) -> oosst_core::correction::CorrectionShot {

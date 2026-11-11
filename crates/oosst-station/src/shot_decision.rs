@@ -71,6 +71,22 @@ impl ShotDecider {
         }
         let settings = state.audio.settings();
         while let Some(sound) = state.audio.pop_candidate() {
+            // A tap of the wizard tap test is not a shot (FR-CAL-006).
+            if active {
+                let (reply, tap) = oneshot::channel();
+                let onset_at = state.audio.instant_at(sound.onset_us);
+                if state
+                    .commands
+                    .send(Command::WizardTap { onset_at, reply })
+                    .await
+                    .is_err()
+                {
+                    return false;
+                }
+                if tap.await.unwrap_or(false) {
+                    continue;
+                }
+            }
             let fire_mode = snapshot.fire_mode.unwrap_or(sound.fire_mode);
             let params = GateParams::from_settings(&settings, fire_mode);
             let t_shot_us = oosst_core::geometry::shot_time_us(

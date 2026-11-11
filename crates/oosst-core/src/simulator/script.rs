@@ -30,10 +30,25 @@ pub struct Waypoint {
 #[serde(deny_unknown_fields)]
 pub struct ScriptShot {
     pub t_s: f64,
-    /// Camera jolt of a tap: the aim moves by this offset in 10 ms from
-    /// the shot time, then returns in 100 ms. Default: no jolt.
+    /// Camera jolt of a tap: the aim moves by this offset at a constant
+    /// speed in 10 ms from the jolt start, then returns in 100 ms.
+    /// Default: no jolt.
     #[serde(default)]
     pub jolt_mm: [f64; 2],
+    /// Start of the jolt after the shot time, ms. A tap scenario uses it
+    /// for the jitter of the video delay (FR-CAL-006). Default: 0.
+    #[serde(default)]
+    pub jolt_delay_ms: f64,
+}
+
+/// Largest jolt delay, ms.
+const MAX_JOLT_DELAY_MS: f64 = 100.0;
+
+impl ScriptShot {
+    /// Start of the jolt, µs of script time.
+    pub fn jolt_start_us(&self) -> i64 {
+        seconds_to_us(self.t_s) + libm::round(self.jolt_delay_ms * 1000.0) as i64
+    }
 }
 
 /// A scripted scenario (`script`): the aim moves between the waypoints
@@ -77,6 +92,11 @@ impl Script {
             .flat_map(|point| [point.x_mm, point.y_mm])
             .chain(self.shots.iter().flat_map(|shot| shot.jolt_mm))
             .all(|value| value.is_finite() && value.abs() <= 1000.0);
+        if !self.shots.iter().all(|shot| {
+            shot.jolt_delay_ms.is_finite() && shot.jolt_delay_ms.abs() <= MAX_JOLT_DELAY_MS
+        }) {
+            return Err("script.shots jolt_delay_ms must be within ±100 ms".to_owned());
+        }
         if finite {
             Ok(())
         } else {
@@ -113,11 +133,12 @@ impl Script {
         };
         let (mut jx, mut jy) = (0.0, 0.0);
         for shot in &self.shots {
-            let since = t_us - seconds_to_us(shot.t_s);
+            let since = t_us - shot.jolt_start_us();
             let gain = if since <= 0 {
                 0.0
             } else if since < JOLT_RISE_US {
-                ease(since as f64 / JOLT_RISE_US as f64)
+                // A constant speed: a sudden start, as from a tap.
+                since as f64 / JOLT_RISE_US as f64
             } else {
                 1.0 - ease((since - JOLT_RISE_US) as f64 / JOLT_RETURN_US as f64)
             };
@@ -189,21 +210,25 @@ mod tests {
         assert!(right.x_mm - start.x_mm > 20.0 && (right.y_mm - start.y_mm).abs() < 1e-9);
         assert!(up.y_mm - right.y_mm > 20.0 && (up.x_mm - right.x_mm).abs() < 1e-9);
 
-        // Taps: 6 jolts, the sound 12 ms before the video onset.
+        // Taps: 6 jolts, the sound 12 ms before the video onset, with a
+        // jitter of the video delay of at most 1 ms.
         let (taps, trajectory, target) = load(TAPS);
         let sounds = scheduled_sounds(&taps, &trajectory);
         let truth = ground_truth(&taps, &trajectory, &target, &sounds, &[], None);
         assert_eq!(truth.av_offset_us, 12_000);
         assert_eq!(truth.shots.len(), 6);
-        for shot in &truth.shots {
+        let script = taps.script.as_ref().expect("script");
+        let mut delays_us = Vec::new();
+        for (shot, tap) in truth.shots.iter().zip(&script.shots) {
             assert_eq!(shot.onset_us, shot.t_us - 12_000);
-            assert_eq!(
-                trajectory.aim_at(shot.t_us),
-                trajectory.aim_at(shot.t_us - 1)
-            );
-            let jolted = trajectory.aim_at(shot.t_us + 10_000);
-            assert!((jolted.y_mm - trajectory.aim_at(shot.t_us).y_mm).abs() > 0.5);
+            let start_us = tap.jolt_start_us();
+            assert!((start_us - shot.t_us).abs() <= 1_000, "1 ms jitter");
+            delays_us.push(start_us - shot.t_us);
+            assert_eq!(trajectory.aim_at(start_us), trajectory.aim_at(start_us - 1));
+            let jolted = trajectory.aim_at(start_us + 10_000);
+            assert!((jolted.y_mm - trajectory.aim_at(start_us).y_mm).abs() > 0.5);
         }
+        assert!(delays_us.iter().any(|delay| *delay != 0), "the taps jitter");
 
         // Calibration shots: AT-CAL-06 positions, the zero changes by (−2, −2).
         let (shots, trajectory, target) = load(SHOTS);

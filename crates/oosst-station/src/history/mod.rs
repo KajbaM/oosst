@@ -844,7 +844,7 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
         &snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics())
+            .filter(|shot| shot.counts_in_results())
             .map(|shot| shot.t_us)
             .collect::<Vec<_>>(),
     );
@@ -921,12 +921,13 @@ fn read_points(
     Ok(points)
 }
 
-/// Shots that enter statistics (valid status, docs/12 §1).
+/// Shots that enter statistics (valid status, docs/12 §1). Calibration
+/// shots are not in the results (FR-CAL-010).
 fn valid_shots(snapshot: &Snapshot) -> Vec<AnalysisShot> {
     snapshot
         .shots
         .iter()
-        .filter(|shot| shot.counts_in_statistics())
+        .filter(|shot| shot.counts_in_results())
         .map(analysis_shot)
         .collect()
 }

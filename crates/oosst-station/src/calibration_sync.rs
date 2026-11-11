@@ -248,27 +248,20 @@ pub fn wizard_base(
     Ok((params, camera.image_width, camera.image_height))
 }
 
-/// Stores an accepted wizard result as a `wizard` version of the current
-/// equipment profile and the target. The camera path uses it from the next
-/// frame, so it applies from now (FR-CAL-007, FR-CAL-015). Returns the
-/// version row.
+/// Stores an accepted wizard result as a version of the current equipment
+/// profile and the target, with the reason `wizard`, or `mpi` for the MPI
+/// zero. The camera path uses it from the next frame, so it applies from
+/// now (FR-CAL-007, FR-CAL-010, FR-CAL-015). Returns the version row.
 pub async fn store_wizard(
     state: &AppState,
     target_id: &str,
     params: CalibrationParams,
+    reason: VersionReason,
 ) -> Result<Value, String> {
     let (history, equipment_id) = wizard_context(state)?;
     oosst_core::geometry::Orientation::from_settings(&params.orientation)
         .map_err(|error| format!("Invalid calibration: {error}"))?;
-    store(
-        state,
-        &history,
-        equipment_id,
-        target_id,
-        VersionReason::Wizard,
-        params,
-    )
-    .await
+    store(state, &history, equipment_id, target_id, reason, params).await
 }
 
 /// Writes a version and makes it current in the camera path. Returns the

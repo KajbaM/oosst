@@ -466,7 +466,8 @@ fn metric_aggregates(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<MetricAgg
 
 /// Statistics of the given shots (in shot order) and their per-shot metric
 /// rows. Rows for shots outside `shots` are ignored, so a filtered scope
-/// can pass the session's full metric collection.
+/// can pass the session's full metric collection. Calibration shots are
+/// not in the results (FR-CAL-010, docs/10 §6.6), so they are ignored too.
 ///
 /// # Errors
 /// Returns an error when `series_size` or `trend_window` is zero.
@@ -481,6 +482,12 @@ pub fn session_statistics(
     if options.trend_window == 0 {
         return Err("trend_window must be at least 1".into());
     }
+    let results: Vec<SessionShot> = shots
+        .iter()
+        .filter(|shot| shot.kind != Some(ShotKind::Calibration))
+        .cloned()
+        .collect();
+    let shots = results.as_slice();
     let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
     let group = group_analysis(&analysis);
     let membership = series_of_shots(shots, options.series_size);
@@ -556,6 +563,42 @@ mod tests {
 
     fn close(actual: Option<f64>, expected: f64) -> bool {
         actual.is_some_and(|value| (value - expected).abs() < 1e-9)
+    }
+
+    #[test]
+    fn fr_cal_010_calibration_shots_are_excluded() {
+        // Calibration shots between the practice shots change no total,
+        // series, statistic or metric (docs/10 §6.6).
+        let practice: Vec<SessionShot> = vector()
+            .into_iter()
+            .map(|shot| SessionShot {
+                kind: Some(ShotKind::Practice),
+                ..shot
+            })
+            .collect();
+        let calibration = |number: u32| SessionShot {
+            kind: Some(ShotKind::Calibration),
+            t_us: Some(i64::from(number) * 1_000_000),
+            ..shot(number, 30.0, -20.0, 3, 31)
+        };
+        let mut mixed = vec![calibration(6), calibration(7)];
+        mixed.extend(practice.iter().cloned());
+        mixed.push(calibration(8));
+        let row = |number: u32, value: f64| MetricRow {
+            number,
+            metrics: [("hold_mm".to_owned(), serde_json::json!(value))].into(),
+        };
+        let mut rows: Vec<MetricRow> = (1..=5).map(|n| row(n, 1.0)).collect();
+        rows.extend((6..=8).map(|n| row(n, 50.0)));
+        let expected = session_statistics(&practice, &rows, &options()).expect("practice");
+        let actual = session_statistics(&mixed, &rows, &options()).expect("mixed");
+        assert_eq!(actual.shots, 5);
+        assert_eq!(actual.total_tenths, expected.total_tenths);
+        assert_eq!(actual.series.len(), expected.series.len());
+        assert_eq!(
+            serde_json::to_value(&actual).expect("json"),
+            serde_json::to_value(&expected).expect("json")
+        );
     }
 
     #[test]

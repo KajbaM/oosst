@@ -100,6 +100,8 @@ fn fr_cal_007_wizard_state_goes_to_the_state_channel_and_ends_with_the_session()
         width: 640,
         height: 480,
         black_diameter_mm: 59.5,
+        mpi_shots: 5,
+        large_limit_mm: 24.0,
         storage: crate::calibration_sync::WizardStorage {
             stored: false,
             message: Some("not stored".to_owned()),
@@ -132,4 +134,50 @@ fn fr_cal_007_wizard_state_goes_to_the_state_channel_and_ends_with_the_session()
     actor.action("session.end", &Value::Null).expect("end");
     assert!(!actor.wizard_state().active);
     assert_eq!(wizard_messages(&mut receiver), [json!(false)]);
+}
+
+/// FR-CAL-006: during the tap-test step a sound is a tap, not a shot
+/// candidate. The step finds the video onset in the session samples.
+#[test]
+fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
+    let mut actor = camera_actor();
+    actor.set_manual_clock(1_000_000);
+    assert!(!actor.wizard_tap_at(900_000), "no wizard runs");
+    let start = wizard::WizardStart {
+        step: Some(oosst_core::wizard::WizardStep::TapTest),
+        target_id: default_target(),
+        params: oosst_core::geometry::CalibrationParams::default(),
+        width: 640,
+        height: 480,
+        black_diameter_mm: 59.5,
+        mpi_shots: 5,
+        large_limit_mm: 24.0,
+        storage: crate::calibration_sync::WizardStorage {
+            stored: false,
+            message: Some("not stored".to_owned()),
+        },
+    };
+    actor
+        .wizard_request(WizardRequest::Start(Box::new(start)))
+        .expect("start");
+    // Frames at 250 fps. The image moves in +u at 0.1 px/ms from 1.012 s:
+    // it passes 0.3 px at 1.015 s.
+    let frame = |actor: &mut Actor, t_us: i64| {
+        let moved = (t_us - 1_012_000).max(0) as f32 / 10_000.0;
+        actor.feed_wizard(t_us, 320.0 + moved, 240.0, 50.0);
+    };
+    for t_us in (700_000..1_100_000).step_by(4_000) {
+        frame(&mut actor, t_us);
+    }
+    assert!(actor.wizard_tap_at(1_000_000), "the sound is a tap");
+    for t_us in (1_100_000..1_300_000).step_by(4_000) {
+        frame(&mut actor, t_us);
+    }
+    let state = actor.wizard_state();
+    let taps = state.wizard.and_then(|view| view.tap_test).expect("taps");
+    assert_eq!(taps.taps.len(), 1);
+    let delta_us = taps.taps[0].delta_us.expect("video onset");
+    assert!((delta_us - 15_000).abs() <= 100, "{delta_us}");
+    actor.wizard_request(WizardRequest::Skip).expect("skip");
+    assert!(!actor.wizard_tap_at(3_000_000), "the wizard is finished");
 }

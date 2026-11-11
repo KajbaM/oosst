@@ -406,3 +406,80 @@ async fn fr_cal_005_at_cal_08_wizard_roll_step_through_the_station() {
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+const SHOTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/scenarios/cal_shots.json"
+);
+
+fn near(value: &Value, expected: f64, tolerance: f64) -> bool {
+    value
+        .as_f64()
+        .is_some_and(|actual| (actual - expected).abs() <= tolerance)
+}
+
+#[tokio::test]
+async fn fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station() {
+    let folder = folder("mpi-zero");
+    let station = start(&folder, &["--simulate", SHOTS]).await;
+    let port = station.port;
+    let settings = json!({"calibration": {"mpi_shots": 3}});
+    request(port, "PATCH", "/api/v1/settings/app", Some(settings)).await;
+    let body = json!({"step": "zeroing", "target_id": TARGET});
+    let started = request(port, "POST", WIZARD, Some(body)).await;
+    let zeroing = &started["wizard"]["zeroing"];
+    assert_eq!(zeroing["required"], 3, "{started}");
+    let zero_old = started["wizard"]["params"]["zero_mm"].clone();
+
+    // The scenario fires at (1,1), (3,1) and (2,4) mm while the user aims
+    // at the centre. Between the shots the aim leaves the target, so the
+    // trace re-arms.
+    let mut state = Value::Null;
+    wait_for("the MPI zero", Duration::from_secs(30), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["wizard"]["zeroing"]["result"].is_null()
+    })
+    .await;
+    let zeroing = &state["wizard"]["zeroing"];
+    let shots = zeroing["shots"].as_array().expect("shots");
+    for (shot, (x, y)) in shots.iter().zip([(1.0, 1.0), (3.0, 1.0), (2.0, 4.0)]) {
+        assert!(near(&shot[0], x, 0.1) && near(&shot[1], y, 0.1), "{state}");
+    }
+    let result = &zeroing["result"];
+    // AT-CAL-06: the zero changes by (−2, −2) mm.
+    assert!(near(&result["delta_mm"][0], -2.0, 0.1), "{state}");
+    assert!(near(&result["delta_mm"][1], -2.0, 0.1), "{state}");
+    assert_eq!(result["large"], false);
+
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["wizard"]["finished"], true, "{accepted}");
+    let version = &accepted["version"];
+    assert_eq!(version["reason"], "mpi", "{accepted}");
+    for axis in 0..2 {
+        let expected = zero_old[axis].as_f64().expect("zero")
+            + result["delta_mm"][axis].as_f64().expect("delta");
+        assert!(
+            near(&version["params"]["zero_mm"][axis], expected, 1e-9),
+            "{accepted}"
+        );
+    }
+
+    // The shots have the kind calibration and are not in the results.
+    let session = request(port, "GET", "/api/v1/session", None).await;
+    let shots = session["shots"].as_array().expect("shots");
+    assert_eq!(shots.len(), 3, "{session}");
+    assert!(shots.iter().all(|shot| shot["kind"] == "calibration"));
+    let summary = &session["summary"];
+    assert_eq!(summary["series"], json!([]), "{session}");
+    assert!(summary["by_kind"].get("practice").is_none(), "{session}");
+    let session_id = session["session_id"].as_str().expect("session id");
+    let path = format!("/api/v1/history/sessions/{session_id}");
+    let detail = request(port, "GET", &path, None).await;
+    assert_eq!(
+        detail["snapshot"]["shots"].as_array().map(Vec::len),
+        Some(3)
+    );
+    assert_eq!(detail["analysis"]["shots"], 0, "{}", detail["analysis"]);
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}

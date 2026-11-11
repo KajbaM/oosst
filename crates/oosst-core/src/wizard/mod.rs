@@ -8,12 +8,16 @@
 //!
 //! Each step starts from the parameters that the earlier steps accepted.
 //! A step that measures something gives a result; `accept` applies the
-//! result and goes to the next step. Steps without a measurement in this
-//! version (image quality, tap test, zeroing) can only be skipped.
+//! result and goes to the next step. The image-quality step has no
+//! measurement in this version: it can only be skipped. The tap test also
+//! uses the audio onsets of the taps, and the zeroing step uses the
+//! calibration shots of the session.
 
 mod orientation;
 mod roll;
 mod scale;
+mod tap;
+mod zeroing;
 
 pub use orientation::{
     Move, OrientationPhase, OrientationResult, OrientationStep, MOVE_MIN_PX, STILL_FRACTION,
@@ -23,8 +27,15 @@ pub use roll::{
     RollPhase, RollResult, RollStep, REPEAT_ADVICE, SWEEP_MIN_US, SWEEP_STILL_PX, SWEEP_STILL_US,
 };
 pub use scale::{ScaleLockResult, ScaleLockStep, UNSTABLE_ADVICE};
+pub use tap::{
+    video_onset_us, Tap, TapTestReport, TapTestStep, TapTestView, TAP_BASELINE_US, TAP_MAX_TAPS,
+    TAP_MIN_SPACING_US, TAP_MIN_THRESHOLD_PX, TAP_REPEAT_ADVICE, TAP_SEARCH_US,
+};
+pub use zeroing::{
+    ZeroingResult, ZeroingStep, ZeroingView, LARGE_ZERO_ADVICE, MPI_SHOTS_DEFAULT, MPI_SHOTS_RANGE,
+};
 
-use crate::geometry::{AimTransform, CalibrationParams, ScaleParams};
+use crate::geometry::{AimPosition, AimTransform, CalibrationParams, ScaleParams};
 use crate::settings::ScaleMode;
 use serde::{Deserialize, Serialize};
 
@@ -115,6 +126,10 @@ pub struct WizardView {
     /// The sweep that the roll step waits for (FR-CAL-005).
     pub roll_phase: Option<RollPhase>,
     pub roll: Option<RollResult>,
+    /// The taps of the active tap-test step (FR-CAL-006).
+    pub tap_test: Option<TapTestView>,
+    /// The calibration shots of the active zeroing step (FR-CAL-010).
+    pub zeroing: Option<ZeroingView>,
     /// Valid detections that the current step used.
     pub samples_used: u64,
     /// Valid detections that no step used (A10).
@@ -139,6 +154,12 @@ pub struct Wizard {
     orientation: OrientationStep,
     scale_lock: ScaleLockStep,
     roll: RollStep,
+    tap_test: TapTestStep,
+    zeroing: ZeroingStep,
+    /// Calibration shots of the zeroing step.
+    mpi_shots: usize,
+    /// Ring-8 scoring radius of the target, mm (FR-PAR-012).
+    large_limit_mm: f64,
     samples_used: u64,
     samples_unused: u64,
 }
@@ -197,11 +218,25 @@ impl Wizard {
             orientation: OrientationStep::default(),
             scale_lock: ScaleLockStep::default(),
             roll: RollStep::default(),
+            tap_test: TapTestStep::default(),
+            zeroing: ZeroingStep::default(),
+            mpi_shots: MPI_SHOTS_DEFAULT,
+            large_limit_mm: f64::INFINITY,
             samples_used: 0,
             samples_unused: 0,
         };
         wizard.steps[0].status = StepStatus::Active;
         wizard
+    }
+
+    /// Sets the zeroing step: `shots` calibration shots (clamped to 3–20)
+    /// and the ring-8 scoring radius of the target for the large-change
+    /// warning (FR-CAL-010, FR-PAR-012).
+    pub fn with_zeroing(mut self, shots: u32, large_limit_mm: f64) -> Self {
+        let shots = usize::try_from(shots).unwrap_or(usize::MAX);
+        self.mpi_shots = shots.clamp(*MPI_SHOTS_RANGE.start(), *MPI_SHOTS_RANGE.end());
+        self.large_limit_mm = large_limit_mm;
+        self
     }
 
     /// The active step; `None` when the wizard is finished.
@@ -243,6 +278,7 @@ impl Wizard {
             Some(WizardStep::Roll) => self
                 .camera_transform()
                 .is_some_and(|camera| self.roll.feed(sample, &camera)),
+            Some(WizardStep::TapTest) => self.tap_test.feed(sample),
             _ => false,
         };
         if used {
@@ -251,6 +287,35 @@ impl Wizard {
             self.samples_unused += 1;
         }
         used
+    }
+
+    /// Gives the audio onset of a tap, µs on the session clock, to the
+    /// tap-test step (FR-CAL-006). Returns true when the step used it.
+    pub fn tap(&mut self, audio_onset_us: i64) -> bool {
+        self.current_step() == Some(WizardStep::TapTest) && self.tap_test.tap(audio_onset_us)
+    }
+
+    /// True while the tap-test step waits for taps: sounds are taps, not
+    /// shots.
+    pub fn wants_taps(&self) -> bool {
+        self.current_step() == Some(WizardStep::TapTest)
+    }
+
+    /// True while the zeroing step waits for calibration shots.
+    pub fn wants_shots(&self) -> bool {
+        self.current_step() == Some(WizardStep::Zeroing) && self.zeroing.result().is_none()
+    }
+
+    /// Gives the position of a calibration shot, nominal mm, to the
+    /// zeroing step (FR-CAL-010). Returns true when the step used it.
+    pub fn shot(&mut self, x_mm: f64, y_mm: f64) -> bool {
+        self.current_step() == Some(WizardStep::Zeroing)
+            && self.zeroing.shot(
+                AimPosition { x_mm, y_mm },
+                self.mpi_shots,
+                self.params.zero_mm,
+                self.large_limit_mm,
+            )
     }
 
     /// Applies the result of the active step and goes to the next step.
@@ -292,7 +357,23 @@ impl Wizard {
                 self.advance(StepStatus::Passed);
                 Ok(())
             }
-            Some(_) => Err(WizardError::NoResult),
+            Some(WizardStep::TapTest) => {
+                let result = self.tap_test.result().ok_or(WizardError::NoResult)?;
+                let offset = i32::try_from(result.av_offset_us)
+                    .ok()
+                    .filter(|_| result.accepted)
+                    .ok_or(WizardError::Rejected)?;
+                self.params.av_offset_us = offset;
+                self.advance(StepStatus::Passed);
+                Ok(())
+            }
+            Some(WizardStep::Zeroing) => {
+                let result = self.zeroing.result().ok_or(WizardError::NoResult)?;
+                self.params.zero_mm = result.zero_mm;
+                self.advance(StepStatus::Passed);
+                Ok(())
+            }
+            Some(WizardStep::ImageQuality) => Err(WizardError::NoResult),
         }
     }
 
@@ -318,6 +399,8 @@ impl Wizard {
         self.orientation = OrientationStep::default();
         self.scale_lock = ScaleLockStep::default();
         self.roll = RollStep::default();
+        self.tap_test = TapTestStep::default();
+        self.zeroing = ZeroingStep::default();
         self.samples_used = 0;
     }
 
@@ -355,6 +438,10 @@ impl Wizard {
             scale_lock: self.scale_lock.result().cloned(),
             roll_phase: (self.current_step() == Some(WizardStep::Roll)).then(|| self.roll.phase()),
             roll: self.roll.result().cloned(),
+            tap_test: (self.current_step() == Some(WizardStep::TapTest))
+                .then(|| self.tap_test.view()),
+            zeroing: (self.current_step() == Some(WizardStep::Zeroing))
+                .then(|| self.zeroing.view(self.mpi_shots)),
             samples_used: self.samples_used,
             samples_unused: self.samples_unused,
             finished: self.is_finished(),
@@ -366,3 +453,5 @@ impl Wizard {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_tap;
