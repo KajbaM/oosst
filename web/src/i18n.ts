@@ -133,6 +133,11 @@ const en = {
   'calibration.versionSummary': '{time} · {reason} · rotation {rotate}° · roll {roll}° · zero {x}, {y} mm',
   'calibration.loadError': 'Could not load the calibration: {message}',
   'calibration.saveError': 'Could not save the orientation: {message}',
+  'shot.name': 'shot {label}',
+  'shot.deletedName': 'deleted shot at {time}',
+  'shot.replay': 'Replay {shot}',
+  'shot.delete': 'Delete {shot}',
+  'shot.restore': 'Restore {shot}',
   'correction.stored.fromShot':
     'Shot {shot} and all later shots move ({moved}). Earlier shots keep their positions.',
   'correction.stored.series':

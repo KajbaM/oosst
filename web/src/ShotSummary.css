@@ -94,10 +94,6 @@
   border-radius: 50%;
   background: #6c766f;
 }
-.series-dot.empty {
-  background: none;
-  border: 1px solid #465148;
-}
 .series-dot.band-10 {
   background: #29a34a;
 }

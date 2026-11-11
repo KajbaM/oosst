@@ -45,6 +45,7 @@ const SCOPES: { value: CorrectionScope; label: MessageKey }[] = [
 export default function Recalibrate({
   sessionId,
   shotNumber,
+  shotLabel,
   profileId,
   rawDetections,
   onApplied,
@@ -53,6 +54,8 @@ export default function Recalibrate({
   sessionId: string;
   /** The selected valid shot; `null` selects the last valid shot. */
   shotNumber: number | null;
+  /** The shown number of the selected shot (FR-SES-006). */
+  shotLabel?: string | null;
   profileId: string | null;
   rawDetections: boolean;
   onApplied: (result: RecalibrationResult) => void;
@@ -98,7 +101,9 @@ export default function Recalibrate({
   const ready =
     rawDetections && !busy && (mode === 'restore' ? versionId !== '' : changed && rollValid && scaleValid);
   const shot =
-    shotNumber === null ? t('recalibrate.lastShot') : t('recalibrate.shot', { number: shotNumber });
+    shotNumber === null
+      ? t('recalibrate.lastShot')
+      : t('recalibrate.shot', { number: shotLabel ?? shotNumber });
 
   async function apply(event: React.FormEvent) {
     event.preventDefault();

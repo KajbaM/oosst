@@ -1018,7 +1018,8 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
     inner_ten: false,
   };
   send({ type: 'shot', seq: 1, t_us: shot.t_us, data: shot });
-  await expect(panel).toContainText('AT SHOT 1');
+  // The live panel shows the padded display number of the shot table.
+  await expect(panel).toContainText('AT SHOT 01');
   await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('2.00');
   // A rejected audio trigger is shown with its reason (A10).
   send({
@@ -1580,7 +1581,8 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   const rows = page.locator('.shots-section .table-scroll tbody tr');
   await expect(rows).toHaveCount(valid.length);
   const first = valid[0];
-  await page.getByRole('button', { name: `Delete shot ${first.number}`, exact: true }).click();
+  // Button names carry the shown display number, not the record number.
+  await page.getByRole('button', { name: `Delete shot ${first.display_number}`, exact: true }).click();
   await expect(rows).toHaveCount(valid.length - 1);
   session = await runtimeSnapshot(request);
   expect(total()).toBe(before - first.score_tenths);
@@ -1589,7 +1591,8 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   await page.getByLabel('Show deleted').check();
   const deletedRows = page.locator('.shots-section .table-scroll tbody tr[data-status="deleted"]');
   await expect(deletedRows).toHaveCount(1);
-  await page.getByRole('button', { name: `Restore shot ${first.number}`, exact: true }).click();
+  // A deleted row has no display number; its name gives the shot time.
+  await deletedRows.getByRole('button', { name: /^Restore deleted shot at \d\d:\d\d\.\d$/ }).click();
   await expect(deletedRows).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo shot' }).click();
   await expect(deletedRows).toHaveCount(1);
@@ -1610,6 +1613,59 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   expect(session.shots.filter((shot) => shot.status === 'valid')).toHaveLength(valid.length);
   expect(total()).toBeGreaterThanOrEqual(afterUndo);
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const title = 'Renumber after undo test';
+  await freeTraining(request, title);
+  await page.goto('/');
+  await shotsUntil(request, 3, 60_000);
+  const validShots = (session: RuntimeSnapshot) => session.shots.filter((shot) => shot.status === 'valid');
+  const count = validShots(await runtimeSnapshot(request)).length;
+  await page.getByRole('button', { name: 'Undo shot' }).click();
+  await expect.poll(async () => validShots(await runtimeSnapshot(request)).length).toBe(count - 1);
+  await shotsUntil(request, count, 60_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  const session = await runtimeSnapshot(request);
+  const newest = validShots(session).at(-1);
+  expect(newest).toBeDefined();
+  const shown = newest?.display_number ?? 0;
+  // The undone shot keeps its record number, so the new shot has a higher one.
+  expect(newest?.number).toBeGreaterThan(shown);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const labels = session.shots.map((shot) =>
+    shot.status === 'deleted' ? '—' : pad(shot.display_number ?? 0),
+  );
+
+  const card = page.getByRole('region', { name: 'Last shot and series' });
+  await expect(card.locator('.last-shot-number')).toHaveText(`#${pad(shown)}`);
+  await expect(card.locator('.series-dot')).toHaveCount(validShots(session).length);
+  await expect(
+    page.getByRole('region', { name: 'Live control window metrics' }).locator('.live-state'),
+  ).toHaveText(`AT SHOT ${pad(shown)}`);
+  const numbers = page.locator('.shots-section .table-scroll tbody .shot-number');
+  await expect(numbers).toHaveText(
+    validShots(session)
+      .map((shot) => pad(shot.display_number ?? 0))
+      .reverse(),
+  );
+  await expect(page.getByRole('button', { name: `Delete shot ${shown}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Delete shot ${newest?.number}`, exact: true })).toHaveCount(
+    0,
+  );
+
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  // A reload skips the end-of-session summary dialog.
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.locator('.history-shots tbody tr td:first-child')).toHaveText(labels);
+  await expect(page.getByRole('button', { name: `Replay shot ${shown}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Replay shot ${newest?.number}`, exact: true })).toHaveCount(
+    0,
+  );
 });
 
 test('E2E-05 FR-SES-003 pause stops the timer and rejects shots with reason paused', async ({

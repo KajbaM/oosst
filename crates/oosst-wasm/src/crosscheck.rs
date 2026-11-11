@@ -422,6 +422,9 @@ fn metrics_section(h: &mut Fnv) {
             score_tenths: shot.score_tenths,
             inner_ten: shot.inner_ten,
             t_us: Some(shot_us),
+            series_index: None,
+            kind: None,
+            run: None,
         });
     }
     let stats = session_statistics(&shots, &rows, &SessionStatsOptions::default()).expect("stats");

@@ -4,6 +4,7 @@ import { shot_correction_preview_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { t } from './i18n';
 import { formatScore } from './score';
+import { recordLabel, shotLabel } from './shotNumbers';
 import { settingSchema } from './settingsSchema';
 import type { AimPoint, Shot, Snapshot, Target } from './types';
 
@@ -48,7 +49,8 @@ const NUDGE_DEFAULT =
 const SCOPES: {
   value: CorrectionScope;
   label: string;
-  describe: (preview: Preview, last: number) => string;
+  /** `last` and `first` are the shown numbers of the shots (FR-SES-006). */
+  describe: (preview: Preview, last: string, first: string) => string;
 }[] = [
   {
     value: 'from_shot',
@@ -59,8 +61,8 @@ const SCOPES: {
   {
     value: 'series',
     label: 'Current series',
-    describe: (preview, last) =>
-      `Shots ${preview.plan.first_shot}–${last} of this series move (${preview.moved_shots}), and following shots use the corrected calibration.`,
+    describe: (preview, last, first) =>
+      `Shots ${first}–${last} of this series move (${preview.moved_shots}), and following shots use the corrected calibration.`,
   },
   {
     value: 'session',
@@ -71,10 +73,16 @@ const SCOPES: {
 ];
 
 /** The scope text for a stored session, where later shots move too. */
-function storedScope(scope: CorrectionScope, preview: Preview, shot: number, laterShots: number) {
+function storedScope(
+  scope: CorrectionScope,
+  preview: Preview,
+  shot: string,
+  first: string,
+  laterShots: number,
+) {
   const moved = preview.moved_shots + laterShots;
   if (scope === 'session') return t('correction.stored.session', { moved });
-  if (scope === 'series') return t('correction.stored.series', { first: preview.plan.first_shot, moved });
+  if (scope === 'series') return t('correction.stored.series', { first, moved });
   return t('correction.stored.fromShot', { shot, moved });
 }
 
@@ -167,7 +175,7 @@ export default function ShotCorrection({
     <>
       <section className="correction-bar" aria-label="Shot correction">
         <div className="correction-heading">
-          <strong>Correct shot {last.number}</strong>
+          <strong>Correct shot {shotLabel(last, false)}</strong>
           <span>Click or drag on the target where the shot actually landed, or nudge it.</span>
         </div>
         <div className="correction-readout" role="status" aria-label="Correction offset">
@@ -256,9 +264,10 @@ export default function ShotCorrection({
               </div>
             </div>
             <p className="dialog-hint">
-              Shot {last.number} moves by {signed(current.plan.dx_mm)}, {signed(current.plan.dy_mm)} mm (
-              {Math.hypot(current.plan.dx_mm, current.plan.dy_mm).toFixed(2)} mm) and scores{' '}
-              {formatScore(current.score.score_tenths)}. Which shots should the new calibration apply to?
+              Shot {shotLabel(last, false)} moves by {signed(current.plan.dx_mm)},{' '}
+              {signed(current.plan.dy_mm)} mm ({Math.hypot(current.plan.dx_mm, current.plan.dy_mm).toFixed(2)}{' '}
+              mm) and scores {formatScore(current.score.score_tenths)}. Which shots should the new calibration
+              apply to?
             </p>
             <fieldset className="correction-scopes">
               <legend>Apply to</legend>
@@ -278,8 +287,18 @@ export default function ShotCorrection({
                       <small>
                         {optionPreview
                           ? stored
-                            ? storedScope(option.value, optionPreview, last.number, stored.laterShots)
-                            : option.describe(optionPreview, last.number)
+                            ? storedScope(
+                                option.value,
+                                optionPreview,
+                                shotLabel(last, false),
+                                recordLabel(shots, optionPreview.plan.first_shot, false),
+                                stored.laterShots,
+                              )
+                            : option.describe(
+                                optionPreview,
+                                shotLabel(last, false),
+                                recordLabel(shots, optionPreview.plan.first_shot, false),
+                              )
                           : ''}
                       </small>
                     </span>

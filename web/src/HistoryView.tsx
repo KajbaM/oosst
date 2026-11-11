@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, MousePointerClick, Play, RefreshCw, RotateCw } from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { formatScore } from './score';
+import { recordLabel, shotLabel, shotName } from './shotNumbers';
 import TargetView from './TargetView';
 import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
@@ -250,7 +251,9 @@ export default function HistoryView({
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   const metricsByNumber = new Map(metricRows?.rows.map((row) => [row.number, row.metrics]));
-  const counted = detail?.snapshot.shots.filter((shot) => shot.status !== 'deleted') ?? [];
+  // Deleted shots keep their table row but leave the target, graphs and statistics.
+  const allShots = detail?.snapshot.shots;
+  const counted = useMemo(() => allShots?.filter((shot) => shot.status !== 'deleted') ?? [], [allShots]);
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
   const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
   const correctable = selectedShot !== undefined && stored;
@@ -426,11 +429,15 @@ export default function HistoryView({
               )}
               <details className="history-statistics" open>
                 <summary>Statistics</summary>
-                <SessionStats shots={detail.snapshot.shots} metrics={metricRows} onShot={setShotNumber} />
+                <SessionStats shots={counted} metrics={metricRows} onShot={setShotNumber} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
-                  <h3>{shotNumber ? `Shot ${shotNumber} replay` : 'Session shot group'}</h3>
+                  <h3>
+                    {shotNumber
+                      ? `Shot ${recordLabel(detail.snapshot.shots, shotNumber, false)} replay`
+                      : 'Session shot group'}
+                  </h3>
                   {correctable && !correctionPoint && (
                     <button
                       className="button button-secondary"
@@ -472,6 +479,7 @@ export default function HistoryView({
                   <Recalibrate
                     sessionId={sessionId}
                     shotNumber={selectedShot?.number ?? null}
+                    shotLabel={selectedShot ? shotLabel(selectedShot, false) : null}
                     profileId={detail.calibration_profile_id ?? null}
                     rawDetections={detail.raw_detections ?? false}
                     onCancel={() => setRecalibrating(false)}
@@ -515,7 +523,7 @@ export default function HistoryView({
                   recorded
                   live={shot ? recordedLive : null}
                   selectedShotNumber={shotNumber}
-                  shots={detail.snapshot.shots}
+                  shots={counted}
                   externalPlayhead={seekAt}
                   renderStyled={(settings, at, x, y, classicColors) =>
                     model.current
@@ -557,7 +565,7 @@ export default function HistoryView({
                 </div>
               )}
               <AnalysisGraphs
-                shots={detail.snapshot.shots}
+                shots={counted}
                 timeline={shot?.timeline}
                 shift={shot?.shift}
                 onSeek={setSeekAt}
@@ -621,7 +629,7 @@ export default function HistoryView({
                   <tbody>
                     {detail.snapshot.shots.map((shot) => (
                       <tr key={shot.number} className={shot.number === shotNumber ? 'selected' : ''}>
-                        <td>{shot.number}</td>
+                        <td>{shotLabel(shot)}</td>
                         <td>{formatScore(shot.score_tenths)}</td>
                         <td>{(shot.t_us / 1_000_000).toFixed(2)} s</td>
                         <td>{shot.x_mm.toFixed(2)} mm</td>
@@ -635,8 +643,8 @@ export default function HistoryView({
                         <td>
                           <button
                             className="button button-secondary icon-button"
-                            aria-label={`Replay shot ${shot.number}`}
-                            title={`Replay shot ${shot.number}`}
+                            aria-label={t('shot.replay', { shot: shotName(shot) })}
+                            title={t('shot.replay', { shot: shotName(shot) })}
                             onClick={() => setShotNumber(shot.number)}
                           >
                             <Play size={14} />

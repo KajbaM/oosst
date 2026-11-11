@@ -1,0 +1,139 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { initSync } from '../pkg/oosst_wasm';
+import CompositeView from './CompositeView';
+import LivePanel from './LivePanel';
+import { recordLabel, shotName } from './shotNumbers';
+import ShotSummary from './ShotSummary';
+import type { LiveMetrics, Shot } from './types';
+
+// The views call the shared core through WASM (A2), as in the browser.
+beforeAll(() => {
+  initSync({ module: readFileSync(resolve(__dirname, '../pkg/oosst_wasm_bg.wasm')) });
+});
+
+/**
+ * Records 1 to 11 of a free-training session with a series size of 10.
+ * Record 3 is deleted, so the session actor gives records 4 to 11 the
+ * display numbers 3 to 10, and all of them are in series 1.
+ */
+function session(): Shot[] {
+  let display = 0;
+  return Array.from({ length: 11 }, (_, index): Shot => {
+    const number = index + 1;
+    const deleted = number === 3;
+    if (!deleted) display += 1;
+    return {
+      id: index,
+      number,
+      t_us: number * 5_000_000,
+      x_mm: 0,
+      y_mm: 0,
+      score_int: 10,
+      score_tenths: 100 + number,
+      inner_ten: false,
+      kind: 'practice',
+      status: deleted ? 'deleted' : 'valid',
+      display_number: deleted ? null : display,
+      series_index: 1,
+      run: 0,
+    };
+  });
+}
+
+const live = { at_shot: true } as LiveMetrics;
+
+describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it('fr_ses_006_views_show_the_display_number', () => {
+    const active = session().filter((shot) => shot.status !== 'deleted');
+    const last = active.at(-1);
+    act(() => {
+      root.render(
+        createElement('div', null, [
+          createElement(ShotSummary, { key: 'summary', shots: active, metrics: null, mode: 'decimal' }),
+          createElement(LivePanel, {
+            key: 'live',
+            live,
+            controlMs: 1000,
+            onControlMs: () => {},
+            lastShot: last,
+          }),
+        ]),
+      );
+    });
+    // Record 11 is the tenth valid shot.
+    expect(host.querySelector('.last-shot-number')?.textContent).toBe('#10');
+    expect(host.querySelector('.live-state')?.textContent).toBe('AT SHOT 10');
+    // Series 1 holds the ten valid shots, record 11 included.
+    expect(host.querySelector('.series-title')?.textContent).toBe('Series 1');
+    expect(host.querySelectorAll('.series-dot:not(.empty)')).toHaveLength(10);
+    const seriesTotal = active.reduce((sum, shot) => sum + shot.score_tenths, 0);
+    expect(host.querySelector('[data-total="series"]')?.textContent).toBe((seriesTotal / 10).toFixed(1));
+    expect(host.textContent).not.toContain('#11');
+  });
+
+  it('fr_ses_007_composite_series_filter_uses_series_index', () => {
+    // Record 12 is the eleventh valid shot: the session actor puts it in series 2.
+    const shots: Shot[] = [
+      ...session(),
+      { ...session()[10], id: 11, number: 12, t_us: 60_000_000, display_number: 11, series_index: 2 },
+    ].filter((shot) => shot.status !== 'deleted');
+    act(() => {
+      root.render(createElement(CompositeView, { shots, target: null }));
+    });
+    const choose = (label: string, value: string) => {
+      const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+      expect(select).not.toBeNull();
+      act(() => {
+        if (!select) return;
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+    choose('Composite scope', 'series');
+    const options = [...host.querySelectorAll('select[aria-label="Composite series"] option')];
+    expect(options.map((option) => option.textContent)).toEqual(['Current series', 'Series 1', 'Series 2']);
+    const canvas = () => host.querySelector('canvas')?.getAttribute('data-shots');
+    expect(canvas()).toBe('1');
+    choose('Composite series', '1');
+    expect(canvas()).toBe('10');
+    // The custom selection shows display numbers.
+    choose('Composite scope', 'custom');
+    const picks = [...host.querySelectorAll('[aria-label="Selected shots"] button')];
+    expect(picks.map((pick) => pick.textContent)).toEqual([
+      '1',
+      '2',
+      ...Array.from({ length: 9 }, (_, i) => String(i + 3)),
+    ]);
+  });
+
+  it('fr_ses_006_record_numbers_resolve_to_display_labels', () => {
+    const shots = session();
+    // Statistics return record numbers; the views show display labels.
+    expect(recordLabel(shots, 4)).toBe('03');
+    expect(recordLabel(shots, 4, false)).toBe('3');
+    expect(recordLabel(shots, 3)).toBe('—');
+    expect(recordLabel([{ ...shots[0], kind: 'sighter' }], 1, false)).toBe('S1');
+    // Button names: the shown number, or the time of a deleted row.
+    expect(shotName(shots[3])).toBe('shot 3');
+    expect(shotName(shots[2])).toBe('deleted shot at 00:15.0');
+  });
+});

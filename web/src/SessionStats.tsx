@@ -6,7 +6,8 @@ import { session_statistics_json } from '../pkg/oosst_wasm';
 import { formatScore } from './score';
 import { formatMetric, metricDefinitions } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
-import type { Shot } from './types';
+import { recordLabel } from './shotNumbers';
+import type { Shot, ShotKind } from './types';
 
 /** JSON shape of `oosst_core::session_stats::SessionStatistics` (FR-MET-005/007). */
 export interface SessionStatistics {
@@ -29,6 +30,9 @@ export interface SessionStatistics {
   decimal_buckets: { from_tenths: number; to_tenths: number | null; count: number }[];
   series: {
     number: number;
+    /** The session actor's series and kind; absent for fixed-size chunks. */
+    series_index?: number;
+    kind?: ShotKind;
     first_shot: number;
     last_shot: number;
     shots: number;
@@ -50,6 +54,8 @@ export interface SessionStatistics {
     window: number;
     points: {
       number: number;
+      /** `series[].number` of the series that holds the shot. */
+      series: number;
       score_tenths: number;
       moving_avg_tenths: number;
       cumulative_avg_tenths: number;
@@ -117,22 +123,28 @@ function Bars({
 
 function TrendChart({
   statistics,
+  labels,
   onShot,
 }: {
   statistics: SessionStatistics;
+  /** The shown number of each trend point (FR-SES-006). */
+  labels: string[];
   onShot?: (number: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const onShotRef = useRef(onShot);
   onShotRef.current = onShot;
   const { points, window: trendWindow } = statistics.trend;
-  const seriesSize = statistics.series_size;
+  const labelsKey = labels.join(',');
   useEffect(() => {
     const element = host.current;
     if (!element || points.length === 0) return;
     const style = getComputedStyle(element);
     const token = (name: string) => style.getPropertyValue(name).trim();
+    // The x axis is the shot position; record numbers stay the click keys.
     const numbers = points.map((point) => point.number);
+    const positions = points.map((_point, index) => index + 1);
+    const shown = labelsKey.split(',');
     const plot = new uPlot(
       {
         width: Math.max(220, element.clientWidth),
@@ -145,7 +157,8 @@ function TrendChart({
             stroke: token('--stats-axis'),
             grid: { show: false },
             size: 28,
-            values: (_plot, values) => values.map((value) => (Number.isInteger(value) ? String(value) : '')),
+            values: (_plot, values) =>
+              values.map((value) => (Number.isInteger(value) ? (shown[value - 1] ?? '') : '')),
           },
           {
             stroke: token('--stats-axis'),
@@ -157,7 +170,8 @@ function TrendChart({
         series: [
           {
             label: 'Shot',
-            value: (_plot: uPlot, value: number | null) => (value == null ? '--' : String(value)),
+            value: (_plot: uPlot, value: number | null) =>
+              value == null ? '--' : (shown[value - 1] ?? '--'),
           },
           {
             label: 'Score',
@@ -185,14 +199,15 @@ function TrendChart({
         hooks: {
           draw: [
             (plot) => {
-              // Series boundaries (docs/11 §5 sequence graph).
+              // Series boundaries from the core series (docs/11 §5 sequence graph).
               const context = plot.ctx;
               context.save();
               context.strokeStyle = token('--stats-grid');
               context.lineWidth = 1;
               context.setLineDash([3, 3]);
-              for (let boundary = seriesSize; boundary < numbers.length; boundary += seriesSize) {
-                const x = plot.valToPos((numbers[boundary - 1] + numbers[boundary]) / 2, 'x', true);
+              for (let boundary = 1; boundary < points.length; boundary += 1) {
+                if (points[boundary].series === points[boundary - 1].series) continue;
+                const x = plot.valToPos(boundary + 0.5, 'x', true);
                 context.beginPath();
                 context.moveTo(x, plot.bbox.top);
                 context.lineTo(x, plot.bbox.top + plot.bbox.height);
@@ -212,7 +227,7 @@ function TrendChart({
         },
       },
       [
-        numbers,
+        positions,
         points.map((point) => point.score_tenths),
         points.map((point) => point.moving_avg_tenths),
         points.map((point) => point.cumulative_avg_tenths),
@@ -227,7 +242,7 @@ function TrendChart({
       observer.disconnect();
       plot.destroy();
     };
-  }, [points, trendWindow, seriesSize]);
+  }, [points, trendWindow, labelsKey]);
   return (
     <figure className="stats-trend" aria-label="Score trend" data-trend-points={points.length}>
       <figcaption>
@@ -259,15 +274,20 @@ export default function SessionStats({
 }) {
   // Value-equality keys: live parents pass new arrays on every poll.
   const shotsJson = JSON.stringify(
-    shots.map(({ number, t_us, x_mm, y_mm, score_int, score_tenths, inner_ten }) => ({
-      number,
-      t_us,
-      x_mm,
-      y_mm,
-      score_int,
-      score_tenths,
-      inner_ten,
-    })),
+    shots.map(
+      ({ number, t_us, x_mm, y_mm, score_int, score_tenths, inner_ten, kind, run, series_index }) => ({
+        number,
+        t_us,
+        x_mm,
+        y_mm,
+        score_int,
+        score_tenths,
+        inner_ten,
+        kind,
+        run,
+        series_index,
+      }),
+    ),
   );
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
   const result = useMemo(() => {
@@ -291,14 +311,16 @@ export default function SessionStats({
     7,
     ...statistics.ring_counts.filter((ring) => ring.count).map((ring) => ring.score),
   );
+  // The core returns record numbers (keys); the UI shows display labels.
+  const label = (number: number) => recordLabel(shots, number);
   const shotButton = (number: number, tenths: number) =>
     onShot ? (
-      <button className="stats-link" onClick={() => onShot(number)} title={`Show shot ${number}`}>
-        {formatScore(tenths)} <small>#{number}</small>
+      <button className="stats-link" onClick={() => onShot(number)} title={`Show shot ${label(number)}`}>
+        {formatScore(tenths)} <small>#{label(number)}</small>
       </button>
     ) : (
       <>
-        {formatScore(tenths)} <small>#{number}</small>
+        {formatScore(tenths)} <small>#{label(number)}</small>
       </>
     );
   const metricRows = statistics.metrics.filter((metric) => definitions.has(metric.key));
@@ -376,7 +398,11 @@ export default function SessionStats({
             }))}
           />
         </div>
-        <TrendChart statistics={statistics} onShot={onShot} />
+        <TrendChart
+          statistics={statistics}
+          labels={statistics.trend.points.map((point) => recordLabel(shots, point.number, false))}
+          onShot={onShot}
+        />
       </div>
       <div className="stats-tables">
         <div className="stats-table-scroll">
@@ -408,7 +434,8 @@ export default function SessionStats({
                   }
                 >
                   <td>
-                    {series.number}
+                    {series.kind === 'sighter' ? 'S' : ''}
+                    {series.series_index ?? series.number}
                     {!series.complete && <small> partial</small>}
                     {series.number === statistics.best_series && statistics.series.length > 1 && (
                       <small> best</small>
@@ -418,7 +445,7 @@ export default function SessionStats({
                     )}
                   </td>
                   <td>
-                    {series.first_shot}–{series.last_shot}
+                    {label(series.first_shot)}–{label(series.last_shot)}
                   </td>
                   <td>{formatScore(series.total_tenths)}</td>
                   <td>{series.total_int}</td>

@@ -1,6 +1,6 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { formatScore } from './score';
-import type { SessionSummary, Shot, ShotKind, Snapshot, SoundEvent, Totals } from './types';
+import type { SessionSummary, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
 /** Kinds in the order a headline total prefers them. */
 const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter', 'calibration'];
@@ -12,12 +12,7 @@ const KIND_LABELS: Record<ShotKind, string> = {
   calibration: 'Calibration',
 };
 
-/** The displayed shot number: renumbered by the station (docs/12 §4). */
-export function shotLabel(shot: Shot): string {
-  if (shot.status === 'deleted') return '—';
-  const number = String(shot.display_number ?? shot.number).padStart(2, '0');
-  return shot.kind === 'sighter' ? `S${number}` : number;
-}
+export { shotLabel } from './shotNumbers';
 
 /** The core totals of the main shot kind (match, else practice, …). */
 export function headlineTotals(summary: SessionSummary | null | undefined): Totals | null {

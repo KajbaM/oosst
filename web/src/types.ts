@@ -29,7 +29,11 @@ export interface Shot {
   out_of_window?: boolean;
   /** Renumbered number within the kind; null while deleted. */
   display_number?: number | null;
+  /** Series from the session actor (docs/12 §4), per run and kind. */
   series_index?: number;
+  number_in_series?: number | null;
+  /** Engine run (phase occurrence); absent in older sessions. */
+  run?: number;
   counted_int?: number;
   counted_tenths?: number;
   sound_event_id?: number | null;

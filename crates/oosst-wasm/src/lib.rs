@@ -290,6 +290,13 @@ pub fn session_statistics_json(
     serde_json::to_string(&statistics).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The core default series size (`DEFAULT_SERIES_SIZE`, A3). Statistics
+/// use it for shots without the session actor's `series_index`.
+#[wasm_bindgen]
+pub fn default_series_size() -> u32 {
+    oosst_core::session_stats::DEFAULT_SERIES_SIZE as u32
+}
+
 #[wasm_bindgen]
 pub fn analysis_settings_json(input: &str) -> Result<String, JsValue> {
     let settings: oosst_core::metrics::AnalysisPreferences = if input.is_empty() {
@@ -528,6 +535,19 @@ mod tests {
         assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
         assert_eq!(stats["timing"]["duration_s"], 5.0);
         assert!(super::session_statistics_json(shots, "", None).is_ok());
+    }
+
+    #[test]
+    fn fr_ses_007_wasm_statistics_follow_the_series_index() {
+        // Record 2 was deleted; records 1 and 3 are series 1 and 2.
+        let shots = r#"[{"number":1,"x_mm":0,"y_mm":0,"score_int":10,"score_tenths":100,"inner_ten":false,"kind":"practice","run":0,"series_index":1},
+            {"number":3,"x_mm":0,"y_mm":0,"score_int":9,"score_tenths":90,"inner_ten":false,"kind":"practice","run":0,"series_index":2}]"#;
+        let stats: serde_json::Value =
+            serde_json::from_str(&super::session_statistics_json(shots, "", None).expect("stats"))
+                .expect("JSON");
+        assert_eq!(stats["series"][1]["first_shot"], 3);
+        assert_eq!(stats["series_size"], super::default_series_size());
+        assert_eq!(super::default_series_size(), 10);
     }
     #[test]
     fn fr_cal_011_wasm_correction_preview_matches_the_core_planner() {

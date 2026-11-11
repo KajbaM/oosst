@@ -10,6 +10,7 @@ use crate::analysis::{
     group_analysis, trace_group_analysis, AnalysisShot, GroupAnalysis, ShotHold, TraceGroupAnalysis,
 };
 use crate::metrics::{default_control_ms, definitions, timing_analysis, TimingAnalysis};
+use crate::session::ShotKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -31,6 +32,16 @@ pub struct SessionShot {
     /// Shot time; timing statistics need it on every shot.
     #[serde(default)]
     pub t_us: Option<i64>,
+    /// Series of the session actor (docs/12 §4, FR-SES-007). When every
+    /// shot has it, series follow it; else they are `series_size` chunks.
+    #[serde(default)]
+    pub series_index: Option<u32>,
+    /// Shot kind and engine run: series of different kinds or runs stay
+    /// apart, for example sighter series 1 and match series 1.
+    #[serde(default)]
+    pub kind: Option<ShotKind>,
+    #[serde(default)]
+    pub run: Option<usize>,
 }
 
 /// One row of `GET /api/v1/history/sessions/{id}/metrics`.
@@ -86,8 +97,14 @@ pub struct DecimalBucket {
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SeriesStats {
-    /// 1-based series number.
+    /// 1-based series number in the order of the first shot of each series.
     pub number: usize,
+    /// The session actor's series and kind (FR-SES-007); absent for
+    /// `series_size` chunks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series_index: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ShotKind>,
     pub first_shot: u32,
     pub last_shot: u32,
     pub shots: usize,
@@ -108,6 +125,8 @@ pub struct SeriesStats {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct TrendPoint {
     pub number: u32,
+    /// `SeriesStats::number` of the series that holds the shot.
+    pub series: usize,
     pub score_tenths: u16,
     /// Trailing mean of the last `trend_window` shots (fewer at the start).
     pub moving_avg_tenths: f64,
@@ -285,17 +304,52 @@ fn decimal_buckets(shots: &[SessionShot]) -> Vec<DecimalBucket> {
     buckets
 }
 
-fn series_stats(shots: &[SessionShot], series_size: usize) -> Vec<SeriesStats> {
+/// Series key of the session actor: run, kind and `series_index`.
+type SeriesKey = (Option<usize>, Option<ShotKind>, u32);
+
+/// The 0-based series of each shot (FR-SES-007). Shots group by the
+/// session actor's series when every shot carries `series_index`, in the
+/// order of the first shot of each series. Else they form `series_size`
+/// chunks in shot order (sessions recorded before `series_index`).
+fn series_of_shots(shots: &[SessionShot], series_size: usize) -> Vec<usize> {
+    if shots.iter().any(|shot| shot.series_index.is_none()) {
+        return (0..shots.len()).map(|index| index / series_size).collect();
+    }
+    let mut keys: BTreeMap<SeriesKey, usize> = BTreeMap::new();
     shots
-        .chunks(series_size)
+        .iter()
+        .map(|shot| {
+            let key = (shot.run, shot.kind, shot.series_index.unwrap_or(1));
+            let next = keys.len();
+            *keys.entry(key).or_insert(next)
+        })
+        .collect()
+}
+
+fn series_stats(
+    shots: &[SessionShot],
+    membership: &[usize],
+    series_size: usize,
+) -> Vec<SeriesStats> {
+    let mut groups: Vec<Vec<&SessionShot>> = Vec::new();
+    for (shot, &series) in shots.iter().zip(membership) {
+        if groups.len() <= series {
+            groups.resize_with(series + 1, Vec::new);
+        }
+        groups[series].push(shot);
+    }
+    groups
+        .iter()
         .enumerate()
         .filter_map(|(index, chunk)| {
             let first = chunk.first()?;
             let last = chunk.last()?;
-            let analysis: Vec<_> = chunk.iter().map(analysis_shot).collect();
+            let analysis: Vec<_> = chunk.iter().map(|shot| analysis_shot(shot)).collect();
             let group = group_analysis(&analysis);
             Some(SeriesStats {
                 number: index + 1,
+                series_index: first.series_index,
+                kind: first.series_index.and(first.kind),
                 first_shot: first.number,
                 last_shot: last.number,
                 shots: chunk.len(),
@@ -315,16 +369,18 @@ fn series_stats(shots: &[SessionShot], series_size: usize) -> Vec<SeriesStats> {
         .collect()
 }
 
-fn trend(shots: &[SessionShot], window: usize) -> Trend {
+fn trend(shots: &[SessionShot], membership: &[usize], window: usize) -> Trend {
     let mut running = 0_u64;
     let points = shots
         .iter()
+        .zip(membership)
         .enumerate()
-        .map(|(index, shot)| {
+        .map(|(index, (shot, &series))| {
             running += u64::from(shot.score_tenths);
             let start = (index + 1).saturating_sub(window);
             TrendPoint {
                 number: shot.number,
+                series: series + 1,
                 score_tenths: shot.score_tenths,
                 moving_avg_tenths: tenths_mean(&shots[start..=index]).unwrap_or(0.0),
                 cumulative_avg_tenths: running as f64 / (index + 1) as f64,
@@ -427,7 +483,8 @@ pub fn session_statistics(
     }
     let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
     let group = group_analysis(&analysis);
-    let series = series_stats(shots, options.series_size);
+    let membership = series_of_shots(shots, options.series_size);
+    let series = series_stats(shots, &membership, options.series_size);
     let best_series = series
         .iter()
         .rev()
@@ -450,7 +507,7 @@ pub fn session_statistics(
         series,
         best_series,
         worst_series,
-        trend: trend(shots, options.trend_window),
+        trend: trend(shots, &membership, options.trend_window),
         metrics: metric_aggregates(shots, metric_rows),
         trace_group: trace_group_analysis(&shot_holds(shots, metric_rows)),
         timing: times
@@ -473,6 +530,9 @@ mod tests {
             score_tenths,
             inner_ten: score_tenths >= 105,
             t_us: Some(i64::from(number - 1) * 10_000_000),
+            series_index: None,
+            kind: None,
+            run: None,
         }
     }
 
@@ -719,6 +779,86 @@ mod tests {
         assert_eq!(counts, [2, 2, 2, 2, 2]);
         assert_eq!(stats.ring_counts[0].count, 4);
         assert_eq!(stats.ring_counts[10].count, 1);
+    }
+
+    /// Run, kind and `series_index` of the session actor.
+    type Series<'a> = Option<(usize, &'a str, u32)>;
+
+    /// Station shot JSON: record `number`, then the session actor's run,
+    /// kind and `series_index` when `series` is `Some`.
+    fn station_shots(rows: &[(u32, Series<'_>, u16)]) -> Vec<SessionShot> {
+        let json: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|(number, series, tenths)| {
+                let mut shot = serde_json::json!({
+                    "number": number, "x_mm": 0.0, "y_mm": 0.0,
+                    "score_int": tenths / 10, "score_tenths": tenths, "inner_ten": false,
+                });
+                if let Some((run, kind, index)) = series {
+                    shot["run"] = serde_json::json!(run);
+                    shot["kind"] = serde_json::json!(kind);
+                    shot["series_index"] = serde_json::json!(index);
+                }
+                shot
+            })
+            .collect();
+        serde_json::from_value(serde_json::Value::Array(json)).expect("shots")
+    }
+
+    #[test]
+    fn fr_ses_007_statistics_group_series_by_series_index() {
+        // Record 3 was deleted. The session actor puts records 1 and 2 in
+        // series 1 and record 4 in series 2 (a series size of 2).
+        let shots = station_shots(&[
+            (1, Some((0, "practice", 1)), 100),
+            (2, Some((0, "practice", 1)), 90),
+            (4, Some((0, "practice", 2)), 80),
+        ]);
+        let stats =
+            session_statistics(&shots, &[], &SessionStatsOptions::default()).expect("stats");
+        let series: Vec<_> = stats
+            .series
+            .iter()
+            .map(|s| (s.number, s.first_shot, s.last_shot, s.shots, s.total_tenths))
+            .collect();
+        assert_eq!(series, [(1, 1, 2, 2, 190), (2, 4, 4, 1, 80)]);
+        let json = serde_json::to_value(&stats).expect("JSON");
+        assert_eq!(json["series"][1]["series_index"], 2);
+        let trend: Vec<_> = (0..3)
+            .map(|i| json["trend"]["points"][i]["series"].clone())
+            .collect();
+        assert_eq!(trend, [1, 1, 2]);
+
+        // Sighters and match shots of the same series_index are two series.
+        let mixed = station_shots(&[
+            (1, Some((0, "sighter", 1)), 100),
+            (2, Some((1, "match", 1)), 90),
+            (3, Some((1, "match", 1)), 80),
+        ]);
+        let stats =
+            session_statistics(&mixed, &[], &SessionStatsOptions::default()).expect("stats");
+        let series: Vec<_> = stats
+            .series
+            .iter()
+            .map(|s| (s.first_shot, s.last_shot))
+            .collect();
+        assert_eq!(series, [(1, 1), (2, 3)]);
+
+        // Shots without series_index (older sessions) use the series size.
+        let older = station_shots(&[(1, None, 100), (2, None, 90), (4, None, 80)]);
+        let options = SessionStatsOptions {
+            series_size: 2,
+            trend_window: 5,
+        };
+        let stats = session_statistics(&older, &[], &options).expect("stats");
+        let series: Vec<_> = stats
+            .series
+            .iter()
+            .map(|s| (s.first_shot, s.last_shot, s.complete))
+            .collect();
+        assert_eq!(series, [(1, 2, true), (4, 4, false)]);
+        let json = serde_json::to_value(&stats).expect("JSON");
+        assert!(json["series"][0].get("series_index").is_none());
     }
 
     #[test]

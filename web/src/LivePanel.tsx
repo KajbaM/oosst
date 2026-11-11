@@ -1,5 +1,6 @@
 import type { LiveMetrics, Shot } from './types';
 import { formatScore } from './score';
+import { shotLabel } from './shotNumbers';
 
 interface Props {
   live: LiveMetrics | null;
@@ -111,7 +112,7 @@ export default function LivePanel({ live, controlMs, onControlMs, lastShot }: Pr
     <section className="live-panel" aria-label="Live control window metrics">
       <header className="live-panel-heading">
         <span className={`live-state ${live?.at_shot ? 'at-shot' : live ? 'is-live' : ''}`}>
-          {live?.at_shot ? `AT SHOT${lastShot ? ` ${lastShot.number}` : ''}` : live ? 'LIVE' : 'NO TRACE'}
+          {live?.at_shot ? `AT SHOT${lastShot ? ` ${shotLabel(lastShot)}` : ''}` : live ? 'LIVE' : 'NO TRACE'}
         </span>
         <label>
           Control time
