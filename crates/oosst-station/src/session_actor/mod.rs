@@ -151,12 +151,18 @@ pub enum Command {
 }
 
 /// A History job on a stored session (FR-CAL-011, FR-CAL-014,
-/// FR-DATA-007). The history writer runs it.
+/// FR-DATA-007, FR-REP-008). The history writer runs it.
 #[derive(Clone, Debug)]
 pub enum StoredJob {
     Correct(history::correction::ShotCorrection),
-    Recompute { control_ms: u32 },
+    Recompute {
+        control_ms: u32,
+    },
     Recalibrate(history::recalibration::Recalibration),
+    /// Delete from History with an undo window (FR-REP-008).
+    Delete {
+        window: Duration,
+    },
 }
 
 impl StoredJob {
@@ -166,6 +172,7 @@ impl StoredJob {
             Self::Correct(correction) => writer.correct_shot(id, correction).await,
             Self::Recompute { control_ms } => writer.recompute(id, control_ms).await,
             Self::Recalibrate(request) => writer.recalibrate(id, request).await,
+            Self::Delete { window } => writer.delete_from_history(id, window).await,
         }
     }
 }
@@ -483,7 +490,9 @@ async fn commit_history(
 }
 
 /// Runs a History job on the ended session that the actor holds, then
-/// reloads the stored session (A5, docs/16 §4.7a).
+/// reloads the stored session (A5, docs/16 §4.7a). After a delete the actor
+/// closes the session, so its next save cannot write the session again
+/// (FR-REP-008).
 async fn run_stored_job(
     actor: &mut Actor,
     writer: &history::HistoryWriter,
@@ -492,8 +501,14 @@ async fn run_stored_job(
     job: StoredJob,
 ) -> Result<Value, String> {
     commit_history(actor, Some(writer), saved).await?;
+    let delete = matches!(job, StoredJob::Delete { .. });
     let result = job.run(writer, id.clone()).await?;
-    if let Some(stored) = writer.stored_snapshot(id).await? {
+    if delete {
+        actor.close_session();
+        actor.publish_pending = true;
+        saved.snapshot = actor.snapshot.clone();
+        saved.engine = None;
+    } else if let Some(stored) = writer.stored_snapshot(id).await? {
         actor.reload_stored(stored);
         saved.snapshot = actor.snapshot.clone();
         saved.engine.clone_from(&actor.engine);

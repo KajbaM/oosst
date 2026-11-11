@@ -515,7 +515,7 @@ export default function App() {
   );
 
   // FR-UI-003: one key listener. App, the target and the nudge pad handle the actions.
-  useGlobalShortcuts(bindings, capturingKey);
+  useGlobalShortcuts(bindings, capturingKey, view);
   useShortcutAction((action) => {
     const running = snapshot.status === 'running';
     const live = running || snapshot.status === 'paused';

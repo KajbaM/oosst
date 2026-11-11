@@ -162,7 +162,7 @@ USB presenters and foot pedals that emulate keys work automatically.
 
 Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 - The help overlay (`?` or the keyboard button) lists the shortcuts and lets the user change or clear a key. A key that another action uses moves to the new action.
-- Further keys: Enter = simulated or camera shot, A = adjust the last shot, F = reset zoom, `,` / `.` = step one sample, `[` / `]` = 100 ms, J = jump to the shot, L = loop.
+- Further keys: Enter = simulated or camera shot, A = adjust the last shot, F = reset zoom, `,` / `.` = step one sample, `[` / `]` = 100 ms, J = jump to the shot, L = loop, PageUp / PageDown = previous / next shot in History (§6.1).
 - Shortcuts do not operate while a text field has the focus. Esc and function keys always operate.
 - A zoom factor of 1 frames the scoring area with a margin. A fit mode frames its circle with the same margin. Auto zoom frames the newest 2 s of the trace. It zooms out at once when the trace leaves the view. It zooms in only when the needed zoom is 1.35 times the current zoom or more.
 - Double-click on a ring zooms to that ring. Double-click outside the rings or Esc returns to the fit mode.
@@ -208,18 +208,26 @@ Default visible columns, in SCATT style (definitions in `11-metrics-and-analytic
 
 Optional columns are added from the **metric registry** (`18-extensibility-and-future-sensors.md` §5) without code changes. Column visibility is per client.
 
+Implementation notes (FR-REP-009):
+- Live and History use the same shot table, with the same column definitions, the same rendering and the same column choice. Further built-in columns: Time (session time of the shot, s) and Inner ten (X).
+- The row action column (Replay, and Delete or Restore in Live) stays at the right edge of the table while the other columns scroll horizontally. The column picker is in its header.
+- History lists the shots in time order and shows no Delete or Restore. The row of the shot in replay has a highlight.
+
 ## 6. Replay and analysis view
 
 **Session selection:**
 - While a session is running, the view is **locked to the current session** by default. The rows update live.
 - An explicit "Browse other sessions" switch unlocks it for coaches.
 - When no session is running, the most recent session is opened, and any saved session can be chosen.
+- **Delete session** (FR-REP-008): the session header has a Delete session button. A dialog asks for confirmation; Cancel changes nothing. After the confirmation, the session leaves the list at once and its detail closes. A toast offers Undo for the undo window (`session.discard_undo_s`, default 10 s) and counts down. Undo puts the session back in the list with all shots and traces. After the window, the station deletes the session with its shots, streams and audit entries (`DELETE /api/v1/history/sessions/{id}`, `17` §4.4). The station refuses to delete the running or paused session, and the view shows the reason.
 
 ### 6.1 Shot replay
 - The target canvas shows the **ghost** (the full episode trace, faded, α = 0.3) and the **progressive trace** up to the playhead, in the selected colour mode.
 - **Transport:** play/pause, step ±1 sample, ±100 ms, jump to shot, loop window (default −3 s … +1.5 s around the shot, editable), speeds 0.1×, 0.25×, 0.5×, 1×, 2× and 4×. The live target and History use the same transport. The loop window is `live.replay_loop.before_ms` / `after_ms`. Auto-replay plays the whole trace at `live.auto_replay.speed_pct` and ignores the loop.
 - **Overlay compare:** select up to 10 shots and overlay their traces aligned at the shot time (each offset to its own shot point, or absolute). This is useful for comparing hold patterns.
 - **Non-shot episodes** ("aimed, not fired") have their own list and can be replayed the same way.
+- **Previous shot / Next shot** (History, FR-REP-002): two buttons next to the transport load the previous or next valid shot in time order. They skip deleted shots. Previous shot is disabled at the first valid shot, and Next shot at the last. With no shot selected, Next shot opens the first shot. The shot list selects the row and scrolls it into view. A playing replay keeps playing on the new shot; a paused replay stays paused.
+- **Keys:** PageUp = previous shot, PageDown = next shot. They operate only in History and only when no text field has the focus. The help overlay lists them, and the user can change them.
 
 ### 6.2 Timeline lanes (synchronised with the playhead)
 - Distance from centre (with ring reference lines and score labels; the shot moment marked).

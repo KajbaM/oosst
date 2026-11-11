@@ -12,6 +12,9 @@
   --lime: #8ed35b;
   --orange: #f07145;
   --paper: #edece5;
+  /* Table panels and the selected table row. */
+  --panel: #1a1f1c;
+  --row-selected: #293429;
 }
 
 * {
@@ -573,6 +576,11 @@ button {
 .history-heading {
   margin-bottom: 24px;
 }
+.history-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .history-heading h1 {
   font-size: 24px;
   margin: 6px 0 0;
@@ -755,6 +763,13 @@ button {
 .history-shots td {
   white-space: nowrap;
 }
+.history-shots .table-scroll {
+  background: var(--panel);
+}
+.shot-navigation {
+  display: inline-flex;
+  gap: 4px;
+}
 .analysis-series {
   display: flex;
   flex-wrap: wrap;
@@ -824,9 +839,6 @@ button {
   min-height: 360px;
   max-height: 620px;
   aspect-ratio: 1;
-}
-.history-shots .selected {
-  background: #293429;
 }
 .history-empty {
   padding: 20px 0;
@@ -937,7 +949,7 @@ button {
   min-height: 220px;
   display: flex;
   flex-direction: column;
-  background: #1a1f1c;
+  background: var(--panel);
 }
 .side-tabs {
   display: flex;
@@ -992,7 +1004,7 @@ button {
 .table-scroll th {
   position: sticky;
   top: 0;
-  background: #1a1f1c;
+  background: var(--panel);
 }
 table {
   width: 100%;
@@ -2340,8 +2352,7 @@ td {
   color: var(--muted);
   text-decoration: line-through;
 }
-.shot-deleted td:last-child,
-.shot-deleted td:nth-last-child(2) {
+.shot-deleted td.row-actions {
   text-decoration: none;
 }
 .show-deleted {

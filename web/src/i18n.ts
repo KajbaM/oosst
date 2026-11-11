@@ -148,9 +148,23 @@ const en = {
   'history.adjustShot': 'Adjust shot',
   'history.adjustShotHelp':
     'Move the selected shot to where it really landed and correct the calibration of this session',
+  'history.shotNavigation': 'Shot navigation',
+  'history.previousShot': 'Previous shot',
+  'history.previousShotHelp': 'Replay the previous valid shot',
+  'history.nextShot': 'Next shot',
+  'history.nextShotHelp': 'Replay the next valid shot',
   'history.recalibrate': 'Recalibrate',
   'history.recalibrateHelp':
     'Calculate the shots of this session again with an earlier calibration version or new calibration values',
+  'history.deleteSession': 'Delete session',
+  'history.deleteSessionHelp': 'Delete this saved session with all shots and traces',
+  'history.deleteConfirm':
+    'Delete "{title}" with all shots, traces and audit entries? After the delete, you can undo it for a short time.',
+  'history.deleteCancel': 'Cancel',
+  'history.deleteSubmit': 'Delete',
+  'history.deleted': 'Session "{title}" is deleted. The station removes it in {seconds} s.',
+  'history.deletedLabel': 'Session deleted',
+  'history.undoDelete': 'Undo delete',
   'recalibrate.title': 'Recalibrate session',
   'recalibrate.intro':
     'The station calculates the shots and traces in the scope again from the raw detections. Shots before the scope do not change.',

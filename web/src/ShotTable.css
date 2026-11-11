@@ -40,3 +40,17 @@
 .direction-cell {
   font-size: 14px;
 }
+/* The action column stays at the right edge while the other columns scroll (FR-REP-009). */
+.table-scroll .row-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  white-space: nowrap;
+  background: var(--panel);
+}
+.table-scroll th.row-actions {
+  z-index: 2;
+}
+.table-scroll tr.selected td {
+  background: var(--row-selected);
+}
