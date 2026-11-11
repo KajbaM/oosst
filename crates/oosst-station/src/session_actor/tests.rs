@@ -503,6 +503,7 @@ fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
         .into_iter()
         .enumerate()
         .map(|(index, t_us)| history::RecordedPoint {
+            raw: None,
             episode_start_us: t_us - 5_000_000,
             point: oosst_core::trace::TracePoint {
                 x_mm: 3.0,

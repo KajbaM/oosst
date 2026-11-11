@@ -41,6 +41,7 @@ fn point(
     break_before: bool,
 ) -> RecordedPoint {
     RecordedPoint {
+        raw: None,
         episode_start_us,
         point: TracePoint {
             x_mm,
@@ -435,6 +436,7 @@ async fn fr_data_001_history_survives_reopen_with_shots_traces_and_analysis() {
                 from_us: Some(1_000_000),
                 dx_mm: 2.0,
                 dy_mm: -1.0,
+                applied_us: None,
             }],
         )
         .await

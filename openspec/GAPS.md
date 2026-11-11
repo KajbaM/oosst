@@ -36,7 +36,7 @@ These items have no change yet.
 
 - FR-CAP-002: the fallback camera mode is MJPG 640x480 at 30 fps. A camera without a 30 fps mode (the WN Camera VGA has only 100 fps) fails to open. Pick a supported mode instead.
 - FR-CAP-003: the station does not report the difference between arrival time and frame time. Add its mean and maximum to diagnostics, so the hardware check can measure it.
-- A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags and raw pixels (docs/16 §5).
+- A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags (docs/16 §5). Raw pixels of the stored samples are kept since `calibration-versions` group 4.
 
 ## Gaps moved to later milestones
 

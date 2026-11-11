@@ -446,6 +446,7 @@ fn camera_frame(origin: Instant, index: u64, valid: bool) -> camera::CameraSampl
         }),
         interpolated_join: false,
         provisional: false,
+        raw_frame: None,
     }
 }
 

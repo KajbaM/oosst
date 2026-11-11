@@ -185,6 +185,46 @@ pub(super) fn derive_version(
         .ok_or_else(|| "The derived calibration version was not stored".to_owned())
 }
 
+/// Adds a copy of each version in force at or after the cut `from_us`
+/// (all when `None`), with the parameters `change` gives. Only events
+/// before `before_us` are copied. Each copy gets an event at the time of
+/// the copied event, or at the cut when that is later (docs/16 §4.7a).
+/// Then resolves the session again. Returns the new version rows.
+pub(super) fn derive_in_scope(
+    transaction: &Transaction<'_>,
+    session_id: &str,
+    from_us: Option<i64>,
+    before_us: Option<i64>,
+    reason: VersionReason,
+    change: impl Fn(&CalibrationParams) -> CalibrationParams,
+) -> Result<Vec<Value>, String> {
+    let events = session_events(transaction, session_id)?;
+    let events: Vec<_> = events
+        .iter()
+        .filter(|event| before_us.is_none_or(|before| event.t_us < before))
+        .collect();
+    let cut = from_us.unwrap_or(i64::MIN);
+    let first = events
+        .iter()
+        .rposition(|event| event.t_us <= cut)
+        .unwrap_or(0);
+    let mut versions = Vec::new();
+    for event in events.get(first..).unwrap_or_default() {
+        versions.push(derive_version(
+            transaction,
+            session_id,
+            event.t_us.max(from_us.unwrap_or(event.t_us)),
+            &event.version_id,
+            reason,
+            &change(&event.params),
+        )?);
+    }
+    if !versions.is_empty() {
+        resolve_all(transaction, session_id)?;
+    }
+    Ok(versions)
+}
+
 /// Resolves the version of every shot and every `aim.*` chunk of a session
 /// again, after new events (docs/16 §4.7a).
 pub(super) fn resolve_all(transaction: &Transaction<'_>, session_id: &str) -> Result<(), String> {

@@ -811,7 +811,13 @@ impl Actor {
             from_us: plan.from_us,
             dx_mm: plan.dx_mm,
             dy_mm: plan.dy_mm,
+            applied_us: Some(self.clock_us),
         });
+        // A version event of this session that follows the correction
+        // comes after it, so the writer does not copy that version.
+        if let Some(last_us) = self.calibration_event_us.as_mut() {
+            *last_us = (*last_us).max(self.clock_us);
+        }
         if self.snapshot.input_mode != "camera" {
             self.snapshot.zero_x_mm = plan.zero_x_mm;
             self.snapshot.zero_y_mm = plan.zero_y_mm;

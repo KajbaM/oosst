@@ -13,8 +13,9 @@
 //! sample is stored as a not-valid record (x and y NaN, flag `REJECTED`) at
 //! the time of that sample (docs/21 Q-DATA-5).
 
-use crate::history::{calibration::CalibrationEvent, RecordedPoint, SampleShift};
+use crate::history::{RawFrame, RecordedPoint, SampleShift, SaveRequest};
 use oosst_core::{
+    geometry::{AimPosition, TimedSample},
     settings::{Compression, StorageSettings},
     stream::{
         AimRecord, ChunkHeader, ChunkWriter, EncodedChunk, Timed, TimedCodec, FLAG_PAYLOAD_ZSTD,
@@ -48,6 +49,8 @@ struct OpenStream {
     records: Vec<Timed<AimRecord>>,
     episode_start_us: Option<i64>,
     compress: bool,
+    /// The stream has its raw frame.
+    raw_frame: bool,
 }
 
 /// The aim stream writer of the history writer thread.
@@ -59,14 +62,19 @@ pub struct AimStreams {
     splits: Vec<(String, i64)>,
 }
 
-fn record(point: &TracePoint) -> AimRecord {
+fn record(recorded: &RecordedPoint) -> AimRecord {
+    let point = &recorded.point;
+    // Samples without a camera detection have no raw values.
+    let (u_px, v_px, r_px) = recorded.raw.map_or((f32::NAN, f32::NAN, 0.0), |raw| {
+        (raw.u_px, raw.v_px, raw.r_px)
+    });
     AimRecord {
         x_mm: point.x_mm as f32,
         y_mm: point.y_mm as f32,
-        // Raw image values come with raw recording (FR-DATA-009, M6).
-        u_px: f32::NAN,
-        v_px: f32::NAN,
-        r_px_x32: 0,
+        u_px,
+        v_px,
+        // Fixed point r × 32; NaN gives 0 (docs/16 §5.3).
+        r_px_x32: (r_px * 32.0).round() as u16,
         conf_x255: 255,
         methods: 0,
         flags: FLAG_VALID,
@@ -74,10 +82,13 @@ fn record(point: &TracePoint) -> AimRecord {
     }
 }
 
-fn break_marker(point: &TracePoint) -> AimRecord {
+fn break_marker(point: &RecordedPoint) -> AimRecord {
     AimRecord {
         x_mm: f32::NAN,
         y_mm: f32::NAN,
+        u_px: f32::NAN,
+        v_px: f32::NAN,
+        r_px_x32: 0,
         flags: FLAG_REJECTED,
         ..record(point)
     }
@@ -238,21 +249,113 @@ fn shift_stream(
                 timed.record.y_mm = (f64::from(timed.record.y_mm) + shift.dy_mm) as f32;
             }
         }
-        let (Some(first), Some(last)) = (records.first(), records.last()) else {
-            continue;
-        };
-        let chunk = EncodedChunk {
-            t0_us: first.t_us,
-            t1_us: last.t_us,
-            n: u32::try_from(records.len()).map_err(error)?,
-            data: AimRecord::encode_chunk(first.t_us, &records).map_err(|e| format!("{e:?}"))?,
-        };
-        let compressed = ChunkHeader::parse(&data)
-            .map(|(header, _)| header.flags & FLAG_PAYLOAD_ZSTD != 0)
-            .unwrap_or(false);
-        write_chunk(transaction, stream_id, index, &chunk, compressed)?;
+        rewrite_chunk(transaction, stream_id, index, &data, &records)?;
     }
     Ok(())
+}
+
+/// Writes changed records of a stored chunk under the same index and with
+/// the same compression.
+fn rewrite_chunk(
+    transaction: &Transaction<'_>,
+    stream_id: &str,
+    index: i64,
+    data: &[u8],
+    records: &[Timed<AimRecord>],
+) -> Result<(), String> {
+    let (Some(first), Some(last)) = (records.first(), records.last()) else {
+        return Ok(());
+    };
+    let chunk = EncodedChunk {
+        t0_us: first.t_us,
+        t1_us: last.t_us,
+        n: u32::try_from(records.len()).map_err(error)?,
+        data: AimRecord::encode_chunk(first.t_us, records).map_err(|e| format!("{e:?}"))?,
+    };
+    let compressed = ChunkHeader::parse(data)
+        .map(|(header, _)| header.flags & FLAG_PAYLOAD_ZSTD != 0)
+        .unwrap_or(false);
+    write_chunk(transaction, stream_id, index, &chunk, compressed)
+}
+
+/// The `aim.v1` stream of a session and its raw frame
+/// (`meta_json.raw_frame`). `None` when the samples have no raw frame:
+/// version-1 traces, simulator input and samples recorded before raw
+/// detections were stored.
+pub fn raw_frame(
+    connection: &Connection,
+    session_id: &str,
+) -> Result<Option<(String, RawFrame)>, String> {
+    let row: Option<(String, Option<String>)> = connection
+        .query_row(
+            "SELECT id,json_extract(meta_json,'$.raw_frame') FROM stream
+            WHERE session_id=?1 AND kind='aim.v1'",
+            [session_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(error)?;
+    let Some((stream_id, Some(frame))) = row else {
+        return Ok(None);
+    };
+    let frame = serde_json::from_str(&frame).map_err(error)?;
+    Ok(Some((stream_id, frame)))
+}
+
+/// Recomputes the aim point of each valid sample with raw pixels at or
+/// after `from_us` (all when `None`) with `aim(t_us, u, v)` (FR-CAL-014,
+/// FR-DATA-007, docs/10 §8). Returns all valid raw samples in time order,
+/// in raw pixels, for the shot positions.
+pub fn rederive_stream(
+    transaction: &Transaction<'_>,
+    stream_id: &str,
+    from_us: Option<i64>,
+    aim: impl Fn(i64, f64, f64) -> Option<AimPosition>,
+) -> Result<Vec<TimedSample>, String> {
+    let rows: Vec<(i64, Vec<u8>)> = transaction
+        .prepare(
+            "SELECT chunk_index,data FROM stream_chunk WHERE stream_id=?1 ORDER BY chunk_index",
+        )
+        .map_err(error)?
+        .query_map([stream_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    let mut samples = Vec::new();
+    for (index, data) in rows {
+        let mut records = decode(&data)?;
+        let mut changed = false;
+        for timed in &mut records {
+            let record = &mut timed.record;
+            if record.flags & FLAG_VALID == 0
+                || !record.u_px.is_finite()
+                || !record.v_px.is_finite()
+            {
+                continue;
+            }
+            let (u, v) = (f64::from(record.u_px), f64::from(record.v_px));
+            samples.push(TimedSample {
+                seq: u64::from(record.frame_seq),
+                t_us: timed.t_us,
+                x: u,
+                y: v,
+            });
+            if from_us.is_some_and(|from| timed.t_us < from) {
+                continue;
+            }
+            if let Some(point) = aim(timed.t_us, u, v) {
+                let (x_mm, y_mm) = (point.x_mm as f32, point.y_mm as f32);
+                changed |= (x_mm, y_mm) != (record.x_mm, record.y_mm);
+                record.x_mm = x_mm;
+                record.y_mm = y_mm;
+            }
+        }
+        if changed {
+            rewrite_chunk(transaction, stream_id, index, &data, &records)?;
+        }
+    }
+    samples.sort_by_key(|sample| sample.t_us);
+    Ok(samples)
 }
 
 /// Moves the stored samples of an ended session by a retroactive zero
@@ -301,12 +404,18 @@ impl AimStreams {
     pub fn write(
         &mut self,
         transaction: &Transaction<'_>,
-        snapshot: &crate::Snapshot,
-        points: &[RecordedPoint],
-        shifts: &[SampleShift],
-        calibration: &[CalibrationEvent],
-        storage: &StorageSettings,
+        request: &SaveRequest,
     ) -> Result<(), String> {
+        let SaveRequest {
+            snapshot,
+            points,
+            shifts,
+            calibration_events: calibration,
+            raw_frame,
+            settings,
+            ..
+        } = request;
+        let storage = &settings.storage;
         let Some(session_id) = snapshot.session_id.as_deref() else {
             return Ok(());
         };
@@ -332,6 +441,17 @@ impl AimStreams {
         let Some(open) = self.open.as_mut() else {
             return Ok(());
         };
+        if let Some(frame) = raw_frame.as_ref().filter(|_| !open.raw_frame) {
+            // One raw frame per session: the first one stays.
+            transaction
+                .execute(
+                    "UPDATE stream SET meta_json=json_set(meta_json,'$.raw_frame',json(?2))
+                    WHERE id=?1 AND json_extract(meta_json,'$.raw_frame') IS NULL",
+                    params![open.stream_id, serde_json::to_string(frame).map_err(error)?],
+                )
+                .map_err(error)?;
+            open.raw_frame = true;
+        }
         for shift in shifts {
             open.shift(transaction, shift)?;
         }
@@ -359,7 +479,7 @@ impl AimStreams {
                     transaction,
                     Timed {
                         t_us: point.point.t_us,
-                        record: break_marker(&point.point),
+                        record: break_marker(point),
                     },
                 )?;
             }
@@ -367,7 +487,7 @@ impl AimStreams {
                 transaction,
                 Timed {
                     t_us: point.point.t_us,
-                    record: record(&point.point),
+                    record: record(point),
                 },
             )?;
         }
@@ -428,6 +548,7 @@ fn open_stream(
         records: Vec::new(),
         episode_start_us: None,
         compress: storage.compress == Compression::Zstd,
+        raw_frame: false,
     })
 }
 

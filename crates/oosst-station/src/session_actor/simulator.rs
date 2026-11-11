@@ -116,6 +116,7 @@ impl Actor {
         let seq = self.aim_seq;
         self.trace_gate.push(x_mm, y_mm, t_us, seq);
         self.record_trace_point();
+        self.raw_pixels = None;
         self.last_aim_us = self.last_aim_us.max(t_us);
         let inside = !self.trace_gate.outside_canvas(x_mm, y_mm);
         let trace_start = self.trace_gate.episode_start_us();
@@ -207,6 +208,15 @@ impl Actor {
             return;
         };
         self.camera_loss_reported = false;
+        // The raw detection is stored with the sample (FR-DATA-007).
+        self.raw_pixels = Some(history::RawPixels {
+            u_px: sample.u_px,
+            v_px: sample.v_px,
+            r_px: sample.r_px,
+        });
+        if camera.raw_frame.is_some() {
+            self.raw_frame = camera.raw_frame;
+        }
         self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
     }
 
@@ -269,6 +279,7 @@ impl Actor {
                 self.recorded_points.push(history::RecordedPoint {
                     episode_start_us,
                     point,
+                    raw: self.raw_pixels,
                 });
             }
         }

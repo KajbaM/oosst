@@ -154,6 +154,7 @@ impl Actor {
         self.calibration_version = None;
         self.calibration_event_us = None;
         self.pending_calibration_events.clear();
+        self.raw_frame = None;
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())
@@ -441,6 +442,34 @@ impl Actor {
             }
             Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
         }
+    }
+
+    /// Takes the shot positions, scores, metrics, corrections and zero of
+    /// the stored session after a History job changed it (FR-CAL-011,
+    /// FR-CAL-014). The engine gets the stored scores, so the totals match.
+    pub(crate) fn reload_stored(&mut self, stored: Snapshot) {
+        if let Some(engine) = self.engine.as_mut() {
+            for view in &stored.shots {
+                if let Some(shot) = engine.shots.get_mut(view.id as usize) {
+                    shot.position_mm = Some([view.x_mm, view.y_mm]);
+                    if shot.score.is_some() {
+                        shot.rescore(session::ShotScore {
+                            score_int: view.score_int,
+                            score_tenths: view.score_tenths,
+                            inner_ten: view.inner_ten,
+                        });
+                    }
+                }
+            }
+        }
+        self.snapshot.shots = stored.shots;
+        self.snapshot.corrections = stored.corrections;
+        self.snapshot.zero_x_mm = stored.zero_x_mm;
+        self.snapshot.zero_y_mm = stored.zero_y_mm;
+        // The in-memory samples are the old ones.
+        self.shot_points.clear();
+        self.publish_pending = true;
+        self.derived_stale = true;
     }
 
     /// Restores the last committed state after a failed write and pauses a

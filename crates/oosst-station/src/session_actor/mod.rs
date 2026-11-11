@@ -135,6 +135,15 @@ pub enum Command {
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
+    /// A History job on session `id`. When the actor holds `id` as an
+    /// ended or recovered session, it runs the job and reloads the stored
+    /// session, so its next save keeps the result (A5). Otherwise it replies
+    /// `None` and the caller runs the job on the history writer.
+    StoredJob {
+        id: String,
+        job: StoredJob,
+        reply: oneshot::Sender<Option<Result<Value, String>>>,
+    },
     /// Manual zero change (FR-CAL-012) from `zero_old` to `zero_new`,
     /// applied through the correction path (`crate::zero`).
     ChangeZero {
@@ -143,6 +152,26 @@ pub enum Command {
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
     },
+}
+
+/// A History job on a stored session (FR-CAL-011, FR-CAL-014,
+/// FR-DATA-007). The history writer runs it.
+#[derive(Clone, Debug)]
+pub enum StoredJob {
+    Correct(history::correction::ShotCorrection),
+    Recompute { control_ms: u32 },
+    Recalibrate(history::recalibration::Recalibration),
+}
+
+impl StoredJob {
+    /// Runs the job on the history writer.
+    pub async fn run(self, writer: &history::HistoryWriter, id: String) -> Result<Value, String> {
+        match self {
+            Self::Correct(correction) => writer.correct_shot(id, correction).await,
+            Self::Recompute { control_ms } => writer.recompute(id, control_ms).await,
+            Self::Recalibrate(request) => writer.recalibrate(id, request).await,
+        }
+    }
 }
 
 /// The audio candidate behind a decision (docs/16 `sound_event`).
@@ -233,6 +262,10 @@ pub struct Actor {
     calibration_version: Option<String>,
     calibration_event_us: Option<i64>,
     pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
+    /// The raw detection of the camera sample being recorded, and the raw
+    /// frame of the camera samples of the session (FR-DATA-007).
+    pub(crate) raw_pixels: Option<history::RawPixels>,
+    pub(crate) raw_frame: Option<history::RawFrame>,
     /// Snippets whose sound event is not logged yet (bounded).
     pub(crate) unmatched_snippets: VecDeque<(u64, u32, Arc<Vec<i16>>, Instant)>,
     /// Stored snippets of rejected candidates in this session (cap 300).
@@ -289,6 +322,8 @@ impl Actor {
             calibration_version: None,
             calibration_event_us: None,
             pending_calibration_events: Vec::new(),
+            raw_pixels: None,
+            raw_frame: None,
             unmatched_snippets: VecDeque::new(),
             rejected_snippets: 0,
             dirty: false,
@@ -434,6 +469,7 @@ async fn commit_history(
         extra: actor.storage_extra(),
         snippets: snippets.clone(),
         calibration_events: calibration_events.clone(),
+        raw_frame: actor.raw_frame,
         settings: Arc::clone(&actor.settings),
     };
     if let Err(error) = writer.commit(request).await {
@@ -448,6 +484,25 @@ async fn commit_history(
     saved.snapshot = actor.snapshot.clone();
     saved.engine.clone_from(&actor.engine);
     Ok(())
+}
+
+/// Runs a History job on the ended session that the actor holds, then
+/// reloads the stored session (A5, docs/16 §4.7a).
+async fn run_stored_job(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+    id: String,
+    job: StoredJob,
+) -> Result<Value, String> {
+    commit_history(actor, Some(writer), saved).await?;
+    let result = job.run(writer, id.clone()).await?;
+    if let Some(stored) = writer.stored_snapshot(id).await? {
+        actor.reload_stored(stored);
+        saved.snapshot = actor.snapshot.clone();
+        saved.engine.clone_from(&actor.engine);
+    }
+    Ok(result)
 }
 
 pub async fn run_actor_with_history(
@@ -566,6 +621,17 @@ pub async fn run_actor_with_history(
                             failed = true;
                         }
                     }
+                    let _ = reply.send(result);
+                }
+                Some(Command::StoredJob { id, job, reply }) => {
+                    let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())
+                        && matches!(actor.snapshot.status.as_str(), "ended" | "recovered");
+                    let result = match writer.as_ref().filter(|_| held) {
+                        Some(writer) => {
+                            Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
+                        }
+                        None => None,
+                    };
                     let _ = reply.send(result);
                 }
                 Some(Command::CameraShot { x_mm, y_mm, reply }) => {

@@ -7,6 +7,8 @@
 //! - `aim`: the `aim.v1` stream chunks.
 //! - `recompute`: the FR-DATA-007 recompute job.
 //! - `correction`: the shot correction of a stored session (FR-CAL-011).
+//! - `recalibration`: scale, roll and orientation changes of a stored
+//!   session from raw detections (FR-CAL-014).
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
@@ -17,6 +19,7 @@ pub mod calibration;
 pub mod correction;
 pub mod equipment;
 pub mod query;
+pub mod recalibration;
 mod recompute;
 mod rows;
 mod schema;
@@ -51,6 +54,28 @@ pub struct RecordedPoint {
     pub episode_start_us: i64,
     #[serde(flatten)]
     pub point: TracePoint,
+    /// The raw detection of a camera sample (docs/16 §5.3 `aim.v1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<RawPixels>,
+}
+
+/// The raw image position and radius of a detection (docs/10 §2).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct RawPixels {
+    pub u_px: f32,
+    pub v_px: f32,
+    pub r_px: f32,
+}
+
+/// The raw camera frame of the samples of a session: the image size and
+/// the scale estimate of an `auto` scale (docs/10 §4.2), as the camera
+/// path used them. Recompute from raw detections needs them
+/// (`stream.meta_json.raw_frame`, docs/16 §5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct RawFrame {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub auto_px_per_mm: f64,
 }
 
 /// A retroactive zero correction of stored samples (FR-CAL-014): samples
@@ -60,6 +85,9 @@ pub struct SampleShift {
     pub from_us: Option<i64>,
     pub dx_mm: f64,
     pub dy_mm: f64,
+    /// Session time of the correction. The versions of the events before
+    /// it get a copy with Z + Δ (docs/16 §4.7a). `None`: no copies.
+    pub applied_us: Option<i64>,
 }
 
 /// An audio snippet for a logged sound event (docs/09 §8, FR-SHOT-009),
@@ -86,6 +114,8 @@ pub struct SaveRequest {
     pub snippets: Vec<SnippetAttachment>,
     /// Calibration version changes of the session stream (FR-CAL-015).
     pub calibration_events: Vec<calibration::CalibrationEvent>,
+    /// The raw frame of the camera samples (FR-DATA-007).
+    pub raw_frame: Option<RawFrame>,
     pub settings: Arc<Settings>,
 }
 
@@ -99,6 +129,7 @@ impl SaveRequest {
             extra: Extra::default(),
             snippets: Vec::new(),
             calibration_events: Vec::new(),
+            raw_frame: None,
             settings: Arc::new(Settings::default()),
         }
     }
@@ -118,7 +149,14 @@ enum Op {
         id: String,
         correction: correction::ShotCorrection,
     },
+    /// Retroactive recalibration of a stored session (FR-CAL-014).
+    Recalibrate {
+        id: String,
+        request: recalibration::Recalibration,
+    },
     Fingerprints(Value),
+    /// Read the stored snapshot of a session.
+    Snapshot(String),
     /// Create a shooter (`None`) or patch one (FR-PRO-001).
     Shooter(Option<String>, shooters::ShooterPatch),
     /// Create an equipment profile (`None`) or patch one (FR-PRO-002).
@@ -273,6 +311,22 @@ impl HistoryWriter {
         self.send(Op::CorrectShot { id, correction }).await
     }
 
+    /// Recalibrates an ended or recovered session from its raw detections
+    /// (FR-CAL-014, FR-DATA-007).
+    pub async fn recalibrate(
+        &self,
+        id: String,
+        request: recalibration::Recalibration,
+    ) -> Result<Value, String> {
+        self.send(Op::Recalibrate { id, request }).await
+    }
+
+    /// The stored snapshot of a session (`None` when unknown).
+    pub async fn stored_snapshot(&self, id: String) -> Result<Option<Snapshot>, String> {
+        let value = self.send(Op::Snapshot(id)).await?;
+        serde_json::from_value(value).map_err(error)
+    }
+
     /// Stores the shot fingerprints of the default equipment profile.
     pub async fn save_fingerprints(&self, fingerprints: Value) -> Result<(), String> {
         self.send(Op::Fingerprints(fingerprints)).await.map(|_| ())
@@ -399,6 +453,19 @@ impl Writer {
                 self.aim.forget(id);
                 correction::run(&mut self.connection, id, correction)
             }
+            Op::Recalibrate { id, request } => {
+                self.cache.clear();
+                self.aim.forget(id);
+                recalibration::run(&mut self.connection, id, request)
+            }
+            Op::Snapshot(id) => self
+                .connection
+                .query_row("SELECT snapshot_json FROM session WHERE id=?1", [id], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()
+                .map_err(error)?
+                .map_or(Ok(Value::Null), |text| serde_json::from_str(&text).map_err(error)),
             Op::Fingerprints(value) => self
                 .connection
                 .execute(
@@ -901,14 +968,31 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         &mut writer.cache,
     )?;
     calibration::resolve_shots(&transaction, id)?;
-    writer.aim.write(
-        &transaction,
-        snapshot,
-        &request.points,
-        &request.shifts,
-        &request.calibration_events,
-        &request.settings.storage,
-    )?;
+    writer.aim.write(&transaction, request)?;
+    // A retroactive zero correction of the live session copies the
+    // versions in its scope with Z + Δ, so a recompute from raw
+    // detections gives the moved samples (docs/16 §4.7a).
+    for shift in &request.shifts {
+        let Some(applied_us) = shift.applied_us else {
+            continue;
+        };
+        if shift.from_us.is_some_and(|from| from >= applied_us) {
+            continue;
+        }
+        calibration::derive_in_scope(
+            &transaction,
+            id,
+            shift.from_us,
+            Some(applied_us),
+            calibration::VersionReason::LastShot,
+            |params| {
+                let mut params = params.clone();
+                params.zero_mm[0] += shift.dx_mm;
+                params.zero_mm[1] += shift.dy_mm;
+                params
+            },
+        )?;
+    }
     for snippet in &request.snippets {
         rows::insert_snippet(&transaction, id, snippet)?;
     }

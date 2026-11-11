@@ -33,14 +33,12 @@ pub struct ShotCorrection {
     pub scope: CorrectionScope,
 }
 
-/// Applies `request` to the stored session `id`. Returns the plan, the new
-/// calibration versions and the recompute result.
-pub(super) fn run(
-    connection: &mut Connection,
+/// The snapshot and the target of a stored session that the history writer
+/// can change: an ended or recovered session (A5).
+pub(super) fn ended_session(
+    transaction: &rusqlite::Transaction<'_>,
     id: &str,
-    request: &ShotCorrection,
-) -> Result<Value, String> {
-    let transaction = connection.transaction().map_err(error)?;
+) -> Result<(Snapshot, Target), String> {
     let (text, target_json, status): (String, String, String) = transaction
         .query_row(
             "SELECT snapshot_json,target_json,status FROM session WHERE id=?1",
@@ -56,8 +54,30 @@ pub(super) fn run(
         "discarded" => return Err("Session is discarded".to_owned()),
         _ => return Err("Session is active: correct its last shot in Live".to_owned()),
     }
-    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
-    let target: Target = serde_json::from_str(&target_json).map_err(error)?;
+    let snapshot = serde_json::from_str(&text).map_err(error)?;
+    let target = serde_json::from_str(&target_json).map_err(error)?;
+    Ok((snapshot, target))
+}
+
+/// The control time of the last recompute (default when none).
+pub(super) fn stored_control_ms(snapshot: &Snapshot) -> u32 {
+    snapshot
+        .shots
+        .iter()
+        .find_map(|shot| shot.metrics.as_ref()?["control_ms"].as_u64())
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or_else(oosst_core::metrics::default_control_ms)
+}
+
+/// Applies `request` to the stored session `id`. Returns the plan, the new
+/// calibration versions and the recompute result.
+pub(super) fn run(
+    connection: &mut Connection,
+    id: &str,
+    request: &ShotCorrection,
+) -> Result<Value, String> {
+    let transaction = connection.transaction().map_err(error)?;
+    let (mut snapshot, target) = ended_session(&transaction, id)?;
     // Deleted shots are not corrected, as in Live.
     let shots: Vec<CorrectionShot> = snapshot
         .shots
@@ -137,33 +157,25 @@ pub(super) fn run(
             from_us: plan.from_us,
             dx_mm: plan.dx_mm,
             dy_mm: plan.dy_mm,
+            applied_us: None,
         },
     )?;
 
     // Each version in force in the scope gets a copy with Z + Δ, at the
     // same time or at the cut (docs/16 §4.7a).
-    let cut = plan.from_us.unwrap_or(i64::MIN);
-    let first = events
-        .iter()
-        .rposition(|event| event.t_us <= cut)
-        .unwrap_or(0);
-    let mut versions = Vec::new();
-    for event in events.get(first..).unwrap_or_default() {
-        let mut params = event.params.clone();
-        params.zero_mm[0] += plan.dx_mm;
-        params.zero_mm[1] += plan.dy_mm;
-        versions.push(calibration::derive_version(
-            &transaction,
-            id,
-            event.t_us.max(plan.from_us.unwrap_or(event.t_us)),
-            &event.version_id,
-            calibration::VersionReason::LastShot,
-            &params,
-        )?);
-    }
-    if !versions.is_empty() {
-        calibration::resolve_all(&transaction, id)?;
-    }
+    let versions = calibration::derive_in_scope(
+        &transaction,
+        id,
+        plan.from_us,
+        None,
+        calibration::VersionReason::LastShot,
+        |params| {
+            let mut params = params.clone();
+            params.zero_mm[0] += plan.dx_mm;
+            params.zero_mm[1] += plan.dy_mm;
+            params
+        },
+    )?;
 
     transaction
         .execute(
@@ -171,14 +183,7 @@ pub(super) fn run(
             params![id, serde_json::to_string(&snapshot).map_err(error)?],
         )
         .map_err(error)?;
-    // Keep the control time of the last recompute.
-    let control_ms = snapshot
-        .shots
-        .iter()
-        .find_map(|shot| shot.metrics.as_ref()?["control_ms"].as_u64())
-        .and_then(|value| u32::try_from(value).ok())
-        .unwrap_or_else(oosst_core::metrics::default_control_ms);
-    let recompute = recompute::rederive(&transaction, id, control_ms)?;
+    let recompute = recompute::rederive(&transaction, id, stored_control_ms(&snapshot))?;
     transaction.commit().map_err(error)?;
     Ok(json!({"correction": plan, "versions": versions, "recompute": recompute}))
 }
@@ -232,6 +237,7 @@ mod tests {
         let points = (1..=12_i64)
             .flat_map(|number| {
                 (0..10_i64).map(move |k| RecordedPoint {
+                    raw: None,
                     episode_start_us: number * 1_000_000,
                     point: TracePoint {
                         x_mm: 1.0,

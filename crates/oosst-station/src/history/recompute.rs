@@ -3,16 +3,23 @@
 //! shot positions and trace samples with the current core version, and
 //! stamps the result with `computed_with`.
 //!
-//! The job uses only stored inputs: shot positions (`shot.x_mm`, `y_mm`),
-//! the target definition of each shot, the projectile diameter and the
-//! `aim.v1` samples. The session timeline (rejections, pauses, active
-//! time) stays as stored. An active session is not recomputed: its actor
-//! owns it (A5).
+//! The job uses only stored inputs: the raw detections of the `aim.v1`
+//! samples with the calibration timeline, shot positions (`shot.x_mm`,
+//! `y_mm`), the target definition of each shot and the projectile
+//! diameter. The session timeline (rejections, pauses, active time) stays
+//! as stored. An active session is not recomputed: its actor owns it (A5).
+//!
+//! Samples with raw pixels get their aim point again from the version in
+//! force at their time (docs/10 §8). Each shot after the cut gets the
+//! position of the recomputed samples at the shot time, by the
+//! interpolation of the live path (docs/09 §7). A shot without a sample
+//! near its time keeps its position.
 
-use super::{analysis_shot, read_points, rows, schema::NOW_UTC, valid_shots};
+use super::{aim, analysis_shot, calibration, read_points, rows, schema::NOW_UTC, valid_shots};
 use crate::{ShotView, Snapshot};
 use oosst_core::{
     analysis::group_analysis,
+    geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
     metrics::{shot_metrics, MetricParams},
     session::{resummarize, Shot, ShotId, ShotScore},
     Target,
@@ -66,9 +73,121 @@ fn shot_target(shot: &ShotView, session_target_id: &str) -> Result<Option<Target
 /// Returns the job result (`docs/17` §4 `POST …/recompute`).
 pub fn run(connection: &mut Connection, id: &str, control_ms: u32) -> Result<Value, String> {
     let transaction = connection.transaction().map_err(error)?;
-    let result = rederive(&transaction, id, control_ms)?;
+    let moved = rederive_positions(&transaction, id, None)?;
+    let mut result = rederive(&transaction, id, control_ms)?;
+    result["from_raw"] = json!(moved.is_some());
     transaction.commit().map_err(error)?;
     Ok(result)
+}
+
+/// The stored snapshot of a session that is not active.
+fn stored_snapshot(transaction: &Transaction<'_>, id: &str) -> Result<Snapshot, String> {
+    let (text, status): (String, String) = transaction
+        .query_row(
+            "SELECT snapshot_json,status FROM session WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => "Session not found".to_owned(),
+            other => other.to_string(),
+        })?;
+    if matches!(status.as_str(), "created" | "running" | "paused") {
+        return Err("Session is active: recompute it after it ends".to_owned());
+    }
+    serde_json::from_str(&text).map_err(error)
+}
+
+/// The median interval of consecutive samples (the frame period).
+fn frame_period_us(samples: &[TimedSample]) -> i64 {
+    let mut intervals: Vec<i64> = samples
+        .windows(2)
+        .map(|pair| pair[1].t_us - pair[0].t_us)
+        .filter(|interval| *interval > 0)
+        .collect();
+    intervals.sort_unstable();
+    intervals
+        .get(intervals.len() / 2)
+        .copied()
+        .unwrap_or(33_333)
+}
+
+/// Recomputes the samples at or after `from_us` (all when `None`) and the
+/// shots at or after it from the raw detections, with the calibration
+/// version in force at each time (FR-CAL-014, FR-DATA-007). Returns the
+/// numbers of the shots that moved, or `None` when the session has no raw
+/// detections or no calibration events.
+pub(super) fn rederive_positions(
+    transaction: &Transaction<'_>,
+    id: &str,
+    from_us: Option<i64>,
+) -> Result<Option<Vec<usize>>, String> {
+    let mut snapshot = stored_snapshot(transaction, id)?;
+    let Some((stream_id, frame)) = aim::raw_frame(transaction, id)? else {
+        return Ok(None);
+    };
+    let events = calibration::session_events(transaction, id)?;
+    let timeline = events
+        .iter()
+        .map(|event| {
+            event
+                .params
+                .aim_transform(frame.width_px, frame.height_px, Some(frame.auto_px_per_mm))
+                .map(|transform| (event.t_us, transform))
+                .map_err(|e| format!("Calibration version {}: {e:?}", event.version_id))
+        })
+        .collect::<Result<Vec<(i64, AimTransform)>, String>>()?;
+    if timeline.is_empty() {
+        return Ok(None);
+    }
+    // The last event at or before t wins (docs/16 §4.7a).
+    let aim_at = |t_us: i64, u: f64, v: f64| {
+        let (_, transform) = timeline.iter().rev().find(|(at, _)| *at <= t_us)?;
+        transform.raw_to_aim(u, v).ok()
+    };
+    let samples = aim::rederive_stream(transaction, &stream_id, from_us, aim_at)?;
+    if samples.is_empty() {
+        return Ok(None);
+    }
+    let settings: oosst_core::settings::Settings = transaction
+        .query_row(
+            "SELECT settings_json FROM session WHERE id=?1",
+            [id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .map_err(error)?
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let limits = InterpolationLimits::resolve(&settings.trace, frame_period_us(&samples))
+        .map_err(|e| format!("{e:?}"))?;
+    let mut moved = Vec::new();
+    for shot in snapshot
+        .shots
+        .iter_mut()
+        .filter(|shot| from_us.is_none_or(|from| shot.t_us >= from))
+    {
+        let (u, v, approx) = match shot_position(&samples, shot.t_us, limits) {
+            Ok(ShotPosition::Interpolated { x, y, .. }) => (x, y, false),
+            Ok(ShotPosition::Approx { x, y, .. }) => (x, y, true),
+            _ => continue,
+        };
+        let Some(position) = aim_at(shot.t_us, u, v) else {
+            continue;
+        };
+        if (position.x_mm, position.y_mm, approx) != (shot.x_mm, shot.y_mm, shot.pos_approx) {
+            moved.push(shot.number);
+        }
+        shot.x_mm = position.x_mm;
+        shot.y_mm = position.y_mm;
+        shot.pos_approx = approx;
+    }
+    transaction
+        .execute(
+            "UPDATE session SET snapshot_json=?2 WHERE id=?1",
+            params![id, serde_json::to_string(&snapshot).map_err(error)?],
+        )
+        .map_err(error)?;
+    Ok(Some(moved))
 }
 
 /// Re-derives the session in `transaction` and adds the `rescore` audit

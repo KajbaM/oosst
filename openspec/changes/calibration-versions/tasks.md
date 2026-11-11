@@ -22,12 +22,12 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 - [x] 3.1 Make nudge, numeric zero and last-shot correction create versions with reasons `nudge`, `manual` and `last_shot`. Verify: `fr_cal_012_nudge_creates_a_version`.
 - [x] 3.2 Add last-shot correction of ended sessions to History, with scope. Verify: `fr_cal_011_correct_an_ended_session` and a Playwright test.
-- [ ] 3.3 After a History correction or a recompute of a session that the session actor still holds (ended), make the actor drop or reload that session, so its next save cannot overwrite the stored changes and the Live view shows the corrected positions. Verify: station test that corrects an ended session in History, then discards and undoes the discard, and the corrected positions stay.
+- [x] 3.3 After a History correction or a recompute of a session that the session actor still holds (ended), make the actor drop or reload that session, so its next save cannot overwrite the stored changes and the Live view shows the corrected positions. Verify: station test that corrects an ended session in History, then discards and undoes the discard, and the corrected positions stay.
 
 ## 4. Recompute over the timeline (FR-CAL-014, FR-DATA-007)
 
-- [ ] 4.1 Add tests for AT-CAL-07 with a scale and a roll change, and for restore of a previous version. Verify: they fail first.
-- [ ] 4.2 Recompute samples and shots from raw pixels with the version in force at each time. Stamp results with the core version. Verify: tests 4.1 and `fr_data_007_recompute_follows_the_calibration_timeline`.
+- [x] 4.1 Add tests for AT-CAL-07 with a scale and a roll change, and for restore of a previous version. Verify: they fail first.
+- [x] 4.2 Recompute samples and shots from raw pixels with the version in force at each time. Stamp results with the core version. Verify: tests 4.1 and `fr_data_007_recompute_follows_the_calibration_timeline`.
 - [ ] 4.3 Show a clear message for version-1 sessions that allow only translation. Verify: Playwright test.
 
 ## 5. Verification

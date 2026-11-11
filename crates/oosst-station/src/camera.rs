@@ -479,6 +479,8 @@ pub struct CameraSample {
     /// The tracker holds this valid sample for its look-ahead frame
     /// (FR-DET-009, docs/08 §6.2). The classified sample follows.
     pub provisional: bool,
+    /// The raw frame of the transform that gave `aim` (FR-DATA-007).
+    pub raw_frame: Option<crate::history::RawFrame>,
 }
 
 /// Result of [`CameraSettingsStore::live_aims_since`].
@@ -775,6 +777,11 @@ impl CameraSettingsStore {
             CameraSample {
                 at: sample.at,
                 sample: sample.sample,
+                raw_frame: aim.map(|_| crate::history::RawFrame {
+                    width_px: calibration.camera.image_width,
+                    height_px: calibration.camera.image_height,
+                    auto_px_per_mm: calibration.camera.px_per_nominal_mm,
+                }),
                 aim,
                 interpolated_join: sample.interpolated_join,
                 provisional,

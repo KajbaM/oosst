@@ -606,11 +606,43 @@ async fn fr_cal_012_nudge_creates_a_version() {
     .await;
 
     let c = rusqlite::Connection::open(&path).expect("reader");
-    let recorded: Vec<String> = c
-        .prepare("SELECT version_id FROM calibration_event ORDER BY t_us,rowid")
-        .and_then(|mut statement| statement.query_map([], |row| row.get(0))?.collect())
+    // (version, reason, parent, zero) of each event in resolution order.
+    let recorded: Vec<(String, String, Option<String>, String)> = c
+        .prepare(
+            "SELECT e.version_id,v.reason,v.parent_id,json_extract(v.params_json,'$.zero_mm')
+            FROM calibration_event e JOIN calibration_version v ON v.id=e.version_id
+            ORDER BY e.t_us,e.rowid",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })?
+                .collect()
+        })
         .expect("events");
-    assert_eq!(recorded, [import, nudge, manual, last_shot]);
+    let changes: Vec<&String> = recorded
+        .iter()
+        .filter(|(id, reason, ..)| reason != "last_shot" || *id == last_shot)
+        .map(|(id, ..)| id)
+        .collect();
+    assert_eq!(changes, [&import, &nudge, &manual, &last_shot]);
+    // The last-shot correction (from_shot) moved the samples since the
+    // episode start of the shot. Each version in force since then gets a
+    // `last_shot` copy with Z + Δ, Δ = (−2, 0.5) (docs/16 §4.7a).
+    let copies: Vec<(Option<String>, String)> = recorded
+        .iter()
+        .filter(|(id, reason, ..)| reason == "last_shot" && *id != last_shot)
+        .map(|(_, _, parent, zero)| (parent.clone(), zero.clone()))
+        .collect();
+    assert_eq!(
+        copies,
+        [
+            (Some(import), "[-2.0,0.5]".to_owned()),
+            (Some(nudge), format!("[{},0.5]", step_mm - 2.0)),
+            (Some(manual), "[-1.0,-0.5]".to_owned()),
+        ]
+    );
     drop((c, state, store, writer));
     let _ = std::fs::remove_dir_all(folder);
 }

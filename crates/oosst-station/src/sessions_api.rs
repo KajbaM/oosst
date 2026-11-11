@@ -10,8 +10,16 @@
 //! - `GET /api/v1/sessions/{id}/attachments/{aid}`
 //! - `POST /api/v1/sessions/{id}/recompute` `{params: {control_time_ms}}`
 //! - `POST /api/v1/sessions/{id}/correct-shot` `{shot_number, x_mm, y_mm, scope}`
+//! - `POST /api/v1/sessions/{id}/recalibrate` `{shot_number?, scope, change | version_id}`
+//!
+//! The session actor runs the jobs on the ended session that it holds and
+//! reloads it (A5). The history writer runs the jobs on other sessions.
 
-use crate::history::{correction::ShotCorrection, query::Rows, query::SessionFilter, HistoryStore};
+use crate::history::{
+    correction::ShotCorrection, query::Rows, query::SessionFilter, recalibration::Recalibration,
+    HistoryStore,
+};
+use crate::session_actor::{Command, StoredJob};
 use crate::AppState;
 use axum::{
     body::Bytes,
@@ -199,20 +207,38 @@ pub async fn recompute(
     oosst_core::metrics::MetricParams::default()
         .with_control_ms(control_ms)
         .map_err(|message| (StatusCode::BAD_REQUEST, message))?;
-    let store = store(&state)?;
-    store
-        .writer()
-        .recompute(id, control_ms)
-        .await
-        .map(Json)
-        .map_err(writer_error)
+    stored_job(&state, id, StoredJob::Recompute { control_ms }).await
+}
+
+/// Runs a History job on the session actor when it holds the ended
+/// session `id`, else on the history writer.
+async fn stored_job(state: &AppState, id: String, job: StoredJob) -> Result<Json<Value>, ApiError> {
+    let store = store(state)?;
+    let (reply, result) = tokio::sync::oneshot::channel();
+    let command = Command::StoredJob {
+        id: id.clone(),
+        job: job.clone(),
+        reply,
+    };
+    let held = match state.commands.send(command).await {
+        Ok(()) => result.await.ok().flatten(),
+        Err(_) => None,
+    };
+    let result = match held {
+        Some(result) => result,
+        None => job.run(store.writer(), id).await,
+    };
+    result.map(Json).map_err(writer_error)
 }
 
 /// The status of a refused history writer job.
 fn writer_error(message: String) -> ApiError {
     let status = if message.contains("not found") {
         StatusCode::NOT_FOUND
-    } else if message.contains("active") || message.contains("discarded") {
+    } else if message.contains("active")
+        || message.contains("discarded")
+        || message.contains("no raw detections")
+    {
         StatusCode::CONFLICT
     } else if message.starts_with("Invalid") || message.starts_with("No shot") {
         StatusCode::BAD_REQUEST
@@ -240,11 +266,18 @@ pub async fn correct_shot(
             "Session is active: correct its last shot in Live".to_owned(),
         ));
     }
-    let store = store(&state)?;
-    store
-        .writer()
-        .correct_shot(id, correction)
-        .await
-        .map(Json)
-        .map_err(writer_error)
+    stored_job(&state, id, StoredJob::Correct(correction)).await
+}
+
+/// `POST /api/v1/sessions/{id}/recalibrate` (FR-CAL-014, FR-DATA-007): a
+/// scale, roll or orientation change, or an earlier version, for the
+/// samples and shots of an ended or recovered session in `scope`. 404 for
+/// an unknown session or shot, 409 for an active or discarded session and
+/// for a session without raw detections, 400 for an invalid request.
+pub async fn recalibrate(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<Recalibration>,
+) -> Result<Json<Value>, ApiError> {
+    stored_job(&state, id, StoredJob::Recalibrate(request)).await
 }
