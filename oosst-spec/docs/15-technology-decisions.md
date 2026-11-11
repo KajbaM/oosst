@@ -144,11 +144,13 @@ Detectors D1–D4, morphology, connected components, moments, circle fits and Ho
 
 ## ADR-008 — Licence
 
-**Open**: the user has not decided. Consider:
-- **MIT or Apache-2.0**: maximum adoption; common for Rust.
-- **GPL-3.0 / AGPL-3.0**: keeps derivatives open.
+**Decision (2026-11-11):** OOSST is licensed under the **GNU Affero General Public License v3.0 or later** (SPDX `AGPL-3.0-or-later`). The full text is in `LICENSE` at the repository root. The Cargo workspace and `web/package.json` declare this identifier.
 
-**Constraint regardless of choice:** dependencies must be compatible with the final licence. Avoid source-available, non-OSI licences (for example BUSL-licensed BLE libraries). This is tracked in `21-open-questions-and-assumptions.md`.
+**Reason:** the licence keeps derivatives open. The station serves its UI over the network, and the AGPL makes sure that modified versions offered over a network also share their source.
+
+**Consequences:**
+- Dependencies must stay compatible with AGPL-3.0-or-later. The `cargo deny` allow list contains only permissive licences (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0, BSL-1.0, and IJG for `jpeg-encoder`), and all of them are compatible. Do not add source-available, non-OSI licences (for example BUSL-licensed BLE libraries).
+- AGPL §13: a station that users reach over a network must offer them the corresponding source. The About page (FR-SET-010) must show the licence and a link to the source of the running version before the first release.
 
 ## ADR-009 - Experimental native threshold audio adapter
 

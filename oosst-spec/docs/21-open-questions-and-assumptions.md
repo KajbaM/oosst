@@ -8,7 +8,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 
 | ID | Question | Default in spec | Status |
 |---|---|---|---|
-| Q-LIC-1 | Which licence? | None chosen. Recommendation: **MIT OR Apache-2.0** (dual, common in Rust) for maximum reuse, or GPL-3.0/AGPL-3.0 to keep derivatives open. Must be decided before the first public commit. | Open |
+| Q-LIC-1 | Which licence? | Decided 2026-11-11: **AGPL-3.0-or-later** (ADR-008, `LICENSE`). | Closed |
 | Q-UX-1 | Visual design direction | Tokens and guidelines in `13` §12; to be refined with real screens | Open |
 | Q-UX-2 | Default trace colour preset | "OOSST default" (user brief: blue from −0.25 s, red 0…+1 s, magenta after). Alternative: "SCATT classic" (blue from −0.2 s, red after). | Verify |
 | Q-MET-1 | DA definition default | `center_to_shot` (user brief and SCATT Expert wording); `aap_to_shot` is always available as `aap_dev` | Verify with coaches |

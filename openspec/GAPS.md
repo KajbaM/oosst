@@ -38,6 +38,8 @@ These items have no change yet.
 - FR-CAP-003: the station does not report the difference between arrival time and frame time. Add its mean and maximum to diagnostics, so the hardware check can measure it.
 - A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags (docs/16 §5). Raw pixels of the stored samples are kept since `calibration-versions` group 4.
 
+- AGPL §13 (ADR-008): the About page must show the licence and a link to the source of the running version. FR-SET-010 is M9; do it before the first release.
+
 ## Gaps moved to later milestones
 
 - NFR-DATA-002: `.oosst` file version checks. The `.oosst` format is M8 (FR-DATA-004, FR-DATA-005).
