@@ -412,7 +412,7 @@ impl Actor {
 
     /// The session is gone (cancelled or discard committed): back to idle,
     /// keeping the last target and input mode for the next dialog.
-    fn close_session(&mut self) {
+    pub(crate) fn close_session(&mut self) {
         self.engine = None;
         self.episodes = None;
         self.trace_gate.reset();

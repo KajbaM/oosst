@@ -11,6 +11,7 @@
 //! - `POST /api/v1/sessions/{id}/recompute` `{params: {control_time_ms}}`
 //! - `POST /api/v1/sessions/{id}/correct-shot` `{shot_number, x_mm, y_mm, scope}`
 //! - `POST /api/v1/sessions/{id}/recalibrate` `{shot_number?, scope, change | version_id}`
+//! - `DELETE /api/v1/history/sessions/{id}`, `POST …/{id}/restore` (FR-REP-008)
 //!
 //! The session actor runs the jobs on the ended session that it holds and
 //! reloads it (A5). The history writer runs the jobs on other sessions.
@@ -30,7 +31,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 type ApiError = (StatusCode, String);
 
@@ -280,4 +281,35 @@ pub async fn recalibrate(
     Json(request): Json<Recalibration>,
 ) -> Result<Json<Value>, ApiError> {
     stored_job(&state, id, StoredJob::Recalibrate(request)).await
+}
+
+/// `DELETE /api/v1/history/sessions/{id}` (FR-REP-008): deletes an ended or
+/// recovered session after the undo window `session.discard_undo_s`. The
+/// session leaves the History lists at once. Returns `{id,
+/// discard_after_utc, undo_ms}`. 404 for an unknown or deleted session,
+/// 409 for a created, running or paused session.
+pub async fn delete(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let window = Duration::from_secs(u64::from(
+        state.app_settings.current().session.discard_undo_s,
+    ));
+    stored_job(&state, id, StoredJob::Delete { window }).await
+}
+
+/// `POST /api/v1/history/sessions/{id}/restore` (FR-REP-008): undoes a
+/// History delete in the undo window. Returns `{id, status}`. 404 when the
+/// session is not deleted or the window has expired.
+pub async fn restore(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let store = store(&state)?;
+    store
+        .writer()
+        .restore_to_history(id)
+        .await
+        .map(Json)
+        .map_err(writer_error)
 }

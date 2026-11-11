@@ -219,6 +219,7 @@ Implementation notes (FR-REP-009):
 - While a session is running, the view is **locked to the current session** by default. The rows update live.
 - An explicit "Browse other sessions" switch unlocks it for coaches.
 - When no session is running, the most recent session is opened, and any saved session can be chosen.
+- **Delete session** (FR-REP-008): the session header has a Delete session button. A dialog asks for confirmation; Cancel changes nothing. After the confirmation, the session leaves the list at once and its detail closes. A toast offers Undo for the undo window (`session.discard_undo_s`, default 10 s) and counts down. Undo puts the session back in the list with all shots and traces. After the window, the station deletes the session with its shots, streams and audit entries (`DELETE /api/v1/history/sessions/{id}`, `17` §4.4). The station refuses to delete the running or paused session, and the view shows the reason.
 
 ### 6.1 Shot replay
 - The target canvas shows the **ghost** (the full episode trace, faded, α = 0.3) and the **progressive trace** up to the playhead, in the selected colour mode.

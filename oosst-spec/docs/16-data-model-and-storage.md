@@ -133,9 +133,9 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | mono_origin_ns | INT | Host monotonic time at t=0 |
 | ended_utc | TEXT? | |
 | duration_us | INT? | Active time, excluding pauses |
-| status | TEXT | `created`, `running`, `paused`, `ended`, `recovered` (`12` §2; RECOVERED is terminal) |
+| status | TEXT | `created`, `running`, `paused`, `ended`, `recovered` (`12` §2; RECOVERED is terminal), `discarded` (deferred delete, see `discard_after_utc`) |
 | preview | INT | Preview mode currently on (FR-PAR-008) |
-| discard_after_utc | TEXT? | Set when the user discards; the row is deleted after this time (10 s undo window). Expired rows are deleted at startup. |
+| discard_after_utc | TEXT? | Set when the user discards the current session or deletes a saved session from History (`status='discarded'`); the row is deleted after this time (undo window `session.discard_undo_s`, default 10 s). Expired rows are deleted at startup. |
 | title | TEXT | |
 | notes | TEXT | |
 | tags_json | TEXT | |
@@ -217,7 +217,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 - **schema_migration**: version, applied_utc.
 
 ### 4.6 Integrity rules
-- Every row that belongs to a session is deleted together with the session (`ON DELETE CASCADE`). Discarding a session is a hard delete after confirmation. The 10-second "undo discard" is implemented with `session.discard_after_utc`, as a deferred delete: the command `session.discard.undo` clears it. Rows whose time has expired are deleted immediately, and on startup.
+- Every row that belongs to a session is deleted together with the session (`ON DELETE CASCADE`). Discarding a session is a hard delete after confirmation. The 10-second "undo discard" is implemented with `session.discard_after_utc`, as a deferred delete: the command `session.discard.undo` clears it. A delete from History (FR-REP-008, `17` §4.4) uses the same column. Its snapshot keeps the earlier status (`ended` or `recovered`), so `POST /api/v1/history/sessions/{id}/restore` can put that status back. Rows whose time has expired are deleted immediately, and on startup.
 - `shot.status='deleted'` rows are excluded from all statistics but stay visible in "show deleted".
 - Changes to `shot.number` (renumbering after undo or delete) are derived. The stored `number` is assigned at creation; display numbering is recomputed from valid shots ordered by time.
 

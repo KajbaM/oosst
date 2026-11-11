@@ -15,12 +15,12 @@ Two pull requests. Start after `fix-shot-display-numbering`, because both change
 
 ## 3. Delete a saved session (FR-REP-008)
 
-- [ ] 3.1 Add station tests `fr_rep_008_*`: delete hides the session, restore within 10 s brings it back with all rows, the timer deletes it after 10 s, the current session gives 409, and a restart in the window deletes it. Verify: they fail first.
-- [ ] 3.2 Add `DELETE /api/v1/history/sessions/{id}` and `POST /api/v1/history/sessions/{id}/restore` on the history writer, with the old status kept for restore and a writer timer for expired rows. Update docs/17 §4 and docs/16 if a column is added. Verify: tests 3.1 pass.
-- [ ] 3.3 Add the Delete session action in History with a confirmation dialog and a 10 s undo toast. Verify: Playwright test deletes, undoes, deletes again and checks the session is gone after 10 s.
+- [x] 3.1 Add station tests `fr_rep_008_*`: delete hides the session, restore within 10 s brings it back with all rows, the timer deletes it after 10 s, the current session gives 409, and a restart in the window deletes it. Verify: they fail first.
+- [x] 3.2 Add `DELETE /api/v1/history/sessions/{id}` and `POST /api/v1/history/sessions/{id}/restore` on the history writer, with the old status kept for restore and a writer timer for expired rows. Update docs/17 §4 and docs/16 if a column is added. Verify: tests 3.1 pass.
+- [x] 3.3 Add the Delete session action in History with a confirmation dialog and a 10 s undo toast. Verify: Playwright test deletes, undoes, deletes again and checks the session is gone after 10 s.
 
 ## 4. Verification
 
-- [ ] 4.1 Update docs/13 §6 for the navigation controls, the shortcuts and the delete action. Verify: doc review.
-- [ ] 4.2 Run `cargo xtask ci`, `npm --prefix web test`, `npm --prefix web run lint`, `npm --prefix web run typecheck` and `npm --prefix web run e2e`. Verify: all pass.
-- [ ] 4.3 Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 4.1 Update docs/13 §6 for the navigation controls, the shortcuts and the delete action. Verify: doc review.
+- [x] 4.2 Run `cargo xtask ci`, `npm --prefix web test`, `npm --prefix web run lint`, `npm --prefix web run typecheck` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 4.3 Run `openspec validate --all --strict`. Verify: it passes.

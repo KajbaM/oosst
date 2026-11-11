@@ -9,6 +9,7 @@
 //! - `correction`: the shot correction of a stored session (FR-CAL-011).
 //! - `recalibration`: scale, roll and orientation changes of a stored
 //!   session from raw detections (FR-CAL-014).
+//! - `removal`: delete from History with an undo window (FR-REP-008).
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
@@ -21,6 +22,7 @@ pub mod equipment;
 pub mod query;
 pub mod recalibration;
 mod recompute;
+mod removal;
 mod rows;
 mod schema;
 pub mod shooters;
@@ -140,6 +142,15 @@ enum Op {
     /// Delete this session and everything stored for it (cancel, committed
     /// discard: docs/12 §2).
     Delete(String),
+    /// Delete from History with an undo window (FR-REP-008).
+    HistoryDelete {
+        id: String,
+        window: Duration,
+    },
+    /// Undo of a History delete in the window (FR-REP-008).
+    HistoryRestore(String),
+    /// Delete the sessions whose History undo window has expired.
+    PurgeExpired,
     Recompute {
         id: String,
         control_ms: u32,
@@ -296,6 +307,28 @@ impl HistoryWriter {
         self.send(Op::Delete(id)).await.map(|_| ())
     }
 
+    /// Deletes an ended or recovered session from History (FR-REP-008).
+    /// The session leaves the lists at once. A timer deletes its rows when
+    /// `window` expires. Returns `{id, discard_after_utc, undo_ms}`.
+    pub async fn delete_from_history(&self, id: String, window: Duration) -> Result<Value, String> {
+        let result = self.send(Op::HistoryDelete { id, window }).await?;
+        let writer = self.clone();
+        tokio::spawn(async move {
+            // The margin covers the millisecond rounding of the stored time.
+            tokio::time::sleep(window + Duration::from_millis(50)).await;
+            if let Err(error) = writer.send(Op::PurgeExpired).await {
+                tracing::warn!(%error, "delete of expired sessions failed");
+            }
+        });
+        Ok(result)
+    }
+
+    /// Restores a session deleted from History while its undo window is
+    /// open (FR-REP-008). Returns `{id, status}`.
+    pub async fn restore_to_history(&self, id: String) -> Result<Value, String> {
+        self.send(Op::HistoryRestore(id)).await
+    }
+
     /// Runs the recompute job of one session (FR-DATA-007).
     pub async fn recompute(&self, id: String, control_ms: u32) -> Result<Value, String> {
         self.send(Op::Recompute { id, control_ms }).await
@@ -440,6 +473,19 @@ impl Writer {
                 self.aim.forget(id);
                 delete(&mut self.connection, id).map(|()| Value::Null)
             }
+            Op::HistoryDelete { id, window } => {
+                removal::mark_deleted(&self.connection, id, *window)
+            }
+            Op::HistoryRestore(id) => removal::restore(&self.connection, id),
+            Op::PurgeExpired => {
+                let expired = removal::expired(&self.connection)?;
+                for id in &expired {
+                    self.cache.clear();
+                    self.aim.forget(id);
+                    delete(&mut self.connection, id)?;
+                }
+                Ok(json!({ "deleted": expired }))
+            }
             Op::Recompute { id, control_ms } => {
                 self.cache.clear();
                 let result = recompute::run(&mut self.connection, id, *control_ms);
@@ -509,8 +555,9 @@ impl HistoryStore {
             )
             .map_err(error)?;
         schema::migrate(&mut connection, &path, version)?;
-        // A confirmed discard whose undo window was cut short by a crash
-        // still deletes the session (docs/12 §2).
+        // A confirmed discard or History delete whose undo window was cut
+        // short by a crash still deletes the session (docs/12 §2,
+        // FR-REP-008).
         let discarded: Vec<String> = connection
             .prepare("SELECT id FROM session WHERE status='discarded'")
             .map_err(error)?

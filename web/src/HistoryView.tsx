@@ -1,7 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair, MousePointerClick, RefreshCw, RotateCw, SkipBack, SkipForward } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Crosshair,
+  MousePointerClick,
+  RefreshCw,
+  RotateCw,
+  SkipBack,
+  SkipForward,
+  Trash2,
+} from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
-import { requestJson } from './api';
+import { errorMessage, requestJson } from './api';
+import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
+import type { DeletedSession } from './HistoryDelete';
 import { formatScore } from './score';
 import { adjacentShot, recordLabel, shotLabel } from './shotNumbers';
 import ShotTable from './ShotTable';
@@ -126,6 +136,11 @@ export default function HistoryView({
   // number of shots that the last recalibration moved.
   const [recalibrating, setRecalibrating] = useState(false);
   const [recalibrated, setRecalibrated] = useState<number | null>(null);
+  // Delete of a saved session (FR-REP-008): the open confirmation and the
+  // deleted session while its undo window is open.
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleted, setDeleted] = useState<DeletedSession | null>(null);
+  const clearDeleted = useCallback(() => setDeleted(null), []);
   useEffect(() => {
     setRecalibrating(false);
     setRecalibrated(null);
@@ -291,6 +306,30 @@ export default function HistoryView({
     // jsdom has no scrollIntoView.
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [scrollTarget]);
+  /** The session leaves the list at once and its detail closes. */
+  function sessionDeleted(session: DeletedSession) {
+    setConfirmDelete(false);
+    setSessions((current) => current.filter((item) => item.id !== session.id));
+    setSessionId(null);
+    setDetail(null);
+    setShotNumber(null);
+    setShot(null);
+    setTrace(null);
+    setDeleted(session);
+  }
+  async function undoDelete(session: DeletedSession) {
+    setDeleted(null);
+    try {
+      await requestJson(`/api/v1/history/sessions/${encodeURIComponent(session.id)}/restore`, {
+        method: 'POST',
+      });
+      autoSelect.current = true;
+      setSessionId(session.id);
+      setReload((value) => value + 1);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
   async function submitCorrection(point: AimPoint, scope: CorrectionScope) {
     await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/correct-shot`, {
       method: 'POST',
@@ -314,6 +353,21 @@ export default function HistoryView({
         <div className="settings-warning" role="alert">
           {error}
         </div>
+      )}
+      {deleted && (
+        <DeletedSessionToast
+          deleted={deleted}
+          onUndo={() => void undoDelete(deleted)}
+          onExpired={clearDeleted}
+        />
+      )}
+      {confirmDelete && sessionId && detail && (
+        <DeleteSessionDialog
+          id={sessionId}
+          title={detail.snapshot.title}
+          onCancel={() => setConfirmDelete(false)}
+          onDeleted={sessionDeleted}
+        />
       )}
       <div className="history-layout">
         <aside className="history-library" aria-label="Saved sessions">
@@ -368,17 +422,26 @@ export default function HistoryView({
                     {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} min · {detail.target.name}
                   </p>
                 </div>
-                <button
-                  className="button button-secondary"
-                  aria-pressed={shotNumber === null}
-                  onClick={() => {
-                    setShotNumber(null);
-                    setShot(null);
-                    setTrace(null);
-                  }}
-                >
-                  <Crosshair size={15} /> Shot group
-                </button>
+                <div className="history-session-actions">
+                  <button
+                    className="button button-secondary"
+                    aria-pressed={shotNumber === null}
+                    onClick={() => {
+                      setShotNumber(null);
+                      setShot(null);
+                      setTrace(null);
+                    }}
+                  >
+                    <Crosshair size={15} /> Shot group
+                  </button>
+                  <button
+                    className="button button-secondary"
+                    title={t('history.deleteSessionHelp')}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 size={15} /> {t('history.deleteSession')}
+                  </button>
+                </div>
               </header>
               <AnalysisOptions />
               {preferences.show_group_stats && (

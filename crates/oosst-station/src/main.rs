@@ -336,7 +336,14 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route("/api/v1/presets", get(session_api::presets_list))
         .route("/api/v1/presets/{id}", get(session_api::preset))
         .route("/api/v1/history/sessions", get(history_sessions))
-        .route("/api/v1/history/sessions/{id}", get(history_session))
+        .route(
+            "/api/v1/history/sessions/{id}",
+            get(history_session).delete(sessions_api::delete),
+        )
+        .route(
+            "/api/v1/history/sessions/{id}/restore",
+            post(sessions_api::restore),
+        )
         .route(
             "/api/v1/history/sessions/{id}/metrics",
             get(history_metrics),
