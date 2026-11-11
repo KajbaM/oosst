@@ -115,7 +115,7 @@ impl FeatureExtractor {
             let decay_end = e[env_peak_index..]
                 .iter()
                 .position(|&v| v < 0.1 * env_peak)
-                .map_or(len - env_peak_index, |offset| offset);
+                .unwrap_or(len - env_peak_index);
             (
                 (t90 - t10) as f64 * ms_per_sample,
                 (decay_end as f64 * ms_per_sample).min(FEATURE_POST_MS),

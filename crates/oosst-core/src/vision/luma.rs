@@ -118,8 +118,8 @@ pub fn extract_luma_into(raw: &RawFrame<'_>, out: &mut Vec<u8>) -> Result<(), Lu
             PixelFormat::Grey8 | PixelFormat::Nv12 | PixelFormat::I420 => {
                 out.extend_from_slice(row);
             }
-            PixelFormat::Y16 { .. } => out.extend(row.chunks_exact(2).map(|pair| {
-                let value = u16::from_le_bytes([pair[0], pair[1]]) >> shift;
+            PixelFormat::Y16 { .. } => out.extend(row.as_chunks::<2>().0.iter().map(|pair| {
+                let value = u16::from_le_bytes(*pair) >> shift;
                 // Bits above the declared depth are noise; saturate them.
                 value.min(255) as u8
             })),

@@ -69,7 +69,13 @@ describe('FR-DET-009 provisional samples', () => {
       const data = { x_mm, y_mm: 0, flags: PROVISIONAL, provisional: true };
       expect(pushAim(trace, { type: 'aim', ch: 'aim', seq, t_us: seq * 10_000, data })).toBe(true);
     }
-    const retract = { type: 'aim.retract', ch: 'aim.retract', seq: 1, t_us: 20_000, data: { seq: 2, t_us: 20_000 } };
+    const retract = {
+      type: 'aim.retract',
+      ch: 'aim.retract',
+      seq: 1,
+      t_us: 20_000,
+      data: { seq: 2, t_us: 20_000 },
+    };
     expect(retractAim(trace, retract)).toBe(true);
     expect([...points.entries()]).toEqual([
       [1, 1],
