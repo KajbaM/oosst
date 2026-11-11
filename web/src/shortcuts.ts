@@ -45,6 +45,8 @@ export type ShortcutAction =
   | 'forward_100'
   | 'jump_shot'
   | 'loop_toggle'
+  | 'previous_shot'
+  | 'next_shot'
   | 'escape'
   | 'help';
 
@@ -53,6 +55,8 @@ export interface ShortcutDefinition {
   group: 'Target' | 'Replay' | 'Session' | 'Calibration' | 'View';
   label: string;
   keys: string[];
+  /** The view that owns the keys; elsewhere they keep their browser action. */
+  view?: 'history';
 }
 
 const ring = (score: number, key: string): ShortcutDefinition => ({
@@ -70,6 +74,14 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'forward_100', group: 'Replay', label: 'Forward 100 ms', keys: [']'] },
   { action: 'jump_shot', group: 'Replay', label: 'Jump to the shot', keys: ['J'] },
   { action: 'loop_toggle', group: 'Replay', label: 'Loop around the shot', keys: ['L'] },
+  {
+    action: 'previous_shot',
+    group: 'Replay',
+    label: 'Previous shot (History)',
+    keys: ['PageUp'],
+    view: 'history',
+  },
+  { action: 'next_shot', group: 'Replay', label: 'Next shot (History)', keys: ['PageDown'], view: 'history' },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((score) => ring(score, String(score))),
   ring(10, '0'),
   { action: 'zoom_cycle', group: 'Target', label: 'Cycle zoom modes', keys: ['Z'] },
@@ -199,7 +211,8 @@ function typingTarget(target: EventTarget | null, combo: string): boolean {
     const type = (target as HTMLInputElement).type;
     // Checkboxes and ranges do not take text: only their own keys stay native.
     if (type === 'checkbox' || type === 'radio') return combo === 'Space';
-    if (type === 'range') return combo.startsWith('Arrow') || combo === 'Home' || combo === 'End';
+    if (type === 'range')
+      return combo.startsWith('Arrow') || ['Home', 'End', 'PageUp', 'PageDown'].includes(combo);
     return true;
   }
   if (tag === 'SELECT') return !combo.includes('+') && combo !== 'Esc';
@@ -211,9 +224,9 @@ function typingTarget(target: EventTarget | null, combo: string): boolean {
 /**
  * The one global key listener: maps key combinations to actions and
  * dispatches them. Disabled while `paused` (for example while the editor
- * captures a new key).
+ * captures a new key). A shortcut of one view acts only while `view` is it.
  */
-export function useGlobalShortcuts(bindings: ShortcutBindings, paused: boolean) {
+export function useGlobalShortcuts(bindings: ShortcutBindings, paused: boolean, view?: string) {
   useEffect(() => {
     if (paused) return;
     const listener = (event: KeyboardEvent) => {
@@ -224,10 +237,12 @@ export function useGlobalShortcuts(bindings: ShortcutBindings, paused: boolean) 
       if (focusedText && combo !== 'Esc' && !/^F\d+$/.test(combo)) return;
       const action = actionFor(bindings, combo);
       if (!action) return;
+      const owner = SHORTCUTS.find((shortcut) => shortcut.action === action)?.view;
+      if (owner && owner !== view) return;
       event.preventDefault();
       dispatchShortcut(action);
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  }, [bindings, paused]);
+  }, [bindings, paused, view]);
 }

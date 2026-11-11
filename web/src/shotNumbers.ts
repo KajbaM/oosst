@@ -74,3 +74,18 @@ export function seriesTitle(series: SeriesStatistics): string {
   const index = series.series_index ?? series.number;
   return series.kind === 'sighter' ? `Sighter series ${index}` : `Series ${index}`;
 }
+
+/**
+ * The record number of the previous (`-1`) or next (`1`) shot for the
+ * History replay (FR-REP-002). The order is the time order of the valid
+ * shots; deleted shots are skipped. With no current shot, Next gives the
+ * first shot. Returns null at the ends.
+ */
+export function adjacentShot(shots: Shot[], current: number | null, direction: -1 | 1): number | null {
+  const order = [...shots].sort((a, b) => a.t_us - b.t_us || a.number - b.number);
+  const index = order.findIndex((shot) => shot.number === current);
+  if (index < 0 && direction === -1) return null;
+  for (let at = index + direction; at >= 0 && at < order.length; at += direction)
+    if (order[at].status !== 'deleted') return order[at].number;
+  return null;
+}

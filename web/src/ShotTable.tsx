@@ -14,8 +14,10 @@ const BUILT_IN = [
   { key: 'no', label: 'No', unit: '', title: 'Shot number' },
   { key: 'd', label: 'D', unit: '', title: 'Direction (8-way arrow)' },
   { key: 'r', label: 'R', unit: '', title: 'Score' },
+  { key: 't', label: 'Time', unit: 's', title: 'Shot time' },
   { key: 'x', label: 'X', unit: 'mm', title: 'Horizontal position' },
   { key: 'y', label: 'Y', unit: 'mm', title: 'Vertical position' },
+  { key: 'ten', label: 'Inner ten', unit: '', title: 'Inner ten' },
 ];
 /** The SCATT column set (docs/13 §5.3): the default of every browser. */
 export const SCATT_COLUMNS = [
@@ -61,15 +63,33 @@ interface Props {
   running: boolean;
   mode: ScoreMode;
   onReplay: (number: number) => void;
-  /** Delete or restore a shot by engine id (FR-SES-006). */
+  /**
+   * Delete or restore a shot by engine id (FR-SES-006). Without it the
+   * table is read-only (History): rows have Replay only.
+   */
   onEdit?: (name: 'shot.delete' | 'shot.restore', shotId: number) => void;
+  /** Record number of the highlighted row (the History replay). */
+  selected?: number | null;
+  /** Live lists the newest shot first; History lists the shots in time order. */
+  newestFirst?: boolean;
 }
 
 /**
  * Session shot log with the per-client column choice (FR-LIVE-003,
- * docs/13 §5.3); memoised so live trace frames do not re-render it.
+ * docs/13 §5.3), in Live and History (FR-REP-009). The action column stays
+ * at the right edge while the other columns scroll. Memoised so live trace
+ * frames do not re-render it.
  */
-const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onReplay, onEdit }: Props) {
+const ShotTable = memo(function ShotTable({
+  shots,
+  metrics,
+  running,
+  mode,
+  onReplay,
+  onEdit,
+  selected = null,
+  newestFirst = true,
+}: Props) {
   const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, SCATT_COLUMNS);
   const all = availableColumns();
   const columns = all.filter((column) => chosen.includes(column.key));
@@ -136,6 +156,8 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
           {shot.inner_ten && <span className="x-mark">X</span>}
         </>
       );
+    if (key === 't') return (shot.t_us / 1_000_000).toFixed(2);
+    if (key === 'ten') return shot.inner_ten ? 'X' : '--';
     if (key === 'x') return shot.x_mm.toFixed(2);
     if (key === 'y') return shot.y_mm.toFixed(2);
     const column = all.find((item) => item.key === key);
@@ -155,22 +177,30 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
                 {column.unit && <small>{column.unit}</small>}
               </th>
             ))}
-            <th key="picker">{picker}</th>
-            {onEdit && <th key="edit">EDIT</th>}
+            <th key="actions" className="row-actions">
+              {picker}
+            </th>
           </tr>
         </thead>
         <tbody>
-          {[...shots].reverse().map((shot) => (
+          {(newestFirst ? [...shots].reverse() : shots).map((shot) => (
             <tr
               key={shot.number}
-              className={shot.status === 'deleted' ? 'shot-deleted' : undefined}
+              className={
+                [shot.status === 'deleted' && 'shot-deleted', shot.number === selected && 'selected']
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+              data-number={shot.number}
               data-status={shot.status ?? 'valid'}
               data-kind={shot.kind ?? 'practice'}
             >
               {columns.map((column) => (
-                <td key={column.key}>{cell(shot, column.key)}</td>
+                <td key={column.key} data-column={column.key}>
+                  {cell(shot, column.key)}
+                </td>
               ))}
-              <td>
+              <td className="row-actions">
                 <button
                   className="button button-secondary icon-button"
                   aria-label={t('shot.replay', { shot: shotName(shot) })}
@@ -179,10 +209,8 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
                 >
                   <Play size={13} />
                 </button>
-              </td>
-              {onEdit && (
-                <td>
-                  {shot.status === 'deleted' ? (
+                {onEdit &&
+                  (shot.status === 'deleted' ? (
                     <button
                       className="button button-secondary icon-button"
                       aria-label={t('shot.restore', { shot: shotName(shot) })}
@@ -200,9 +228,8 @@ const ShotTable = memo(function ShotTable({ shots, metrics, running, mode, onRep
                     >
                       <Trash2 size={13} />
                     </button>
-                  )}
-                </td>
-              )}
+                  ))}
+              </td>
             </tr>
           ))}
         </tbody>

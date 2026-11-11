@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair, MousePointerClick, Play, RefreshCw, RotateCw } from 'lucide-react';
+import { Crosshair, MousePointerClick, RefreshCw, RotateCw, SkipBack, SkipForward } from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { formatScore } from './score';
-import { recordLabel, shotLabel, shotName } from './shotNumbers';
+import { adjacentShot, recordLabel, shotLabel } from './shotNumbers';
+import ShotTable from './ShotTable';
+import { useScoreMode } from './scoreMode';
+import { useShortcutAction } from './shortcuts';
 import TargetView from './TargetView';
 import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
@@ -109,6 +112,13 @@ export default function HistoryView({
   const [palette] = useTracePalette();
   const classic = palette === 'classic';
   const [recordedLive, setRecordedLive] = useState<LiveMetrics | null>(null);
+  const [scoreMode] = useScoreMode();
+  // Shot navigation (FR-REP-002): the replay state of the current shot, the
+  // replay mode for the next shot, and the row to scroll into view.
+  const replaying = useRef(false);
+  const [resumeReplay, setResumeReplay] = useState(false);
+  const [scrollTarget, setScrollTarget] = useState<{ number: number } | null>(null);
+  const shotList = useRef<HTMLDivElement>(null);
   // Shot correction of an ended session (FR-CAL-011): the true position.
   const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
   useEffect(() => setCorrectionPoint(null), [sessionId, shotNumber]);
@@ -119,6 +129,7 @@ export default function HistoryView({
   useEffect(() => {
     setRecalibrating(false);
     setRecalibrated(null);
+    setResumeReplay(false);
   }, [sessionId]);
 
   useEffect(() => {
@@ -250,13 +261,36 @@ export default function HistoryView({
   );
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
-  const metricsByNumber = new Map(metricRows?.rows.map((row) => [row.number, row.metrics]));
   // Deleted shots keep their table row but leave the target, graphs and statistics.
   const allShots = detail?.snapshot.shots;
   const counted = useMemo(() => allShots?.filter((shot) => shot.status !== 'deleted') ?? [], [allShots]);
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
   const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
   const correctable = selectedShot !== undefined && stored;
+  const previousShot = allShots ? adjacentShot(allShots, shotNumber, -1) : null;
+  const nextShot = allShots ? adjacentShot(allShots, shotNumber, 1) : null;
+  /** Selects a shot from the list, a graph or the statistics. */
+  function selectShot(number: number) {
+    setResumeReplay(false);
+    setShotNumber(number);
+  }
+  /** Previous or next shot: keeps the replay mode and shows the row. */
+  function goToShot(number: number | null) {
+    if (number === null) return;
+    setResumeReplay(replaying.current);
+    setShotNumber(number);
+    setScrollTarget({ number });
+  }
+  useShortcutAction((action) => {
+    if (action === 'previous_shot') goToShot(previousShot);
+    else if (action === 'next_shot') goToShot(nextShot);
+  });
+  useEffect(() => {
+    if (!scrollTarget) return;
+    const row = shotList.current?.querySelector(`tr[data-number="${scrollTarget.number}"]`);
+    // jsdom has no scrollIntoView.
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [scrollTarget]);
   async function submitCorrection(point: AimPoint, scope: CorrectionScope) {
     await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/correct-shot`, {
       method: 'POST',
@@ -429,7 +463,7 @@ export default function HistoryView({
               )}
               <details className="history-statistics" open>
                 <summary>Statistics</summary>
-                <SessionStats shots={counted} metrics={metricRows} onShot={setShotNumber} />
+                <SessionStats shots={counted} metrics={metricRows} onShot={selectShot} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
@@ -547,6 +581,32 @@ export default function HistoryView({
                   sampleTimes={() =>
                     model.current ? (JSON.parse(model.current.sample_times_json()) as number[]) : []
                   }
+                  autoPlay={resumeReplay}
+                  onPlayingChange={(playing) => {
+                    replaying.current = playing;
+                  }}
+                  replayNavigation={
+                    <span className="shot-navigation" role="group" aria-label={t('history.shotNavigation')}>
+                      <button
+                        className="button button-secondary icon-button"
+                        aria-label={t('history.previousShot')}
+                        title={t('history.previousShotHelp')}
+                        disabled={previousShot === null}
+                        onClick={() => goToShot(previousShot)}
+                      >
+                        <SkipBack size={15} />
+                      </button>
+                      <button
+                        className="button button-secondary icon-button"
+                        aria-label={t('history.nextShot')}
+                        title={t('history.nextShotHelp')}
+                        disabled={nextShot === null}
+                        onClick={() => goToShot(nextShot)}
+                      >
+                        <SkipForward size={15} />
+                      </button>
+                    </span>
+                  }
                 />
               </div>
               {shot && columns.length > 0 && (
@@ -569,7 +629,7 @@ export default function HistoryView({
                 timeline={shot?.timeline}
                 shift={shot?.shift}
                 onSeek={setSeekAt}
-                onShot={setShotNumber}
+                onShot={selectShot}
               />
               {shot && preferences.show_raw_metrics && (
                 <dl className="analysis-stats" aria-label="Shot trace analysis">
@@ -610,50 +670,16 @@ export default function HistoryView({
                   Limited pre-shot coverage: {shot.analysis.pre_shot_coverage_pct.toFixed(1)}%
                 </div>
               )}
-              <div className="table-scroll">
-                <table className="history-shots">
-                  <thead>
-                    <tr>
-                      <th>Shot</th>
-                      <th>Score</th>
-                      <th>Time</th>
-                      <th>X</th>
-                      <th>Y</th>
-                      <th>Inner ten</th>
-                      {columns.map((metric) => (
-                        <th key={metric.key}>{metric.label}</th>
-                      ))}
-                      <th>Replay</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.snapshot.shots.map((shot) => (
-                      <tr key={shot.number} className={shot.number === shotNumber ? 'selected' : ''}>
-                        <td>{shotLabel(shot)}</td>
-                        <td>{formatScore(shot.score_tenths)}</td>
-                        <td>{(shot.t_us / 1_000_000).toFixed(2)} s</td>
-                        <td>{shot.x_mm.toFixed(2)} mm</td>
-                        <td>{shot.y_mm.toFixed(2)} mm</td>
-                        <td>{shot.inner_ten ? 'X' : '--'}</td>
-                        {columns.map((metric) => (
-                          <td key={metric.key}>
-                            {formatMetric(metricsByNumber.get(shot.number)?.[metric.key], metric.unit)}
-                          </td>
-                        ))}
-                        <td>
-                          <button
-                            className="button button-secondary icon-button"
-                            aria-label={t('shot.replay', { shot: shotName(shot) })}
-                            title={t('shot.replay', { shot: shotName(shot) })}
-                            onClick={() => setShotNumber(shot.number)}
-                          >
-                            <Play size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="history-shots" ref={shotList}>
+                <ShotTable
+                  shots={detail.snapshot.shots}
+                  metrics={metricRows}
+                  running={detail.snapshot.status === 'running'}
+                  mode={scoreMode}
+                  onReplay={selectShot}
+                  selected={shotNumber}
+                  newestFirst={false}
+                />
               </div>
             </>
           ) : (

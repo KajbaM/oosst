@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { useDisplayPreferences, useTracePalette, type DisplayPreferences } from './displayPreferences';
@@ -61,6 +61,12 @@ interface Props {
   correction?: { shotNumber: number; point: AimPoint; onPoint: (point: AimPoint) => void } | null;
   /** Sample times of the trace (µs) for the ±1 sample replay steps. */
   sampleTimes?: () => number[];
+  /** Controls next to the replay transport (History shot navigation). */
+  replayNavigation?: ReactNode;
+  /** Start the replay when the trace is loaded (FR-REP-002: keep the replay mode). */
+  autoPlay?: boolean;
+  /** Reports the replay state, so the next shot can keep it. */
+  onPlayingChange?: (playing: boolean) => void;
 }
 
 const groupGeometry = (shots: Shot[]) =>
@@ -147,6 +153,9 @@ export default function TargetView({
   live,
   correction,
   sampleTimes,
+  replayNavigation,
+  autoPlay = false,
+  onPlayingChange,
 }: Props) {
   // Drawing transform of the last frame, for canvas → target mm conversion.
   const geometry = useRef<ViewGeometry>({ centerX: 400, centerY: 400, scale: 1 });
@@ -419,6 +428,18 @@ export default function TargetView({
     }, autoPauseMs);
     return cancelAutoReplay;
   }, [autoReplay, canReplay, first, shotUs, autoPauseMs]);
+
+  // History keeps a playing replay on the previous or next shot (FR-REP-002).
+  useEffect(() => {
+    if (!autoPlay || !canReplay) return;
+    cancelAutoReplay();
+    setAutoPlaying(false);
+    setPlayhead(loopStart());
+    setPlaying(true);
+    // Start once for each loaded trace: the loop window is read at that time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPlay, canReplay, first]);
+  useEffect(() => onPlayingChange?.(playing), [playing, onPlayingChange]);
 
   const playSpeed = autoPlaying ? autoSpeedPct / 100 : speed;
   useEffect(() => {
@@ -1079,6 +1100,7 @@ export default function TargetView({
           onLoop={setLoop}
           onLoopWindow={setLoopWindow}
         />
+        {replayNavigation}
         <span className="tool-spacer" />
         <select
           aria-label="Zoom mode"

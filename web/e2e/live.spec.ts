@@ -1466,7 +1466,7 @@ test('FR-CAL-011 a shot of an ended session is corrected in History with scope w
   expect(audit).toContain('recalibrate');
   expect(audit).toContain('rescore');
   // The shot table shows the score of the corrected shot.
-  await expect(page.locator('.history-shots tbody tr.selected td').nth(1)).toHaveText(
+  await expect(page.locator('.history-shots tbody tr.selected td[data-column="r"] .score-pill')).toHaveText(
     (after.at(-1)!.score_tenths / 10).toFixed(1),
   );
 });

@@ -4,14 +4,14 @@ Two pull requests. Start after `fix-shot-display-numbering`, because both change
 
 ## 1. Shared shot table (FR-REP-009)
 
-- [ ] 1.1 Add vitest `fr_rep_009_history_and_live_use_the_same_columns` and a Playwright test that the History table shows the D arrow for a shot at (3, 3) mm and that the Replay button stays visible after a horizontal scroll. Verify: they fail on the current code.
-- [ ] 1.2 Add a read-only mode, a selected-row highlight and the optional columns time and inner ten to `ShotTable.tsx`. Use it in `HistoryView.tsx` and delete the separate History table markup. Verify: tests 1.1 pass.
-- [ ] 1.3 Make the action column sticky at the right edge with the panel background token. Verify: the Playwright scroll check passes in Live and History.
+- [x] 1.1 Add vitest `fr_rep_009_history_and_live_use_the_same_columns` and a Playwright test that the History table shows the D arrow for a shot at (3, 3) mm and that the Replay button stays visible after a horizontal scroll. Verify: they fail on the current code.
+- [x] 1.2 Add a read-only mode, a selected-row highlight and the optional columns time and inner ten to `ShotTable.tsx`. Use it in `HistoryView.tsx` and delete the separate History table markup. Verify: tests 1.1 pass.
+- [x] 1.3 Make the action column sticky at the right edge with the panel background token. Verify: the Playwright scroll check passes in Live and History.
 
 ## 2. Previous and next shot (FR-REP-002)
 
-- [ ] 2.1 Add vitest for the navigation order (skips deleted shots, disabled at the ends) and a Playwright test that clicks Next and Previous and presses PageDown and PageUp in History. Verify: they fail first.
-- [ ] 2.2 Add Previous shot and Next shot buttons next to the History replay transport, and the PageUp and PageDown shortcuts with help-overlay entries. Select and scroll the row into view. Verify: tests 2.1 pass.
+- [x] 2.1 Add vitest for the navigation order (skips deleted shots, disabled at the ends) and a Playwright test that clicks Next and Previous and presses PageDown and PageUp in History. Verify: they fail first.
+- [x] 2.2 Add Previous shot and Next shot buttons next to the History replay transport, and the PageUp and PageDown shortcuts with help-overlay entries. Select and scroll the row into view. Verify: tests 2.1 pass.
 
 ## 3. Delete a saved session (FR-REP-008)
 
