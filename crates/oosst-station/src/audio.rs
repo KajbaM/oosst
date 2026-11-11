@@ -522,7 +522,9 @@ impl AudioService {
         let clock = **run.clock.load();
         let detector = **run.detector.load();
         let mut status = json!({
-            "running":run.running.load(Ordering::Acquire),
+            // A retry after a loss installs a new run before its open
+            // fails; it is not running until the input opened (FR-CAP-008).
+            "running":run.running.load(Ordering::Acquire) && run.opened.load(Ordering::Acquire),
             "config":AudioConfig::from_settings(&run.config.device_id, run.config.fire_mode, &settings),
             "fire_mode":run.config.fire_mode,
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
@@ -550,6 +552,15 @@ impl AudioService {
             "input":*run.input.read().unwrap_or_else(std::sync::PoisonError::into_inner),
             "link": link,
         });
+        // While the link is lost, a retry run can exist that has no error of
+        // its own yet. Report the loss of the link so that `running`,
+        // `error` and `link` always agree (FR-CAP-008).
+        if status["link"]["status"] == "lost" {
+            status["running"] = Value::Bool(false);
+            if status["error"].is_null() {
+                status["error"] = status["link"]["last_error"].clone();
+            }
+        }
         merge(&mut status, common);
         status
     }

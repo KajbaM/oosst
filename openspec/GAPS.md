@@ -64,4 +64,4 @@ The code closes these items. Their traceability rows are out of date.
 
 ## Flaky tests
 
-- `nfr_rel_003_camera_and_microphone_disconnects_are_detected_and_recovered` (`crates/oosst-station/tests/device_recovery.rs:166`) fails at random under `cargo xtask ci`: `audio.running` is still true when `audio.link.status` is already `lost`. It passed 10 of 10 runs alone. The two fields are not updated in one step.
+- E2E-16 (`web/e2e/ui.spec.ts:657`, auto-replay after the configured pause) failed once in a full e2e run on 2026-11-11 and passed 10 of 10 alone. Watch it.
