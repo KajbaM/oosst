@@ -99,6 +99,7 @@ fn fr_cal_007_wizard_state_goes_to_the_state_channel_and_ends_with_the_session()
         params: oosst_core::geometry::CalibrationParams::default(),
         width: 640,
         height: 480,
+        black_diameter_mm: 59.5,
         storage: crate::calibration_sync::WizardStorage {
             stored: false,
             message: Some("not stored".to_owned()),

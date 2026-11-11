@@ -1,0 +1,9 @@
+{
+  "name": "Calibration: steady aim for the scale lock at 2.0 px/mm",
+  "seed": 14, "duration_s": 4, "fps": 100, "format": "GREY", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 2.0,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
+  "exposure_us": 1500,
+  "shots": {"count": 0},
+  "script": {"path": [{"t_s": 0, "x_mm": 3, "y_mm": -2}]}
+}

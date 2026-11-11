@@ -62,10 +62,19 @@ pub fn start(
     let stopped = Arc::clone(&stop);
     let thread = std::thread::spawn(move || {
         let mut consumed = simulator.events().len();
+        let mut script_changes = simulator.script_changes();
         let mut mic = MicSynth::new(&simulator.scenario, &simulator.sounds());
         mic.seek(mic.sample_at_us(simulator.now_us()));
         let mut block = vec![0.0_f32; PERIOD];
         loop {
+            // A new script origin moves the scripted shot sounds.
+            if simulator.script_changes() != script_changes {
+                script_changes = simulator.script_changes();
+                let position = mic.position();
+                consumed = simulator.events().len();
+                mic = MicSynth::new(&simulator.scenario, &simulator.sounds());
+                mic.seek(position);
+            }
             let events = simulator.events();
             for event in events.iter().skip(consumed) {
                 if let Some(sound) = event_sound(event) {

@@ -208,7 +208,7 @@ impl Actor {
             return;
         };
         self.camera_loss_reported = false;
-        self.feed_wizard(t_us, sample.u_px, sample.v_px);
+        self.feed_wizard(t_us, sample.u_px, sample.v_px, sample.r_px);
         // The raw detection is stored with the sample (FR-DATA-007).
         self.raw_pixels = Some(history::RawPixels {
             u_px: sample.u_px,

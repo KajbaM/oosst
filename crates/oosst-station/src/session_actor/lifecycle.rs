@@ -132,7 +132,12 @@ impl Actor {
             ..Snapshot::default()
         };
         self.engine = Some(engine);
-        self.clock_origin = Some(Instant::now());
+        let origin = Instant::now();
+        self.clock_origin = Some(origin);
+        // A scripted scenario runs on session time (docs/19 §4.5).
+        if let Some(simulator) = &self.simulator {
+            simulator.set_script_origin(origin);
+        }
         self.clock_us = 0;
         self.last_aim_us = 0;
         self.pending_shifts.clear();

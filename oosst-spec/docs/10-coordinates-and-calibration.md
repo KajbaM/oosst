@@ -183,10 +183,14 @@ The live preview shows:
 2. The system collects ≥ 100 valid detections in ≥ 1 s.
 3. It sets `s_locked = median(r) / R_ref`. It reports the spread (IQR of r). If IQR/median > 2 %, it warns about unstable detection and suggests improving lighting or focus.
 
+*Implementation status (2026-11-11):* the wizard step (`oosst_core::wizard`, `geometry::scale_lock`) uses the first window that has at least 100 valid detections and spans at least 1 s. The quartiles use linear interpolation between the closest ranks. R_ref is half the black diameter of the target. The warning does not block the result: the user can accept it or do the step again. Accept stores `scale` with `mode: locked`, `s_locked` and `r_ref_mm`. While the step runs, the tracker measures the radius and does not hold it at the expected radius of the camera calibration (`08` §4.2), so the step measures r.
+
 ### 6.4 Roll (FR-CAL-005)
 1. The user slowly sweeps the muzzle horizontally left and right across the target for 3–5 s. The shooter keeps the gun level.
 2. The system computes the principal axis of the a_cam samples (PCA): `φ = atan2(e_y, e_x)` of the major eigenvector, folded into (−45°, 45°].
 3. The system sets `φ`. Then it asks for a vertical sweep and verifies that its principal axis is within 90° ± 5°.
+
+*Implementation status (2026-11-11):* the wizard step finds each sweep as the motion between two still periods. The target centre moves by at least 30 px, and then it stays within 4.5 px for 0.5 s. A motion shorter than 3 s is not a sweep, so the step ignores the move from the end of one sweep to the start of the next sweep. The a_cam samples use the accepted orientation and lens, with no roll and no zero. The vertical sweep is checked after the roll correction (`21` Q-CAL-1). When the check fails, accept is refused, and the user must do the step again. Accept stores `roll_deg`.
 
 ### 6.5 A/V offset (FR-CAL-006)
 Defined in `09-shot-detection-and-av-sync.md` §6 (tap test).

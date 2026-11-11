@@ -147,6 +147,7 @@ mod tests {
     const RIGHT_UP: &str = include_str!("../../../../testdata/scenarios/cal_right_up.json");
     const TAPS: &str = include_str!("../../../../testdata/scenarios/cal_taps.json");
     const SHOTS: &str = include_str!("../../../../testdata/scenarios/cal_shots.json");
+    const SCALE: &str = include_str!("../../../../testdata/scenarios/cal_scale_lock.json");
 
     fn load(json: &str) -> (Scenario, Trajectory, Target) {
         let scenario = Scenario::from_json(json).expect("scenario");
@@ -173,6 +174,12 @@ mod tests {
         }
         let span = horizontal.duration_s;
         assert!((3.0..=5.0).contains(&span), "a 3 to 5 s sweep");
+
+        // Scale lock: a steady aim at a known scale.
+        let (scale, trajectory, target) = load(SCALE);
+        let truth = ground_truth(&scale, &trajectory, &target, &[], &[], None);
+        assert_eq!(truth.px_per_mm, 2.0);
+        assert_eq!(trajectory.aim_at(0), trajectory.aim_at(scale.duration_us()));
 
         // Right, then up: the orientation step input.
         let (right_up, trajectory, _) = load(RIGHT_UP);
@@ -232,5 +239,38 @@ mod tests {
         assert!(Scenario::from_json(&value.to_string())
             .expect_err("count")
             .contains("script"));
+    }
+
+    #[test]
+    fn fr_sim_001_script_runs_from_its_origin() {
+        // The station moves script time 0 to session time 0 (docs/19 §4.5).
+        let (taps, trajectory, target) = load(TAPS);
+        let origin_us = 7_250_000;
+        let moved = trajectory.with_script_origin(origin_us);
+        for t_us in [-1_000_000, 0, 1_234_567, 3_000_000, 20_000_000] {
+            assert_eq!(moved.aim_at(t_us + origin_us), trajectory.aim_at(t_us));
+        }
+        // Before the origin, the aim holds the first waypoint.
+        assert_eq!(moved.aim_at(0), trajectory.aim_at(-origin_us));
+        // The shots and their sounds move with the script.
+        let shots: Vec<i64> = trajectory.cycles().iter().map(|c| c.shot_us).collect();
+        let moved_shots: Vec<i64> = moved
+            .cycles()
+            .iter()
+            .map(|c| c.shot_us - origin_us)
+            .collect();
+        assert_eq!(moved_shots, shots);
+        let sounds = scheduled_sounds(&taps, &trajectory);
+        let moved_sounds = scheduled_sounds(&taps, &moved);
+        for (sound, moved) in sounds.iter().zip(&moved_sounds) {
+            assert_eq!(moved.onset_us - origin_us, sound.onset_us);
+        }
+        let truth = ground_truth(&taps, &moved, &target, &moved_sounds, &[], None);
+        assert_eq!(truth.shots[0].t_us, shots[0] + origin_us);
+        // A second origin replaces the first one.
+        assert_eq!(
+            moved.with_script_origin(0).aim_at(1_500_000),
+            trajectory.aim_at(1_500_000)
+        );
     }
 }

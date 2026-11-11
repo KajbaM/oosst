@@ -1,5 +1,5 @@
 //! The calibration wizard through the station (FR-CAL-007, FR-CAL-002,
-//! FR-CAL-015; docs/10 §6, docs/17 §4.3). The session actor owns the
+//! FR-CAL-004, FR-CAL-005, FR-CAL-015; docs/10 §6, docs/17 §4.3). The session actor owns the
 //! wizard. Without a session, the start creates a session from the
 //! `quick_zero_then_free` preset. During a session, the start enters a
 //! calibration phase. An accepted result is a `wizard` version that
@@ -18,10 +18,19 @@ const RIGHT_UP: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/scenarios/cal_right_up.json"
 );
+const SCALE_LOCK: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/scenarios/cal_scale_lock.json"
+);
+const HORIZONTAL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/scenarios/cal_sweep_horizontal.json"
+);
+const VERTICAL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/scenarios/cal_sweep_vertical.json"
+);
 const WIZARD: &str = "/api/v1/calibration/wizard";
-/// Scenario time of the first scripted move. The station must start the
-/// wizard before it.
-const MOVE_AT_S: f64 = 10.0;
 
 fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-wizard-{name}-{}", std::process::id()));
@@ -45,19 +54,13 @@ async fn wait_for(what: &str, timeout: Duration, mut check: impl AsyncFnMut() ->
 }
 
 /// The `cal_right_up` scenario with a camera mounted with `orientation`
-/// (the truth). The moves start at [`MOVE_AT_S`], so the wizard sees the
-/// still target first.
+/// (the truth). The script runs on session time (docs/19 §4.5), and the
+/// wizard start creates the session, so the wizard sees the still target
+/// first.
 fn right_up_scenario(folder: &Path, orientation: &Value) -> String {
     let mut scenario: Value =
         serde_json::from_str(&std::fs::read_to_string(RIGHT_UP).expect("scenario")).expect("json");
     scenario["orientation"] = orientation.clone();
-    let path = scenario["script"]["path"].as_array_mut().expect("path");
-    let first = path[0]["t_s"].as_f64().expect("t_s");
-    for point in path {
-        let t_s = point["t_s"].as_f64().expect("t_s");
-        point["t_s"] = json!(t_s - first + MOVE_AT_S);
-    }
-    scenario["duration_s"] = json!(MOVE_AT_S + 4.0);
     let file = folder.join("cal_right_up_mounted.json");
     std::fs::write(&file, scenario.to_string()).expect("scenario file");
     file.to_string_lossy().into_owned()
@@ -195,6 +198,21 @@ async fn fr_cal_002_wizard_orientation_step_stores_a_wizard_version_from_now() {
     let scenario = right_up_scenario(&folder, &truth);
     let station = start(&folder, &["--simulate", &scenario]).await;
     let port = station.port;
+    // A slow start: the scenario time passes the end of the script before
+    // the wizard starts. The script runs on session time, so the wizard
+    // still sees the moves.
+    let script_end_us = 4_000_000;
+    wait_for(
+        "the end of the script",
+        Duration::from_secs(10),
+        async || {
+            let status = request(port, "GET", "/api/v1/simulator", None).await;
+            status["now_us"]
+                .as_i64()
+                .is_some_and(|now| now > script_end_us)
+        },
+    )
+    .await;
 
     let started = request(port, "POST", WIZARD, Some(json!({"step": "orientation"}))).await;
     assert_eq!(started["storage"]["stored"], true, "{started}");
@@ -273,6 +291,118 @@ async fn fr_cal_015_wizard_in_simulator_mode_does_not_store_to_the_default_libra
         folder.join("oosst/oosst.db").exists(),
         "the station uses the default library"
     );
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[tokio::test]
+async fn fr_cal_004_wizard_scale_lock_stores_the_scenario_scale() {
+    let folder = folder("scale-lock");
+    let station = start(&folder, &["--simulate", SCALE_LOCK]).await;
+    let port = station.port;
+    let started = request(port, "POST", WIZARD, Some(json!({"step": "scale_lock"}))).await;
+    assert_eq!(started["wizard"]["current"], "scale_lock", "{started}");
+    let mut state = Value::Null;
+    wait_for("the scale lock", Duration::from_secs(20), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["wizard"]["scale_lock"].is_null()
+    })
+    .await;
+    let result = &state["wizard"]["scale_lock"];
+    assert!(
+        result["samples"].as_u64().is_some_and(|n| n >= 100),
+        "{state}"
+    );
+    assert!(
+        result["duration_us"]
+            .as_i64()
+            .is_some_and(|us| us >= 1_000_000),
+        "{state}"
+    );
+    // The scenario has 2.0 px/mm and a black diameter of 59.5 mm.
+    let s_locked = result["s_locked"].as_f64().expect("s_locked");
+    assert!((s_locked - 2.0).abs() < 0.02, "{state}");
+    assert_eq!(result["r_ref_mm"], 29.75);
+    let spread = result["spread"].as_f64().expect("spread");
+    assert!(spread <= 0.02, "a steady aim is stable: {state}");
+    assert_eq!(result["stable"], true);
+    assert_eq!(result["warning"], Value::Null);
+    // The tracker measures the radius in this step. A radius held at the
+    // expected radius of the camera calibration gives an IQR of exactly 0.
+    let iqr = result["iqr_r_px"].as_f64().expect("iqr");
+    assert!(iqr > 0.0, "the radius is measured: {state}");
+
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["wizard"]["finished"], true, "{accepted}");
+    let version = &accepted["version"];
+    assert_eq!(version["reason"], "wizard", "{accepted}");
+    let scale = &version["params"]["scale"];
+    assert_eq!(scale["mode"], "locked", "{accepted}");
+    assert_eq!(scale["s_locked"].as_f64(), Some(s_locked));
+    assert_eq!(scale["r_ref_mm"], 29.75);
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The horizontal sweep, then the vertical sweep: a 1 s hold at the end of
+/// the horizontal sweep, a 0.5 s move to the start of the vertical sweep,
+/// and a 1.5 s hold. The script runs on session time (docs/19 §4.5).
+fn roll_scenario(folder: &Path) -> String {
+    let read = |file: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(file).expect("scenario")).expect("json")
+    };
+    let (mut scenario, vertical) = (read(HORIZONTAL), read(VERTICAL));
+    let end_s = scenario["duration_s"].as_f64().expect("duration");
+    let path = scenario["script"]["path"].as_array_mut().expect("path");
+    let last = path.last().expect("waypoint").clone();
+    let next = vertical["script"]["path"].as_array().expect("path");
+    path.push(json!({"t_s": end_s + 1.0, "x_mm": last["x_mm"], "y_mm": last["y_mm"]}));
+    path.push(json!({"t_s": end_s + 1.5, "x_mm": next[0]["x_mm"], "y_mm": next[0]["y_mm"]}));
+    for point in next {
+        let t_s = point["t_s"].as_f64().expect("t_s") + end_s + 3.0;
+        path.push(json!({"t_s": t_s, "x_mm": point["x_mm"], "y_mm": point["y_mm"]}));
+    }
+    let vertical_s = vertical["duration_s"].as_f64().expect("duration");
+    scenario["duration_s"] = json!(end_s + 3.0 + vertical_s + 1.0);
+    assert_eq!(
+        vertical["camera"]["roll_deg"],
+        scenario["camera"]["roll_deg"]
+    );
+    let file = folder.join("cal_sweeps.json");
+    std::fs::write(&file, scenario.to_string()).expect("scenario file");
+    file.to_string_lossy().into_owned()
+}
+
+#[tokio::test]
+async fn fr_cal_005_at_cal_08_wizard_roll_step_through_the_station() {
+    let folder = folder("roll");
+    let scenario = roll_scenario(&folder);
+    let station = start(&folder, &["--simulate", &scenario]).await;
+    let port = station.port;
+    let started = request(port, "POST", WIZARD, Some(json!({"step": "roll"}))).await;
+    assert_eq!(started["wizard"]["roll_phase"], "horizontal", "{started}");
+
+    let mut state = Value::Null;
+    wait_for("the roll result", Duration::from_secs(40), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["wizard"]["roll"]["vertical_ok"].is_null()
+    })
+    .await;
+    assert_eq!(state["wizard"]["roll_phase"], "done", "{state}");
+    let roll = &state["wizard"]["roll"];
+    // AT-CAL-08: the scenario camera roll is 7°.
+    let roll_deg = roll["roll_deg"].as_f64().expect("roll");
+    assert!((roll_deg - 7.0).abs() <= 0.5, "{state}");
+    assert_eq!(roll["vertical_ok"], true, "{state}");
+    let axis = roll["vertical_axis_deg"].as_f64().expect("axis");
+    assert!(90.0 - axis.abs() <= 5.0, "{state}");
+    assert_eq!(roll["warning"], Value::Null);
+
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["wizard"]["finished"], true, "{accepted}");
+    let version = &accepted["version"];
+    assert_eq!(version["reason"], "wizard", "{accepted}");
+    assert_eq!(version["params"]["roll_deg"].as_f64(), Some(roll_deg));
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }

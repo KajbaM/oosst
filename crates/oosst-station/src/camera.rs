@@ -458,6 +458,10 @@ pub struct TrackingInputs {
     pub target_id: arc_swap::ArcSwapOption<String>,
     /// Debug modes of the preview clients (FR-DET-012).
     pub debug: debug::DebugDemand,
+    /// True while the scale-lock step of the calibration wizard runs: the
+    /// tracker measures the radius and does not hold it at the expected
+    /// radius (FR-CAL-004, docs/10 §6.3). The session actor sets it.
+    pub measure_radius: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// One tracker sample of one camera frame for the session actor

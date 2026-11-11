@@ -734,13 +734,16 @@ fn tracker_config(
     target_id: Option<&String>,
     period_us: i64,
     (width, height): (u32, u32),
+    measure_radius: bool,
 ) -> oosst_core::vision::TrackerConfig {
+    // The scale lock measures the radius, so it does not hold it
+    // (FR-CAL-004).
     let scale = target_id
         .and_then(|target| settings.calibration_for(device_id, target))
         .filter(|c| c.image_width == width && c.image_height == height)
         .map(|c| oosst_core::vision::ScaleHints {
-            r_expected: c.radius_px,
-            radius_locked: c.radius_px.is_some(),
+            r_expected: c.radius_px.filter(|_| !measure_radius),
+            radius_locked: c.radius_px.is_some() && !measure_radius,
             px_per_mm: Some(c.px_per_nominal_mm),
         })
         .unwrap_or_default();
@@ -831,6 +834,8 @@ fn stream_pipeline(
         scope.spawn(move || {
             let mut app = settings.tracking.app.load_full();
             let mut target = settings.tracking.target_id.load_full();
+            let measure_radius = &settings.tracking.measure_radius;
+            let mut measuring = measure_radius.load(Ordering::Acquire);
             let mut tracker = oosst_core::vision::Tracker::new(tracker_config(
                 settings,
                 id,
@@ -838,6 +843,7 @@ fn stream_pipeline(
                 target.as_deref(),
                 period_us,
                 (format.width, format.height),
+                measuring,
             ));
             let mut detector = build_detector(&app);
             // The luma buffer of the next frame. It is the buffer of an
@@ -849,11 +855,15 @@ fn stream_pipeline(
                     continue;
                 };
                 let processing_started_at = std::time::Instant::now();
-                let (now_app, now_target) = (
+                let (now_app, now_target, now_measuring) = (
                     settings.tracking.app.load_full(),
                     settings.tracking.target_id.load_full(),
+                    measure_radius.load(Ordering::Acquire),
                 );
-                if !std::sync::Arc::ptr_eq(&now_app, &app) || now_target != target {
+                if !std::sync::Arc::ptr_eq(&now_app, &app)
+                    || now_target != target
+                    || now_measuring != measuring
+                {
                     if !std::sync::Arc::ptr_eq(&now_app, &app) {
                         let kept = same_detection(&now_app, &app).then(|| detector.stats());
                         detector = build_detector(&now_app);
@@ -863,7 +873,7 @@ fn stream_pipeline(
                             detector.restore_stats(stats);
                         }
                     }
-                    (app, target) = (now_app, now_target);
+                    (app, target, measuring) = (now_app, now_target, now_measuring);
                     tracker.set_config(tracker_config(
                         settings,
                         id,
@@ -871,6 +881,7 @@ fn stream_pipeline(
                         target.as_deref(),
                         period_us,
                         (format.width, format.height),
+                        measuring,
                     ));
                 }
                 let mut luma = std::mem::take(&mut spare_luma);

@@ -16,8 +16,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Star
 
 ## 3. Scale lock and roll (FR-CAL-004, FR-CAL-005)
 
-- [ ] 3.1 Add the scale-lock step with the IQR report and the 2 % warning. Verify: `fr_cal_004_*` tests.
-- [ ] 3.2 Add the roll step with vertical verification. Verify: AT-CAL-08 through the station with the sweep scenario.
+- [x] 3.1 Add the scale-lock step with the IQR report and the 2 % warning. Verify: `fr_cal_004_*` tests.
+- [x] 3.2 Add the roll step with vertical verification. Verify: AT-CAL-08 through the station with the sweep scenario.
 
 ## 4. Tap test (FR-CAL-006)
 

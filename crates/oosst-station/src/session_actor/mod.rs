@@ -110,6 +110,12 @@ pub enum Command {
     /// Instant of session time 0, so the simulator can map its ground truth
     /// to session time (FR-SIM-002). `None` without a running clock.
     ClockOrigin(oneshot::Sender<Option<Instant>>),
+    /// The simulated devices: a new session moves the script origin of the
+    /// scenario to its session time 0 (docs/19 §4.5).
+    Simulator(Arc<crate::sim::SimDevices>),
+    /// The flag that makes the tracker measure the radius during the
+    /// scale-lock step of the wizard (FR-CAL-004).
+    MeasureRadius(Arc<std::sync::atomic::AtomicBool>),
     NewSession {
         spec: NewSessionSpec,
         reply: oneshot::Sender<Result<(), String>>,
@@ -274,6 +280,10 @@ pub struct Actor {
     pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
     /// The calibration wizard of the session (FR-CAL-007).
     wizard: Option<wizard::WizardRun>,
+    /// The simulated devices in simulator mode (docs/19 §4.5).
+    simulator: Option<Arc<crate::sim::SimDevices>>,
+    /// Set while the scale-lock step runs (FR-CAL-004).
+    measure_radius: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// The raw detection of the camera sample being recorded, and the raw
     /// frame of the camera samples of the session (FR-DATA-007).
     pub(crate) raw_pixels: Option<history::RawPixels>,
@@ -335,6 +345,8 @@ impl Actor {
             calibration_event_us: None,
             pending_calibration_events: Vec::new(),
             wizard: None,
+            simulator: None,
+            measure_radius: None,
             raw_pixels: None,
             raw_frame: None,
             unmatched_snippets: VecDeque::new(),
@@ -601,6 +613,8 @@ pub async fn run_actor_with_history(
                 Some(Command::ClockOrigin(reply)) => {
                     let _ = reply.send(actor.clock_origin);
                 }
+                Some(Command::Simulator(simulator)) => actor.simulator = Some(simulator),
+                Some(Command::MeasureRadius(flag)) => actor.measure_radius = Some(flag),
                 Some(Command::NewSession { spec, reply }) => {
                     let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
                     if result.is_ok() {

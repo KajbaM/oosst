@@ -24,6 +24,8 @@ pub struct WizardStart {
     /// The raw frame size.
     pub width: u32,
     pub height: u32,
+    /// Diameter of the black area of the target, mm.
+    pub black_diameter_mm: f64,
     pub storage: WizardStorage,
 }
 
@@ -109,6 +111,7 @@ impl Actor {
             params,
             width,
             height,
+            black_diameter_mm,
             storage,
         } = start;
         if self.wizard.is_some() {
@@ -139,8 +142,8 @@ impl Actor {
                 .collect();
         }
         let wizard = match step {
-            Some(step) => Wizard::single(step, params, width, height),
-            None => Wizard::chain(params, width, height),
+            Some(step) => Wizard::single(step, params, width, height, black_diameter_mm),
+            None => Wizard::chain(params, width, height, black_diameter_mm),
         };
         self.wizard = Some(WizardRun {
             wizard,
@@ -180,7 +183,7 @@ impl Actor {
 
     /// Gives one valid camera sample of the session to the wizard. Sends
     /// the wizard state when the step state changes.
-    pub(crate) fn feed_wizard(&mut self, t_us: i64, u_px: f32, v_px: f32) {
+    pub(crate) fn feed_wizard(&mut self, t_us: i64, u_px: f32, v_px: f32, r_px: f32) {
         let Some(run) = self.wizard.as_mut() else {
             return;
         };
@@ -192,6 +195,7 @@ impl Actor {
             t_us,
             raw_u_px: f64::from(u_px),
             raw_v_px: f64::from(v_px),
+            r_px: f64::from(r_px),
         });
         let after = (
             run.wizard.current_step(),
@@ -221,8 +225,16 @@ impl Actor {
         }
     }
 
-    /// Sends the wizard state on the `state` channel (docs/17 §3.5).
+    /// Sends the wizard state on the `state` channel (docs/17 §3.5). The
+    /// tracker measures the radius while the scale-lock step runs.
     pub(crate) fn publish_wizard(&mut self) {
+        if let Some(flag) = &self.measure_radius {
+            let scale_lock = self
+                .wizard
+                .as_ref()
+                .is_some_and(|run| run.wizard.current_step() == Some(WizardStep::ScaleLock));
+            flag.store(scale_lock, std::sync::atomic::Ordering::Release);
+        }
         let data = json!(self.wizard_state());
         let t_us = self.clock_us;
         self.emit("calibration.wizard", "state", t_us, data);

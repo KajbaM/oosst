@@ -120,6 +120,8 @@ pub struct Trajectory {
     breath_mm: f64,
     /// A scripted path replaces the shooter model.
     script: Option<Script>,
+    /// Scenario time of script time 0, µs (docs/19 §4.5).
+    script_origin_us: i64,
 }
 
 impl Trajectory {
@@ -143,15 +145,10 @@ impl Trajectory {
             pulse_dir: (libm::cos(direction), libm::sin(direction)),
             breath_mm: shooter.breath_mm,
             script: scenario.script.clone(),
+            script_origin_us: 0,
         };
-        if let Some(script) = &scenario.script {
-            trajectory.cycles = script
-                .shot_times_us()
-                .into_iter()
-                .zip(0..)
-                .map(|(shot_us, index)| Cycle::scripted(index, shot_us))
-                .collect();
-            return trajectory;
+        if scenario.script.is_some() {
+            return trajectory.with_script_origin(0);
         }
         let duration_us = scenario.duration_us();
         let mut start_us = 0;
@@ -254,6 +251,26 @@ impl Trajectory {
         cycle
     }
 
+    /// The same trajectory with script time 0 at scenario time
+    /// `origin_us`. The scripted path and the scripted shots move together.
+    /// Before the origin, the aim holds the first waypoint. A trajectory
+    /// without a script does not change.
+    pub fn with_script_origin(&self, origin_us: i64) -> Self {
+        let Some(script) = &self.script else {
+            return self.clone();
+        };
+        Self {
+            cycles: script
+                .shot_times_us()
+                .into_iter()
+                .zip(0..)
+                .map(|(shot_us, index)| Cycle::scripted(index, shot_us + origin_us))
+                .collect(),
+            script_origin_us: origin_us,
+            ..self.clone()
+        }
+    }
+
     /// The planned cycles (one per shot), in time order.
     pub fn cycles(&self) -> &[Cycle] {
         &self.cycles
@@ -292,7 +309,7 @@ impl Trajectory {
     /// The true aim point at scenario time `t_us` (ground truth).
     pub fn aim_at(&self, t_us: i64) -> AimPosition {
         if let Some(script) = &self.script {
-            return script.aim_at(t_us);
+            return script.aim_at(t_us - self.script_origin_us);
         }
         let Some(cycle) = self.active(t_us) else {
             return self.park();

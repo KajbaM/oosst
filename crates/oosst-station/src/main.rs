@@ -151,16 +151,28 @@ async fn main() -> anyhow::Result<()> {
             println!(
                 "OOSST simulator: scenario {} ({} shots)",
                 path.display(),
-                simulator.trajectory.cycles().len()
+                simulator.trajectory().cycles().len()
             );
             Some(simulator)
         }
         None => None,
     };
+    if let Some(simulator) = &simulator {
+        commands
+            .send(Command::Simulator(Arc::clone(simulator)))
+            .await
+            .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
+    }
     let camera_settings = Arc::new(match &simulator {
         Some(simulator) => camera::CameraSettingsStore::simulated(Arc::clone(simulator)),
         None => camera::CameraSettingsStore::load(),
     });
+    commands
+        .send(Command::MeasureRadius(Arc::clone(
+            &camera_settings.tracking.measure_radius,
+        )))
+        .await
+        .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
     let (reply, result) = oneshot::channel();
     commands
         .send(Command::TraceSettings {
