@@ -62,5 +62,4 @@ The code closes these items. Their traceability rows are out of date.
 
 ## Flaky tests
 
-- E2E FR-UI-002 (`web/e2e/ui.spec.ts:211`) fails in about 1 of 6 runs with "Target page, context or browser has been closed", also with one worker, in about 550 ms and with no source line. It did not fail in 45 runs with tracing on. When it fails, the `equipment-switch` Playwright project does not run, because it depends on `shared-station`. Suspect: the mocked WebSocket (`page.routeWebSocket`) during `page.reload()`.
 - `nfr_rel_003_camera_and_microphone_disconnects_are_detected_and_recovered` (`crates/oosst-station/tests/device_recovery.rs:166`) fails at random under `cargo xtask ci`: `audio.running` is still true when `audio.link.status` is already `lost`. It passed 10 of 10 runs alone. The two fields are not updated in one step.

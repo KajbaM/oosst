@@ -64,6 +64,16 @@ function aims(mock: Mock, from: number, to: number, position: (index: number) =>
   }
 }
 
+// A test can end while the page still has requests in flight, for example
+// after a final reload. Their route handlers then fulfil on a closed page,
+// and Playwright reports "Target page, context or browser has been closed"
+// after the test body passed. Remove the handlers, then leave the app so
+// the mocked WebSocket closes before the page closes.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+});
+
 const wiggle = (index: number): [number, number] => [Math.sin(index * 0.05) * 6, Math.cos(index * 0.07) * 5];
 
 async function pixelCount(page: Page, colors: string[]) {

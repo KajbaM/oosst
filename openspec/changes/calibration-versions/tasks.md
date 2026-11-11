@@ -32,5 +32,5 @@ Each numbered group is one pull request of at most about 800 changed lines.
 
 ## 5. Verification
 
-- [ ] 5.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
-- [ ] 5.2 Update `oosst-spec/docs/10` §8 and `docs/16` §4.1 if the design refined them. Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 5.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 5.2 Update `oosst-spec/docs/10` §8 and `docs/16` §4.1 if the design refined them. Run `openspec validate --all --strict`. Verify: it passes.
