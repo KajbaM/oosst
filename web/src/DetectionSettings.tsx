@@ -4,7 +4,7 @@ import { requestJson } from './api';
 import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
-import DetectorParameters from './DetectorParameters';
+import DetectorParameters from './DetectorParametersForm';
 import { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
 import { t } from './i18n';
 

@@ -3,7 +3,7 @@ import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { requestJson } from './api';
 import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
 import { candidateDots, fireModes, reasonLabel, type SoundEvent } from './audioDetection';
-import AudioDetection from './AudioDetection';
+import AudioDetection from './AudioDetectionPanel';
 import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
 
