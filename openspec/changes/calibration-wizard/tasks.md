@@ -12,7 +12,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Star
 
 - [x] 2.1 Add the core wizard state machine with step order and single-step runs. Verify: `fr_cal_007_wizard_chains_the_steps`.
 - [x] 2.2 Add the orientation step. Verify: `fr_cal_002_wizard_detects_a_mirrored_axis` and `fr_cal_002_wizard_detects_a_rotation` with simulated sweeps.
-- [ ] 2.3 Add station REST endpoints to start, feed and finish a step, and to store the result as a version. Verify: station API test.
+- [x] 2.3 Add station REST endpoints to start the wizard (chain or one step), read its state, accept, retry or skip a step, and stop it. The session actor owns the wizard and feeds it session samples; with no active session, start a session from the `quick_zero_then_free` preset; during a session, enter a calibration phase. Store each accepted result as a `wizard` version that applies from now, with a session event. In simulator mode store versions only for a non-default library. Verify: station API tests for start without a session, start during a session, the orientation step with the `cal_right_up` scenario, and the simulator storage rule.
 
 ## 3. Scale lock and roll (FR-CAL-004, FR-CAL-005)
 

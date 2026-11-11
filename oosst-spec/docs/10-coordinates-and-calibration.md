@@ -161,6 +161,13 @@ Because focal length and pixel pitch are optional inputs, the camera, lens and F
 
 All procedures are available in the **Calibration wizard** (`13-ui-ux-specification.md` §7.5). Each one can also be run individually. The results are stored in the active **calibration profile** (§9).
 
+**Wizard runtime (FR-CAL-007).** One state machine in the core (`oosst_core::wizard`) runs the steps. It is a pure function of the raw detections, the frame times and the user actions accept, retry and skip.
+- The wizard runs inside a camera session in a calibration phase (`12` §3.5). The session actor owns the wizard and gives it each valid camera sample of the session (raw pixels and frame time).
+- The wizard starts from the parameters that the camera path applies now: the current version, or the camera calibration without a version (§8). Each step starts from the results that the earlier steps accepted.
+- When the user accepts a result that changes the parameters, the station stores a version with reason `wizard`. The version applies from now: the camera path uses it from the next frame, and the session records the version-change event at the time of that frame. Earlier samples keep their version.
+- In simulator mode, the station stores wizard versions only in a library that is not the user's default library (for example, the temporary library of tests and E2E runs). With the default library, the wizard shows the result and states that it is not stored.
+- The REST endpoints are in `17` §4.3. The station sends the wizard state as the `calibration.wizard` message on the `state` channel.
+
 ### 6.1 Orientation (FR-CAL-002)
 See §3. The result is `orientation.*`.
 
@@ -252,6 +259,8 @@ h = h_eye + (H_target_real − h_eye) · D / D_nom
 - A recalibration of a stored session (§6.7) adds, for each version in force in the scope, a version with the change applied and reason `manual`, with the same event times as a correction. A restore records events of the earlier version at the same times and adds no version.
 - A retroactive zero correction in Live also adds a `last_shot` copy with Z + Δ of each version in force in its scope, for events before the time of the correction. Thus a recompute from raw detections gives the moved samples again.
 - A manual change of the orientation or the roll creates a version with reason `manual` (`17` §4.3). The station refuses it while a session is running or paused, because the samples of the session are not recomputed.
+- An accepted wizard result can change the orientation or the roll during a session, because it applies from now (§6). No sample is recomputed.
+- The first version event of a camera session is at t = 0, when no camera sample came before it. A first version after samples without a version (simulator mode with the wizard) has its event at the time of its first frame.
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).
 - Without a version (simulator mode, no library), the station uses the scale and zero of the camera calibration in the station settings file, with the default orientation, roll and reference pixel.
 - Raw detections (u_r, v_r, r) are stored with each camera sample in `aim.v1`. The stream stores the raw frame size and the auto-scale estimate of the camera path (`16` §4.7a). Therefore:

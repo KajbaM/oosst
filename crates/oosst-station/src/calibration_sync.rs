@@ -8,9 +8,13 @@
 //! - `import` stores the camera calibrations of the station settings file
 //!   as `import` versions at startup.
 //!
+//! - `store_wizard` stores an accepted result of the calibration wizard as
+//!   a `wizard` version (FR-CAL-007).
+//!
 //! The settings file keeps the camera calibrations: image size and
 //! tracker radius come from it. Simulator mode uses the calibration of the
-//! scenario and writes no version.
+//! scenario and writes no version. Only the wizard stores versions in
+//! simulator mode, and only in a library that is not the default library.
 
 use crate::camera::{with_camera, CalibrationVersion, CalibrationVersions};
 use crate::history::{
@@ -19,6 +23,7 @@ use crate::history::{
 };
 use crate::AppState;
 use oosst_core::geometry::CalibrationParams;
+use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -128,7 +133,9 @@ pub async fn record(
             Some(calibration.px_per_nominal_mm),
         )
         .map_err(|error| format!("Invalid calibration: {error:?}"))?;
-    store(state, &history, equipment_id, target_id, reason, params).await
+    store(state, &history, equipment_id, target_id, reason, params)
+        .await
+        .map(|_| ())
 }
 
 /// Applies `change` to the current values of the current equipment profile
@@ -177,7 +184,95 @@ pub async fn change(
     Ok(true)
 }
 
-/// Writes a version and makes it current in the camera path.
+/// Where the calibration wizard stores an accepted result (FR-CAL-007,
+/// docs/10 §8). Simulator mode stores versions only in a library that is
+/// not the user's default library, so tests and E2E runs never change it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WizardStorage {
+    pub stored: bool,
+    /// Why the result is not stored; `None` when it is stored.
+    pub message: Option<String>,
+}
+
+fn wizard_context(state: &AppState) -> Result<(Arc<HistoryStore>, String), String> {
+    let history = state
+        .history
+        .clone()
+        .ok_or("The station has no library. The wizard result is not stored")?;
+    if state.camera_settings.simulator().is_some() && history.is_default_library() {
+        return Err(
+            "Simulator mode uses the default library. The wizard result is not stored".to_owned(),
+        );
+    }
+    let (equipment_id, _) = state
+        .camera_settings
+        .equipment()
+        .ok_or("No equipment profile is current. The wizard result is not stored")?;
+    Ok((history, equipment_id))
+}
+
+/// The storage of the wizard results of this station.
+pub fn wizard_storage(state: &AppState) -> WizardStorage {
+    match wizard_context(state) {
+        Ok(_) => WizardStorage {
+            stored: true,
+            message: None,
+        },
+        Err(message) => WizardStorage {
+            stored: false,
+            message: Some(message),
+        },
+    }
+}
+
+/// The parameters that the camera path applies now to the selected camera
+/// and the target, and the raw frame size (docs/10 §8). The wizard starts
+/// from them.
+pub fn wizard_base(
+    state: &AppState,
+    target_id: &str,
+) -> Result<(CalibrationParams, u32, u32), String> {
+    let device_id = state
+        .camera_settings
+        .snapshot()
+        .selected_device_id
+        .ok_or("Select a camera in Settings first")?;
+    let calibration = state
+        .camera_settings
+        .aim_calibration(&device_id, target_id)?;
+    let camera = calibration.camera;
+    let params = match state.camera_settings.calibration_version(target_id) {
+        Some(version) => version.params.clone(),
+        None => with_camera(CalibrationParams::default(), &camera),
+    };
+    Ok((params, camera.image_width, camera.image_height))
+}
+
+/// Stores an accepted wizard result as a `wizard` version of the current
+/// equipment profile and the target. The camera path uses it from the next
+/// frame, so it applies from now (FR-CAL-007, FR-CAL-015). Returns the
+/// version row.
+pub async fn store_wizard(
+    state: &AppState,
+    target_id: &str,
+    params: CalibrationParams,
+) -> Result<Value, String> {
+    let (history, equipment_id) = wizard_context(state)?;
+    oosst_core::geometry::Orientation::from_settings(&params.orientation)
+        .map_err(|error| format!("Invalid calibration: {error}"))?;
+    store(
+        state,
+        &history,
+        equipment_id,
+        target_id,
+        VersionReason::Wizard,
+        params,
+    )
+    .await
+}
+
+/// Writes a version and makes it current in the camera path. Returns the
+/// version row.
 async fn store(
     state: &AppState,
     history: &HistoryStore,
@@ -185,7 +280,7 @@ async fn store(
     target_id: &str,
     reason: VersionReason,
     params: CalibrationParams,
-) -> Result<(), String> {
+) -> Result<Value, String> {
     let row = history
         .writer()
         .calibration_version_create(NewVersion {
@@ -199,7 +294,7 @@ async fn store(
     state
         .camera_settings
         .set_calibration_version(target_id, version);
-    Ok(())
+    Ok(row)
 }
 
 /// Stores the camera calibrations of the selected camera in the settings

@@ -199,6 +199,10 @@ pub enum Command {
     },
     /// `session.phase.next`: ends a phase whose `end_when` lists `manual`.
     NextPhase,
+    /// The calibration wizard starts during a session (docs/12 §3.5,
+    /// FR-CAL-007): the free phase ends, a calibration phase runs, and then
+    /// a new run of the free phase follows.
+    EnterCalibration,
     /// `timer.skip`: skips a non-shooting wait.
     Skip,
     /// Shooter confirms the new target face (docs/12 §3.4).
@@ -394,6 +398,8 @@ pub enum SessionError {
     WindowFull(ShotId),
     DiscardNotConfirmed,
     DiscardWindowExpired,
+    /// Only a free phase can change to a calibration phase.
+    CalibrationNotAllowed,
 }
 
 impl fmt::Display for SessionError {
@@ -434,6 +440,9 @@ impl fmt::Display for SessionError {
             ),
             Self::DiscardNotConfirmed => f.write_str("discard needs confirm: true"),
             Self::DiscardWindowExpired => f.write_str("the discard undo window has expired"),
+            Self::CalibrationNotAllowed => {
+                f.write_str("a calibration phase can only start from a free phase")
+            }
         }
     }
 }

@@ -556,3 +556,52 @@ fn fr_mod_005_validation_reports_semantic_problems() {
         Err(SessionError::InvalidPreset(_))
     ));
 }
+
+#[test]
+fn fr_cal_007_wizard_enters_a_calibration_phase_and_resumes_free_training() {
+    let mut sim = Sim::new("free_training");
+    if sim.state.status == SessionStatus::Created {
+        sim.cmd(0, Command::Start);
+    }
+    let practice = created(&sim.shot(S, score(9, 90))).expect("practice");
+    assert_eq!(practice.kind, ShotKind::Practice);
+    let phases = sim.state.preset.phases.len();
+    sim.cmd(2 * S, Command::EnterCalibration);
+    // The free phase ends, a calibration phase runs and the free phase
+    // follows it.
+    assert_eq!(
+        phase_ends(&sim.log),
+        vec![(0, PhaseEndReason::Manual, 2 * S)]
+    );
+    assert_eq!(
+        phase_starts(&sim.log).last(),
+        Some(&(1, StepKind::Phase(PhaseKind::Calibration), 2 * S))
+    );
+    assert_eq!(sim.state.preset.phases.len(), phases + 1);
+    let calibration = created(&sim.shot(3 * S, score(10, 100))).expect("calibration");
+    assert_eq!(calibration.kind, ShotKind::Calibration);
+    // Calibration shots are not in the practice results.
+    let totals = summary(&sim.state).by_kind;
+    assert_eq!(totals[&ShotKind::Practice].total_int, 9);
+    assert_eq!(totals[&ShotKind::Calibration].shots, 1);
+    // A second entry while the calibration phase runs changes nothing.
+    assert!(sim.cmd(4 * S, Command::EnterCalibration).is_empty());
+    sim.cmd(5 * S, Command::NextPhase);
+    assert_eq!(
+        phase_starts(&sim.log).last(),
+        Some(&(2, StepKind::Phase(PhaseKind::Free), 5 * S))
+    );
+    let again = created(&sim.shot(6 * S, score(9, 90))).expect("practice");
+    assert_eq!(again.kind, ShotKind::Practice);
+    // Another calibration phase uses the same phase definition.
+    sim.cmd(7 * S, Command::EnterCalibration);
+    assert_eq!(sim.state.preset.phases.len(), phases + 1);
+
+    // Match phases do not allow a calibration phase (ISSF rules).
+    let mut matched = Sim::new("issf_10m_ap_qualification");
+    matched.cmd(0, Command::Start);
+    assert_eq!(
+        matched.try_cmd(S, Command::EnterCalibration),
+        Err(SessionError::CalibrationNotAllowed)
+    );
+}

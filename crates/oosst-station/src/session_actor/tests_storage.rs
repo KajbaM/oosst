@@ -82,3 +82,53 @@ fn fr_data_001_engine_runs_and_pauses_become_phase_and_pause_rows() {
     assert_eq!(extra.pauses.len(), 1);
     assert_eq!(extra.pauses[0].1, None);
 }
+
+/// FR-CAL-007, docs/17 §4.3: the wizard state goes to the `state` channel,
+/// the wizard enters a calibration phase, and a session end stops it.
+#[test]
+fn fr_cal_007_wizard_state_goes_to_the_state_channel_and_ends_with_the_session() {
+    let (events, mut receiver) = broadcast::channel(4096);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("wizard", &default_target(), "camera"))
+        .expect("session");
+    actor.set_manual_clock(1_000_000);
+    let start = wizard::WizardStart {
+        step: None,
+        target_id: default_target(),
+        params: oosst_core::geometry::CalibrationParams::default(),
+        width: 640,
+        height: 480,
+        storage: crate::calibration_sync::WizardStorage {
+            stored: false,
+            message: Some("not stored".to_owned()),
+        },
+    };
+    let reply = actor
+        .wizard_request(WizardRequest::Start(Box::new(start.clone())))
+        .expect("start");
+    assert!(reply.state.active);
+    assert_eq!(
+        actor.snapshot.phases.last().and_then(|phase| phase.kind),
+        Some(oosst_core::session::PhaseKind::Calibration)
+    );
+    assert!(actor
+        .wizard_request(WizardRequest::Start(Box::new(start)))
+        .is_err());
+    let skipped = actor.wizard_request(WizardRequest::Skip).expect("skip");
+    assert_eq!(skipped.changed, None);
+    let wizard_messages = |receiver: &mut broadcast::Receiver<ServerEvent>| {
+        let mut states = Vec::new();
+        while let Ok(event) = receiver.try_recv() {
+            if event.kind == "calibration.wizard" {
+                assert_eq!(event.ch, "state");
+                states.push(event.data["active"].clone());
+            }
+        }
+        states
+    };
+    assert_eq!(wizard_messages(&mut receiver), [json!(true), json!(true)]);
+    actor.action("session.end", &Value::Null).expect("end");
+    assert!(!actor.wizard_state().active);
+    assert_eq!(wizard_messages(&mut receiver), [json!(false)]);
+}

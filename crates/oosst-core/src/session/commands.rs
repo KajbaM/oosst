@@ -8,6 +8,7 @@ use super::events::{
     Command, Effect, NonConformity, PhaseEndReason, SessionError, SessionEvent, SessionStatus,
 };
 use super::preset::{EndCondition, Phase, PhaseKind, ShotKind};
+use crate::settings::OutOfWindowPolicy;
 
 impl SessionState {
     pub(crate) fn handle(
@@ -113,6 +114,10 @@ impl SessionState {
                 }
                 self.finish_step(t, PhaseEndReason::Manual, fx);
             }
+            Command::EnterCalibration => {
+                self.require(&[Running], "calibration.enter")?;
+                self.enter_calibration(t, fx)?;
+            }
             Command::ConfirmTargetSwap => {
                 self.require(&[Running, Paused], "target.confirm")?;
                 let step = self.current_step.ok_or(SessionError::NotATargetSwap)?;
@@ -185,6 +190,59 @@ impl SessionState {
             }
             Command::Shot(_) => {}
         }
+        Ok(())
+    }
+
+    /// Inserts a calibration phase after the active free phase and a new
+    /// run of the free phase after it (docs/12 §3.5). The calibration phase
+    /// ends manually. In a calibration phase, the command changes nothing.
+    fn enter_calibration(&mut self, t: i64, fx: &mut Vec<Effect>) -> Result<(), SessionError> {
+        let step = self.current_step.ok_or(SessionError::NoActivePhase)?;
+        let (phase_index, kind) = self
+            .step_phase(step)
+            .map(|(index, phase)| (index, phase.kind))
+            .ok_or(SessionError::CalibrationNotAllowed)?;
+        match kind {
+            PhaseKind::Calibration => return Ok(()),
+            PhaseKind::Free => {}
+            _ => return Err(SessionError::CalibrationNotAllowed),
+        }
+        let calibration = Phase {
+            kind: PhaseKind::Calibration,
+            label: "Calibration".into(),
+            shot_kind: Some(ShotKind::Calibration),
+            duration_s: None,
+            max_shots: None,
+            series_size: None,
+            accept_shots: true,
+            windows: None,
+            end_when: vec![EndCondition::Manual],
+            out_of_window_policy: OutOfWindowPolicy::default(),
+            signals: Vec::new(),
+            target_id: None,
+        };
+        let calibration_index = match self.preset.phases.iter().position(|p| *p == calibration) {
+            Some(index) => index,
+            None => {
+                self.preset.phases.push(calibration);
+                self.preset.phases.len() - 1
+            }
+        };
+        let target_id = self.current_target_id.clone();
+        self.plan.splice(
+            step + 1..step + 1,
+            [
+                PlanStep::Phase {
+                    phase_index: calibration_index,
+                    target_id: target_id.clone(),
+                },
+                PlanStep::Phase {
+                    phase_index,
+                    target_id,
+                },
+            ],
+        );
+        self.finish_step(t, PhaseEndReason::Manual, fx);
         Ok(())
     }
 

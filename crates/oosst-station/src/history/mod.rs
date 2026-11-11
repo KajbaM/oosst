@@ -432,6 +432,13 @@ pub fn default_path() -> PathBuf {
     if let Some(path) = std::env::var_os("OOSST_HISTORY_PATH") {
         return PathBuf::from(path);
     }
+    default_library_path()
+}
+
+/// The user's default library, without the `OOSST_HISTORY_PATH` override.
+/// Simulator mode stores calibration versions only in another library
+/// (docs/10 §8).
+pub fn default_library_path() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
@@ -540,6 +547,15 @@ impl Writer {
 }
 
 impl HistoryStore {
+    /// True when the library is the user's default library. A path that
+    /// cannot be resolved compares as written.
+    pub fn is_default_library(&self) -> bool {
+        let resolve = |path: &std::path::Path| {
+            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        };
+        resolve(&self.path) == resolve(&default_library_path())
+    }
+
     pub fn open(path: PathBuf) -> Result<(Arc<Self>, HistoryWriter), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(error)?;

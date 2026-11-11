@@ -42,6 +42,7 @@ mod sessions_api;
 mod shooters_api;
 mod shot_decision;
 mod sim;
+mod wizard_api;
 mod ws;
 mod zero;
 
@@ -417,6 +418,18 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/calibration-profiles/{id}/versions",
             get(calibration_api::versions),
         )
+        .route(
+            "/api/v1/calibration/wizard",
+            get(wizard_api::get)
+                .post(wizard_api::start)
+                .delete(wizard_api::stop),
+        )
+        .route(
+            "/api/v1/calibration/wizard/accept",
+            post(wizard_api::accept),
+        )
+        .route("/api/v1/calibration/wizard/retry", post(wizard_api::retry))
+        .route("/api/v1/calibration/wizard/skip", post(wizard_api::skip))
         .route("/api/v1/session/action", post(session_api::action))
         .route(
             "/api/v1/session/camera-shot",

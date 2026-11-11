@@ -22,7 +22,10 @@ impl Actor {
     /// The input loop applies calibration version `version_id` from the
     /// camera frame at `at` (FR-CAL-015). A camera session records a
     /// version-change event. The first event of a session is at t = 0, so
-    /// each aim sample resolves to exactly one version (docs/10 §8).
+    /// each aim sample resolves to exactly one version (docs/10 §8). A first
+    /// version after samples without a version (simulator mode, the
+    /// wizard) applies from its frame, so the earlier samples keep no
+    /// version.
     pub(crate) fn calibration_version(&mut self, at: Instant, version_id: String) {
         let open = matches!(
             self.snapshot.status.as_str(),
@@ -37,7 +40,8 @@ impl Actor {
         self.refresh_clock();
         let t_us = match self.calibration_event_us {
             Some(last_us) => self.session_time(at).unwrap_or(self.clock_us).max(last_us),
-            None => 0,
+            None if self.camera_counts.samples == 0 => 0,
+            None => self.session_time(at).unwrap_or(self.clock_us),
         };
         self.calibration_event_us = Some(t_us);
         self.calibration_version = Some(version_id.clone());

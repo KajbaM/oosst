@@ -19,6 +19,7 @@ mod tests_runtime;
 #[cfg(test)]
 mod tests_storage;
 pub mod view;
+pub mod wizard;
 
 use crate::{camera, diagnostics, history, ServerEvent};
 use episodes::EpisodeTracker;
@@ -34,6 +35,7 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 pub use view::{ShotView, Snapshot};
+pub use wizard::{WizardReply, WizardRequest, WizardStart};
 
 /// Time before the flush deadline at which the actor commits trace
 /// samples (one 33 ms tick plus the write; NFR-REL-001).
@@ -147,6 +149,11 @@ pub enum Command {
         zero_new: oosst_core::AimPosition,
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
+    },
+    /// A calibration wizard request (FR-CAL-007).
+    Wizard {
+        request: WizardRequest,
+        reply: oneshot::Sender<Result<WizardReply, String>>,
     },
 }
 
@@ -265,6 +272,8 @@ pub struct Actor {
     calibration_version: Option<String>,
     calibration_event_us: Option<i64>,
     pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
+    /// The calibration wizard of the session (FR-CAL-007).
+    wizard: Option<wizard::WizardRun>,
     /// The raw detection of the camera sample being recorded, and the raw
     /// frame of the camera samples of the session (FR-DATA-007).
     pub(crate) raw_pixels: Option<history::RawPixels>,
@@ -325,6 +334,7 @@ impl Actor {
             calibration_version: None,
             calibration_event_us: None,
             pending_calibration_events: Vec::new(),
+            wizard: None,
             raw_pixels: None,
             raw_frame: None,
             unmatched_snippets: VecDeque::new(),
@@ -633,6 +643,9 @@ pub async fn run_actor_with_history(
                         }
                     }
                     let _ = reply.send(result);
+                }
+                Some(Command::Wizard { request, reply }) => {
+                    let _ = reply.send(actor.wizard_request(request));
                 }
                 Some(Command::StoredJob { id, job, reply }) => {
                     let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())

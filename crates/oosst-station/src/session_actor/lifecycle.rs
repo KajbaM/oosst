@@ -155,6 +155,7 @@ impl Actor {
         self.calibration_event_us = None;
         self.pending_calibration_events.clear();
         self.raw_frame = None;
+        self.drop_wizard();
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())
@@ -360,6 +361,7 @@ impl Actor {
                 self.end_episode(t_us, EpisodeEndReason::Pause);
             }
             SessionStatus::Ended | SessionStatus::Recovered => {
+                self.drop_wizard();
                 self.trace_gate.end_episode();
                 self.end_episode(t_us, EpisodeEndReason::SessionEnd);
             }
@@ -413,6 +415,7 @@ impl Actor {
     /// The session is gone (cancelled or discard committed): back to idle,
     /// keeping the last target and input mode for the next dialog.
     pub(crate) fn close_session(&mut self) {
+        self.drop_wizard();
         self.engine = None;
         self.episodes = None;
         self.trace_gate.reset();
