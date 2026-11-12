@@ -1224,6 +1224,22 @@ async fn run_inputs(state: AppState) {
                 return;
             }
         }
+        // Envelope records go to the session store (FR-DATA-003).
+        let envelope: Vec<_> = state
+            .audio
+            .take_envelope()
+            .into_iter()
+            .map(|entry| (state.audio.instant_at(entry.at_us), entry.record))
+            .collect();
+        if !envelope.is_empty()
+            && state
+                .commands
+                .send(Command::AudioEnvelope(envelope))
+                .await
+                .is_err()
+        {
+            return;
+        }
     }
 }
 

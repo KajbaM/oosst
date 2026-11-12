@@ -406,8 +406,14 @@ fn upsert_shot(
     } else {
         0
     };
-    let interp =
-        text(&json!({"pos_approx": shot.pos_approx, "timing_approx": shot.timing_approx}))?;
+    // docs/16 §4.3 `interp_json` (FR-SHOT-008, docs/09 §7 step 5).
+    let interp = text(&json!({
+        "pos_approx": shot.pos_approx,
+        "timing_approx": shot.timing_approx,
+        "seq_a": shot.interp.map(|interp| interp.seq_a),
+        "seq_b": shot.interp.map(|interp| interp.seq_b),
+        "weight": shot.interp.map(|interp| interp.weight),
+    }))?;
     let kind = name(&shot.kind);
     let shot_id: String = transaction
         .query_row(

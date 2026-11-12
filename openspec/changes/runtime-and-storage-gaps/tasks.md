@@ -10,8 +10,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 2. Streams and shot record (FR-DATA-003, FR-SHOT-008)
 
-- [ ] 2.1 Write `audio.env.v1` at 500 Hz and `sys.perf.v1` in chunks of at most 1 s, outside the audio callback. Verify: `fr_data_003_audio_env_and_perf_streams_round_trip`.
-- [ ] 2.2 Store bracketing seqs and weight in the shot interpolation record. Verify: `fr_shot_008_interpolation_record_is_persisted`.
+- [x] 2.1 Write `audio.env.v1` at 500 Hz and `sys.perf.v1` in chunks of at most 1 s, outside the audio callback. Verify: `fr_data_003_audio_env_and_perf_streams_round_trip`.
+- [x] 2.2 Store bracketing seqs and weight in the shot interpolation record. Verify: `fr_shot_008_interpolation_record_is_persisted`.
 
 ## 3. Excluded shots (FR-SES-005)
 

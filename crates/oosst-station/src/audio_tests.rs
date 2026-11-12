@@ -224,3 +224,34 @@ fn fr_shot_007_start_config_writes_through_to_settings() {
     .settings_patch()
     .is_err());
 }
+
+/// FR-DATA-003, A4, A10: the worker (not the audio callback) makes the
+/// 500 Hz `audio.env.v1` records. A full queue drops the oldest record and
+/// counts it.
+#[test]
+fn fr_data_003_worker_queues_envelope_records_and_counts_drops() {
+    let run = run_with(Settings::default());
+    let queues = WorkerQueues {
+        candidates: Arc::new(ArrayQueue::new(4)),
+        snippets: Arc::new(ArrayQueue::new(1)),
+        envelope: Arc::new(ArrayQueue::new(100)),
+    };
+    let mut worker = Worker {
+        processor: SampleProcessor::new(&run, 48_000).expect("processor"),
+        envelope: oosst_core::audio::dsp::EnvelopeDecimator::new(48_000),
+        pending_snippets: Vec::new(),
+        ids: Arc::new(AtomicU64::new(1)),
+    };
+    for index in 0..48_000 {
+        let sample = AudioSample {
+            value: 0.001,
+            index,
+        };
+        worker.handle(&run, &queues, &sample).expect("sample");
+    }
+    // 499 closed bins: the queue keeps the newest 100.
+    assert_eq!(queues.envelope.len(), 100);
+    assert_eq!(run.envelope_drops.load(Ordering::Relaxed), 399);
+    // Bin 399 starts at sample 38 304, 798 ms at the nominal rate.
+    assert_eq!(queues.envelope.pop().expect("record").at_us, 798_000);
+}

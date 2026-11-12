@@ -213,6 +213,23 @@ impl PerfWindow {
     }
 }
 
+/// The `sys.perf.v1` record of one `perf` message (docs/16 §5.3,
+/// FR-DATA-003): `lat_capture_ms` gives `lat_ms_p50` and `lat_ms_p95`,
+/// `cpu_pct` gives `cpu`. An unknown value is NaN. The session actor sets
+/// `drop` from `drops_total`.
+pub fn stream_record(data: &Value) -> oosst_core::stream::SysPerfRecord {
+    let value = |value: &Value| value.as_f64().map_or(f32::NAN, |value| value as f32);
+    oosst_core::stream::SysPerfRecord {
+        cap_fps: value(&data["cap_fps"]),
+        proc_fps: value(&data["proc_fps"]),
+        drop: 0,
+        cpu: value(&data["cpu_pct"]),
+        lat_ms_p50: value(&data["lat_capture_ms"]["p50"]),
+        lat_ms_p95: value(&data["lat_capture_ms"]["p95"]),
+        temp: None,
+    }
+}
+
 /// The CPU time (user and system) of the station process.
 #[cfg(target_os = "linux")]
 pub fn process_cpu_time() -> Option<Duration> {
@@ -256,6 +273,15 @@ pub async fn run(state: AppState, period: Duration) {
             .selected_device_id
             .and_then(|id| state.camera_settings.performance_for(&id));
         let data = window.message(now, performance.as_ref(), process_cpu_time(), latency);
+        // The session stores the record as `sys.perf.v1` (FR-DATA-003).
+        let record = crate::session_actor::Command::Perf {
+            at: now,
+            record: stream_record(&data),
+            drops_total: data["drops_total"].as_u64(),
+        };
+        if state.commands.send(record).await.is_err() {
+            return;
+        }
         let t_us = state
             .hub
             .session_offset_us()
@@ -324,6 +350,18 @@ mod tests {
         // 250 ms of CPU time in 1 s is 25 % of one core.
         assert_eq!(last["cpu_pct"], 25.0);
         assert_eq!(last["lat_capture_ms"]["p95"], 20.0);
+        // FR-DATA-003: the `sys.perf.v1` record takes the docs/16 names.
+        let record = stream_record(&last);
+        assert_eq!(
+            (
+                record.cap_fps,
+                record.cpu,
+                record.lat_ms_p50,
+                record.lat_ms_p95
+            ),
+            (100.0, 25.0, 12.0, 20.0)
+        );
+        assert!(stream_record(&first).cap_fps.is_nan());
         // A restarted pipeline starts the windows again.
         let restarted = window.message(at(7), Some(&performance(10, 0, 9, 10)), None, None);
         assert!(restarted["cap_fps"].is_null(), "{restarted}");

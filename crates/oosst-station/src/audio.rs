@@ -129,6 +129,17 @@ struct AudioSample {
     index: u64,
 }
 
+/// One `audio.env.v1` record from the worker: the time of the first
+/// sample of its bin (µs after the station epoch) and the level.
+#[derive(Clone, Copy, Debug)]
+pub struct EnvelopeRecord {
+    pub at_us: i64,
+    pub record: oosst_core::stream::AudioEnvRecord,
+}
+
+/// Envelope records waiting for the session actor (5 s at 500 Hz).
+const ENVELOPE_QUEUE: usize = 2_500;
+
 /// A finished snippet from the worker (docs/09 §8).
 struct SnippetData {
     id: u64,
@@ -171,6 +182,8 @@ struct AudioRun {
     candidates: AtomicU64,
     event_overruns: AtomicU64,
     snippet_drops: AtomicU64,
+    /// Envelope records lost in a full queue (A10).
+    envelope_drops: AtomicU64,
     peak: AtomicU32,
     last_trigger: AtomicU32,
     /// Largest |sample| within `PEAK_HOLD_WINDOW_US` (f32 bits).
@@ -216,6 +229,7 @@ impl AudioRun {
             candidates: AtomicU64::new(0),
             event_overruns: AtomicU64::new(0),
             snippet_drops: AtomicU64::new(0),
+            envelope_drops: AtomicU64::new(0),
             peak: AtomicU32::new(0),
             last_trigger: AtomicU32::new(0),
             peak_hold: AtomicU32::new(0),
@@ -354,6 +368,8 @@ pub struct AudioService {
     worker: Mutex<Option<JoinHandle<()>>>,
     candidates: Arc<ArrayQueue<SoundCandidate>>,
     snippets_in: Arc<ArrayQueue<SnippetData>>,
+    /// `audio.env.v1` records for the session store (FR-DATA-003).
+    envelope: Arc<ArrayQueue<EnvelopeRecord>>,
     snippets: RwLock<VecDeque<StoredSnippet>>,
     decided: RwLock<VecDeque<(u64, bool)>>,
     snippets_evicted: AtomicU64,
@@ -406,6 +422,7 @@ impl AudioService {
             worker: Mutex::new(None),
             candidates: Arc::new(ArrayQueue::new(256)),
             snippets_in: Arc::new(ArrayQueue::new(SNIPPET_PENDING)),
+            envelope: Arc::new(ArrayQueue::new(ENVELOPE_QUEUE)),
             snippets: RwLock::new(VecDeque::new()),
             decided: RwLock::new(VecDeque::new()),
             snippets_evicted: AtomicU64::new(0),
@@ -532,6 +549,7 @@ impl AudioService {
             "dropped_samples":run.dropped.load(Ordering::Relaxed),
             "candidates":run.candidates.load(Ordering::Relaxed),
             "event_overruns":run.event_overruns.load(Ordering::Relaxed),
+            "envelope_drops":run.envelope_drops.load(Ordering::Relaxed),
             "level_dbfs":peak_dbfs(f32::from_bits(run.peak.load(Ordering::Relaxed))),
             "last_trigger_dbfs":peak_dbfs(f32::from_bits(run.last_trigger.load(Ordering::Relaxed))),
             "peak_hold_dbfs":peak_dbfs(f32::from_bits(run.peak_hold.load(Ordering::Relaxed))),
@@ -824,6 +842,11 @@ impl AudioService {
             .collect()
     }
 
+    /// The `audio.env.v1` records since the last call (FR-DATA-003).
+    pub fn take_envelope(&self) -> Vec<EnvelopeRecord> {
+        std::iter::from_fn(|| self.envelope.pop()).collect()
+    }
+
     /// All shot fingerprints by fire mode (stored in the default
     /// equipment profile, docs/16 `fingerprints_json`).
     pub fn fingerprints_json(&self) -> Value {
@@ -988,6 +1011,7 @@ impl AudioService {
         let queues = WorkerQueues {
             candidates: Arc::clone(&self.candidates),
             snippets: Arc::clone(&self.snippets_in),
+            envelope: Arc::clone(&self.envelope),
         };
         let ids = Arc::new(AtomicU64::new(
             self.next_id.fetch_add(1 << 32, Ordering::Relaxed),
@@ -1074,11 +1098,13 @@ fn device_stopped(run: &AudioRun, reason: &str) {
 struct WorkerQueues {
     candidates: Arc<ArrayQueue<SoundCandidate>>,
     snippets: Arc<ArrayQueue<SnippetData>>,
+    envelope: Arc<ArrayQueue<EnvelopeRecord>>,
 }
 
 /// The DSP worker: drains the callback queues and runs the detector.
 struct Worker {
     processor: SampleProcessor,
+    envelope: oosst_core::audio::dsp::EnvelopeDecimator,
     pending_snippets: Vec<(u64, u64)>,
     ids: Arc<AtomicU64>,
 }
@@ -1090,7 +1116,21 @@ impl Worker {
         queues: &WorkerQueues,
         sample: &AudioSample,
     ) -> Result<(), String> {
-        let Some(candidate) = self.processor.process(run, sample.value, sample.index) else {
+        let found = self.processor.process(run, sample.value, sample.index);
+        // `audio.env.v1` (FR-DATA-003): a full queue drops the oldest
+        // record and counts it (A4, A10).
+        let envelope = self.processor.detector.envelope();
+        if let Some((first, record)) = self.envelope.push(sample.index, envelope) {
+            let at_us = self.processor.onset_us(first);
+            if queues
+                .envelope
+                .force_push(EnvelopeRecord { at_us, record })
+                .is_some()
+            {
+                run.envelope_drops.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let Some(candidate) = found else {
             return Ok(());
         };
         run.candidates.fetch_add(1, Ordering::Relaxed);
@@ -1278,6 +1318,7 @@ fn capture(
     run.sample_rate.store(rate, Ordering::Relaxed);
     let mut worker = Worker {
         processor: SampleProcessor::new(run, rate)?,
+        envelope: oosst_core::audio::dsp::EnvelopeDecimator::new(rate),
         pending_snippets: Vec::with_capacity(SNIPPET_PENDING),
         ids: Arc::clone(ids),
     };

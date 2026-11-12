@@ -14,7 +14,7 @@
 //! engine renumbering and follow-through as `shot.updated`, MPI-dependent
 //! metric changes as one `shot.metrics_patch`.
 
-use super::view::{ShotView, SoundEventView, SoundSource};
+use super::view::{ShotInterp, ShotView, SoundEventView, SoundSource};
 use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
 use crate::{camera, history};
 use oosst_core::analysis::{group_analysis, AnalysisShot};
@@ -36,6 +36,8 @@ pub(crate) struct DecisionAim {
     pub x_mm: f64,
     pub y_mm: f64,
     pub pos_approx: bool,
+    /// The interpolation record (docs/09 §7 step 5).
+    pub interp: Option<ShotInterp>,
 }
 
 fn reason_code(reason: RejectReason) -> String {
@@ -133,6 +135,7 @@ impl Actor {
             x_mm: aim.map(|a| a.x_mm),
             y_mm: aim.map(|a| a.y_mm),
             pos_approx: aim.is_some_and(|a| a.pos_approx),
+            interp: aim.and_then(|a| a.interp),
             promoted: false,
             t_onset_us: audio.as_ref().and_then(|meta| {
                 self.clock_origin
@@ -288,6 +291,7 @@ impl Actor {
             y_mm: aim.y_mm,
             score,
             pos_approx: aim.pos_approx,
+            interp: aim.interp,
             timing_approx,
             episode_start_us,
             episode_id,
@@ -333,6 +337,7 @@ impl Actor {
             score_tenths: pending.score.score_tenths,
             inner_ten: pending.score.inner_ten,
             pos_approx: pending.pos_approx,
+            interp: pending.interp,
             kind: shot.kind,
             status: shot.status,
             out_of_window: shot.out_of_window,
@@ -576,6 +581,7 @@ impl Actor {
             x_mm,
             y_mm,
             pos_approx: event.pos_approx,
+            interp: event.interp,
         };
         let id = self.create_shot(
             event.t_us,
@@ -609,6 +615,7 @@ impl Actor {
                 x_mm,
                 y_mm,
                 pos_approx: false,
+                interp: None,
             }),
             true,
         )
@@ -639,6 +646,7 @@ impl Actor {
                     x_mm: trigger.aim.x_mm,
                     y_mm: trigger.aim.y_mm,
                     pos_approx: trigger.pos_approx,
+                    interp: trigger.interp,
                 })
             }
             // Not yet 300 ms of tracking after start or resume (G4).
@@ -663,6 +671,7 @@ impl Actor {
                     x_mm: aim.x_mm,
                     y_mm: aim.y_mm,
                     pos_approx: false,
+                    interp: None,
                 })
                 .ok_or_else(|| "No simulator target selected".to_owned())
         } else {

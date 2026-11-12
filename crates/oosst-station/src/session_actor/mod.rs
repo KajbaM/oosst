@@ -147,6 +147,17 @@ pub enum Command {
         rate: u32,
         pcm: Arc<Vec<i16>>,
     },
+    /// `audio.env.v1` records with the instant of their first sample
+    /// (FR-DATA-003).
+    AudioEnvelope(Vec<(Instant, oosst_core::stream::AudioEnvRecord)>),
+    /// One `sys.perf.v1` record of the `perf` task (FR-DATA-003). `drop`
+    /// is not set: the actor counts drops from `drops_total`, the
+    /// cumulative camera drop counter.
+    Perf {
+        at: Instant,
+        record: oosst_core::stream::SysPerfRecord,
+        drops_total: Option<u64>,
+    },
     Snapshot(oneshot::Sender<Snapshot>),
     Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
     /// Instant of session time 0, so the simulator can map its ground truth
@@ -247,6 +258,7 @@ struct PendingShot {
     y_mm: f64,
     score: oosst_core::Score,
     pos_approx: bool,
+    interp: Option<view::ShotInterp>,
     timing_approx: bool,
     episode_start_us: i64,
     episode_id: Option<u64>,
@@ -317,6 +329,10 @@ pub struct Actor {
     pub(crate) pending_audio: Option<AudioMeta>,
     /// Snippets to store with the next commit (FR-SHOT-009).
     pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
+    /// Stream records to store with the next commit (FR-DATA-003).
+    pub(crate) pending_streams: history::StreamRecords,
+    /// The `sys.perf.v1` drop counter of the session.
+    pub(crate) perf_drops: storage::PerfDrops,
     /// The calibration version of the camera samples (FR-CAL-015), the
     /// time of its event and the events to store with the next commit.
     calibration_version: Option<String>,
@@ -386,6 +402,8 @@ impl Actor {
             pending_deletes: Vec::new(),
             pending_audio: None,
             pending_snippets: Vec::new(),
+            pending_streams: history::StreamRecords::default(),
+            perf_drops: storage::PerfDrops::default(),
             calibration_version: None,
             calibration_event_us: None,
             pending_calibration_events: Vec::new(),
@@ -533,6 +551,7 @@ async fn commit_history(
     let shifts = std::mem::take(&mut actor.pending_shifts);
     let snippets = std::mem::take(&mut actor.pending_snippets);
     let calibration_events = std::mem::take(&mut actor.pending_calibration_events);
+    let streams = std::mem::take(&mut actor.pending_streams);
     let request = history::SaveRequest {
         snapshot: actor.snapshot.clone(),
         points: points.clone(),
@@ -541,6 +560,7 @@ async fn commit_history(
         snippets: snippets.clone(),
         calibration_events: calibration_events.clone(),
         raw_frame: actor.raw_frame,
+        streams: streams.clone(),
         settings: Arc::clone(&actor.settings),
     };
     if let Err(error) = writer.commit(request).await {
@@ -548,6 +568,7 @@ async fn commit_history(
         actor.pending_shifts = shifts;
         actor.pending_snippets = snippets;
         actor.pending_calibration_events = calibration_events;
+        actor.pending_streams = streams;
         actor.rollback(saved.snapshot.clone(), saved.engine.clone());
         return Err(format!("History write failed; session stopped: {error}"));
     }
@@ -642,6 +663,10 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::AudioSnippet { candidate_id, rate, pcm }) => {
                     actor.audio_snippet(candidate_id, rate, pcm);
+                }
+                Some(Command::AudioEnvelope(records)) => actor.audio_envelope(records),
+                Some(Command::Perf { at, record, drops_total }) => {
+                    actor.perf_record(at, record, drops_total);
                 }
                 Some(Command::Snapshot(reply)) => {
                     actor.refresh_clock();

@@ -93,6 +93,46 @@ pub struct ShotView {
     /// `simulator`; `None` in sessions stored before it existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Bracketing samples and weight of the shot position (docs/09 §7
+    /// step 5); `None` without camera samples.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interp: Option<ShotInterp>,
+}
+
+/// The interpolation record of a shot position (FR-SHOT-008, docs/09 §7
+/// step 5): the frame seqs of the bracketing samples and the weight
+/// `(t_shot − t_a)/(t_b − t_a)`. A `pos_approx` position has one sample:
+/// `seq_a == seq_b` and weight 0.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct ShotInterp {
+    pub seq_a: u64,
+    pub seq_b: u64,
+    pub weight: f64,
+}
+
+impl ShotInterp {
+    /// The record of a core shot position; `None` for `Unscored`.
+    pub fn of(position: &oosst_core::geometry::ShotPosition) -> Option<Self> {
+        use oosst_core::geometry::ShotPosition;
+        match *position {
+            ShotPosition::Interpolated {
+                before_seq,
+                after_seq,
+                weight,
+                ..
+            } => Some(Self {
+                seq_a: before_seq,
+                seq_b: after_seq,
+                weight,
+            }),
+            ShotPosition::Approx { seq, .. } => Some(Self {
+                seq_a: seq,
+                seq_b: seq,
+                weight: 0.0,
+            }),
+            ShotPosition::Unscored => None,
+        }
+    }
 }
 
 impl ShotView {
@@ -206,6 +246,9 @@ pub struct SoundEventView {
     pub y_mm: Option<f64>,
     #[serde(default)]
     pub pos_approx: bool,
+    /// The interpolation record of the aim (docs/09 §7 step 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interp: Option<ShotInterp>,
     #[serde(default)]
     pub promoted: bool,
     /// Audio onset on the session clock (docs/16 `sound_event.t_onset_us`).

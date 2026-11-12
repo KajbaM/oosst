@@ -1618,6 +1618,9 @@ mod tests {
         let aim = trigger(305).expect("interpolated");
         assert!((aim.aim.x_mm + 0.5).abs() < 0.001);
         assert!(!aim.pos_approx);
+        // FR-SHOT-008: the bracketing frames 30 and 31, halfway.
+        let interp = aim.interp.expect("interpolation record");
+        assert_eq!((interp.seq_a, interp.seq_b, interp.weight), (30, 31, 0.5));
         let rejected = |index: usize| {
             let mut sample = super::super::valid_test_sample(index as u64, 0.0, 0.0, 20.0);
             sample.flags = 0;
@@ -1672,6 +1675,8 @@ mod tests {
         let edge = trigger(360).expect("edge");
         assert!(edge.pos_approx);
         assert!(edge.aim.x_mm.abs() < 0.001);
+        let interp = edge.interp.expect("interpolation record");
+        assert_eq!((interp.seq_a, interp.seq_b, interp.weight), (33, 33, 0.0));
     }
     fn settings_with_frame(arrived_at: std::time::Instant) -> super::CameraSettingsStore {
         let settings = super::CameraSettingsStore {

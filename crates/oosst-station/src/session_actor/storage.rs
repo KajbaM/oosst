@@ -1,12 +1,14 @@
 //! Session data for storage that is not in the snapshot: engine runs and
 //! pauses (docs/16 `phase`, `pause_interval`), rejected audio decisions
-//! and audio snippets (docs/09 §5.3, §8; FR-SHOT-009), and calibration
-//! version changes (docs/10 §8; FR-CAL-015).
+//! and audio snippets (docs/09 §5.3, §8; FR-SHOT-009), calibration
+//! version changes (docs/10 §8; FR-CAL-015), and the `audio.env.v1` and
+//! `sys.perf.v1` records (docs/16 §5.3; FR-DATA-003).
 
 use super::{view::SoundSource, Actor, AudioMeta};
 use crate::history;
 use oosst_core::audio::{snippet_store, SnippetStore};
 use oosst_core::session::PlanStep;
+use oosst_core::stream::{AudioEnvRecord, SysPerfRecord, Timed};
 use serde_json::json;
 use std::{
     sync::Arc,
@@ -18,7 +20,74 @@ const UNMATCHED_SNIPPETS: usize = 16;
 /// A snippet whose decision is not logged within this time is dropped.
 const UNMATCHED_TTL: Duration = Duration::from_secs(10);
 
+/// The `sys.perf.v1` drop counter: camera drops since the session start
+/// (docs/16 §5.3). A restarted camera pipeline sets its counter to zero.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PerfDrops {
+    session_id: Option<String>,
+    last_total: Option<u64>,
+    sum: u64,
+}
+
+impl PerfDrops {
+    /// Adds the cumulative pipeline counter of one record of `session_id`
+    /// and returns the drops since the session start.
+    fn add(&mut self, session_id: Option<&str>, total: Option<u64>) -> u64 {
+        if self.session_id.as_deref() != session_id {
+            // Drops before the session start do not count.
+            *self = Self {
+                session_id: session_id.map(str::to_owned),
+                last_total: total,
+                sum: 0,
+            };
+        }
+        if let Some(total) = total {
+            let last = self.last_total.unwrap_or(0);
+            self.sum += if total >= last { total - last } else { total };
+            self.last_total = Some(total);
+        }
+        self.sum
+    }
+}
+
 impl Actor {
+    /// The session time of a stream record at `at`, while the session
+    /// records (status `created` or `running`).
+    fn stream_time(&self, at: Instant) -> Option<i64> {
+        let open = matches!(self.snapshot.status.as_str(), "created" | "running");
+        if !self.recording || self.engine.is_none() || !open {
+            return None;
+        }
+        self.clock_origin
+            .filter(|origin| at >= *origin)
+            .and_then(|_| self.session_time(at))
+    }
+
+    /// Keeps `audio.env.v1` records for the next commit (FR-DATA-003).
+    pub(crate) fn audio_envelope(&mut self, records: Vec<(Instant, AudioEnvRecord)>) {
+        for (at, record) in records {
+            if let Some(t_us) = self.stream_time(at) {
+                self.pending_streams.audio_env.push(Timed { t_us, record });
+            }
+        }
+    }
+
+    /// Keeps one `sys.perf.v1` record for the next commit (FR-DATA-003).
+    pub(crate) fn perf_record(
+        &mut self,
+        at: Instant,
+        mut record: SysPerfRecord,
+        drops_total: Option<u64>,
+    ) {
+        let Some(t_us) = self.stream_time(at) else {
+            return;
+        };
+        record.drop = self
+            .perf_drops
+            .add(self.snapshot.session_id.as_deref(), drops_total);
+        self.pending_streams.perf.push(Timed { t_us, record });
+    }
+
     /// The input loop applies calibration version `version_id` from the
     /// camera frame at `at` (FR-CAL-015). A camera session records a
     /// version-change event. The first event of a session is at t = 0, so

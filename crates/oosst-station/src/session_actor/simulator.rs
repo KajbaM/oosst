@@ -64,6 +64,7 @@ impl Actor {
                     x_mm: aim.x_mm,
                     y_mm: aim.y_mm,
                     pos_approx: false,
+                    interp: None,
                 });
                 // The gate refuses when a manual shot already used this
                 // trace or the re-arm time exceeds the simulated exit; the

@@ -19,6 +19,9 @@
 //! - Version 5: `calibration_profile`, `calibration_version` and
 //!   `calibration_event` (docs/16 §4.1, §4.7a; FR-CAL-015). Each equipment ×
 //!   target pair of the stored sessions gets version zero.
+//! - Version 6: `shot.interp_json` holds the interpolation record (docs/09
+//!   §7 step 5; FR-SHOT-008): `seq_a`, `seq_b` and `weight`. Shots stored
+//!   before it get `null` for the three keys.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -27,7 +30,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 5;
+pub const LATEST_VERSION: u32 = 6;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -243,6 +246,7 @@ pub(super) fn migrate_to(
             3 => transaction.execute_batch(V3_SHOOTER).map_err(error)?,
             4 => transaction.execute_batch(V4_EQUIPMENT).map_err(error)?,
             5 => to_v5(&transaction)?,
+            6 => transaction.execute_batch(V6_INTERP).map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -260,6 +264,13 @@ pub(super) fn migrate_to(
     }
     Ok(())
 }
+
+/// Version 6: the interpolation record keys of `shot.interp_json`
+/// (FR-SHOT-008). Earlier shots have no record: the keys are `null`.
+const V6_INTERP: &str = "
+    UPDATE shot SET interp_json=json_set(coalesce(interp_json,'{}'),
+        '$.seq_a',NULL,'$.seq_b',NULL,'$.weight',NULL)
+    WHERE json_type(coalesce(interp_json,'{}'),'$.weight') IS NULL;";
 
 /// Writes a consistent copy of the library before it is migrated.
 fn backup(connection: &Connection, path: &Path, from: u32) -> Result<(), String> {

@@ -26,6 +26,7 @@ mod removal;
 mod rows;
 mod schema;
 pub mod shooters;
+mod streams;
 #[cfg(test)]
 mod tests;
 
@@ -33,6 +34,7 @@ use crate::{ShotView, Snapshot};
 use oosst_core::{
     analysis::{group_analysis, shot_trace_analysis, AnalysisShot},
     settings::Settings,
+    stream::{AudioEnvRecord, SysPerfRecord, Timed},
     trace::TracePoint,
 };
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -107,6 +109,14 @@ pub struct SnippetAttachment {
     pub pcm: Vec<i16>,
 }
 
+/// `audio.env.v1` and `sys.perf.v1` records of a commit, on the session
+/// clock (FR-DATA-003, docs/16 §5.3).
+#[derive(Clone, Debug, Default)]
+pub struct StreamRecords {
+    pub audio_env: Vec<Timed<AudioEnvRecord>>,
+    pub perf: Vec<Timed<SysPerfRecord>>,
+}
+
 /// One commit of the session actor (NFR-REL-001).
 pub struct SaveRequest {
     pub snapshot: Snapshot,
@@ -118,6 +128,8 @@ pub struct SaveRequest {
     pub calibration_events: Vec<calibration::CalibrationEvent>,
     /// The raw frame of the camera samples (FR-DATA-007).
     pub raw_frame: Option<RawFrame>,
+    /// Audio envelope and station performance records (FR-DATA-003).
+    pub streams: StreamRecords,
     pub settings: Arc<Settings>,
 }
 
@@ -132,6 +144,7 @@ impl SaveRequest {
             snippets: Vec::new(),
             calibration_events: Vec::new(),
             raw_frame: None,
+            streams: StreamRecords::default(),
             settings: Arc::new(Settings::default()),
         }
     }
@@ -455,6 +468,7 @@ struct Writer {
     connection: Connection,
     cache: rows::RowCache,
     aim: aim::AimStreams,
+    streams: streams::AuxStreams,
     stats: Arc<HistoryStats>,
 }
 
@@ -462,11 +476,11 @@ impl Writer {
     fn handle(&mut self, op: &Op) -> Result<Value, String> {
         match op {
             Op::Save(request) => {
-                let backup = self.aim.clone();
+                let backup = (self.aim.clone(), self.streams.clone());
                 let result = save(self, request);
                 if result.is_err() {
                     // The transaction rolled back: forget what it wrote.
-                    self.aim = backup;
+                    (self.aim, self.streams) = backup;
                     self.cache.clear();
                 } else {
                     self.stats
@@ -478,6 +492,7 @@ impl Writer {
             Op::Delete(id) => {
                 self.cache.clear();
                 self.aim.forget(id);
+                self.streams.forget(id);
                 delete(&mut self.connection, id).map(|()| Value::Null)
             }
             Op::HistoryDelete { id, window } => {
@@ -489,6 +504,7 @@ impl Writer {
                 for id in &expired {
                     self.cache.clear();
                     self.aim.forget(id);
+                    self.streams.forget(id);
                     delete(&mut self.connection, id)?;
                 }
                 Ok(json!({ "deleted": expired }))
@@ -603,6 +619,7 @@ impl HistoryStore {
             connection,
             cache: rows::RowCache::default(),
             aim: aim::AimStreams::default(),
+            streams: streams::AuxStreams::default(),
             stats: Arc::clone(&stats),
         };
         let thread_stats = Arc::clone(&stats);
@@ -1050,6 +1067,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     )?;
     calibration::resolve_shots(&transaction, id)?;
     writer.aim.write(&transaction, request)?;
+    writer.streams.write(&transaction, request)?;
     // A retroactive zero correction of the live session copies the
     // versions in its scope with Z + Δ, so a recompute from raw
     // detections gives the moved samples (docs/16 §4.7a).

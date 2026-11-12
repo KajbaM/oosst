@@ -572,6 +572,7 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             x_mm: Some(1.0),
             y_mm: Some(0.0),
             pos_approx: false,
+            interp: None,
             promoted: false,
             t_onset_us: Some(990_000),
             candidate_id: Some(41),
@@ -589,6 +590,7 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             x_mm: None,
             y_mm: None,
             pos_approx: false,
+            interp: None,
             promoted: false,
             t_onset_us: Some(2_990_000),
             candidate_id: Some(42),
@@ -961,6 +963,33 @@ fn fr_data_001_calibration_tables_migrate_from_previous_version() {
     assert!(c
         .execute("UPDATE calibration_version SET reason='manual'", [])
         .is_err());
+    drop((store, writer, c));
+    cleanup(&path);
+}
+
+/// FR-SHOT-008, A12: the migration to version 6 gives the stored shots the
+/// interpolation record keys, with `null` because no record exists.
+#[test]
+fn fr_shot_008_migration_adds_interpolation_record_keys() {
+    let path = temp_path("interp-migrate");
+    std::fs::write(&path, V2_FIXTURE).expect("fixture");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v6");
+    let shots = count(&c, "SELECT count(*) FROM shot");
+    assert!(shots > 0);
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM shot WHERE json_type(interp_json,'$.seq_a')='null'
+            AND json_type(interp_json,'$.seq_b')='null' AND json_type(interp_json,'$.weight')='null'
+            AND json_type(interp_json,'$.pos_approx') IN ('true','false')"
+        ),
+        shots
+    );
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=6"),
+        1
+    );
     drop((store, writer, c));
     cleanup(&path);
 }

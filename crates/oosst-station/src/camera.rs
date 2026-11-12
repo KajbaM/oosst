@@ -246,6 +246,8 @@ pub struct TriggerAim {
     /// Nearest-sample position instead of bracketing interpolation
     /// (`pos_approx`).
     pub pos_approx: bool,
+    /// Bracketing frame seqs and weight (docs/09 §7 step 5).
+    pub interp: Option<crate::session_actor::view::ShotInterp>,
 }
 
 /// Camera context of one shot decision (docs/09 §5, §7).
@@ -956,20 +958,28 @@ impl CameraSettingsStore {
                 });
         let aim = oosst_core::geometry::shot_position(&valid, 0, limits)
             .map_err(|error| format!("Interpolation failed: {error:?}"))
-            .and_then(|position| match position {
-                oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => Ok((x, y, false)),
-                oosst_core::geometry::ShotPosition::Approx { x, y, .. } => Ok((x, y, true)),
-                oosst_core::geometry::ShotPosition::Unscored => {
-                    Err("Target not visible at trigger".to_owned())
+            .and_then(|position| {
+                let interp = crate::session_actor::view::ShotInterp::of(&position);
+                match position {
+                    oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => {
+                        Ok((x, y, false, interp))
+                    }
+                    oosst_core::geometry::ShotPosition::Approx { x, y, .. } => {
+                        Ok((x, y, true, interp))
+                    }
+                    oosst_core::geometry::ShotPosition::Unscored => {
+                        Err("Target not visible at trigger".to_owned())
+                    }
                 }
             })
-            .and_then(|(u, v, approx)| {
+            .and_then(|(u, v, approx, interp)| {
                 calibration
                     .transform
                     .raw_to_aim(u, v)
                     .map(|aim| TriggerAim {
                         aim,
                         pos_approx: approx,
+                        interp,
                     })
                     .map_err(|error| format!("Invalid aim: {error:?}"))
             });

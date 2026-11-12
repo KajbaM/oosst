@@ -6,6 +6,7 @@ use super::tests::spec;
 use super::*;
 use crate::session_api::default_target;
 use oosst_core::settings::SaveSnippets;
+use oosst_core::stream::Timed;
 
 fn meta(candidate_id: u64) -> AudioMeta {
     AudioMeta {
@@ -180,4 +181,223 @@ fn fr_cal_006_wizard_takes_sounds_as_taps_in_the_tap_test() {
     assert!((delta_us - 15_000).abs() <= 100, "{delta_us}");
     actor.wizard_request(WizardRequest::Skip).expect("skip");
     assert!(!actor.wizard_tap_at(3_000_000), "the wizard is finished");
+}
+
+/// The stored chunks of the session stream of `kind`, uncompressed, with
+/// the stream row.
+fn stored_chunks(store: &history::HistoryStore, id: &str, kind: &str) -> (Value, Vec<Vec<u8>>) {
+    let rows = store
+        .session_rows(id, history::query::Rows::Streams)
+        .expect("rows")
+        .expect("session");
+    let stream = rows
+        .as_array()
+        .expect("streams")
+        .iter()
+        .find(|row| row["kind"] == kind)
+        .cloned()
+        .unwrap_or_else(|| panic!("no {kind} stream in {rows}"));
+    let stream_id = stream["id"].as_str().expect("stream id");
+    let bytes = store
+        .stream_chunks(id, stream_id, None, None)
+        .expect("chunks")
+        .expect("stream");
+    let mut chunks = Vec::new();
+    let mut rest = bytes.as_slice();
+    while let Some((length, tail)) = rest.split_first_chunk::<4>() {
+        let (chunk, tail) = tail.split_at(u32::from_le_bytes(*length) as usize);
+        chunks.push(chunk.to_vec());
+        rest = tail;
+    }
+    (stream, chunks)
+}
+
+/// FR-DATA-003, docs/16 §5.3: a session that records with audio on stores
+/// `audio.env.v1` at 500 Hz and `sys.perf.v1` in chunks of at most 1 s.
+/// The read-back gives the same records, bit for bit.
+#[tokio::test]
+async fn fr_data_003_audio_env_and_perf_streams_round_trip() {
+    use oosst_core::audio::{dsp::EnvelopeDecimator, synth, OnsetConfig, OnsetDetector};
+    use oosst_core::stream::{decode_uniform_chunk, AudioEnvRecord, SysPerfRecord, TimedCodec};
+    let path = std::env::temp_dir().join(format!("oosst-streams-{}.db", uuid::Uuid::now_v7()));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (commands, receiver) = mpsc::channel(64);
+    let (events, _) = broadcast::channel(4096);
+    let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
+    let (reply, result) = oneshot::channel();
+    let spec = spec("Streams", &default_target(), "simulator");
+    commands
+        .send(Command::NewSession { spec, reply })
+        .await
+        .expect("new session");
+    result.await.expect("reply").expect("created");
+    let (reply, origin) = oneshot::channel();
+    commands
+        .send(Command::ClockOrigin(reply))
+        .await
+        .expect("origin");
+    let origin = origin.await.expect("reply").expect("running clock");
+    // Simulated audio: pink noise and one shot at 1.2 s, through the core
+    // high-pass, envelope and 500 Hz bins, as the audio worker does.
+    let rate = 48_000;
+    let mut audio = synth::pink_noise(rate, 2.5, -50.0, 7);
+    for (sample, shot) in audio[57_600..].iter_mut().zip(synth::shot(rate, -6.0, 3)) {
+        *sample += shot;
+    }
+    let config = OnsetConfig::from_settings(&Settings::default().audio);
+    let mut detector = OnsetDetector::new(config, rate).expect("detector");
+    let mut decimator = EnvelopeDecimator::new(rate);
+    let mut sent = Vec::new();
+    for (index, value) in audio.iter().enumerate() {
+        detector.process(*value, index as u64, &mut |_| {});
+        if let Some((first, record)) = decimator.push(index as u64, detector.envelope()) {
+            let t_us = 100_000 + (first * 1_000_000 / u64::from(rate)) as i64;
+            sent.push(Timed { t_us, record });
+        }
+    }
+    assert_eq!(sent.len(), 1_249);
+    // A queue drop of five records leaves a gap.
+    sent.drain(700..705);
+    let at = |t_us: i64| origin + Duration::from_micros(t_us as u64);
+    for batch in sent.chunks(10) {
+        let records = batch.iter().map(|timed| (at(timed.t_us), timed.record));
+        commands
+            .send(Command::AudioEnvelope(records.collect()))
+            .await
+            .expect("envelope");
+    }
+    let perf = |cap_fps: f32, cpu: f32| SysPerfRecord {
+        cap_fps,
+        proc_fps: 99.5,
+        drop: 0,
+        cpu,
+        lat_ms_p50: 12.25,
+        lat_ms_p95: f32::NAN,
+        temp: None,
+    };
+    let perf_sent = [
+        (1_000_000, perf(f32::NAN, 3.5), Some(10), 0),
+        (2_000_000, perf(100.0, 4.0), Some(12), 2),
+        (3_000_000, perf(99.75, 4.5), Some(15), 5),
+    ];
+    for (t_us, record, drops_total, _) in perf_sent {
+        commands
+            .send(Command::Perf {
+                at: at(t_us),
+                record,
+                drops_total,
+            })
+            .await
+            .expect("perf");
+    }
+    super::tests::send_action(&commands, "session.end")
+        .await
+        .expect("ended");
+    let (reply, snapshot) = oneshot::channel();
+    commands.send(Command::Snapshot(reply)).await.expect("snap");
+    let id = snapshot.await.expect("reply").session_id.expect("id");
+    drop(commands);
+    actor.await.expect("actor stops");
+
+    let (stream, chunks) = stored_chunks(&store, &id, "audio.env.v1");
+    assert_eq!(
+        (stream["layout"].as_str(), stream["rate_hz"].as_f64()),
+        (Some("uniform"), Some(500.0))
+    );
+    let mut read = Vec::new();
+    for chunk in &chunks {
+        let records = decode_uniform_chunk::<AudioEnvRecord>(chunk, 500.0).expect("decode");
+        assert!(records.len() <= 500, "a chunk holds at most 1 s");
+        read.extend(records);
+    }
+    assert_eq!(read, sent);
+    let max = read.iter().map(|timed| timed.record.level).max();
+    assert!(max > Some(16_000), "the shot is stored: {max:?}");
+    // The gap starts a new chunk.
+    assert!(chunks.len() >= 4, "{} chunks", chunks.len());
+
+    let (stream, chunks) = stored_chunks(&store, &id, "sys.perf.v1");
+    assert_eq!(stream["layout"], "cbor");
+    let mut read = Vec::new();
+    for chunk in &chunks {
+        let records = SysPerfRecord::decode_chunk(chunk).expect("decode");
+        let span = records.last().expect("record").t_us - records[0].t_us;
+        assert!(span < 1_000_000, "a chunk spans at most 1 s");
+        read.extend(records);
+    }
+    let bits = |r: &SysPerfRecord| {
+        let floats = [r.cap_fps, r.proc_fps, r.cpu, r.lat_ms_p50, r.lat_ms_p95];
+        (floats.map(f32::to_bits), r.drop, r.temp.map(f32::to_bits))
+    };
+    let expected: Vec<_> = perf_sent
+        .iter()
+        .map(|(t_us, record, _, drop)| {
+            (
+                *t_us,
+                bits(&SysPerfRecord {
+                    drop: *drop,
+                    ..*record
+                }),
+            )
+        })
+        .collect();
+    let read: Vec<_> = read
+        .iter()
+        .map(|timed| (timed.t_us, bits(&timed.record)))
+        .collect();
+    assert_eq!(read, expected);
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}
+
+/// FR-SHOT-008, docs/09 §7 step 5: the shot row stores the bracketing frame
+/// seqs, the interpolation weight, `pos_approx` and `timing_approx`.
+#[tokio::test]
+async fn fr_shot_008_interpolation_record_is_persisted() {
+    let mut actor = camera_actor();
+    let started = Instant::now() - Duration::from_secs(2);
+    actor.clock_origin = Some(started);
+    actor.accept_audio_after = Some(started);
+    let interp = view::ShotInterp {
+        seq_a: 70_001,
+        seq_b: 70_002,
+        weight: 0.375,
+    };
+    let trigger = camera::TriggerAim {
+        aim: oosst_core::AimPosition {
+            x_mm: 1.0,
+            y_mm: 2.0,
+        },
+        pos_approx: false,
+        interp: Some(interp),
+    };
+    actor
+        .record_audio_shot(started + Duration::from_millis(500), Ok(trigger))
+        .expect("shot");
+    assert_eq!(actor.snapshot.shots[0].interp, Some(interp));
+    let path = std::env::temp_dir().join(format!("oosst-interp-{}.db", uuid::Uuid::now_v7()));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    actor.sync_snapshot();
+    let id = actor.snapshot.session_id.clone().expect("id");
+    writer
+        .save(actor.snapshot.clone(), Vec::new())
+        .await
+        .expect("saved");
+    let rows = store
+        .session_rows(
+            &id,
+            history::query::Rows::Shots {
+                include_deleted: false,
+            },
+        )
+        .expect("rows")
+        .expect("session");
+    // `GET /api/v1/sessions/{id}/shots` gives `interp_json` as `interp`.
+    assert_eq!(
+        rows[0]["interp"],
+        json!({"pos_approx": false, "timing_approx": true, "seq_a": 70_001, "seq_b": 70_002,
+            "weight": 0.375})
+    );
+    drop(store);
+    let _ = std::fs::remove_file(path);
 }
