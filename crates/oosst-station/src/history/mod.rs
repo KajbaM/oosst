@@ -155,6 +155,9 @@ impl SaveRequest {
 
 enum Op {
     Save(Box<SaveRequest>),
+    /// Checkpoint the WAL, close the connection and stop the writer thread
+    /// (station shutdown, NFR-INST-002). The thread loop handles it.
+    Close,
     /// Delete this session and everything stored for it (cancel, committed
     /// discard: docs/12 §2).
     Delete(String),
@@ -321,6 +324,12 @@ impl HistoryWriter {
     /// samples and appends the new samples and snippets (one transaction).
     pub async fn commit(&self, request: SaveRequest) -> Result<(), String> {
         self.send(Op::Save(Box::new(request))).await.map(|_| ())
+    }
+
+    /// Checkpoints the WAL into the database file, closes the connection
+    /// and stops the writer. Later writes fail.
+    pub async fn close(&self) -> Result<(), String> {
+        self.send(Op::Close).await.map(|_| ())
     }
 
     /// Permanently deletes a session with all its rows.
@@ -491,8 +500,21 @@ struct Writer {
 }
 
 impl Writer {
+    /// Checkpoints the WAL and closes the connection (`Op::Close`).
+    fn close(self) -> Result<Value, String> {
+        self.connection
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(error)?;
+        self.connection
+            .close()
+            .map(|()| Value::Null)
+            .map_err(|(_, failure)| error(failure))
+    }
+
     fn handle(&mut self, op: &Op) -> Result<Value, String> {
         match op {
+            // The writer thread closes the connection itself.
+            Op::Close => Err("history writer closed".to_owned()),
             Op::Save(request) => {
                 let backup = (self.aim.clone(), self.streams.clone());
                 let result = save(self, request);
@@ -666,6 +688,12 @@ impl HistoryStore {
                 }
                 Err(mpsc::error::TryRecvError::Disconnected) => break,
             };
+            if matches!(request.op, Op::Close) {
+                let result = writer.close();
+                thread_stats.record(&result);
+                let _ = request.reply.send(result);
+                break;
+            }
             let result = writer.handle(&request.op);
             thread_stats.record(&result);
             let _ = request.reply.send(result);

@@ -159,6 +159,9 @@ pub enum Command {
         drops_total: Option<u64>,
     },
     Snapshot(oneshot::Sender<Snapshot>),
+    /// Stop the actor (Ctrl-C or the tray Quit, NFR-INST-002): commit the
+    /// open session data, close the history library, reply and exit.
+    Shutdown(oneshot::Sender<Result<(), String>>),
     Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
     /// Instant of session time 0, so the simulator can map its ground truth
     /// to session time (FR-SIM-002). `None` without a running clock.
@@ -789,6 +792,15 @@ pub async fn run_actor_with_history(
                     }
                     failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
                     let _ = reply.send(result);
+                }
+                Some(Command::Shutdown(reply)) => {
+                    let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    if let Some(writer) = writer.as_ref() {
+                        let closed = writer.close().await;
+                        result = result.and(closed);
+                    }
+                    let _ = reply.send(result);
+                    break;
                 }
                 None => {
                     let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;

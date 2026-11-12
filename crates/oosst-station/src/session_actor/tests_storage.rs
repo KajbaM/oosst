@@ -401,3 +401,56 @@ async fn fr_shot_008_interpolation_record_is_persisted() {
     drop(store);
     let _ = std::fs::remove_file(path);
 }
+
+#[tokio::test]
+async fn nfr_inst_002_quit_commits_and_closes_the_library() {
+    let folder = std::env::temp_dir().join(format!("oosst-quit-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).expect("folder");
+    let path = folder.join("oosst.db");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (commands, receiver) = mpsc::channel(64);
+    let (events, _) = broadcast::channel(4096);
+    let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
+    let (reply, result) = oneshot::channel();
+    let spec = spec("Quit", &default_target(), "simulator");
+    commands
+        .send(Command::NewSession { spec, reply })
+        .await
+        .expect("new session");
+    result.await.expect("reply").expect("created");
+    let (reply, snapshot) = oneshot::channel();
+    commands.send(Command::Snapshot(reply)).await.expect("snap");
+    let id = snapshot.await.expect("reply").session_id.expect("id");
+
+    // Ctrl-C and the tray Quit send Shutdown: the actor commits, closes the
+    // library, replies and stops.
+    let (reply, closed) = oneshot::channel();
+    commands
+        .send(Command::Shutdown(reply))
+        .await
+        .expect("shutdown");
+    closed.await.expect("reply").expect("closed");
+    actor.await.expect("actor stops");
+    assert!(commands.is_closed(), "the actor takes no more commands");
+    assert!(
+        store.writer().delete("other".to_owned()).await.is_err(),
+        "the writer is closed"
+    );
+    // The WAL is checkpointed into the database file.
+    let mut wal = path.clone().into_os_string();
+    wal.push("-wal");
+    let wal_bytes = std::fs::metadata(&wal).map_or(0, |meta| meta.len());
+    assert_eq!(wal_bytes, 0);
+    drop(store);
+
+    // The open session is stored; the next start labels it recovered.
+    let (_store, _writer) = history::HistoryStore::open(path.clone()).expect("reopen");
+    let status: String = rusqlite::Connection::open(&path)
+        .expect("read")
+        .query_row("SELECT status FROM session WHERE id=?1", [&id], |row| {
+            row.get(0)
+        })
+        .expect("session row");
+    assert_eq!(status, "recovered");
+    let _ = std::fs::remove_dir_all(&folder);
+}

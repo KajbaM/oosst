@@ -44,6 +44,7 @@ mod shooters_api;
 mod shot_decision;
 mod sim;
 mod sources;
+mod tray;
 mod wizard_api;
 mod ws;
 mod zero;
@@ -123,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
     let options = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),
+        std::env::var("OOSST_NO_TRAY").ok(),
         defaults.station.open_browser,
     ) {
         Ok(cli::Parsed::Run(options)) => options,
@@ -271,14 +273,76 @@ async fn main() -> anyhow::Result<()> {
         (None, None) => anyhow::bail!("no station port to bind"),
     };
     let address = listener.local_addr()?;
+    let url = format!("http://{address}/");
+    let quit = Arc::new(tokio::sync::Notify::new());
+    let commands = state.commands.clone();
+    let tray_inputs = tray::Inputs {
+        hub: state.hub.clone(),
+        camera: Arc::clone(&state.camera_settings),
+        url: url.clone(),
+        quit: Arc::clone(&quit),
+    };
     let app = router(state, security::Policy::from_env(address.port()));
     println!("OOSST station ready at http://{address}");
     if options.open_browser {
-        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
+        if let Err(error) = cli::open_browser(&url) {
             tracing::warn!(%error, "could not open the browser; open the URL manually");
         }
     }
-    axum::serve(listener, app).await.context("serving station")
+    tray::start(options.tray, tray_inputs);
+    let reason = tokio::select! {
+        result = std::future::IntoFuture::into_future(axum::serve(listener, app)) => {
+            return result.context("serving station");
+        }
+        reason = stop_request(&quit) => reason,
+    };
+    println!("OOSST station stops ({reason})");
+    shut_down(&commands).await;
+    Ok(())
+}
+
+/// The longest wait for the session actor to commit and close the history
+/// library at shutdown.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Waits for Ctrl-C or the tray Quit action (NFR-INST-002). Both stop the
+/// station in the same way.
+async fn stop_request(quit: &tokio::sync::Notify) -> &'static str {
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => match result {
+            Ok(()) => "Ctrl-C",
+            Err(error) => {
+                tracing::warn!(%error, "no Ctrl-C handler; use the tray Quit action to stop");
+                quit.notified().await;
+                "tray Quit"
+            }
+        },
+        () = quit.notified() => "tray Quit",
+    }
+}
+
+/// Stops the station: the session actor commits the open session data and
+/// closes the history library (NFR-REL-001). A session that was open shows
+/// as `recovered` at the next start (docs/12 §2).
+async fn shut_down(commands: &mpsc::Sender<Command>) {
+    let (reply, result) = oneshot::channel();
+    let closed = async {
+        commands
+            .send(Command::Shutdown(reply))
+            .await
+            .map_err(|_| "the session actor stopped".to_owned())?;
+        result
+            .await
+            .map_err(|_| "the session actor stopped".to_owned())?
+    };
+    match time::timeout(SHUTDOWN_TIMEOUT, closed).await {
+        Ok(Ok(())) => tracing::info!("history library closed"),
+        Ok(Err(error)) => tracing::warn!(%error, "history library not closed correctly"),
+        Err(_) => tracing::warn!(
+            timeout_s = SHUTDOWN_TIMEOUT.as_secs(),
+            "history library not closed in time"
+        ),
+    }
 }
 
 /// The station HTTP router behind the Origin/Host guard (FR-NET-009).

@@ -54,7 +54,7 @@ pub async fn start_with_default_library(folder: &Path, args: &[&str]) -> Station
 async fn spawn(mut command: Command, folder: &Path, args: &[&str]) -> Station {
     let port = free_port();
     let child = command
-        .args(["--no-open", "--port", &port.to_string()])
+        .args(["--no-open", "--no-tray", "--port", &port.to_string()])
         .args(args)
         .env("OOSST_SETTINGS_PATH", folder.join("station-settings.json"))
         .env("OOSST_APP_SETTINGS_PATH", folder.join("app-settings.json"))

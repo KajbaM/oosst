@@ -167,3 +167,38 @@ The adapter requests mono float samples at 48 kHz and a 256-frame period. The ca
 The first implementation stores version-1 `session`, `shot` and `aim_sample` rows, with version-stamped JSON metadata and target snapshots, rather than claiming the full normative schema in doc 16 is implemented. Incompatible/unrelated databases are rejected before migration. Future schema expansion must migrate this library, not recreate it. The library uses doc 16's path, with `OOSST_HISTORY_PATH` for tests/isolated use.
 
 Shared-core group analysis and explicitly raw/time-weighted per-shot measurements feed a read-only History UI. The existing WASM trace renderer loads recorded samples for progressive replay, colors, ghost and zoom. This does not complete profiles, audit, rejected raw streams, binary stream chunks, backups, export/import, the complete SCATT metric registry or historical comparison tools. Older memory-only sessions cannot be retroactively recovered.
+
+## ADR-011 - Status tray indicator: `ksni` (StatusNotifierItem over D-Bus)
+
+**Decision (2026-11-12):** the station shows its tray icon (NFR-INST-002) with the `ksni` 0.3 crate on Linux. `ksni` is a pure-Rust StatusNotifierItem and `com.canonical.dbusmenu` service over D-Bus (`zbus` 5). It needs no GTK and no C library. It runs as a task on the station's tokio runtime. The dependency is Linux-only (`[target.'cfg(target_os = "linux")'.dependencies]`).
+
+**Options that we examined:**
+
+| Option | Linux mechanism | System libraries | Licence | Result |
+|---|---|---|---|---|
+| `ksni` 0.3.7 | StatusNotifierItem over D-Bus (`zbus`) | none | Unlicense | **Selected** |
+| `tray-icon` 0.26 | libappindicator or libayatana-appindicator through GTK 3 | GTK 3 and an appindicator library at build and run time; a GTK main loop thread | MIT OR Apache-2.0 | Rejected: GTK build and run dependency (not installed on the reference machine), larger package, own event loop |
+| `tray-item` 0.10 | `ksni` or libappindicator | depends on the backend | MIT | Rejected: an extra layer over `ksni` with fewer controls |
+| Own StatusNotifierItem service on `zbus` 6 | D-Bus | none | MIT | Rejected for now: about 400 more lines to write and test |
+
+**Reason:**
+- KDE Plasma, COSMIC, GNOME (with the AppIndicator extension), Xfce and most other Linux desktops show StatusNotifierItem icons. The legacy XEmbed tray is not supported.
+- No GTK: the AppImage and `.deb` packages (ADR-007) need no extra system libraries. The build needs no `-dev` packages.
+- The tray runs on the existing tokio runtime, so no new thread or event loop is necessary.
+
+**Licence and `cargo deny`:**
+- `ksni` uses the Unlicense, a public-domain dedication. The FSF lists it as compatible with the GPL, so it is compatible with AGPL-3.0-or-later (ADR-008). `deny.toml` allows the Unlicense only for the `ksni` crate.
+- The tray adds 27 crates to `Cargo.lock` (`zbus`, `zvariant` and helpers; `uds_windows` is for Windows only and is not built). All of them, except `ksni`, use MIT or Apache-2.0.
+- RustSec marks `zvariant`, `zvariant_derive` and `zbus_names` 5.x as unmaintained (RUSTSEC-2026-0370, -0371, -0372), because `zbus` 6 merged them. No security advisory applies. `deny.toml` ignores these three IDs with a reason. Remove the entries when `ksni` uses `zbus` 6. If that does not occur, replace `ksni` with an own service on `zbus` 6.
+
+**Binary size:** the release station binary increases from 18.7 MB to 23.7 MB (text segment +3.5 MB, without LTO). Most of this is `zbus` generic code.
+
+**Behaviour:**
+- The icon shows one of four states: Ready (no session runs), Session runs, Session paused, and Camera lost (the selected camera is lost; this state has priority and asks for attention). The tray task reads the session status from the latest `state` message of the stream hub and the camera link status once per second. It never sends to the session actor (A4, A5).
+- The menu shows the state, Open UI and Quit. A click on the icon also opens the UI. Open UI uses the same browser call as the start (ADR-007).
+- Quit and Ctrl-C stop the station in the same way: the session actor commits the open session data, checkpoints the WAL, closes the history library and stops. A session that was open shows as `recovered` at the next start (docs/12 §2).
+- `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Tests and the Playwright stations use this. When no D-Bus session bus or no StatusNotifierWatcher is available, the station logs one warning and continues without a tray.
+
+**Consequences:**
+- Windows and macOS have no tray yet (docs/21 Q-PLAT-2). `tray-icon` (native Win32 tray, no GTK on Windows) is the first candidate for Windows. The pure tray model in `oosst-station/src/tray.rs` stays the same for each platform.
+- Tray texts are English only. They are not in the UI i18n catalogue.

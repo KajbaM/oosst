@@ -104,7 +104,7 @@ npx --prefix web playwright install chromium
 npm --prefix web run e2e
 ```
 
-`cargo xtask ci` needs `cargo-deny` (`cargo install cargo-deny --locked`) and the `wasm32-unknown-unknown` target. All settings, defaults, ranges and their appendix-A scope/apply metadata live in `oosst-core::settings`; the CI check fails when the schema and `oosst-spec/docs/appendix-a-configuration-reference.md` disagree. The station serves the schema at `/api/v1/settings/schema`. Station flags: `--port <n>`, `--open`/`--no-open` (default opens the browser), `--help`.
+`cargo xtask ci` needs `cargo-deny` (`cargo install cargo-deny --locked`) and the `wasm32-unknown-unknown` target. All settings, defaults, ranges and their appendix-A scope/apply metadata live in `oosst-core::settings`; the CI check fails when the schema and `oosst-spec/docs/appendix-a-configuration-reference.md` disagree. The station serves the schema at `/api/v1/settings/schema`. Station flags: `--port <n>`, `--open`/`--no-open` (default opens the browser), `--tray`/`--no-tray` (default shows the Linux status tray icon; `OOSST_NO_TRAY=1` also disables it), `--simulate <scenario.json>`, `--help`.
 
 The production build compiles `oosst-core` to WebAssembly and imports its version in the UI. The e2e command builds the UI, starts the station on port 18080 using `OOSST_PORT`, and uses an isolated SQLite library plus a temporary copy of camera settings. Tests cover live scoring, camera/audio setup, trace lifecycle, and a real two-shot recording/history/replay/analysis flow on desktop/mobile. Hardware tests still require exclusive camera access; stop any normal station preview before running them.
 

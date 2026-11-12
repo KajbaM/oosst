@@ -8,6 +8,14 @@ all-features = false
 [advisories]
 version = 2
 yanked = "deny"
+# ADR-011: `ksni` 0.3 (status tray) uses zbus 5. These three crates are
+# "unmaintained" only because zbus 6 merged them. No security advisory
+# applies. Remove these entries when `ksni` uses zbus 6.
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "zvariant merged into zbus 6; used by ksni 0.3 only (ADR-011)" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names merged into zbus 6; used by ksni 0.3 only (ADR-011)" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive merged into zbus 6; used by ksni 0.3 only (ADR-011)" },
+]
 
 [licenses]
 version = 2
@@ -29,7 +37,12 @@ allow = [
 ]
 
 # IJG is permissive and FSF-free; limited to the JPEG preview encoder.
-exceptions = [{ crate = "jpeg-encoder", allow = ["IJG"] }]
+# The Unlicense is a public-domain dedication that the FSF lists as
+# GPL-compatible; limited to the status tray (ADR-011).
+exceptions = [
+    { crate = "jpeg-encoder", allow = ["IJG"] },
+    { crate = "ksni", allow = ["Unlicense"] },
+]
 
 [licenses.private]
 ignore = true

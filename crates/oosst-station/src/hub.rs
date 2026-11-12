@@ -688,6 +688,12 @@ impl Hub {
         self.lock().latest.contains_key(&("state", "state"))
     }
 
+    /// The latest `state` message, if any. The status tray reads the
+    /// session status from it (NFR-INST-002).
+    pub fn latest_session_state(&self) -> Option<Arc<Entry>> {
+        self.lock().latest.get(&("state", "state")).cloned()
+    }
+
     /// The `snapshot` document (docs/17 §3.4): the latest message of every
     /// type on the `state` and `episode` channels, consistent with the
     /// stream position at which it is enqueued.

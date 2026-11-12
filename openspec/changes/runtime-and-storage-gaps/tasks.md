@@ -29,10 +29,10 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 6. Tray indicator (NFR-INST-002)
 
-- [ ] 6.1 Add an ADR for the tray library in `docs/15`. Verify: doc review.
-- [ ] 6.2 Add the tray icon with state, Open UI and Quit. Verify: manual check on Linux and a unit test for the menu model.
+- [x] 6.1 Add an ADR for the tray library in `docs/15`. Verify: doc review.
+- [x] 6.2 Add the tray icon with state, Open UI and Quit. Verify: manual check on Linux and a unit test for the menu model.
 
 ## 7. Verification
 
-- [ ] 7.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
-- [ ] 7.2 Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 7.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 7.2 Run `openspec validate --all --strict`. Verify: it passes.

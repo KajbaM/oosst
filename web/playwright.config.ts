@@ -5,6 +5,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
+// No test station shows a status tray icon (NFR-INST-002). The stations
+// that the specs start get this value from process.env.
+process.env.OOSST_NO_TRAY = '1';
 const fixtureId = randomUUID();
 // OOSST_E2E_PORT lets several checkouts run the suite at the same time.
 const port = process.env.OOSST_E2E_PORT ?? '18080';
@@ -33,6 +36,7 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/api/v1/info`,
     env: {
       OOSST_PORT: port,
+      OOSST_NO_TRAY: '1',
       OOSST_SETTINGS_PATH: fixtureSettings,
       OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}.db`),
       OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}-app.json`),
