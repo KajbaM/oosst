@@ -47,7 +47,7 @@ import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
 import { formatScore } from './score';
-import { settingSchema } from './settingsSchema';
+import { defaultAt } from './settingsSchema';
 import { StationStream, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
 import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
@@ -103,7 +103,12 @@ export default function App() {
   const notify = useNotify();
   const status = useStationStatus();
   const [scoreMode, setScoreMode] = useScoreMode();
-  const [distanceMode, setDistanceMode] = useViewSetting('live', 'distance_mode', boolCodec, false);
+  const [distanceMode, setDistanceMode] = useViewSetting(
+    'live',
+    'distance_mode',
+    boolCodec,
+    defaultAt<boolean>('display.distance_mode'),
+  );
   const { bindings, bind, reset: resetShortcuts } = useShortcutBindings();
   const [helpOpen, setHelpOpen] = useState(false);
   const [capturingKey, setCapturingKey] = useState(false);
@@ -237,10 +242,9 @@ export default function App() {
 
     // oosst.v1 client (FR-NET-002, FR-NET-005): handshake, resume after a
     // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
-    const spikeDelay = settingSchema('display', 'spike_delay')?.default;
     const stream = new StationStream({
       url: stationSocketUrl(),
-      spikeDelay: typeof spikeDelay === 'boolean' ? spikeDelay : true,
+      spikeDelay: defaultAt<boolean>('display.spike_delay'),
       onStatus: setStreamStatus,
       onEvent: (event: WireEvent) => {
         if (!active) return;

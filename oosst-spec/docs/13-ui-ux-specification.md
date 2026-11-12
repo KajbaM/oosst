@@ -26,7 +26,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
 | `live.show_interpolated` | `dashed`, `solid` or `hidden` | `display.show_interpolated` |
 | `live.group_overlay_on`, `live.group_overlay` | Group overlay on the live target and the overlay set | off, `display.group_overlay` |
-| `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | on, `live.auto_replay.*` |
+| `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | `display.ghost_previous` (on), `live.auto_replay.*` |
 | `live.replay_speed`, `live.replay_loop_on`, `live.replay_loop` | Replay speed and loop window | 1×, off, `live.replay_loop.*` |
 | `live.columns` | Shot table columns | SCATT set (§5.3) |
 | `live.score_mode` | `decimal` or `integer` | `decimal` |
@@ -124,7 +124,7 @@ Actions: **Start**, Cancel.
 - The target is rendered from its definition (§10.1). Zoom levels: *fit card*, *fit scoring area*, *fit black*, *fit 9-ring*, *auto* (follows the current trace extent with hysteresis), plus pinch and wheel zoom with pan. Double-click resets.
 - The **current episode trace** is drawn live. Its colour mode is per client (§10.2). The legend is always visible.
 - **Persistence:** when the target is lost, the trace stays until the next episode starts. The previous shot's trace can optionally be shown as a faded ghost.
-- Shot markers: the last shot is highlighted. Previous shots of the series or session are shown per the "show shots" option (none / series / session).
+- Shot markers: the last shot is highlighted. Previous shots of the series or session are shown per the "show shots" option `display.show_shots` (none / series / session / last / selected; default series).
 - An **on-target glow** appears while the aim point is inside the 10.0 zone (option).
 - A **running aiming-time** counter (T) appears while aiming (option).
 - A tracking-quality ring indicator is drawn around the canvas corner: green / amber / red.

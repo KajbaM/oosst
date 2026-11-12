@@ -655,7 +655,7 @@
           "type": "boolean"
         },
         "ghost_previous": {
-          "default": false,
+          "default": true,
           "type": "boolean"
         },
         "group_overlay": {
@@ -1573,7 +1573,9 @@
       "enum": [
         "none",
         "series",
-        "session"
+        "session",
+        "last",
+        "selected"
       ],
       "type": "string"
     },
@@ -2021,7 +2023,7 @@
       "default": {
         "color_mode": "time",
         "distance_mode": false,
-        "ghost_previous": false,
+        "ghost_previous": true,
         "group_overlay": [
           "mpi",
           "enclosing_circle"

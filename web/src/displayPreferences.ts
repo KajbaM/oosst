@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { display_settings_json } from '../pkg/oosst_wasm';
+import { display_settings_json, stored_display_settings_json } from '../pkg/oosst_wasm';
+import { defaultAt } from './settingsSchema';
 import { readRaw, writeRaw } from './viewSettings';
 
 export interface DisplayPreferences {
@@ -11,18 +12,16 @@ export interface DisplayPreferences {
   fade_colors: boolean;
   speed_scale: 'auto' | 'fixed';
   speed_max_rings_s: number;
-  shot_scope: 'none' | 'all' | 'series' | 'last' | 'selected';
+  /** `display.show_shots`. */
+  shot_scope: 'none' | 'series' | 'session' | 'last' | 'selected';
   max_trace_s: number;
   show_aap: boolean;
   show_mpi: boolean;
 }
-// `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002).
+// `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002). A stored
+// field that is not valid gives its schema default (docs/13 §1.1).
 function read(): DisplayPreferences {
-  try {
-    return JSON.parse(display_settings_json(readRaw('target', 'display') ?? '')) as DisplayPreferences;
-  } catch {
-    return JSON.parse(display_settings_json('')) as DisplayPreferences;
-  }
+  return JSON.parse(stored_display_settings_json(readRaw('target', 'display') ?? '')) as DisplayPreferences;
 }
 export function useDisplayPreferences() {
   const [settings, setSettings] = useState(read);
@@ -47,9 +46,15 @@ export function useDisplayPreferences() {
 }
 
 export type TracePalette = 'oosst' | 'classic';
+// The default comes from `display.trace_color_preset` (A3): `scatt_classic`
+// is `classic`, the other presets are `oosst`.
+const DEFAULT_PALETTE: TracePalette =
+  defaultAt<string>('display.trace_color_preset') === 'scatt_classic' ? 'classic' : 'oosst';
 // `oosst.v1.view.live.trace_palette`.
-const readPalette = (): TracePalette =>
-  readRaw('live', 'trace_palette') === 'classic' ? 'classic' : 'oosst';
+const readPalette = (): TracePalette => {
+  const stored = readRaw('live', 'trace_palette');
+  return stored === 'classic' || stored === 'oosst' ? stored : DEFAULT_PALETTE;
+};
 /** Time-colour palette (OOSST default or SCATT classic), shared by Live and History. */
 export function useTracePalette() {
   const [palette, setPalette] = useState(readPalette);

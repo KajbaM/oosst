@@ -307,11 +307,20 @@ pub enum ShotMarker {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+// Plain comments, not doc comments: the schema stays a plain string enum.
 pub enum ShowShots {
     None,
+    // The shots of one series.
     #[default]
     Series,
+    // All shots of the session. The old view-setting value `all` reads as
+    // `session`.
+    #[serde(alias = "all")]
     Session,
+    // Only the newest shot.
+    Last,
+    // Only the selected shot.
+    Selected,
 }
 
 #[derive(
@@ -428,7 +437,7 @@ impl Default for DisplaySettings {
             group_overlay: [GroupOverlay::Mpi, GroupOverlay::EnclosingCircle].into(),
             scope: DisplayScope::Series,
             zoom: ZoomMode::FitBlack,
-            ghost_previous: false,
+            ghost_previous: true,
             smoothing: Smoothing::Off,
             spike_delay: true,
             show_interpolated: ShowInterpolated::Dashed,

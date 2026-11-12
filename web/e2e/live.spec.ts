@@ -258,15 +258,15 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await expect(canvas).toHaveAttribute('data-visible-shots', '2');
   await page.getByLabel('Series', { exact: true }).selectOption('1');
   await expect(canvas).toHaveAttribute('data-visible-shots', '10');
-  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('session');
   await expect(canvas).toHaveAttribute('data-visible-shots', '12');
   await page.getByLabel('Show shots', { exact: true }).selectOption('selected');
   await page.getByLabel('Selected shot', { exact: true }).selectOption('3');
   await expect(canvas).toHaveAttribute('data-shot-numbers', '3');
-  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('session');
   await page.getByLabel('Show shots', { exact: true }).selectOption('none');
   await expect(canvas).toHaveAttribute('data-visible-shots', '0');
-  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('session');
   await page.getByLabel('Trace colors', { exact: true }).selectOption('score');
   await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('10');
   await page.getByLabel('Trace colors', { exact: true }).selectOption('speed');

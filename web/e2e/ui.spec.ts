@@ -265,7 +265,7 @@ test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page
   await page.keyboard.press('c');
   await expect(page.getByLabel('Trace colors')).toHaveValue('classic');
   await page.keyboard.press('s');
-  await expect(canvas).toHaveAttribute('data-shot-scope', /series|all/);
+  await expect(canvas).toHaveAttribute('data-shot-scope', /series|session/);
   await page.keyboard.press('Shift+?');
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(help).toBeVisible();

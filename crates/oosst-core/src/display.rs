@@ -1,3 +1,4 @@
+use crate::settings::{Settings, ShowShots};
 use crate::{
     live::{smoothed_speeds, SpeedVertex, DISPLAY_SPEED_HALF_WINDOW_US},
     score_shot,
@@ -8,12 +9,14 @@ use crate::{
     Target,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Per-browser target-view display settings (`oosst.v1.view.target.display`,
 /// docs/13 §3). Display only: never affects scoring, recording or metrics.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct DisplaySettings {
+    /// Trace line width in px (`display.trace_line_width_px`).
     pub line_width: f64,
     pub show_scores: bool,
     pub show_rings: bool,
@@ -24,8 +27,9 @@ pub struct DisplaySettings {
     /// current trace; `fixed`: 0 to `speed_max_rings_s`.
     pub speed_scale: String,
     pub speed_max_rings_s: f64,
-    /// Which shot markers are drawn: none, last, series, all or selected.
-    pub shot_scope: String,
+    /// Which shot markers are drawn (`display.show_shots`). The old stored
+    /// value `all` reads as `session`.
+    pub shot_scope: ShowShots,
     /// Longest drawn trace history in seconds (oldest parts are dropped);
     /// 0 = unlimited.
     pub max_trace_s: f64,
@@ -35,18 +39,35 @@ pub struct DisplaySettings {
     pub show_mpi: bool,
 }
 
+/// The `color_mode` name of this struct for a schema `display.color_mode`.
+pub fn color_mode_name(mode: crate::settings::ColorMode) -> &'static str {
+    use crate::settings::ColorMode;
+    match mode {
+        ColorMode::Time => "time",
+        ColorMode::Speed => "speed",
+        ColorMode::ScoreZone => "score",
+        ColorMode::GroupDistance => "group",
+    }
+}
+
+/// The line width, the colour mode, the speed colour range and the shot
+/// scope come from the settings schema (`display.trace_line_width_px`,
+/// `display.color_mode`, `display.speed_max_rings_per_s`,
+/// `display.show_shots`; A3, NFR-MAIN-003). The other fields have no schema
+/// key yet.
 impl Default for DisplaySettings {
     fn default() -> Self {
+        let schema = crate::settings::DisplaySettings::default();
         Self {
-            line_width: 2.4,
+            line_width: schema.trace_line_width_px,
             show_scores: false,
             show_rings: true,
             paper_color: "#edece5".into(),
-            color_mode: "time".into(),
+            color_mode: color_mode_name(schema.color_mode).into(),
             fade_colors: false,
             speed_scale: "auto".into(),
-            speed_max_rings_s: 6.0,
-            shot_scope: "all".into(),
+            speed_max_rings_s: schema.speed_max_rings_per_s,
+            shot_scope: schema.show_shots,
             max_trace_s: 0.0,
             show_aap: true,
             show_mpi: false,
@@ -58,8 +79,34 @@ impl Default for DisplaySettings {
 pub const MAX_TRACE_S_LIMIT: f64 = 120.0;
 
 impl DisplaySettings {
+    /// Reads a stored settings object (docs/13 §1.1). A field that is not
+    /// valid gives its schema default. The other fields stay as stored.
+    pub fn from_stored(stored: &Value) -> Self {
+        let defaults = Self::default();
+        let mut current = serde_json::to_value(&defaults).unwrap_or(Value::Null);
+        if let (Value::Object(fields), Value::Object(_)) = (stored, &current) {
+            for (key, value) in fields {
+                let mut candidate = current.clone();
+                candidate[key.as_str()] = value.clone();
+                let valid = serde_json::from_value::<Self>(candidate.clone())
+                    .is_ok_and(|settings| settings.validate().is_ok());
+                if valid {
+                    current = candidate;
+                }
+            }
+        }
+        serde_json::from_value(current).unwrap_or(defaults)
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
-        if !self.line_width.is_finite() || !(0.5..=12.0).contains(&self.line_width) {
+        // The range of `display.trace_line_width_px` in the schema (A3).
+        if !self.line_width.is_finite()
+            || Settings::validate_leaf(
+                "display.trace_line_width_px",
+                &serde_json::json!(self.line_width),
+            )
+            .is_err()
+        {
             return Err("Invalid trace line width");
         }
         if self.paper_color.len() != 7
@@ -72,9 +119,6 @@ impl DisplaySettings {
         }
         if !["time", "speed", "score", "group"].contains(&self.color_mode.as_str()) {
             return Err("Invalid trace color mode");
-        }
-        if !["none", "all", "series", "last", "selected"].contains(&self.shot_scope.as_str()) {
-            return Err("Invalid shot scope");
         }
         if !["auto", "fixed"].contains(&self.speed_scale.as_str()) {
             return Err("Invalid speed scale");
@@ -449,6 +493,34 @@ mod tests {
     }
 
     #[test]
+    fn nfr_main_003_stored_display_settings_take_schema_defaults_per_field() {
+        let schema = Settings::default().display;
+        let defaults = DisplaySettings::default();
+        assert_eq!(defaults.line_width, schema.trace_line_width_px);
+        assert_eq!(defaults.shot_scope, schema.show_shots);
+        // The old stored value `all` reads as `session`. A line width
+        // outside the schema range gives the schema default; the other
+        // stored fields stay.
+        let stored = serde_json::json!({
+            "shot_scope": "all",
+            "line_width": 8.0,
+            "show_rings": false,
+        });
+        let read = DisplaySettings::from_stored(&stored);
+        assert_eq!(read.shot_scope, ShowShots::Session);
+        assert_eq!(read.line_width, schema.trace_line_width_px);
+        assert!(!read.show_rings);
+        let width = DisplaySettings::from_stored(&serde_json::json!({"line_width": 6.0}));
+        assert_eq!(width.line_width, 6.0);
+        assert_eq!(
+            serde_json::to_value(&read).expect("json")["shot_scope"],
+            "session"
+        );
+        let text = DisplaySettings::from_stored(&serde_json::Value::Null);
+        assert_eq!(text.line_width, defaults.line_width);
+    }
+
+    #[test]
     fn fr_live_002_speed_colors_scale_to_the_fastest_movement_of_the_trace() {
         let settings = DisplaySettings {
             color_mode: "speed".into(),
@@ -616,14 +688,15 @@ mod tests {
                 ..Default::default()
             },
             DisplaySettings {
-                shot_scope: "some".into(),
+                line_width: 0.5,
                 ..Default::default()
             },
         ] {
             assert!(invalid.validate().is_err());
         }
+        assert!(serde_json::from_str::<DisplaySettings>(r#"{"shot_scope":"some"}"#).is_err());
         assert!(DisplaySettings {
-            shot_scope: "none".into(),
+            shot_scope: ShowShots::None,
             ..Default::default()
         }
         .validate()

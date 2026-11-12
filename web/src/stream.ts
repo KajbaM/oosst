@@ -1,3 +1,4 @@
+import { defaultAt } from './settingsSchema';
 import type { WireEvent } from './types';
 
 /**
@@ -117,7 +118,7 @@ export interface StreamOptions {
   url: string;
   onEvent: (event: WireEvent) => void;
   onStatus?: (status: StreamStatus) => void;
-  /** Per-client `display.spike_delay` (schema default: true). */
+  /** Per-client `display.spike_delay` (default from the settings schema). */
   spikeDelay?: boolean;
   clientName?: string;
   createSocket?: (url: string) => SocketLike;
@@ -258,7 +259,7 @@ export class StationStream {
           client_id: this.id,
           client_name: this.options.clientName ?? 'Web client',
           want: ['*'],
-          spike_delay: this.options.spikeDelay ?? true,
+          spike_delay: this.options.spikeDelay ?? defaultAt<boolean>('display.spike_delay'),
           resume,
         },
       });

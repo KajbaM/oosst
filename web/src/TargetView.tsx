@@ -81,6 +81,7 @@ const overlayCodec = jsonCodec(
 );
 const pauseBounds = boundsAt('live.auto_replay.pause_ms');
 const speedPctBounds = boundsAt('live.auto_replay.speed_pct');
+const lineWidthBounds = boundsAt('display.trace_line_width_px');
 const loopCodec = jsonCodec(
   (value): value is LoopWindow =>
     typeof value === 'object' &&
@@ -170,7 +171,12 @@ export default function TargetView({
   // Cached layers (docs/13 §10.1): static target face and the trace.
   const faceLayer = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
   const traceLayer = useRef<{ canvas: HTMLCanvasElement; key: string; drawn: TraceSegment[] } | null>(null);
-  const [showGhost, setShowGhost] = useViewSetting('live', 'ghost', boolCodec, true);
+  const [showGhost, setShowGhost] = useViewSetting(
+    'live',
+    'ghost',
+    boolCodec,
+    defaultAt<boolean>('display.ghost_previous'),
+  );
   const [autoReplay, setAutoReplay] = useViewSetting(
     'live',
     'auto_replay',
@@ -244,7 +250,7 @@ export default function TargetView({
     if (display.shot_scope === 'series') return groups[currentSeries - 1] ?? [];
     return shots.filter(
       (shot) =>
-        display.shot_scope === 'all' ||
+        display.shot_scope === 'session' ||
         (display.shot_scope === 'last' && shot.number === shots.at(-1)?.number) ||
         (display.shot_scope === 'selected' && shot.number === selectedNumber),
     );
@@ -357,7 +363,7 @@ export default function TargetView({
     else if (action === 'loop_toggle') setLoop(!loop);
     else if (action === 'group_toggle') setGroupOn(!groupOn);
     else if (action === 'scope_toggle')
-      setDisplay({ shot_scope: display.shot_scope === 'series' ? 'all' : 'series' });
+      setDisplay({ shot_scope: display.shot_scope === 'series' ? 'session' : 'series' });
     else if (action === 'color_cycle') {
       const next =
         COLOR_CYCLE[
@@ -684,7 +690,7 @@ export default function TargetView({
             <option value="none">None</option>
             <option value="last">Last shot</option>
             <option value="series">Series</option>
-            <option value="all">All shots</option>
+            <option value="session">All shots</option>
             <option value="selected">Selected shot</option>
           </select>
         </label>
@@ -774,8 +780,8 @@ export default function TargetView({
               <input
                 aria-label="Trace line width"
                 type="range"
-                min="0.5"
-                max="12"
+                min={lineWidthBounds.min}
+                max={lineWidthBounds.max}
                 step="0.1"
                 value={display.line_width}
                 onChange={(event) => setDisplay({ line_width: Number(event.target.value) })}

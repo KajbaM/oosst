@@ -25,7 +25,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 5. Settings defaults (NFR-MAIN-003)
 
-- [ ] 5.1 Replace the display, analysis and camera structs that define their own defaults with the core settings types. Verify: `nfr_main_003_defaults_defined_once` checks that no duplicate default literal exists.
+- [x] 5.1 Replace the display, analysis and camera structs that define their own defaults with the core settings types. Verify: `nfr_main_003_defaults_defined_once` checks that no duplicate default literal exists.
 
 ## 6. Tray indicator (NFR-INST-002)
 

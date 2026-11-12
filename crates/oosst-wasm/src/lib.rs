@@ -255,6 +255,16 @@ pub fn display_settings_json(input: &str) -> Result<String, JsValue> {
     serde_json::to_string(&settings).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Reads the stored `oosst.v1.view.target.display` object (docs/13 §1.1).
+/// A field that is not valid gives its schema default; the other fields
+/// stay. Text that is not JSON gives all defaults.
+#[wasm_bindgen]
+pub fn stored_display_settings_json(stored: &str) -> Result<String, JsValue> {
+    let value = serde_json::from_str(stored).unwrap_or(serde_json::Value::Null);
+    serde_json::to_string(&oosst_core::display::DisplaySettings::from_stored(&value))
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 #[wasm_bindgen]
 pub fn group_summary_json(shots_json: &str) -> Result<String, JsValue> {
     let shots: Vec<oosst_core::analysis::AnalysisShot> =

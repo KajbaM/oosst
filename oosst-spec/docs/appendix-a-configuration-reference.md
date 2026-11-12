@@ -189,11 +189,11 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `display.speed_max_rings_per_s` | number | 6 | 1–30 | Client | L |
 | `display.trace_line_width_px` | number | 2 | 1–6 | Client | L |
 | `display.shot_marker` | enum | `true_calibre` | true_calibre, fixed_px | Client | L |
-| `display.show_shots` | enum | `series` | none, series, session | Client | L |
+| `display.show_shots` | enum | `series` | none, series, session, last, selected. The old view value `all` reads as `session` | Client | L |
 | `display.group_overlay` | set | {mpi, enclosing_circle} | mpi, enclosing_circle, extreme_spread, r50 | Client | L |
 | `display.scope` | enum | `series` | series, session | Client | L |
 | `display.zoom` | enum | `fit_black` | fit_card, fit_scoring, fit_black, fit_9, auto | Client | L |
-| `display.ghost_previous` | bool | false | | Client | L |
+| `display.ghost_previous` | bool | true | | Client | L |
 | `display.smoothing` | enum | `off` | off, one_euro | Client | L |
 | `display.spike_delay` | bool | true | | Client | L |
 | `display.show_interpolated` | enum | `dashed` | hidden, dashed, solid | Client | L |
