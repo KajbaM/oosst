@@ -20,8 +20,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 4. Source adapter (FR-EXT-002)
 
-- [ ] 4.1 Define the source-adapter interface per docs/18 §2 with discover, status, controls and stream descriptors. Verify: compile and a simulator adapter test.
-- [ ] 4.2 Move the camera, audio and simulator sources to the interface. Verify: `fr_ext_002_one_source_adapter_interface` and all device tests pass.
+- [x] 4.1 Define the source-adapter interface per docs/18 §2 with discover, status, controls and stream descriptors. Verify: compile and a simulator adapter test.
+- [x] 4.2 Move the camera, audio and simulator sources to the interface. Verify: `fr_ext_002_one_source_adapter_interface` and all device tests pass.
 
 ## 5. Settings defaults (NFR-MAIN-003)
 

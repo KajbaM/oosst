@@ -43,6 +43,8 @@ use std::{
 pub const CAMERA_ID: &str = "oosst-sim-camera";
 /// Device id of the simulated microphone.
 pub const MICROPHONE_ID: &str = "oosst-sim-microphone";
+/// Display name of the simulated microphone.
+pub const MICROPHONE_NAME: &str = "Simulated microphone";
 
 /// The frame-rate dividers of the simulated camera modes.
 const MODE_DIVIDERS: [u64; 3] = [1, 2, 4];

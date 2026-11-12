@@ -154,16 +154,18 @@ impl Settings {
         (Value::Object(other), Value::Object(scoped))
     }
 
+    /// The resolved JSON Schema node of the leaf `key` (for example its
+    /// `minimum`, `maximum` and `description`), or `None` for an unknown key.
+    pub fn leaf_schema(key: &str) -> Option<Value> {
+        let root = Self::schema();
+        leaf_node(&root, key).map(|node| resolve(&root, node).clone())
+    }
+
     /// Validates one value against the schema of the leaf `key`.
     pub fn validate_leaf(key: &str, value: &Value) -> Result<(), SettingsError> {
         let root = Self::schema();
-        let mut node = &root;
-        for part in key.split('.') {
-            node = resolve(&root, node)
-                .get("properties")
-                .and_then(|p| p.get(part))
-                .ok_or_else(|| SettingsError(vec![format!("unknown setting `{key}`")]))?;
-        }
+        let node = leaf_node(&root, key)
+            .ok_or_else(|| SettingsError(vec![format!("unknown setting `{key}`")]))?;
         let mut wrapped = Map::new();
         if let Some(defs) = root.get("$defs") {
             wrapped.insert("$defs".into(), defs.clone());
@@ -259,6 +261,15 @@ pub fn merge_patch(target: &mut Value, patch: &Value) {
 }
 
 /// Resolves a local `$ref` (`#/$defs/Name`) against the root schema.
+/// The schema node of the leaf `key`, not resolved.
+fn leaf_node<'a>(root: &'a Value, key: &str) -> Option<&'a Value> {
+    let mut node = root;
+    for part in key.split('.') {
+        node = resolve(root, node).get("properties")?.get(part)?;
+    }
+    Some(node)
+}
+
 pub(crate) fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
     match node.get("$ref").and_then(Value::as_str) {
         Some(reference) => reference

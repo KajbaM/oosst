@@ -43,6 +43,7 @@ mod sessions_api;
 mod shooters_api;
 mod shot_decision;
 mod sim;
+mod sources;
 mod wizard_api;
 mod ws;
 mod zero;
@@ -313,6 +314,7 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/settings/trace",
             get(trace_settings).put(update_trace_settings),
         )
+        .route("/api/v1/devices/sources", get(sources::list))
         .route("/api/v1/devices/cameras", get(cameras))
         .route("/api/v1/devices/cameras/{id}/modes", get(camera_modes))
         .route("/api/v1/devices/cameras/{id}/mode", put(camera_set_mode))

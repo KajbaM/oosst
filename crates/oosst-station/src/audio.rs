@@ -407,7 +407,7 @@ impl AudioService {
         match &self.simulator {
             Some(_) => Ok(json!([{
                 "id": crate::sim::MICROPHONE_ID,
-                "name": "Simulated microphone",
+                "name": crate::sim::MICROPHONE_NAME,
             }])),
             None => input::devices_json(self.camera.load().as_deref()),
         }
@@ -1332,7 +1332,7 @@ fn capture(
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(json!({
                 "id": crate::sim::MICROPHONE_ID,
-                "name": "Simulated microphone",
+                "name": crate::sim::MICROPHONE_NAME,
                 "reason": "selected",
             }));
             let lost_run = Arc::clone(run);
