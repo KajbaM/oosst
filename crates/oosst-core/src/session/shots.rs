@@ -133,11 +133,7 @@ impl SessionState {
             run: run_index,
             phase_index,
             kind,
-            status: if input.score.is_some() {
-                ShotStatus::Valid
-            } else {
-                ShotStatus::Unscored
-            },
+            status: ShotStatus::scored(input.score),
             out_of_window,
             target_id,
             score: input.score,
@@ -197,6 +193,8 @@ impl SessionState {
             Command::Delete { shot_id } => (*shot_id, AuditAction::Delete),
             Command::Restore { shot_id } => (*shot_id, AuditAction::Restore),
             Command::ChangeKind { shot_id, .. } => (*shot_id, AuditAction::ChangeKind),
+            Command::Exclude { shot_id } => (*shot_id, AuditAction::Exclude),
+            Command::Include { shot_id } => (*shot_id, AuditAction::Include),
             Command::Rescore { shot_id, .. } => (*shot_id, AuditAction::Rescore),
             _ => return Ok(()),
         };
@@ -215,22 +213,20 @@ impl SessionState {
                 if shot.status != ShotStatus::Deleted {
                     return Err(SessionError::ShotNotDeleted(id));
                 }
-                shot.status = if shot.score.is_some() {
-                    ShotStatus::Valid
-                } else {
-                    ShotStatus::Unscored
-                };
+                shot.status = ShotStatus::scored(shot.score);
+            }
+            Command::Exclude { .. } => {
+                shot.set_excluded(true)?;
+            }
+            Command::Include { .. } => {
+                shot.set_excluded(false)?;
             }
             Command::ChangeKind { kind, .. } => shot.kind = *kind,
             Command::Rescore { input, .. } => {
                 shot.score = input.score;
                 shot.position_mm = input.position_mm;
                 if shot.status != ShotStatus::Deleted && shot.status != ShotStatus::Excluded {
-                    shot.status = if input.score.is_some() {
-                        ShotStatus::Valid
-                    } else {
-                        ShotStatus::Unscored
-                    };
+                    shot.status = ShotStatus::scored(input.score);
                 }
             }
             _ => {}
@@ -347,14 +343,7 @@ impl SessionState {
                     *rank += 1;
                 }
             }
-            let counts = shot.status == ShotStatus::Valid
-                && !(shot.out_of_window && policy == OutOfWindowPolicy::Zero);
-            let (int, tenths) = match (counts, shot.score) {
-                (true, Some(s)) => (u32::from(s.score_int), u32::from(s.score_tenths)),
-                _ => (0, 0),
-            };
-            shot.counted_int = int;
-            shot.counted_tenths = tenths;
+            (shot.counted_int, shot.counted_tenths) = shot.counted_values(policy);
             let after = (
                 shot.out_of_window,
                 shot.number,

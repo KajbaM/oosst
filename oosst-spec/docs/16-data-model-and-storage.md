@@ -188,7 +188,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 
 **annotation**: id, session_id, shot_id?, t_us?, author_role (`shooter`\|`coach`\|`viewer`), client_name, text, created_utc.
 
-**audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
+**audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `exclude`, `include`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
 
 **calibration_event**: id, session_id, t_us, calib_version_id, scope (`from_now`\|`series`\|`session`), applied_utc.
 

@@ -17,8 +17,8 @@
 //! reloads it (A5). The history writer runs the jobs on other sessions.
 
 use crate::history::{
-    correction::ShotCorrection, query::Rows, query::SessionFilter, recalibration::Recalibration,
-    HistoryStore,
+    correction::ShotCorrection, exclusion::ShotExclusion, query::Rows, query::SessionFilter,
+    recalibration::Recalibration, HistoryStore,
 };
 use crate::session_actor::{Command, StoredJob};
 use crate::AppState;
@@ -268,6 +268,18 @@ pub async fn correct_shot(
         ));
     }
     stored_job(&state, id, StoredJob::Correct(correction)).await
+}
+
+/// `POST /api/v1/sessions/{id}/exclude-shot` (FR-SES-005): excludes a shot
+/// of an ended or recovered session from statistics, or includes it again,
+/// with an audit entry. 404 for an unknown session or shot, 409 for an
+/// active or discarded session, 400 for a change that the status refuses.
+pub async fn exclude_shot(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<ShotExclusion>,
+) -> Result<Json<Value>, ApiError> {
+    stored_job(&state, id, StoredJob::ExcludeShot(request)).await
 }
 
 /// `POST /api/v1/sessions/{id}/recalibrate` (FR-CAL-014, FR-DATA-007): a

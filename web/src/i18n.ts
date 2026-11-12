@@ -211,6 +211,10 @@ const en = {
   'shot.replay': 'Replay {shot}',
   'shot.delete': 'Delete {shot}',
   'shot.restore': 'Restore {shot}',
+  'shot.exclude': 'Exclude {shot} from statistics',
+  'shot.include': 'Include {shot} in statistics',
+  'shot.excludedMark': 'Excluded',
+  'shot.excludedTitle': 'This shot is excluded from totals and statistics.',
   'correction.stored.fromShot':
     'Shot {shot} and all later shots move ({moved}). Earlier shots keep their positions.',
   'correction.stored.series':

@@ -2,6 +2,7 @@
 //! (FR-NET-002, FR-NET-005; docs/17 §3.5, §3.7).
 
 use super::*;
+use oosst_core::session::ShotStatus;
 
 async fn session_status(commands: &mpsc::Sender<Command>) -> String {
     let (reply, result) = oneshot::channel();
@@ -85,6 +86,52 @@ async fn fr_net_002_cmd_error_of_the_handler_is_acknowledged() {
     assert_eq!(ack["data"]["ok"], true, "{ack}");
     assert!(ack["data"]["result"]["session_id"].is_string(), "{ack}");
     assert_eq!(session_status(&station.commands).await, "running");
+}
+
+#[tokio::test]
+async fn fr_ses_005_cmd_excludes_and_includes_a_shot() {
+    let station = station(HubConfig::default(), true).await;
+    let mut client = Client::connect(&station, None).await;
+    let shot = client
+        .request(json!({"type": "cmd", "id": "s", "data": {"name": "sim.shot"}}))
+        .await;
+    assert_eq!(shot["data"]["ok"], true, "{shot}");
+    let shot_status = || async {
+        let (reply, result) = oneshot::channel();
+        station
+            .commands
+            .send(Command::Snapshot(reply))
+            .await
+            .expect("snapshot");
+        let snapshot = result.await.expect("reply");
+        let shot = snapshot.shots.last().expect("shot").clone();
+        (shot.status, shot.counted_tenths, snapshot.audit.len())
+    };
+    let ack = client
+        .request(
+            json!({"type": "cmd", "id": "x", "data": {"name": "shot.exclude",
+            "args": {"shot_id": 0}}}),
+        )
+        .await;
+    assert_eq!(ack["data"]["ok"], true, "{ack}");
+    let (status, counted, audit) = shot_status().await;
+    assert_eq!((status, counted, audit), (ShotStatus::Excluded, 0, 1));
+    let ack = client
+        .request(
+            json!({"type": "cmd", "id": "y", "data": {"name": "shot.exclude",
+            "args": {"shot_id": 0}}}),
+        )
+        .await;
+    assert_eq!(ack["data"]["error"]["code"], "invalid_state", "{ack}");
+    let ack = client
+        .request(
+            json!({"type": "cmd", "id": "i", "data": {"name": "shot.include",
+            "args": {"shot_id": 0}}}),
+        )
+        .await;
+    assert_eq!(ack["data"]["ok"], true, "{ack}");
+    let (status, _, audit) = shot_status().await;
+    assert_eq!((status, audit), (ShotStatus::Valid, 2));
 }
 
 #[tokio::test]

@@ -15,8 +15,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 3. Excluded shots (FR-SES-005)
 
-- [ ] 3.1 Add the core event to exclude and include a shot, with audit. Verify: `fr_ses_005_excluded_status_is_produced`.
-- [ ] 3.2 Add the exclude action to the shot list and the shot table. Verify: Playwright test.
+- [x] 3.1 Add the core event to exclude and include a shot, with audit. Verify: `fr_ses_005_excluded_status_is_produced`.
+- [x] 3.2 Add the exclude action to the shot list and the shot table. Verify: Playwright test.
 
 ## 4. Source adapter (FR-EXT-002)
 

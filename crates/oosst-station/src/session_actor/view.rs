@@ -137,9 +137,9 @@ impl ShotInterp {
 
 impl ShotView {
     /// Valid shots enter statistics; deleted, unscored and excluded ones do
-    /// not (docs/12 §1).
+    /// not (docs/12 §1). The core status rule decides.
     pub fn counts_in_statistics(&self) -> bool {
-        self.status == ShotStatus::Valid
+        self.status.counts_in_statistics()
     }
 
     /// Valid shots that are not calibration shots: calibration shots are

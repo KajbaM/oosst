@@ -1483,11 +1483,15 @@ type RuntimeShot = {
   score_tenths: number;
 };
 type RuntimeSnapshot = {
+  session_id: string;
   status: string;
   elapsed_us: number;
   preview: boolean;
   shots: RuntimeShot[];
-  summary: { by_kind: Record<string, { shots: number; total_int: number; total_tenths: number }> } | null;
+  summary: {
+    by_kind: Record<string, { shots: number; total_int: number; total_tenths: number }>;
+    excluded_shots?: number;
+  } | null;
   audit: { action: string; shot_id: number }[];
   rejections: Record<string, number>;
   sound_events: { id: number; accepted: boolean; reason: string | null }[];
@@ -1613,6 +1617,68 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   expect(session.shots.filter((shot) => shot.status === 'valid')).toHaveLength(valid.length);
   expect(total()).toBeGreaterThanOrEqual(afterUndo);
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+test('FR-SES-005 an excluded shot stays in the list, leaves the totals and can be included again', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const title = 'Exclude shot test';
+  await freeTraining(request, title);
+  await page.goto('/');
+  await shotsUntil(request, 2, 60_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  let session = await runtimeSnapshot(request);
+  const total = () => session.summary?.by_kind.practice?.total_tenths ?? 0;
+  const before = total();
+  const shot = session.shots.filter((item) => item.status === 'valid')[0];
+  const rows = page.locator('.shots-section .table-scroll tbody tr');
+  const count = await rows.count();
+  await page
+    .getByRole('button', { name: `Exclude shot ${shot.display_number} from statistics`, exact: true })
+    .click();
+  // The row stays with its number and a clear marker.
+  const excluded = page.locator('.shots-section .table-scroll tbody tr[data-status="excluded"]');
+  await expect(excluded).toHaveCount(1);
+  await expect(rows).toHaveCount(count);
+  await expect(excluded.locator('.excluded-mark')).toHaveText('Excluded');
+  await expect(excluded.locator('.shot-number')).toHaveText(String(shot.display_number).padStart(2, '0'));
+  session = await runtimeSnapshot(request);
+  expect(total()).toBe(before - shot.score_tenths);
+  expect(session.summary?.excluded_shots).toBe(1);
+  await expect(page.getByTestId('summary-total')).toHaveAttribute('data-total-tenths', String(total()));
+  await excluded
+    .getByRole('button', { name: `Include shot ${shot.display_number} in statistics`, exact: true })
+    .click();
+  await expect(excluded).toHaveCount(0);
+  session = await runtimeSnapshot(request);
+  expect(total()).toBe(before);
+  expect(session.audit.map((entry) => entry.action)).toEqual(['exclude', 'include']);
+
+  // History: the ended session has the same action and keeps the status.
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  const stored = page.locator('.history-shots tbody tr[data-status="excluded"]');
+  await page
+    .locator('.history-shots')
+    .getByRole('button', { name: `Exclude shot ${shot.display_number} from statistics`, exact: true })
+    .click();
+  await expect(stored).toHaveCount(1);
+  await expect(stored.locator('.excluded-mark')).toHaveText('Excluded');
+  const detail = (await (await request.get(`/api/v1/history/sessions/${session.session_id}`)).json()) as {
+    snapshot: RuntimeSnapshot;
+  };
+  expect(detail.snapshot.shots.find((item) => item.id === shot.id)?.status).toBe('excluded');
+  expect(detail.snapshot.summary?.by_kind.practice?.total_tenths).toBe(before - shot.score_tenths);
+  expect(detail.snapshot.audit.map((entry) => entry.action)).toEqual(['exclude', 'include', 'exclude']);
+  await stored
+    .getByRole('button', { name: `Include shot ${shot.display_number} in statistics`, exact: true })
+    .click();
+  await expect(stored).toHaveCount(0);
 });
 
 test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, request }) => {
@@ -1910,7 +1976,8 @@ test('FR-DATA-003 a stored session exposes its rows, aim.v1 chunks and the recom
     counts: { shots: number; streams: number; phases: number; series: number };
   };
   expect(meta.counts.shots).toBe(live.shots.length);
-  expect(meta.counts.streams).toBe(1);
+  // A simulator session without audio stores aim.v1 and sys.perf.v1.
+  expect(meta.counts.streams).toBe(2);
   expect(meta.counts.phases).toBeGreaterThanOrEqual(1);
   expect(meta.counts.series).toBeGreaterThanOrEqual(1);
   const shots = (await (await request.get(`/api/v1/sessions/${live.session_id}/shots`)).json()) as {
@@ -1930,9 +1997,10 @@ test('FR-DATA-003 a stored session exposes its rows, aim.v1 chunks and the recom
     kind: string;
     chunks: number;
   }[];
-  expect(streams[0].kind).toBe('aim.v1');
-  expect(streams[0].chunks).toBeGreaterThanOrEqual(1);
-  const chunks = await request.get(`/api/v1/sessions/${live.session_id}/streams/${streams[0].id}/chunks`);
+  expect(streams.map((stream) => stream.kind).sort()).toEqual(['aim.v1', 'sys.perf.v1']);
+  const aim = streams.find((stream) => stream.kind === 'aim.v1')!;
+  expect(aim.chunks).toBeGreaterThanOrEqual(1);
+  const chunks = await request.get(`/api/v1/sessions/${live.session_id}/streams/${aim.id}/chunks`);
   expect(chunks.headers()['content-type']).toBe('application/vnd.oosst.chunks');
   const body = Buffer.from(await chunks.body());
   expect(body.readUInt32LE(0)).toBeGreaterThan(32);

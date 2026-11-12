@@ -183,6 +183,8 @@ impl SessionState {
             Command::Undo
             | Command::Restore { .. }
             | Command::Delete { .. }
+            | Command::Exclude { .. }
+            | Command::Include { .. }
             | Command::ChangeKind { .. }
             | Command::Rescore { .. } => {
                 self.require(&[Running, Paused, Ended, Recovered], "shot edit")?;

@@ -399,6 +399,10 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             post(sessions_api::correct_shot),
         )
         .route(
+            "/api/v1/sessions/{id}/exclude-shot",
+            post(sessions_api::exclude_shot),
+        )
+        .route(
             "/api/v1/sessions/{id}/recalibrate",
             post(sessions_api::recalibrate),
         )

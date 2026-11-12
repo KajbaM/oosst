@@ -208,6 +208,62 @@ fn fr_ses_006_undo_restore_delete_renumber_and_audit() {
 }
 
 #[test]
+fn fr_ses_005_excluded_status_is_produced() {
+    let mut sim = Sim::new("free_training");
+    sim.shot(S, score(10, 104));
+    sim.shot(2 * S, score(9, 95));
+    sim.shot(3 * S, score(8, 85));
+    let fx = sim.cmd(4 * S, Command::Exclude { shot_id: ShotId(1) });
+    assert!(fx.contains(&Effect::Audit {
+        action: AuditAction::Exclude,
+        shot_id: ShotId(1),
+        t_us: 4 * S
+    }));
+    // The shot stays in the list with its number but counts 0.
+    let excluded = &sim.state.shots[1];
+    assert_eq!(excluded.status, ShotStatus::Excluded);
+    assert_eq!(excluded.number, Some(2));
+    assert_eq!((excluded.counted_int, excluded.counted_tenths), (0, 0));
+    assert!(fx
+        .iter()
+        .any(|e| matches!(e, Effect::ShotUpdated { shot } if shot.status == ShotStatus::Excluded)));
+    let practice = totals_by_kind(&sim.state)[&ShotKind::Practice];
+    assert_eq!((practice.shots, practice.total_tenths), (2, 189));
+    let report = summary(&sim.state);
+    assert_eq!(report.excluded_shots, 1);
+    assert_eq!(report.series[0].totals.total_tenths, 189);
+    assert_eq!(report.ring_counts[&ShotKind::Practice].get(&9), None);
+    assert_eq!(
+        sim.try_cmd(5 * S, Command::Exclude { shot_id: ShotId(1) }),
+        Err(SessionError::ShotAlreadyExcluded(ShotId(1)))
+    );
+    assert_eq!(
+        sim.try_cmd(5 * S, Command::Include { shot_id: ShotId(0) }),
+        Err(SessionError::ShotNotExcluded(ShotId(0)))
+    );
+    // The user can include it again, with a second audit entry.
+    let fx = sim.cmd(6 * S, Command::Include { shot_id: ShotId(1) });
+    assert!(fx.contains(&Effect::Audit {
+        action: AuditAction::Include,
+        shot_id: ShotId(1),
+        t_us: 6 * S
+    }));
+    assert_eq!(sim.state.shots[1].status, ShotStatus::Valid);
+    assert_eq!(sim.state.shots[1].counted_tenths, 95);
+    let practice = totals_by_kind(&sim.state)[&ShotKind::Practice];
+    assert_eq!((practice.shots, practice.total_tenths), (3, 284));
+    // A deleted shot cannot be excluded; an ended session still accepts it.
+    sim.cmd(7 * S, Command::Delete { shot_id: ShotId(2) });
+    assert_eq!(
+        sim.try_cmd(8 * S, Command::Exclude { shot_id: ShotId(2) }),
+        Err(SessionError::ShotAlreadyDeleted(ShotId(2)))
+    );
+    sim.cmd(9 * S, Command::End);
+    sim.cmd(10 * S, Command::Exclude { shot_id: ShotId(0) });
+    assert_eq!(summary(&sim.state).by_kind[&ShotKind::Practice].shots, 1);
+}
+
+#[test]
 fn fr_cal_011_rescore_updates_counted_values_with_an_audit_entry() {
     let mut sim = Sim::new("free_training");
     sim.shot(S, score(0, 0));

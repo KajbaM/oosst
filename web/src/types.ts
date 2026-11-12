@@ -55,6 +55,8 @@ export interface SessionSummary {
   series: { run: number; kind: ShotKind; series_index: number; totals: Totals }[];
   deleted_shots: number;
   unscored_shots: number;
+  /** Shots excluded from statistics (FR-SES-005); absent in older summaries. */
+  excluded_shots?: number;
   out_of_window_shots: number;
   rejected: Record<string, number>;
   active_us: number;

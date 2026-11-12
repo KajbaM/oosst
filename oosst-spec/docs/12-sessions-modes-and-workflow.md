@@ -138,6 +138,7 @@ The calibration wizard (`10` §6, `13` §7.5) runs inside a camera session. The 
   - A new phase starts a new series. Series rows (`16` §4.3) are derived by the session actor.
 - **Sighter toggle** in free training: a button or shortcut marks subsequent shots as sighters until it is switched off. This mirrors the electronic-target "sighting" switch.
 - **Undo** soft-deletes the last valid shot (any kind). **Restore** reverses it. **Delete** works on any shot.
+- **Exclude** (`shot.exclude`) sets the status `excluded` on a valid or unscored shot, with an audit entry. The shot keeps its row, its number and its series. It does not count in totals, scores or statistics. **Include** (`shot.include`) sets the status back to `valid` (or `unscored` without a position), with an audit entry. A deleted shot cannot be excluded. A restore after a delete gives `valid` or `unscored`. *Added 2026-11-12 (FR-SES-005).*
 - **Kind changes** after the fact are allowed, with an audit entry, for example a sighter recorded as a match shot.
 - **Per-shot rescoring** happens automatically on recalibration, scoring-model change or target change (target change only with an explicit confirmation; rarely needed).
 

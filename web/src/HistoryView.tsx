@@ -13,7 +13,7 @@ import { errorMessage, requestJson } from './api';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import type { DeletedSession } from './HistoryDelete';
 import { formatScore } from './score';
-import { adjacentShot, recordLabel, shotLabel } from './shotNumbers';
+import { adjacentShot, recordLabel, shotLabel, statisticsShots } from './shotNumbers';
 import ShotTable from './ShotTable';
 import { useScoreMode } from './scoreMode';
 import { useShortcutAction } from './shortcuts';
@@ -279,6 +279,8 @@ export default function HistoryView({
   // Deleted shots keep their table row but leave the target, graphs and statistics.
   const allShots = detail?.snapshot.shots;
   const counted = useMemo(() => allShots?.filter((shot) => shot.status !== 'deleted') ?? [], [allShots]);
+  // Excluded shots stay in the list but leave the statistics (FR-SES-005).
+  const statsShots = useMemo(() => statisticsShots(counted), [counted]);
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
   const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
   const correctable = selectedShot !== undefined && stored;
@@ -337,6 +339,19 @@ export default function HistoryView({
     });
     setCorrectionPoint(null);
     setReload((value) => value + 1);
+  }
+  /** Excludes a stored shot from statistics or includes it again (FR-SES-005). */
+  async function excludeShot(target: Shot, excluded: boolean) {
+    setError('');
+    try {
+      await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/exclude-shot`, {
+        method: 'POST',
+        body: JSON.stringify({ shot_number: target.number, excluded }),
+      });
+      setReload((value) => value + 1);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
   }
   return (
     <main className="history-page">
@@ -526,7 +541,7 @@ export default function HistoryView({
               )}
               <details className="history-statistics" open>
                 <summary>Statistics</summary>
-                <SessionStats shots={counted} metrics={metricRows} onShot={selectShot} />
+                <SessionStats shots={statsShots} metrics={metricRows} onShot={selectShot} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
@@ -740,6 +755,7 @@ export default function HistoryView({
                   running={detail.snapshot.status === 'running'}
                   mode={scoreMode}
                   onReplay={selectShot}
+                  onExclude={stored ? (target, excluded) => void excludeShot(target, excluded) : undefined}
                   selected={shotNumber}
                   newestFirst={false}
                 />

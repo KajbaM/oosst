@@ -32,7 +32,7 @@ fn error(error: impl std::fmt::Display) -> String {
 }
 
 /// The core session shot of a stored shot view.
-fn core_shot(view: &ShotView, run: usize) -> Shot {
+pub(super) fn core_shot(view: &ShotView, run: usize) -> Shot {
     Shot {
         id: ShotId(view.id),
         t_us: view.t_us,

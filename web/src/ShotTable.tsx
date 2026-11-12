@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, CircleCheck, Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { formatMetricValue, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
 import { t } from './i18n';
@@ -68,6 +68,11 @@ interface Props {
    * table is read-only (History): rows have Replay only.
    */
   onEdit?: (name: 'shot.delete' | 'shot.restore', shotId: number) => void;
+  /**
+   * Excludes a shot from statistics or includes it again (FR-SES-005).
+   * Without it the table has no exclude action.
+   */
+  onExclude?: (shot: Shot, excluded: boolean) => void;
   /** Record number of the highlighted row (the History replay). */
   selected?: number | null;
   /** Live lists the newest shot first; History lists the shots in time order. */
@@ -87,6 +92,7 @@ const ShotTable = memo(function ShotTable({
   mode,
   onReplay,
   onEdit,
+  onExclude,
   selected = null,
   newestFirst = true,
 }: Props) {
@@ -147,7 +153,17 @@ const ShotTable = memo(function ShotTable({
       </div>
     );
   const cell = (shot: Shot, key: string) => {
-    if (key === 'no') return <span className="shot-number">{shotLabel(shot)}</span>;
+    if (key === 'no')
+      return (
+        <>
+          <span className="shot-number">{shotLabel(shot)}</span>
+          {shot.status === 'excluded' && (
+            <span className="excluded-mark" title={t('shot.excludedTitle')}>
+              {t('shot.excludedMark')}
+            </span>
+          )}
+        </>
+      );
     if (key === 'd') return <span className="direction-cell">{shotDirection(shot)?.arrow ?? '·'}</span>;
     if (key === 'r')
       return (
@@ -187,7 +203,11 @@ const ShotTable = memo(function ShotTable({
             <tr
               key={shot.number}
               className={
-                [shot.status === 'deleted' && 'shot-deleted', shot.number === selected && 'selected']
+                [
+                  shot.status === 'deleted' && 'shot-deleted',
+                  shot.status === 'excluded' && 'shot-excluded',
+                  shot.number === selected && 'selected',
+                ]
                   .filter(Boolean)
                   .join(' ') || undefined
               }
@@ -209,6 +229,27 @@ const ShotTable = memo(function ShotTable({
                 >
                   <Play size={13} />
                 </button>
+                {onExclude &&
+                  shot.status !== 'deleted' &&
+                  (shot.status === 'excluded' ? (
+                    <button
+                      className="button button-secondary icon-button"
+                      aria-label={t('shot.include', { shot: shotName(shot) })}
+                      title={t('shot.include', { shot: shotName(shot) })}
+                      onClick={() => onExclude(shot, false)}
+                    >
+                      <CircleCheck size={13} />
+                    </button>
+                  ) : (
+                    <button
+                      className="button button-secondary icon-button"
+                      aria-label={t('shot.exclude', { shot: shotName(shot) })}
+                      title={t('shot.exclude', { shot: shotName(shot) })}
+                      onClick={() => onExclude(shot, true)}
+                    >
+                      <Ban size={13} />
+                    </button>
+                  ))}
                 {onEdit &&
                   (shot.status === 'deleted' ? (
                     <button

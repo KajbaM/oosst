@@ -37,6 +37,7 @@ import ShortcutHelp from './ShortcutHelp';
 import { useGlobalShortcuts, useShortcutAction, useShortcutBindings, dispatchShortcut } from './shortcuts';
 import ShotSummary, { DistancePanel } from './ShotSummary';
 import ShotTable from './ShotTable';
+import { statisticsShots } from './shotNumbers';
 import { stationBanners, useStationStatus, type StationPerf } from './stationStatus';
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
@@ -347,14 +348,16 @@ export default function App() {
     () => snapshot.shots.filter((shot) => shot.status !== 'deleted'),
     [snapshot.shots],
   );
+  // Excluded shots stay in the list and on the target but leave the statistics (FR-SES-005).
+  const countedShots = useMemo(() => statisticsShots(activeShots), [activeShots]);
   // Session MPI: the absolute-ten centre of 10a0 (docs/11 §2.2 default).
   const sessionCenter = useMemo(() => {
-    const group = JSON.parse(group_summary_json(JSON.stringify(activeShots))) as {
+    const group = JSON.parse(group_summary_json(JSON.stringify(countedShots))) as {
       mpi_x_mm: number | null;
       mpi_y_mm: number | null;
     };
     return { x: group.mpi_x_mm ?? 0, y: group.mpi_y_mm ?? 0 };
-  }, [activeShots]);
+  }, [countedShots]);
   useEffect(() => {
     shotsRef.current = activeShots;
     centerRef.current = sessionCenter;
@@ -409,6 +412,13 @@ export default function App() {
   const editShot = useMemo(
     () => (name: 'shot.delete' | 'shot.restore', shotId: number) =>
       void commandRef.current(name, { shot_id: shotId }),
+    [],
+  );
+  const excludeShot = useMemo(
+    () => (shot: Shot, excluded: boolean) =>
+      void commandRef.current(excluded ? 'shot.exclude' : 'shot.include', {
+        shot_id: shot.id ?? shot.number - 1,
+      }),
     [],
   );
 
@@ -1003,6 +1013,7 @@ export default function App() {
                           <ShotTable
                             shots={showDeleted ? snapshot.shots : activeShots}
                             onEdit={snapshot.session_id ? editShot : undefined}
+                            onExclude={snapshot.session_id ? excludeShot : undefined}
                             metrics={liveMetrics}
                             running={snapshot.status === 'running'}
                             mode={scoreMode}
@@ -1011,7 +1022,7 @@ export default function App() {
                         </>
                       ) : sideTab === 'stats' ? (
                         <SessionStats
-                          shots={activeShots}
+                          shots={countedShots}
                           metrics={liveMetrics}
                           onShot={(number) => {
                             setHistorySelection({ id: snapshot.session_id, shot: number });
@@ -1019,7 +1030,7 @@ export default function App() {
                           }}
                         />
                       ) : sideTab === 'composite' ? (
-                        <CompositeView shots={activeShots} target={target} />
+                        <CompositeView shots={countedShots} target={target} />
                       ) : (
                         <>
                           <AnalysisOptions />

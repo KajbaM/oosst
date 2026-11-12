@@ -275,6 +275,54 @@ fn e2e_04_fr_ses_006_undo_restore_delete_and_promote_with_totals_and_audit() {
 }
 
 #[test]
+fn fr_ses_005_excluded_shot_leaves_totals_and_stays_in_the_list() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    for (k, x) in [1.0, 2.0, 3.0].into_iter().enumerate() {
+        camera_shot(&mut actor, (k as i64 + 1) * 4_000_000, x).expect("shot");
+    }
+    let total = |actor: &mut Actor| {
+        actor.sync_snapshot();
+        let summary = actor.snapshot.summary.clone().expect("summary");
+        let practice = summary.by_kind.get(&ShotKind::Practice).copied();
+        (
+            practice.map_or((0, 0), |t| (t.shots, t.total_tenths)),
+            summary.excluded_shots,
+        )
+    };
+    let tenths: Vec<u32> = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|s| u32::from(s.score_tenths))
+        .collect();
+    actor
+        .action("shot.exclude", &json!({"shot_id": 1}))
+        .expect("exclude");
+    assert_eq!(
+        total(&mut actor),
+        ((2, tenths[0] + tenths[2]), 1),
+        "excluded shot leaves the totals"
+    );
+    let shot = &actor.snapshot.shots[1];
+    assert_eq!(shot.status, ShotStatus::Excluded);
+    assert_eq!(shot.display_number, Some(2), "the shot keeps its number");
+    assert!(!shot.counts_in_statistics());
+    assert_eq!(actor.snapshot.shots.len(), 3, "the shot stays in the list");
+    assert!(events(&mut rx)
+        .iter()
+        .any(|e| e.kind == "shot.updated" && e.data["status"] == "excluded"));
+    actor
+        .action("shot.include", &json!({"shot_id": 1}))
+        .expect("include");
+    assert_eq!(total(&mut actor), ((3, tenths.iter().sum()), 0));
+    assert!(actor
+        .action("shot.include", &json!({"shot_id": 1}))
+        .is_err());
+    let actions: Vec<_> = actor.snapshot.audit.iter().map(|a| a.action).collect();
+    assert_eq!(actions, vec![AuditAction::Exclude, AuditAction::Include]);
+}
+
+#[test]
 fn fr_sco_006_projectile_override_takes_precedence_in_scoring() {
     // 8.3 mm from centre on the 10 m pistol target: a 4.5 mm pellet edge is
     // outside the 10 ring, a 5.6 mm one touches it.

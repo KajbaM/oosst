@@ -229,6 +229,12 @@ impl Actor {
             "shot.restore" => EngineCommand::Restore {
                 shot_id: shot_arg(args).map_err(CommandError::args)?,
             },
+            "shot.exclude" => EngineCommand::Exclude {
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
+            },
+            "shot.include" => EngineCommand::Include {
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
+            },
             "shot.set_kind" => EngineCommand::ChangeKind {
                 shot_id: shot_arg(args).map_err(CommandError::args)?,
                 kind: serde_json::from_value::<ShotKind>(

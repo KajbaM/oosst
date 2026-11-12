@@ -753,6 +753,87 @@ async fn fr_data_007_recompute_rederives_scores_totals_and_metrics() {
 }
 
 #[tokio::test]
+async fn fr_ses_005_excluded_status_is_stored_with_audit_and_totals() {
+    let path = temp_path("exclude");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut state = snapshot(
+        "exclude",
+        "ended",
+        vec![
+            legacy_shot(1, 1_000_000, 0.0, 104),
+            legacy_shot(2, 2_000_000, 1.0, 95),
+        ],
+    );
+    state.summary = Some(serde_json::from_value(json!({
+        "by_kind": {"practice": {"shots": 2, "total_int": 19, "total_tenths": 199, "inner_tens": 1, "out_of_window": 0}},
+        "phases": [], "series": [], "ring_counts": {}, "best_match_series": null, "worst_match_series": null,
+        "deleted_shots": 0, "unscored_shots": 0, "out_of_window_shots": 0, "rejected": {},
+        "active_us": 2000000, "paused_us": 0, "issf_conform": true, "nonconformities": []
+    })).expect("summary"));
+    writer.save(state, Vec::new()).await.expect("saved");
+    let exclude = |excluded| exclusion::ShotExclusion {
+        shot_number: 2,
+        excluded,
+    };
+    let result = writer
+        .exclude_shot("exclude".into(), exclude(true))
+        .await
+        .expect("excluded");
+    assert_eq!(result["status"], "excluded");
+    let detail = store.session("exclude").expect("read").expect("session");
+    let snapshot = &detail["snapshot"];
+    assert_eq!(snapshot["shots"].as_array().map(Vec::len), Some(2));
+    assert_eq!(snapshot["shots"][1]["status"], "excluded");
+    assert_eq!(snapshot["shots"][1]["counted_tenths"], 0);
+    let practice = &snapshot["summary"]["by_kind"]["practice"];
+    assert_eq!(
+        (practice["shots"].clone(), practice["total_tenths"].clone()),
+        (json!(1), json!(104))
+    );
+    assert_eq!(snapshot["summary"]["excluded_shots"], 1);
+    let c = Connection::open(&path).expect("reader");
+    let row: (String, i64) = c
+        .query_row(
+            "SELECT status,counted_tenths FROM shot WHERE number=2",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("shot row");
+    assert_eq!(row, ("excluded".to_owned(), 0));
+    assert!(writer
+        .exclude_shot("exclude".into(), exclude(true))
+        .await
+        .expect_err("twice")
+        .starts_with("Invalid"));
+    writer
+        .exclude_shot("exclude".into(), exclude(false))
+        .await
+        .expect("included");
+    let detail = store.session("exclude").expect("read").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][1]["counted_tenths"], 95);
+    assert_eq!(
+        detail["snapshot"]["summary"]["by_kind"]["practice"]["total_tenths"],
+        199
+    );
+    let actions: Vec<String> = c
+        .prepare("SELECT action FROM audit_entry ORDER BY ref")
+        .expect("audit")
+        .query_map([], |r| r.get(0))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("actions");
+    assert_eq!(actions, vec!["exclude", "include"]);
+    assert!(writer
+        .exclude_shot("missing".into(), exclude(true))
+        .await
+        .expect_err("missing")
+        .contains("not found"));
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+#[tokio::test]
 async fn fr_shot_005_fingerprints_are_stored_in_the_default_equipment_profile() {
     let path = temp_path("prints");
     let (store, writer) = HistoryStore::open(path.clone()).expect("database");

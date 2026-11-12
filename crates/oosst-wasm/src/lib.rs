@@ -263,6 +263,15 @@ pub fn group_summary_json(shots_json: &str) -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The core rule for totals and statistics (FR-SES-005, docs/12 §1): only
+/// `valid` shots count. `status` is a docs/16 shot status, for example
+/// `excluded`. An unknown status does not count.
+#[wasm_bindgen]
+pub fn shot_counts_in_statistics(status: &str) -> bool {
+    serde_json::from_value::<oosst_core::session::ShotStatus>(serde_json::Value::from(status))
+        .is_ok_and(oosst_core::session::ShotStatus::counts_in_statistics)
+}
+
 /// Whole-session statistics (FR-MET-005, FR-MET-007): `shots_json` is the
 /// station's `Shot[]`, `metric_rows_json` the `rows` of a metric collection
 /// (`[]` or empty when unavailable). `series_size` defaults to the core's
@@ -523,6 +532,14 @@ mod tests {
         assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
         assert_eq!(stats["timing"]["duration_s"], 5.0);
         assert!(super::session_statistics_json(shots, "", None).is_ok());
+    }
+
+    #[test]
+    fn fr_ses_005_wasm_status_rule_is_the_core_rule() {
+        assert!(super::shot_counts_in_statistics("valid"));
+        for status in ["excluded", "deleted", "unscored", "unknown"] {
+            assert!(!super::shot_counts_in_statistics(status), "{status}");
+        }
     }
 
     #[test]

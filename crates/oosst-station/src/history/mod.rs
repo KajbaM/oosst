@@ -7,6 +7,8 @@
 //! - `aim`: the `aim.v1` stream chunks.
 //! - `recompute`: the FR-DATA-007 recompute job.
 //! - `correction`: the shot correction of a stored session (FR-CAL-011).
+//! - `exclusion`: exclude or include a shot of a stored session
+//!   (FR-SES-005).
 //! - `recalibration`: scale, roll and orientation changes of a stored
 //!   session from raw detections (FR-CAL-014).
 //! - `removal`: delete from History with an undo window (FR-REP-008).
@@ -19,6 +21,7 @@ mod aim;
 pub mod calibration;
 pub mod correction;
 pub mod equipment;
+pub mod exclusion;
 pub mod query;
 pub mod recalibration;
 mod recompute;
@@ -172,6 +175,11 @@ enum Op {
     CorrectShot {
         id: String,
         correction: correction::ShotCorrection,
+    },
+    /// Exclude or include a shot of a stored session (FR-SES-005).
+    ExcludeShot {
+        id: String,
+        request: exclusion::ShotExclusion,
     },
     /// Retroactive recalibration of a stored session (FR-CAL-014).
     Recalibrate {
@@ -357,6 +365,16 @@ impl HistoryWriter {
         self.send(Op::CorrectShot { id, correction }).await
     }
 
+    /// Excludes a shot of an ended or recovered session from statistics,
+    /// or includes it again (FR-SES-005).
+    pub async fn exclude_shot(
+        &self,
+        id: String,
+        request: exclusion::ShotExclusion,
+    ) -> Result<Value, String> {
+        self.send(Op::ExcludeShot { id, request }).await
+    }
+
     /// Recalibrates an ended or recovered session from its raw detections
     /// (FR-CAL-014, FR-DATA-007).
     pub async fn recalibrate(
@@ -521,6 +539,10 @@ impl Writer {
                 self.cache.clear();
                 self.aim.forget(id);
                 correction::run(&mut self.connection, id, correction)
+            }
+            Op::ExcludeShot { id, request } => {
+                self.cache.clear();
+                exclusion::run(&mut self.connection, id, request)
             }
             Op::Recalibrate { id, request } => {
                 self.cache.clear();

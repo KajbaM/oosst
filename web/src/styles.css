@@ -2355,6 +2355,21 @@ td {
 .shot-deleted td.row-actions {
   text-decoration: none;
 }
+/* An excluded shot stays in the list but leaves the statistics (FR-SES-005). */
+.shot-excluded td {
+  color: var(--muted);
+  font-style: italic;
+}
+.excluded-mark {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+  text-transform: uppercase;
+}
 .show-deleted {
   display: block;
   padding: 4px 0;

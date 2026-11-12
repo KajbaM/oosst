@@ -3,12 +3,21 @@
  * show the display number of the session actor and key rows, links and
  * commands by the stable record number. Series come from the core.
  */
-import { session_statistics_json } from '../pkg/oosst_wasm';
+import { session_statistics_json, shot_counts_in_statistics } from '../pkg/oosst_wasm';
 import { t } from './i18n';
 import type { SessionStatistics } from './SessionStats';
 import type { Shot } from './types';
 
 export type SeriesStatistics = SessionStatistics['series'][number];
+
+/**
+ * The shots that count in totals and statistics (FR-SES-005). The core
+ * rule decides: deleted, unscored and excluded shots do not count. They
+ * stay in the shot list.
+ */
+export function statisticsShots(shots: Shot[]): Shot[] {
+  return shots.filter((shot) => shot_counts_in_statistics(shot.status ?? 'valid'));
+}
 
 /**
  * The displayed shot number: renumbered by the station (docs/12 §4). The

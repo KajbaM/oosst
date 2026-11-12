@@ -98,6 +98,10 @@ export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDi
                 <dd data-count="deleted">{summary.deleted_shots}</dd>
               </div>
               <div>
+                <dt>Excluded shots</dt>
+                <dd data-count="excluded">{summary.excluded_shots ?? 0}</dd>
+              </div>
+              <div>
                 <dt>Out of window</dt>
                 <dd>{summary.out_of_window_shots}</dd>
               </div>
