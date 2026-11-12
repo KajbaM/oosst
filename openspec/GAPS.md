@@ -49,8 +49,9 @@ These items have no change yet.
 - FR-PAR-001: session timeline transport for persisted replay (M8, FR-REP-003).
 - FR-REP-001: compare tools (M8, FR-HIST-005).
 - FR-UI-003: Ctrl+P for the PDF report (M8).
-- FR-UI-001, FR-UI-004, FR-COACH-003: role badge, pairing toasts, coach grid (M7).
-- FR-MOD-001, FR-MET-001: mode UI and metric options (M7, M8).
+- FR-UI-001, FR-UI-004: role badge, pairing toasts (M7, `m7-network-pairing`).
+- FR-COACH-003: coach grid (M7, `m7-coach-view`).
+- FR-MOD-001: mode UI (M7, `m7-modes-presets`, through FR-LIVE-005). FR-MET-001: metric options (M8).
 
 ## Gaps closed before migration
 

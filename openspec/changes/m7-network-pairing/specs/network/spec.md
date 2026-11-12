@@ -1,0 +1,89 @@
+## ADDED Requirements
+
+### Requirement: FR-NET-001 Local-only binding by default
+The system SHALL satisfy this requirement: Local-only binding by default. LAN access toggle.
+
+Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Default is local only
+- **WHEN** the station starts with `network.lan_enabled` false
+- **THEN** it listens on `127.0.0.1` only, and a connection to a LAN address of the host fails
+
+#### Scenario: LAN access on
+- **WHEN** the station starts with `network.lan_enabled` true
+- **THEN** it listens on `0.0.0.0`, accepts the LAN addresses and the mDNS name of the host in the `Host` check, and gives a remote client without a token access only to the UI files and the pairing endpoints
+
+#### Scenario: Toggle needs a restart
+- **WHEN** the owner changes `network.lan_enabled` on the Network page
+- **THEN** the station stores the value and the page states that the change applies after a restart
+
+### Requirement: FR-NET-003 Pairing with PIN or QR code
+The system SHALL satisfy this requirement: Pairing with PIN or QR code. The owner chooses the role (coach/viewer). PIN attempt limit and rate limiting. Owner is never granted remotely.
+
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Owner starts pairing
+- **WHEN** the owner presses "Add device" and chooses `coach`
+- **THEN** the station shows a 6-digit PIN and a QR code with the LAN URL and a one-time token, both valid for `network.pairing_ttl_s` and bound to `coach`
+
+#### Scenario: Remote client pairs with the PIN
+- **WHEN** a remote browser sends the correct PIN with its `client_id` and `client_name`
+- **THEN** the station returns a random 128-bit client token bound to `coach`, stores only its hash, and the welcome of that client has `role` `coach`
+
+#### Scenario: Remote client cannot choose its role
+- **WHEN** a pairing request names a role
+- **THEN** the station refuses the request with 400 `invalid_args`
+
+#### Scenario: Attempt limit and rate limit
+- **WHEN** a client sends 5 wrong PINs, or more than one PIN attempt per second from one IP address
+- **THEN** the 5th failure ends the pairing, and an attempt within 1 s of the last attempt from that address gets 429 without a PIN check
+
+#### Scenario: Viewer cannot run commands
+- **WHEN** a `viewer` client sends `cmd` `session.pause`, or `POST /api/v1/session/action`
+- **THEN** the station answers `ack` with `ok` false and `error.code` `not_allowed`, or 403 `not_allowed`, and the session does not change
+
+#### Scenario: Coach limits
+- **WHEN** a `coach` client sends `session.discard` or changes a Network or Data setting
+- **THEN** the station refuses it with `not_allowed`, and the coach can still run session control, nudges, notes and undo
+
+#### Scenario: Owner is never granted remotely
+- **WHEN** a client from a non-loopback address connects, with or without a token
+- **THEN** the station never gives it the role `owner`
+
+#### Scenario: Paired client receives cues
+- **WHEN** a paired `viewer` client is connected during a timed phase
+- **THEN** it receives `signal.cue` on the `timer` channel, and its default signal choice is `visual`
+
+### Requirement: FR-NET-004 mDNS advertisement
+The system SHALL satisfy this requirement: mDNS advertisement. LAN URL and QR code display.
+
+Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Advertisement while LAN access is on
+- **WHEN** `network.lan_enabled` and `network.mdns` are true
+- **THEN** the station advertises `_oosst._tcp` with the station name, the port, the station id and the lane in the TXT record
+
+#### Scenario: No advertisement while local only
+- **WHEN** `network.lan_enabled` is false or `network.mdns` is false
+- **THEN** the station sends no mDNS packets
+
+#### Scenario: LAN URL and QR code
+- **WHEN** the owner opens the Network page with LAN access on
+- **THEN** the page shows each LAN URL of the station, the mDNS URL, and a QR code of the first LAN URL
+
+### Requirement: FR-NET-006 List and revoke paired clients
+The system SHALL satisfy this requirement: List and revoke paired clients.
+
+Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: List
+- **WHEN** the owner calls `GET /api/v1/pairing/clients`
+- **THEN** the station returns each paired client with `client_id`, `client_name`, role, creation time, last-seen time and connection state
+
+#### Scenario: Revoke
+- **WHEN** the owner calls `DELETE /api/v1/pairing/clients/{client_id}`
+- **THEN** the station deletes the token hash, closes the open sockets of that client, and refuses its next request with 401
+
+#### Scenario: Only the owner manages pairing
+- **WHEN** a `coach` client calls a pairing list, start or revoke endpoint
+- **THEN** the station refuses it with 403 `not_allowed`
