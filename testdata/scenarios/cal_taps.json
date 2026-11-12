@@ -1,6 +1,6 @@
 {
-  "name": "Calibration: 6 taps, video 12 ms after the sound, 1 ms jitter",
-  "seed": 14, "duration_s": 8, "fps": 250, "format": "GREY", "resolution": [320, 240],
+  "name": "Calibration: 6 taps 1.5 s apart, video 12 ms after the sound, 1 ms jitter",
+  "seed": 14, "duration_s": 10, "fps": 250, "format": "GREY", "resolution": [320, 240],
   "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7,
   "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 3},
   "exposure_us": 1500,
@@ -8,9 +8,9 @@
   "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 12.0},
   "script": {"path": [{"t_s": 0, "x_mm": 0, "y_mm": 0}],
              "shots": [{"t_s": 1, "jolt_mm": [0, 2.5], "jolt_delay_ms": 0.4},
-                       {"t_s": 2, "jolt_mm": [0, 2.5], "jolt_delay_ms": -0.7},
-                       {"t_s": 3, "jolt_mm": [0, 2.5], "jolt_delay_ms": 1.0},
-                       {"t_s": 4, "jolt_mm": [0, 2.5], "jolt_delay_ms": -0.2},
-                       {"t_s": 5, "jolt_mm": [0, 2.5], "jolt_delay_ms": 0.9},
-                       {"t_s": 6, "jolt_mm": [0, 2.5], "jolt_delay_ms": -1.0}]}
+                       {"t_s": 2.5, "jolt_mm": [0, 2.5], "jolt_delay_ms": -0.7},
+                       {"t_s": 4, "jolt_mm": [0, 2.5], "jolt_delay_ms": 1.0},
+                       {"t_s": 5.5, "jolt_mm": [0, 2.5], "jolt_delay_ms": -0.2},
+                       {"t_s": 7, "jolt_mm": [0, 2.5], "jolt_delay_ms": 0.9},
+                       {"t_s": 8.5, "jolt_mm": [0, 2.5], "jolt_delay_ms": -1.0}]}
 }

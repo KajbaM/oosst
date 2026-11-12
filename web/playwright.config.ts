@@ -20,9 +20,13 @@ export default defineConfig({
   // All tests share one station. The equipment test changes the current
   // equipment profile, which holds equipment-scoped settings that other
   // tests read. It runs only after all other tests are complete.
+  // The wizard tests start their own simulator stations. Their shots pass
+  // the aiming gate only when the simulated camera gets enough CPU time, so
+  // they run last, one test at a time, when no other test runs.
   projects: [
-    { name: 'shared-station', testIgnore: /equipment\.spec\.ts/ },
+    { name: 'shared-station', testIgnore: /(equipment|wizard)\.spec\.ts/ },
     { name: 'equipment-switch', testMatch: /equipment\.spec\.ts/, dependencies: ['shared-station'] },
+    { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['equipment-switch'] },
   ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',

@@ -685,6 +685,7 @@ export default function CameraSettings() {
       <CalibrationSettings
         key={`calibration-${generation}`}
         targetId={targetId}
+        deviceId={selectedDevice?.available ? selectedDevice.id : ''}
         onOrientation={setOrientation}
       />
 

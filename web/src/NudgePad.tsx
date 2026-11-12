@@ -48,18 +48,31 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
   const [busy, setBusy] = useState(false);
   const camera = snapshot.input_mode === 'camera';
 
-  // Current zero: the camera calibration or the session zero.
+  // Current zero: the current calibration version (docs/10 §8), else the
+  // camera calibration, or the session zero.
   useEffect(() => {
     let active = true;
     if (!camera) {
       setZero({ x: snapshot.zero_x_mm ?? 0, y: snapshot.zero_y_mm ?? 0 });
       return;
     }
-    void requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((settings) => {
+    void (async () => {
+      const response = await fetch(
+        `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(snapshot.target_id)}`,
+      );
+      const current = response.ok
+        ? ((await response.json()) as { version: { params: { zero_mm: [number, number] } } | null })
+        : null;
+      if (current?.version) {
+        const [x, y] = current.version.params.zero_mm;
+        if (active) setZero({ x, y });
+        return;
+      }
+      const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
       const id = settings.selected_device_id;
       const calibration = id ? settings.calibrations[`${id}|${snapshot.target_id}`] : undefined;
       if (active) setZero(calibration ? { x: calibration.zero_x_mm, y: calibration.zero_y_mm } : null);
-    });
+    })();
     return () => {
       active = false;
     };

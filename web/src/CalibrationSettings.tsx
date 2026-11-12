@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import CalibrationWizard from './CalibrationWizard';
 import { t } from './i18n';
 import type { PreviewOrientation } from './previewOrientation';
 import { boundsAt, defaultAt, enumAt } from './settingsSchema';
@@ -34,12 +35,15 @@ function orientationOf(version: CalibrationVersion | null): PreviewOrientation {
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
  * current equipment profile and the target, and the version history. Each
  * apply creates a calibration version (FR-CAL-002, FR-CAL-005, FR-CAL-015).
+ * The calibration wizard runs here too (FR-CAL-007).
  */
 export default function CalibrationSettings({
   targetId,
+  deviceId,
   onOrientation,
 }: {
   targetId: string;
+  deviceId: string;
   onOrientation: (orientation: PreviewOrientation) => void;
 }) {
   const [draft, setDraft] = useState<PreviewOrientation>(DEFAULT);
@@ -47,6 +51,8 @@ export default function CalibrationSettings({
   const [versions, setVersions] = useState<CalibrationVersion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A stored wizard version loads the versions again.
+  const [generation, setGeneration] = useState(0);
 
   async function load(current: CurrentCalibration | null) {
     const orientation = orientationOf(current?.version ?? null);
@@ -71,7 +77,7 @@ export default function CalibrationSettings({
       .catch((reason: unknown) => setError(t('calibration.loadError', { message: errorMessage(reason) })));
     // `load` changes on each render; the target is the only input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetId]);
+  }, [targetId, generation]);
 
   const rollValue = Number(roll);
   const rollValid = roll.trim() !== '' && rollValue >= ROLL.min && rollValue <= ROLL.max;
@@ -181,6 +187,11 @@ export default function CalibrationSettings({
           {error}
         </div>
       )}
+      <CalibrationWizard
+        targetId={targetId}
+        deviceId={deviceId}
+        onVersion={() => setGeneration((value) => value + 1)}
+      />
     </section>
   );
 }

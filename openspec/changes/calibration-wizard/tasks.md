@@ -27,14 +27,15 @@ Each numbered group is one pull request of at most about 800 changed lines. Star
 ## 5. MPI zero (FR-CAL-010)
 
 - [x] 5.1 Add the MPI zero step with calibration shots and exclusion. Verify: AT-CAL-06 through the station and `fr_cal_010_calibration_shots_are_excluded`.
-- [ ] 5.2 Make the shot decision use the A/V offset of the current calibration version, so an accepted tap test changes the shot time (docs/09 §6, t_shot = t_onset + av_offset_us + shot_delay_us). Verify: station test where a tap-test version with a known offset moves the shot time by that offset.
-- [ ] 5.3 Make the tracker take its expected radius from the locked scale of the current calibration version (s_locked × r_ref_mm) and rebuild its config when the version changes. Verify: station test where a scale-lock accept changes the tracker radius gate.
+- [x] 5.2 Make the shot decision use the A/V offset of the current calibration version, so an accepted tap test changes the shot time (docs/09 §6, t_shot = t_onset + av_offset_us + shot_delay_us). Verify: station test where a tap-test version with a known offset moves the shot time by that offset.
+- [x] 5.3 Make the tracker take its expected radius from the locked scale of the current calibration version (s_locked × r_ref_mm) and rebuild its config when the version changes. Verify: station test where a scale-lock accept changes the tracker radius gate.
+- [x] 5.4 Make the current calibration version the single source of truth for zero and scale. Nudge, numeric zero, last-shot correction and the scale-lock route must start from the current version, not from the camera calibration in the settings file, so a later change keeps a wizard MPI zero or scale lock. The nudge pad shows the zero of the current version. Verify: station test where a wizard MPI zero, then a nudge, gives zero = MPI zero + step, and a wizard scale lock survives a nudge.
 
 ## 6. Wizard UI
 
-- [ ] 6.1 Add the wizard UI with one screen per step and a placeholder image-quality screen. Verify: one Playwright test per step, and E2E-06 passes against the simulator.
+- [x] 6.1 Add the wizard UI with one screen per step and a placeholder image-quality screen. Verify: one Playwright test per step, and E2E-06 passes against the simulator.
 
 ## 7. Verification
 
-- [ ] 7.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
-- [ ] 7.2 Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 7.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 7.2 Run `openspec validate --all --strict`. Verify: it passes.
