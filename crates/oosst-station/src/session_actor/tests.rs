@@ -35,11 +35,13 @@ pub(super) async fn send_action(
         })
         .await
         .expect("action");
-    result.await.expect("reply")
+    result.await.expect("reply").map_err(|error| error.message)
 }
 
 pub(super) fn act(actor: &mut Actor, name: &str) -> Result<(), String> {
-    actor.action(name, &Value::Null)
+    actor
+        .action(name, &Value::Null)
+        .map_err(|error| error.message)
 }
 
 pub(super) fn camera_aim(x_mm: f64, y_mm: f64) -> Result<shots::DecisionAim, String> {

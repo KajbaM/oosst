@@ -158,6 +158,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - Commands are executed **in order** by the session actor.
 - State changes are broadcast to **all** clients through the channels; the `ack` only confirms execution.
 - Rejection codes: `not_allowed` (role), `invalid_state`, `invalid_args`, `not_found`, `device_error`.
+- §3.9 (Commands) gives the commands that the station implements now.
 
 | Command | Args | Role |
 |---|---|---|
@@ -252,7 +253,41 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 
 A valid announcement and a sensor frame get `error` `not_implemented`. Other client binary frames get `invalid_frame`. The station counts each refused frame in diagnostics.
 
-**Other client messages.** `cmd` gets `ack` with `ok: false` and `error.code: "not_implemented"`. An unknown type gets `error` `unknown_type`. The socket stays open.
+**Commands (§3.7).** *Added 2026-11-12 (FR-NET-002).*
+- The station sends each `cmd` to the session actor. The REST API uses the same functions (`POST /api/v1/session` and `POST /api/v1/session/action`, §4.4).
+- `session.new` takes the body of `POST /api/v1/session` as `args`. The ack result is `{"session_id": "…"}`.
+- These commands are implemented. Their ack result is `{}`:
+  - `session.start`, `session.cancel`, `session.pause`, `session.resume`, `session.end`.
+  - `session.preview {on}`, `session.sighter {on}`, `session.phase.next`.
+  - `session.discard {confirm}`, `session.discard.undo`.
+  - `timer.skip`, `timer.extend {seconds}`, `target.confirm`.
+  - `shot.undo`, `shot.delete {shot_id}`, `shot.restore {shot_id}`, `shot.set_kind {shot_id, kind}`, `shot.promote {sound_event_id}`.
+  - `sim.shot`.
+- Each other name, also the other names of the §3.7 table, gets `ack` with `ok: false` and `error.code: "unknown_command"`. The socket stays open.
+- `error.code` of a refused command:
+  - `unknown_command`: the station does not know the name.
+  - `invalid_args`: `name` or an argument is missing or not correct.
+  - `invalid_state`: the session state does not let the command run, for example `session.pause` when no session runs.
+  - `not_found`: the shot is not known.
+  - `storage_error`: the history write failed.
+  - `unavailable`: the session actor does not answer.
+  - `internal_error`: an other error.
+- The station reads the next message of a client only after the ack of its command. Thus the commands of one client run in the order that the client sent them.
+- `not_allowed` is not used until pairing and roles (M7).
+
+**Station `perf` channel (§3.5, §3.8).** *Added 2026-11-12 (FR-NET-005).*
+- The station sends one `perf` message each second. `t_us` is the session clock, or 0 when the station knows no session clock.
+- The values come from the counters of `GET /api/v1/diagnostics`. `data` has these fields:
+  - `cap_fps`, `proc_fps`: captured and processed frames per second of the selected camera over the last 5 s. The value is `null` without a camera and in the first message.
+  - `drops`: dropped frames over the last 60 s. These are driver gaps, pipeline drops, decode errors, backpressure drops, preview errors and frames that the tracker did not get. `drops_total` is the count since the camera pipeline started.
+  - `lat_capture_ms` `{p50, p95, samples}`: the time from the frame time to the `aim` message of the session actor, over the last 5 s of camera samples. The value is `null` without camera samples.
+  - `lat_arrival_ms`: always `null`. The station does not keep the arrival time of each frame yet.
+  - `cpu_pct`: the CPU time of the station process over the last second, in percent of one core. The value is `null` on platforms other than Linux and in the first message.
+  - `tracking` `{valid, expected, pct}`: tracking quality over the last 10 s (FR-TRK-005). It is valid tracker samples over processed tracker frames. The value is `null` without a camera.
+- When the camera pipeline starts again, its counters go back to zero. The windows then start again.
+- The web footer uses the newest `perf` message that is not older than 3 s (`13` §2).
+
+**Other client messages.** An unknown type gets `error` `unknown_type`. The socket stays open.
 
 **Clock (§3.8).**
 - `t1` and `t2` are on the station clock: µs since the station started. Reason: the session clock stops during a pause, and it does not exist between sessions.

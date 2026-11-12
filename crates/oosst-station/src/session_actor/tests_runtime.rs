@@ -579,3 +579,27 @@ fn fr_det_009_only_classified_camera_samples_feed_the_session() {
     assert!(aim.data.get("provisional").is_none());
     assert_eq!(actor.diagnostics(0, 0).camera_samples, 3);
 }
+
+/// FR-NET-005: each camera sample that the actor sends on `aim` adds its
+/// frame-to-emission latency to the window of the `perf` channel. A
+/// rejected sample is not sent, so it adds no latency.
+#[test]
+fn fr_net_005_camera_samples_feed_the_aim_latency_window() {
+    let (sender, _rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    assert_eq!(actor.aim_latency.percentiles(Instant::now()), None);
+    let origin = actor.clock_origin.expect("session clock");
+    for index in 0..10 {
+        actor.camera_sample(camera_frame(origin, index, true));
+    }
+    actor.camera_sample(camera_frame(origin, 10, false));
+    let latency = actor
+        .aim_latency
+        .percentiles(Instant::now())
+        .expect("latency");
+    assert_eq!(latency.samples, 10);
+    assert!(actor.diagnostics(0, 0).aim_latency_ms.is_some());
+}

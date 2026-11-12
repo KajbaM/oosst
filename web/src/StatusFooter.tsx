@@ -1,4 +1,4 @@
-import { footerItems, type StationStatus } from './stationStatus';
+import { footerItems, type StationPerf, type StationStatus } from './stationStatus';
 import type { StreamStatus } from './stream';
 import type { Snapshot } from './types';
 import './StatusFooter.css';
@@ -11,13 +11,16 @@ interface Props {
   /** Tracking quality of the live trace (simulator sessions), percent. */
   traceTrackingPct: number | null;
   tracePoints: number;
+  /** The newest station `perf` message (FR-NET-005). */
+  perf?: StationPerf | null;
 }
 
 /**
  * Footer on every view (FR-UI-001, docs/13 §2): capture/processing rate,
- * drops over 60 s, tracking quality (FR-TRK-005), vision latency,
- * calibration, microphone, storage and clients. Each item turns amber or
- * red past its `ui.footer.*` threshold.
+ * drops over 60 s, tracking quality (FR-TRK-005), pipeline latency, CPU,
+ * calibration, microphone, storage and clients. The station `perf` channel
+ * (FR-NET-005) gives the rates, drops, tracking, latency and CPU. Each item
+ * turns amber or red past its `ui.footer.*` threshold.
  */
 export default function StatusFooter({
   connected,
@@ -26,6 +29,7 @@ export default function StatusFooter({
   status,
   traceTrackingPct,
   tracePoints,
+  perf = null,
 }: Props) {
   const items = footerItems({
     samples: status.samples,
@@ -35,6 +39,7 @@ export default function StatusFooter({
     connected,
     traceTrackingPct,
     now_ms: Date.now(),
+    perf,
   });
   const level = status.doc?.audio.level_dbfs;
   const meter =

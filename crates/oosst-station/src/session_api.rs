@@ -7,10 +7,12 @@
 //!   (FR-SES-001).
 //! - `POST /api/v1/session/action` `{name, args}`: any docs/17 §3.7 session
 //!   command (`session.*`, `shot.*`, `timer.*`, `target.confirm`, `sim.shot`).
+//! - [`command`]: the WebSocket `cmd` message (FR-NET-002). It uses the
+//!   same functions as the two REST endpoints above.
 //! - `POST /api/v1/session/camera-shot`, `POST /api/v1/session/correct-shot`.
 //! - `GET /api/v1/presets`, `GET /api/v1/presets/{id}`.
 
-use crate::session_actor::{Command, NewSessionSpec, Snapshot};
+use crate::session_actor::{Command, CommandError, NewSessionSpec, Snapshot};
 use crate::{camera, presets, target_data, AppState};
 use axum::{
     extract::{Path, State},
@@ -199,6 +201,15 @@ pub async fn new_session(
     State(state): State<AppState>,
     Json(request): Json<NewSessionRequest>,
 ) -> Result<Json<Snapshot>, ApiError> {
+    create_session(&state, request).await.map(Json)
+}
+
+/// `session.new` (FR-SES-001) for the REST API and the WebSocket `cmd`.
+pub(crate) async fn create_session(
+    state: &AppState,
+    request: NewSessionRequest,
+) -> Result<Snapshot, ApiError> {
+    let state = state.clone();
     let discipline = match request.discipline_id.as_deref() {
         Some(id) => {
             Some(crate::disciplines::get(id).ok_or_else(|| bad_request("Unknown discipline id"))?)
@@ -286,7 +297,7 @@ pub async fn new_session(
     ask(&state, |reply| Command::NewSession { spec, reply })
         .await?
         .map_err(|message| (StatusCode::CONFLICT, message))?;
-    snapshot(&state).await.map(Json)
+    snapshot(&state).await
 }
 
 pub async fn action(
@@ -294,10 +305,58 @@ pub async fn action(
     Json(request): Json<ActionRequest>,
 ) -> Result<Json<Snapshot>, ApiError> {
     let ActionRequest { name, args } = request;
-    ask(&state, |reply| Command::Action { name, args, reply })
-        .await?
-        .map_err(|message| (StatusCode::CONFLICT, message))?;
-    snapshot(&state).await.map(Json)
+    run_action(&state, name, args)
+        .await
+        .map(Json)
+        .map_err(|error| match error.code {
+            "unavailable" => (StatusCode::SERVICE_UNAVAILABLE, error.message),
+            _ => (StatusCode::CONFLICT, error.message),
+        })
+}
+
+/// The rejection code of a REST error (docs/17 §3.7).
+fn command_error((status, message): ApiError) -> CommandError {
+    let code = match status {
+        StatusCode::BAD_REQUEST => "invalid_args",
+        StatusCode::CONFLICT => "invalid_state",
+        StatusCode::NOT_FOUND => "not_found",
+        StatusCode::SERVICE_UNAVAILABLE => "unavailable",
+        _ => "internal_error",
+    };
+    CommandError::new(code, message)
+}
+
+/// Runs one session command through the session actor (A5) and returns
+/// the new snapshot. The REST API and the WebSocket `cmd` use it.
+pub(crate) async fn run_action(
+    state: &AppState,
+    name: String,
+    args: Value,
+) -> Result<Snapshot, CommandError> {
+    ask(state, |reply| Command::Action { name, args, reply })
+        .await
+        .map_err(command_error)??;
+    snapshot(state).await.map_err(command_error)
+}
+
+/// A docs/17 §3.7 command from the WebSocket `cmd` message (FR-NET-002).
+/// `session.new` takes the `POST /api/v1/session` body as `args`. The
+/// other names are the `POST /api/v1/session/action` commands.
+pub(crate) async fn command(
+    state: &AppState,
+    name: String,
+    args: Value,
+) -> Result<Value, CommandError> {
+    if name == "session.new" {
+        let args = if args.is_null() { json!({}) } else { args };
+        let request = serde_json::from_value::<NewSessionRequest>(args)
+            .map_err(|error| CommandError::args(error.to_string()))?;
+        let snapshot = create_session(state, request)
+            .await
+            .map_err(command_error)?;
+        return Ok(json!({"session_id": snapshot.session_id}));
+    }
+    run_action(state, name, args).await.map(|_| json!({}))
 }
 
 /// Shot placement correction (FR-CAL-011/014): moves the last shot to the

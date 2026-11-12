@@ -25,6 +25,37 @@ export interface FooterThresholds {
   latency_warn_ms: number;
   tracking_warn_pct: number;
   calibration_age_warn_days: number;
+  cpu_warn_pct: number;
+}
+
+/** A `perf` message older than this is not used (two missed messages). */
+export const PERF_STALE_MS = 3000;
+
+/** Latency percentiles of the station `perf` channel, ms. */
+export interface PerfLatency {
+  p50: number;
+  p95: number;
+  samples: number;
+}
+
+/**
+ * Data of the station `perf` channel (docs/17 §3.5, FR-NET-005), 1 Hz.
+ * The station calculates the window values. `received_ms` is the client
+ * time of arrival.
+ */
+export interface StationPerf {
+  cap_fps: number | null;
+  proc_fps: number | null;
+  /** Dropped frames over the last 60 s. */
+  drops: number | null;
+  drops_total: number | null;
+  /** Frame time to `aim` emission (NFR-LAT-001). */
+  lat_capture_ms: PerfLatency | null;
+  lat_arrival_ms: PerfLatency | null;
+  /** Station process CPU, percent of one core. */
+  cpu_pct: number | null;
+  tracking: { valid: number; expected: number; pct: number } | null;
+  received_ms: number;
 }
 
 /** Schema defaults of `ui.footer.*` (A3); the station's values replace them. */
@@ -34,6 +65,7 @@ export function defaultThresholds(): FooterThresholds {
     latency_warn_ms: defaultAt<number>('ui.footer.latency_warn_ms'),
     tracking_warn_pct: defaultAt<number>('ui.footer.tracking_warn_pct'),
     calibration_age_warn_days: defaultAt<number>('ui.footer.calibration_age_warn_days'),
+    cpu_warn_pct: defaultAt<number>('ui.footer.cpu_warn_pct'),
   };
 }
 
@@ -138,6 +170,19 @@ export interface FooterInput {
   /** Tracking quality of the live trace (simulator sessions). */
   traceTrackingPct: number | null;
   now_ms: number;
+  /** The newest station `perf` message, if any. */
+  perf?: StationPerf | null;
+}
+
+/** The window values of the `perf` message, or `null` when it is stale. */
+export function perfWindow(perf: StationPerf | null | undefined, nowMs: number): CameraWindow | null {
+  if (!perf || nowMs - perf.received_ms > PERF_STALE_MS) return null;
+  return {
+    capture_fps: perf.cap_fps,
+    processing_fps: perf.proc_fps,
+    drops: perf.drops,
+    tracking_pct: perf.tracking?.pct ?? null,
+  };
 }
 
 const fixed = (value: number | null, digits: number) => (value === null ? '--' : value.toFixed(digits));
@@ -157,8 +202,12 @@ export function footerItems(input: FooterInput): FooterItem[] {
   const camera = snapshot.input_mode === 'camera';
   const items: FooterItem[] = [];
   const active = snapshot.status === 'running' || snapshot.status === 'paused';
+  // The station `perf` channel gives the window values. Without it, the
+  // footer calculates them from the diagnostics polls.
+  const live = perfWindow(input.perf, input.now_ms);
+  const perf = live ? input.perf : null;
+  const pipeline = live ?? cameraWindow(samples);
   if (camera) {
-    const window = cameraWindow(samples);
     const nominal = nominalFps(input.settings);
     const fpsLevel = (fps: number | null): Level =>
       fps === null || nominal === null
@@ -171,34 +220,34 @@ export function footerItems(input: FooterInput): FooterItem[] {
     items.push({
       key: 'cam',
       label: 'cam',
-      value: `${fixed(window.capture_fps, 1)} fps`,
-      level: fpsLevel(window.capture_fps),
+      value: `${fixed(pipeline.capture_fps, 1)} fps`,
+      level: fpsLevel(pipeline.capture_fps),
       title: `Capture rate over the last 5 s${nominal ? ` (mode ${nominal.toFixed(0)} fps)` : ''}`,
     });
     items.push({
       key: 'proc',
       label: 'proc',
-      value: fixed(window.processing_fps, 1),
-      level: fpsLevel(window.processing_fps),
+      value: fixed(pipeline.processing_fps, 1),
+      level: fpsLevel(pipeline.processing_fps),
       title: 'Processed frames per second over the last 5 s',
     });
-    const captured = window.capture_fps ? window.capture_fps * 60 : 0;
+    const captured = pipeline.capture_fps ? pipeline.capture_fps * 60 : 0;
     items.push({
       key: 'drop',
       label: 'drop',
-      value: window.drops === null ? '--' : String(window.drops),
+      value: pipeline.drops === null ? '--' : String(pipeline.drops),
       level:
-        window.drops === null
+        pipeline.drops === null
           ? 'idle'
-          : window.drops === 0
+          : pipeline.drops === 0
             ? 'ok'
-            : captured > 0 && window.drops > captured * 0.01
+            : captured > 0 && pipeline.drops > captured * 0.01
               ? 'error'
               : 'warn',
       title: 'Dropped or missing frames over the last 60 s',
     });
   }
-  const tracking = camera ? cameraWindow(samples).tracking_pct : input.traceTrackingPct;
+  const tracking = camera ? pipeline.tracking_pct : input.traceTrackingPct;
   items.push({
     key: 'track',
     label: 'track',
@@ -216,22 +265,34 @@ export function footerItems(input: FooterInput): FooterItem[] {
       : 'Tracking quality: received samples / expected samples of the live trace over the last 10 s',
   });
   const performance = doc?.camera.performance;
+  const latencyLevel = (ms: number | null): Level =>
+    ms === null
+      ? 'idle'
+      : ms > thresholds.latency_warn_ms
+        ? 'error'
+        : ms > thresholds.latency_warn_ms / 2
+          ? 'warn'
+          : 'ok';
   if (camera) {
-    const ms = performance ? performance.processing_mean_us / 1000 : null;
-    items.push({
-      key: 'lat',
-      label: 'vision',
-      value: `${fixed(ms, 1)} ms`,
-      level:
-        ms === null
-          ? 'idle'
-          : ms > thresholds.latency_warn_ms
-            ? 'error'
-            : ms > thresholds.latency_warn_ms / 2
-              ? 'warn'
-              : 'ok',
-      title: 'Mean vision processing time per frame (pipeline latency)',
-    });
+    const latency = perf?.lat_capture_ms;
+    if (latency) {
+      items.push({
+        key: 'lat',
+        label: 'lat',
+        value: `${latency.p50.toFixed(0)}/${latency.p95.toFixed(0)} ms`,
+        level: latencyLevel(latency.p95),
+        title: 'Pipeline latency from the frame time to the station output (p50 / p95) over the last 5 s',
+      });
+    } else {
+      const ms = performance ? performance.processing_mean_us / 1000 : null;
+      items.push({
+        key: 'lat',
+        label: 'vision',
+        value: `${fixed(ms, 1)} ms`,
+        level: latencyLevel(ms),
+        title: 'Mean vision processing time per frame (pipeline latency)',
+      });
+    }
     const age = calibrationAgeDays(input.settings, snapshot.target_id, input.now_ms);
     items.push({
       key: 'cal',
@@ -243,6 +304,15 @@ export function footerItems(input: FooterInput): FooterItem[] {
           ? 'warn'
           : 'ok',
       title: 'Camera calibration for this target and its age',
+    });
+  }
+  if (perf && perf.cpu_pct !== null) {
+    items.push({
+      key: 'cpu',
+      label: 'cpu',
+      value: `${perf.cpu_pct.toFixed(0)}%`,
+      level: perf.cpu_pct > thresholds.cpu_warn_pct ? 'warn' : 'ok',
+      title: 'Station CPU load in percent of one core',
     });
   }
   const audio = doc?.audio;

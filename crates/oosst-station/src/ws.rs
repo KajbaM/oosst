@@ -1,11 +1,12 @@
 //! WebSocket endpoint `/api/v1/ws` speaking `oosst.v1` (docs/17 §3).
 //!
 //! Implements FR-NET-002 (handshake, subscriptions, resume and gaps on top
-//! of `crate::hub`), FR-NET-005 (`ping`/`pong` clock sync and `client.perf`
+//! of `crate::hub`, and `cmd` through `crate::session_api`), FR-NET-005 (`ping`/`pong` clock sync and `client.perf`
 //! reports, docs/17 §3.8), FR-EXT-005 (`sensor.announce` validation) and the
 //! protocol part of FR-DET-009 (`spike_delay`, `aim.retract`). One task per
 //! client: it sends what the hub queued for that client and handles the
-//! client's messages; it never touches session state (A5).
+//! client's messages; it never touches session state (A5). A `cmd` goes to
+//! the session actor as a message.
 
 use crate::{
     camera::debug::{DebugClient, DebugMode},
@@ -252,7 +253,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             }
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
-                    if handle_text(&mut socket, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
+                    if handle_text(&mut socket, &state, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
                 }
                 Some(Ok(Message::Binary(bytes))) => {
                     let reply = match protocol::classify_client_frame(&bytes) {
@@ -380,6 +381,7 @@ fn ack(id: Option<&Value>, result: Result<Value, (&str, String)>) -> String {
 
 async fn handle_text(
     socket: &mut WebSocket,
+    state: &AppState,
     hub: &Hub,
     client: &ClientHandle,
     debug: &DebugClient<'_>,
@@ -471,16 +473,20 @@ async fn handle_text(
             };
             return socket.send(Message::Text(error)).await;
         }
-        "cmd" => hub.push_control(
-            client,
-            ack(
-                id,
-                Err((
-                    "not_implemented",
-                    "WebSocket commands are not implemented yet; use the REST API".into(),
-                )),
-            ),
-        ),
+        "cmd" => {
+            // The session actor runs the command (A5). This client waits
+            // for the reply, so its commands run in the order it sent them.
+            let result = match data.get("name").and_then(Value::as_str) {
+                Some(name) => {
+                    let args = data.get("args").cloned().unwrap_or(Value::Null);
+                    crate::session_api::command(state, name.to_owned(), args)
+                        .await
+                        .map_err(|error| (error.code, error.message))
+                }
+                None => Err(("invalid_args", "name must be a command name".to_owned())),
+            };
+            hub.push_control(client, ack(id, result));
+        }
         "hello" => {
             return socket
                 .send(Message::Text(error_message(

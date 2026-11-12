@@ -4,9 +4,9 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 1. WebSocket commands and perf channel (FR-NET-002, FR-NET-005)
 
-- [ ] 1.1 Add tests `fr_net_002_cmd_*` for a known command, an unknown command and a command error. Verify: they fail first.
-- [ ] 1.2 Route `cmd` through the same command handler as REST. Verify: tests 1.1 pass. Update `docs/17` §3.
-- [ ] 1.3 Add the `perf` channel with the docs/17 fields at 1 Hz. Verify: `fr_net_005_station_perf_channel` and the footer reads it.
+- [x] 1.1 Add tests `fr_net_002_cmd_*` for a known command, an unknown command and a command error. Verify: they fail first.
+- [x] 1.2 Route `cmd` through the same command handler as REST. Verify: tests 1.1 pass. Update `docs/17` §3.
+- [x] 1.3 Add the `perf` channel with the docs/17 fields at 1 Hz. Verify: `fr_net_005_station_perf_channel` and the footer reads it.
 
 ## 2. Streams and shot record (FR-DATA-003, FR-SHOT-008)
 

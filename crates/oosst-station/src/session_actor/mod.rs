@@ -37,6 +37,41 @@ use tokio::{
 pub use view::{ShotView, Snapshot};
 pub use wizard::{WizardReply, WizardRequest, WizardStart};
 
+/// A refused session command with its docs/17 §3.7 rejection code. The
+/// WebSocket `ack` sends the code; the REST API sends the message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CommandError {
+    /// `unknown_command`, `invalid_args`, `invalid_state`, `not_found`,
+    /// `storage_error`, `unavailable` or `internal_error`.
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl CommandError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// The command does not agree with the session state.
+    pub fn state(message: impl Into<String>) -> Self {
+        Self::new("invalid_state", message)
+    }
+
+    /// An argument of the command is missing or not valid.
+    pub fn args(message: impl Into<String>) -> Self {
+        Self::new("invalid_args", message)
+    }
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
 /// Time before the flush deadline at which the actor commits trace
 /// samples (one 33 ms tick plus the write; NFR-REL-001).
 const FLUSH_MARGIN: Duration = Duration::from_millis(150);
@@ -131,7 +166,7 @@ pub enum Command {
     Action {
         name: String,
         args: Value,
-        reply: oneshot::Sender<Result<(), String>>,
+        reply: oneshot::Sender<Result<(), CommandError>>,
     },
     CameraShot {
         x_mm: f64,
@@ -245,6 +280,8 @@ pub struct Actor {
     /// Camera samples received and rejected ones by reason (FR-TRK-001,
     /// A10).
     pub(crate) camera_counts: diagnostics::CameraSampleCounts,
+    /// Frame time to `aim` emission of camera samples (FR-NET-005).
+    pub(crate) aim_latency: crate::perf::LatencyWindow,
     /// The actor already reported the current tracking loss from rejected
     /// samples, so a stall report of the input loop does not repeat it.
     pub(crate) camera_loss_reported: bool,
@@ -328,6 +365,7 @@ impl Actor {
             last_aim_us: 0,
             aim_seq: 0,
             camera_counts: diagnostics::CameraSampleCounts::default(),
+            aim_latency: crate::perf::LatencyWindow::default(),
             camera_loss_reported: false,
             camera_provisional: None,
             shot_seq: 0,
@@ -385,6 +423,7 @@ impl Actor {
             state_events: self.state_seq,
             events_broadcast,
             internal_lagged_events,
+            aim_latency_ms: self.aim_latency.percentiles(Instant::now()),
         }
     }
 
@@ -636,13 +675,17 @@ pub async fn run_actor_with_history(
                 Some(Command::Action { name, args, reply }) => {
                     let mut result = actor.action(&name, &args);
                     if result.is_ok() {
-                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                        result = commit_history(&mut actor, writer.as_ref(), &mut saved)
+                            .await
+                            .map_err(|message| CommandError::new("storage_error", message));
                     } else if actor.dirty {
                         // Rejected decisions are logged (A10) even when the
                         // command itself fails.
                         let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
                     }
-                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
+                    failed = result
+                        .as_ref()
+                        .is_err_and(|e| e.message.starts_with("History write failed"));
                     let _ = reply.send(result);
                 }
                 Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {

@@ -33,6 +33,7 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod perf;
 mod presets;
 mod protocol;
 mod security;
@@ -245,6 +246,7 @@ async fn main() -> anyhow::Result<()> {
     }
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
+    tokio::spawn(perf::run(state.clone(), perf::PERIOD));
 
     let mut bound = None;
     let mut last_error = None;

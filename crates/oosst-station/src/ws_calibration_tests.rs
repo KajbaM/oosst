@@ -154,9 +154,9 @@ async fn fr_cal_001_station_applies_roll_at_cal_04() {
     );
 }
 
-async fn ask(
+async fn ask<E: std::fmt::Debug>(
     commands: &mpsc::Sender<Command>,
-    command: impl FnOnce(oneshot::Sender<Result<(), String>>) -> Command,
+    command: impl FnOnce(oneshot::Sender<Result<(), E>>) -> Command,
 ) {
     let (reply, result) = oneshot::channel();
     commands.send(command(reply)).await.expect("command");

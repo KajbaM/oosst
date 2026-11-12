@@ -7,6 +7,7 @@ use crate::history;
 use oosst_core::session::SessionStatus;
 use oosst_core::vision::AimingState;
 use serde_json::{json, Value};
+use std::time::Instant;
 
 impl Actor {
     /// Aim is tracked while running, and in CREATED with preview on
@@ -185,6 +186,7 @@ impl Actor {
         if camera.provisional {
             if let Some(data) = data {
                 self.camera_provisional = Some(sample.seq);
+                self.record_latency(camera.at);
                 self.emit_aim_data(t_us, sample.seq, data);
             }
             return;
@@ -218,7 +220,18 @@ impl Actor {
         if camera.raw_frame.is_some() {
             self.raw_frame = camera.raw_frame;
         }
+        if !sent {
+            self.record_latency(camera.at);
+        }
         self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
+    }
+
+    /// Records the time from the frame time to the `aim` emission
+    /// (`lat_capture_ms`, FR-NET-005).
+    fn record_latency(&mut self, frame_at: Instant) {
+        let now = Instant::now();
+        self.aim_latency
+            .record(now, now.saturating_duration_since(frame_at));
     }
 
     /// A camera sample without an aim point: the aiming machine sees the

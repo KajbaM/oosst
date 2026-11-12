@@ -37,7 +37,7 @@ import ShortcutHelp from './ShortcutHelp';
 import { useGlobalShortcuts, useShortcutAction, useShortcutBindings, dispatchShortcut } from './shortcuts';
 import ShotSummary, { DistancePanel } from './ShotSummary';
 import ShotTable from './ShotTable';
-import { stationBanners, useStationStatus } from './stationStatus';
+import { stationBanners, useStationStatus, type StationPerf } from './stationStatus';
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
@@ -127,6 +127,7 @@ export default function App() {
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const snapshotHandler = useRef<((snapshot: Snapshot) => void) | null>(null);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
+  const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
   const connected = streamStatus?.state === 'connected';
   const [view, setView] = useState<'live' | 'settings' | 'history' | 'diagnostics'>('live');
   const [historySelection, setHistorySelection] = useState<{ id: string | null; shot: number | null }>({
@@ -284,6 +285,9 @@ export default function App() {
               level: decision.level_dbfs,
               id: event.seq ?? Date.now(),
             });
+        } else if (event.type === 'perf' && typeof event.data === 'object' && event.data !== null) {
+          // FR-NET-005: the station perf channel feeds the footer (1 Hz).
+          setStationPerf({ ...(event.data as Omit<StationPerf, 'received_ms'>), received_ms: Date.now() });
         } else if (event.type === 'tracking_lost') {
           liveTrace.observe_absence(event.t_us ?? 0);
           refreshTrace();
@@ -1144,6 +1148,7 @@ export default function App() {
         snapshot={snapshot}
         status={status}
         traceTrackingPct={traceTrackingPct}
+        perf={stationPerf}
         tracePoints={trace?.points ?? 0}
       />
       {helpOpen && (

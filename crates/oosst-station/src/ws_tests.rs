@@ -34,6 +34,7 @@ struct Station {
     hub: Hub,
     stats: Arc<StationStats>,
     commands: mpsc::Sender<Command>,
+    state: AppState,
 }
 
 async fn station(config: HubConfig, simulate: bool) -> Station {
@@ -82,13 +83,14 @@ async fn station_with(
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
-    let app = crate::router(state, security::Policy::new(addr.port(), &[]));
+    let app = crate::router(state.clone(), security::Policy::new(addr.port(), &[]));
     tokio::spawn(async move { axum::serve(listener, app).await });
     Station {
         addr,
         hub,
         stats,
         commands,
+        state,
     }
 }
 
@@ -460,11 +462,6 @@ async fn fr_net_002_subscribe_unsubscribe_and_unknown_messages() {
     assert!(contiguous(&client.aims) && client.aims.keys().next() == Some(&(last + 1)));
     let error = client.request(json!({"type": "teleport", "id": 1})).await;
     assert_eq!(error["data"]["code"], "unknown_type");
-    let ack = client
-        .request(json!({"type": "cmd", "id": "r-1", "data": {"name": "session.pause"}}))
-        .await;
-    assert_eq!(ack["data"]["ok"], false);
-    assert_eq!(ack["data"]["error"]["code"], "not_implemented");
 }
 
 #[tokio::test]
@@ -498,6 +495,9 @@ mod spike;
 
 #[path = "ws_calibration_tests.rs"]
 mod calibration;
+
+#[path = "ws_command_tests.rs"]
+mod commands;
 
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");

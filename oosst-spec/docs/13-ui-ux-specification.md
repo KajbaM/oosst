@@ -69,15 +69,14 @@ The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not
 
   Each item turns amber or red when it crosses its threshold (`appendix-a-configuration-reference.md`, `ui.footer.*`).
 
-  Implementation (FR-UI-001): the UI reads `GET /api/v1/diagnostics` every 2 s. The station counters are cumulative, so the UI calculates rates from the difference between polls:
+  Implementation (FR-UI-001): the UI reads `GET /api/v1/diagnostics` every 2 s. The station `perf` channel (`17` §3.9, FR-NET-005) gives the capture and processing fps, the drops, the tracking quality, the pipeline latency and the CPU. When the newest `perf` message is older than 3 s, the UI calculates these values from the polls. The station counters are cumulative, so the UI calculates rates from the difference between polls:
   - Capture and processing fps over the newest 5 s. Amber below `fps_warn_pct` of the mode fps, red below 50 %.
   - Drops over 60 s. Amber above 0, red above 1 % of the frames.
   - Tracking quality over 10 s (FR-TRK-005), from the core. Camera: valid tracker samples / processed samples. Simulator: received samples / expected samples of the live trace. Amber below `tracking_warn_pct`, red more than 10 points below it.
-  - Latency p50/p95 from the stream client, and the vision time per frame. Amber or red above `latency_warn_ms`.
+  - Latency p50/p95 from the stream client. The pipeline latency p50/p95 from `perf`, else the vision time per frame. Amber or red above `latency_warn_ms`.
   - Calibration age. Red when there is no calibration, amber after `calibration_age_warn_days`.
   - Microphone level, storage state and connected clients.
-
-  CPU % is not shown: the station does not measure it yet.
+  - CPU % of one core, only from `perf`. Amber above `cpu_warn_pct`.
 - **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch.
 - **Toasts:** command results, rejected sounds (optional), pairing events.
 

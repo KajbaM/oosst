@@ -5,7 +5,7 @@
 
 use super::episodes::{EpisodeChange, EpisodeConfig, EpisodeTracker};
 use super::view::{unix_ms, AuditRecord, PhaseInfo, SessionActions, Snapshot};
-use super::{Actor, NewSessionSpec};
+use super::{Actor, CommandError, NewSessionSpec};
 use crate::presets;
 use oosst_core::geometry::InterpolationLimits;
 use oosst_core::session::{
@@ -188,8 +188,8 @@ impl Actor {
     }
 
     /// A session command (docs/17 §3.7 names) applied to the engine at the
-    /// current session time.
-    pub fn action(&mut self, name: &str, args: &Value) -> Result<(), String> {
+    /// current session time. The error has the docs/17 §3.7 rejection code.
+    pub fn action(&mut self, name: &str, args: &Value) -> Result<(), CommandError> {
         self.refresh_clock();
         let command = match name {
             "session.start" => EngineCommand::Start,
@@ -198,14 +198,14 @@ impl Actor {
             "session.resume" => EngineCommand::Resume,
             "session.end" => EngineCommand::End,
             "session.preview" => EngineCommand::SetPreview {
-                on: bool_arg(args, "on")?,
+                on: bool_arg(args, "on").map_err(CommandError::args)?,
             },
             "session.sighter" => EngineCommand::SetSighter {
-                on: bool_arg(args, "on")?,
+                on: bool_arg(args, "on").map_err(CommandError::args)?,
             },
             "session.phase.next" => EngineCommand::NextPhase,
             "session.discard" => EngineCommand::Discard {
-                confirm: bool_arg(args, "confirm")?,
+                confirm: bool_arg(args, "confirm").map_err(CommandError::args)?,
             },
             "session.discard.undo" => EngineCommand::UndoDiscard,
             "timer.skip" => EngineCommand::Skip,
@@ -214,7 +214,9 @@ impl Actor {
                     .get("seconds")
                     .and_then(Value::as_f64)
                     .filter(|s| s.is_finite() && *s > 0.0)
-                    .ok_or("Argument seconds must be a positive number")?;
+                    .ok_or_else(|| {
+                        CommandError::args("Argument seconds must be a positive number")
+                    })?;
                 EngineCommand::Extend {
                     added_us: (seconds * 1e6) as i64,
                 }
@@ -222,37 +224,67 @@ impl Actor {
             "target.confirm" => EngineCommand::ConfirmTargetSwap,
             "shot.undo" => EngineCommand::Undo,
             "shot.delete" => EngineCommand::Delete {
-                shot_id: shot_arg(args)?,
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
             },
             "shot.restore" => EngineCommand::Restore {
-                shot_id: shot_arg(args)?,
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
             },
             "shot.set_kind" => EngineCommand::ChangeKind {
-                shot_id: shot_arg(args)?,
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
                 kind: serde_json::from_value::<ShotKind>(
                     args.get("kind").cloned().unwrap_or_default(),
                 )
-                .map_err(|_| "Argument kind must be match, sighter, practice or calibration")?,
+                .map_err(|_| {
+                    CommandError::args(
+                        "Argument kind must be match, sighter, practice or calibration",
+                    )
+                })?,
             },
             "shot.promote" => {
                 let id = args
                     .get("sound_event_id")
                     .and_then(Value::as_u64)
-                    .ok_or("Argument sound_event_id must be an event id")?;
-                return self.promote(id);
+                    .ok_or_else(|| {
+                        CommandError::args("Argument sound_event_id must be an event id")
+                    })?;
+                return self.promote(id).map_err(CommandError::state);
             }
-            "sim.shot" => return self.simulated_shot(),
-            _ => return Err(format!("Unknown session command {name}")),
+            "sim.shot" => return self.simulated_shot().map_err(CommandError::state),
+            _ => {
+                return Err(CommandError::new(
+                    "unknown_command",
+                    format!("Unknown session command {name}"),
+                ))
+            }
         };
-        self.apply_command(command)
+        self.try_command(command)
     }
 
     pub(crate) fn apply_command(&mut self, command: EngineCommand) -> Result<(), String> {
+        self.try_command(command).map_err(|error| error.message)
+    }
+
+    /// Applies an engine command. The error code comes from the engine
+    /// error (docs/17 §3.7).
+    fn try_command(&mut self, command: EngineCommand) -> Result<(), CommandError> {
+        use oosst_core::session::SessionError;
         let t_us = self.clock_us;
-        let engine = self.engine.as_mut().ok_or("No session is active")?;
+        let engine = self
+            .engine
+            .as_mut()
+            .ok_or_else(|| CommandError::state("No session is active"))?;
         let effects = engine
             .apply_mut(&SessionEvent::new(t_us, command))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                let code = match error {
+                    SessionError::UnknownShot(_) => "not_found",
+                    SessionError::DiscardNotConfirmed | SessionError::InvalidExtension => {
+                        "invalid_args"
+                    }
+                    _ => "invalid_state",
+                };
+                CommandError::new(code, error.to_string())
+            })?;
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())

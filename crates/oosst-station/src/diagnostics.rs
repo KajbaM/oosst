@@ -123,6 +123,9 @@ pub struct ActorDiagnostics {
     pub events_broadcast: u64,
     /// Events lost inside the actor's own staging queue (should stay 0).
     pub internal_lagged_events: u64,
+    /// Frame time to `aim` emission over the last 5 s of camera samples
+    /// (`lat_capture_ms`, NFR-LAT-001); `None` without camera samples.
+    pub aim_latency_ms: Option<crate::perf::Latency>,
 }
 
 /// Camera sample counters of the session actor (FR-TRK-001, A10).
@@ -164,7 +167,9 @@ impl CameraSampleCounts {
     }
 }
 
-async fn actor_snapshot(commands: &mpsc::Sender<Command>) -> Result<ActorDiagnostics, String> {
+pub(crate) async fn actor_snapshot(
+    commands: &mpsc::Sender<Command>,
+) -> Result<ActorDiagnostics, String> {
     let (reply, result) = oneshot::channel();
     commands
         .try_send(Command::Diagnostics(reply))
