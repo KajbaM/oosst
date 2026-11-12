@@ -66,6 +66,9 @@ struct PipelineCounters {
     exposure_unknown: AtomicU64,
     /// Latest tracker counters (gating, spikes, drops), for diagnostics.
     tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
+    /// The scale hints of the current tracker configuration: expected
+    /// radius and radius gate (docs/10 §4.2), for diagnostics.
+    tracker_scale: arc_swap::ArcSwapOption<oosst_core::vision::ScaleHints>,
     /// Latest per-method detector work counters (FR-SET-004), copied from
     /// the vision worker's detector after each frame.
     detection: arc_swap::ArcSwapOption<DetectionSnapshot>,
@@ -144,6 +147,7 @@ impl Default for PipelineCounters {
             session_capture: AtomicBool::new(false),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
             held: arc_swap::ArcSwapOption::empty(),
+            tracker_scale: arc_swap::ArcSwapOption::empty(),
             latest_frame: arc_swap::ArcSwapOption::empty(),
             started_at: Instant::now(),
             elapsed_us: AtomicU64::new(0),
@@ -334,6 +338,7 @@ impl PipelineCounters {
             "processing_mean_us": self.processing_us.load(Ordering::Relaxed) / processed.max(1),
             "detections": self.detected.load(Ordering::Relaxed),
             "tracker": self.tracker.load_full().map(|counters| *counters),
+            "tracker_scale": self.tracker_scale.load_full().map(|scale| *scale),
             "detection": self.detection.load_full().map(|snapshot| snapshot.to_json()),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),

@@ -89,9 +89,15 @@ impl ShotDecider {
             }
             let fire_mode = snapshot.fire_mode.unwrap_or(sound.fire_mode);
             let params = GateParams::from_settings(&settings, fire_mode);
+            // The A/V offset of the current calibration version of the
+            // session target, else the app setting (docs/09 §6, FR-CAL-006).
+            let av_offset_us = state
+                .camera_settings
+                .calibration_version(&snapshot.target_id)
+                .map_or(settings.av_offset_us, |version| version.params.av_offset_us);
             let t_shot_us = oosst_core::geometry::shot_time_us(
                 sound.onset_us,
-                i64::from(settings.av_offset_us),
+                i64::from(av_offset_us),
                 fire_mode.delay_us(&settings),
             );
             let interp_max_us = camera_id.map_or(DEFAULT_INTERP_MAX_US, |id| {
@@ -672,6 +678,54 @@ mod tests {
         );
         next.poll(&mut decider).await;
         assert_eq!(next.events()[6]["reason_code"], "paused");
+    }
+
+    /// docs/09 §6: the A/V offset of the current calibration version of
+    /// the session target applies (FR-CAL-006). The app setting applies
+    /// only when the target has no version.
+    #[tokio::test]
+    async fn fr_cal_006_shot_time_uses_the_av_offset_of_the_current_version() {
+        let at = Instant::now();
+        let mut h = harness(
+            store(at, -500, 2_500, steady),
+            json!({"av_offset_us": 14_000, "shot": {"delay_us": {"dry": 0}}}),
+        );
+        h.snapshot.target_id = "issf_10m_air_pistol".to_owned();
+        let mut decider = ShotDecider::default();
+        let t_shot = |shots: &[Instant], onset: Instant| {
+            shots
+                .last()
+                .expect("shot")
+                .duration_since(onset)
+                .as_micros() as i64
+        };
+        let onset = at - Duration::from_millis(30);
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.poll(&mut decider).await;
+        let shots = h.shots.lock().expect("shots").clone();
+        assert!((t_shot(&shots, onset) - 14_000).abs() <= 1, "app offset");
+        // An accepted tap test stores a version with a 9 ms offset.
+        let params = oosst_core::geometry::CalibrationParams {
+            av_offset_us: 9_000,
+            ..Default::default()
+        };
+        h.state.camera_settings.set_calibration_version(
+            "issf_10m_air_pistol",
+            camera::CalibrationVersion {
+                id: "tap-test".to_owned(),
+                params,
+            },
+        );
+        let onset = at + Duration::from_millis(700);
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.poll(&mut decider).await;
+        let shots = h.shots.lock().expect("shots").clone();
+        assert_eq!(shots.len(), 2, "{:?}", h.events());
+        assert!((t_shot(&shots, onset) - 9_000).abs() <= 1, "version offset");
+        assert_eq!(
+            h.events()[1]["t_shot_us"].as_i64(),
+            Some(h.events()[1]["onset_us"].as_i64().expect("onset") + 9_000)
+        );
     }
 
     #[tokio::test]

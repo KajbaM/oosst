@@ -868,6 +868,7 @@ async fn camera_lock_scale(
         &id,
         &request.target_id,
         history::calibration::VersionReason::Wizard,
+        calibration_sync::CameraChange::Scale,
     )
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
@@ -894,6 +895,7 @@ async fn camera_set_zero(
         &id,
         &request.target_id,
         history::calibration::VersionReason::Manual,
+        calibration_sync::CameraChange::Zero,
     )
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;

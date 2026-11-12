@@ -4,9 +4,10 @@
 //! The core calculates the new zero (`zero_after_change`) and plans the
 //! change (`plan_zero_change`). The session actor applies the plan through
 //! the same path as a last-shot correction (`POST
-//! /api/v1/session/correct-shot`). Camera sessions keep Z in the camera
-//! calibration of the selected device and target. Simulator sessions keep Z
-//! in the session (docs/10 §6.6–6.7).
+//! /api/v1/session/correct-shot`). Camera sessions start from Z of the
+//! current calibration version, else of the camera calibration of the
+//! selected device and target, and store the new Z in both. Simulator
+//! sessions keep Z in the session (docs/10 §6.6–6.7).
 
 use crate::history::calibration::VersionReason;
 use crate::session_actor::Command;
@@ -69,12 +70,15 @@ pub async fn change_zero(
     } else {
         None
     };
-    let zero_old = match &camera {
-        Some((_, x_mm, y_mm)) => AimPosition {
+    // The current version is the source of truth for Z (docs/10 §8).
+    let version_zero = crate::calibration_sync::version_zero(&state, &current.target_id);
+    let zero_old = match (&camera, version_zero) {
+        (Some(_), Some([x_mm, y_mm])) => AimPosition { x_mm, y_mm },
+        (Some((_, x_mm, y_mm)), None) => AimPosition {
             x_mm: *x_mm,
             y_mm: *y_mm,
         },
-        None => AimPosition {
+        (None, _) => AimPosition {
             x_mm: current.zero_x_mm,
             y_mm: current.zero_y_mm,
         },
@@ -107,9 +111,15 @@ pub async fn change_zero(
             ZeroChange::Nudge { .. } => VersionReason::Nudge,
             ZeroChange::Set { .. } => VersionReason::Manual,
         };
-        crate::calibration_sync::record(&state, &device, &current.target_id, reason)
-            .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+        crate::calibration_sync::record(
+            &state,
+            &device,
+            &current.target_id,
+            reason,
+            crate::calibration_sync::CameraChange::Zero,
+        )
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
         camera_zero = json!({"zero_x_mm": updated.zero_x_mm, "zero_y_mm": updated.zero_y_mm});
     }
     let session = snapshot(&state).await?;

@@ -344,6 +344,63 @@ async fn fr_cal_004_wizard_scale_lock_stores_the_scenario_scale() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// The scale hints of the tracker of the simulated camera.
+async fn tracker_scale(port: u16) -> Value {
+    let performance = request(
+        port,
+        "GET",
+        "/api/v1/devices/cameras/oosst-sim-camera/performance",
+        None,
+    )
+    .await;
+    performance["tracker_scale"].clone()
+}
+
+/// docs/10 §4.2: the tracker takes its expected radius and its radius gate
+/// from the locked scale of the current version, s_locked × R_ref. The
+/// accept changes the gate from the next frame (FR-CAL-004, FR-CAL-015).
+#[tokio::test]
+async fn fr_cal_004_scale_lock_accept_changes_the_tracker_radius_gate() {
+    let folder = folder("scale-gate");
+    let station = start(&folder, &["--simulate", SCALE_LOCK]).await;
+    let port = station.port;
+    request(port, "POST", WIZARD, Some(json!({"step": "scale_lock"}))).await;
+    // The step measures the radius: the tracker holds no radius.
+    wait_for("the measured radius", Duration::from_secs(20), async || {
+        let scale = tracker_scale(port).await;
+        scale["radius_locked"] == false && scale["r_expected"].is_null()
+    })
+    .await;
+    let mut state = Value::Null;
+    wait_for("the scale lock", Duration::from_secs(20), async || {
+        state = request(port, "GET", WIZARD, None).await;
+        !state["wizard"]["scale_lock"].is_null()
+    })
+    .await;
+    let s_locked = state["wizard"]["scale_lock"]["s_locked"]
+        .as_f64()
+        .expect("s_locked");
+    request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    let expected = s_locked * 29.75;
+    // The wizard ends the step before the handler stores the version, so
+    // the tracker can use the camera calibration for a few frames first.
+    let mut scale = Value::Null;
+    wait_for(
+        "the locked radius gate",
+        Duration::from_secs(10),
+        async || {
+            scale = tracker_scale(port).await;
+            scale["radius_locked"] == true && scale["px_per_mm"].as_f64() == Some(s_locked)
+        },
+    )
+    .await;
+    let r_expected = scale["r_expected"].as_f64().expect("r_expected");
+    assert!((r_expected - expected).abs() < 1e-9, "{scale}");
+    assert_eq!(scale["px_per_mm"].as_f64(), Some(s_locked), "{scale}");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The horizontal sweep, then the vertical sweep: a 1 s hold at the end of
 /// the horizontal sweep, a 0.5 s move to the start of the vertical sweep,
 /// and a 1.5 s hold. The script runs on session time (docs/19 §4.5).
@@ -480,6 +537,19 @@ async fn fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station() {
         Some(3)
     );
     assert_eq!(detail["analysis"]["shots"], 0, "{}", detail["analysis"]);
+
+    // docs/10 §8: a nudge starts from the MPI zero of the wizard version,
+    // also in simulator mode, and keeps its scale.
+    let nudge = json!({"change": {"kind": "nudge", "direction": "up", "step_mm": 0.5}, "scope": "from_now"});
+    request(port, "POST", "/api/v1/session/zero", Some(nudge)).await;
+    let path = format!("/api/v1/calibration-profiles/current?target_id={TARGET}");
+    let current = request(port, "GET", &path, None).await;
+    let nudged = &current["version"]["params"];
+    assert_eq!(current["version"]["reason"], "nudge", "{current}");
+    assert_eq!(nudged["zero_mm"][0], version["params"]["zero_mm"][0]);
+    let zero_y = version["params"]["zero_mm"][1].as_f64().expect("zero");
+    assert!(near(&nudged["zero_mm"][1], zero_y + 0.5, 1e-9), "{current}");
+    assert_eq!(nudged["scale"], version["params"]["scale"]);
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }

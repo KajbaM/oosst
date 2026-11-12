@@ -229,6 +229,15 @@ mod tests {
             assert!((jolted.y_mm - trajectory.aim_at(start_us).y_mm).abs() > 0.5);
         }
         assert!(delays_us.iter().any(|delay| *delay != 0), "the taps jitter");
+        // The tap step ignores a sound less than 1 s after a tap. The
+        // detected audio onsets jitter, so the taps keep a margin.
+        for pair in truth.shots.windows(2) {
+            let spacing_us = pair[1].onset_us - pair[0].onset_us;
+            assert!(
+                spacing_us >= crate::wizard::TAP_MIN_SPACING_US + 250_000,
+                "tap spacing {spacing_us} µs"
+            );
+        }
 
         // Calibration shots: AT-CAL-06 positions, the zero changes by (−2, −2).
         let (shots, trajectory, target) = load(SHOTS);

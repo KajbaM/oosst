@@ -4,7 +4,9 @@
 //! - `load` gives the current versions of the current equipment profile
 //!   to the camera path. The camera path never reads the library (A4).
 //! - `record` stores a new version after a change of a camera calibration
-//!   (scale lock, zero entry, nudge, last-shot correction).
+//!   (scale lock, zero entry, nudge, last-shot correction). It starts from
+//!   the current version and takes only the changed values, so the current
+//!   version stays the source of truth for the scale and the zero.
 //! - `import` stores the camera calibrations of the station settings file
 //!   as `import` versions at startup.
 //!
@@ -94,17 +96,53 @@ pub async fn load(state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
-/// Stores a version of the current equipment profile and the target with
-/// the scale and the zero of the camera calibration of `device_id`. Then
-/// makes it current in the camera path (FR-CAL-015). Does nothing for a
+/// The values of a camera calibration that [`record`] takes into a new
+/// version (docs/10 §8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameraChange {
+    /// The locked scale of a scale lock.
+    Scale,
+    /// The zero of a nudge, a numeric zero or a last-shot correction.
+    Zero,
+    /// The scale and the zero: the import of the settings file.
+    All,
+}
+
+/// The library and the equipment profile where a change of the target is
+/// stored. Simulator mode stores a change only when the wizard stored a
+/// version of the target, because the camera path then uses that version.
+fn version_context(state: &AppState, target_id: &str) -> Option<(Arc<HistoryStore>, String)> {
+    context(state).or_else(|| {
+        state
+            .camera_settings
+            .calibration_version(target_id)
+            .and_then(|_| wizard_context(state).ok())
+    })
+}
+
+/// The zero of the current version of the target, if one is loaded. The
+/// current version is the source of truth for Z (docs/10 §8).
+pub fn version_zero(state: &AppState, target_id: &str) -> Option<[f64; 2]> {
+    state
+        .camera_settings
+        .calibration_version(target_id)
+        .map(|version| version.params.zero_mm)
+}
+
+/// Stores a version of the current equipment profile and the target. The
+/// current version gives all values, and `change` selects the values that
+/// come from the camera calibration of `device_id`. Without a version, the
+/// scale and the zero come from the camera calibration. Then makes the new
+/// version current in the camera path (FR-CAL-015). Does nothing for a
 /// camera that is not selected, or when the values do not change.
 pub async fn record(
     state: &AppState,
     device_id: &str,
     target_id: &str,
     reason: VersionReason,
+    change: CameraChange,
 ) -> Result<(), String> {
-    let Some((history, equipment_id)) = context(state) else {
+    let Some((history, equipment_id)) = version_context(state, target_id) else {
         return Ok(());
     };
     let settings = state.camera_settings.snapshot();
@@ -118,11 +156,26 @@ pub async fn record(
         return Ok(());
     };
     let current = state.camera_settings.calibration_version(target_id);
-    let base = match &current {
-        Some(version) => version.params.clone(),
-        None => CalibrationParams::from_settings(&state.app_settings.current()),
+    let params = match (&current, change) {
+        (None, _) => with_camera(
+            CalibrationParams::from_settings(&state.app_settings.current()),
+            calibration,
+        ),
+        (Some(version), CameraChange::All) => with_camera(version.params.clone(), calibration),
+        (Some(version), CameraChange::Zero) => CalibrationParams {
+            zero_mm: [calibration.zero_x_mm, calibration.zero_y_mm],
+            ..version.params.clone()
+        },
+        (Some(version), CameraChange::Scale) => {
+            let mut params = with_camera(version.params.clone(), calibration);
+            params.zero_mm = version.params.zero_mm;
+            // The measured radius gives R_ref = r / s (docs/10 §4.2).
+            if let Some(radius_px) = calibration.radius_px {
+                params.scale.r_ref_mm = Some(radius_px / calibration.px_per_nominal_mm);
+            }
+            params
+        }
     };
-    let params = with_camera(base, calibration);
     if current.is_some_and(|version| version.params == params) {
         return Ok(());
     }
@@ -241,9 +294,17 @@ pub fn wizard_base(
         .camera_settings
         .aim_calibration(&device_id, target_id)?;
     let camera = calibration.camera;
+    // Without a version, the shot decision applies the A/V offset of the
+    // app settings (docs/09 §6). A wizard version keeps that offset.
     let params = match state.camera_settings.calibration_version(target_id) {
         Some(version) => version.params.clone(),
-        None => with_camera(CalibrationParams::default(), &camera),
+        None => with_camera(
+            CalibrationParams {
+                av_offset_us: state.app_settings.current().av_offset_us,
+                ..CalibrationParams::default()
+            },
+            &camera,
+        ),
     };
     Ok((params, camera.image_width, camera.image_height))
 }
@@ -284,6 +345,11 @@ async fn store(
         })
         .await?;
     let version = parse(&row)?.ok_or("The new calibration version was not stored")?;
+    // The settings file agrees with the version, so the import at the next
+    // start adds no version with older values (docs/16 §4.7a).
+    state
+        .camera_settings
+        .mirror_version(target_id, &version.params)?;
     state
         .camera_settings
         .set_calibration_version(target_id, version);
@@ -306,6 +372,7 @@ pub async fn import(state: &AppState) -> Result<(), String> {
                 device_id,
                 &calibration.target_id,
                 VersionReason::Import,
+                CameraChange::All,
             )
             .await?;
         }

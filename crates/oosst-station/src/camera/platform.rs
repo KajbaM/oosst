@@ -726,27 +726,25 @@ fn nominal_period_us(mode: &CameraModeSetting) -> i64 {
 }
 
 /// Tracker configuration from the app settings and, during a camera
-/// session, the session target's calibration (radius lock, scale).
+/// session, the session target's calibration: the current version, else
+/// the camera calibration (docs/10 §4.2).
 fn tracker_config(
     settings: &CameraSettingsStore,
     device_id: &str,
     app: &oosst_core::settings::Settings,
     target_id: Option<&String>,
     period_us: i64,
-    (width, height): (u32, u32),
+    size: (u32, u32),
     measure_radius: bool,
 ) -> oosst_core::vision::TrackerConfig {
     // The scale lock measures the radius, so it does not hold it
     // (FR-CAL-004).
-    let scale = target_id
-        .and_then(|target| settings.calibration_for(device_id, target))
-        .filter(|c| c.image_width == width && c.image_height == height)
-        .map(|c| oosst_core::vision::ScaleHints {
-            r_expected: c.radius_px.filter(|_| !measure_radius),
-            radius_locked: c.radius_px.is_some() && !measure_radius,
-            px_per_mm: Some(c.px_per_nominal_mm),
-        })
-        .unwrap_or_default();
+    let scale = settings.tracker_scale(
+        device_id,
+        target_id.map(String::as_str),
+        size,
+        measure_radius,
+    );
     oosst_core::vision::TrackerConfig::from_settings(app, period_us, scale)
         .or_else(|error| {
             tracing::warn!(?error, "invalid tracking settings; using defaults");
@@ -836,6 +834,9 @@ fn stream_pipeline(
             let mut target = settings.tracking.target_id.load_full();
             let measure_radius = &settings.tracking.measure_radius;
             let mut measuring = measure_radius.load(Ordering::Acquire);
+            // A new calibration version rebuilds the configuration
+            // (FR-CAL-015). Only the `Arc` is compared (A4).
+            let mut versions = settings.calibration_versions();
             let mut tracker = oosst_core::vision::Tracker::new(tracker_config(
                 settings,
                 id,
@@ -845,6 +846,11 @@ fn stream_pipeline(
                 (format.width, format.height),
                 measuring,
             ));
+            // The scale hints are visible in diagnostics (docs/10 §4.2).
+            let mut scale = tracker.config().scale;
+            counters
+                .tracker_scale
+                .store(Some(std::sync::Arc::new(scale)));
             let mut detector = build_detector(&app);
             // The luma buffer of the next frame. It is the buffer of an
             // earlier frame when no reader holds that frame (A4).
@@ -855,14 +861,16 @@ fn stream_pipeline(
                     continue;
                 };
                 let processing_started_at = std::time::Instant::now();
-                let (now_app, now_target, now_measuring) = (
+                let (now_app, now_target, now_measuring, now_versions) = (
                     settings.tracking.app.load_full(),
                     settings.tracking.target_id.load_full(),
                     measure_radius.load(Ordering::Acquire),
+                    settings.calibration_versions(),
                 );
                 if !std::sync::Arc::ptr_eq(&now_app, &app)
                     || now_target != target
                     || now_measuring != measuring
+                    || !std::sync::Arc::ptr_eq(&now_versions, &versions)
                 {
                     if !std::sync::Arc::ptr_eq(&now_app, &app) {
                         let kept = same_detection(&now_app, &app).then(|| detector.stats());
@@ -873,7 +881,8 @@ fn stream_pipeline(
                             detector.restore_stats(stats);
                         }
                     }
-                    (app, target, measuring) = (now_app, now_target, now_measuring);
+                    (app, target, measuring, versions) =
+                        (now_app, now_target, now_measuring, now_versions);
                     tracker.set_config(tracker_config(
                         settings,
                         id,
@@ -883,6 +892,12 @@ fn stream_pipeline(
                         (format.width, format.height),
                         measuring,
                     ));
+                    if tracker.config().scale != scale {
+                        scale = tracker.config().scale;
+                        counters
+                            .tracker_scale
+                            .store(Some(std::sync::Arc::new(scale)));
+                    }
                 }
                 let mut luma = std::mem::take(&mut spare_luma);
                 let geometry = FrameGeometry {

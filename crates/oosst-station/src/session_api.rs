@@ -325,11 +325,15 @@ pub async fn correct_shot(
                 .calibrations
                 .get(&format!("{device}|{}", current.target_id))
             {
+                // The current version is the source of truth for Z.
+                let [x_mm, y_mm] =
+                    crate::calibration_sync::version_zero(&state, &current.target_id)
+                        .unwrap_or([calibration.zero_x_mm, calibration.zero_y_mm]);
                 let updated = camera::set_zero(
                     device,
                     &current.target_id,
-                    calibration.zero_x_mm + plan.dx_mm,
-                    calibration.zero_y_mm + plan.dy_mm,
+                    x_mm + plan.dx_mm,
+                    y_mm + plan.dy_mm,
                     &state.camera_settings,
                 )
                 .map_err(|error| (StatusCode::CONFLICT, error))?;
@@ -338,6 +342,7 @@ pub async fn correct_shot(
                     device,
                     &current.target_id,
                     crate::history::calibration::VersionReason::LastShot,
+                    crate::calibration_sync::CameraChange::Zero,
                 )
                 .await
                 .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;

@@ -267,6 +267,7 @@ h = h_eye + (H_target_real − h_eye) · D / D_nom
 - The first version event of a camera session is at t = 0, when no camera sample came before it. A first version after samples without a version (simulator mode with the wizard) has its event at the time of its first frame.
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).
 - Without a version (simulator mode, no library), the station uses the scale and zero of the camera calibration in the station settings file, with the default orientation, roll and reference pixel.
+- The current version is the source of truth for the scale and Z. A nudge, a numeric zero entry, a last-shot correction and a scale lock start from the current version and change only their own values. Thus a later change keeps a wizard MPI zero or scale lock. The station writes Z and the locked scale of each new version to the camera calibration in the settings file, so the import at startup (`16` §4.7a) adds no version with older values. In simulator mode, after the wizard stored a version of the target, a later change also stores a version.
 - Raw detections (u_r, v_r, r) are stored with each camera sample in `aim.v1`. The stream stores the raw frame size and the auto-scale estimate of the camera path (`16` §4.7a). Therefore:
   - a later correction can be applied retroactively (§6.7);
   - analysis tools can compare raw and calibrated values;
