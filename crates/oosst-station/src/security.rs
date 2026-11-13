@@ -12,6 +12,7 @@
 //! (A10).
 
 use crate::diagnostics::StationStats;
+use arc_swap::ArcSwap;
 use axum::{
     extract::{Request, State},
     http::{header, HeaderMap, Method, StatusCode},
@@ -40,6 +41,13 @@ pub enum Rejection {
 pub struct Policy {
     hosts: BTreeSet<String>,
     origins: BTreeSet<String>,
+}
+
+/// The policy of the guard. A writer replaces it in one atomic step.
+pub type SharedPolicy = Arc<ArcSwap<Policy>>;
+
+pub fn shared(policy: Policy) -> SharedPolicy {
+    Arc::new(ArcSwap::from_pointee(policy))
 }
 
 /// `scheme://authority` of an origin, lower-cased, or `None` if malformed.
@@ -96,6 +104,17 @@ impl Policy {
         Self::new(port, &extra)
     }
 
+    /// This policy plus the LAN host names (`host:port`, lower case) and
+    /// their `http://` origins (FR-NET-001, docs/14 §9).
+    pub fn with_lan_hosts(&self, hosts: &BTreeSet<String>) -> Self {
+        let mut policy = self.clone();
+        for host in hosts {
+            policy.hosts.insert(host.clone());
+            policy.origins.insert(format!("http://{host}"));
+        }
+        policy
+    }
+
     pub fn host_allowed(&self, host: Option<&str>) -> bool {
         host.is_some_and(|host| self.hosts.contains(&host.trim().to_ascii_lowercase()))
     }
@@ -130,13 +149,17 @@ impl Policy {
 /// Middleware state.
 #[derive(Clone)]
 pub struct Guard {
-    pub policy: Arc<Policy>,
+    pub policy: SharedPolicy,
     pub stats: Arc<StationStats>,
 }
 
 /// Axum middleware applying [`Policy::check`] to every request.
 pub async fn guard(State(guard): State<Guard>, request: Request, next: Next) -> Response {
-    match guard.policy.check(request.method(), request.headers()) {
+    let checked = guard
+        .policy
+        .load()
+        .check(request.method(), request.headers());
+    match checked {
         Ok(()) => next.run(request).await,
         Err(rejection) => {
             guard.stats.security_rejected(rejection);

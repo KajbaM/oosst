@@ -14,8 +14,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 3. LAN binding (FR-NET-001)
 
-- [ ] 3.1 Add station tests `fr_net_001_default_binds_loopback_only`, `fr_net_001_lan_enabled_binds_all_interfaces`, `fr_net_001_lan_host_names_pass_the_host_check`, `fr_net_001_remote_without_token_gets_401` and `fr_net_003_remote_client_is_never_owner`. Verify: they fail first.
-- [ ] 3.2 Bind from `network.lan_enabled`. Add the interface list with the 10 s refresh, the LAN host names and the remote-client rule. Add the interface dependency. Verify: tests 3.1 pass and `cargo deny check` passes.
+- [x] 3.1 Add station tests `fr_net_001_default_binds_loopback_only`, `fr_net_001_lan_enabled_binds_all_interfaces`, `fr_net_001_lan_host_names_pass_the_host_check`, `fr_net_001_remote_without_token_gets_401` and `fr_net_003_remote_client_is_never_owner`. Verify: they fail first.
+- [x] 3.2 Bind from `network.lan_enabled`. Add the interface list with the 10 s refresh, the LAN host names and the remote-client rule. Add the interface dependency. Verify: tests 3.1 pass and `cargo deny check` passes.
 
 ## 4. Pairing endpoints and storage (FR-NET-003)
 

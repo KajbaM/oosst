@@ -35,6 +35,8 @@ struct Station {
     stats: Arc<StationStats>,
     commands: mpsc::Sender<Command>,
     state: AppState,
+    /// The Origin/Host policy of the guard (FR-NET-009).
+    policy: security::SharedPolicy,
 }
 
 async fn station(config: HubConfig, simulate: bool) -> Station {
@@ -58,6 +60,20 @@ async fn station_as(
     input_mode: Option<&str>,
     camera_settings: Arc<camera::CameraSettingsStore>,
     role: Option<crate::access::Role>,
+) -> Station {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    station_on(config, input_mode, camera_settings, role, listener, None).await
+}
+
+/// A station served on `listener`. With `peer`, each request has this
+/// socket peer address in place of the real one (FR-NET-001, FR-NET-003).
+async fn station_on(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    role: Option<crate::access::Role>,
+    listener: TcpListener,
+    peer: Option<SocketAddr>,
 ) -> Station {
     let (commands, receiver) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
@@ -92,11 +108,22 @@ async fn station_as(
         stats: Arc::clone(&stats),
         hub: hub.clone(),
     };
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
-    let mut app = crate::router(state.clone(), security::Policy::new(addr.port(), &[]));
+    let policy = security::shared(security::Policy::new(addr.port(), &[]));
+    let mut app = crate::router(state.clone(), Arc::clone(&policy));
     if let Some(role) = role {
         app = app.layer(axum::Extension(crate::access::TestRole(role)));
+    }
+    if let Some(peer) = peer {
+        // This layer runs after the connection layer of `serve`.
+        app = app.layer(axum::middleware::map_request(
+            move |mut request: axum::extract::Request| async move {
+                request
+                    .extensions_mut()
+                    .insert(axum::extract::ConnectInfo(peer));
+                request
+            },
+        ));
     }
     let app = app.into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -106,6 +133,7 @@ async fn station_as(
         stats,
         commands,
         state,
+        policy,
     }
 }
 
@@ -516,6 +544,9 @@ mod commands;
 
 #[path = "ws_role_tests.rs"]
 mod roles;
+
+#[path = "ws_lan_tests.rs"]
+mod lan;
 
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");

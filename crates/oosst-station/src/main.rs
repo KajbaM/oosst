@@ -15,7 +15,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    net::TcpListener,
     sync::{broadcast, mpsc, oneshot},
     time::{self, MissedTickBehavior},
 };
@@ -34,6 +33,7 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod network;
 mod perf;
 mod presets;
 mod protocol;
@@ -252,29 +252,41 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(device_watch::run(state.clone()));
     tokio::spawn(perf::run(state.clone(), perf::PERIOD));
 
-    let mut bound = None;
-    let mut last_error = None;
-    for port in cli::candidate_ports(options.port, defaults.station.port) {
-        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
-            Ok(listener) => {
-                bound = Some(listener);
-                break;
-            }
-            Err(error) => {
-                tracing::warn!(port, %error, "station port unavailable");
-                last_error = Some(error);
-            }
-        }
-    }
-    let listener = match (bound, last_error) {
-        (Some(listener), _) => listener,
-        (None, Some(error)) => {
-            return Err(error).context("binding OOSST to the local station port")
-        }
-        (None, None) => anyhow::bail!("no station port to bind"),
-    };
+    // `network.lan_enabled` applies at start (`x-apply: restart`, FR-NET-001).
+    let lan_enabled = state.app_settings.current().network.lan_enabled;
+    let listener = network::bind(
+        lan_enabled,
+        cli::candidate_ports(options.port, defaults.station.port),
+    )
+    .await
+    .context("binding the OOSST station port")?;
     let address = listener.local_addr()?;
-    let url = format!("http://{address}/");
+    let port = address.port();
+    let url = format!("http://127.0.0.1:{port}/");
+    let policy = security::shared(security::Policy::from_env(port));
+    println!("OOSST station ready at {url} (listening on {address})");
+    tracing::info!(%address, lan_enabled, "station bound");
+    if lan_enabled {
+        let hosts = tokio::task::spawn_blocking(move || network::current_hosts(port))
+            .await
+            .context("reading the network interfaces")?;
+        let lan =
+            network::LanHosts::new(security::Policy::from_env(port), Arc::clone(&policy), hosts);
+        println!("OOSST LAN access is on. Other devices can open the station at:");
+        for host in lan.hosts() {
+            println!("  http://{host}/");
+        }
+        if lan.hosts().is_empty() {
+            println!("  (no LAN address found; the list refreshes every 10 s)");
+        }
+        tracing::info!(hosts = ?lan.hosts(), "LAN access on");
+        lan.spawn_refresh(port);
+    } else {
+        println!(
+            "OOSST LAN access is off: only this computer can connect. \
+             Turn it on in Settings > Network, then restart."
+        );
+    }
     let quit = Arc::new(tokio::sync::Notify::new());
     let commands = state.commands.clone();
     let tray_inputs = tray::Inputs {
@@ -283,8 +295,7 @@ async fn main() -> anyhow::Result<()> {
         url: url.clone(),
         quit: Arc::clone(&quit),
     };
-    let app = router(state, security::Policy::from_env(address.port()));
-    println!("OOSST station ready at http://{address}");
+    let app = router(state, policy);
     if options.open_browser {
         if let Err(error) = cli::open_browser(&url) {
             tracing::warn!(%error, "could not open the browser; open the URL manually");
@@ -354,9 +365,9 @@ async fn shut_down(commands: &mpsc::Sender<Command>) {
 /// the permission table (FR-NET-003). Serve it with the peer address
 /// (`into_make_service_with_connect_info`); without it each request has
 /// no role.
-fn router(state: AppState, policy: security::Policy) -> Router {
+fn router(state: AppState, policy: security::SharedPolicy) -> Router {
     let guard = security::Guard {
-        policy: Arc::new(policy),
+        policy,
         stats: Arc::clone(&state.stats),
     };
     Router::new()
