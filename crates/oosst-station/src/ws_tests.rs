@@ -48,6 +48,17 @@ async fn station_with(
     input_mode: Option<&str>,
     camera_settings: Arc<camera::CameraSettingsStore>,
 ) -> Station {
+    station_as(config, input_mode, camera_settings, None).await
+}
+
+/// A station whose clients all have `role` through the test-only seam
+/// (FR-NET-003). With `None`, the peer address decides the role.
+async fn station_as(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    role: Option<crate::access::Role>,
+) -> Station {
     let (commands, receiver) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     let stats = Arc::new(StationStats::new());
@@ -83,7 +94,11 @@ async fn station_with(
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
-    let app = crate::router(state.clone(), security::Policy::new(addr.port(), &[]));
+    let mut app = crate::router(state.clone(), security::Policy::new(addr.port(), &[]));
+    if let Some(role) = role {
+        app = app.layer(axum::Extension(crate::access::TestRole(role)));
+    }
+    let app = app.into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await });
     Station {
         addr,
@@ -498,6 +513,9 @@ mod calibration;
 
 #[path = "ws_command_tests.rs"]
 mod commands;
+
+#[path = "ws_role_tests.rs"]
+mod roles;
 
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");

@@ -20,6 +20,7 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 
+mod access;
 mod app_settings;
 mod audio;
 mod calibration_api;
@@ -291,7 +292,11 @@ async fn main() -> anyhow::Result<()> {
     }
     tray::start(options.tray, tray_inputs);
     let reason = tokio::select! {
-        result = std::future::IntoFuture::into_future(axum::serve(listener, app)) => {
+        // The peer address decides the role (FR-NET-003, docs/17 §2).
+        result = std::future::IntoFuture::into_future(axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )) => {
             return result.context("serving station");
         }
         reason = stop_request(&quit) => reason,
@@ -345,7 +350,10 @@ async fn shut_down(commands: &mpsc::Sender<Command>) {
     }
 }
 
-/// The station HTTP router behind the Origin/Host guard (FR-NET-009).
+/// The station HTTP router behind the Origin/Host guard (FR-NET-009) and
+/// the permission table (FR-NET-003). Serve it with the peer address
+/// (`into_make_service_with_connect_info`); without it each request has
+/// no role.
 fn router(state: AppState, policy: security::Policy) -> Router {
     let guard = security::Guard {
         policy: Arc::new(policy),
@@ -530,6 +538,10 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
+        .route_layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state.stats),
+            access::check,
+        ))
         .layer(axum::middleware::from_fn_with_state(guard, security::guard))
         .with_state(state)
 }
@@ -756,12 +768,18 @@ async fn app_settings_get(State(state): State<AppState>) -> Json<Value> {
 /// nothing and return every violation.
 async fn app_settings_patch(
     State(state): State<AppState>,
+    axum::Extension(role): axum::Extension<access::Role>,
     Json(patch): Json<Value>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+) -> Response {
+    // A coach cannot change `network.*` and `station.*` (FR-NET-003).
+    if !access::settings_patch_allowed(role, &patch) {
+        state.stats.role_refused();
+        return access::not_allowed(role, "the network and station settings");
+    }
     // Live settings reach the vision worker on its next frame.
     match equipment_api::patch_settings(&state, patch).await {
-        Ok(settings) => Ok(Json(json!({"settings": *settings}))),
-        Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
+        Ok(settings) => Json(json!({"settings": *settings})).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(json!({"errors": error.0}))).into_response(),
     }
 }
 

@@ -9,6 +9,7 @@
 //! the session actor as a message.
 
 use crate::{
+    access::{self, Role},
     camera::debug::{DebugClient, DebugMode},
     hub::{Body, ClientHandle, Connect, Hub, Outgoing, Subscribe, ALL},
     protocol::{self, PROTOCOL},
@@ -17,7 +18,7 @@ use crate::{
 use axum::{
     extract::{
         ws::{Message, Utf8Bytes, WebSocket},
-        State, WebSocketUpgrade,
+        Extension, State, WebSocketUpgrade,
     },
     response::Response,
 };
@@ -41,8 +42,14 @@ const PERF_FIELDS: [&str; 9] = [
     "reconnects",
 ];
 
-pub async fn handler(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> Response {
-    upgrade.on_upgrade(move |socket| serve(socket, state))
+/// The route layer (`access::check`) puts the role of the peer in the
+/// request (FR-NET-003).
+pub async fn handler(
+    State(state): State<AppState>,
+    Extension(role): Extension<Role>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    upgrade.on_upgrade(move |socket| serve(socket, state, role))
 }
 
 /// A parsed `hello` (docs/17 §3.2).
@@ -179,7 +186,7 @@ fn station_name() -> String {
         .unwrap_or_else(|| "OOSST station".to_owned())
 }
 
-async fn serve(mut socket: WebSocket, state: AppState) {
+async fn serve(mut socket: WebSocket, state: AppState, role: Role) {
     let _guard = state.stats.client();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, next_text(&mut socket)).await {
         Ok(Some(text)) => serde_json::from_str::<Value>(&text)
@@ -227,7 +234,8 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                 "protocol": PROTOCOL,
                 "server_version": env!("CARGO_PKG_VERSION"),
                 "core_version": oosst_core::VERSION,
-                "role": "owner",
+                "role": role,
+                "permissions": access::permissions(role),
                 "client_id": client_id,
                 "station": {"name": name, "id": null},
                 "epoch": epoch,
@@ -253,7 +261,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             }
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
-                    if handle_text(&mut socket, &state, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
+                    if handle_text(&mut socket, &state, role, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
                 }
                 Some(Ok(Message::Binary(bytes))) => {
                     let reply = match protocol::classify_client_frame(&bytes) {
@@ -382,6 +390,7 @@ fn ack(id: Option<&Value>, result: Result<Value, (&str, String)>) -> String {
 async fn handle_text(
     socket: &mut WebSocket,
     state: &AppState,
+    role: Role,
     hub: &Hub,
     client: &ClientHandle,
     debug: &DebugClient<'_>,
@@ -479,7 +488,7 @@ async fn handle_text(
             let result = match data.get("name").and_then(Value::as_str) {
                 Some(name) => {
                     let args = data.get("args").cloned().unwrap_or(Value::Null);
-                    crate::session_api::command(state, name.to_owned(), args)
+                    crate::session_api::command(state, role, name.to_owned(), args)
                         .await
                         .map_err(|error| (error.code, error.message))
                 }

@@ -22,19 +22,41 @@ The protocol guarantees **ordered, loss-aware delivery** of live data to **each 
 
 | Role | Who | Rights |
 |---|---|---|
-| `owner` | A client connecting from localhost **whose `Origin` and `Host` pass the checks in `14` §9**. Never granted to remote clients. | Everything |
+| `owner` | A client whose socket peer address is loopback **and whose `Origin` and `Host` pass the checks in `14` §9**. Never granted to remote clients. | Everything |
 | `coach` | Paired LAN client | Session control, calibration nudges, notes, undo, settings **except** Network and Data management |
 | `viewer` | Paired LAN client, read-only | Live and replay viewing only |
 
+Role of a connection (ADR-012). *Refined 2026-11-13.*
+- The station decides the role from the socket peer address. It never reads `X-Forwarded-For`, `Forwarded` or another header for this decision. An IPv4-mapped IPv6 loopback address (`::ffff:127.0.0.1`) is loopback.
+- A non-loopback peer needs a valid client token. Its role is the role stored with the token.
+- A non-loopback peer without a valid token gets only the UI files, `GET /api/v1/info` and the pairing endpoints (§4.8). Each other route gives 401 `{"error":{"code":"unauthorized",…}}`.
+
+Permission table (FR-NET-003). *Added 2026-11-13.*
+- One static table in the station gives the allowed roles of each command (§3.7) and of each REST route. The WebSocket `cmd`, `POST /api/v1/session` and `POST /api/v1/session/action` use the same command rows.
+- A REST route has one of these classes:
+  - `public`: no role is necessary. These are the UI files, `GET /api/v1/info` and the pairing endpoints.
+  - `read`: each role. These are the `GET` routes that only read, and the WebSocket upgrade.
+  - `coach`: `owner` and `coach`. These are the session, shot and calibration changes, the audio and camera-control changes, the settings changes, and the shooter and equipment changes. The camera detection and control reads are also in this class, because they can open the camera or apply its controls.
+  - `owner`: `owner` only. These are the camera selection and mode, the calibration wizard, shot fingerprints, the history delete and restore, the session recompute, the simulator events and the pairing management.
+- A command or a route without a table entry is refused for `coach` and `viewer`. An `owner` gets the normal answer, for example `unknown_command`.
+- A refused `cmd` gets `ack` with `ok: false` and `error.code: "not_allowed"`. A refused REST request gets 403 `{"error":{"code":"not_allowed",…}}`.
+- A `coach` gets 403 `not_allowed` for `PATCH /api/v1/settings/app` when the patch has the key `network` or `station`. The Data endpoints (M8) will be `owner` routes.
+- The UI hides controls from `welcome.data.permissions` (§3.2). The UI is never the enforcement.
+
 Pairing (FR-NET-003):
-1. The owner presses "Add device" and **chooses the role** (`coach` or `viewer`). The station shows a 6-digit PIN and a QR code containing the URL plus a one-time token. Both are valid for 5 minutes and bound to that role.
-2. The remote browser opens the URL and enters the PIN, or scans the QR code. The station issues a **client token** (random 128-bit, stored hashed) bound to the role chosen by the owner. **The remote client cannot choose its role.**
+1. The owner presses "Add device" and **chooses the role** (`coach` or `viewer`). The station shows a 6-digit PIN and a QR code containing the URL plus a one-time token. Both are valid for `network.pairing_ttl_s` (default 5 minutes) and bound to that role.
+2. The remote browser opens the URL and enters the PIN, or scans the QR code. The station issues a **client token** bound to the role chosen by the owner. **The remote client cannot choose its role.** A pairing request that names a role gets 400 `invalid_args`.
    - After 5 failed PIN attempts the pairing is invalidated.
-   - PIN attempts are rate-limited to 1 per second per IP address.
-3. The client stores the token in localStorage. It sends the token in the WebSocket `hello`, and for REST calls in the standard HTTP `Authorization` header using the `Bearer` scheme.
-4. The owner can list and revoke paired clients.
+   - PIN attempts are rate-limited to 1 per second per IP address. An attempt within 1 s of the last attempt from the same address gets 429 without a PIN check.
+3. The client stores the token in localStorage (`oosst.v1.client_token`). It sends the token in the WebSocket `hello` (`data.token`), and for REST calls in the standard HTTP `Authorization` header using the `Bearer` scheme.
+   - *Refined 2026-11-13 (ADR-012).* An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for `GET` requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check (`14` §9).
+4. The owner can list and revoke paired clients. Revoke deletes the token hash and closes the open sockets of that client with `error` `revoked`. The next request with that token gets 401.
+
+Token storage (ADR-012). The client token is 128 random bits from the OS random source. The station stores only its SHA-256 hash in the table `paired_client` (`16` §4.5) and compares hashes in constant time. A slow password hash is not necessary, because the token has 128 random bits.
 
 Every client has a `client_id` (UUID, generated by the client, persisted in localStorage) and a user-editable `client_name` (for example "Coach iPad").
+
+Implementation state (2026-11-13). The station implements the owner rule for loopback peers, the 401 rule for non-loopback peers, and the permission table. It still binds `127.0.0.1` only. Pairing, client tokens, the cookie and revoke are not implemented yet (change `m7-network-pairing`).
 
 ## 3. WebSocket protocol `oosst.v1`
 
@@ -52,13 +74,20 @@ Every client has a `client_id` (UUID, generated by the client, persisted in loca
 C→S  {"type":"hello","data":{"protocol":"oosst.v1","client_id":"…","client_name":"Coach iPad",
        "token":"…","want":["state","aim","shot","sound","timer","perf","notes"]}}
 S→C  {"type":"welcome","data":{"server_version":"1.4.0","core_version":"1.4.0","role":"coach",
-       "station":{"name":"Matjaz-laptop","id":"…"},
+       "permissions":["annotation.add","calib.nudge","session.pause", …],
+       "station":{"name":"Lane A","id":"…","lane_number":3},
        "epoch":"…",   // station run id; all seq counters restart when it changes
        "clock":{"session_id":"…|null","t_us":123456789},
        "channels":{"aim":{"last_seq":98765,"buffer_from_seq":92765}, "shot":{"last_seq":12}, ...},
        "snapshot":{ /* §3.4 */ }}}
 ```
 If the protocol is incompatible, the server sends `{"type":"error","data":{"code":"protocol_mismatch",…}}` and closes the connection.
+
+*Refined 2026-11-13 (FR-NET-003, FR-NET-004, FR-PAR-019).*
+- `role` is the role of the connection (§2): `owner`, `coach` or `viewer`.
+- `permissions` is the sorted list of the command names (§3.7) that this connection can send. A name that ends with `.*` covers all names with that prefix, for example `sim.*`. The UI hides the controls of the other commands. The station checks each command again (§2).
+- `station.id` is a UUID. The station makes it once and stores it in the library table `app_setting`. `station.name` is `station.lane_name`, else the host name. `station.lane_number` is `station.lane_number`. The mDNS TXT record has the same values (§1).
+- `hello.data.token` is the client token of a paired client (§2). A loopback client sends no token.
 
 ### 3.3 Subscriptions and replay
 - `{"type":"subscribe","data":{"ch":"aim","from_seq":12345,"spike_delay":true}}`.
@@ -193,6 +222,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 | `annotation.add` / `.edit` / `.delete` | shot_id?, t_us?, text | owner, coach |
 | `timer.skip` | — (skips the remaining non-shooting wait: preparation, between-series pause, target swap) | owner, coach |
 | `timer.extend` | seconds (adds time to the current phase; marks the session not ISSF-conform) | owner, coach |
+| `target.confirm` | — (confirms the target swap and starts the next phase) | owner, coach |
 | `sim.*` | Simulator controls (`19-testing-and-quality.md` §4) | owner (dev mode) |
 
 ### 3.8 Clock synchronisation and client performance
@@ -218,7 +248,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - `hello.data.aim_encoding`: `"binary"` (default) or `"json"`. JSON aim messages are for tools and tests.
 - `hello.data.resume`: `{"epoch": "…", "from_seq": {"aim": 1235, "shot": 13}}`. The station replays these channels from `from_seq`. Reason: one replay, merged in hub arrival order, keeps the order of `aim` and `shot` messages. Separate `subscribe` messages replay one channel after the other.
 - The first message must be `hello`, within 10 s. Else the station sends `error` (`hello_required`, `hello_timeout` or `protocol_mismatch`) and closes the socket.
-- `welcome.data` also has `want`, `spike_delay`, `aim_encoding`, `binary_codes` and `limits`. `role` is always `owner` until pairing (M7).
+- `welcome.data` also has `want`, `spike_delay`, `aim_encoding`, `binary_codes` and `limits`. *Changed 2026-11-13:* `role` and `permissions` come from the permission table (§2). Each loopback client is `owner`. `station.id` is `null` and `station.lane_number` is not sent until the station id and the lane are implemented.
 - The queue order is: `welcome`, then the replay, then live messages. The station decides this order in one step.
 
 **Snapshot (§3.4).** `snapshot` is `{"session": <session state>, "messages": [...]}`. `messages` holds the latest message of each type on the `state` and `episode` channels, for example `state` and `trace_settings`, in hub order. The client applies them as live messages. The last shots are in the session state. The snapshot is taken in stream order, so it agrees with the messages before and after it. `snapshot.get` returns `{"type":"snapshot","id":…,"data":{"epoch","channels","snapshot"}}`.
@@ -274,7 +304,7 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
   - `unavailable`: the session actor does not answer.
   - `internal_error`: an other error.
 - The station reads the next message of a client only after the ack of its command. Thus the commands of one client run in the order that the client sent them.
-- `not_allowed` is not used until pairing and roles (M7).
+- `not_allowed`: the role of the client does not let it run the command (§2). *Added 2026-11-13.* The station checks the role before it checks the name. Thus a `coach` or a `viewer` gets `not_allowed` also for a name that the station does not know.
 
 **Station `perf` channel (§3.5, §3.8).** *Added 2026-11-12 (FR-NET-005).*
 - The station sends one `perf` message each second. `t_us` is the session clock, or 0 when the station knows no session clock.
@@ -436,9 +466,11 @@ Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `POST /api/v1/import`: multipart `.oosst` or settings JSON. Returns a conflict report.
 
 ### 4.8 Pairing
-- `POST /api/v1/pairing/start` (owner) with `{role: coach|viewer}`: returns pin, qr_payload and expires_at.
-- `POST /api/v1/pairing/complete` with `{pin|one_time_token, client_id, client_name}`: returns the client token with the role fixed by the owner. Attempts are limited (§2).
-- `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` (owner).
+- `POST /api/v1/pairing/start` (owner) with `{role: coach|viewer}`: returns `pin`, `qr_payload`, `qr_svg` and `expires_at`. `qr_payload` is `http://<host>:<port>/pair#t=<one-time token>`. The fragment does not go to the server or to a log. `qr_svg` is an SVG image of `qr_payload`, made on the station, so the UI needs no QR library.
+- `POST /api/v1/pairing/complete` (public) with `{pin|one_time_token, client_id, client_name}`: returns the client token with the role fixed by the owner, and sets the cookie `oosst_token` (§2). A body that names a role gets 400 `invalid_args`. Attempts are limited (§2).
+- `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` (owner). Each client has `client_id`, `client_name`, `role`, `created_utc`, `last_seen_utc` and `connected`.
+- `GET /api/v1/network` (owner): `lan_enabled`, `mdns`, `port`, `urls` (one `http://<address>:<port>/` for each interface address, then the mDNS URL `http://<host name>.local:<port>/`) and `qr_svg` (a QR code of the first LAN URL, or `null` while LAN access is off). *Added 2026-11-13 (FR-NET-004, FR-SET-008).*
+- *2026-11-13:* the pairing endpoints and `GET /api/v1/network` are not implemented yet (change `m7-network-pairing`).
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.

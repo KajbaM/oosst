@@ -4,13 +4,13 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 1. Decisions and documents
 
-- [ ] 1.1 Add the two proposed ADRs of design.md (LAN access and pairing; mDNS, QR and interface libraries) to docs/15. Verify: doc review.
-- [ ] 1.2 Update docs/17 §2 (owner rule, cookie for media GET, token storage), §3.2 (`welcome.data.permissions`, `station.id`, lane), §4.8 (`qr_svg`, `GET /api/v1/network`), docs/14 §9 (LAN hosts) and docs/16 §4 (`paired_client`). Verify: doc review.
+- [x] 1.1 Add the two proposed ADRs of design.md (LAN access and pairing; mDNS, QR and interface libraries) to docs/15. Verify: doc review.
+- [x] 1.2 Update docs/17 §2 (owner rule, cookie for media GET, token storage), §3.2 (`welcome.data.permissions`, `station.id`, lane), §4.8 (`qr_svg`, `GET /api/v1/network`), docs/14 §9 (LAN hosts) and docs/16 §4 (`paired_client`). Verify: doc review.
 
 ## 2. Roles and permissions (FR-NET-003)
 
-- [ ] 2.1 Add station tests `fr_net_003_permission_table_matches_docs_17`, `fr_net_003_viewer_cmd_is_not_allowed`, `fr_net_003_viewer_session_action_is_403`, `fr_net_003_coach_cannot_discard`, `fr_net_003_coach_cannot_change_network_or_station_settings` and `fr_net_003_loopback_client_is_owner`. Verify: they fail first.
-- [ ] 2.2 Add the role to the connection and request context, the permission table, the check in `session_api::command` and the REST route layer, and `welcome.data.role` and `permissions`. Verify: tests 2.1 pass, and the `fr_net_002_cmd_*` tests still pass.
+- [x] 2.1 Add station tests `fr_net_003_permission_table_matches_docs_17`, `fr_net_003_viewer_cmd_is_not_allowed`, `fr_net_003_viewer_session_action_is_403`, `fr_net_003_coach_cannot_discard`, `fr_net_003_coach_cannot_change_network_or_station_settings` and `fr_net_003_loopback_client_is_owner`. Verify: they fail first.
+- [x] 2.2 Add the role to the connection and request context, the permission table, the check in `session_api::command` and the REST route layer, and `welcome.data.role` and `permissions`. Verify: tests 2.1 pass, and the `fr_net_002_cmd_*` tests still pass.
 
 ## 3. LAN binding (FR-NET-001)
 

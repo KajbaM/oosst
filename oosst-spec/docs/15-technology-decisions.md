@@ -202,3 +202,82 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Consequences:**
 - Windows and macOS have no tray yet (docs/21 Q-PLAT-2). `tray-icon` (native Win32 tray, no GTK on Windows) is the first candidate for Windows. The pure tray model in `oosst-station/src/tray.rs` stays the same for each platform.
 - Tray texts are English only. They are not in the UI i18n catalogue.
+
+## ADR-012 - LAN access, roles and pairing
+
+**Decision (2026-11-13):** the station grants roles from the socket peer address and from client tokens. It checks each command and each REST route against one permission table. Pairing uses a PIN or a QR code that the owner starts. HTTPS stays optional (docs/21 Q-NET-1). Change `m7-network-pairing` implements this ADR in steps. `docs/17` §2 tells what the station does now.
+
+**Roles:**
+- A client is `owner` only when its socket peer address is loopback and the `Origin` and `Host` checks pass (docs/14 §9). The station does not read `X-Forwarded-For`, `Forwarded` or other headers for this decision. A reverse proxy on the same host therefore makes each client `owner`. Do not put the station behind a proxy.
+- A non-loopback peer needs a valid client token. Its role is the role stored with the token: `coach` or `viewer`. A remote client never gets `owner`.
+- A non-loopback peer without a token gets only the UI files, `GET /api/v1/info` and the pairing endpoints. Each other route gives 401 `unauthorized`.
+
+**Permission table:**
+- One static table in the station gives the allowed roles of each command name (docs/17 §3.7) and of each REST route.
+- A REST route has one of four classes: `public` (no role necessary), `read` (each role), `coach` (owner and coach) and `owner` (owner only).
+- The station refuses a command or a route that has no table entry, unless the client is `owner`. Thus a new route or command is owner-only until somebody adds it to the table.
+- The WebSocket `cmd` and `POST /api/v1/session/action` use the same check in `session_api::command`. A refused `cmd` gets `ack` with `error.code` `not_allowed`. A refused REST request gets 403 `not_allowed`.
+- A coach can change settings, except the keys `network.*` and `station.*`, and except the Data endpoints (M8).
+- `welcome.data.permissions` lists the command names that the client can send. The UI uses the list to hide controls. The UI is never the enforcement.
+
+**Pairing:**
+- The owner starts a pairing and chooses the role. The station makes a 6-digit PIN and a one-time token. Both are valid for `network.pairing_ttl_s` (default 300 s).
+- The remote client cannot choose its role. A pairing request that names a role gets 400 `invalid_args`.
+- 5 wrong PINs end the pairing. The station accepts 1 PIN attempt per second per IP address. An attempt within 1 s of the last attempt from the same address gets 429 without a PIN check.
+- The station keeps the open pairings in memory, in a module with an injected clock and random source. PINs and tokens come from the OS random source.
+
+**Client tokens:**
+- A client token is a 128-bit random value. The station stores only its SHA-256 hash in the table `paired_client` (docs/16 §4.5). A slow password hash is not necessary, because the token has 128 random bits. The comparison is constant time.
+- The client keeps the token in localStorage (`oosst.v1.client_token`). It sends the token in `hello.data.token` and in the `Authorization: Bearer` header.
+- An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for GET requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check.
+- The owner can revoke a client. Revoke deletes the row and closes the open sockets of that client with `error` `revoked`.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Owner from the peer address plus the `Origin`/`Host` checks | **Selected.** A remote client cannot make a loopback socket. |
+| Owner from a header (`X-Forwarded-For`) or from a client claim | Rejected: a remote client can send each header. |
+| A test flag that treats loopback as remote | Rejected: a flag like this can weaken the owner rule in a release build. Tests that need another role use a test-only seam that exists only in the test build. |
+| User accounts with passwords | Rejected: out of scope for v1 (docs/00). |
+| Tokens stored in clear text | Rejected: a copy of the library would give access. |
+| Mandatory HTTPS | Rejected for v1 (Q-NET-1). FR-NET-007 adds optional HTTPS in M9. |
+
+**Consequences:**
+- The UI hides controls from `welcome.data.permissions`. The station refuses the command also when a client sends it without the UI.
+- A downgrade of the library loses only the pairings.
+- Existing installations keep `network.lan_enabled` false. Nothing changes until the owner turns LAN access on.
+
+## ADR-013 - mDNS, QR code and network-interface libraries
+
+**Decision (2026-11-13):** for LAN access (ADR-012, FR-NET-001, FR-NET-003, FR-NET-004) the station uses these crates. The station adds each crate with the task that first uses it. `cargo deny check` must pass at that time.
+
+| Crate | Use | Licence (crates.io, 2026-11-13) |
+|---|---|---|
+| `mdns-sd` 0.21 | Pure-Rust mDNS/DNS-SD responder for `_oosst._tcp` | Apache-2.0 OR MIT |
+| `qrcode` 0.14 | QR code as SVG, made on the station (`qr_svg`, docs/17 §4.8) | MIT OR Apache-2.0 |
+| `if-addrs` 0.15 | List of the network interfaces and their addresses | MIT OR BSD-3-Clause |
+| `sha2` | SHA-256 of the client tokens | MIT OR Apache-2.0 |
+
+**Reason:**
+- All four licences are on the `deny.toml` allow list and are compatible with AGPL-3.0-or-later (ADR-008).
+- All four are pure Rust. They need no system library and no `-dev` package.
+- The station makes the QR SVG, so the web UI needs no QR library.
+- `sha2` is already in `Cargo.lock` as a dependency of other crates.
+
+**mDNS and A14:**
+- The station sends mDNS packets only while `network.lan_enabled` and `network.mdns` are both true.
+- mDNS sends link-local multicast to `224.0.0.251` and `ff02::fb`, port 5353. A router does not forward these packets. The station does not connect to a remote host.
+- Thus mDNS is not an outbound network connection in the sense of A14 and NFR-SEC-002. The owner turns LAN access on explicitly.
+
+**Interface list:**
+- A background task reads the interface list every 10 s and replaces the `Host` and `Origin` allow-lists atomically. A DHCP change thus works without a restart.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| `mdns-sd` | **Selected**: pure Rust, responder and browser, maintained |
+| Avahi over D-Bus | Rejected: Linux only, needs the Avahi daemon |
+| QR code drawn in the web UI | Rejected: a second library in the web bundle, and the QR payload must leave the station anyway |
+| `local-ip-address` | Not selected: `if-addrs` gives each interface with its addresses and netmask, which is sufficient |

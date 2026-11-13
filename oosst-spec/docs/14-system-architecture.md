@@ -178,6 +178,8 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - `OOSST_ALLOWED_ORIGINS` (comma-separated origins) adds more origins and their hosts.
   - A request without `Origin` comes from a non-browser client. The station accepts it. Browsers always send `Origin` on WebSocket upgrades and state-changing requests.
   - The station refuses `Origin: null`. A refused request gets 403 with `{"error":{"code":"forbidden_host"|"forbidden_origin",…}}`. Diagnostics count the refusals (`security`).
+  - *LAN access (FR-NET-001, ADR-012, ADR-013; added 2026-11-13).* With `network.lan_enabled` true, the station binds `0.0.0.0` with the same port fallback. The allowed `Host` values then also have each interface address of the host and `<host name>.local`, with the bound port. The allowed origins add `http://` with these hosts. A background task reads the interface list every 10 s and replaces both lists in one atomic step. Thus a DHCP change works without a restart. Not implemented yet: the station binds `127.0.0.1` only.
+  - The role comes from the socket peer address, never from a header (`17` §2). A non-loopback peer that passes the `Host` and `Origin` checks is not `owner`. It needs a client token.
 - **No outbound network connections.** No telemetry, no update checks unless the user enables them explicitly.
 - Path handling uses ids, never user-supplied file paths. All inputs are validated with schemas.
 

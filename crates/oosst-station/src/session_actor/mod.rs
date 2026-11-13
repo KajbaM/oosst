@@ -42,7 +42,8 @@ pub use wizard::{WizardReply, WizardRequest, WizardStart};
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandError {
     /// `unknown_command`, `invalid_args`, `invalid_state`, `not_found`,
-    /// `storage_error`, `unavailable` or `internal_error`.
+    /// `storage_error`, `unavailable`, `internal_error` or `not_allowed`
+    /// (the role, FR-NET-003).
     pub code: &'static str,
     pub message: String,
 }

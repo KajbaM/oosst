@@ -9,15 +9,19 @@
 //!   command (`session.*`, `shot.*`, `timer.*`, `target.confirm`, `sim.shot`).
 //! - [`command`]: the WebSocket `cmd` message (FR-NET-002). It uses the
 //!   same functions as the two REST endpoints above.
+//! - Each command first passes the permission table (`crate::access`,
+//!   FR-NET-003): `cmd` gets `not_allowed`, REST gets 403 `not_allowed`.
 //! - `POST /api/v1/session/camera-shot`, `POST /api/v1/session/correct-shot`.
 //! - `GET /api/v1/presets`, `GET /api/v1/presets/{id}`.
 
+use crate::access::{self, Role};
 use crate::session_actor::{Command, CommandError, NewSessionSpec, Snapshot};
 use crate::{camera, presets, target_data, AppState};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
-    Json,
+    response::{IntoResponse, Response},
+    Extension, Json,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -199,9 +203,26 @@ async fn session_equipment(
 
 pub async fn new_session(
     State(state): State<AppState>,
+    Extension(role): Extension<Role>,
     Json(request): Json<NewSessionRequest>,
-) -> Result<Json<Snapshot>, ApiError> {
-    create_session(&state, request).await.map(Json)
+) -> Response {
+    if let Some(refused) = refuse(&state, role, "session.new") {
+        return refused;
+    }
+    create_session(&state, request)
+        .await
+        .map(Json)
+        .into_response()
+}
+
+/// Checks the command row of the permission table (FR-NET-003). Returns
+/// the 403 answer when the role cannot run the command.
+fn refuse(state: &AppState, role: Role, name: &str) -> Option<Response> {
+    if access::command_allowed(role, name) {
+        return None;
+    }
+    state.stats.role_refused();
+    Some(access::not_allowed(role, name))
 }
 
 /// `session.new` (FR-SES-001) for the REST API and the WebSocket `cmd`.
@@ -302,9 +323,13 @@ pub(crate) async fn create_session(
 
 pub async fn action(
     State(state): State<AppState>,
+    Extension(role): Extension<Role>,
     Json(request): Json<ActionRequest>,
-) -> Result<Json<Snapshot>, ApiError> {
+) -> Response {
     let ActionRequest { name, args } = request;
+    if let Some(refused) = refuse(&state, role, &name) {
+        return refused;
+    }
     run_action(&state, name, args)
         .await
         .map(Json)
@@ -312,6 +337,7 @@ pub async fn action(
             "unavailable" => (StatusCode::SERVICE_UNAVAILABLE, error.message),
             _ => (StatusCode::CONFLICT, error.message),
         })
+        .into_response()
 }
 
 /// The rejection code of a REST error (docs/17 §3.7).
@@ -341,12 +367,22 @@ pub(crate) async fn run_action(
 
 /// A docs/17 §3.7 command from the WebSocket `cmd` message (FR-NET-002).
 /// `session.new` takes the `POST /api/v1/session` body as `args`. The
-/// other names are the `POST /api/v1/session/action` commands.
+/// other names are the `POST /api/v1/session/action` commands. The role
+/// check comes first, also for a name that the station does not know
+/// (FR-NET-003, fail closed).
 pub(crate) async fn command(
     state: &AppState,
+    role: Role,
     name: String,
     args: Value,
 ) -> Result<Value, CommandError> {
+    if !access::command_allowed(role, &name) {
+        state.stats.role_refused();
+        return Err(CommandError::new(
+            "not_allowed",
+            format!("the role {} cannot run {name}", role.name()),
+        ));
+    }
     if name == "session.new" {
         let args = if args.is_null() { json!({}) } else { args };
         let request = serde_json::from_value::<NewSessionRequest>(args)

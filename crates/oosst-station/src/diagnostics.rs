@@ -36,6 +36,7 @@ pub struct StationStats {
     ws_client_frames_rejected: AtomicU64,
     rejected_host: AtomicU64,
     rejected_origin: AtomicU64,
+    rejected_role: AtomicU64,
 }
 
 impl StationStats {
@@ -50,6 +51,7 @@ impl StationStats {
             ws_client_frames_rejected: AtomicU64::new(0),
             rejected_host: AtomicU64::new(0),
             rejected_origin: AtomicU64::new(0),
+            rejected_role: AtomicU64::new(0),
         }
     }
 
@@ -89,6 +91,12 @@ impl StationStats {
             crate::security::Rejection::Origin => &self.rejected_origin,
         }
         .fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The permission table refused a request or a command (FR-NET-003,
+    /// A10).
+    pub fn role_refused(&self) {
+        self.rejected_role.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -193,11 +201,12 @@ fn unix_ms() -> u64 {
         })
 }
 
-/// Origin/Host rejection counters (FR-NET-009, A10).
+/// Origin/Host (FR-NET-009) and role (FR-NET-003) rejection counters (A10).
 pub fn build_security(stats: &StationStats) -> Value {
     json!({
         "rejected_host": stats.rejected_host.load(Ordering::Relaxed),
         "rejected_origin": stats.rejected_origin.load(Ordering::Relaxed),
+        "rejected_role": stats.rejected_role.load(Ordering::Relaxed),
     })
 }
 
@@ -344,6 +353,7 @@ mod tests {
         assert!(doc["stream"]["hub"]["clients"].is_array());
         assert_eq!(doc["security"]["rejected_host"], 0);
         assert_eq!(doc["security"]["rejected_origin"], 0);
+        assert_eq!(doc["security"]["rejected_role"], 0);
         assert_eq!(
             doc["camera"]["selected_device_id"],
             "synthetic-audio-camera"

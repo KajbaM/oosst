@@ -84,14 +84,15 @@ async fn wizard_session(
         return Ok((session.target_id, false));
     }
     let target_id = requested.unwrap_or(session.target_id);
-    let request = serde_json::from_value(json!({
+    let request = serde_json::from_value::<crate::session_api::NewSessionRequest>(json!({
         "title": "Calibration",
         "target_id": target_id,
         "input_mode": "camera",
         "preset": WIZARD_PRESET,
     }))
     .map_err(|error| ApiError::internal(error.to_string()))?;
-    let Json(session) = crate::session_api::new_session(State(state.clone()), Json(request))
+    // The wizard routes are owner only, so no command check is necessary.
+    let session = crate::session_api::create_session(state, request)
         .await
         .map_err(|(status, message)| ApiError::new(status, "invalid_state", message))?;
     Ok((session.target_id, true))

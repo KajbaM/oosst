@@ -214,6 +214,8 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 ### 4.5 Settings and system
 - **app_setting**: key, value_json, updated_utc. This holds global settings (`appendix-a-configuration-reference.md`).
 - **client_profile** (optional): client_id, name, role, last_seen_utc. Per-client *view* settings live in the browser (localStorage), not here.
+- **paired_client** (FR-NET-003, FR-NET-006, ADR-012; added 2026-11-13, not implemented yet): client_id TEXT PRIMARY KEY, client_name TEXT, role TEXT (`coach`\|`viewer`; never `owner`), token_hash BLOB (SHA-256 of the 128-bit client token; the token itself is never stored), created_utc, last_seen_utc. A numbered migration adds the table. A downgrade loses only the pairings. Revoke deletes the row.
+- The station id (`17` §3.2) is the `app_setting` row with the key `station.id`. The station writes it once. Not implemented yet (FR-NET-004).
 - **schema_migration**: version, applied_utc.
 
 ### 4.6 Integrity rules
