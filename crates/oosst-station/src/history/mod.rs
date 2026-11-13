@@ -16,12 +16,14 @@
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
 //! - `calibration`: calibration profiles and versions (FR-CAL-015).
+//! - `paired`: paired LAN clients (FR-NET-003).
 
 mod aim;
 pub mod calibration;
 pub mod correction;
 pub mod equipment;
 pub mod exclusion;
+pub mod paired;
 pub mod query;
 pub mod recalibration;
 mod recompute;
@@ -53,7 +55,7 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot};
 
-pub use rows::{source_name, Extra, RunRow};
+pub use rows::{source_name, utc_from_unix_ms, Extra, RunRow};
 pub use schema::LATEST_VERSION;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -204,6 +206,8 @@ enum Op {
     },
     /// Append a calibration version (FR-CAL-015).
     CalibrationVersion(calibration::NewVersion),
+    /// Store a paired client (FR-NET-003).
+    PairedClient(paired::NewClient),
 }
 
 struct WriteRequest {
@@ -460,6 +464,11 @@ impl HistoryWriter {
     ) -> Result<Value, String> {
         self.send(Op::CalibrationVersion(version)).await
     }
+
+    /// Stores a paired client with the hash of its token (FR-NET-003).
+    pub async fn paired_client(&self, client: paired::NewClient) -> Result<(), String> {
+        self.send(Op::PairedClient(client)).await.map(|_| ())
+    }
 }
 
 pub struct HistoryStore {
@@ -602,6 +611,7 @@ impl Writer {
             Op::CalibrationVersion(version) => {
                 calibration::create_version(&mut self.connection, version)
             }
+            Op::PairedClient(client) => paired::insert(&self.connection, client),
         }
     }
 }

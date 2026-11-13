@@ -443,6 +443,7 @@ mod tests {
         let stats = Arc::new(diagnostics::StationStats::new());
         let state = AppState {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
+            pairing: crate::pairing::Pairing::system(),
             history: None,
             commands,
             events,

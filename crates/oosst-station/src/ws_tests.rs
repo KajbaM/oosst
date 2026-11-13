@@ -107,6 +107,7 @@ async fn station_on(
         audio: Arc::new(audio::AudioService::new()),
         stats: Arc::clone(&stats),
         hub: hub.clone(),
+        pairing: crate::pairing::Pairing::system(),
     };
     let addr = listener.local_addr().expect("address");
     let policy = security::shared(security::Policy::new(addr.port(), &[]));
@@ -547,6 +548,9 @@ mod roles;
 
 #[path = "ws_lan_tests.rs"]
 mod lan;
+
+#[path = "pairing_tests.rs"]
+mod pairing;
 
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");

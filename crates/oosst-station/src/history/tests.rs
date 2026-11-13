@@ -1074,3 +1074,62 @@ fn fr_shot_008_migration_adds_interpolation_record_keys() {
     drop((store, writer, c));
     cleanup(&path);
 }
+
+/// FR-NET-003, A12: the migration to version 7 adds `paired_client`
+/// (docs/16 §4.5). The table holds the SHA-256 of each client token and
+/// refuses the role `owner`.
+#[test]
+fn fr_net_003_paired_client_migration() {
+    let path = temp_path("paired-client-migrate");
+    let mut c = Connection::open(&path).expect("v6");
+    schema::migrate_to(&mut c, &path, 0, 6).expect("v6");
+    drop(c);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v7");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 7);
+    assert_eq!(LATEST_VERSION, 7);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=7"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v6.db")
+        .exists());
+    let columns: Vec<String> = c
+        .prepare("SELECT name FROM pragma_table_info('paired_client') ORDER BY cid")
+        .expect("columns")
+        .query_map([], |row| row.get(0))
+        .expect("columns")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    assert_eq!(
+        columns,
+        [
+            "client_id",
+            "client_name",
+            "role",
+            "token_hash",
+            "created_utc",
+            "last_seen_utc"
+        ]
+    );
+    let insert = |id: &str, role: &str, hash: &[u8]| {
+        c.execute(
+            "INSERT INTO paired_client VALUES(?1,'Tablet',?2,?3,'2026-11-13T00:00:00.000Z','2026-11-13T00:00:00.000Z')",
+            params![id, role, hash],
+        )
+    };
+    assert!(insert("a", "coach", &[1; 32]).is_ok());
+    assert!(insert("b", "viewer", &[2; 32]).is_ok());
+    // Never `owner`, only a 32-byte hash, and one row for each hash.
+    assert!(insert("c", "owner", &[3; 32]).is_err());
+    assert!(insert("d", "coach", &[4; 16]).is_err());
+    assert!(insert("e", "viewer", &[1; 32]).is_err());
+    drop((store, writer, c));
+    cleanup(&path);
+}

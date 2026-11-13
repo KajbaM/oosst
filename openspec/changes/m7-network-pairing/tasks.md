@@ -19,8 +19,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 4. Pairing endpoints and storage (FR-NET-003)
 
-- [ ] 4.1 Add station tests `fr_net_003_pin_pairing_returns_a_token_bound_to_the_role`, `fr_net_003_one_time_token_pairing`, `fr_net_003_request_with_a_role_is_refused`, `fr_net_003_five_wrong_pins_end_the_pairing`, `fr_net_003_one_attempt_per_second_per_ip`, `fr_net_003_pairing_expires_after_the_ttl`, `fr_net_003_token_is_stored_as_a_hash` and `fr_net_003_paired_client_migration`. Verify: they fail first.
-- [ ] 4.2 Add the `paired_client` migration, the pairing module with the injected clock and random source, `POST /api/v1/pairing/start` (owner, with `qr_svg`) and `POST /api/v1/pairing/complete`. Add the QR and hash dependencies. Verify: tests 4.1 pass and `cargo deny check` passes.
+- [x] 4.1 Add station tests `fr_net_003_pin_pairing_returns_a_token_bound_to_the_role`, `fr_net_003_one_time_token_pairing`, `fr_net_003_request_with_a_role_is_refused`, `fr_net_003_five_wrong_pins_end_the_pairing`, `fr_net_003_one_attempt_per_second_per_ip`, `fr_net_003_pairing_expires_after_the_ttl`, `fr_net_003_token_is_stored_as_a_hash` and `fr_net_003_paired_client_migration`. Verify: they fail first.
+- [x] 4.2 Add the `paired_client` migration, the pairing module with the injected clock and random source, `POST /api/v1/pairing/start` (owner, with `qr_svg`) and `POST /api/v1/pairing/complete`. Add the QR and hash dependencies. Verify: tests 4.1 pass and `cargo deny check` passes.
 
 ## 5. Token authentication (FR-NET-003)
 

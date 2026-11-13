@@ -230,6 +230,7 @@ mod tests {
             )),
             audio: Arc::new(audio::AudioService::new()),
             hub: hub::Hub::new(hub::HubConfig::default(), Arc::clone(&stats)),
+            pairing: crate::pairing::Pairing::system(),
             stats,
         }
     }

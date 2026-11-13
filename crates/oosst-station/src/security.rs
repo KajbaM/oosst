@@ -41,6 +41,8 @@ pub enum Rejection {
 pub struct Policy {
     hosts: BTreeSet<String>,
     origins: BTreeSet<String>,
+    /// The LAN host names only (FR-NET-001). The pairing QR code uses them.
+    lan: BTreeSet<String>,
 }
 
 /// The policy of the guard. A writer replaces it in one atomic step.
@@ -83,7 +85,11 @@ impl Policy {
                 None => tracing::warn!(origin, "ignoring malformed allowed origin"),
             }
         }
-        Self { hosts, origins }
+        Self {
+            hosts,
+            origins,
+            lan: BTreeSet::new(),
+        }
     }
 
     /// The station policy: the dev-server origins plus `OOSST_ALLOWED_ORIGINS`.
@@ -112,7 +118,13 @@ impl Policy {
             policy.hosts.insert(host.clone());
             policy.origins.insert(format!("http://{host}"));
         }
+        policy.lan.clone_from(hosts);
         policy
+    }
+
+    /// The LAN host names (`host:port`), empty while LAN access is off.
+    pub fn lan_hosts(&self) -> &BTreeSet<String> {
+        &self.lan
     }
 
     pub fn host_allowed(&self, host: Option<&str>) -> bool {
@@ -153,14 +165,15 @@ pub struct Guard {
     pub stats: Arc<StationStats>,
 }
 
-/// Axum middleware applying [`Policy::check`] to every request.
-pub async fn guard(State(guard): State<Guard>, request: Request, next: Next) -> Response {
-    let checked = guard
-        .policy
-        .load()
-        .check(request.method(), request.headers());
-    match checked {
-        Ok(()) => next.run(request).await,
+/// Axum middleware applying [`Policy::check`] to every request. An
+/// accepted request has the policy in its extensions.
+pub async fn guard(State(guard): State<Guard>, mut request: Request, next: Next) -> Response {
+    let policy = guard.policy.load_full();
+    match policy.check(request.method(), request.headers()) {
+        Ok(()) => {
+            request.extensions_mut().insert(policy);
+            next.run(request).await
+        }
         Err(rejection) => {
             guard.stats.security_rejected(rejection);
             let (code, message) = match rejection {

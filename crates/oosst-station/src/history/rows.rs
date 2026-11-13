@@ -77,7 +77,8 @@ fn name(value: &impl serde::Serialize) -> String {
     json!(value).as_str().unwrap_or_default().to_owned()
 }
 
-fn utc_from_unix_ms(ms: u128) -> String {
+/// ISO-8601 UTC text with milliseconds (docs/16 §4).
+pub fn utc_from_unix_ms(ms: u128) -> String {
     let ms = i64::try_from(ms).unwrap_or(i64::MAX);
     let seconds = ms.div_euclid(1000);
     let days = seconds.div_euclid(86_400);

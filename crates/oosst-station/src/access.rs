@@ -26,13 +26,6 @@ use std::{net::SocketAddr, sync::Arc};
 /// The role of a connection (docs/17 §2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "client tokens (pairing, FR-NET-003) give coach and viewer"
-    )
-)]
 pub enum Role {
     Owner,
     Coach,
@@ -220,6 +213,9 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/simulator", R),
     ("GET", "/api/v1/simulator/truth", R),
     ("POST", "/api/v1/simulator/events", O),
+    // Pairing (docs/17 §4.8). A remote client without a token completes it.
+    ("POST", "/api/v1/pairing/start", O),
+    ("POST", "/api/v1/pairing/complete", P),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).
@@ -427,6 +423,47 @@ mod tests {
             Some(Class::Read)
         );
         assert_eq!(permissions(Role::Viewer), Vec::<&str>::new());
+    }
+
+    /// The classes that docs/17 §4.8 gives the pairing routes: each
+    /// backticked `METHOD /path` of a line with `(owner)` or `(public)`.
+    #[test]
+    fn fr_net_003_pairing_routes_match_docs_17() {
+        let docs = include_str!("../../../oosst-spec/docs/17-api-and-protocol.md");
+        let start = docs.find("### 4.8 Pairing").expect("§4.8");
+        let section = &docs[start..start + docs[start..].find("\n## ").expect("next section")];
+        let mut checked = BTreeSet::new();
+        for line in section.lines().filter(|line| line.starts_with("- `")) {
+            let class = if line.contains("(owner)") {
+                Class::Owner
+            } else if line.contains("(public)") {
+                Class::Public
+            } else {
+                continue;
+            };
+            for name in line.split('`').skip(1).step_by(2) {
+                let Some((method, path)) = name.split_once(' ') else {
+                    continue;
+                };
+                if !["GET", "POST", "PUT", "PATCH", "DELETE"].contains(&method) {
+                    continue;
+                }
+                let path = path.split('?').next().unwrap_or(path);
+                // A route of a later task has no row yet: it is owner-only.
+                if let Some(row) = ROUTES.iter().find(|(m, p, _)| *m == method && *p == path) {
+                    assert_eq!(row.2, class, "{method} {path}");
+                    checked.insert(format!("{method} {path}"));
+                }
+            }
+        }
+        for route in [
+            "POST /api/v1/pairing/start",
+            "POST /api/v1/pairing/complete",
+        ] {
+            assert!(checked.contains(route), "{route} not in docs/17 §4.8");
+        }
+        assert!(Class::Public.allows(None));
+        assert!(!Class::Owner.allows(Some(Role::Coach)));
     }
 
     #[test]

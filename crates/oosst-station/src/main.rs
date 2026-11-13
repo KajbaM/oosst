@@ -34,6 +34,8 @@ mod equipment_api;
 mod history;
 mod hub;
 mod network;
+mod pairing;
+mod pairing_api;
 mod perf;
 mod presets;
 mod protocol;
@@ -67,6 +69,8 @@ struct AppState {
     stats: Arc<diagnostics::StationStats>,
     /// Live stream hub fed by `events` (FR-NET-002, `ws`).
     hub: hub::Hub,
+    /// Open pairings and the attempt limits (FR-NET-003).
+    pairing: Arc<pairing::Pairing>,
 }
 
 #[derive(Clone, Serialize)]
@@ -225,6 +229,7 @@ async fn main() -> anyhow::Result<()> {
         audio,
         stats,
         hub,
+        pairing: pairing::Pairing::system(),
     };
     let debug_events = state.events.clone();
     state
@@ -546,6 +551,8 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/simulator", get(sim::api::status))
         .route("/api/v1/simulator/truth", get(sim::api::truth))
         .route("/api/v1/simulator/events", post(sim::api::inject))
+        .route("/api/v1/pairing/start", post(pairing_api::start))
+        .route("/api/v1/pairing/complete", post(pairing_api::complete))
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
@@ -1385,6 +1392,7 @@ mod tests {
                 hub::HubConfig::default(),
                 Arc::new(diagnostics::StationStats::new()),
             ),
+            pairing: crate::pairing::Pairing::system(),
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {
