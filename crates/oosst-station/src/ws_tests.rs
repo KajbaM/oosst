@@ -108,6 +108,7 @@ async fn station_on(
         stats: Arc::clone(&stats),
         hub: hub.clone(),
         pairing: crate::pairing::Pairing::system(),
+        network: crate::network_api::NetworkState::local(),
     };
     let addr = listener.local_addr().expect("address");
     let policy = security::shared(security::Policy::new(addr.port(), &[]));

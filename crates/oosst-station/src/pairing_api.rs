@@ -45,6 +45,9 @@ use std::{
 const MAX_BODY: usize = 4096;
 /// The longest `client_id` and `client_name`, in characters.
 const MAX_NAME: usize = 64;
+/// The life of the cookie `oosst_token`: 1 year. The browser keeps the
+/// cookie after a restart. Revoke refuses it at once (docs/17 §2).
+pub const COOKIE_MAX_AGE_S: u32 = 31_536_000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -101,7 +104,7 @@ fn qr_host(policy: &Policy, headers: &HeaderMap) -> String {
 }
 
 /// An SVG image of `text` (ADR-013).
-fn qr_svg(text: &str) -> Result<String, ApiError> {
+pub fn qr_svg(text: &str) -> Result<String, ApiError> {
     let code = qrcode::QrCode::new(text.as_bytes())
         .map_err(|error| ApiError::internal(format!("QR code not made: {error}")))?;
     Ok(code
@@ -309,7 +312,7 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
         "client paired"
     );
     let cookie = HeaderValue::from_str(&format!(
-        "oosst_token={}; HttpOnly; SameSite=Strict; Path=/api/v1",
+        "oosst_token={}; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age={COOKIE_MAX_AGE_S}",
         granted.client_token
     ))
     .map_err(|_| ApiError::internal("cookie not made"))?;
@@ -323,7 +326,9 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
 }
 
 /// Sends a pairing event on the `log` channel (FR-UI-004). The owner
-/// clients show it as a toast. An event has no PIN and no token.
+/// clients show it as a toast. An event has no PIN and no token. The
+/// client names are private: only `owner` connections get the event
+/// (`audience`). The other roles get a `withheld` message (docs/17 §3.5).
 fn publish(state: &AppState, kind: &'static str, data: Value) {
     let t_us = state
         .hub
@@ -336,6 +341,7 @@ fn publish(state: &AppState, kind: &'static str, data: Value) {
         seq: 0,
         t_us,
         data,
+        audience: crate::access::Class::Owner,
     });
 }
 

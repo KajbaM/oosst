@@ -293,6 +293,7 @@ pub async fn run(state: AppState, period: Duration) {
             seq: 0,
             t_us,
             data,
+            audience: crate::access::Class::Public,
         });
     }
 }

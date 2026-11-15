@@ -43,6 +43,8 @@ pub struct Policy {
     origins: BTreeSet<String>,
     /// The LAN host names only (FR-NET-001). The pairing QR code uses them.
     lan: BTreeSet<String>,
+    /// The bound port (FR-NET-004, `GET /api/v1/network`).
+    port: u16,
 }
 
 /// The policy of the guard. A writer replaces it in one atomic step.
@@ -89,7 +91,13 @@ impl Policy {
             hosts,
             origins,
             lan: BTreeSet::new(),
+            port,
         }
+    }
+
+    /// The bound port.
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// The station policy: the dev-server origins plus `OOSST_ALLOWED_ORIGINS`.

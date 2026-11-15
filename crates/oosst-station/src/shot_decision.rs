@@ -310,6 +310,7 @@ impl ShotDecider {
             seq: self.trigger_seq,
             t_us: snapshot.now_us,
             data: event,
+            audience: crate::access::Class::Public,
         });
         true
     }
@@ -444,6 +445,7 @@ mod tests {
         let state = AppState {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
+            network: crate::network_api::NetworkState::local(),
             history: None,
             commands,
             events,

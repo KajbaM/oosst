@@ -12,6 +12,7 @@ use crate::{
     access::{self, Paired, Role},
     camera::debug::{DebugClient, DebugMode},
     hub::{Body, ClientHandle, Connect, Hub, Outgoing, Subscribe, ALL},
+    pairing::same_digest,
     protocol::{self, PROTOCOL},
     AppState,
 };
@@ -212,7 +213,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
         Ok(hello) => hello,
         Err((code, message)) => return refuse(socket, code, &message).await,
     };
-    // One socket has one client: the hello token of a paired client must
+    // One socket has one token: the hello token of a paired client must
     // be the token of the upgrade request (FR-NET-003). A loopback owner
     // has no paired client; its token is not read.
     if let (Some(paired), Some(token)) = (&paired, &hello.token) {
@@ -220,7 +221,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
             .pairing
             .clients()
             .authenticate(token)
-            .filter(|client| client.client_id == paired.client_id);
+            .filter(|client| same_digest(&client.token_hash, &paired.token_hash));
         match same {
             Some(client) => access::record_seen(&state, &client),
             None => {
@@ -238,6 +239,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
     let now = hub.station_us(Instant::now());
     let session_t_us = hub.session_offset_us().map(|offset| now - offset);
     let name = station_name();
+    let station_id = state.network.station_id().map(str::to_owned);
     let config = hub.config().clone();
     let (aim_json, spike_delay, want) = (hello.aim_json, hello.spike_delay, hello.want.clone());
     let client_id = hello.client_id.clone();
@@ -251,6 +253,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
             resume: hello.resume,
             fallback_session: fallback,
             paired: paired.as_ref().map(|client| client.client_id.clone()),
+            role,
         },
         |channels, snapshot| {
             json!({"type": "welcome", "data": {
@@ -260,7 +263,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
                 "role": role,
                 "permissions": access::permissions(role),
                 "client_id": client_id,
-                "station": {"name": name, "id": null},
+                "station": {"name": name, "id": station_id},
                 "epoch": epoch,
                 "clock": {"session_id": snapshot["session"]["session_id"], "t_us": session_t_us, "station_us": now},
                 "channels": channels,
@@ -275,12 +278,15 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
             .to_string()
         },
     );
-    // A revoke between the token check and `connect` did not see this
-    // socket: check the token of the client again (FR-NET-006).
-    if paired
-        .as_ref()
-        .is_some_and(|client| !state.pairing.clients().contains(&client.client_id))
-    {
+    // A revoke or a new pairing of the same client between the token
+    // check and `connect` did not see this socket. Check that the token
+    // of the upgrade is still the token of the client (FR-NET-006).
+    if paired.as_ref().is_some_and(|client| {
+        !state
+            .pairing
+            .clients()
+            .is_current(&client.client_id, &client.token_hash)
+    }) {
         drop(client);
         return refuse(socket, "revoked", "the owner revoked this client").await;
     }

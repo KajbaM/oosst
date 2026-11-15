@@ -20,6 +20,9 @@ if-addrs = "0.15"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 jpeg-encoder = "0.7"
 libm.workspace = true
+# mDNS/DNS-SD advertisement of `_oosst._tcp` (FR-NET-004, ADR-013). The
+# `log` output reaches `tracing`; the async API is not used.
+mdns-sd = { version = "0.21", default-features = false, features = ["logging"] }
 mime_guess = "2"
 miniz_oxide = "0.8"
 # QR code of the pairing URL as SVG, no image crates (FR-NET-003, ADR-013).

@@ -18,6 +18,14 @@ The protocol guarantees **ordered, loss-aware delivery** of live data to **each 
 | Binding | Default `127.0.0.1` (local only). **LAN access** is enabled in Settings → Network, which binds `0.0.0.0` and enables pairing. |
 | Discovery | Optional mDNS/DNS-SD `_oosst._tcp`, with the station name. The UI shows the LAN URL and a QR code for coach devices. |
 
+mDNS advertisement (station, 2026-11-15, FR-NET-004, ADR-013):
+- The station advertises only when `network.lan_enabled` and `network.mdns` are both true at start. Else it opens no mDNS socket and sends no mDNS packet. Both settings apply after a restart.
+- The instance name is the station name (§3.2), cut to 63 bytes. The host is `<first label of the host name>.local`. The port is the bound port.
+- The TXT record has `id` (the station id, when the library has one), `lane` (`station.lane_name`, only when set), `lane_number`, `path` (`/`), `protocol` (`oosst.v1`) and `version` (the station version). The station reads the lane values at start. Change `m7-network-pairing` group 8 updates them live.
+- The responder announces the IPv4 addresses of the interfaces, without loopback, because the station binds IPv4 only. It reads the interface list every 10 s and updates the addresses.
+- A host name that is not valid for mDNS, or a responder failure, does not stop the station. The station logs it, and `GET /api/v1/network` shows it (§4.8). The IP URLs still work.
+- At shutdown the station withdraws the record (goodbye packets) and stops the responder.
+
 ## 2. Clients, roles and pairing
 
 | Role | Who | Rights |
@@ -50,6 +58,7 @@ Pairing (FR-NET-003):
    - PIN attempts are rate-limited to 1 per second per IP address. An attempt within 1 s of the last attempt from the same address gets 429 without a PIN check.
 3. The client stores the token in localStorage (`oosst.v1.client_token`). It sends the token in the WebSocket `hello` (`data.token`), and for REST calls in the standard HTTP `Authorization` header using the `Bearer` scheme.
    - *Refined 2026-11-13 (ADR-012).* An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for `GET` requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check (`14` §9).
+   - *Refined 2026-11-15.* The cookie has `Max-Age=31536000` (1 year). Thus the browser keeps the cookie after a restart, and media requests continue to work. Revoke refuses the cookie at once, because the station deletes the token hash (§4.8).
 4. The owner can list and revoke paired clients. Revoke deletes the token hash and closes the open sockets of that client with `error` `revoked`. The next request with that token gets 401.
 
 Token storage (ADR-012). The client token is 128 random bits from the OS random source. The station stores only its SHA-256 hash in the table `paired_client` (`16` §4.5) and compares hashes in constant time. A slow password hash is not necessary, because the token has 128 random bits.
@@ -64,10 +73,11 @@ Client token check (station, 2026-11-15, FR-NET-003, FR-NET-006):
 - Without an `Authorization` header, a `GET` or `HEAD` request can use the cookie `oosst_token`. Each other method needs the `Bearer` header.
 - An unknown, revoked or malformed token gives no role. The public routes stay open; each other route gives 401 `unauthorized`.
 - A token never gives `owner`. A stored role other than `coach` or `viewer` is refused.
-- The WebSocket upgrade is a `GET` request. A remote upgrade needs the `Bearer` header or the cookie, else it gets 401. A browser sends the cookie with the upgrade. When `hello.data.token` is present, it must be the token of the same client as the upgrade, else the station sends `error` `unauthorized` and closes the socket.
+- The WebSocket upgrade is a `GET` request. A remote upgrade needs the `Bearer` header or the cookie, else it gets 401. A browser sends the cookie with the upgrade. When `hello.data.token` is present, it must be the same token as the token of the upgrade, else the station sends `error` `unauthorized` and closes the socket. *(Refined 2026-11-15: the station compares the token hashes, not only the `client_id`.)*
 - The station keeps the paired clients in memory. It reads `paired_client` once at start and changes the memory together with the table on pairing and revoke. A request does not read the library.
 - Each use of a token sets `last_seen_utc` in memory. The station writes it to the library through the history writer at most once per minute for each client. The request does not wait for the write.
 - A new pairing of a known `client_id` replaces its token and closes the open sockets of the old token with `error` `revoked`.
+- After the station registers a socket in the hub, it checks again that the token hash of the upgrade is the current token hash of the client. If not, it sends `error` `revoked` and closes the socket. Thus a socket of an old token also closes when a revoke or a new pairing comes between the upgrade and the `hello`. *(Added 2026-11-15.)*
 
 ## 3. WebSocket protocol `oosst.v1`
 
@@ -98,6 +108,7 @@ If the protocol is incompatible, the server sends `{"type":"error","data":{"code
 - `role` is the role of the connection (§2): `owner`, `coach` or `viewer`.
 - `permissions` is the sorted list of the command names (§3.7) that this connection can send. A name that ends with `.*` covers all names with that prefix, for example `sim.*`. The UI hides the controls of the other commands. The station checks each command again (§2).
 - `station.id` is a UUID. The station makes it once and stores it in the library table `app_setting`. `station.name` is `station.lane_name`, else the host name. `station.lane_number` is `station.lane_number`. The mDNS TXT record has the same values (§1).
+- *Station (2026-11-15):* `station.id` is implemented (`16` §4.5). `station.name` is the `HOSTNAME` variable, else `OOSST station`, and `station.lane_number` is not sent yet (change `m7-network-pairing` group 8).
 - `hello.data.token` is the client token of a paired client (§2). A loopback client sends no token. A remote client also sends its token with the upgrade (cookie or `Bearer`). The hello token must belong to the same client, else the station sends `error` `unauthorized` and closes (§2).
 
 ### 3.3 Subscriptions and replay
@@ -252,6 +263,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - Each message in a channel takes the next `seq`, also non-sample messages such as `tracking_lost` on `aim`.
 - Rings: `aim` keeps 120 s by hub arrival time, and not more than 30 000 messages. Other channels keep 1000 messages and not more than 8 MiB. Reason: full `state` snapshots are large.
 - If the hub falls behind the broadcast channel, each channel reserves one `seq` for the loss. Each subscriber gets a `gap` with `reason: "hub_lagged"`.
+- *Added 2026-11-15 (FR-NET-003, FR-UI-004).* Each message has an audience: the roles that receive it. Most messages are for all roles. The pairing events (§4.8) are for `owner` only, because the client names are private. A connection of another role gets a `withheld` message in place of the message: `{"type":"withheld","ch":…,"seq":…,"t_us":…,"data":{}}`. It has no type and no data of the original message. Reason: each client sees each `seq` of the channel, so a jump in `seq` is always a real gap. The rule applies to live messages and to replays. The snapshot (§3.4) has only messages for all roles. A client ignores `withheld` as an unknown type (§5).
 
 **Handshake.**
 - `hello.data.want` accepts `"*"`: all channels except `preview`. The web client uses `"*"`, so it also receives channels that the station adds later.
@@ -481,10 +493,10 @@ Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `POST /api/v1/pairing/complete` (public) with `{pin|one_time_token, client_id, client_name}`: returns the client token with the role fixed by the owner, and sets the cookie `oosst_token` (§2). A body that names a role gets 400 `invalid_args`. Attempts are limited (§2).
 - `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` (owner). Each client has `client_id`, `client_name`, `role`, `created_utc`, `last_seen_utc` and `connected`.
 - `GET /api/v1/network` (owner): `lan_enabled`, `mdns`, `port`, `urls` (one `http://<address>:<port>/` for each interface address, then the mDNS URL `http://<host name>.local:<port>/`) and `qr_svg` (a QR code of the first LAN URL, or `null` while LAN access is off). *Added 2026-11-13 (FR-NET-004, FR-SET-008).*
-- *Station (2026-11-15):* `POST /api/v1/pairing/start`, `POST /api/v1/pairing/complete`, `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` are implemented. `GET /api/v1/network` is not implemented yet (change `m7-network-pairing`).
+- *Station (2026-11-15):* `POST /api/v1/pairing/start`, `POST /api/v1/pairing/complete`, `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` are implemented. `GET /api/v1/network` is implemented (FR-NET-004).
   - `GET /api/v1/pairing/clients` returns `{clients: [...]}`, ordered by `created_utc` and `client_id`. `connected` is true while the client has an open WebSocket. A row has no token and no hash. The response has `Cache-Control: no-store`.
   - `DELETE /api/v1/pairing/clients/{client_id}` returns `{client_id, closed_sockets}`. The station first removes the token from memory, then closes the sockets of the client with `error` `revoked`, then deletes the row. So the token stops working before the answer. An unknown `client_id` gets 404 `not_found`. When the row delete fails, the answer is 500 `internal`; the token stays refused until the station stops.
-  - Pairing events go on the `log` channel (§3.5), so the owner clients can show a toast (FR-UI-004). The types are `pairing.paired` (`client_id`, `client_name`, `role`, `replaced`), `pairing.ended` after the 5th wrong PIN or token (`reason: "failures"`, `failures`, `role`, `client_name` and `ip` of the last attempt) and `pairing.revoked` (`client_id`, `client_name`, `role`, `closed_sockets`). Each event has `level` (`info` or `warning`). An event has no PIN and no token.
+  - Pairing events go on the `log` channel (§3.5), so the owner clients can show a toast (FR-UI-004). *(Refined 2026-11-15.)* Only `owner` connections get them. A `coach` or `viewer` connection gets a `withheld` message in place of each event (§3.9). The types are `pairing.paired` (`client_id`, `client_name`, `role`, `replaced`), `pairing.ended` after the 5th wrong PIN or token (`reason: "failures"`, `failures`, `role`, `client_name` and `ip` of the last attempt) and `pairing.revoked` (`client_id`, `client_name`, `role`, `closed_sockets`). Each event has `level` (`info` or `warning`). An event has no PIN and no token.
   - One pairing is open at a time. A new start ends the open pairing. A pairing ends after one success, after `network.pairing_ttl_s`, and after the 5th wrong PIN or one-time token.
   - `start` also returns `role` and `ttl_s`. `expires_at` is ISO-8601 UTC. The PIN has 6 digits. The one-time token and the client token are 128 random bits in base64url without padding.
   - The host of `qr_payload` is the first LAN IPv4 address of the station, else the first LAN host name (`14` §9), else the `Host` of the request.
@@ -492,6 +504,13 @@ Disciplines, implementation status (FR-SES-001, FR-SCO-006):
   - `complete` errors: 429 `rate_limited` with `Retry-After: 1` (checked first, for each request), 400 `invalid_args` with `details.field` (`role` when the body names a role), 404 `not_found` when no pairing is open, 401 `unauthorized` with `details.remaining` for a wrong PIN or token (`remaining` 0: the pairing ended), and 503 `unavailable` without a history library.
   - The station keeps the last attempt time of at most 256 IP addresses. When the table is full of addresses of the last second, a new address gets 429.
   - Both responses have `Cache-Control: no-store`. No log line has the PIN or a token.
+  - `GET /api/v1/network` (station, 2026-11-15) returns `{lan_enabled, mdns, mdns_state, port, station_id, urls, qr_svg, restart_required}` with `Cache-Control: no-store`:
+    - `lan_enabled` is the state of the running station: true when it bound `0.0.0.0` at start.
+    - `mdns` is true while the station advertises `_oosst._tcp`. `mdns_state` is `{state: "advertising", service_type, instance, host}`, `{state: "off", reason}` (`lan_off`, `mdns_off` or `not_started`) or `{state: "failed", error}`.
+    - `urls` has one `http://<IPv4 address>:<port>/` for each LAN address (`14` §9), then `http://<host>.local:<port>/` while `mdns` is true. It is empty while LAN access is off.
+    - `qr_svg` is an SVG QR code of the first URL, else `null`.
+    - `station_id` is the station id, else `null`.
+    - `restart_required` is true when the stored `network.lan_enabled` or `network.mdns` differs from the value at start.
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.

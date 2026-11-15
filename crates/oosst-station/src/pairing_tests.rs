@@ -28,6 +28,8 @@ struct Rig {
     coach: SocketAddr,
     clock: Arc<TestClock>,
     path: PathBuf,
+    /// The producer side of the hub.
+    events: broadcast::Sender<crate::ServerEvent>,
     _store: Arc<HistoryStore>,
 }
 
@@ -78,6 +80,11 @@ async fn serve(state: AppState, peer: Option<&str>, role: Option<Role>) -> Socke
 }
 
 async fn rig() -> Rig {
+    rig_with(crate::network_api::NetworkState::local()).await
+}
+
+/// A rig with the network values `network` of the start.
+async fn rig_with(network: Arc<crate::network_api::NetworkState>) -> Rig {
     let camera = camera::CameraSettingsStore::with_audio_test_history(Instant::now());
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let station = station_on(
@@ -96,11 +103,13 @@ async fn rig() -> Rig {
     let clock = Arc::new(TestClock::new(T0_MS));
     let mut state = station.state.clone();
     state.history = Some(Arc::clone(&store));
+    state.network = network;
     state.pairing = Arc::new(Pairing::new(
         Arc::clone(&clock) as _,
         Arc::new(TestRandom::new(7)),
     ));
     Rig {
+        events: state.events.clone(),
         owner: serve(state.clone(), None, None).await,
         remote: serve(state.clone(), Some("192.168.1.20:50000"), None).await,
         neighbour: serve(state.clone(), Some("192.168.1.21:50000"), None).await,
@@ -488,3 +497,6 @@ mod tokens;
 
 #[path = "pairing_revoke_tests.rs"]
 mod revoke;
+
+#[path = "network_api_tests.rs"]
+mod network_info;

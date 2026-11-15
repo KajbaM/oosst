@@ -507,6 +507,7 @@ impl Actor {
             seq,
             t_us,
             data,
+            audience: crate::access::Class::Public,
         });
     }
 
@@ -819,6 +820,7 @@ pub async fn run_actor_with_history(
                 seq: actor.state_seq,
                 t_us: actor.clock_us,
                 data: json!({"message": "History write failed; session stopped"}),
+                audience: crate::access::Class::Public,
             });
             actor.publish_state();
         } else if actor.publish_pending {
@@ -850,6 +852,7 @@ pub async fn run_actor_with_history(
                         seq: actor.state_seq,
                         t_us: actor.clock_us,
                         data: json!({"message": error}),
+                        audience: crate::access::Class::Public,
                     });
                     actor.publish_state();
                     while let Ok(event) = pending.try_recv() {

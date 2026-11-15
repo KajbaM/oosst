@@ -25,3 +25,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `oosst-spec/docs/0
 #### Scenario: Pairing toasts
 - **WHEN** a client pairs, a pairing ends after 5 wrong PINs, or the owner revokes a client
 - **THEN** the owner clients show a toast with the client name and the event
+
+#### Scenario: Pairing events are private
+- **WHEN** the station sends a pairing event on the `log` channel
+- **THEN** only `owner` connections receive it, and each `coach` or `viewer` connection gets a `withheld` message with the same `seq` and no data

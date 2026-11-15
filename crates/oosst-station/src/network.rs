@@ -70,24 +70,33 @@ pub fn lan_hosts(addresses: &[IpAddr], host_name: Option<&str>, port: u16) -> BT
             }
         }
     }
-    let name = host_name.map(|name| name.trim().trim_end_matches('.').to_ascii_lowercase());
-    let valid = |name: &str| {
-        !name.is_empty()
-            && name.len() <= 253
-            && name != "localhost"
-            && name
-                .split('.')
-                .all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'))
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
-    };
-    if let Some(name) = name.filter(|name| valid(name)) {
-        let label = name.split('.').next().unwrap_or(&name);
-        hosts.insert(format!("{label}.local:{port}"));
+    if let Some(name) = host_name.and_then(valid_host_name) {
+        hosts.insert(format!("{}:{port}", mdns_host(&name)));
         hosts.insert(format!("{name}:{port}"));
     }
     hosts
+}
+
+/// The host name in lower case, without a final dot. `None` for a name
+/// with characters outside `a-z`, `0-9`, `-` and `.` (fail closed).
+pub fn valid_host_name(host_name: &str) -> Option<String> {
+    let name = host_name.trim().trim_end_matches('.').to_ascii_lowercase();
+    let valid = !name.is_empty()
+        && name.len() <= 253
+        && name != "localhost"
+        && name
+            .split('.')
+            .all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'))
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.');
+    valid.then_some(name)
+}
+
+/// The mDNS name of a valid host name: `<first label>.local` (FR-NET-004).
+pub fn mdns_host(valid_name: &str) -> String {
+    let label = valid_name.split('.').next().unwrap_or(valid_name);
+    format!("{label}.local")
 }
 
 /// The addresses of the network interfaces. A read error gives no

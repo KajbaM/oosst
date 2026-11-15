@@ -57,6 +57,9 @@ pub struct Paired {
     pub client_id: String,
     pub client_name: String,
     pub role: Role,
+    /// The SHA-256 of the token. A new pairing of the same `client_id`
+    /// replaces it, so a socket of the old token can find out.
+    pub token_hash: Digest32,
     /// The new `last_seen_utc` when the library must get it now.
     pub write_seen: Option<String>,
 }
@@ -137,11 +140,12 @@ impl PairedClients {
         replaced
     }
 
-    /// True when `client_id` has a valid token.
-    pub fn contains(&self, client_id: &str) -> bool {
-        self.known()
-            .iter()
-            .any(|client| client.client_id == client_id)
+    /// True when `token_hash` is the valid token of `client_id`. False
+    /// after a revoke, and after a new pairing of the same `client_id`.
+    pub fn is_current(&self, client_id: &str, token_hash: &Digest32) -> bool {
+        self.known().iter().any(|client| {
+            client.client_id == client_id && same_digest(&client.token_hash, token_hash)
+        })
     }
 
     /// Removes a client, so its token stops working at once. Returns its
@@ -199,6 +203,7 @@ impl PairedClients {
             client_id: client.client_id.clone(),
             client_name: client.client_name.clone(),
             role: client.role,
+            token_hash: client.token_hash,
             write_seen: due.then_some(utc),
         })
     }

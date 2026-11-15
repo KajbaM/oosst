@@ -229,7 +229,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Client tokens:**
 - A client token is a 128-bit random value. The station stores only its SHA-256 hash in the table `paired_client` (docs/16 §4.5). A slow password hash is not necessary, because the token has 128 random bits. The comparison is constant time.
 - The client keeps the token in localStorage (`oosst.v1.client_token`). It sends the token in `hello.data.token` and in the `Authorization: Bearer` header.
-- An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for GET requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check.
+- An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for GET requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check. *Refined 2026-11-15:* the cookie has `Max-Age` 1 year, so it stays after a browser restart. Revoke refuses it at once.
 - The owner can revoke a client. Revoke deletes the row and closes the open sockets of that client with `error` `revoked`.
 
 **Options that we examined:**
@@ -272,6 +272,10 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Interface list:**
 - A background task reads the interface list every 10 s and replaces the `Host` and `Origin` allow-lists atomically. A DHCP change thus works without a restart.
+
+**Station (2026-11-15):**
+- `mdns-sd` 0.21.7 is used without its default features, with the feature `logging` only. The station uses the blocking API, so the `async` feature is not necessary. The crate adds `flume`, `socket-pktinfo`, `spin`, `lock_api` and `scopeguard` (MIT, or MIT OR Apache-2.0). `cargo deny check` passes.
+- The responder announces IPv4 addresses only, without loopback. It updates the addresses itself (`enable_addr_auto`) and checks the interfaces every 10 s.
 
 **Options that we examined:**
 

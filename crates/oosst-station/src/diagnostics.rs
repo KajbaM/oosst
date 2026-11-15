@@ -311,6 +311,7 @@ mod tests {
         let state = AppState {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
             pairing: crate::pairing::Pairing::system(),
+            network: crate::network_api::NetworkState::local(),
             history: Some(Arc::clone(&store)),
             commands: commands.clone(),
             events,

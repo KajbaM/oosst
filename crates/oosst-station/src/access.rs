@@ -220,6 +220,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/pairing/complete", P),
     ("GET", "/api/v1/pairing/clients", O),
     ("DELETE", "/api/v1/pairing/clients/{client_id}", O),
+    // The LAN state, URLs and QR code (docs/17 §4.8, FR-NET-004).
+    ("GET", "/api/v1/network", O),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).

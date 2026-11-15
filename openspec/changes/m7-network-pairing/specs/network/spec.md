@@ -71,6 +71,14 @@ Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs
 - **WHEN** the owner opens the Network page with LAN access on
 - **THEN** the page shows each LAN URL of the station, the mDNS URL, and a QR code of the first LAN URL
 
+#### Scenario: Persistent station id
+- **WHEN** the station starts again with the same library
+- **THEN** `welcome.data.station.id`, the TXT key `id` and `station_id` of `GET /api/v1/network` have the same UUID as before
+
+#### Scenario: mDNS failure is not fatal
+- **WHEN** the mDNS responder cannot start, or the host name is not valid for mDNS
+- **THEN** the station runs, logs a warning, and `GET /api/v1/network` gives `mdns_state.state` `failed` and the IP URLs
+
 ### Requirement: FR-NET-006 List and revoke paired clients
 The system SHALL satisfy this requirement: List and revoke paired clients.
 
@@ -83,6 +91,14 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `oosst-spec/docs
 #### Scenario: Revoke
 - **WHEN** the owner calls `DELETE /api/v1/pairing/clients/{client_id}`
 - **THEN** the station deletes the token hash, closes the open sockets of that client, and refuses its next request with 401
+
+#### Scenario: Revoke refuses a persistent cookie
+- **WHEN** a paired browser keeps the cookie `oosst_token` (`Max-Age` 1 year) and the owner revokes the client
+- **THEN** the station refuses the next request with that cookie with 401
+
+#### Scenario: New pairing of the same client
+- **WHEN** a client pairs again with the same `client_id` while a socket of its old token is open or not yet registered
+- **THEN** the station closes that socket with `error` `revoked`, and only the new token works
 
 #### Scenario: Only the owner manages pairing
 - **WHEN** a `coach` client calls a pairing list, start or revoke endpoint

@@ -33,7 +33,9 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod mdns;
 mod network;
+mod network_api;
 mod paired_clients;
 mod pairing;
 mod pairing_api;
@@ -72,6 +74,8 @@ struct AppState {
     hub: hub::Hub,
     /// Open pairings and the attempt limits (FR-NET-003).
     pairing: Arc<pairing::Pairing>,
+    /// The network values of the start and the mDNS state (FR-NET-004).
+    network: Arc<network_api::NetworkState>,
 }
 
 #[derive(Clone, Serialize)]
@@ -82,6 +86,10 @@ struct ServerEvent {
     seq: u64,
     t_us: i64,
     data: Value,
+    /// The roles that receive the message (docs/17 §3.5). The hub sends a
+    /// `withheld` message in its place to each other connection.
+    #[serde(skip_serializing)]
+    audience: access::Class,
 }
 
 #[derive(Deserialize)]
@@ -221,6 +229,25 @@ async fn main() -> anyhow::Result<()> {
         Ok(()) => {}
         Err(error) => tracing::warn!(%error, "stored shot fingerprints not loaded"),
     }
+    // The persistent station id (FR-NET-004, docs/16 §4.5).
+    let station_id = match history_store
+        .writer()
+        .station_id(uuid::Uuid::now_v7().to_string())
+        .await
+    {
+        Ok(id) => Some(id),
+        Err(error) => {
+            tracing::warn!(%error, "station id not read; welcome and mDNS have no id");
+            None
+        }
+    };
+    // `network.*` applies at start (`x-apply: restart`, FR-NET-001).
+    let start_settings = app_settings.current();
+    let network = Arc::new(network_api::NetworkState::new(
+        start_settings.network.lan_enabled,
+        start_settings.network.mdns,
+        station_id,
+    ));
     let state = AppState {
         history: Some(history_store),
         commands,
@@ -231,6 +258,7 @@ async fn main() -> anyhow::Result<()> {
         stats,
         hub,
         pairing: pairing::Pairing::system(),
+        network,
     };
     // Tokens are checked in memory; the library is read once (FR-NET-003).
     if let Some(history) = &state.history {
@@ -254,6 +282,7 @@ async fn main() -> anyhow::Result<()> {
                 seq: 0,
                 t_us,
                 data,
+                audience: crate::access::Class::Public,
             });
         }));
     if let Err(error) = equipment_api::start(&state).await {
@@ -267,8 +296,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(device_watch::run(state.clone()));
     tokio::spawn(perf::run(state.clone(), perf::PERIOD));
 
-    // `network.lan_enabled` applies at start (`x-apply: restart`, FR-NET-001).
-    let lan_enabled = state.app_settings.current().network.lan_enabled;
+    let lan_enabled = start_settings.network.lan_enabled;
     let listener = network::bind(
         lan_enabled,
         cli::candidate_ports(options.port, defaults.station.port),
@@ -296,7 +324,9 @@ async fn main() -> anyhow::Result<()> {
         }
         tracing::info!(hosts = ?lan.hosts(), "LAN access on");
         lan.spawn_refresh(port);
-    } else {
+    }
+    let advertisement = advertise(&state, &start_settings, port).await;
+    if !lan_enabled {
         println!(
             "OOSST LAN access is off: only this computer can connect. \
              Turn it on in Settings > Network, then restart."
@@ -323,13 +353,76 @@ async fn main() -> anyhow::Result<()> {
             listener,
             app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
         )) => {
+            stop_advertisement(advertisement).await;
             return result.context("serving station");
         }
         reason = stop_request(&quit) => reason,
     };
     println!("OOSST station stops ({reason})");
+    stop_advertisement(advertisement).await;
     shut_down(&commands).await;
     Ok(())
+}
+
+/// Starts the mDNS advertisement when LAN access and `network.mdns` were
+/// on at start (FR-NET-004, ADR-013). A failure is logged and shown in
+/// `GET /api/v1/network`; the station runs without it (A10).
+async fn advertise(
+    state: &AppState,
+    settings: &oosst_core::settings::Settings,
+    port: u16,
+) -> Option<mdns::Advertisement> {
+    let (lan_enabled, mdns_on) = (settings.network.lan_enabled, settings.network.mdns);
+    let id = state.network.station_id().map(str::to_owned);
+    let lane_name = settings.station.lane_name.clone();
+    let lane_number = settings.station.lane_number;
+    let started = tokio::task::spawn_blocking(move || {
+        let host_name = network::host_name();
+        let record = || {
+            let station = mdns::Station {
+                id: id.as_deref(),
+                lane_name: lane_name.as_deref(),
+                lane_number,
+                host_name: host_name.as_deref(),
+            };
+            mdns::service_record(&station, port)
+        };
+        mdns::start(lan_enabled, mdns_on, record, mdns::open_daemon)
+    })
+    .await;
+    let advertisement = match started {
+        Ok(advertisement) => advertisement,
+        Err(error) => {
+            tracing::warn!(%error, "mDNS advertisement not started");
+            state
+                .network
+                .set_mdns(mdns::State::Failed(format!("start failed: {error}")));
+            return None;
+        }
+    };
+    match advertisement.state() {
+        mdns::State::Advertising { instance, host } => {
+            println!(
+                "OOSST mDNS: {instance} on http://{}:{port}/",
+                host.trim_end_matches('.')
+            );
+        }
+        mdns::State::Failed(error) => {
+            println!("OOSST mDNS advertisement failed: {error}. The IP addresses still work.");
+        }
+        mdns::State::Off(_) => {}
+    }
+    state.network.set_mdns(advertisement.state().clone());
+    Some(advertisement)
+}
+
+/// Withdraws the mDNS record (goodbye packets) and stops the responder.
+async fn stop_advertisement(advertisement: Option<mdns::Advertisement>) {
+    if let Some(advertisement) = advertisement {
+        if let Err(error) = tokio::task::spawn_blocking(move || advertisement.stop()).await {
+            tracing::warn!(%error, "mDNS advertisement not stopped");
+        }
+    }
 }
 
 /// The longest wait for the session actor to commit and close the history
@@ -387,6 +480,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
     };
     Router::new()
         .route("/api/v1/info", get(info))
+        .route("/api/v1/network", get(network_api::info))
         .route("/api/v1/devices/audio", get(audio_devices))
         .route("/api/v1/audio", get(audio_status))
         .route("/api/v1/audio/start", post(audio_start))
@@ -1408,6 +1502,7 @@ mod tests {
                 Arc::new(diagnostics::StationStats::new()),
             ),
             pairing: crate::pairing::Pairing::system(),
+            network: network_api::NetworkState::local(),
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {

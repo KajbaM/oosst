@@ -34,8 +34,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 7. mDNS, station id and network info (FR-NET-004)
 
-- [ ] 7.1 Add station tests `fr_net_004_service_record_has_name_port_id_and_lane`, `fr_net_004_no_advertisement_while_local_only`, `fr_net_004_network_info_lists_urls_and_qr` and `fr_net_004_station_id_is_persistent`. Verify: they fail first.
-- [ ] 7.2 Add the station id, the mDNS service with start and stop, and `GET /api/v1/network`. Add the mDNS dependency. Verify: tests 7.1 pass and `cargo deny check` passes.
+- [x] 7.1 Add station tests `fr_net_004_service_record_has_name_port_id_and_lane`, `fr_net_004_no_advertisement_while_local_only`, `fr_net_004_network_info_lists_urls_and_qr` and `fr_net_004_station_id_is_persistent`. Verify: they fail first.
+- [x] 7.2 Add the station id, the mDNS service with start and stop, and `GET /api/v1/network`. Add the mDNS dependency. Verify: tests 7.1 pass and `cargo deny check` passes.
 
 ## 8. Lane name and number (FR-PAR-019)
 

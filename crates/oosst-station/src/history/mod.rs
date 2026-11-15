@@ -31,6 +31,7 @@ mod removal;
 mod rows;
 mod schema;
 pub mod shooters;
+mod station;
 mod streams;
 #[cfg(test)]
 mod tests;
@@ -212,6 +213,9 @@ enum Op {
     PairedSeen(String, String),
     /// Delete a paired client (FR-NET-006).
     PairedDelete(String),
+    /// Read the station id; store the candidate first if none exists
+    /// (FR-NET-004).
+    StationId(String),
 }
 
 struct WriteRequest {
@@ -485,6 +489,15 @@ impl HistoryWriter {
             .await
             .map(|deleted| deleted == Value::Bool(true))
     }
+
+    /// The persistent station id (FR-NET-004, docs/16 §4.5). The first
+    /// call stores `candidate`. Each later call gives the stored id.
+    pub async fn station_id(&self, candidate: String) -> Result<String, String> {
+        match self.send(Op::StationId(candidate)).await? {
+            Value::String(id) => Ok(id),
+            other => Err(format!("station id is not a string: {other}")),
+        }
+    }
 }
 
 pub struct HistoryStore {
@@ -630,6 +643,7 @@ impl Writer {
             Op::PairedClient(client) => paired::insert(&self.connection, client),
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
             Op::PairedDelete(id) => paired::delete(&self.connection, id),
+            Op::StationId(candidate) => station::station_id(&self.connection, candidate),
         }
     }
 }

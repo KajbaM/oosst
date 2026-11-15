@@ -36,6 +36,7 @@ impl Hub {
             perf: None,
             paired: request.paired,
             revoked: false,
+            role: request.role,
         };
         for ch in request.want {
             if ch == ALL {
@@ -247,6 +248,12 @@ impl Hub {
                     }
                 }
                 slot.sent += 1;
+                // The single exit point of a queue: the audience applies
+                // to live messages and to replays (FR-NET-003).
+                if !entry.audience.allows(Some(slot.role)) {
+                    out.push(Outgoing::Control(entry.withheld()));
+                    continue;
+                }
             }
             out.push(item);
         }

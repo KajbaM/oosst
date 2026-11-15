@@ -16,6 +16,7 @@ fn event(kind: &'static str, ch: &'static str, t_us: i64, data: Value) -> Server
         seq: 999,
         t_us,
         data,
+        audience: crate::access::Class::Public,
     }
 }
 
@@ -42,6 +43,7 @@ fn connect_with(
             resume,
             fallback_session: None,
             paired: None,
+            role: crate::access::Role::Owner,
         },
         |channels, snapshot| {
             json!({"type": "welcome", "data": {"channels": channels, "snapshot": snapshot}})
@@ -394,6 +396,7 @@ fn fr_net_002_fallback_session_is_used_before_any_state_message() {
             resume: None,
             fallback_session: Some(json!({"status": "idle", "elapsed_us": 7})),
             paired: None,
+            role: crate::access::Role::Owner,
         },
         |_, snapshot| json!({"type": "welcome", "data": {"snapshot": snapshot}}).to_string(),
     );
