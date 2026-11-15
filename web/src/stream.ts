@@ -31,8 +31,34 @@ const CLIENT_ID_KEY = 'oosst.v1.client_id';
 
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
+/** `welcome.data.station` (docs/17 §3.2, FR-PAR-019). */
+export interface StationInfo {
+  id: string | null;
+  /** The lane name: `station.lane_name`, else the host name. */
+  name: string;
+  lane_number: number | null;
+}
+
+/** The station part of a `welcome`, or null when it has no name. */
+export function parseStation(data: unknown): StationInfo | null {
+  if (!isObject(data) || typeof data.name !== 'string' || !data.name.trim()) return null;
+  return {
+    id: typeof data.id === 'string' ? data.id : null,
+    name: data.name,
+    lane_number: typeof data.lane_number === 'number' ? data.lane_number : null,
+  };
+}
+
+/** The lane label of the top bar and History, for example "Lane A · 3". */
+export function laneLabel(lane: { name: string | null; number: number | null } | null | undefined): string {
+  if (!lane) return '';
+  return [lane.name, lane.number].filter((part) => part !== null && part !== '').join(' · ');
+}
+
 export interface StreamStatus {
   state: ConnectionState;
+  /** The station of the last `welcome` (FR-PAR-019). */
+  station: StationInfo | null;
   /** `oosst.v1` after a welcome, `legacy` for a server without handshake. */
   protocol: 'oosst.v1' | 'legacy' | null;
   epoch: string | null;
@@ -174,6 +200,7 @@ export class StationStream {
   private animation = 0;
   private status: StreamStatus = {
     state: 'connecting',
+    station: null,
     protocol: null,
     epoch: null,
     rttMs: null,
@@ -309,6 +336,15 @@ export class StationStream {
     if (this.greeted && typeof message.ch === 'string' && typeof message.seq === 'number') {
       if (!this.accept(message.ch, message.seq)) return;
     }
+    this.emit(message);
+  }
+
+  /** Passes a message to the app. A `station` message on the `state` channel changes the lane (FR-PAR-019). */
+  private emit(message: WireEvent): void {
+    if (message.type === 'station') {
+      const station = parseStation(message.data);
+      if (station) this.update({ station });
+    }
     this.options.onEvent(message);
   }
 
@@ -329,7 +365,7 @@ export class StationStream {
       this.dispatchSnapshot(data.snapshot);
     }
     this.epoch = epoch;
-    this.update({ protocol: PROTOCOL, epoch });
+    this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station) });
     this.clock = [];
     for (let index = 0; index < PING_BURST; index += 1)
       this.after(index * PING_BURST_SPACING_MS, () => this.ping());
@@ -341,8 +377,7 @@ export class StationStream {
   private dispatchSnapshot(snapshot: unknown): void {
     if (!isObject(snapshot) || !Array.isArray(snapshot.messages)) return;
     for (const message of snapshot.messages) {
-      if (isObject(message) && typeof message.type === 'string')
-        this.options.onEvent(message as unknown as WireEvent);
+      if (isObject(message) && typeof message.type === 'string') this.emit(message as unknown as WireEvent);
     }
   }
 

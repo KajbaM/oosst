@@ -2093,3 +2093,35 @@ test('E2E-13 FR-CAP-011 camera disconnect shows a banner, recovers and the sessi
     station.kill();
   }
 });
+
+test('FR-PAR-019 top bar and History show the lane', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const setLane = (lane_name: string | null, lane_number: number) =>
+    request.patch('/api/v1/settings/app', { data: { station: { lane_name, lane_number } } });
+  try {
+    expect((await setLane('Lane A', 3)).ok()).toBe(true);
+    const title = `Lane session ${randomUUID().slice(0, 8)}`;
+    const created = await request.post('/api/v1/session', {
+      data: { title, target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+    });
+    expect(created.ok()).toBe(true);
+    const id = ((await created.json()) as { session_id: string }).session_id;
+    expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+    await page.goto('/');
+    const lane = page.getByLabel('Lane', { exact: true });
+    await expect(lane).toHaveText('Lane A · 3');
+    // A connected client shows a lane change without a reload. A later
+    // lane change does not change the lane of the stored session.
+    expect((await setLane('Lane B', 4)).ok()).toBe(true);
+    await expect(lane).toHaveText('Lane B · 4');
+    const detail = (await (await request.get(`/api/v1/history/sessions/${id}`)).json()) as { lane: unknown };
+    expect(detail.lane).toEqual({ name: 'Lane A', number: 3 });
+    await page.getByRole('tab', { name: 'History' }).click();
+    const row = page.getByRole('button', { name: new RegExp(title) }).first();
+    await expect(row).toContainText('Lane A · 3');
+    await row.click();
+    await expect(page.locator('.history-session-heading')).toContainText('Lane A · 3');
+  } finally {
+    await setLane(null, 1);
+  }
+});

@@ -248,6 +248,7 @@ async fn main() -> anyhow::Result<()> {
         start_settings.network.mdns,
         station_id,
     ));
+    network.set_lane(&start_settings.station);
     let state = AppState {
         history: Some(history_store),
         commands,
@@ -325,7 +326,10 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!(hosts = ?lan.hosts(), "LAN access on");
         lan.spawn_refresh(port);
     }
-    let advertisement = advertise(&state, &start_settings, port).await;
+    let advertisement = Arc::new(std::sync::Mutex::new(
+        advertise(&state, &start_settings, port).await,
+    ));
+    watch_lane(&state, Arc::clone(&advertisement), port);
     if !lan_enabled {
         println!(
             "OOSST LAN access is off: only this computer can connect. \
@@ -353,13 +357,13 @@ async fn main() -> anyhow::Result<()> {
             listener,
             app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
         )) => {
-            stop_advertisement(advertisement).await;
+            stop_advertisement(&advertisement).await;
             return result.context("serving station");
         }
         reason = stop_request(&quit) => reason,
     };
     println!("OOSST station stops ({reason})");
-    stop_advertisement(advertisement).await;
+    stop_advertisement(&advertisement).await;
     shut_down(&commands).await;
     Ok(())
 }
@@ -416,8 +420,70 @@ async fn advertise(
     Some(advertisement)
 }
 
+/// The mDNS advertisement. The lane watch and the shutdown share it.
+type SharedAdvertisement = Arc<std::sync::Mutex<Option<mdns::Advertisement>>>;
+
+/// Updates the mDNS record when `station.lane_name` or
+/// `station.lane_number` changes (FR-PAR-019). These settings apply
+/// live. The settings publish step gives each change
+/// (`NetworkState::set_lane`). The task runs only while the station
+/// advertises.
+fn watch_lane(state: &AppState, advertisement: SharedAdvertisement, port: u16) {
+    let advertising = matches!(
+        lock(&advertisement)
+            .as_ref()
+            .map(mdns::Advertisement::state),
+        Some(mdns::State::Advertising { .. })
+    );
+    if !advertising {
+        return;
+    }
+    let network = Arc::clone(&state.network);
+    let mut changes = network.lane_changes();
+    changes.mark_unchanged();
+    tokio::spawn(async move {
+        while changes.changed().await.is_ok() {
+            let (lane_name, lane_number) = changes.borrow_and_update().clone();
+            let (advertisement, network_state) = (Arc::clone(&advertisement), Arc::clone(&network));
+            let updated = tokio::task::spawn_blocking(move || {
+                let host_name = network::host_name();
+                let station = mdns::Station {
+                    id: network_state.station_id(),
+                    lane_name: lane_name.as_deref(),
+                    lane_number,
+                    host_name: host_name.as_deref(),
+                };
+                let record = mdns::service_record(&station, port)?;
+                let mut advertisement = lock(&advertisement);
+                let Some(advertisement) = advertisement.as_mut() else {
+                    return Ok(None);
+                };
+                advertisement.update(&record)?;
+                Ok::<_, String>(Some(advertisement.state().clone()))
+            })
+            .await;
+            match updated {
+                Ok(Ok(Some(state))) => network.set_mdns(state),
+                // The station stopped the advertisement.
+                Ok(Ok(None)) => return,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "mDNS lane update failed; the old record stays")
+                }
+                Err(error) => tracing::warn!(%error, "mDNS lane update failed"),
+            }
+        }
+    });
+}
+
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Withdraws the mDNS record (goodbye packets) and stops the responder.
-async fn stop_advertisement(advertisement: Option<mdns::Advertisement>) {
+async fn stop_advertisement(advertisement: &SharedAdvertisement) {
+    let advertisement = lock(advertisement).take();
     if let Some(advertisement) = advertisement {
         if let Err(error) = tokio::task::spawn_blocking(move || advertisement.stop()).await {
             tracing::warn!(%error, "mDNS advertisement not stopped");

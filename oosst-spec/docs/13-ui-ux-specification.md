@@ -58,6 +58,7 @@ The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not
   - Mode phase and timer.
   - Shot counter.
   - Connection status and role badge (owner / coach / viewer).
+  - Lane name and number, for example "Lane A · 3" (FR-PAR-019). The name is `station.lane_name`, else the host name. *Station (2026-11-15):* the UI reads them from `welcome.data.station` and from the `station` message of the `state` channel (`17` §3.2). Thus each connected client shows a lane change at once. History shows the lane of the session start in the session list and in the session heading.
 - **Footer (on every view):**
   - Capture fps and processing fps.
   - Dropped frames over the last 60 s.

@@ -27,7 +27,7 @@ use axum::{
 use oosst_core::settings::{merge_patch, Settings, SettingsError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 /// Serialises the changes of the settings layers. A patch reads the
 /// equipment layer, stores the profile and then sets the layer, so two
@@ -151,7 +151,31 @@ async fn publish(state: &AppState, settings: Arc<Settings>) {
         .commands
         .send(Command::GapBreak(crate::gap_break_override(&settings)))
         .await;
+    if state.network.set_lane(&settings.station) {
+        send_lane(state, &settings);
+    }
     let _ = state.commands.send(Command::AppSettings(settings)).await;
+}
+
+/// Sends the new lane to each client: the message `station` on the
+/// `state` channel, with the data of `welcome.data.station` (docs/17
+/// §3.2, FR-PAR-019).
+fn send_lane(state: &AppState, settings: &Settings) {
+    let lane = crate::network::lane(&settings.station);
+    let t_us = state
+        .hub
+        .session_offset_us()
+        .map_or(0, |offset| state.hub.station_us(Instant::now()) - offset);
+    // No receiver only means that no hub runs yet.
+    let _ = state.events.send(crate::ServerEvent {
+        kind: "station",
+        ch: "state",
+        seq: 0,
+        t_us,
+        data: json!({"name": lane.name, "id": state.network.station_id(),
+            "lane_number": lane.number}),
+        audience: crate::access::Class::Read,
+    });
 }
 
 /// Makes the profile `row` current (FR-PRO-002). Its detection and audio

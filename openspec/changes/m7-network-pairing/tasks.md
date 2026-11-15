@@ -39,8 +39,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 8. Lane name and number (FR-PAR-019)
 
-- [ ] 8.1 Add station tests `fr_par_019_welcome_has_the_lane`, `fr_par_019_default_lane_name_is_the_host_name` and `fr_par_019_session_keeps_the_lane_of_its_start`, and the Playwright test `FR-PAR-019 top bar and History show the lane`. Verify: they fail first.
-- [ ] 8.2 Use the lane in `welcome`, in mDNS and in the session `settings_json` snapshot. Show it in the top bar and in History. Verify: tests 8.1 pass. Update docs/13 §2 and docs/16 §4.3.
+- [x] 8.1 Add station tests `fr_par_019_welcome_has_the_lane`, `fr_par_019_default_lane_name_is_the_host_name` and `fr_par_019_session_keeps_the_lane_of_its_start`, and the Playwright test `FR-PAR-019 top bar and History show the lane`. Verify: they fail first.
+- [x] 8.2 Use the lane in `welcome`, in mDNS and in the session `settings_json` snapshot. Show it in the top bar and in History. Verify: tests 8.1 pass. Update docs/13 §2 and docs/16 §4.3.
 
 ## 9. Network page and pairing page (FR-SET-008)
 

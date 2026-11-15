@@ -13,6 +13,7 @@ import { errorMessage, requestJson } from './api';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import type { DeletedSession } from './HistoryDelete';
 import { formatScore } from './score';
+import { laneLabel } from './stream';
 import { adjacentShot, recordLabel, shotLabel, statisticsShots } from './shotNumbers';
 import ShotTable from './ShotTable';
 import { useScoreMode } from './scoreMode';
@@ -57,6 +58,13 @@ interface SessionSummary {
   started_utc: string;
   updated_utc: string;
   analysis: GroupAnalysis;
+  /** The lane of the session start (FR-PAR-019); null without a settings snapshot. */
+  lane?: SessionLane | null;
+}
+/** The lane name and number of a stored session (docs/16 §4.3). */
+interface SessionLane {
+  name: string | null;
+  number: number | null;
 }
 interface SessionDetail {
   snapshot: Snapshot;
@@ -64,6 +72,7 @@ interface SessionDetail {
   analysis: GroupAnalysis;
   started_utc: string;
   updated_utc: string;
+  lane?: SessionLane | null;
   /** The calibration profile of the session (docs/17 §4.3). */
   calibration_profile_id?: string | null;
   /** The session has raw detections for a recalibration (FR-CAL-014). */
@@ -417,6 +426,7 @@ export default function HistoryView({
                   </span>
                   <small>
                     {session.target_id.split('_').join(' ')} · {session.input_mode}
+                    {session.lane && <> · {laneLabel(session.lane)}</>}
                   </small>
                 </button>
               </li>
@@ -435,6 +445,7 @@ export default function HistoryView({
                   <p>
                     {new Date(detail.started_utc).toLocaleString()} ·{' '}
                     {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} min · {detail.target.name}
+                    {detail.lane && <> · {laneLabel(detail.lane)}</>}
                   </p>
                 </div>
                 <div className="history-session-actions">

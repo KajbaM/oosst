@@ -143,7 +143,7 @@ impl State {
 
 /// An mDNS responder.
 pub trait Responder: Send {
-    /// Announces the record.
+    /// Announces the record. It replaces the record of an earlier call.
     fn register(&mut self, record: &ServiceRecord) -> Result<(), String>;
     /// Withdraws the record (goodbye packets) and stops the responder.
     fn stop(self: Box<Self>);
@@ -158,6 +158,23 @@ pub struct Advertisement {
 impl Advertisement {
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// Announces a new record, for example after a lane change
+    /// (FR-PAR-019). It does nothing when the station does not advertise.
+    /// A failure keeps the old record. It can block; call it on a blocking
+    /// thread.
+    pub fn update(&mut self, record: &ServiceRecord) -> Result<(), String> {
+        let Some(responder) = self.responder.as_mut() else {
+            return Ok(());
+        };
+        responder.register(record)?;
+        tracing::info!(instance = %record.instance, "mDNS record updated");
+        self.state = State::Advertising {
+            instance: record.instance.clone(),
+            host: record.host.clone(),
+        };
+        Ok(())
     }
 
     /// Stops the advertisement. It can block for some seconds; call it
@@ -288,6 +305,17 @@ impl Responder for Daemon {
     fn register(&mut self, record: &ServiceRecord) -> Result<(), String> {
         let info = service_info(record)?;
         let fullname = info.get_fullname().to_owned();
+        // A new instance name is a new service: withdraw the old one.
+        if let Some(old) = self.fullname.take_if(|old| *old != fullname) {
+            match self.daemon.unregister(&old) {
+                Ok(done) => {
+                    if done.recv_timeout(STOP_TIMEOUT).is_err() {
+                        tracing::warn!("mDNS goodbye not confirmed in time");
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "old mDNS record not withdrawn"),
+            }
+        }
         self.daemon
             .register(info)
             .map_err(|error| format!("mDNS record not registered: {error}"))?;
@@ -456,5 +484,37 @@ mod tests {
         assert_eq!(failed.state(), &State::Failed("no multicast".to_owned()));
         let failed = start(true, true, || Err("bad host".to_owned()), open_daemon);
         assert_eq!(failed.state(), &State::Failed("bad host".to_owned()));
+    }
+
+    #[test]
+    fn fr_par_019_mdns_record_follows_the_lane() {
+        let log = Arc::new(Mutex::new(Log::default()));
+        let open = {
+            let log = Arc::clone(&log);
+            move || -> Result<Box<dyn Responder>, String> { Ok(Box::new(Fake(log))) }
+        };
+        let first = service_record(&station(Some("Lane A"), Some("range-pc")), 8080);
+        let mut advertisement = start(true, true, || first, open);
+        let lane_b = Station {
+            lane_number: 4,
+            ..station(Some("Lane B"), Some("range-pc"))
+        };
+        let second = service_record(&lane_b, 8080).expect("record");
+        advertisement.update(&second).expect("update");
+        assert_eq!(
+            advertisement.state(),
+            &State::Advertising {
+                instance: "Lane B".to_owned(),
+                host: "range-pc.local.".to_owned()
+            }
+        );
+        let registered = log.lock().expect("log").registered.clone();
+        assert_eq!(registered.len(), 2);
+        assert_eq!(registered[1].txt["lane"], "Lane B");
+        assert_eq!(registered[1].txt["lane_number"], "4");
+        // Without an advertisement, an update does nothing.
+        let mut off = start(false, true, || Err("unused".to_owned()), open_daemon);
+        off.update(&second).expect("no-op");
+        assert_eq!(off.state(), &State::Off("lan_off"));
     }
 }

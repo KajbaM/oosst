@@ -128,7 +128,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | projectile_mm | REAL | Effective projectile diameter. Precedence: session override > equipment override > discipline > target default (FR-SCO-006). |
 | fire_mode | TEXT | `dry`, `air`, `cartridge` |
 | mode_preset_json | TEXT | Snapshot of the preset |
-| settings_json | TEXT | Snapshot of the relevant settings |
+| settings_json | TEXT | Snapshot of the relevant settings. *Station (2026-11-15, FR-PAR-019):* the effective settings at `session.new`. `station.lane_name` holds the lane name of that time: the setting, else the host name. `station.lane_number` holds the lane number. A later lane change does not change them. History reads the lane from here, so no migration is necessary. |
 | started_utc | TEXT | |
 | mono_origin_ns | INT | Host monotonic time at t=0 |
 | ended_utc | TEXT? | |

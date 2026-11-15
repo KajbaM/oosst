@@ -28,7 +28,12 @@ async fn session_status(station: &Station) -> String {
 
 /// Sends one HTTP request from a browser on the station origin and
 /// returns the status code and the body.
-async fn http(station: &Station, method: &str, path: &str, body: Option<Value>) -> (u16, String) {
+pub(super) async fn http(
+    station: &Station,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> (u16, String) {
     let port = station.addr.port();
     let body = body.map(|body| body.to_string()).unwrap_or_default();
     let request = format!(
@@ -252,4 +257,29 @@ async fn fr_net_003_coach_cannot_change_network_or_station_settings() {
     )
     .await;
     assert_eq!(status, 403);
+}
+
+#[tokio::test]
+async fn fr_net_003_diagnostics_hides_client_identity_from_other_roles() {
+    // docs/17 §2: a coach or a viewer must not learn the `client_id` and
+    // the `client_name` of the other clients. The counters stay visible.
+    for role in [None, Some(Role::Coach), Some(Role::Viewer)] {
+        let station = station_role(role).await;
+        let _client = Client::connect(&station, None).await;
+        let (status, body) = http(&station, "GET", "/api/v1/diagnostics", None).await;
+        assert_eq!(status, 200, "{role:?}: {body}");
+        let doc: Value = serde_json::from_str(&body).expect("diagnostics");
+        let clients = doc["stream"]["hub"]["clients"].as_array().expect("clients");
+        assert_eq!(clients.len(), 1, "{role:?}: {doc}");
+        let client = &clients[0];
+        assert!(client["sent"].is_u64(), "{role:?}: {client}");
+        if role.is_none() {
+            assert_eq!(client["client_id"], "test", "{client}");
+            assert_eq!(client["client_name"], "Protocol test", "{client}");
+        } else {
+            assert!(client["client_id"].is_null(), "{role:?}: {client}");
+            assert!(client["client_name"].is_null(), "{role:?}: {client}");
+            assert!(!body.contains("Protocol test"), "{role:?}: {body}");
+        }
+    }
 }

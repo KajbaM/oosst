@@ -105,6 +105,15 @@ button {
   gap: 6px;
   color: var(--lime);
 }
+.lane-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 24ch;
+  overflow: hidden;
+  color: #d5ddd6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .view-switch {
   display: flex;
   padding: 3px;

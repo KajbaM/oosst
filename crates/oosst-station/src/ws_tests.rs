@@ -550,6 +550,9 @@ mod roles;
 #[path = "ws_lan_tests.rs"]
 mod lan;
 
+#[path = "ws_lane_tests.rs"]
+mod lane;
+
 #[path = "pairing_tests.rs"]
 mod pairing;
 

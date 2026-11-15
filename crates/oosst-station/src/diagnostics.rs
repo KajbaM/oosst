@@ -4,8 +4,8 @@
 //! session actor, the capture/vision threads or the audio callback (A4), and
 //! every drop/reject counter the station keeps is visible in one place (A10).
 
-use crate::{AppState, Command};
-use axum::{extract::State, Json};
+use crate::{access::Role, AppState, Command};
+use axum::{extract::State, Extension, Json};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -188,9 +188,32 @@ pub(crate) async fn actor_snapshot(
         .map_err(|_| "session actor stopped".to_owned())
 }
 
-pub async fn diagnostics(State(state): State<AppState>) -> Json<Value> {
+pub async fn diagnostics(
+    State(state): State<AppState>,
+    role: Option<Extension<Role>>,
+) -> Json<Value> {
     let actor = actor_snapshot(&state.commands).await;
-    Json(build(&state, actor))
+    let mut doc = build(&state, actor);
+    if role.map(|Extension(role)| role) != Some(Role::Owner) {
+        hide_client_identity(&mut doc);
+    }
+    Json(doc)
+}
+
+/// Sets `client_id` and `client_name` of each socket to null (docs/17
+/// §2, FR-NET-003). Only the owner sees who is connected. A coach or a
+/// viewer still sees the counters and the `client.perf` values.
+fn hide_client_identity(doc: &mut Value) {
+    let Some(clients) = doc
+        .pointer_mut("/stream/hub/clients")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for client in clients {
+        client["client_id"] = Value::Null;
+        client["client_name"] = Value::Null;
+    }
 }
 
 fn unix_ms() -> u64 {
@@ -328,7 +351,7 @@ mod tests {
         state.stats.event_sent();
         state.stats.lagged(7);
 
-        let Json(doc) = diagnostics(State(state.clone())).await;
+        let Json(doc) = diagnostics(State(state.clone()), Some(Extension(Role::Owner))).await;
         assert_eq!(doc["schema"], SCHEMA);
         assert_eq!(doc["station"]["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(doc["station"]["core_version"], oosst_core::VERSION);
@@ -376,7 +399,7 @@ mod tests {
         actor.abort();
         let _ = actor.await;
         // A stopped actor is reported, not waited for.
-        let Json(doc) = diagnostics(State(state.clone())).await;
+        let Json(doc) = diagnostics(State(state.clone()), Some(Extension(Role::Owner))).await;
         assert_eq!(doc["stream"]["clients_connected"], 0);
         assert_eq!(doc["stream"]["connections_total"], 1);
         assert_eq!(doc["session"]["available"], false);

@@ -126,6 +126,24 @@ pub fn host_name() -> Option<String> {
     }
 }
 
+/// The lane of the station (FR-PAR-019, docs/17 §3.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lane {
+    /// `station.lane_name`, else the host name, else `OOSST station`.
+    pub name: String,
+    /// `station.lane_number`.
+    pub number: u16,
+}
+
+/// The lane of the settings `station`. A lane name that is null or
+/// empty gives the host name. `x-apply: live`: read it at each use.
+pub fn lane(station: &oosst_core::settings::StationSettings) -> Lane {
+    Lane {
+        name: crate::mdns::station_name(station.lane_name.as_deref(), host_name().as_deref()),
+        number: station.lane_number,
+    }
+}
+
 /// The LAN host names of this computer now. It does blocking system
 /// calls; do not call it on the request path.
 pub fn current_hosts(port: u16) -> BTreeSet<String> {

@@ -185,13 +185,6 @@ async fn refuse(mut socket: WebSocket, code: &str, message: &str) {
     let _ = socket.send(Message::Close(None)).await;
 }
 
-fn station_name() -> String {
-    std::env::var("HOSTNAME")
-        .ok()
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| "OOSST station".to_owned())
-}
-
 async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Option<Paired>) {
     let _guard = state.stats.client();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, next_text(&mut socket)).await {
@@ -238,7 +231,8 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
     };
     let now = hub.station_us(Instant::now());
     let session_t_us = hub.session_offset_us().map(|offset| now - offset);
-    let name = station_name();
+    // The lane settings apply live (FR-PAR-019): read them at each hello.
+    let lane = crate::network::lane(&state.app_settings.current().station);
     let station_id = state.network.station_id().map(str::to_owned);
     let config = hub.config().clone();
     let (aim_json, spike_delay, want) = (hello.aim_json, hello.spike_delay, hello.want.clone());
@@ -263,7 +257,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Optio
                 "role": role,
                 "permissions": access::permissions(role),
                 "client_id": client_id,
-                "station": {"name": name, "id": station_id},
+                "station": {"name": lane.name, "id": station_id, "lane_number": lane.number},
                 "epoch": epoch,
                 "clock": {"session_id": snapshot["session"]["session_id"], "t_us": session_t_us, "station_us": now},
                 "channels": channels,

@@ -48,7 +48,7 @@ import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
 import { formatScore } from './score';
 import { defaultAt } from './settingsSchema';
-import { StationStream, stationSocketUrl } from './stream';
+import { StationStream, laneLabel, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
 import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
 import SessionStats from './SessionStats';
@@ -634,6 +634,11 @@ export default function App() {
             </button>
           </div>
           <span className="topbar-divider" />
+          {streamStatus?.station && (
+            <span className="lane-badge" aria-label="Lane" title="Lane name and number">
+              {laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}
+            </span>
+          )}
           <span
             className={`connection ${connected ? 'is-online' : ''}`}
             data-stream-state={streamStatus?.state ?? 'connecting'}

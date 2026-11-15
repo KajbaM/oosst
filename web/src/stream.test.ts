@@ -5,6 +5,8 @@ import {
   StationStream,
   clockSample,
   decodeAimBatch,
+  laneLabel,
+  parseStation,
   percentile,
 } from './stream';
 import type { StreamStatus } from './stream';
@@ -211,6 +213,34 @@ describe('station stream client (FR-NET-002)', () => {
     expect(perf.data.e2e_p50_ms).toBeCloseTo(11, 0);
     expect(perf.data.rtt_ms).toBeCloseTo(1.9);
     expect(statuses.at(-1)?.e2eP50Ms).toBeCloseTo(11, 0);
+    stream.stop();
+  });
+});
+
+describe('station lane (FR-PAR-019)', () => {
+  it('fr_par_019_welcome_station_gives_the_lane_label', () => {
+    const { sockets, statuses, stream } = setup();
+    sockets[0].open();
+    const greeting = welcome('e1');
+    sockets[0].receive({
+      ...greeting,
+      data: { ...greeting.data, station: { id: 'id-1', name: 'Lane A', lane_number: 3 } },
+    });
+    const station = statuses.at(-1)?.station ?? null;
+    expect(station).toEqual({ id: 'id-1', name: 'Lane A', lane_number: 3 });
+    expect(laneLabel(station && { name: station.name, number: station.lane_number })).toBe('Lane A · 3');
+    // A `station` message on the `state` channel changes the lane at once.
+    sockets[0].receive({
+      type: 'station',
+      ch: 'state',
+      seq: 4,
+      t_us: 6,
+      data: { id: 'id-1', name: 'Lane B', lane_number: 4 },
+    });
+    expect(statuses.at(-1)?.station).toEqual({ id: 'id-1', name: 'Lane B', lane_number: 4 });
+    expect(parseStation({ id: null, name: ' ' })).toBeNull();
+    expect(laneLabel({ name: 'range-pc', number: null })).toBe('range-pc');
+    expect(laneLabel(null)).toBe('');
     stream.stop();
   });
 });

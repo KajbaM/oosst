@@ -805,24 +805,25 @@ impl HistoryStore {
 
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection.prepare("SELECT snapshot_json,started_utc,updated_utc FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500").map_err(error)?;
+        let mut statement = connection.prepare(&format!("SELECT snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500")).map_err(error)?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
                 ))
             })
             .map_err(error)?;
         let mut sessions = Vec::new();
         for row in rows {
-            let (text, started, updated) = row.map_err(error)?;
+            let (text, started, updated, lane) = row.map_err(error)?;
             let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
             let analysis = group_analysis(&valid_shots(&snapshot));
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
-                "started_utc":started,"updated_utc":updated,"analysis":analysis}));
+                "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane)}));
         }
         Ok(json!(sessions))
     }
@@ -924,17 +925,51 @@ impl HistoryStore {
     }
 }
 
+/// The settings snapshot of a new session (docs/16 §4.3). The lane name
+/// is the resolved lane name of the session start (FR-PAR-019): a null
+/// `station.lane_name` becomes the host name. The snapshot stays a valid
+/// settings document.
+fn session_settings_json(settings: &Settings) -> Result<String, String> {
+    let mut snapshot = settings.clone();
+    snapshot.station.lane_name = Some(crate::network::lane(&settings.station).name);
+    serde_json::to_string(&snapshot).map_err(error)
+}
+
+/// The SQL of the `lane` object of a session (FR-PAR-019): name and
+/// number from `settings_json`, or null when the session has no
+/// settings snapshot.
+const LANE_SQL: &str = "CASE WHEN settings_json IS NULL THEN NULL ELSE json_object(
+    'name',json_extract(settings_json,'$.station.lane_name'),
+    'number',json_extract(settings_json,'$.station.lane_number')) END";
+
+/// The `lane` value of a row: the JSON text of [`LANE_SQL`].
+fn lane_value(text: Option<String>) -> Value {
+    text.and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
     // `raw_detections`: a recalibration can recompute the session from its
     // raw detections (a raw frame and calibration events, docs/10 §8).
     // Sessions without them allow only a zero correction (FR-CAL-014).
-    let row: Option<(String, String, String, String, Option<String>, bool)> = connection
+    type Row = (
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        bool,
+        Option<String>,
+    );
+    let row: Option<Row> = connection
         .query_row(
-            "SELECT snapshot_json,target_json,started_utc,updated_utc,calibration_profile_id,
+            &format!(
+                "SELECT snapshot_json,target_json,started_utc,updated_utc,calibration_profile_id,
             EXISTS(SELECT 1 FROM stream WHERE session_id=?1 AND kind='aim.v1'
                 AND json_extract(meta_json,'$.raw_frame') IS NOT NULL)
-            AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1)
-            FROM session WHERE id=?1",
+            AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1),{LANE_SQL}
+            FROM session WHERE id=?1"
+            ),
             [id],
             |row| {
                 Ok((
@@ -944,12 +979,13 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
                     row.get(3)?,
                     row.get(4)?,
                     row.get(5)?,
+                    row.get(6)?,
                 ))
             },
         )
         .optional()
         .map_err(error)?;
-    let Some((text, target, started, updated, profile_id, raw_detections)) = row else {
+    let Some((text, target, started, updated, profile_id, raw_detections, lane)) = row else {
         return Ok(None);
     };
     let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
@@ -966,7 +1002,8 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     Ok(Some(
         json!({"snapshot":snapshot,"target":target,"analysis":analysis,
         "timing":timing,"started_utc":started,"updated_utc":updated,
-        "calibration_profile_id":profile_id,"raw_detections":raw_detections}),
+        "calibration_profile_id":profile_id,"raw_detections":raw_detections,
+        "lane":lane_value(lane)}),
     ))
 }
 
@@ -1121,7 +1158,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                     target,
                     env!("CARGO_PKG_VERSION"),
                     preset,
-                    serde_json::to_string(request.settings.as_ref()).map_err(error)?,
+                    session_settings_json(&request.settings)?,
                     snapshot.shooter_id,
                     snapshot.equipment_id,
                     snapshot.discipline_id,

@@ -92,8 +92,9 @@ export interface SimulatorStatus {
 
 /** One connected WebSocket client with its last `client.perf` (FR-NET-005). */
 export interface StreamClientDiagnostics {
-  client_id: string;
-  client_name: string;
+  /** Null for a coach or a viewer: only the owner sees who is connected (docs/17 §2). */
+  client_id: string | null;
+  client_name: string | null;
   connected_s: number;
   queued: number;
   sent: number;

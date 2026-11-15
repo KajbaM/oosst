@@ -189,7 +189,7 @@ export default function DiagnosticsView() {
             {doc.stream.hub?.clients.map((client, index) => (
               <Row
                 key={`${client.client_id}-${index}`}
-                label={client.client_name || client.client_id}
+                label={client.client_name || client.client_id || `Client ${index + 1}`}
                 value={
                   client.perf
                     ? `latency ${fixed(client.perf.e2e_p50_ms, 0)} / ${fixed(client.perf.e2e_p95_ms, 0)} ms, rtt ${fixed(client.perf.rtt_ms)} ms, ${fixed(client.perf.render_fps, 0)} fps`

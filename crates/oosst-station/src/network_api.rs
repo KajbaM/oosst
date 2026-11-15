@@ -18,6 +18,7 @@ use std::{
     net::SocketAddrV4,
     sync::{Arc, Mutex, PoisonError},
 };
+use tokio::sync::watch;
 
 /// The network values of the start of the station.
 pub struct NetworkState {
@@ -25,7 +26,13 @@ pub struct NetworkState {
     mdns: bool,
     station_id: Option<String>,
     advertisement: Mutex<mdns::State>,
+    /// The last published `station.lane_name` and `station.lane_number`
+    /// (FR-PAR-019). The mDNS lane watch receives each change.
+    lane: watch::Sender<LaneSettings>,
 }
+
+/// `station.lane_name` and `station.lane_number`.
+pub type LaneSettings = (Option<String>, u16);
 
 impl NetworkState {
     /// `lan_enabled` and `mdns` are the settings at start.
@@ -40,6 +47,9 @@ impl NetworkState {
             mdns,
             station_id,
             advertisement: Mutex::new(mdns::State::Off(reason)),
+            lane: watch::Sender::new(lane_settings(
+                &oosst_core::settings::StationSettings::default(),
+            )),
         }
     }
 
@@ -56,6 +66,21 @@ impl NetworkState {
         self.station_id.as_deref()
     }
 
+    /// Stores the lane settings of `station`. True when they changed.
+    pub fn set_lane(&self, station: &oosst_core::settings::StationSettings) -> bool {
+        let lane = lane_settings(station);
+        self.lane.send_if_modified(|last| {
+            let changed = *last != lane;
+            *last = lane;
+            changed
+        })
+    }
+
+    /// The lane settings; `changed()` wakes after each change.
+    pub fn lane_changes(&self) -> watch::Receiver<LaneSettings> {
+        self.lane.subscribe()
+    }
+
     /// Sets the state of the mDNS advertisement.
     pub fn set_mdns(&self, state: mdns::State) {
         *self
@@ -70,6 +95,10 @@ impl NetworkState {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+}
+
+fn lane_settings(station: &oosst_core::settings::StationSettings) -> LaneSettings {
+    (station.lane_name.clone(), station.lane_number)
 }
 
 /// The LAN URLs (docs/17 §4.8): `http://<address>:<port>/` for each
