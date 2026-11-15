@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Network, Plus, X } from 'lucide-react';
+import { errorMessage, requestJson } from './api';
+import type { StationDiagnostics } from './diagnostics';
+import { t } from './i18n';
+import { onPairingEvent, type PairedRole } from './pairing';
+import './NetworkSettings.css';
+
+/** `GET /api/v1/network` (docs/17 §4.8). */
+interface NetworkInfo {
+  lan_enabled: boolean;
+  mdns: boolean;
+  mdns_state: { state: string; error?: string } | null;
+  urls: string[];
+  qr_svg: string | null;
+  restart_required: boolean;
+}
+
+interface PairedClient {
+  client_id: string;
+  client_name: string;
+  role: PairedRole;
+  last_seen_utc: string | null;
+  connected: boolean;
+}
+
+interface OpenPairing {
+  role: PairedRole;
+  pin: string;
+  qr_payload: string;
+  qr_svg: string;
+  /** Local deadline from `ttl_s`, so a clock difference has no effect. */
+  deadline_ms: number;
+}
+
+const POLL_MS = 5000;
+
+const svgSource = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/** Remaining time as m:ss. */
+export function formatLeft(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** The latency p50 / p95 of the open socket of a client, from `client.perf` (FR-NET-005). */
+export function clientLatency(doc: StationDiagnostics | null, clientId: string): string {
+  const perf = doc?.stream.hub?.clients.find((client) => client.client_id === clientId && client.perf)?.perf;
+  if (typeof perf?.e2e_p50_ms !== 'number' || typeof perf.e2e_p95_ms !== 'number') return '—';
+  return `${Math.round(perf.e2e_p50_ms)} / ${Math.round(perf.e2e_p95_ms)} ms`;
+}
+
+/**
+ * Settings → Network (FR-SET-008, FR-NET-001, FR-NET-003, FR-NET-004,
+ * FR-NET-006, docs/13 §7.4). Only the owner sees this section. It has no
+ * HTTPS control, because the station has no HTTPS yet (FR-NET-007, A11).
+ */
+export default function NetworkSettings() {
+  const [info, setInfo] = useState<NetworkInfo | null>(null);
+  const [stored, setStored] = useState<{ lan_enabled: boolean; mdns: boolean } | null>(null);
+  const [clients, setClients] = useState<PairedClient[]>([]);
+  const [diagnostics, setDiagnostics] = useState<StationDiagnostics | null>(null);
+  const [role, setRole] = useState<PairedRole>('viewer');
+  const [pairing, setPairing] = useState<OpenPairing | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const fail = useCallback(
+    (reason: unknown) => setError(t('network.error', { message: errorMessage(reason) })),
+    [],
+  );
+  const loadClients = useCallback(async () => {
+    const [list, doc] = await Promise.all([
+      requestJson<{ clients: PairedClient[] }>('/api/v1/pairing/clients'),
+      requestJson<StationDiagnostics>('/api/v1/diagnostics').catch(() => null),
+    ]);
+    setClients(list.clients);
+    setDiagnostics(doc);
+  }, []);
+  const loadNetwork = useCallback(async () => {
+    const [network, app] = await Promise.all([
+      requestJson<NetworkInfo>('/api/v1/network'),
+      requestJson<{ settings: { network: { lan_enabled: boolean; mdns: boolean } } }>('/api/v1/settings/app'),
+    ]);
+    setInfo(network);
+    setStored(app.settings.network);
+  }, []);
+
+  useEffect(() => {
+    void loadNetwork().catch(fail);
+    void loadClients().catch(fail);
+    const timer = window.setInterval(() => void loadClients().catch(fail), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [loadNetwork, loadClients, fail]);
+
+  // A paired client closes the pairing panel (FR-UI-004 events, owner only).
+  useEffect(
+    () =>
+      onPairingEvent((event) => {
+        if (event.type === 'pairing.paired') {
+          setPairing(null);
+          setMessage(
+            t('network.paired', { name: String(event.data.client_name), role: String(event.data.role) }),
+          );
+        }
+        void loadClients().catch(fail);
+      }),
+    [loadClients, fail],
+  );
+
+  // The countdown of the open pairing; the panel closes at the end.
+  useEffect(() => {
+    if (!pairing) return;
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= pairing.deadline_ms) {
+        setPairing(null);
+        setMessage(t('network.expired'));
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [pairing]);
+
+  async function toggle(key: 'lan_enabled' | 'mdns', value: boolean) {
+    setError('');
+    // Show the new value at once; the reload gives the stored value.
+    setStored((current) => current && { ...current, [key]: value });
+    try {
+      await requestJson('/api/v1/settings/app', {
+        method: 'PATCH',
+        body: JSON.stringify({ network: { [key]: value } }),
+      });
+      await loadNetwork();
+    } catch (reason) {
+      fail(reason);
+      await loadNetwork().catch(fail);
+    }
+  }
+
+  async function addDevice() {
+    setError('');
+    setMessage('');
+    try {
+      const started = await requestJson<Omit<OpenPairing, 'deadline_ms'> & { ttl_s: number }>(
+        '/api/v1/pairing/start',
+        { method: 'POST', body: JSON.stringify({ role }) },
+      );
+      setNow(Date.now());
+      setPairing({ ...started, deadline_ms: Date.now() + started.ttl_s * 1000 });
+    } catch (reason) {
+      fail(reason);
+    }
+  }
+
+  async function revoke(clientId: string) {
+    setError('');
+    try {
+      await requestJson(`/api/v1/pairing/clients/${encodeURIComponent(clientId)}`, { method: 'DELETE' });
+      await loadClients();
+    } catch (reason) {
+      fail(reason);
+    }
+  }
+
+  const firstUrl = info?.urls[0];
+  return (
+    <section className="settings-band network-settings" aria-label={t('network.title')}>
+      <div className="settings-section-heading">
+        <span className="settings-section-icon">
+          <Network size={17} />
+        </span>
+        <div>
+          <span className="eyebrow">{t('network.eyebrow')}</span>
+          <h2>{t('network.title')}</h2>
+        </div>
+      </div>
+      {stored && (
+        <div className="network-toggles">
+          <label title={t('network.lanHelp')}>
+            <input
+              type="checkbox"
+              aria-label={t('network.lan')}
+              checked={stored.lan_enabled}
+              onChange={(event) => void toggle('lan_enabled', event.target.checked)}
+            />
+            {t('network.lan')}
+            <small>{t('network.lanHelp')}</small>
+          </label>
+          <label title={t('network.mdnsHelp')}>
+            <input
+              type="checkbox"
+              aria-label={t('network.mdns')}
+              checked={stored.mdns}
+              onChange={(event) => void toggle('mdns', event.target.checked)}
+            />
+            {t('network.mdns')}
+            <small>{t('network.mdnsHelp')}</small>
+          </label>
+        </div>
+      )}
+      {info?.restart_required && (
+        <p className="network-notice" role="status" aria-label={t('network.restartLabel')}>
+          {t('network.restart')}
+        </p>
+      )}
+      {info && !info.lan_enabled && <p className="network-note">{t('network.lanOff')}</p>}
+      {info?.mdns_state?.state === 'failed' && (
+        <p className="network-note">{t('network.mdnsFailed', { error: info.mdns_state.error ?? '' })}</p>
+      )}
+      {info && info.urls.length > 0 && (
+        <div className="network-urls">
+          <div>
+            <h3>{t('network.urls')}</h3>
+            <ul>
+              {info.urls.map((url) => (
+                <li key={url}>
+                  <a href={url}>{url}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {info.qr_svg && firstUrl && (
+            <img
+              className="network-qr"
+              src={svgSource(info.qr_svg)}
+              alt={t('network.qr', { url: firstUrl })}
+            />
+          )}
+        </div>
+      )}
+
+      <h3>{t('network.addTitle')}</h3>
+      <div className="network-add">
+        <select
+          aria-label={t('network.role')}
+          value={role}
+          onChange={(event) => setRole(event.target.value as PairedRole)}
+        >
+          <option value="viewer">{t('network.role.viewer')}</option>
+          <option value="coach">{t('network.role.coach')}</option>
+        </select>
+        <button className="button button-primary" type="button" onClick={() => void addDevice()}>
+          <Plus size={15} /> {t('network.add')}
+        </button>
+      </div>
+      {pairing && (
+        <div className="network-pairing" role="group" aria-label={t('network.pairing')}>
+          <img className="network-qr" src={svgSource(pairing.qr_svg)} alt={t('network.pairQr')} />
+          <div>
+            <p>{t('network.pairingFor', { role: pairing.role, url: pairing.qr_payload.split('#')[0] })}</p>
+            <span className="network-pin" aria-label={t('network.pin')}>
+              {pairing.pin}
+            </span>
+            <span className="network-left">
+              {t('network.timeLeft')}{' '}
+              <b aria-label={t('network.timeLeft')}>{formatLeft(pairing.deadline_ms - now)}</b>
+            </span>
+            <button className="button button-secondary" type="button" onClick={() => setPairing(null)}>
+              <X size={15} /> {t('network.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
+      {message && (
+        <p className="network-note" role="status">
+          {message}
+        </p>
+      )}
+
+      <h3>{t('network.clients')}</h3>
+      {clients.length === 0 ? (
+        <p className="network-note">{t('network.noClients')}</p>
+      ) : (
+        <table className="network-clients">
+          <thead>
+            <tr>
+              <th>{t('network.col.name')}</th>
+              <th>{t('network.col.role')}</th>
+              <th>{t('network.col.lastSeen')}</th>
+              <th>{t('network.col.state')}</th>
+              <th>{t('network.col.latency')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {clients.map((client) => (
+              <tr key={client.client_id}>
+                <td>{client.client_name}</td>
+                <td>{client.role}</td>
+                <td data-column="last-seen">
+                  {client.last_seen_utc ? new Date(client.last_seen_utc).toLocaleString() : '—'}
+                </td>
+                <td>{client.connected ? t('network.connected') : t('network.offline')}</td>
+                <td data-column="latency">{clientLatency(diagnostics, client.client_id)}</td>
+                <td>
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    aria-label={t('network.revokeLabel', { name: client.client_name })}
+                    onClick={() => void revoke(client.client_id)}
+                  >
+                    {t('network.revoke')}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {error && (
+        <div className="settings-warning" role="alert">
+          {error}
+        </div>
+      )}
+    </section>
+  );
+}

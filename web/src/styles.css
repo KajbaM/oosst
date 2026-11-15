@@ -105,6 +105,14 @@ button {
   gap: 6px;
   color: var(--lime);
 }
+.role-badge {
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  color: var(--soft);
+}
+.role-badge[data-role='owner'] {
+  color: var(--lime);
+}
 .lane-badge {
   flex: 0 1 auto;
   min-width: 0;

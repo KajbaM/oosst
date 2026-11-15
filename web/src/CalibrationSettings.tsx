@@ -41,10 +41,13 @@ export default function CalibrationSettings({
   targetId,
   deviceId,
   onOrientation,
+  wizard = true,
 }: {
   targetId: string;
   deviceId: string;
   onOrientation: (orientation: PreviewOrientation) => void;
+  /** False hides the wizard: only the owner runs it (FR-NET-003). */
+  wizard?: boolean;
 }) {
   const [draft, setDraft] = useState<PreviewOrientation>(DEFAULT);
   const [roll, setRoll] = useState(String(DEFAULT.roll_deg));
@@ -187,11 +190,13 @@ export default function CalibrationSettings({
           {error}
         </div>
       )}
-      <CalibrationWizard
-        targetId={targetId}
-        deviceId={deviceId}
-        onVersion={() => setGeneration((value) => value + 1)}
-      />
+      {wizard && (
+        <CalibrationWizard
+          targetId={targetId}
+          deviceId={deviceId}
+          onVersion={() => setGeneration((value) => value + 1)}
+        />
+      )}
     </section>
   );
 }

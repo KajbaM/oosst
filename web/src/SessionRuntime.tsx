@@ -62,7 +62,8 @@ function clockText(us: number): string {
 interface SummaryDialogProps {
   snapshot: Snapshot;
   onClose: () => void;
-  onDiscard: () => void;
+  /** Absent when the role cannot discard (FR-NET-003). */
+  onDiscard?: () => void;
 }
 
 /** End-of-session summary (FR-SES-004, docs/12 §7). */
@@ -124,7 +125,7 @@ export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDi
           <p className="dialog-hint">No totals are available.</p>
         )}
         <div className="dialog-actions">
-          {snapshot.actions?.discard && (
+          {snapshot.actions?.discard && onDiscard && (
             <button type="button" className="button button-danger" onClick={onDiscard}>
               <Trash2 size={15} /> Discard session
             </button>
@@ -140,7 +141,8 @@ export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDi
 
 interface DiscardToastProps {
   snapshot: Snapshot;
-  onUndo: () => void;
+  /** Absent when the role cannot undo a discard (FR-NET-003). */
+  onUndo?: () => void;
 }
 
 /** The 10 s undo toast of a confirmed discard (FR-SES-002/004). */
@@ -152,16 +154,19 @@ export function DiscardToast({ snapshot, onUndo }: DiscardToastProps) {
   return (
     <div className="notice discard-toast" role="status" aria-label="Session discarded">
       Session discarded. It is deleted in {remaining} s.
-      <button type="button" className="button button-secondary" onClick={onUndo}>
-        <RotateCcw size={14} /> Undo discard
-      </button>
+      {onUndo && (
+        <button type="button" className="button button-secondary" onClick={onUndo}>
+          <RotateCcw size={14} /> Undo discard
+        </button>
+      )}
     </div>
   );
 }
 
 interface RejectedShotsProps {
   events: SoundEvent[];
-  onPromote: (id: number) => void;
+  /** Absent when the role cannot promote (FR-NET-003). */
+  onPromote?: (id: number) => void;
 }
 
 /** Recent rejected shot decisions with their reasons (A10) and Promote. */
@@ -181,7 +186,8 @@ export function RejectedShots({ events, onPromote }: RejectedShotsProps) {
             {event.promoted ? (
               <span className="promoted">promoted</span>
             ) : (
-              event.x_mm !== null && (
+              event.x_mm !== null &&
+              onPromote && (
                 <button
                   type="button"
                   className="text-action"

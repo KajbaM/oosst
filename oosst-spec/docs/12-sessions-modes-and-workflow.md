@@ -87,6 +87,7 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
 - **Voice:** prerecorded clips ("Load", "Start", "Stop", "Ready", "Attention", "Preparation time begins", "Sighting time", "Match begins", "Thirty seconds") are shipped with the UI. Speech synthesis is the fallback.
 - **Light:** a full-window frame in green or red, plus a large text label.
 - Signals play on the **shooter display client** by default. Each client can choose: play, mute, or visual only.
+  - *Refined 2026-11-15 (FR-NET-003, FR-MOD-004).* The default choice of a client comes from `display.signals`. A value other than null applies to each client. The value null (the schema default) gives `play` on the station computer (the `owner` client) and `visual` on a paired `coach` or `viewer` client. The client takes its role from `welcome.data.role` (`17` §3.2). Each client can change its choice in the view setting `live.signals` (`13` §1.1). The web client derives the default in `web/src/signalChoice.ts` from the schema, so the default is defined once (A3).
 - **Voice clip ids** (English text). The repository ships the clips, or generates them with text-to-speech at build time. If a clip is missing, speech synthesis is used at runtime:
 
   | Clip id | Text |

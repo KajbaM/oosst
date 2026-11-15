@@ -35,8 +35,11 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `calibration.nudge_step_mm` | Nudge step | `calibration.nudge_step_mm` |
 | `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |
 | `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
+| `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
 
-The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not a view setting.
+The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
+
+*Implementation state (2026-11-15):* `live.signals` has its default rule (`web/src/signalChoice.ts`). The control and the cue output come with FR-MOD-004 (`m7-modes-presets`).
 
 ## 2. Global layout
 
@@ -80,6 +83,13 @@ The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not
   - CPU % of one core, only from `perf`. Amber above `cpu_warn_pct`.
 - **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch.
 - **Toasts:** command results, rejected sounds (optional), pairing events.
+- *Implementation (2026-11-15, FR-UI-001, FR-UI-004, FR-NET-003):*
+  - The top bar shows the role badge `OWNER`, `COACH` or `VIEWER` from `welcome.data.role`.
+  - The UI hides each control whose command is not in `welcome.data.permissions`. A camera shot uses the class of `session.end`. The UI never is the enforcement; the station checks each command and route.
+  - A control that calls a REST route uses a command of the same role class (`web/src/access.ts`). The History delete and restore use `session.discard` and `session.discard.undo` (owner). The History recalibrate, shot correction and shot exclusion use `calib.set_zero`, `calib.last_shot` and `shot.exclude` (coach). The calibration wizard uses `calib.wizard.start` (owner). A camera shot uses `session.end` (coach).
+  - A remote browser without a valid client token goes to `/pair`. This occurs on a REST answer 401 `unauthorized`, on `error` `revoked` or `unauthorized` of the stream, and on a 401 of a read route after the WebSocket upgrade fails. The client deletes the stored token first. The `/pair` page tells the reason. A client that opened the station on a loopback address (`localhost`, `127.x`, `::1`) is the owner and never goes to `/pair`.
+  - The Settings tab needs `detector.set`, so a `viewer` has no Settings view. The camera device and capture mode need `camera.set_mode`. Only an `owner` sees Settings → Network (§7.4).
+  - An owner client shows a toast for each pairing event of the `log` channel (`pairing.paired`, `pairing.ended`, `pairing.revoked`, `17` §4.8). The toast has the client name and the event.
 
 ## 3. Home / start
 - Shooter cards (name, discipline, last session date and score), plus a "+ New shooter" button.
@@ -316,7 +326,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 | Profiles | Shooters, equipment profiles |
 | Targets | Built-in list (read-only), **custom target editor** (rings, black area, inner ten, calibre, card size, preview, validation), import/export JSON |
 | Presets | Session mode presets editor |
-| Network | LAN access toggle, URLs and QR code, pairing (PIN), connected clients and their roles, revoke, HTTPS option |
+| Network | LAN access toggle, URLs and QR code, pairing (PIN), connected clients and their roles, revoke, HTTPS option. *Implementation (2026-11-15, FR-SET-008):* only the `owner` sees this section. The LAN access and mDNS toggles change `network.lan_enabled` and `network.mdns`. When `restart_required` of `GET /api/v1/network` is true, the section shows that the change applies after a restart. The section lists the URLs of `GET /api/v1/network` and shows a QR code of the first URL. While LAN access is off, it says that only this computer can open the station. "Add device" has a role choice (`viewer` or `coach`, default `viewer`). It shows the PIN, the QR code of `qr_payload` and the remaining time of `ttl_s`. The pairing panel closes when the `pairing.paired` event comes, or when the time ends. The paired devices table shows the name, the role, the last-seen time, the connection state and the latency p50 / p95. The latency comes from the last `client.perf` of each open socket (`stream.hub.clients[].perf` of `GET /api/v1/diagnostics`). Each row has Revoke. The section has no HTTPS control, because FR-NET-007 is not implemented (A11). A remote browser opens `/pair` (`17` §4.8). It enters the PIN, or it opens the QR URL; the page reads the one-time token from the fragment `#t=` and removes the fragment from the address bar. The page sends `client_id` and the device name, never a role. It keeps the client token in localStorage (`oosst.v1.client_token`) and the device name in `oosst.v1.client_name` (`17` §2). The REST client sends the token as `Authorization: Bearer`, and the stream client sends it in `hello.data.token`. When the station closes the socket with `error` `revoked`, the client deletes the stored token. |
 | Data | Location, backups (now/restore), export/import (settings, sessions), delete data |
 | About and diagnostics | Versions, licences, log level, diagnostics bundle, latency test |
 

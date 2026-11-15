@@ -44,14 +44,14 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 9. Network page and pairing page (FR-SET-008)
 
-- [ ] 9.1 Add the Playwright tests `FR-SET-008 network page shows LAN, URLs, QR and clients` and `FR-SET-008 add device shows PIN, QR and the remaining time`, and vitest tests for the pairing page form. Verify: they fail first.
-- [ ] 9.2 Add Settings → Network (LAN and mDNS toggles with the restart notice, URLs and QR, Add device with the role choice, clients with Revoke and latency, no HTTPS control) and the `/pair` page for a remote browser. Verify: tests 9.1 pass. Update docs/13 §7.4.
+- [x] 9.1 Add the Playwright tests `FR-SET-008 network page shows LAN, URLs, QR and clients` and `FR-SET-008 add device shows PIN, QR and the remaining time`, and vitest tests for the pairing page form. Verify: they fail first.
+- [x] 9.2 Add Settings → Network (LAN and mDNS toggles with the restart notice, URLs and QR, Add device with the role choice, clients with Revoke and latency, no HTTPS control) and the `/pair` page for a remote browser. Verify: tests 9.1 pass. Update docs/13 §7.4.
 
 ## 10. Role in the UI (FR-UI-001, FR-UI-004, FR-NET-003)
 
-- [ ] 10.1 Add the Playwright tests `FR-UI-001 top bar shows the role badge` and `FR-UI-004 owner sees pairing toasts`, and the vitest test `fr_net_003_controls_follow_welcome_permissions`. Verify: they fail first.
-- [ ] 10.2 Add the role badge, the pairing toasts, and the hiding of controls and Settings sections from `welcome.data.permissions`. Verify: tests 10.1 pass.
-- [ ] 10.3 Make `visual` the default signal choice of a coach or viewer client. Verify: the vitest test `fr_net_003_paired_client_default_signal_choice_is_visual` passes. Update docs/12 §3.3 and docs/13 §1.1.
+- [x] 10.1 Add the Playwright tests `FR-UI-001 top bar shows the role badge` and `FR-UI-004 owner sees pairing toasts`, and the vitest test `fr_net_003_controls_follow_welcome_permissions`. Verify: they fail first.
+- [x] 10.2 Add the role badge, the pairing toasts, and the hiding of controls and Settings sections from `welcome.data.permissions`. Verify: tests 10.1 pass.
+- [x] 10.3 Make `visual` the default signal choice of a coach or viewer client. Verify: the vitest test `fr_net_003_paired_client_default_signal_choice_is_visual` passes. Update docs/12 §3.3 and docs/13 §1.1.
 
 ## 11. E2E-11
 

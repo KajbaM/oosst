@@ -1,3 +1,14 @@
+import { parseAccess, type Role } from './access';
+import { requestJson } from './api';
+import {
+  clientId,
+  isLoopbackHost,
+  browser,
+  routeToPairing,
+  storeClientToken,
+  storedClientName,
+  storedClientToken,
+} from './pairing';
 import { defaultAt } from './settingsSchema';
 import type { WireEvent } from './types';
 
@@ -27,7 +38,6 @@ const CLOCK_SAMPLES = 8;
 const PERF_INTERVAL_MS = 1000;
 /** Samples older than this on arrival are replays, not live latency. */
 const LIVE_LATENCY_LIMIT_MS = 2000;
-const CLIENT_ID_KEY = 'oosst.v1.client_id';
 
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
@@ -59,6 +69,9 @@ export interface StreamStatus {
   state: ConnectionState;
   /** The station of the last `welcome` (FR-PAR-019). */
   station: StationInfo | null;
+  /** `welcome.data.role` and `permissions` (FR-NET-003); null before the welcome. */
+  role: Role | null;
+  permissions: readonly string[] | null;
   /** `oosst.v1` after a welcome, `legacy` for a server without handshake. */
   protocol: 'oosst.v1' | 'legacy' | null;
   epoch: string | null;
@@ -156,19 +169,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function clientId(): string {
-  const fallback = `web-${Math.random().toString(16).slice(2)}`;
-  try {
-    const stored = window.localStorage.getItem(CLIENT_ID_KEY);
-    if (stored) return stored;
-    const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : fallback;
-    window.localStorage.setItem(CLIENT_ID_KEY, id);
-    return id;
-  } catch {
-    return fallback;
-  }
-}
-
 /** Default WebSocket URL of the station that served the page. */
 export function stationSocketUrl(): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -183,6 +183,8 @@ export class StationStream {
   private stopped = false;
   private attempt = 0;
   private greeted = false;
+  /** The client token of the current socket (FR-NET-003). */
+  private token: string | null = null;
   private resumeSent = false;
   private epoch: string | null = null;
   private readonly lastSeq = new Map<string, number>();
@@ -201,6 +203,8 @@ export class StationStream {
   private status: StreamStatus = {
     state: 'connecting',
     station: null,
+    role: null,
+    permissions: null,
     protocol: null,
     epoch: null,
     rttMs: null,
@@ -270,9 +274,13 @@ export class StationStream {
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
     this.greeted = false;
+    let opened = false;
     socket.onopen = () => {
+      opened = true;
       this.update({ state: 'connected' });
       this.resumeSent = this.epoch !== null && this.lastSeq.size > 0;
+      const token = storedClientToken();
+      this.token = token;
       const resume = this.resumeSent
         ? {
             epoch: this.epoch,
@@ -284,7 +292,9 @@ export class StationStream {
         data: {
           protocol: PROTOCOL,
           client_id: this.id,
-          client_name: this.options.clientName ?? 'Web client',
+          client_name: this.options.clientName ?? storedClientName(),
+          // A paired client sends its token; a loopback client has none (docs/17 §3.2).
+          ...(token ? { token } : {}),
           want: ['*'],
           spike_delay: this.options.spikeDelay ?? defaultAt<boolean>('display.spike_delay'),
           resume,
@@ -296,6 +306,7 @@ export class StationStream {
       this.socket = null;
       window.clearInterval(this.pingInterval);
       if (this.stopped) return;
+      if (!opened) this.probeAccess();
       const delay = RECONNECT_BACKOFF_MS[Math.min(this.attempt, RECONNECT_BACKOFF_MS.length - 1)];
       this.attempt += 1;
       this.update({ state: 'reconnecting', reconnects: this.status.reconnects + 1 });
@@ -330,6 +341,9 @@ export class StationStream {
         return;
       case 'gap':
         return this.gap(message);
+      case 'error':
+        this.refused(message.data);
+        break;
       default:
         break;
     }
@@ -337,6 +351,29 @@ export class StationStream {
       if (!this.accept(message.ch, message.seq)) return;
     }
     this.emit(message);
+  }
+
+  /**
+   * The owner revoked this client (FR-NET-006), or the station refused its
+   * token: the client forgets the token and goes to `/pair`. A new pairing
+   * of this browser also revokes the old token, so this applies only when
+   * the socket used the token that is still stored.
+   */
+  private refused(data: unknown): void {
+    if (!isObject(data) || (data.code !== 'revoked' && data.code !== 'unauthorized')) return;
+    if (storedClientToken() !== this.token) return;
+    storeClientToken(null);
+    routeToPairing(data.code);
+  }
+
+  /**
+   * A browser hides the HTTP status of a refused upgrade. After a socket
+   * closes before it opens, a remote client asks a read route: a 401 there
+   * sends it to `/pair` (`requestJson`). A loopback client does not ask.
+   */
+  private probeAccess(): void {
+    if (isLoopbackHost(browser.hostname())) return;
+    requestJson('/api/v1/session').catch(() => {});
   }
 
   /** Passes a message to the app. A `station` message on the `state` channel changes the lane (FR-PAR-019). */
@@ -365,7 +402,7 @@ export class StationStream {
       this.dispatchSnapshot(data.snapshot);
     }
     this.epoch = epoch;
-    this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station) });
+    this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station), ...parseAccess(data) });
     this.clock = [];
     for (let index = 0; index < PING_BURST; index += 1)
       this.after(index * PING_BURST_SPACING_MS, () => this.ping());

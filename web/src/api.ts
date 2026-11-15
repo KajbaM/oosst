@@ -1,13 +1,36 @@
+import { routeToPairing, storedClientToken } from './pairing';
+
+/** The `Authorization` header of a paired client (docs/17 §2); none on loopback. */
+export function authHeaders(): Record<string, string> {
+  const token = storedClientToken();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init?.headers },
+    headers: { 'content-type': 'application/json', ...authHeaders(), ...init?.headers },
   });
   if (!response.ok) {
     const body = await response.text();
+    // No valid client token: a remote browser pairs first (docs/17 §2).
+    if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
     throw new Error(body || `Request failed (${response.status})`);
   }
   return response.json() as Promise<T>;
+}
+
+/** The `error.code` of a docs/17 §4 error body, else null. */
+function errorCode(text: string): string | null {
+  try {
+    const body: unknown = JSON.parse(text);
+    const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
+    return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The message of a docs/17 §4 error body, or the plain error text. */

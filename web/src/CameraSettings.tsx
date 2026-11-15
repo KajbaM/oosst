@@ -10,6 +10,7 @@ import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
+import NetworkSettings from './NetworkSettings';
 import { previewTransform, type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
@@ -109,7 +110,14 @@ function BandwidthNote({
   );
 }
 
-export default function CameraSettings() {
+/** The Settings parts that the role can use (FR-NET-003); the station checks each request. */
+interface Props {
+  sections?: { cameraDevice: boolean; network: boolean; wizard: boolean };
+}
+
+export default function CameraSettings({
+  sections = { cameraDevice: true, network: true, wizard: true },
+}: Props) {
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [deviceId, setDeviceId] = useState('');
@@ -465,51 +473,53 @@ export default function CameraSettings() {
         onDebugViewChange={setDebugView}
         previewing={previewing && Boolean(selectedDevice?.available)}
       />
-      <section className="settings-band">
-        <div className="settings-section-heading">
-          <span className="settings-section-icon">
-            <Camera size={17} />
-          </span>
-          <div>
-            <span className="eyebrow">VIDEO4LINUX</span>
-            <h2>Camera device</h2>
-          </div>
-        </div>
-        <div className="device-picker-row">
-          <label className="settings-label" htmlFor="camera-device">
-            Device
-          </label>
-          <select
-            id="camera-device"
-            value={deviceId}
-            onChange={(event) => void selectDevice(event.target.value)}
-            disabled={loading || devices.length === 0}
-          >
-            {devices.length === 0 && <option value="">No V4L2 devices found</option>}
-            {devices.map((device) => (
-              <option key={device.id} value={device.id} disabled={!device.available}>
-                {device.name} · {device.id}
-                {device.available ? '' : ' · unavailable'}
-              </option>
-            ))}
-          </select>
-          {selectedDevice && (
-            <span className={`device-state ${selectedDevice.available ? 'device-state-ready' : ''}`}>
-              {selectedDevice.available ? 'READY' : 'ACCESS REQUIRED'}
+      {sections.cameraDevice && (
+        <section className="settings-band">
+          <div className="settings-section-heading">
+            <span className="settings-section-icon">
+              <Camera size={17} />
             </span>
-          )}
-        </div>
-        {selectedDevice && (
-          <div className="device-detail-row" aria-label="Camera identity">
-            <span>{selectedDevice.path}</span>
-            <span>{selectedDevice.driver ?? 'V4L2'}</span>
-            <span>{selectedDevice.bus ?? 'Bus details unavailable'}</span>
-            {identityText(selectedDevice).map((item) => (
-              <span key={item}>{item}</span>
-            ))}
+            <div>
+              <span className="eyebrow">VIDEO4LINUX</span>
+              <h2>Camera device</h2>
+            </div>
           </div>
-        )}
-      </section>
+          <div className="device-picker-row">
+            <label className="settings-label" htmlFor="camera-device">
+              Device
+            </label>
+            <select
+              id="camera-device"
+              value={deviceId}
+              onChange={(event) => void selectDevice(event.target.value)}
+              disabled={loading || devices.length === 0}
+            >
+              {devices.length === 0 && <option value="">No V4L2 devices found</option>}
+              {devices.map((device) => (
+                <option key={device.id} value={device.id} disabled={!device.available}>
+                  {device.name} · {device.id}
+                  {device.available ? '' : ' · unavailable'}
+                </option>
+              ))}
+            </select>
+            {selectedDevice && (
+              <span className={`device-state ${selectedDevice.available ? 'device-state-ready' : ''}`}>
+                {selectedDevice.available ? 'READY' : 'ACCESS REQUIRED'}
+              </span>
+            )}
+          </div>
+          {selectedDevice && (
+            <div className="device-detail-row" aria-label="Camera identity">
+              <span>{selectedDevice.path}</span>
+              <span>{selectedDevice.driver ?? 'V4L2'}</span>
+              <span>{selectedDevice.bus ?? 'Bus details unavailable'}</span>
+              {identityText(selectedDevice).map((item) => (
+                <span key={item}>{item}</span>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="settings-band preview-band">
         <div className="settings-section-heading">
@@ -687,6 +697,7 @@ export default function CameraSettings() {
         targetId={targetId}
         deviceId={selectedDevice?.available ? selectedDevice.id : ''}
         onOrientation={setOrientation}
+        wizard={sections.wizard}
       />
 
       {error && (
@@ -703,81 +714,84 @@ export default function CameraSettings() {
         <>
           <CameraControls key={`controls-${generation}`} deviceId={selectedDevice.id} onError={setError} />
 
-          <section className="settings-band modes-band">
-            <div className="settings-section-heading">
-              <span className="settings-section-icon">
-                <Camera size={17} />
-              </span>
-              <div>
-                <span className="eyebrow">DRIVER ENUMERATION</span>
-                <h2>Capture mode</h2>
-              </div>
-              <button
-                className="button button-primary mode-apply"
-                disabled={!modeChoice || !modes}
-                onClick={() => void applyMode()}
-              >
-                Apply mode
-              </button>
-            </div>
-            {!modes || !modeChoice ? (
-              <div className="settings-empty">Loading camera modes...</div>
-            ) : (
-              <div className="mode-picker-grid">
-                <label>
-                  Pixel format
-                  <select value={modeChoice.fourcc} onChange={(event) => chooseFormat(event.target.value)}>
-                    {modes.formats.map((format) => (
-                      <option key={format.fourcc} value={format.fourcc}>
-                        {format.description} · {format.fourcc}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Resolution
-                  <select
-                    value={`${modeChoice.width}x${modeChoice.height}`}
-                    onChange={(event) => chooseSize(event.target.value)}
-                  >
-                    {(selectedFormat?.sizes ?? []).map((size) => (
-                      <option key={`${size.width}x${size.height}`} value={`${size.width}x${size.height}`}>
-                        {size.width} × {size.height}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Frame rate
-                  <select
-                    value={`${modeChoice.interval_numerator}/${modeChoice.interval_denominator}`}
-                    onChange={(event) => chooseFrameRate(event.target.value)}
-                  >
-                    {(selectedSize?.frame_rates ?? []).map((rate) => (
-                      <option
-                        key={`${rate.interval_numerator}/${rate.interval_denominator}`}
-                        value={`${rate.interval_numerator}/${rate.interval_denominator}`}
-                      >
-                        {rate.fps.toFixed(rate.fps % 1 === 0 ? 0 : 2)} fps
-                        {rate.range ? ` · ${rate.range}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <BandwidthNote rate={selectedRate} usb={modes.usb} onUse={(mode) => setModeChoice(mode)} />
-                <div className="active-mode-note">
-                  {activeMode
-                    ? `Active: ${activeMode.fourcc} ${activeMode.width}×${activeMode.height} · ${(activeMode.interval_denominator / activeMode.interval_numerator).toFixed(1)} fps`
-                    : 'Mode not yet applied'}
+          {sections.cameraDevice && (
+            <section className="settings-band modes-band">
+              <div className="settings-section-heading">
+                <span className="settings-section-icon">
+                  <Camera size={17} />
+                </span>
+                <div>
+                  <span className="eyebrow">DRIVER ENUMERATION</span>
+                  <h2>Capture mode</h2>
                 </div>
+                <button
+                  className="button button-primary mode-apply"
+                  disabled={!modeChoice || !modes}
+                  onClick={() => void applyMode()}
+                >
+                  Apply mode
+                </button>
               </div>
-            )}
-          </section>
+              {!modes || !modeChoice ? (
+                <div className="settings-empty">Loading camera modes...</div>
+              ) : (
+                <div className="mode-picker-grid">
+                  <label>
+                    Pixel format
+                    <select value={modeChoice.fourcc} onChange={(event) => chooseFormat(event.target.value)}>
+                      {modes.formats.map((format) => (
+                        <option key={format.fourcc} value={format.fourcc}>
+                          {format.description} · {format.fourcc}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Resolution
+                    <select
+                      value={`${modeChoice.width}x${modeChoice.height}`}
+                      onChange={(event) => chooseSize(event.target.value)}
+                    >
+                      {(selectedFormat?.sizes ?? []).map((size) => (
+                        <option key={`${size.width}x${size.height}`} value={`${size.width}x${size.height}`}>
+                          {size.width} × {size.height}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Frame rate
+                    <select
+                      value={`${modeChoice.interval_numerator}/${modeChoice.interval_denominator}`}
+                      onChange={(event) => chooseFrameRate(event.target.value)}
+                    >
+                      {(selectedSize?.frame_rates ?? []).map((rate) => (
+                        <option
+                          key={`${rate.interval_numerator}/${rate.interval_denominator}`}
+                          value={`${rate.interval_numerator}/${rate.interval_denominator}`}
+                        >
+                          {rate.fps.toFixed(rate.fps % 1 === 0 ? 0 : 2)} fps
+                          {rate.range ? ` · ${rate.range}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <BandwidthNote rate={selectedRate} usb={modes.usb} onUse={(mode) => setModeChoice(mode)} />
+                  <div className="active-mode-note">
+                    {activeMode
+                      ? `Active: ${activeMode.fourcc} ${activeMode.width}×${activeMode.height} · ${(activeMode.interval_denominator / activeMode.interval_numerator).toFixed(1)} fps`
+                      : 'Mode not yet applied'}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
       <AudioSettings key={`audio-${generation}`} />
       <ShooterProfiles />
       <EquipmentProfiles />
+      {sections.network && <NetworkSettings />}
     </main>
   );
 }

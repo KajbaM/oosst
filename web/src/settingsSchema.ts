@@ -91,5 +91,7 @@ export function boundsAt(path: string): { min: number; max: number } {
 export function enumAt<T>(path: string): T[] {
   const node = settingAt(path);
   const target = resolveSchema(node?.items) ?? node;
-  return (target?.enum ?? []) as T[];
+  // A nullable enum is `anyOf: [{$ref}, {type: null}]`.
+  const options = target?.enum ?? target?.anyOf?.flatMap((option) => resolveSchema(option)?.enum ?? []);
+  return (options ?? []) as T[];
 }

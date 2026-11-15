@@ -22,6 +22,7 @@ import TargetView from './TargetView';
 import ShotCorrection from './ShotCorrection';
 import type { CorrectionScope } from './ShotCorrection';
 import Recalibrate from './Recalibrate';
+import type { Control } from './access';
 import { t } from './i18n';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
@@ -107,12 +108,26 @@ interface ShotDetail {
 const metric = (value: number | null | undefined, unit = ' mm') =>
   value == null ? '--' : `${value.toFixed(2)}${unit}`;
 
+const ALL_CONTROLS: Pick<
+  Record<Control, boolean>,
+  'historyDelete' | 'historyRestore' | 'historyRecalibrate' | 'historyCorrect' | 'historyExclude'
+> = {
+  historyDelete: true,
+  historyRestore: true,
+  historyRecalibrate: true,
+  historyCorrect: true,
+  historyExclude: true,
+};
+
 export default function HistoryView({
   initialSessionId,
   initialShotNumber,
+  controls = ALL_CONTROLS,
 }: {
   initialSessionId: string | null;
   initialShotNumber: number | null;
+  /** The controls that the role can use (FR-NET-003); the station checks each request. */
+  controls?: typeof ALL_CONTROLS;
 }) {
   const [preferences] = useAnalysisPreferences();
   const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
@@ -292,7 +307,7 @@ export default function HistoryView({
   const statsShots = useMemo(() => statisticsShots(counted), [counted]);
   const selectedShot = counted.find((shot) => shot.number === shotNumber);
   const stored = detail?.snapshot.status === 'ended' || detail?.snapshot.status === 'recovered';
-  const correctable = selectedShot !== undefined && stored;
+  const correctable = selectedShot !== undefined && stored && controls.historyCorrect;
   const previousShot = allShots ? adjacentShot(allShots, shotNumber, -1) : null;
   const nextShot = allShots ? adjacentShot(allShots, shotNumber, 1) : null;
   /** Selects a shot from the list, a graph or the statistics. */
@@ -381,7 +396,7 @@ export default function HistoryView({
       {deleted && (
         <DeletedSessionToast
           deleted={deleted}
-          onUndo={() => void undoDelete(deleted)}
+          onUndo={controls.historyRestore ? () => void undoDelete(deleted) : undefined}
           onExpired={clearDeleted}
         />
       )}
@@ -460,13 +475,15 @@ export default function HistoryView({
                   >
                     <Crosshair size={15} /> Shot group
                   </button>
-                  <button
-                    className="button button-secondary"
-                    title={t('history.deleteSessionHelp')}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <Trash2 size={15} /> {t('history.deleteSession')}
-                  </button>
+                  {controls.historyDelete && (
+                    <button
+                      className="button button-secondary"
+                      title={t('history.deleteSessionHelp')}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      <Trash2 size={15} /> {t('history.deleteSession')}
+                    </button>
+                  )}
                 </div>
               </header>
               <AnalysisOptions />
@@ -570,7 +587,7 @@ export default function HistoryView({
                       <MousePointerClick size={15} /> {t('history.adjustShot')}
                     </button>
                   )}
-                  {stored && !recalibrating && (
+                  {stored && !recalibrating && controls.historyRecalibrate && (
                     <button
                       className="button button-secondary"
                       title={t('history.recalibrateHelp')}
@@ -766,7 +783,11 @@ export default function HistoryView({
                   running={detail.snapshot.status === 'running'}
                   mode={scoreMode}
                   onReplay={selectShot}
-                  onExclude={stored ? (target, excluded) => void excludeShot(target, excluded) : undefined}
+                  onExclude={
+                    stored && controls.historyExclude
+                      ? (target, excluded) => void excludeShot(target, excluded)
+                      : undefined
+                  }
                   selected={shotNumber}
                   newestFirst={false}
                 />

@@ -87,7 +87,8 @@ export function DeleteSessionDialog({ id, title, onCancel, onDeleted }: DeleteSe
 
 interface DeletedSessionToastProps {
   deleted: DeletedSession;
-  onUndo: () => void;
+  /** Absent when the role cannot restore a session (FR-NET-003). */
+  onUndo?: () => void;
   /** The undo window has expired. */
   onExpired: () => void;
 }
@@ -106,9 +107,11 @@ export function DeletedSessionToast({ deleted, onUndo, onExpired }: DeletedSessi
   return (
     <div className="notice discard-toast" role="status" aria-label={t('history.deletedLabel')}>
       {t('history.deleted', { title: deleted.title, seconds: remaining })}
-      <button type="button" className="button button-secondary" onClick={onUndo}>
-        <RotateCcw size={14} /> {t('history.undoDelete')}
-      </button>
+      {onUndo && (
+        <button type="button" className="button button-secondary" onClick={onUndo}>
+          <RotateCcw size={14} /> {t('history.undoDelete')}
+        </button>
+      )}
     </div>
   );
 }
