@@ -208,6 +208,10 @@ enum Op {
     CalibrationVersion(calibration::NewVersion),
     /// Store a paired client (FR-NET-003).
     PairedClient(paired::NewClient),
+    /// Set `last_seen_utc` of a paired client: id, time.
+    PairedSeen(String, String),
+    /// Delete a paired client (FR-NET-006).
+    PairedDelete(String),
 }
 
 struct WriteRequest {
@@ -469,6 +473,18 @@ impl HistoryWriter {
     pub async fn paired_client(&self, client: paired::NewClient) -> Result<(), String> {
         self.send(Op::PairedClient(client)).await.map(|_| ())
     }
+
+    /// Sets `last_seen_utc` of a paired client (FR-NET-006).
+    pub async fn paired_seen(&self, client_id: String, utc: String) -> Result<(), String> {
+        self.send(Op::PairedSeen(client_id, utc)).await.map(|_| ())
+    }
+
+    /// Deletes a paired client. Returns true when it existed (FR-NET-006).
+    pub async fn paired_delete(&self, client_id: String) -> Result<bool, String> {
+        self.send(Op::PairedDelete(client_id))
+            .await
+            .map(|deleted| deleted == Value::Bool(true))
+    }
 }
 
 pub struct HistoryStore {
@@ -612,6 +628,8 @@ impl Writer {
                 calibration::create_version(&mut self.connection, version)
             }
             Op::PairedClient(client) => paired::insert(&self.connection, client),
+            Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
+            Op::PairedDelete(id) => paired::delete(&self.connection, id),
         }
     }
 }
@@ -746,6 +764,12 @@ impl HistoryStore {
             .busy_timeout(Duration::from_secs(5))
             .map_err(error)?;
         Ok(connection)
+    }
+
+    /// The paired clients (FR-NET-003). The station reads them once at
+    /// start.
+    pub fn paired_clients(&self) -> Result<Vec<crate::paired_clients::Stored>, String> {
+        paired::all(&self.reader()?)
     }
 
     /// The stored shot fingerprints (`equipment_profile.fingerprints_json`

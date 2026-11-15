@@ -4,24 +4,26 @@
 //! The outer Origin/Host guard (`crate::security`) has already accepted
 //! the request, so the owner rule of docs/14 §9 holds. The station never
 //! reads a header such as `X-Forwarded-For` for this decision. A
-//! non-loopback peer gets no role until pairing gives it a client token.
+//! non-loopback peer gets the role of its client token (`Authorization:
+//! Bearer`, or the cookie `oosst_token` for `GET`), else no role.
 //!
 //! One static table gives the allowed roles of each command (docs/17
 //! §3.7) and of each REST route. A command or a route without a table
 //! entry is refused for each role except `owner` (fail closed). The UI
 //! only hides controls; this module is the enforcement.
 
-use crate::diagnostics::StationStats;
+pub use crate::paired_clients::Paired;
+use crate::AppState;
 use axum::{
     extract::{ConnectInfo, MatchedPath, Request, State},
-    http::{Method, StatusCode},
+    http::{header, Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{net::SocketAddr, sync::Arc};
+use std::net::SocketAddr;
 
 /// The role of a connection (docs/17 §2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -216,6 +218,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     // Pairing (docs/17 §4.8). A remote client without a token completes it.
     ("POST", "/api/v1/pairing/start", O),
     ("POST", "/api/v1/pairing/complete", P),
+    ("GET", "/api/v1/pairing/clients", O),
+    ("DELETE", "/api/v1/pairing/clients/{client_id}", O),
 ];
 
 /// Settings groups that only the owner can change (docs/17 §2).
@@ -308,15 +312,63 @@ fn peer_role(request: &Request) -> Option<Role> {
         .then_some(Role::Owner)
 }
 
+/// The client token of a request (docs/17 §2): the `Authorization:
+/// Bearer` header, else the cookie `oosst_token` of a `GET` or `HEAD`
+/// request. A request with an `Authorization` header never uses the
+/// cookie, so a wrong header is refused (fail closed).
+fn token(request: &Request) -> Option<&str> {
+    let headers = request.headers();
+    if let Some(value) = headers.get(header::AUTHORIZATION) {
+        let (scheme, token) = value.to_str().ok()?.trim().split_once(' ')?;
+        return scheme.eq_ignore_ascii_case("bearer").then(|| token.trim());
+    }
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return None;
+    }
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .find_map(|pair| pair.trim().strip_prefix(TOKEN_COOKIE))
+}
+
+/// The cookie name with its `=`.
+const TOKEN_COOKIE: &str = "oosst_token=";
+
+/// Stores `last_seen_utc` through the history writer. The request does
+/// not wait for it.
+pub fn record_seen(state: &AppState, client: &Paired) {
+    let (Some(history), Some(utc)) = (state.history.clone(), client.write_seen.clone()) else {
+        return;
+    };
+    let client_id = client.client_id.clone();
+    tokio::spawn(async move {
+        if let Err(error) = history.writer().paired_seen(client_id, utc).await {
+            tracing::warn!(%error, "last_seen_utc of a paired client not stored");
+        }
+    });
+}
+
 /// Route layer: puts the [`Role`] in the request extensions and refuses
-/// a request that its role cannot make. A request without a role gets
-/// 401 `unauthorized`; a role that is not allowed gets 403 `not_allowed`.
-pub async fn check(
-    State(stats): State<Arc<StationStats>>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    let role = peer_role(&request);
+/// a request that its role cannot make. A loopback peer is `owner` and
+/// its token is not read. Another peer gets the role of its client
+/// token, and the request also gets the [`Paired`] client. A request
+/// without a role gets 401 `unauthorized`; a role that is not allowed
+/// gets 403 `not_allowed`.
+pub async fn check(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+    let mut role = peer_role(&request);
+    let mut paired = None;
+    if role.is_none() {
+        paired = token(&request)
+            .and_then(|token| state.pairing.clients().authenticate(token))
+            .filter(|client| client.role != Role::Owner);
+        if let Some(client) = &paired {
+            role = Some(client.role);
+            record_seen(&state, client);
+        }
+    }
+    let stats = &state.stats;
     let path = request
         .extensions()
         .get::<MatchedPath>()
@@ -346,6 +398,9 @@ pub async fn check(
     }
     if let Some(role) = role {
         request.extensions_mut().insert(role);
+    }
+    if let Some(client) = paired {
+        request.extensions_mut().insert(client);
     }
     next.run(request).await
 }
@@ -459,6 +514,8 @@ mod tests {
         for route in [
             "POST /api/v1/pairing/start",
             "POST /api/v1/pairing/complete",
+            "GET /api/v1/pairing/clients",
+            "DELETE /api/v1/pairing/clients/{client_id}",
         ] {
             assert!(checked.contains(route), "{route} not in docs/17 §4.8");
         }

@@ -235,6 +235,10 @@ struct Slot {
     dropped: u64,
     gaps_sent: u64,
     perf: Option<(Value, Instant)>,
+    /// The paired client of the token of this socket (FR-NET-006).
+    paired: Option<String>,
+    /// True after a revoke: the socket sends what is queued and closes.
+    revoked: bool,
 }
 
 impl Slot {
@@ -293,6 +297,8 @@ pub struct Connect {
     pub resume: Option<(Option<String>, BTreeMap<String, u64>)>,
     /// Session snapshot to use when no `state` message was published yet.
     pub fallback_session: Option<Value>,
+    /// The paired client of the token of the socket; `None` for the owner.
+    pub paired: Option<String>,
 }
 
 #[derive(Default)]

@@ -25,7 +25,7 @@
 //! monotonic system clock and the OS random source. This is station code,
 //! not core code, so A1 and A15 do not apply.
 
-use crate::access::Role;
+use crate::{access::Role, paired_clients::PairedClients};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use sha2::{Digest, Sha256};
 use std::{
@@ -148,8 +148,9 @@ pub enum Refusal {
     RateLimited,
     /// No pairing is open, or it expired.
     NoPairing,
-    /// A wrong credential. With `remaining` 0, the pairing ended.
-    Wrong { remaining: u8 },
+    /// A wrong credential for a pairing of `role`. With `remaining` 0,
+    /// the pairing ended.
+    Wrong { remaining: u8, role: Role },
     /// The random source failed.
     Random(String),
 }
@@ -160,15 +161,23 @@ pub struct Pairing {
     clock: Arc<dyn Clock>,
     random: Arc<dyn Random>,
     state: Mutex<State>,
+    /// The paired clients and their token hashes.
+    clients: PairedClients,
 }
 
 impl Pairing {
     pub fn new(clock: Arc<dyn Clock>, random: Arc<dyn Random>) -> Self {
         Self {
+            clients: PairedClients::new(Arc::clone(&clock)),
             clock,
             random,
             state: Mutex::new(State::default()),
         }
+    }
+
+    /// The paired clients (FR-NET-003, FR-NET-006).
+    pub fn clients(&self) -> &PairedClients {
+        &self.clients
     }
 
     /// The pairing of the station: system clock and OS random source.
@@ -265,6 +274,7 @@ impl Pairing {
         if !same_digest(&given, expected) {
             open.failures = open.failures.saturating_add(1);
             let remaining = MAX_FAILURES.saturating_sub(open.failures);
+            let role = open.role;
             if remaining == 0 {
                 state.open = None;
                 tracing::warn!(
@@ -272,7 +282,7 @@ impl Pairing {
                     "pairing ended after wrong credentials"
                 );
             }
-            return Err(Refusal::Wrong { remaining });
+            return Err(Refusal::Wrong { remaining, role });
         }
         let role = open.role;
         state.open = None;

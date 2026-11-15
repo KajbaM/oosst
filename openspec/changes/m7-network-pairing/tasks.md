@@ -24,13 +24,13 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 5. Token authentication (FR-NET-003)
 
-- [ ] 5.1 Add station tests `fr_net_003_bearer_token_gives_the_stored_role`, `fr_net_003_hello_token_gives_the_stored_role`, `fr_net_003_unknown_token_gets_401`, `fr_net_003_cookie_is_accepted_for_get_only` and `fr_net_003_paired_viewer_receives_signal_cues`. Verify: they fail first.
-- [ ] 5.2 Check the `Bearer` header, the `hello.token` and the media cookie. Update `last_seen_utc`. Verify: tests 5.1 pass.
+- [x] 5.1 Add station tests `fr_net_003_bearer_token_gives_the_stored_role`, `fr_net_003_hello_token_gives_the_stored_role`, `fr_net_003_unknown_token_gets_401`, `fr_net_003_cookie_is_accepted_for_get_only` and `fr_net_003_paired_viewer_receives_signal_cues`. Verify: they fail first.
+- [x] 5.2 Check the `Bearer` header, the `hello.token` and the media cookie. Update `last_seen_utc`. Verify: tests 5.1 pass.
 
 ## 6. Paired clients and revoke (FR-NET-006, FR-UI-004)
 
-- [ ] 6.1 Add station tests `fr_net_006_list_paired_clients`, `fr_net_006_revoke_closes_the_sockets_and_refuses_the_token`, `fr_net_006_coach_cannot_manage_pairing` and `fr_ui_004_pairing_events_on_the_log_channel`. Verify: they fail first.
-- [ ] 6.2 Add `GET` and `DELETE /api/v1/pairing/clients`, the hub close with `error` `revoked`, and the pairing events (paired, ended after 5 failures, revoked) on the `log` channel. Verify: tests 6.1 pass.
+- [x] 6.1 Add station tests `fr_net_006_list_paired_clients`, `fr_net_006_revoke_closes_the_sockets_and_refuses_the_token`, `fr_net_006_coach_cannot_manage_pairing` and `fr_ui_004_pairing_events_on_the_log_channel`. Verify: they fail first.
+- [x] 6.2 Add `GET` and `DELETE /api/v1/pairing/clients`, the hub close with `error` `revoked`, and the pairing events (paired, ended after 5 failures, revoked) on the `log` channel. Verify: tests 6.1 pass.
 
 ## 7. mDNS, station id and network info (FR-NET-004)
 

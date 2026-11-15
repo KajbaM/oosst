@@ -34,6 +34,8 @@ impl Hub {
             dropped: 0,
             gaps_sent: 0,
             perf: None,
+            paired: request.paired,
+            revoked: false,
         };
         for ch in request.want {
             if ch == ALL {
@@ -256,6 +258,56 @@ impl Hub {
             }
         }
         (out, slot.spike_delay)
+    }
+
+    /// Revokes the sockets of the paired client `client_id` (FR-NET-006).
+    /// Each one drops its queue, gets `error` `revoked` and no other
+    /// message, and closes. Returns the number of sockets.
+    pub fn revoke(&self, client_id: &str) -> usize {
+        let text = Utf8Bytes::from(
+            json!({"type": "error", "id": null, "data": {"code": "revoked",
+                "message": "the owner revoked this client"}})
+            .to_string(),
+        );
+        let mut inner = self.lock();
+        let Inner {
+            clients, counters, ..
+        } = &mut *inner;
+        let mut count = 0;
+        for slot in clients.values_mut() {
+            if slot.revoked || slot.paired.as_deref() != Some(client_id) {
+                continue;
+            }
+            slot.revoked = true;
+            slot.subs.clear();
+            slot.all = false;
+            slot.queue.clear();
+            slot.queue_bytes = 0;
+            slot.gaps.clear();
+            self.push(slot, counters, Outgoing::Control(text.clone()));
+            slot.notify.notify_one();
+            count += 1;
+        }
+        count
+    }
+
+    /// True after [`Hub::revoke`] of the client of this socket.
+    pub fn is_revoked(&self, client: &ClientHandle) -> bool {
+        self.lock()
+            .clients
+            .get(&client.id)
+            .is_none_or(|slot| slot.revoked)
+    }
+
+    /// The number of open sockets of each paired client.
+    pub fn paired_sockets(&self) -> BTreeMap<String, usize> {
+        let mut sockets = BTreeMap::new();
+        for slot in self.lock().clients.values() {
+            if let (Some(id), false) = (&slot.paired, slot.revoked) {
+                *sockets.entry(id.clone()).or_insert(0) += 1;
+            }
+        }
+        sockets
     }
 
     /// Stores a client's `client.perf` report (FR-NET-005).

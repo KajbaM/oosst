@@ -114,9 +114,22 @@ async fn rig() -> Rig {
 /// Sends one JSON request. Returns the status, the body and the header
 /// block (lower case).
 async fn request(to: SocketAddr, method: &str, path: &str, body: &str) -> (u16, Value, String) {
+    let origin = format!("Origin: http://192.168.1.10:{}\r\n", to.port());
+    request_with(to, method, path, &origin, body).await
+}
+
+/// Sends one JSON request with the header lines `headers` and without
+/// another `Origin`.
+async fn request_with(
+    to: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &str,
+    body: &str,
+) -> (u16, Value, String) {
     let host = format!("192.168.1.10:{}", to.port());
     let request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n\
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{headers}\
          Connection: close\r\nContent-Type: application/json\r\n\
          Content-Length: {}\r\n\r\n{body}",
         body.len()
@@ -469,3 +482,9 @@ async fn fr_net_003_token_is_stored_as_a_hash() {
     }
     assert!(files >= 1);
 }
+
+#[path = "pairing_token_tests.rs"]
+mod tokens;
+
+#[path = "pairing_revoke_tests.rs"]
+mod revoke;

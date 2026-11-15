@@ -34,6 +34,7 @@ mod equipment_api;
 mod history;
 mod hub;
 mod network;
+mod paired_clients;
 mod pairing;
 mod pairing_api;
 mod perf;
@@ -231,6 +232,15 @@ async fn main() -> anyhow::Result<()> {
         hub,
         pairing: pairing::Pairing::system(),
     };
+    // Tokens are checked in memory; the library is read once (FR-NET-003).
+    if let Some(history) = &state.history {
+        match history.paired_clients() {
+            Ok(rows) => state.pairing.clients().load(rows),
+            Err(error) => {
+                tracing::warn!(%error, "paired clients not loaded; each client must pair again");
+            }
+        }
+    }
     let debug_events = state.events.clone();
     state
         .camera_settings
@@ -553,11 +563,16 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/simulator/events", post(sim::api::inject))
         .route("/api/v1/pairing/start", post(pairing_api::start))
         .route("/api/v1/pairing/complete", post(pairing_api::complete))
+        .route("/api/v1/pairing/clients", get(pairing_api::clients))
+        .route(
+            "/api/v1/pairing/clients/{client_id}",
+            axum::routing::delete(pairing_api::revoke),
+        )
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
         .route_layer(axum::middleware::from_fn_with_state(
-            Arc::clone(&state.stats),
+            state.clone(),
             access::check,
         ))
         .layer(axum::middleware::from_fn_with_state(guard, security::guard))

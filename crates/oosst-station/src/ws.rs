@@ -9,7 +9,7 @@
 //! the session actor as a message.
 
 use crate::{
-    access::{self, Role},
+    access::{self, Paired, Role},
     camera::debug::{DebugClient, DebugMode},
     hub::{Body, ClientHandle, Connect, Hub, Outgoing, Subscribe, ALL},
     protocol::{self, PROTOCOL},
@@ -43,13 +43,15 @@ const PERF_FIELDS: [&str; 9] = [
 ];
 
 /// The route layer (`access::check`) puts the role of the peer in the
-/// request (FR-NET-003).
+/// request, and the paired client of a token (FR-NET-003).
 pub async fn handler(
     State(state): State<AppState>,
     Extension(role): Extension<Role>,
+    paired: Option<Extension<Paired>>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    upgrade.on_upgrade(move |socket| serve(socket, state, role))
+    let paired = paired.map(|Extension(paired)| paired);
+    upgrade.on_upgrade(move |socket| serve(socket, state, role, paired))
 }
 
 /// A parsed `hello` (docs/17 §3.2).
@@ -61,6 +63,8 @@ struct Hello {
     spike_delay: bool,
     aim_json: bool,
     resume: Option<(Option<String>, BTreeMap<String, u64>)>,
+    /// The client token of a paired client (docs/17 §3.2).
+    token: Option<String>,
 }
 
 type Refusal = (&'static str, String);
@@ -149,6 +153,7 @@ fn parse_hello(message: &Value) -> Result<Hello, Refusal> {
         spike_delay,
         aim_json,
         resume,
+        token: short_string(data.get("token"), "token")?,
     })
 }
 
@@ -186,7 +191,7 @@ fn station_name() -> String {
         .unwrap_or_else(|| "OOSST station".to_owned())
 }
 
-async fn serve(mut socket: WebSocket, state: AppState, role: Role) {
+async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Option<Paired>) {
     let _guard = state.stats.client();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, next_text(&mut socket)).await {
         Ok(Some(text)) => serde_json::from_str::<Value>(&text)
@@ -207,6 +212,23 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role) {
         Ok(hello) => hello,
         Err((code, message)) => return refuse(socket, code, &message).await,
     };
+    // One socket has one client: the hello token of a paired client must
+    // be the token of the upgrade request (FR-NET-003). A loopback owner
+    // has no paired client; its token is not read.
+    if let (Some(paired), Some(token)) = (&paired, &hello.token) {
+        let same = state
+            .pairing
+            .clients()
+            .authenticate(token)
+            .filter(|client| client.client_id == paired.client_id);
+        match same {
+            Some(client) => access::record_seen(&state, &client),
+            None => {
+                let message = "the hello token is not the client token of this connection";
+                return refuse(socket, "unauthorized", message).await;
+            }
+        }
+    }
     let hub = state.hub.clone();
     let fallback = if hub.has_session_state() {
         None
@@ -228,6 +250,7 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role) {
             spike_delay,
             resume: hello.resume,
             fallback_session: fallback,
+            paired: paired.as_ref().map(|client| client.client_id.clone()),
         },
         |channels, snapshot| {
             json!({"type": "welcome", "data": {
@@ -252,14 +275,29 @@ async fn serve(mut socket: WebSocket, state: AppState, role: Role) {
             .to_string()
         },
     );
+    // A revoke between the token check and `connect` did not see this
+    // socket: check the token of the client again (FR-NET-006).
+    if paired
+        .as_ref()
+        .is_some_and(|client| !state.pairing.clients().contains(&client.client_id))
+    {
+        drop(client);
+        return refuse(socket, "revoked", "the owner revoked this client").await;
+    }
     // The client's preview debug mode; dropping it disarms (FR-DET-012).
     let debug = state.camera_settings.tracking.debug.client();
     loop {
         tokio::select! {
             () = client.notified() => {
                 if flush(&mut socket, &hub, &client, aim_json, &state).await.is_err() { break; }
+                if hub.is_revoked(&client) {
+                    let _ = socket.send(Message::Close(None)).await;
+                    break;
+                }
             }
             incoming = socket.recv() => match incoming {
+                // A revoked socket runs no command.
+                Some(Ok(_)) if hub.is_revoked(&client) => {}
                 Some(Ok(Message::Text(text))) => {
                     if handle_text(&mut socket, &state, role, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
                 }

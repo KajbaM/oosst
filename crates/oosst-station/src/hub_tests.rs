@@ -41,6 +41,7 @@ fn connect_with(
             spike_delay,
             resume,
             fallback_session: None,
+            paired: None,
         },
         |channels, snapshot| {
             json!({"type": "welcome", "data": {"channels": channels, "snapshot": snapshot}})
@@ -392,6 +393,7 @@ fn fr_net_002_fallback_session_is_used_before_any_state_message() {
             spike_delay: true,
             resume: None,
             fallback_session: Some(json!({"status": "idle", "elapsed_us": 7})),
+            paired: None,
         },
         |_, snapshot| json!({"type": "welcome", "data": {"snapshot": snapshot}}).to_string(),
     );

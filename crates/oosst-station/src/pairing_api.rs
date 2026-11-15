@@ -5,6 +5,12 @@
 //! - `POST /api/v1/pairing/complete` (public) `{pin|one_time_token,
 //!   client_id, client_name}`: gives `client_token`, `role` and
 //!   `client_id`, and sets the cookie `oosst_token`.
+//! - `GET /api/v1/pairing/clients` (owner): the paired clients.
+//! - `DELETE /api/v1/pairing/clients/{client_id}` (owner): revoke.
+//!
+//! The pairing events go on the `log` channel (FR-UI-004):
+//! `pairing.paired`, `pairing.ended` (5 wrong PINs or tokens) and
+//! `pairing.revoked`.
 //!
 //! Each `complete` request first passes the attempt limit of its IP
 //! address. Then the station checks the body and the credential. The
@@ -14,14 +20,15 @@
 use crate::{
     access::Role,
     history::{self, paired::NewClient},
+    paired_clients::Stored,
     pairing::{Credential, Refusal},
     security::Policy,
     shooters_api::ApiError,
-    AppState,
+    AppState, ServerEvent,
 };
 use axum::{
     body::Bytes,
-    extract::{ConnectInfo, Request, State},
+    extract::{ConnectInfo, Path, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Extension, Json,
@@ -31,7 +38,7 @@ use serde_json::{json, Value};
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// The largest `complete` body. The route is public.
@@ -233,8 +240,18 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
             Refusal::NoPairing => {
                 ApiError::new(StatusCode::NOT_FOUND, "not_found", "no open pairing")
             }
-            Refusal::Wrong { remaining } => {
+            Refusal::Wrong { remaining, role } => {
                 tracing::info!(%ip, remaining, "pairing attempt refused: wrong credential");
+                if remaining == 0 {
+                    publish(
+                        &state,
+                        "pairing.ended",
+                        json!({"level": "warning",
+                        "reason": "failures", "failures": crate::pairing::MAX_FAILURES,
+                        "role": role, "client_name": request.client_name.trim(),
+                        "ip": ip.to_canonical().to_string()}),
+                    );
+                }
                 let mut error = ApiError::new(
                     StatusCode::UNAUTHORIZED,
                     "unauthorized",
@@ -250,6 +267,7 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
             Refusal::Random(message) => ApiError::internal(message),
         })?;
     let client_name = request.client_name.trim().to_owned();
+    let utc = history::utc_from_unix_ms(u128::try_from(granted.unix_ms).unwrap_or(0));
     store
         .writer()
         .paired_client(NewClient {
@@ -257,13 +275,32 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
             client_name: client_name.clone(),
             role: granted.role.name(),
             token_hash: granted.token_hash,
-            utc: history::utc_from_unix_ms(u128::try_from(granted.unix_ms).unwrap_or(0)),
+            utc: utc.clone(),
         })
         .await
         .map_err(|error| {
             tracing::warn!(%error, "paired client not stored");
             ApiError::internal("the paired client was not stored")
         })?;
+    // The token works from now on (FR-NET-003). The old token of a known
+    // `client_id` stops working, and its sockets close.
+    let replaced = state.pairing.clients().insert(Stored {
+        client_id: request.client_id.clone(),
+        client_name: client_name.clone(),
+        role: granted.role.name().to_owned(),
+        token_hash: granted.token_hash,
+        created_utc: utc.clone(),
+        last_seen_utc: utc,
+    });
+    if replaced {
+        state.hub.revoke(&request.client_id);
+    }
+    publish(
+        &state,
+        "pairing.paired",
+        json!({"level": "info", "client_id": request.client_id,
+            "client_name": client_name, "role": granted.role, "replaced": replaced}),
+    );
     tracing::info!(
         client_id = %request.client_id,
         client_name = %client_name,
@@ -283,4 +320,98 @@ async fn complete_inner(state: AppState, request: Request) -> Result<Response, A
     }));
     response.headers_mut().insert(header::SET_COOKIE, cookie);
     Ok(response)
+}
+
+/// Sends a pairing event on the `log` channel (FR-UI-004). The owner
+/// clients show it as a toast. An event has no PIN and no token.
+fn publish(state: &AppState, kind: &'static str, data: Value) {
+    let t_us = state
+        .hub
+        .session_offset_us()
+        .map_or(0, |offset| state.hub.station_us(Instant::now()) - offset);
+    // No receiver only means that no hub runs yet.
+    let _ = state.events.send(ServerEvent {
+        kind,
+        ch: "log",
+        seq: 0,
+        t_us,
+        data,
+    });
+}
+
+fn owner_only(role: Option<Extension<Role>>) -> Result<(), ApiError> {
+    // The route layer already checked the role; check it again (fail closed).
+    if role.map(|Extension(role)| role) == Some(Role::Owner) {
+        return Ok(());
+    }
+    Err(ApiError::new(
+        StatusCode::FORBIDDEN,
+        "not_allowed",
+        "only the owner manages pairing",
+    ))
+}
+
+/// `GET /api/v1/pairing/clients` (owner only, FR-NET-006). The list comes
+/// from memory; it has no token and no hash.
+pub async fn clients(
+    State(state): State<AppState>,
+    role: Option<Extension<Role>>,
+) -> Result<Response, ApiError> {
+    owner_only(role)?;
+    let sockets = state.hub.paired_sockets();
+    let clients: Vec<Value> = state
+        .pairing
+        .clients()
+        .list()
+        .into_iter()
+        .map(|mut client| {
+            let id = client["client_id"].as_str().unwrap_or_default();
+            client["connected"] = json!(sockets.get(id).copied().unwrap_or(0) > 0);
+            client
+        })
+        .collect();
+    Ok(secret(json!({ "clients": clients })))
+}
+
+/// `DELETE /api/v1/pairing/clients/{client_id}` (owner only, FR-NET-006).
+/// The token stops working before the station answers: the station
+/// removes it from memory, closes the sockets of the client and then
+/// deletes the row.
+pub async fn revoke(
+    State(state): State<AppState>,
+    role: Option<Extension<Role>>,
+    Path(client_id): Path<String>,
+) -> Result<Response, ApiError> {
+    owner_only(role)?;
+    let store = crate::shooters_api::store(&state)?;
+    let known = state.pairing.clients().remove(&client_id);
+    let closed = state.hub.revoke(&client_id);
+    let stored = store
+        .writer()
+        .paired_delete(client_id.clone())
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, %client_id, "paired client not deleted");
+            ApiError::internal(
+                "the client is revoked until the station stops, but it was not deleted",
+            )
+        })?;
+    if known.is_none() && !stored {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no paired client with this client_id",
+        ));
+    }
+    tracing::info!(%client_id, closed, "paired client revoked");
+    let (client_name, role) = known.map_or((None, None), |(name, role)| (Some(name), Some(role)));
+    publish(
+        &state,
+        "pairing.revoked",
+        json!({"level": "info", "client_id": client_id, "client_name": client_name,
+            "role": role, "closed_sockets": closed}),
+    );
+    Ok(secret(
+        json!({"client_id": client_id, "closed_sockets": closed}),
+    ))
 }
