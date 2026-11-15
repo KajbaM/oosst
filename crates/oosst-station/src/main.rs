@@ -1305,11 +1305,19 @@ async fn static_asset(Path(path): Path<String>) -> Response {
     asset_response(&path)
 }
 
-fn asset_response(path: &str) -> Response {
+/// The UI file of a request path and the file name that gives its type. A
+/// client route such as `/pair` has no file, so it gets `index.html` with
+/// the type of `index.html` (FR-NET-003). Else the browser downloads it.
+fn resolve_asset<T>(path: &str, get: impl Fn(&str) -> Option<T>) -> Option<(&str, T)> {
     let path = if path.is_empty() { "index.html" } else { path };
-    let content = WebAssets::get(path).or_else(|| WebAssets::get("index.html"));
-    match content {
-        Some(file) => {
+    get(path)
+        .map(|file| (path, file))
+        .or_else(|| get("index.html").map(|file| ("index.html", file)))
+}
+
+fn asset_response(path: &str) -> Response {
+    match resolve_asset(path, WebAssets::get) {
+        Some((path, file)) => {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
             let mut response = Response::new(Body::from(file.data));
             *response.status_mut() = StatusCode::OK;
@@ -1528,6 +1536,31 @@ async fn run_inputs(state: AppState) {
 mod tests {
     use super::*;
     use session_actor::{run_actor, NewSessionSpec};
+
+    /// A client route gets `index.html` as HTML, not as a download.
+    #[test]
+    fn fr_net_003_client_route_is_served_as_html() {
+        let files = |name: &str| {
+            ["index.html", "assets/app.js"]
+                .contains(&name)
+                .then_some(name.len())
+        };
+        for (request, served, mime) in [
+            ("", "index.html", "text/html"),
+            ("pair", "index.html", "text/html"),
+            ("live", "index.html", "text/html"),
+            ("assets/app.js", "assets/app.js", "text/javascript"),
+        ] {
+            let (name, _) = resolve_asset(request, files).expect("file");
+            assert_eq!(name, served, "{request}");
+            assert_eq!(
+                mime_guess::from_path(name).first_or_octet_stream().as_ref(),
+                mime,
+                "{request}"
+            );
+        }
+        assert!(resolve_asset("pair", |_: &str| None::<()>).is_none());
+    }
 
     #[tokio::test]
     async fn fr_shot_001_threshold_candidate_scores_bracketed_camera_aim() {

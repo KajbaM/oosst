@@ -55,10 +55,10 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 11. E2E-11
 
-- [ ] 11.1 Add a Playwright project that starts a station with LAN access on in a temporary library, and the test `E2E-11 pair a coach with a PIN; a viewer cannot run commands`. The remote context uses the first non-loopback IPv4 address. Verify: it passes, and it fails with a clear message when no such address exists.
+- [x] 11.1 Add a Playwright project that starts a station with LAN access on in a temporary library, and the test `E2E-11 pair a coach with a PIN; a viewer cannot run commands`. The remote context uses the first non-loopback IPv4 address. Verify: it passes, and it fails with a clear message when no such address exists.
 
 ## 12. Verification
 
-- [ ] 12.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass, including E2E-02, E2E-03 and E2E-11.
-- [ ] 12.2 Run `openspec validate --all --strict`. Verify: it passes.
+- [x] 12.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass, including E2E-02, E2E-03 and E2E-11.
+- [x] 12.2 Run `openspec validate --all --strict`. Verify: it passes.
 - [ ] 12.3 Manual: turn LAN access on, restart, and pair a real phone over Wi-Fi with the QR code. Check the service with `avahi-browse -r _oosst._tcp`. Revoke the phone and check that it loses access.

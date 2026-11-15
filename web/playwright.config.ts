@@ -26,10 +26,13 @@ export default defineConfig({
   // The wizard tests start their own simulator stations. Their shots pass
   // the aiming gate only when the simulated camera gets enough CPU time, so
   // they run last, one test at a time, when no other test runs.
+  // E2E-11 starts its own station with LAN access on. It runs after the
+  // wizard tests, so its station does not take CPU time from them.
   projects: [
-    { name: 'shared-station', testIgnore: /(equipment|wizard)\.spec\.ts/ },
+    { name: 'shared-station', testIgnore: /(equipment|wizard|lanPairing)\.spec\.ts/ },
     { name: 'equipment-switch', testMatch: /equipment\.spec\.ts/, dependencies: ['shared-station'] },
     { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['equipment-switch'] },
+    { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
   ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',
