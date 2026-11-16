@@ -61,4 +61,4 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 - [x] 12.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass, including E2E-02, E2E-03 and E2E-11.
 - [x] 12.2 Run `openspec validate --all --strict`. Verify: it passes.
-- [ ] 12.3 Manual: turn LAN access on, restart, and pair a real phone over Wi-Fi with the QR code. Check the service with `avahi-browse -r _oosst._tcp`. Revoke the phone and check that it loses access.
+- [x] 12.3 Manual: turn LAN access on, restart, and pair a real phone over Wi-Fi with the QR code. Check the service with `avahi-browse -r _oosst._tcp`. Revoke the phone and check that it loses access.
