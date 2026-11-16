@@ -267,10 +267,19 @@ test('FR-REP-002 Previous and Next shot follow the valid shots in History', asyn
   await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
   await expect(heading('1')).toBeVisible();
   await expect(previous).toBeDisabled();
+  // The navigation scrolls only the shot list, never the page.
+  await heading('1').evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  const pageScroll = await page.evaluate(() => window.scrollY);
+  expect(pageScroll).toBeGreaterThan(0);
   await next.click();
   await expect(heading('2')).toBeVisible();
   await expect(selected).toHaveAttribute('data-number', '2');
-  await expect(selected).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+  const area = page.locator('.history-shots .table-scroll');
+  const areaBox = (await area.boundingBox())!;
+  const rowBox = (await selected.boundingBox())!;
+  expect(rowBox.y).toBeGreaterThanOrEqual(areaBox.y);
+  expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(areaBox.y + areaBox.height);
   // Record 3 is deleted: Next goes to record 4, which shows as shot 3.
   await next.click();
   await expect(heading('3')).toBeVisible();

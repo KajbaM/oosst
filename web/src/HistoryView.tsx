@@ -31,6 +31,7 @@ import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analy
 import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
 import type { AimPoint, LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
 import { useTracePalette } from './displayPreferences';
+import { scrollRowIntoArea } from './scrollRow';
 
 interface GroupAnalysis {
   r50_mm: number | null;
@@ -328,9 +329,11 @@ export default function HistoryView({
   });
   useEffect(() => {
     if (!scrollTarget) return;
-    const row = shotList.current?.querySelector(`tr[data-number="${scrollTarget.number}"]`);
-    // jsdom has no scrollIntoView.
-    row?.scrollIntoView?.({ block: 'nearest' });
+    const area = shotList.current?.querySelector<HTMLElement>('.table-scroll');
+    const row = area?.querySelector<HTMLElement>(`tr[data-number="${scrollTarget.number}"]`);
+    // Only the list area scrolls; the page stays in place (FR-REP-002).
+    const header = area?.querySelector<HTMLElement>('thead');
+    if (area && row) scrollRowIntoArea(area, row, header?.getBoundingClientRect().height ?? 0);
   }, [scrollTarget]);
   /** The session leaves the list at once and its detail closes. */
   function sessionDeleted(session: DeletedSession) {

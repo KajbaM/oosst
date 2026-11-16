@@ -25,9 +25,9 @@ Two pull requests: groups 1–4 (trace and promote, about 600 lines) and group 5
 
 ## 5. History list scroll (FR-REP-002, D5)
 
-- [ ] 5.1 Change the E2E test `FR-REP-002 Previous and Next shot follow the valid shots in History`: replace `toBeInViewport` on the row with checks that `window.scrollY` does not change and that the row is fully inside the list scroll area. Add vitest `fr_rep_002_scroll_row_into_area` for the helper. Verify: both fail on the current code.
-- [ ] 5.2 Add `scrollRowIntoArea` and use it in `HistoryView.tsx` in place of `scrollIntoView`. Give `.history-shots .table-scroll` `max-height: min(60vh, 32rem)`. Verify: tests 5.1 pass, and the header row stays visible when the list scrolls.
-- [ ] 5.3 Update docs/13 §6.1: the shot list scrolls its own area; the page does not scroll. Verify: doc review.
+- [x] 5.1 Change the E2E test `FR-REP-002 Previous and Next shot follow the valid shots in History`: replace `toBeInViewport` on the row with checks that `window.scrollY` does not change and that the row is fully inside the list scroll area. Add vitest `fr_rep_002_scroll_row_into_area` for the helper. Verify: both fail on the current code.
+- [x] 5.2 Add `scrollRowIntoArea` and use it in `HistoryView.tsx` in place of `scrollIntoView`. Give `.history-shots .table-scroll` `max-height: min(60vh, 32rem)`. Verify: tests 5.1 pass, and the header row stays visible when the list scrolls.
+- [x] 5.3 Update docs/13 §6.1: the shot list scrolls its own area; the page does not scroll. Verify: doc review.
 
 ## 6. Verification
 
