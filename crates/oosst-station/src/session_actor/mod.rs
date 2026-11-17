@@ -12,6 +12,7 @@ mod lifecycle;
 mod shots;
 mod simulator;
 mod storage;
+mod swap;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -180,6 +181,9 @@ pub enum Command {
     /// The flag that makes the tracker measure the radius during the
     /// scale-lock step of the wizard (FR-CAL-004).
     MeasureRadius(Arc<std::sync::atomic::AtomicBool>),
+    /// The camera settings: a target-swap break reads whether the selected
+    /// camera has a scale for the new target (FR-MOD-008).
+    CameraSettings(Arc<camera::CameraSettingsStore>),
     NewSession {
         spec: NewSessionSpec,
         reply: oneshot::Sender<Result<(), String>>,
@@ -376,6 +380,11 @@ pub struct Actor {
     simulator: Option<Arc<crate::sim::SimDevices>>,
     /// Set while the scale-lock step runs (FR-CAL-004).
     measure_radius: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// The camera settings (FR-MOD-008); `None` in unit tests.
+    camera: Option<Arc<camera::CameraSettingsStore>>,
+    /// Calibration profiles (equipment, target) to create with the next
+    /// commit: the profile of a target-swap break (FR-MOD-008).
+    pending_profiles: Vec<(String, String)>,
     /// The raw detection of the camera sample being recorded, and the raw
     /// frame of the camera samples of the session (FR-DATA-007).
     pub(crate) raw_pixels: Option<history::RawPixels>,
@@ -444,6 +453,8 @@ impl Actor {
             wizard: None,
             simulator: None,
             measure_radius: None,
+            camera: None,
+            pending_profiles: Vec::new(),
             raw_pixels: None,
             raw_frame: None,
             unmatched_snippets: VecDeque::new(),
@@ -572,8 +583,10 @@ async fn commit_history(
     let Some(writer) = writer else {
         actor.dirty = false;
         actor.pending_deletes.clear();
+        actor.pending_profiles.clear();
         return Ok(());
     };
+    swap::create_profiles(actor, writer).await;
     for id in std::mem::take(&mut actor.pending_deletes) {
         // Cancel and committed discard delete what was saved (docs/12 §2).
         if let Err(error) = writer.delete(id.clone()).await {
@@ -751,6 +764,7 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::Simulator(simulator)) => actor.simulator = Some(simulator),
                 Some(Command::MeasureRadius(flag)) => actor.measure_radius = Some(flag),
+                Some(Command::CameraSettings(camera)) => actor.camera = Some(camera),
                 Some(Command::NewSession { spec, reply }) => {
                     let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
                     if result.is_ok() {

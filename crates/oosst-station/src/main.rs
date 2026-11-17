@@ -192,6 +192,10 @@ async fn main() -> anyhow::Result<()> {
         )))
         .await
         .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
+    commands
+        .send(Command::CameraSettings(Arc::clone(&camera_settings)))
+        .await
+        .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
     let (reply, result) = oneshot::channel();
     commands
         .send(Command::TraceSettings {

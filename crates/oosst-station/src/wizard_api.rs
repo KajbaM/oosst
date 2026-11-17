@@ -7,7 +7,9 @@
 //! - `POST /api/v1/calibration/wizard` `{target_id?, step?}` starts the
 //!   chained wizard, or the one step `step`. Without an active session, it
 //!   creates a camera session from the `quick_zero_then_free` preset.
-//!   During a session, the session enters a calibration phase.
+//!   During a session, the session enters a calibration phase. In a
+//!   target-swap break, only the step `scale_lock` starts, and the session
+//!   stays in the break (FR-MOD-008).
 //! - `POST …/accept`, `POST …/retry` and `POST …/skip` act on the active
 //!   step. An accepted result that changes the parameters is stored as a
 //!   version that applies from now: reason `mpi` for the zeroing step

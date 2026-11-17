@@ -4,6 +4,10 @@
 //! camera samples, the audio onsets of the taps and the calibration shots
 //! of the session. The REST handler stores an accepted result as a
 //! calibration version (`crate::calibration_sync`).
+//!
+//! In a target-swap break only the single step `scale_lock` runs. The
+//! break stays, and the step ends with the break (FR-MOD-008, docs/12
+//! §3.4).
 
 use super::view::PhaseInfo;
 use super::Actor;
@@ -72,6 +76,8 @@ pub(crate) struct WizardRun {
     wizard: Wizard,
     target_id: String,
     storage: WizardStorage,
+    /// The step runs in a target-swap break.
+    swap: bool,
 }
 
 impl Actor {
@@ -142,7 +148,32 @@ impl Actor {
             return Err("The wizard target must be the session target".to_owned());
         }
         self.refresh_clock();
-        // A free phase changes to a calibration phase (docs/12 §3.5).
+        let swap = self.snapshot.target_swap.is_some();
+        if swap {
+            // The scale re-lock of a target-swap break (FR-MOD-008).
+            if step != Some(WizardStep::ScaleLock) {
+                return Err("Only the scale-lock step runs in a target-swap break".to_owned());
+            }
+        } else {
+            self.enter_calibration_phase()?;
+        }
+        let wizard = match step {
+            Some(step) => Wizard::single(step, params, width, height, black_diameter_mm),
+            None => Wizard::chain(params, width, height, black_diameter_mm),
+        }
+        .with_zeroing(mpi_shots, large_limit_mm);
+        self.wizard = Some(WizardRun {
+            wizard,
+            target_id,
+            storage,
+            swap,
+        });
+        self.publish_wizard();
+        Ok(())
+    }
+
+    /// A free phase changes to a calibration phase (docs/12 §3.5).
+    fn enter_calibration_phase(&mut self) -> Result<(), String> {
         self.apply_command(EngineCommand::EnterCalibration)?;
         if let Some(engine) = self.engine.as_ref() {
             self.snapshot.phases = engine
@@ -156,17 +187,6 @@ impl Actor {
                 })
                 .collect();
         }
-        let wizard = match step {
-            Some(step) => Wizard::single(step, params, width, height, black_diameter_mm),
-            None => Wizard::chain(params, width, height, black_diameter_mm),
-        }
-        .with_zeroing(mpi_shots, large_limit_mm);
-        self.wizard = Some(WizardRun {
-            wizard,
-            target_id,
-            storage,
-        });
-        self.publish_wizard();
         Ok(())
     }
 
@@ -187,6 +207,13 @@ impl Actor {
             if let Err(error) = self.apply_command(EngineCommand::NextPhase) {
                 tracing::warn!(%error, "calibration phase not ended after the wizard");
             }
+        }
+    }
+
+    /// The target-swap break ends: its scale-lock step ends too.
+    pub(crate) fn drop_swap_wizard(&mut self) {
+        if self.wizard.as_ref().is_some_and(|run| run.swap) {
+            self.drop_wizard();
         }
     }
 

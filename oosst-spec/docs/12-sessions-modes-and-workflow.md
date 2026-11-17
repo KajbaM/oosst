@@ -132,11 +132,21 @@ When a phase's `target_id` differs from the current target (for example the 25 m
 
 Every shot stores its own `target_id`.
 
+*Implementation state (2026-11-17, FR-MOD-008):*
+- At the break, the session actor loads the calibration profile for (equipment, new target). It creates an empty profile when none exists, as `session.new` does. The profile has no distance yet (`distance_m` is null).
+- The camera path follows the session target. From the first frame of the break, it uses the current version of the new profile.
+- The snapshot has `target_swap {from, to, profile_id, scale}` while the break runs (`17` §3.4).
+- `scale` is true in a simulator session, because the scale of the simulator applies. In a camera session, `scale` is true when the selected camera has a calibration for the new target.
+- In a camera session, the swap dialog offers the wizard single step `scale_lock` inside the break (§3.5). The accepted result is a version with reason `wizard` that applies from now.
+- Confirm (`target.confirm`) needs `scale`. Without it, the station refuses `target.confirm`, and `actions.target_confirm` is false.
+- `timer.skip` always continues. Without `scale`, the station writes a warning `swap_without_scale` to the log and to the snapshot `warnings`, and it counts it in `swap_skips_without_scale` (A10).
+
 ### 3.5 Calibration phase of the calibration wizard
 The calibration wizard (`10` §6, `13` §7.5) runs inside a camera session. The session actor owns the wizard and gives it the camera samples of the session.
 - Without an active session, the wizard start creates a camera session from the `quick_zero_then_free` preset. The first phase of this preset is a calibration phase.
 - During a session, the wizard start puts the session into a calibration phase. The engine ends the active free phase. Then it runs a calibration phase (`kind: calibration`, `shot_kind: calibration`, `end_when: [manual]`), and then a new run of the free phase. The engine adds this calibration phase to the phases of the session once.
 - Only a free phase can change to a calibration phase. Match, sighting, timed and break phases refuse it (ISSF rules). The session must run: a paused or created session refuses the wizard.
+- Exception (FR-MOD-008): in a `target_swap` break (§3.4), the wizard single step `scale_lock` runs without a calibration phase. The break stays. Other steps and the chained wizard are refused in the break. The step ends when the break ends.
 - Shots in a calibration phase have kind `calibration`. They are not in the match or practice results.
 - When the wizard stops, the calibration phase ends and the session continues with the next phase.
 - The station sends a `signal.cue {type, value, t_us}` message on the `timer` channel ≥ 200 ms in advance (`17` §3.5). Each client schedules it on its own clock, using the ping/pong offset (`17` §3.8), so cues are synchronised within ±20 ms.

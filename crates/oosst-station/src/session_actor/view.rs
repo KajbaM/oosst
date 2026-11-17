@@ -383,6 +383,47 @@ pub struct Snapshot {
     /// Snippets dropped because their decision was not logged in time.
     #[serde(default)]
     pub snippets_dropped: u32,
+    /// The target-swap break that runs now (FR-MOD-008); left out when no
+    /// break runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_swap: Option<TargetSwapView>,
+    /// `timer.skip` ended a target-swap break without a scale for the new
+    /// target (FR-MOD-008, A10). Left out when it is 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub swap_skips_without_scale: u32,
+    /// The warnings of the session (A10). Left out when it is empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<SessionWarning>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference.
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+/// A target-swap break (FR-MOD-008, docs/12 §3.4).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct TargetSwapView {
+    pub from: String,
+    pub to: String,
+    /// The calibration profile of the equipment and the new target; `None`
+    /// until it is stored, and in a session without equipment.
+    pub profile_id: Option<String>,
+    /// The new target has a scale: always in a simulator session, else
+    /// when the selected camera has a calibration for the target. Confirm
+    /// needs it.
+    pub scale: bool,
+}
+
+/// A warning of the session (A10).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SessionWarning {
+    /// `swap_without_scale`: `timer.skip` ended a target-swap break
+    /// without a scale for the new target.
+    pub code: String,
+    pub target_id: String,
+    pub t_us: i64,
+    pub message: String,
 }
 
 /// One applied shot placement correction (FR-CAL-011/014 audit entry).
@@ -441,6 +482,9 @@ impl Default for Snapshot {
             snippets_stored: 0,
             snippets_capped: 0,
             snippets_dropped: 0,
+            target_swap: None,
+            swap_skips_without_scale: 0,
+            warnings: Vec::new(),
         }
     }
 }

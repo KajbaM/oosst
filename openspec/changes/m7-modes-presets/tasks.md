@@ -44,7 +44,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 ## 8. Target-swap break (FR-MOD-008)
 
 - [ ] 8.1 Add station tests `fr_mod_008_swap_loads_the_profile_of_the_new_target`, `fr_mod_008_scale_relock_in_the_swap_break_stores_a_version` and `fr_mod_008_skip_without_a_scale_warns_and_counts`, and the Playwright test `FR-MOD-008 swap dialog confirms the new target`. Verify: they fail first.
-- [ ] 8.2 Switch the calibration profile at the swap. Allow the wizard single step `scale_lock` in a `target_swap` break. Verify: the station tests of 8.1 pass. Update docs/12 §3.4 and §3.5, and docs/17 §4.3 (wizard).
+- [x] 8.2 Switch the calibration profile at the swap. Allow the wizard single step `scale_lock` in a `target_swap` break. Verify: the station tests of 8.1 pass. Update docs/12 §3.4 and §3.5, and docs/17 §4.3 (wizard).
 - [ ] 8.3 Add the swap dialog with the re-lock step, Confirm and Skip. Verify: the Playwright test of 8.1 passes.
 
 ## 9. E2E-09 and the requirements that are done (FR-MOD-003, FR-MOD-009)

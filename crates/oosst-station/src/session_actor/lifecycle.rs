@@ -270,7 +270,20 @@ impl Actor {
                 ))
             }
         };
-        self.try_command(command)
+        // FR-MOD-008: Confirm needs a scale for the new target. Skip always
+        // continues, with a counted warning.
+        let unscaled = self.swap_without_scale();
+        if matches!(command, EngineCommand::ConfirmTargetSwap) && unscaled.is_some() {
+            return Err(CommandError::state(
+                "The new target has no scale. Lock the camera scale for it, or skip the break",
+            ));
+        }
+        let skip = matches!(command, EngineCommand::Skip);
+        self.try_command(command)?;
+        if let Some(target_id) = unscaled.filter(|_| skip) {
+            self.warn_swap_skip(target_id);
+        }
+        Ok(())
     }
 
     pub(crate) fn apply_command(&mut self, command: EngineCommand) -> Result<(), String> {
@@ -370,11 +383,17 @@ impl Actor {
                     t_us: *t_us,
                     applied_unix_ms: unix_ms(),
                 }),
-                Effect::PhaseStarted { target_id, .. } => {
+                Effect::PhaseStarted {
+                    target_id, kind, ..
+                } => {
                     if *target_id != self.snapshot.target_id {
                         self.switch_target(target_id.clone());
                     }
+                    if *kind != session::StepKind::TargetSwap {
+                        self.end_swap();
+                    }
                 }
+                Effect::TargetSwapRequired { from, to, .. } => self.start_swap(from, to),
                 Effect::Cue {
                     signal_type,
                     value,
@@ -411,6 +430,7 @@ impl Actor {
                 self.end_episode(t_us, EpisodeEndReason::Pause);
             }
             SessionStatus::Ended | SessionStatus::Recovered => {
+                self.end_swap();
                 self.drop_wizard();
                 self.trace_gate.end_episode();
                 self.end_episode(t_us, EpisodeEndReason::SessionEnd);
@@ -583,6 +603,7 @@ impl Actor {
                 .step_phase(step)
                 .is_some_and(|(_, phase)| phase.accept_shots && phase.shot_kind.is_some())
         }));
+        self.sync_swap();
     }
 }
 

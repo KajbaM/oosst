@@ -1063,6 +1063,21 @@ impl CameraSettingsStore {
             .clone()
     }
 
+    /// True when the selected camera has a calibration, that is a scale,
+    /// for the target (FR-MOD-008, docs/12 §3.4). It does not copy the
+    /// settings.
+    pub fn has_scale(&self, target_id: &str) -> bool {
+        let settings = self
+            .settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        settings.selected_device_id.as_deref().is_some_and(|id| {
+            settings
+                .calibrations
+                .contains_key(&calibration_key(id, target_id))
+        })
+    }
+
     pub fn save_trace_settings(
         &self,
         trace: oosst_core::trace::TraceSettings,
