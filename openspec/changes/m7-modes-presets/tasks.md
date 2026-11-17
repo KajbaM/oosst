@@ -4,10 +4,10 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 1. Custom preset store (FR-MOD-005, FR-MOD-002)
 
-- [ ] 1.1 Add station tests `fr_mod_005_custom_preset_round_trip`, `fr_mod_005_invalid_preset_is_refused_with_the_core_problem`, `fr_mod_005_built_in_preset_is_read_only`, `fr_mod_005_import_refuses_an_unknown_field` and `fr_mod_005_mode_preset_migration`. Verify: they fail first.
-- [ ] 1.2 Add the `mode_preset` migration, the history writer calls, and `POST`, `PATCH`, `DELETE` `/api/v1/presets`, `GET /api/v1/presets/{id}/export` and `POST /api/v1/presets/import`. Let `session.new` take a custom preset id. Validate each write with the core parser and validator. Verify: tests 1.1 pass. Update docs/16 §4 and docs/17 §4.3.
-- [ ] 1.3 Add the station test `fr_mod_002_every_bundled_preset_starts_a_session` (requirement done; the test is missing). Verify: it passes without code changes.
-- [ ] 1.4 Close Q-MOD-10 after the project owner decides. With a yes, add `additionalProperties: false` to `oosst-spec/schemas/preset.v1.schema.json`. Verify: `fr_mod_002_every_bundled_preset_loads_and_validates` passes and docs/21 shows the decision.
+- [x] 1.1 Add station tests `fr_mod_005_custom_preset_round_trip`, `fr_mod_005_invalid_preset_is_refused_with_the_core_problem`, `fr_mod_005_built_in_preset_is_read_only`, `fr_mod_005_import_refuses_an_unknown_field` and `fr_mod_005_mode_preset_migration`. Verify: they fail first.
+- [x] 1.2 Add the `mode_preset` migration, the history writer calls, and `POST`, `PATCH`, `DELETE` `/api/v1/presets`, `GET /api/v1/presets/{id}/export` and `POST /api/v1/presets/import`. Let `session.new` take a custom preset id. Validate each write with the core parser and validator. Verify: tests 1.1 pass. Update docs/16 §4 and docs/17 §4.3.
+- [x] 1.3 Add the station test `fr_mod_002_every_bundled_preset_starts_a_session` (requirement done; the test is missing). Verify: it passes without code changes.
+- [x] 1.4 Close Q-MOD-10 after the project owner decides. With a yes, add `additionalProperties: false` to `oosst-spec/schemas/preset.v1.schema.json`. Verify: `fr_mod_002_every_bundled_preset_loads_and_validates` passes and docs/21 shows the decision.
 
 ## 2. Timeline preview in the core (FR-MOD-005)
 

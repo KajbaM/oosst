@@ -41,6 +41,7 @@ mod pairing;
 mod pairing_api;
 mod perf;
 mod presets;
+mod presets_api;
 mod protocol;
 mod security;
 mod session_actor;
@@ -608,8 +609,18 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             get(session_api::session).post(session_api::new_session),
         )
         .route("/api/v1/disciplines", get(disciplines::list))
-        .route("/api/v1/presets", get(session_api::presets_list))
-        .route("/api/v1/presets/{id}", get(session_api::preset))
+        .route(
+            "/api/v1/presets",
+            get(presets_api::list).post(presets_api::create),
+        )
+        .route("/api/v1/presets/import", post(presets_api::import))
+        .route(
+            "/api/v1/presets/{id}",
+            get(presets_api::get)
+                .patch(presets_api::update)
+                .delete(presets_api::delete),
+        )
+        .route("/api/v1/presets/{id}/export", get(presets_api::export))
         .route("/api/v1/history/sessions", get(history_sessions))
         .route(
             "/api/v1/history/sessions/{id}",

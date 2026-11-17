@@ -71,6 +71,7 @@
       }
     }
   },
+  "additionalProperties": false,
   "$defs": {
     "duration": {
       "oneOf": [
@@ -93,7 +94,8 @@
               "minItems": 2,
               "maxItems": 2
             }
-          }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -128,7 +130,8 @@
         "value": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "phase": {
       "type": "object",
@@ -226,7 +229,8 @@
                 "between_s": {
                   "$ref": "#/$defs/duration"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             {
               "type": "object",
@@ -266,7 +270,8 @@
                 "between_series_s": {
                   "$ref": "#/$defs/duration"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             {
               "type": "object",
@@ -304,7 +309,8 @@
                         "type": "number",
                         "exclusiveMinimum": 0
                       }
-                    }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "elimination_after_shots": {
@@ -314,7 +320,8 @@
                     "minimum": 1
                   }
                 }
-              }
+              },
+              "additionalProperties": false
             }
           ]
         },
@@ -346,7 +353,8 @@
           "type": "string",
           "description": "Target face for this phase (default: session target). A change inserts a target-swap break (docs/12 \u00a73.4)."
         }
-      }
+      },
+      "additionalProperties": false
     }
   }
 }

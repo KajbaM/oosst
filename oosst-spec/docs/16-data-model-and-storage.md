@@ -11,7 +11,7 @@ This document defines the persistent data model, the storage layout, the binary 
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5); 8 = the `mode_preset` table (§4.2). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
 
 ## 2. Storage locations
 
@@ -110,6 +110,18 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 Built-ins live in the application bundle and are mirrored into this table read-only.
 
 **mode_preset**: id, name, source, json (`12-sessions-modes-and-workflow.md` schema).
+*Station (2026-11-17, FR-MOD-005, schema version 8):* the table holds only custom and imported presets. The built-in presets stay in the application bundle and are not mirrored into the table.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | Primary key. `custom_<uuid>` (32 lowercase hex digits), so a custom id never hides a built-in id. The `id` of the document has the same value. |
+| name | TEXT | The `name` of the document |
+| source | TEXT | `custom` (created in the station) or `imported` (`POST /api/v1/presets/import`) |
+| json | TEXT | The `oosst.preset.v1` document. The station writes it only after the core parser and validator accept it. |
+| created_utc | TEXT | |
+| updated_utc | TEXT | |
+
+A session keeps its own copy in `session.mode_preset_json`. A change or a delete of a custom preset does not change a stored session. A numbered migration adds the table. A downgrade keeps working, because older versions do not read the table.
 
 ### 4.3 Sessions
 

@@ -25,6 +25,9 @@
 //! - Version 7: `paired_client`, the paired LAN clients (docs/16 §4.5;
 //!   FR-NET-003, ADR-012). It holds the SHA-256 of each client token,
 //!   never the token. A downgrade loses only the pairings.
+//! - Version 8: `mode_preset`, the custom and imported session presets
+//!   (docs/16 §4.2; FR-MOD-005). The built-in presets stay in the
+//!   application bundle. A downgrade does not read the table.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -33,7 +36,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 7;
+pub const LATEST_VERSION: u32 = 8;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -251,6 +254,7 @@ pub(super) fn migrate_to(
             5 => to_v5(&transaction)?,
             6 => transaction.execute_batch(V6_INTERP).map_err(error)?,
             7 => transaction.execute_batch(V7_PAIRED_CLIENT).map_err(error)?,
+            8 => transaction.execute_batch(V8_MODE_PRESET).map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -284,6 +288,15 @@ const V7_PAIRED_CLIENT: &str = "
         role TEXT NOT NULL CHECK(role IN ('coach','viewer')),
         token_hash BLOB NOT NULL UNIQUE CHECK(typeof(token_hash)='blob' AND length(token_hash)=32),
         created_utc TEXT NOT NULL, last_seen_utc TEXT NOT NULL);";
+
+/// Version 8: the custom and imported session presets (docs/16 §4.2,
+/// FR-MOD-005). `json` is the `oosst.preset.v1` document; its `id` is the
+/// row id (`custom_<uuid>`).
+const V8_MODE_PRESET: &str = "
+    CREATE TABLE mode_preset (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('custom','imported')),
+        json TEXT NOT NULL, created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL);";
 
 /// Writes a consistent copy of the library before it is migrated.
 fn backup(connection: &Connection, path: &Path, from: u32) -> Result<(), String> {

@@ -23,6 +23,7 @@ pub mod calibration;
 pub mod correction;
 pub mod equipment;
 pub mod exclusion;
+pub mod mode_presets;
 pub mod paired;
 pub mod query;
 pub mod recalibration;
@@ -207,6 +208,12 @@ enum Op {
     },
     /// Append a calibration version (FR-CAL-015).
     CalibrationVersion(calibration::NewVersion),
+    /// Store a new custom or imported preset (FR-MOD-005).
+    PresetCreate(mode_presets::NewPreset),
+    /// Replace a stored preset: id, name, document (FR-MOD-005).
+    PresetUpdate(String, String, String),
+    /// Delete a stored preset (FR-MOD-005).
+    PresetDelete(String),
     /// Store a paired client (FR-NET-003).
     PairedClient(paired::NewClient),
     /// Set `last_seen_utc` of a paired client: id, time.
@@ -473,6 +480,30 @@ impl HistoryWriter {
         self.send(Op::CalibrationVersion(version)).await
     }
 
+    /// Stores a validated custom or imported preset and returns its row
+    /// (FR-MOD-005).
+    pub async fn preset_create(&self, preset: mode_presets::NewPreset) -> Result<Value, String> {
+        self.send(Op::PresetCreate(preset)).await
+    }
+
+    /// Replaces the name and the validated document of a stored preset.
+    /// Returns `Null` for an unknown id (FR-MOD-005).
+    pub async fn preset_update(
+        &self,
+        id: String,
+        name: String,
+        json: String,
+    ) -> Result<Value, String> {
+        self.send(Op::PresetUpdate(id, name, json)).await
+    }
+
+    /// Deletes a stored preset. Returns true when it existed (FR-MOD-005).
+    pub async fn preset_delete(&self, id: String) -> Result<bool, String> {
+        self.send(Op::PresetDelete(id))
+            .await
+            .map(|deleted| deleted == Value::Bool(true))
+    }
+
     /// Stores a paired client with the hash of its token (FR-NET-003).
     pub async fn paired_client(&self, client: paired::NewClient) -> Result<(), String> {
         self.send(Op::PairedClient(client)).await.map(|_| ())
@@ -640,6 +671,11 @@ impl Writer {
             Op::CalibrationVersion(version) => {
                 calibration::create_version(&mut self.connection, version)
             }
+            Op::PresetCreate(preset) => mode_presets::insert(&self.connection, preset),
+            Op::PresetUpdate(id, name, json) => {
+                mode_presets::update(&self.connection, id, name, json)
+            }
+            Op::PresetDelete(id) => mode_presets::delete(&self.connection, id),
             Op::PairedClient(client) => paired::insert(&self.connection, client),
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
             Op::PairedDelete(id) => paired::delete(&self.connection, id),
@@ -1137,11 +1173,20 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         .map_err(error)?
         .is_some();
     if !exists {
-        let preset = snapshot
-            .preset_id
-            .as_deref()
-            .and_then(crate::presets::document)
-            .map(|preset| preset.to_string());
+        // A built-in preset comes from the bundle, a custom preset from
+        // `mode_preset` (FR-MOD-005).
+        let preset = match snapshot.preset_id.as_deref() {
+            Some(id) => match crate::presets::document(id) {
+                Some(document) => Some(document.to_string()),
+                None => transaction
+                    .query_row("SELECT json FROM mode_preset WHERE id=?1", [id], |row| {
+                        row.get::<_, String>(0)
+                    })
+                    .optional()
+                    .map_err(error)?,
+            },
+            None => None,
+        };
         transaction
             .execute(
                 "INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,

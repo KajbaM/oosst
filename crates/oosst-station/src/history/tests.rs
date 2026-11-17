@@ -1083,14 +1083,15 @@ fn fr_net_003_paired_client_migration() {
     let path = temp_path("paired-client-migrate");
     let mut c = Connection::open(&path).expect("v6");
     schema::migrate_to(&mut c, &path, 0, 6).expect("v6");
+    // Version 8 and later add other tables; this test checks step 7.
+    schema::migrate_to(&mut c, &path, 6, 7).expect("v7");
     drop(c);
-    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
     let c = Connection::open(&path).expect("v7");
     let version: u32 = c
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
     assert_eq!(version, 7);
-    assert_eq!(LATEST_VERSION, 7);
+    const { assert!(LATEST_VERSION >= 7) };
     assert_eq!(
         count(&c, "SELECT count(*) FROM schema_migration WHERE version=7"),
         1
@@ -1130,6 +1131,67 @@ fn fr_net_003_paired_client_migration() {
     assert!(insert("c", "owner", &[3; 32]).is_err());
     assert!(insert("d", "coach", &[4; 16]).is_err());
     assert!(insert("e", "viewer", &[1; 32]).is_err());
+    drop(c);
+    cleanup(&path);
+}
+
+/// FR-MOD-005, A12: the migration to version 8 adds `mode_preset`
+/// (docs/16 §4.2). The table holds only `custom` and `imported` presets;
+/// the built-in presets stay in the application bundle.
+#[test]
+fn fr_mod_005_mode_preset_migration() {
+    let path = temp_path("mode-preset-migrate");
+    let mut c = Connection::open(&path).expect("v7");
+    schema::migrate_to(&mut c, &path, 0, 7).expect("v7");
+    drop(c);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v8");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 8);
+    assert_eq!(LATEST_VERSION, 8);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=8"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v7.db")
+        .exists());
+    let columns: Vec<(String, String, bool)> = c
+        .prepare("SELECT name,type,\"notnull\" FROM pragma_table_info('mode_preset') ORDER BY cid")
+        .expect("columns")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .expect("columns")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    let expected = [
+        ("id", "TEXT", false),
+        ("name", "TEXT", true),
+        ("source", "TEXT", true),
+        ("json", "TEXT", true),
+        ("created_utc", "TEXT", true),
+        ("updated_utc", "TEXT", true),
+    ];
+    assert_eq!(
+        columns,
+        expected
+            .iter()
+            .map(|(name, kind, required)| ((*name).to_owned(), (*kind).to_owned(), *required))
+            .collect::<Vec<_>>()
+    );
+    let insert = |id: &str, source: &str| {
+        c.execute(
+            "INSERT INTO mode_preset VALUES(?1,'Mine',?2,'{}','2026-11-17T00:00:00.000Z','2026-11-17T00:00:00.000Z')",
+            params![id, source],
+        )
+    };
+    assert!(insert("custom_a", "custom").is_ok());
+    assert!(insert("custom_b", "imported").is_ok());
+    assert!(insert("custom_c", "builtin").is_err());
+    assert!(insert("custom_a", "custom").is_err());
     drop((store, writer, c));
     cleanup(&path);
 }

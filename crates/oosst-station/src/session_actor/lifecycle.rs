@@ -64,7 +64,10 @@ impl Actor {
             .preset_id
             .clone()
             .unwrap_or_else(|| self.settings.session.default_preset.clone());
-        let preset = presets::built_in(&preset_id)?;
+        let preset = match spec.preset.clone() {
+            Some(preset) => *preset,
+            None => presets::built_in(&preset_id)?,
+        };
         crate::target_data(&spec.target_id).ok_or_else(|| "Unknown target id".to_owned())?;
         let discipline = match spec.discipline_id.as_deref() {
             Some(id) => Some(

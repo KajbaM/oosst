@@ -91,6 +91,9 @@ pub struct NewSessionSpec {
     pub input_mode: String,
     /// Preset id; `None` uses `session.default_preset` (free training).
     pub preset_id: Option<String>,
+    /// The validated document of a custom preset (FR-MOD-005). `None`
+    /// takes the built-in preset `preset_id`.
+    pub preset: Option<Box<oosst_core::session::Preset>>,
     /// Projectile diameter override of the session, mm (FR-SCO-006).
     pub projectile_mm: Option<f64>,
     pub shooter_id: Option<String>,

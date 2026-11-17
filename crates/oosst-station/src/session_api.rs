@@ -12,13 +12,13 @@
 //! - Each command first passes the permission table (`crate::access`,
 //!   FR-NET-003): `cmd` gets `not_allowed`, REST gets 403 `not_allowed`.
 //! - `POST /api/v1/session/camera-shot`, `POST /api/v1/session/correct-shot`.
-//! - `GET /api/v1/presets`, `GET /api/v1/presets/{id}`.
+//! - The preset routes are in `crate::presets_api`.
 
 use crate::access::{self, Role};
 use crate::session_actor::{Command, CommandError, NewSessionSpec, Snapshot};
 use crate::{camera, presets, target_data, AppState};
 use axum::{
-    extract::{Path, State},
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
     Extension, Json,
@@ -121,16 +121,6 @@ pub async fn session(State(state): State<AppState>) -> Result<Json<Snapshot>, St
 
 pub(crate) async fn snapshot(state: &AppState) -> Result<Snapshot, ApiError> {
     ask(state, Command::Snapshot).await
-}
-
-pub async fn presets_list() -> Json<Value> {
-    Json(presets::list())
-}
-
-pub async fn preset(Path(id): Path<String>) -> Result<Json<Value>, StatusCode> {
-    presets::document(&id)
-        .map(Json)
-        .ok_or(StatusCode::NOT_FOUND)
 }
 
 fn bad_request(message: &str) -> ApiError {
@@ -245,9 +235,19 @@ pub(crate) async fn create_session(
     if target_data(&target_id).is_none() {
         return Err((StatusCode::BAD_REQUEST, "Unknown target id".to_owned()));
     }
-    if let Some(id) = request.preset.as_deref() {
-        presets::built_in(id).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    }
+    // A custom preset comes from the library (FR-MOD-005).
+    let preset = match request.preset.as_deref() {
+        Some(id) if presets::is_built_in(id) => {
+            presets::built_in(id).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+            None
+        }
+        Some(id) => Some(Box::new(
+            crate::presets_api::custom(&state, id)
+                .await
+                .map_err(|error| (StatusCode::BAD_REQUEST, error))?,
+        )),
+        None => None,
+    };
     if request
         .overrides
         .projectile_mm
@@ -308,6 +308,7 @@ pub(crate) async fn create_session(
         target_id,
         input_mode: request.input_mode,
         preset_id: request.preset,
+        preset,
         projectile_mm: request.overrides.projectile_mm,
         shooter_id: request.shooter_id,
         equipment_id,
