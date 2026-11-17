@@ -134,6 +134,15 @@ export function clockSample(t0: number, t1: number, t2: number, t3: number): { o
   return { offset: (t1 - t0 + (t2 - t3)) / 2, rtt: t3 - t0 - (t2 - t1) };
 }
 
+/**
+ * Client time (ms) of session time `tUs` (docs/17 §3.9): `t_us +
+ * session_offset_us − offset`, where `offset` is the station clock minus
+ * the client clock (µs).
+ */
+export function sessionToClientMs(tUs: number, sessionOffsetUs: number, offsetUs: number): number {
+  return (tUs + sessionOffsetUs - offsetUs) / 1000;
+}
+
 /** Nearest-rank percentile of `values` (`p` in 0..100). */
 export function percentile(values: number[], p: number): number | null {
   if (values.length === 0) return null;
@@ -157,6 +166,8 @@ export interface StreamOptions {
   url: string;
   onEvent: (event: WireEvent) => void;
   onStatus?: (status: StreamStatus) => void;
+  /** Called after each clock sample, so signal cues can be scheduled again (FR-MOD-004). */
+  onClock?: () => void;
   /** Per-client `display.spike_delay` (default from the settings schema). */
   spikeDelay?: boolean;
   clientName?: string;
@@ -193,6 +204,8 @@ export class StationStream {
   private pingInterval: number | undefined;
   private clock: { offset: number; rtt: number }[] = [];
   private sessionOffsetUs: number | null = null;
+  /** `session_id` of the last `state` message; undefined before the first one. */
+  private sessionId: string | null | undefined = undefined;
   private latencies: number[] = [];
   private lastSnapshotRequest = -Infinity;
   private frames = 0;
@@ -378,11 +391,31 @@ export class StationStream {
 
   /** Passes a message to the app. A `station` message on the `state` channel changes the lane (FR-PAR-019). */
   private emit(message: WireEvent): void {
+    if (message.type === 'state' && isObject(message.data)) this.observeSession(message.data.session_id);
     if (message.type === 'station') {
       const station = parseStation(message.data);
       if (station) this.update({ station });
     }
     this.options.onEvent(message);
+  }
+
+  /**
+   * A new session starts its clock at 0, so the session offset of the old
+   * session is not valid. The client forgets it and asks for a new clock
+   * sample at once, so it can schedule the first cues (FR-MOD-004).
+   */
+  private observeSession(sessionId: unknown): void {
+    const id = typeof sessionId === 'string' ? sessionId : null;
+    const changed = this.sessionId !== undefined && id !== this.sessionId;
+    this.sessionId = id;
+    if (!changed || !this.greeted) return;
+    this.sessionOffsetUs = null;
+    this.pingBurst();
+  }
+
+  private pingBurst(): void {
+    for (let index = 0; index < PING_BURST; index += 1)
+      this.after(index * PING_BURST_SPACING_MS, () => this.ping());
   }
 
   private welcome(data: unknown): void {
@@ -404,8 +437,7 @@ export class StationStream {
     this.epoch = epoch;
     this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station), ...parseAccess(data) });
     this.clock = [];
-    for (let index = 0; index < PING_BURST; index += 1)
-      this.after(index * PING_BURST_SPACING_MS, () => this.ping());
+    this.pingBurst();
     window.clearInterval(this.pingInterval);
     this.pingInterval = window.setInterval(() => this.ping(), PING_INTERVAL_MS);
   }
@@ -469,6 +501,19 @@ export class StationStream {
     });
   }
 
+  /** Client time (ms) of session time `tUs`; null before the first clock sample (FR-MOD-004). */
+  toClientMs(tUs: number): number | null {
+    const best = this.bestClock();
+    if (!best || this.sessionOffsetUs === null) return null;
+    return sessionToClientMs(tUs, this.sessionOffsetUs, best.offset);
+  }
+
+  /** Station clock (µs) of client time `clientMs`; null before the first clock sample. */
+  toStationUs(clientMs: number): number | null {
+    const best = this.bestClock();
+    return best ? clientMs * 1000 + best.offset : null;
+  }
+
   private bestClock(): { offset: number; rtt: number } | null {
     return this.clock.reduce<{ offset: number; rtt: number } | null>(
       (best, sample) => (best === null || sample.rtt < best.rtt ? sample : best),
@@ -479,8 +524,7 @@ export class StationStream {
   private observeLatency(tUs: number, nowMs: number): void {
     const best = this.bestClock();
     if (!best || this.sessionOffsetUs === null) return;
-    const clientUs = tUs + this.sessionOffsetUs - best.offset;
-    const latencyMs = (nowMs * 1000 - clientUs) / 1000;
+    const latencyMs = nowMs - sessionToClientMs(tUs, this.sessionOffsetUs, best.offset);
     if (latencyMs >= 0 && latencyMs <= LIVE_LATENCY_LIMIT_MS) this.latencies.push(latencyMs);
   }
 
@@ -496,6 +540,7 @@ export class StationStream {
     if (typeof sessionOffset === 'number') this.sessionOffsetUs = sessionOffset;
     const best = this.bestClock();
     if (best) this.update({ rttMs: best.rtt / 1000, offsetMs: best.offset / 1000 });
+    this.options.onClock?.();
   }
 
   private measureFrames(): void {
