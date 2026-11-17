@@ -119,6 +119,19 @@ impl Actor {
         self.dirty = true;
     }
 
+    /// The preset document that the engine runs, for
+    /// `session.mode_preset_json` (FR-MOD-005).
+    pub(crate) fn preset_json(&self) -> Option<String> {
+        let engine = self.engine.as_ref()?;
+        match serde_json::to_string(&engine.preset) {
+            Ok(text) => Some(text),
+            Err(error) => {
+                tracing::warn!(%error, "preset copy not serialised");
+                None
+            }
+        }
+    }
+
     /// Engine runs and pauses for the `phase` and `pause_interval` rows.
     pub(crate) fn storage_extra(&self) -> history::Extra {
         let Some(engine) = self.engine.as_ref() else {

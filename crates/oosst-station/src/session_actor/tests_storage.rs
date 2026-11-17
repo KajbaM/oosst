@@ -4,6 +4,7 @@
 
 use super::tests::spec;
 use super::*;
+use crate::presets;
 use crate::session_api::default_target;
 use oosst_core::settings::SaveSnippets;
 use oosst_core::stream::Timed;
@@ -452,5 +453,68 @@ async fn nfr_inst_002_quit_commits_and_closes_the_library() {
         })
         .expect("session row");
     assert_eq!(status, "recovered");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// FR-MOD-005: `session.mode_preset_json` is the preset that the engine
+/// runs. A PATCH or a delete of the custom preset before the first save
+/// does not change the stored copy.
+#[tokio::test]
+async fn fr_mod_005_stored_session_keeps_the_preset_that_the_engine_runs() {
+    let folder = std::env::temp_dir().join(format!("oosst-preset-copy-{}", uuid::Uuid::now_v7()));
+    let path = folder.join("oosst.db");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let stored_copy = |session: &str| -> Option<String> {
+        rusqlite::Connection::open(&path)
+            .expect("database")
+            .query_row(
+                "SELECT mode_preset_json FROM session WHERE id=?1",
+                [session],
+                |row| row.get(0),
+            )
+            .expect("session row")
+    };
+    for delete in [false, true] {
+        let id = presets::custom_id();
+        let mut document = presets::document("issf_10m_ap_qualification").expect("built-in");
+        document["name"] = json!("Original");
+        let (preset, original) = presets::checked(document.clone(), &id).expect("valid");
+        writer
+            .preset_create(history::mode_presets::NewPreset {
+                id: id.clone(),
+                name: preset.name.clone(),
+                source: "custom",
+                json: original.clone(),
+            })
+            .await
+            .expect("stored");
+        let (events, _) = broadcast::channel(64);
+        let mut actor = Actor::new(events);
+        let mut session =
+            super::tests::with_preset(spec("custom", &default_target(), "simulator"), &id);
+        session.preset = Some(Box::new(preset));
+        actor.new_session(session).expect("session");
+        // The library changes before the first save.
+        if delete {
+            assert!(writer.preset_delete(id.clone()).await.expect("deleted"));
+        } else {
+            document["name"] = json!("Changed");
+            let (changed, text) = presets::checked(document, &id).expect("valid");
+            writer
+                .preset_update(id.clone(), changed.name, text)
+                .await
+                .expect("changed");
+        }
+        let mut saved = Saved {
+            snapshot: Snapshot::default(),
+            engine: None,
+        };
+        commit_history(&mut actor, Some(&writer), &mut saved)
+            .await
+            .expect("saved");
+        let session_id = actor.snapshot.session_id.clone().expect("session id");
+        assert_eq!(stored_copy(&session_id), Some(original), "delete {delete}");
+    }
+    drop((writer, store));
     let _ = std::fs::remove_dir_all(&folder);
 }

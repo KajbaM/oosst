@@ -116,6 +116,24 @@ fn fr_mod_002_every_bundled_preset_loads_and_validates() {
     }
 }
 
+/// FR-MOD-005, Q-MOD-10: a random duration refuses an unknown field, as
+/// `additionalProperties: false` in `preset.v1.schema.json` does.
+#[test]
+fn fr_mod_005_random_duration_refuses_an_unknown_field() {
+    let json = PRESETS
+        .iter()
+        .find(|(id, _)| *id == "drill_shot_after_beep")
+        .map(|(_, json)| *json)
+        .expect("bundled preset");
+    let mut document: serde_json::Value = serde_json::from_str(json).expect("json");
+    let delay = &mut document["phases"][0]["windows"]["attention_delay_s"];
+    assert_eq!(delay["random"], serde_json::json!([4, 8]));
+    delay["random_typo"] = serde_json::json!(true);
+    let result = Preset::from_json(&document.to_string());
+    assert!(matches!(result, Err(PresetError::Parse(_))), "{result:?}");
+    Preset::from_json(json).expect("the bundled preset still loads");
+}
+
 #[test]
 fn fr_mod_001_every_bundled_preset_simulates_through_all_phases() {
     for (id, _) in PRESETS {

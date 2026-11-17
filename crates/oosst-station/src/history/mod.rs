@@ -138,6 +138,10 @@ pub struct SaveRequest {
     /// Audio envelope and station performance records (FR-DATA-003).
     pub streams: StreamRecords,
     pub settings: Arc<Settings>,
+    /// The `oosst.preset.v1` document that the session engine runs
+    /// (FR-MOD-005). The first save writes it to `mode_preset_json`.
+    /// `None` takes the built-in preset `snapshot.preset_id`.
+    pub preset_json: Option<String>,
 }
 
 impl SaveRequest {
@@ -153,6 +157,7 @@ impl SaveRequest {
             raw_frame: None,
             streams: StreamRecords::default(),
             settings: Arc::new(Settings::default()),
+            preset_json: None,
         }
     }
 }
@@ -1173,20 +1178,15 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         .map_err(error)?
         .is_some();
     if !exists {
-        // A built-in preset comes from the bundle, a custom preset from
-        // `mode_preset` (FR-MOD-005).
-        let preset = match snapshot.preset_id.as_deref() {
-            Some(id) => match crate::presets::document(id) {
-                Some(document) => Some(document.to_string()),
-                None => transaction
-                    .query_row("SELECT json FROM mode_preset WHERE id=?1", [id], |row| {
-                        row.get::<_, String>(0)
-                    })
-                    .optional()
-                    .map_err(error)?,
-            },
-            None => None,
-        };
+        // The preset that the engine runs (FR-MOD-005). A later change of
+        // a custom preset in `mode_preset` does not change the copy.
+        let preset = request.preset_json.clone().or_else(|| {
+            snapshot
+                .preset_id
+                .as_deref()
+                .and_then(crate::presets::document)
+                .map(|preset| preset.to_string())
+        });
         transaction
             .execute(
                 "INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,

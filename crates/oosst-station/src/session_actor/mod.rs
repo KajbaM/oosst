@@ -595,6 +595,7 @@ async fn commit_history(
         raw_frame: actor.raw_frame,
         streams: streams.clone(),
         settings: Arc::clone(&actor.settings),
+        preset_json: actor.preset_json(),
     };
     if let Err(error) = writer.commit(request).await {
         actor.recorded_points = points;

@@ -116,7 +116,8 @@ mod tests {
     use crate::Snapshot;
 
     /// FR-MOD-005: a stored session keeps its copy of a custom preset in
-    /// `mode_preset_json`. A later delete of the preset does not change it.
+    /// `mode_preset_json`. The save request carries the copy. A later
+    /// delete of the preset does not change it.
     #[tokio::test]
     async fn fr_mod_005_stored_session_keeps_the_custom_preset() {
         let folder = std::env::temp_dir().join(format!("oosst-presets-{}", uuid::Uuid::now_v7()));
@@ -145,7 +146,13 @@ mod tests {
             preset_id: Some(id.clone()),
             ..Default::default()
         };
-        writer.save(session, Vec::new()).await.expect("session");
+        writer
+            .commit(super::super::SaveRequest {
+                preset_json: Some(json.clone()),
+                ..super::super::SaveRequest::new(session)
+            })
+            .await
+            .expect("session");
         assert!(writer.preset_delete(id.clone()).await.expect("deleted"));
         assert!(!writer.preset_delete(id.clone()).await.expect("no error"));
         assert!(store.mode_preset(&id).expect("read").is_none());

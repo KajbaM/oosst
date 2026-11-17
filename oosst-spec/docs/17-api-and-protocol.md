@@ -460,7 +460,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 - `POST /api/v1/presets/import` takes an exported document and stores it with `source: imported` and a new id (201).
 - A row has `id`, `name`, `source`, `created_utc`, `updated_utc` and `preset` (the document).
 - Validation: the station parses and validates each written document with the core (`Preset::from_json`, which runs `Preset::validate`). Unknown fields are refused (Q-MOD-10). The stored JSON is the document as the core writes it again, so the defaults of the schema are present.
-- `session.new` takes a custom preset id in `preset`. The station reads the document from the library and validates it again.
+- `session.new` takes a custom preset id in `preset`. The station reads the document from the library and validates it again. The first save of the session writes the preset that the session engine runs to `mode_preset_json`. A later change or delete of the custom preset does not change this copy.
 - Errors: 400 `invalid_args` with the core problem text in `message` and one text for each problem in `details.problems`; 404 `not_found` for an unknown id; 409 `conflict` for `PATCH` or `DELETE` of a built-in preset; 503 `unavailable` for a write without a library.
 - Roles: the `GET` routes are `read`. `POST`, `PATCH`, `DELETE` and the import are `coach` (§2).
 

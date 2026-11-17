@@ -159,8 +159,9 @@ impl Phase {
 }
 
 /// A duration that is fixed or drawn uniformly per occurrence (docs/12 §3.2).
+/// The random form refuses unknown fields (Q-MOD-10, A10).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum DurationSpec {
     Fixed(f64),
     Random { random: [f64; 2] },
