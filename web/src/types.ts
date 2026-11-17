@@ -115,6 +115,8 @@ export interface AuditRecord {
 export interface PresetSummary {
   id: string;
   name: string;
+  /** `builtin` presets are read-only (FR-MOD-005, docs/17 §4.3). */
+  source: 'builtin' | 'custom' | 'imported';
   start: 'auto' | 'manual';
   phases: { kind: string; label: string; shot_kind: ShotKind | null }[];
 }

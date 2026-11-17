@@ -23,14 +23,21 @@ export default defineConfig({
   // All tests share one station. The equipment test changes the current
   // equipment profile, which holds equipment-scoped settings that other
   // tests read. It runs only after all other tests are complete.
+  // The presets test opens the New session dialog. A session of a parallel
+  // test can hide the New session button or open the end summary, so it
+  // runs with the equipment test, after the shared-station tests.
   // The wizard tests start their own simulator stations. Their shots pass
   // the aiming gate only when the simulated camera gets enough CPU time, so
   // they run last, one test at a time, when no other test runs.
   // E2E-11 starts its own station with LAN access on. It runs after the
   // wizard tests, so its station does not take CPU time from them.
   projects: [
-    { name: 'shared-station', testIgnore: /(equipment|wizard|lanPairing)\.spec\.ts/ },
-    { name: 'equipment-switch', testMatch: /equipment\.spec\.ts/, dependencies: ['shared-station'] },
+    { name: 'shared-station', testIgnore: /(equipment|presets|wizard|lanPairing)\.spec\.ts/ },
+    {
+      name: 'equipment-switch',
+      testMatch: /(equipment|presets)\.spec\.ts/,
+      dependencies: ['shared-station'],
+    },
     { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['equipment-switch'] },
     { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
   ],

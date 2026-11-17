@@ -47,3 +47,26 @@ export function errorMessage(reason: unknown): string {
   }
   return text;
 }
+
+/**
+ * The message of a docs/17 §4 error body with each text of
+ * `details.problems` (a refused preset, FR-MOD-005), else `errorMessage`.
+ */
+export function errorProblems(reason: unknown): string {
+  const message = errorMessage(reason);
+  const text = reason instanceof Error ? reason.message : String(reason);
+  try {
+    const body: unknown = JSON.parse(text);
+    const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
+    const details = typeof error === 'object' && error !== null && 'details' in error ? error.details : null;
+    const problems =
+      typeof details === 'object' && details !== null && 'problems' in details ? details.problems : null;
+    if (Array.isArray(problems)) {
+      const texts = problems.filter((item): item is string => typeof item === 'string' && item !== message);
+      if (texts.length) return `${message}: ${texts.join('; ')}`;
+    }
+  } catch {
+    // The body is not JSON: errorMessage gave the plain text.
+  }
+  return message;
+}

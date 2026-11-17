@@ -1,0 +1,110 @@
+/* Settings → Presets and Targets (FR-SET-007): list rows, tags, the copy
+   form and the import button. Selectors are qualified so they win over
+   styles.css regardless of bundle order. */
+.settings-band .library-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.settings-band .library-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-band .library-identity {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.settings-band .library-identity strong {
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 620;
+}
+.settings-band .library-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+.settings-band .library-tag {
+  color: var(--orange);
+  font:
+    8px/1 ui-monospace,
+    SFMono-Regular,
+    monospace;
+  letter-spacing: 0.7px;
+}
+.settings-band .library-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+.settings-band .library-confirm span {
+  color: var(--soft);
+  font-size: 11px;
+}
+.settings-band .library-preview {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+}
+.settings-band .library-import {
+  position: relative;
+  margin-left: auto;
+  cursor: pointer;
+}
+.settings-band .library-import.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.settings-band .library-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+.settings-band .library-form {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto;
+  align-items: end;
+  gap: 12px 15px;
+  margin-bottom: 17px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.settings-band .library-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 10px;
+}
+.settings-band .library-form input {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+}
+.settings-band .library-form-actions {
+  display: flex;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .settings-band .library-row,
+  .settings-band .library-form {
+    flex-direction: column;
+    align-items: flex-start;
+    grid-template-columns: 1fr;
+  }
+}

@@ -16,8 +16,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 3. Presets and Targets pages (FR-SET-007, FR-MOD-005)
 
-- [ ] 3.1 Add Playwright tests `FR-SET-007 presets page lists built-in and custom presets`, `FR-SET-007 targets page lists built-in targets read-only` and `FR-MOD-005 copy, export and import a preset`. Verify: they fail first.
-- [ ] 3.2 Add Settings → Presets (list, copy, delete, import, export) and Settings → Targets (built-in list with a preview, no editor control). Verify: tests 3.1 pass, and the existing profiles tests pass. Update docs/13 §7.4.
+- [x] 3.1 Add Playwright tests `FR-SET-007 presets page lists built-in and custom presets`, `FR-SET-007 targets page lists built-in targets read-only` and `FR-MOD-005 copy, export and import a preset`. Verify: they fail first.
+- [x] 3.2 Add Settings → Presets (list, copy, delete, import, export) and Settings → Targets (built-in list with a preview, no editor control). Verify: tests 3.1 pass, and the existing profiles tests pass. Update docs/13 §7.4.
 
 ## 4. Preset editor (FR-MOD-005)
 

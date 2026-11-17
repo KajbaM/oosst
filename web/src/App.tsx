@@ -160,6 +160,24 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [presetId, setPresetId] = useState('free_training');
+  // Read the presets again when the New session dialog opens: Settings →
+  // Presets can add or delete a custom preset (FR-MOD-005).
+  useEffect(() => {
+    if (!creating) return;
+    let active = true;
+    requestJson<PresetSummary[]>('/api/v1/presets')
+      .then((items) => {
+        if (!active) return;
+        setPresets(items);
+        // A deleted custom preset leaves the choice: use the default preset.
+        setPresetId((id) => (items.some((item) => item.id === id) ? id : 'free_training'));
+      })
+      // The list of the last read stays; the station checks the id at session.new.
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [creating]);
   const [setup, setSetup] = useState<SessionSetup>(emptySetup);
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);

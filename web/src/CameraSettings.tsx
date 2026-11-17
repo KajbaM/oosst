@@ -8,6 +8,8 @@ import TraceSettings from './TraceSettings';
 import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
+import PresetLibrary from './PresetLibrary';
+import TargetLibrary from './TargetLibrary';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
 import NetworkSettings from './NetworkSettings';
@@ -791,6 +793,8 @@ export default function CameraSettings({
       <AudioSettings key={`audio-${generation}`} />
       <ShooterProfiles />
       <EquipmentProfiles />
+      <PresetLibrary />
+      <TargetLibrary />
       {sections.network && <NetworkSettings />}
     </main>
   );
