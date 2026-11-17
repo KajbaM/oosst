@@ -21,8 +21,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 4. Preset editor (FR-MOD-005)
 
-- [ ] 4.1 Add vitest tests for the editor form model, and the Playwright test `FR-MOD-005 editor shows validation problems and the timeline preview`. Verify: they fail first.
-- [ ] 4.2 Add the editor form for phases, windows and signals, a JSON tab, problems from the WASM validator at each field, and the timeline view. Verify: tests 4.1 pass and every editor control changes the saved JSON (A11).
+- [x] 4.1 Add vitest tests for the editor form model, and the Playwright test `FR-MOD-005 editor shows validation problems and the timeline preview`. Verify: they fail first.
+- [x] 4.2 Add the editor form for phases, windows and signals, a JSON tab, problems from the WASM validator at each field, and the timeline view. Verify: tests 4.1 pass and every editor control changes the saved JSON (A11).
 
 ## 5. Timer bar, elimination markers and conformity (FR-LIVE-005, FR-MOD-006, FR-MOD-007)
 

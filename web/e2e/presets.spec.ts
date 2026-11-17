@@ -182,3 +182,71 @@ test('FR-MOD-005 copy, export and import a preset', async ({ page, request }) =>
   await expect(alert).toContainText('colour');
   expect((await presetList(request)).length).toBe(before);
 });
+
+// FR-MOD-005: the editor shows the core problem text at the field, the
+// station refuses the save, a valid change is saved, and the timeline
+// shows the total and the signal times that the core calculates.
+test('FR-MOD-005 editor shows validation problems and the timeline preview', async ({ page, request }) => {
+  const name = `Beep drill ${randomUUID().slice(0, 8)}`;
+  const document = (await (await request.get('/api/v1/presets/drill_shot_after_beep')).json()) as object;
+  const created = await request.post('/api/v1/presets', { data: { ...document, name } });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  type Stored = { phases: { max_shots: number | null; windows: { open_s: number } }[] };
+  const stored = async () => (await (await request.get(`/api/v1/presets/${id}`)).json()) as Stored;
+
+  await openSettings(page);
+  const band = page.locator('section.preset-library');
+  const row = band
+    .getByRole('list', { name: 'Session presets' })
+    .getByRole('listitem')
+    .filter({ hasText: name });
+  // A built-in preset has no Edit control.
+  await expect(band.getByRole('button', { name: 'Edit Free training' })).toHaveCount(0);
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  const editor = band.getByRole('form', { name: 'Edit preset' });
+  const phase = editor.getByRole('group', { name: 'Phase 1: Beep drill' });
+
+  // A window shorter than 1 s: the core problem shows at the field.
+  const openTime = phase.getByLabel('Open time (s)');
+  await openTime.fill('0.5');
+  await expect(phase.locator('[data-field="phases[0].windows.open_s"]')).toContainText(
+    'phase 0: open_s must be at least 1 s',
+  );
+  // A timed phase without a shot limit (no max_shots, windows of 0 shots):
+  // the problem shows at end_when.
+  await phase.getByLabel('Shot limit').fill('');
+  await phase.getByLabel('Shots', { exact: true }).fill('0');
+  await expect(phase.locator('[data-field="phases[0].end_when"]')).toContainText(
+    'end_when contains "shots" but the shot limit is missing or zero',
+  );
+  // The station refuses the save and keeps the stored preset.
+  await editor.getByRole('button', { name: 'Save' }).click();
+  const alert = editor.getByRole('alert');
+  await expect(alert).toContainText('Could not save the preset');
+  await expect(alert).toContainText('open_s must be at least 1 s');
+  expect((await stored()).phases[0].windows.open_s).toBe(10);
+  expect((await stored()).phases[0].max_shots).toBe(10);
+
+  // Correct values: the timeline shows the total and the signal times.
+  await openTime.fill('12');
+  await phase.getByLabel('Shot limit').fill('10');
+  await phase.getByLabel('Shots', { exact: true }).fill('1');
+  await expect(phase.locator('.preset-problems')).toHaveCount(0);
+  await editor.getByRole('tab', { name: 'Timeline' }).click();
+  const timeline = editor.getByRole('tabpanel', { name: 'Timeline' });
+  // 10 series of 0 s + 4–8 s + 12 s, with 10 s between them.
+  await expect(timeline).toContainText('Total: 4:10.0–4:50.0');
+  const signals = timeline.getByRole('table', { name: 'Signal times' });
+  await expect(signals.getByRole('row').filter({ hasText: 'beep short' }).first()).toContainText(
+    '0:04.0–0:08.0',
+  );
+  await expect(signals.getByRole('row').filter({ hasText: 'light red' }).first()).toContainText(
+    '0:16.0–0:20.0',
+  );
+
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+  expect((await stored()).phases[0].windows.open_s).toBe(12);
+  await request.delete(`/api/v1/presets/${id}`);
+});

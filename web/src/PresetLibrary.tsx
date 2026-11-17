@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, Download, ListChecks, Save, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, ListChecks, Pencil, Save, Trash2, Upload } from 'lucide-react';
 import { authHeaders, errorProblems, requestJson } from './api';
 import { t, type MessageKey } from './i18n';
+import PresetEditor from './PresetEditor';
+import { mergePatch, type JsonObject } from './presetForm';
 import type { PresetSummary } from './types';
 import './Library.css';
 
@@ -19,13 +21,15 @@ function fileName(disposition: string | null, fallback: string): string {
 /**
  * Settings → Presets (docs/13 §7.4; FR-SET-007, FR-MOD-005). The page lists
  * the built-in presets as read-only and the custom and imported presets
- * with Delete. Copy, import and export use the presets API (docs/17 §4.3).
- * The station validates each write with the core and refuses a bad preset.
+ * with Edit and Delete. Copy, edit, import and export use the presets API
+ * (docs/17 §4.3). The station validates each write with the core and
+ * refuses a bad preset.
  */
 export default function PresetLibrary() {
   const [presets, setPresets] = useState<PresetSummary[] | null>(null);
   const [copying, setCopying] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; preset: JsonObject } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -66,6 +70,26 @@ export default function PresetLibrary() {
       await requestJson('/api/v1/presets', { method: 'POST', body: JSON.stringify({ ...document, name }) });
     });
     if (saved) setCopying(null);
+  }
+
+  async function edit(id: string) {
+    setError('');
+    try {
+      setEditing({ id, preset: await requestJson<JsonObject>(`/api/v1/presets/${encodeURIComponent(id)}`) });
+    } catch (reason) {
+      setError(t('presets.editError', { message: errorProblems(reason) }));
+    }
+  }
+
+  /** Sends the edited document as a merge patch. The editor shows a refusal. */
+  async function saveEdit(doc: JsonObject) {
+    if (!editing) return;
+    await requestJson(`/api/v1/presets/${encodeURIComponent(editing.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(mergePatch(editing.preset, doc)),
+    });
+    setEditing(null);
+    await load();
   }
 
   async function remove(id: string) {
@@ -156,6 +180,15 @@ export default function PresetLibrary() {
         </form>
       )}
 
+      {editing && (
+        <PresetEditor
+          key={editing.id}
+          preset={editing.preset}
+          onSave={saveEdit}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+
       {presets === null ? (
         <div className="settings-empty">{t('presets.loading')}</div>
       ) : (
@@ -208,6 +241,17 @@ export default function PresetLibrary() {
                   >
                     <Download size={14} /> {t('presets.export')}
                   </button>
+                  {preset.source !== 'builtin' && (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={t('presets.editLabel', { name: preset.name })}
+                      disabled={busy || editing !== null}
+                      onClick={() => void edit(preset.id)}
+                    >
+                      <Pencil size={14} /> {t('presets.edit')}
+                    </button>
+                  )}
                   {preset.source !== 'builtin' && (
                     <button
                       type="button"
