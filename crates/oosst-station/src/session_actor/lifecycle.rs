@@ -103,6 +103,8 @@ impl Actor {
         self.trace_gate = oosst_core::trace::LiveTrace::default();
         self.trace_gate.set_gap_break_us(self.gap_break_us);
         self.trace_gate.set_settings(self.trace_settings)?;
+        self.trace_gate
+            .set_trace_gap_us(Some(i64::from(self.settings.trace.trace_gap_ms) * 1_000));
         self.trace_gate.configure_target(&target);
         self.target = Some(target);
         self.episodes = Some(EpisodeTracker::new(self.episode_config(&spec.input_mode)));
@@ -154,6 +156,8 @@ impl Actor {
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;
         self.recorded_points.clear();
+        self.runs.clear();
+        self.run_points.clear();
         self.unmatched_snippets.clear();
         self.rejected_snippets = 0;
         self.calibration_version = None;
@@ -469,6 +473,8 @@ impl Actor {
         };
         self.clock_origin = None;
         self.recorded_points.clear();
+        self.runs.clear();
+        self.run_points.clear();
         self.pending_shifts.clear();
         self.shot_points.clear();
     }

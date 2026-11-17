@@ -239,6 +239,7 @@ impl Actor {
             timing_approx,
             Some(event_id),
             crate::history::source_name(source),
+            None,
         )?;
         self.log_decision(
             t_us,
@@ -253,7 +254,11 @@ impl Actor {
     }
 
     /// Scores and submits an accepted decision to the engine. The live-trace
-    /// shot latch applies to all sources except `promoted` events.
+    /// shot latch applies to all sources except `promoted` events. `run` is
+    /// the aiming run of a promoted shot (FR-TRK-002): it gives the trace
+    /// start, the episode and the metric samples. Without `run`, the shot
+    /// takes them from the live trace and the open episode.
+    #[allow(clippy::too_many_arguments)]
     fn create_shot(
         &mut self,
         t_us: i64,
@@ -261,6 +266,7 @@ impl Actor {
         timing_approx: bool,
         sound_event_id: Option<u64>,
         source: &'static str,
+        run: Option<super::RunSpan>,
     ) -> Result<u32, String> {
         let latch = source != "promoted";
         let target = self.target.as_ref().ok_or("No target is selected")?;
@@ -274,14 +280,47 @@ impl Actor {
             self.trace_gate.shot(t_us);
         }
         let id = self.engine.as_ref().map_or(0, |e| e.shots.len() as u32);
-        let episode_id = self.episodes.as_mut().and_then(|e| e.shot(id, t_us));
-        let episode_start_us = self
-            .trace_gate
-            .episode_start_us()
-            .filter(|start| *start <= t_us)
-            .unwrap_or(t_us);
         let previous_us = self.previous_shot_us(t_us);
-        let metrics = self.compute_metrics(t_us, aim.x_mm, aim.y_mm, &score, previous_us);
+        let mut changes = Vec::new();
+        let (episode_start_us, episode_id, metrics) = if let Some(run) = run {
+            let end_us = run.last_us.min(t_us + post_shot_us());
+            let valid = self.run_samples(run.start_us, run.start_us, end_us).len() as u64;
+            let points = self.run_samples(run.start_us, t_us - METRIC_HISTORY_US, end_us);
+            let attached = self.episodes.as_mut().map(|tracker| {
+                tracker.attach_promoted(
+                    id,
+                    t_us,
+                    run.episode_id,
+                    (run.start_us, run.last_us),
+                    valid,
+                )
+            });
+            let episode_id = attached.and_then(|(episode_id, new)| {
+                changes = new;
+                episode_id
+            });
+            let metrics = self.metrics_for(
+                &points,
+                t_us,
+                aim.x_mm,
+                aim.y_mm,
+                score.score_int,
+                score.score_tenths,
+                score.inner_ten,
+                previous_us,
+            );
+            (run.start_us, episode_id, metrics)
+        } else {
+            let episode_id = self.episodes.as_mut().and_then(|e| e.shot(id, t_us));
+            // A promoted shot without a run keeps its own time as the start.
+            let episode_start_us = self
+                .trace_gate
+                .episode_start_us()
+                .filter(|start| latch && *start <= t_us)
+                .unwrap_or(t_us);
+            let metrics = self.compute_metrics(t_us, aim.x_mm, aim.y_mm, &score, previous_us);
+            (episode_start_us, episode_id, metrics)
+        };
         let input = ShotInput {
             score: Some(ShotScore::from(&score)),
             position_mm: Some([aim.x_mm, aim.y_mm]),
@@ -311,9 +350,31 @@ impl Actor {
             return Err(format!("Shot rejected ({})", reason_code(reason)));
         }
         self.apply_effects(effects);
+        self.emit_episode_changes(changes);
         self.mark_changed();
         self.patch_mpi_metrics();
         Ok(id)
+    }
+
+    /// The recorded samples of the run that starts at `start_us`, in
+    /// [from_us, to_us]: from the live trace when it is that run, else from
+    /// the point ring (FR-TRK-002).
+    fn run_samples(&self, start_us: i64, from_us: i64, to_us: i64) -> Vec<TracePoint> {
+        let in_range = |p: &TracePoint| p.t_us >= from_us && p.t_us <= to_us;
+        if self.trace_gate.episode_start_us() == Some(start_us) {
+            return self
+                .trace_gate
+                .points()
+                .into_iter()
+                .filter(in_range)
+                .collect();
+        }
+        self.run_points
+            .iter()
+            .filter(|recorded| recorded.episode_start_us == start_us)
+            .map(|recorded| recorded.point)
+            .filter(in_range)
+            .collect()
     }
 
     /// `shot.created` right after the decision (docs/17 §3.6).
@@ -479,12 +540,11 @@ impl Actor {
             .collect();
         for index in due {
             let shot = self.snapshot.shots[index].clone();
-            let points: Vec<TracePoint> = self
-                .trace_gate
-                .points()
-                .into_iter()
-                .filter(|p| p.t_us >= shot.t_us - METRIC_HISTORY_US && p.t_us <= shot.t_us + window)
-                .collect();
+            let points = self.run_samples(
+                shot.episode_start_us,
+                shot.t_us - METRIC_HISTORY_US,
+                shot.t_us + window,
+            );
             let previous_us = self.previous_shot_us(shot.t_us);
             let metrics = if points.iter().any(|p| p.t_us <= shot.t_us) {
                 self.metrics_for(
@@ -556,7 +616,9 @@ impl Actor {
 
     /// `shot.promote` (docs/09 §5.3): a rejected decision becomes a shot at
     /// its own time and aim. Station gates are overridden; the engine's
-    /// session rules (pause, preview, reject policy) still apply.
+    /// session rules (pause, preview, reject policy) still apply. The shot
+    /// gets the aiming run that contains its time, or the latest run that
+    /// ended not more than `trace.trace_gap_ms` before it (FR-TRK-002).
     pub(crate) fn promote(&mut self, sound_event_id: u64) -> Result<(), String> {
         let event = self
             .snapshot
@@ -583,12 +645,21 @@ impl Actor {
             pos_approx: event.pos_approx,
             interp: event.interp,
         };
+        let trace_gap_us = i64::from(self.settings.trace.trace_gap_ms) * 1_000;
+        let run = self
+            .runs
+            .iter()
+            .rev()
+            .find(|run| run.start_us <= event.t_us)
+            .filter(|run| event.t_us - run.last_us <= trace_gap_us)
+            .copied();
         let id = self.create_shot(
             event.t_us,
             &aim,
             event.source != SoundSource::Simulator,
             Some(sound_event_id),
             "promoted",
+            run,
         )?;
         if let Some(stored) = self
             .snapshot
@@ -815,7 +886,7 @@ impl Actor {
         }
         self.trace_gate
             .translate_from(plan.dx_mm, plan.dy_mm, plan.from_us);
-        for recorded in &mut self.recorded_points {
+        for recorded in self.recorded_points.iter_mut().chain(&mut self.run_points) {
             if plan.moves_sample(recorded.point.t_us) {
                 recorded.point.x_mm += plan.dx_mm;
                 recorded.point.y_mm += plan.dy_mm;

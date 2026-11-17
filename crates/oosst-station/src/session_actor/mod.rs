@@ -15,6 +15,8 @@ mod storage;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_rearm;
+#[cfg(test)]
 mod tests_runtime;
 #[cfg(test)]
 mod tests_storage;
@@ -274,6 +276,20 @@ struct PendingShot {
     source: &'static str,
 }
 
+/// The time span of one aiming run: a live trace or a held run
+/// (FR-TRK-002). A promoted shot finds its run by its time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RunSpan {
+    pub start_us: i64,
+    pub last_us: i64,
+    /// The episode that the aiming machine started in this run.
+    pub episode_id: Option<u64>,
+}
+
+/// The recorded samples that the actor keeps for the metrics of a
+/// promoted shot: the `display.max_trace_s` maximum, 120 s.
+pub(crate) const RUN_POINTS_US: i64 = 120_000_000;
+
 pub struct Actor {
     pub(crate) recording: bool,
     pub(crate) recorded_points: Vec<history::RecordedPoint>,
@@ -322,6 +338,10 @@ pub struct Actor {
     /// with the next commit (FR-CAL-014).
     pub(crate) pending_shifts: Vec<history::SampleShift>,
     pending_shot: Option<PendingShot>,
+    /// The aiming runs of the session, in time order (FR-TRK-002).
+    pub(crate) runs: Vec<RunSpan>,
+    /// The recorded samples of the last `RUN_POINTS_US`.
+    pub(crate) run_points: VecDeque<history::RecordedPoint>,
     /// Pre- and post-shot samples per shot id, kept in memory to recompute
     /// MPI-relative metrics (`shot.metrics_patch`).
     shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
@@ -402,6 +422,8 @@ impl Actor {
             simulator_skipped_shots: 0,
             pending_shifts: Vec::new(),
             pending_shot: None,
+            runs: Vec::new(),
+            run_points: VecDeque::new(),
             shot_points: BTreeMap::new(),
             announced_cues: BTreeSet::new(),
             projectile_sources: oosst_core::targets::ProjectileSources::default(),

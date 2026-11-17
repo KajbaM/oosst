@@ -122,6 +122,15 @@ pub struct TraceRender {
     pub control_us: i64,
 }
 
+/// Aim samples inside the canvas while the trace is held after the
+/// post-shot window (FR-TRK-002, docs/08 §7). They are recorded but not
+/// drawn. `start_us` is the time of the first sample of the run.
+#[derive(Clone)]
+pub struct HeldRun {
+    pub start_us: i64,
+    pub points: VecDeque<TracePoint>,
+}
+
 #[derive(Default)]
 pub struct LiveTrace {
     episode_start_us: Option<i64>,
@@ -145,6 +154,11 @@ pub struct LiveTrace {
     gap_break_us: Option<i64>,
     /// Control interval C in µs (`metrics.control_time_ms`); `None` = 1 s.
     control_us: Option<i64>,
+    /// The held runs since the hold started, oldest first.
+    held_runs: Vec<HeldRun>,
+    /// `trace.trace_gap_ms` in µs: a longer gap between held samples
+    /// starts a new held run. `None` = the schema default.
+    trace_gap_us: Option<i64>,
 }
 
 /// Default control interval C (`metrics.control_time_ms`) in µs.
@@ -276,6 +290,20 @@ impl LiveTrace {
     pub fn shot_t_us(&self) -> Option<i64> {
         self.shot_t_us
     }
+    /// True when the trace has a shot, its post-shot window has ended and
+    /// the re-arm rule has not released it (FR-TRK-002, docs/08 §7).
+    pub fn is_held(&self) -> bool {
+        self.finished && self.shot_t_us.is_some() && !self.left_target
+    }
+    /// The held runs since the hold started, oldest first.
+    pub fn held_runs(&self) -> &[HeldRun] {
+        &self.held_runs
+    }
+    /// Sets `trace.trace_gap_ms` (µs) for the held runs; `None` restores
+    /// the schema default.
+    pub fn set_trace_gap_us(&mut self, trace_gap_us: Option<i64>) {
+        self.trace_gap_us = trace_gap_us.filter(|gap| *gap > 0);
+    }
     /// Control interval C used for the time colours (µs).
     pub fn control_us(&self) -> i64 {
         self.control_us.unwrap_or_else(default_control_us)
@@ -366,12 +394,14 @@ impl LiveTrace {
         let bounds = (self.canvas_half_width, self.canvas_half_height);
         let settings = self.settings;
         let (control, gap) = (self.control_us, self.gap_break_us);
+        let trace_gap = self.trace_gap_us;
         *self = Self::default();
         self.canvas_half_width = bounds.0;
         self.canvas_half_height = bounds.1;
         self.settings = settings;
         self.control_us = control;
         self.gap_break_us = gap;
+        self.trace_gap_us = trace_gap;
     }
 
     pub fn end_episode(&mut self) {
@@ -432,13 +462,17 @@ impl LiveTrace {
         let bounds = (self.canvas_half_width, self.canvas_half_height);
         let settings = self.settings;
         let (control, gap) = (self.control_us, self.gap_break_us);
+        let trace_gap = self.trace_gap_us;
         let mut previous = std::mem::take(self);
         previous.ghost = None;
+        // The re-arm clears the held runs.
+        previous.held_runs.clear();
         self.canvas_half_width = bounds.0;
         self.canvas_half_height = bounds.1;
         self.settings = settings;
         self.control_us = control;
         self.gap_break_us = gap;
+        self.trace_gap_us = trace_gap;
         if !previous.points.is_empty() {
             self.ghost = Some(Box::new(previous));
         }
@@ -451,7 +485,11 @@ impl LiveTrace {
         if !dx_mm.is_finite() || !dy_mm.is_finite() {
             return;
         }
-        for point in &mut self.points {
+        let held = self
+            .held_runs
+            .iter_mut()
+            .flat_map(|run| run.points.iter_mut());
+        for point in self.points.iter_mut().chain(held) {
             if from_us.is_none_or(|from| point.t_us >= from) {
                 point.x_mm += dx_mm;
                 point.y_mm += dy_mm;
@@ -531,22 +569,19 @@ impl LiveTrace {
             return;
         }
         if self.finished && self.shot_t_us.is_some() {
-            if outside || !self.left_target {
+            if outside {
+                self.break_path();
+                return;
+            }
+            if !self.left_target {
+                self.push_held(x_mm, y_mm, t_us, seq, flags);
                 return;
             }
             self.start_next();
         } else if self.end_pending {
             self.start_next();
         }
-        let mut periods: Vec<_> = self.intervals.iter().copied().collect();
-        periods.sort_unstable();
-        let nominal = periods.get(periods.len() / 2).copied().unwrap_or(33_333);
-        // Auto: max(40 ms, 3.5 × the observed sample interval) (appendix A
-        // `trace.gap_break_ms`), measured rather than nominal because the
-        // processed rate can be below the camera rate.
-        let max_gap = self
-            .gap_break_us
-            .unwrap_or_else(|| 40_000.max(nominal.saturating_mul(7) / 2));
+        let max_gap = self.max_gap_us();
         let break_before = self.points.is_empty()
             || self.break_pending
             || previous.is_some_and(|last| {
@@ -578,6 +613,64 @@ impl LiveTrace {
         });
         if self.points.len() > MAX_POINTS {
             self.points.pop_front();
+        }
+    }
+
+    /// The gap break in µs. Auto: max(40 ms, 3.5 × the observed sample
+    /// interval) (appendix A `trace.gap_break_ms`), measured rather than
+    /// nominal because the processed rate can be below the camera rate.
+    fn max_gap_us(&self) -> i64 {
+        let mut periods: Vec<_> = self.intervals.iter().copied().collect();
+        periods.sort_unstable();
+        let nominal = periods.get(periods.len() / 2).copied().unwrap_or(33_333);
+        self.gap_break_us
+            .unwrap_or_else(|| 40_000.max(nominal.saturating_mul(7) / 2))
+    }
+
+    /// Adds a sample inside the canvas to the held runs (FR-TRK-002). A gap
+    /// longer than `trace.trace_gap_ms` starts a new run. A gap longer than
+    /// the gap break, or a pending break, sets `break_before`. The held
+    /// runs keep at most `MAX_POINTS` samples; the oldest go first.
+    fn push_held(&mut self, x_mm: f64, y_mm: f64, t_us: i64, seq: u64, flags: u16) {
+        let trace_gap = self.trace_gap_us.unwrap_or_else(|| {
+            i64::from(crate::settings::TraceSettings::default().trace_gap_ms) * 1000
+        });
+        let max_gap = self.max_gap_us();
+        let last = self
+            .held_runs
+            .last()
+            .and_then(|run| run.points.back().copied());
+        let new_run = last.is_none_or(|last| t_us.saturating_sub(last.t_us) > trace_gap);
+        let break_before = new_run
+            || self.break_pending
+            || last.is_some_and(|last| {
+                seq != last.seq + 1 || t_us.saturating_sub(last.t_us) > max_gap
+            });
+        self.break_pending = false;
+        if new_run {
+            self.held_runs.push(HeldRun {
+                start_us: t_us,
+                points: VecDeque::new(),
+            });
+        }
+        if let Some(run) = self.held_runs.last_mut() {
+            run.points.push_back(TracePoint {
+                x_mm,
+                y_mm,
+                t_us,
+                seq,
+                break_before,
+                interpolated_join: !break_before && flags & crate::vision::flags::INTERP_JOIN != 0,
+            });
+        }
+        let total: usize = self.held_runs.iter().map(|run| run.points.len()).sum();
+        if total > MAX_POINTS {
+            if let Some(oldest) = self.held_runs.first_mut() {
+                oldest.points.pop_front();
+                if oldest.points.is_empty() {
+                    self.held_runs.remove(0);
+                }
+            }
         }
     }
 
@@ -930,6 +1023,97 @@ mod tests {
         trace.push(0.0, 0.0, 6_600_000, 8);
         assert!(trace.can_shoot_at(6_600_000));
         assert_eq!(trace.render(false).ghost_points, 1);
+    }
+
+    /// A trace with a shot at 0 s whose post-shot window has ended.
+    fn held_trace() -> LiveTrace {
+        let mut trace = LiveTrace::default();
+        trace.set_canvas_bounds(10.0, 10.0);
+        trace.push(0.0, 0.0, 0, 1);
+        trace.shot(0);
+        trace.advance(post_shot_us() + 1);
+        trace
+    }
+
+    #[test]
+    fn fr_trk_002_is_held_until_target_loss_rearms() {
+        let mut trace = held_trace();
+        assert!(trace.is_held());
+        trace.observe_absence(2_000_000);
+        trace.push(0.0, 0.0, 2_500_000, 2);
+        assert!(trace.is_held(), "a short loss keeps the hold");
+        trace.observe_absence(2_600_000);
+        trace.advance(4_100_000);
+        assert!(!trace.is_held(), "1.5 s without the target");
+        trace.push(0.0, 0.0, 4_200_000, 3);
+        assert!(!trace.is_held() && trace.can_shoot_at(4_200_000));
+        assert!(!LiveTrace::default().is_held());
+    }
+
+    #[test]
+    fn fr_trk_002_held_samples_form_runs() {
+        let mut trace = held_trace();
+        trace.set_trace_gap_us(Some(1_000_000));
+        let points = |trace: &LiveTrace, run: usize| -> Vec<(i64, bool)> {
+            trace.held_runs()[run]
+                .points
+                .iter()
+                .map(|p| (p.t_us, p.break_before))
+                .collect()
+        };
+        trace.push(1.0, 0.0, 2_000_000, 2);
+        trace.push(1.0, 0.0, 2_010_000, 3);
+        // A gap longer than the gap break and shorter than the trace gap.
+        trace.push(1.0, 0.0, 2_500_000, 4);
+        // A sample outside the canvas and a target loss add no point.
+        trace.push(50.0, 0.0, 2_510_000, 5);
+        trace.push(1.0, 0.0, 2_520_000, 6);
+        trace.observe_absence(2_530_000);
+        trace.push(1.0, 0.0, 2_540_000, 7);
+        // A gap longer than the trace gap starts a new run.
+        trace.push(1.0, 0.0, 3_600_000, 8);
+        assert_eq!(trace.held_runs().len(), 2);
+        assert_eq!(trace.held_runs()[0].start_us, 2_000_000);
+        assert_eq!(
+            points(&trace, 0),
+            [
+                (2_000_000, true),
+                (2_010_000, false),
+                (2_500_000, true),
+                (2_520_000, true),
+                (2_540_000, true)
+            ]
+        );
+        assert_eq!(trace.held_runs()[1].start_us, 3_600_000);
+        assert_eq!(points(&trace, 1), [(3_600_000, true)]);
+        // The live render does not draw the held samples.
+        assert_eq!(trace.render(false).points, 1);
+        assert_eq!(trace.render(false).phase, "waiting_for_exit");
+        // FR-CAL-014: a correction moves the held samples in scope.
+        trace.translate_from(2.0, 1.0, Some(2_500_000));
+        let run = &trace.held_runs()[0].points;
+        assert_eq!((run[1].x_mm, run[2].x_mm, run[2].y_mm), (1.0, 3.0, 1.0));
+        // The re-arm clears the held runs.
+        trace.observe_absence(3_700_000);
+        trace.advance(5_200_000);
+        trace.push(0.0, 0.0, 5_300_000, 9);
+        assert!(trace.held_runs().is_empty());
+        trace.reset();
+        assert!(trace.held_runs().is_empty());
+    }
+
+    #[test]
+    fn fr_trk_002_held_runs_are_bounded() {
+        let mut trace = held_trace();
+        let total = MAX_POINTS as i64 + 5;
+        for k in 0..total {
+            trace.push(0.0, 0.0, 2_000_000 + k * 10_000, k as u64 + 2);
+        }
+        let runs = trace.held_runs();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].points.len(), MAX_POINTS);
+        assert_eq!(runs[0].start_us, 2_000_000, "the run keeps its start");
+        assert_eq!(runs[0].points[0].t_us, 2_050_000, "the oldest go first");
     }
 
     #[test]

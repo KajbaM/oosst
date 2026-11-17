@@ -285,3 +285,26 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | Avahi over D-Bus | Rejected: Linux only, needs the Avahi daemon |
 | QR code drawn in the web UI | Rejected: a second library in the web bundle, and the QR payload must leave the station anyway |
 | `local-ip-address` | Not selected: `if-addrs` gives each interface with its addresses and netmask, which is sufficient |
+
+## ADR-014 - Held runs in the core trace and in the aim stream
+
+**Decision (2026-11-16):** after the post-shot window, the trace is held until the re-arm rule of docs/08 §7 releases it. While the trace is held, the core `LiveTrace` keeps the aim samples inside the canvas as **held runs**. The station records them in the `aim.v1` stream. Each aim sample of a camera session is thus in the stream, also while the trace is held.
+
+**Reason:**
+- The run boundaries are domain logic (A1, A2). A gap longer than `trace.trace_gap_ms` starts a new held run. The WASM trace of the client gets the same rule.
+- A shot that the user promotes while the trace is held needs its own samples (FR-TRK-002, docs/09 §5.3). Before this decision, the station dropped these samples, and the promoted shot showed the trace of the shot before it.
+- The session actor stays the single writer (A5). It keeps the time span of each run and the recorded samples of the last 120 s in memory. A promote does not read the database.
+
+**Consequences:**
+- The `aim.v1` stream has more samples. At 100 fps a sample is 28 bytes, about 2.8 KB/s while the trace is held.
+- The live display does not change. The held runs are not drawn.
+- There is no schema change. A held run is a stream segment with its own `episode_start_us`.
+- Sessions recorded before this decision have no held runs. Their promoted shots are not repaired.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Held runs in the core trace | **Selected**: one rule for the station and the client (A1) |
+| The station keeps the dropped samples | Rejected: the run boundaries are domain logic |
+| Read the samples of a promoted shot from the database | Rejected: the actor must not wait for storage (A5) |
