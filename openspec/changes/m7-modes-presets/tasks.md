@@ -32,7 +32,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 6. Cue scheduler, beeps and light frame (FR-MOD-004)
 
-- [ ] 6.1 Add the proposed ADR for browser signal output to docs/15. Add the settings key `display.signals` to the core schema and to appendix A. Add Q-MOD-13 (`triple` beep) to docs/21. Verify: doc review and `nfr_main_003_defaults_defined_once` passes.
+- [x] 6.1 Add the proposed ADR for browser signal output to docs/15. Add the settings key `display.signals` to the core schema and to appendix A. Add Q-MOD-13 (`triple` beep) to docs/21. Verify: doc review and `nfr_main_003_defaults_defined_once` passes.
 - [ ] 6.2 Add vitest tests `fr_mod_004_cue_time_uses_the_clock_offset`, `fr_mod_004_cue_is_rescheduled_when_the_offset_changes` and `fr_mod_004_beep_patterns`, and the Playwright test `FR-MOD-004 two clients schedule one cue within 20 ms`. Verify: they fail first.
 - [ ] 6.3 Add the client cue scheduler, the Web Audio beeps, the light frame, the "Turn on sound" button and a counter of cues not played. Verify: tests 6.2 pass. Update docs/12 §3.3 and docs/17 §3.9 (`signal_type`, the lead of cues that are due at once).
 

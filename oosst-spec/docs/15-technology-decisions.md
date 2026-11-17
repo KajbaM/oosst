@@ -308,3 +308,31 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | Held runs in the core trace | **Selected**: one rule for the station and the client (A1) |
 | The station keeps the dropped samples | Rejected: the run boundaries are domain logic |
 | Read the samples of a promoted shot from the database | Rejected: the actor must not wait for storage (A5) |
+
+## ADR-015 - Browser signal output (proposed)
+
+**Status:** proposed (2026-11-17, FR-MOD-004, change `m7-modes-presets`). The project owner accepts it when the manual test of task 10.3 passes.
+
+**Decision:** each client plays the signals of a session itself. The station never plays a signal. The client schedules each `signal.cue` at its cue time, converted to the client clock with the ping/pong offset (`17` §3.8). Beeps use the Web Audio API. Voice cues use the Web Speech API (speech synthesis). The light frame is a frame on the live view. The product ships no recorded voice clips in M7.
+
+**Rules:**
+- The client converts `t_us` to its clock as `t_us + session_offset_us − offset` (`17` §3.9). When a new clock sample changes this time by more than 2 ms before the cue time, the client schedules the cue again.
+- A beep starts on the Web Audio clock. The client maps its clock to the audio clock with `AudioContext.getOutputTimestamp()`, so the output latency of the audio device is included. The beep patterns are in `12` §3.3.
+- The ±20 ms rule of FR-MOD-004 applies to the scheduled start of a beep and of a light frame. Speech synthesis has a start delay that the client cannot control. Voice cues therefore have a lower accuracy.
+- **Autoplay rule.** A browser starts audio only after a user gesture on the page. Until the first gesture, the client shows the button "Turn on sound". The first click, touch or key press on the page turns the sound on.
+- The client counts each cue that it cannot play, with a reason, and shows the count (A10). Examples: the sound is not on yet, the browser has no Web Audio, the cue came too late.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| The client schedules the cue with the clock offset | **Selected**: the network delay does not go into the ±20 ms budget |
+| The station sends the cue at its time, and the client plays it at once | Rejected: the network jitter goes straight into the ±20 ms budget |
+| The station plays the signals on the station computer | Rejected: the station has no audio output, and a remote client needs its own signals |
+| `<audio>` elements with recorded beep files | Rejected: an `<audio>` element has no exact start time |
+| Recorded voice clips | Not in M7: speech synthesis is the documented fallback (`12` §3.3). A later change can add clips |
+
+**Consequences:**
+- Two clients on one station play a cue within the clock-offset error of each client.
+- A client that has no gesture yet plays no beep. It shows the light frame and counts the beep.
+- E2E tests do not listen to audio. They compare the scheduled times of two clients.
