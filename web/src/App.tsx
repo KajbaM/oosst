@@ -774,6 +774,7 @@ export default function App() {
                 {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
                 <TimerBar />
                 <SignalOutput
+                  role={access.role}
                   active={
                     Boolean(snapshot.session_id) && ['created', 'running', 'paused'].includes(snapshot.status)
                   }

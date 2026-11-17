@@ -118,7 +118,10 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
   - A cue that comes before the first clock sample of the session waits for the sample. A cue that comes more than 500 ms after its time is not played, for example a replay after a reconnect.
   - The browser starts audio only after a user gesture. Until then, the live view shows "Turn on sound", and the client does not play beeps.
   - The client counts each cue that it does not play, with a reason, and the live view shows the count (A10).
-  - *Implementation state (2026-11-17):* the web client plays beeps and light frames (`web/src/cueScheduler.ts`, `web/src/signalAudio.ts`). It does not play voice cues yet: it counts them as not played. The choice play, visual or mute is not applied yet.
+  - *Implementation state (2026-11-17):* the web client plays beeps and light frames (`web/src/cueScheduler.ts`, `web/src/signalAudio.ts`). It speaks voice cues with speech synthesis at the cue time (`web/src/signalVoice.ts`). The text of a clip id comes from the message catalogue under `signals.voice.<clip id>` (FR-UI-005).
+  - The live view shows the text of a voice cue as a large label for 2 s. Without speech synthesis, the client shows the label and counts the cue as not played (`no_voice`). A speech error is counted as `voice_failed`.
+  - A light cue shows the frame and a label with its colour ("Green light" or "Red light").
+  - The client applies its signal choice play, visual or mute (`13` §1.1).
 
 ### 3.4 Target-swap break
 When a phase's `target_id` differs from the current target (for example the 25 m Pistol precision → rapid stage), the station does the following before the phase starts:

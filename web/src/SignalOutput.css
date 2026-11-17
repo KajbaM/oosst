@@ -23,3 +23,23 @@
   color: var(--orange);
   font-size: 12px;
 }
+.signal-label {
+  position: fixed;
+  top: 18%;
+  left: 50%;
+  z-index: 31;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 64px);
+  padding: 8px 24px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--paper);
+  font-size: clamp(28px, 6vw, 64px);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.signal-choice {
+  font-size: 12px;
+}

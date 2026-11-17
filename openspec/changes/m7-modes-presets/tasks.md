@@ -38,8 +38,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 7. Voice cues and the per-client choice (FR-MOD-004)
 
-- [ ] 7.1 Add vitest `fr_mod_004_voice_text_comes_from_the_catalogue` and `fr_mod_004_voice_without_speech_synthesis_is_counted`, and Playwright `FR-MOD-004 visual and mute choices change only this client`. Verify: they fail first.
-- [ ] 7.2 Add voice cues with speech synthesis and the clip texts in the i18n catalogue. Add the play, visual and mute choice as the view setting `live.signals`. Verify: tests 7.1 pass. Update docs/13 §1.1.
+- [x] 7.1 Add vitest `fr_mod_004_voice_text_comes_from_the_catalogue` and `fr_mod_004_voice_without_speech_synthesis_is_counted`, and Playwright `FR-MOD-004 visual and mute choices change only this client`. Verify: they fail first.
+- [x] 7.2 Add voice cues with speech synthesis and the clip texts in the i18n catalogue. Add the play, visual and mute choice as the view setting `live.signals`. Verify: tests 7.1 pass. Update docs/13 §1.1.
 
 ## 8. Target-swap break (FR-MOD-008)
 

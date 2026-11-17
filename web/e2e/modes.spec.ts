@@ -224,6 +224,32 @@ test('FR-MOD-007 summary and History show the conformity reasons', async ({ page
   await expect(stored.getByRole('listitem')).toHaveText(reasons);
 });
 
+/**
+ * Series cues: voice ready at the start, voice attention at 2 s, light
+ * green and beep short at 3 s (window open), light red at 5 s (close).
+ */
+const shortCueSeries: Phase = {
+  kind: 'timed_series',
+  label: 'Short cue series',
+  shot_kind: 'match',
+  duration_s: null,
+  max_shots: null,
+  series_size: 5,
+  accept_shots: true,
+  windows: {
+    type: 'series',
+    count: 1,
+    shots: 5,
+    ready_s: 2,
+    attention_delay_s: 1,
+    open_s: 2,
+    between_s: 1,
+  },
+  end_when: ['time'],
+  out_of_window_policy: 'flag',
+  signals: [],
+};
+
 /** Scheduled cue times of one page, by cue key (FR-MOD-004). */
 async function scheduledCues(page: Page): Promise<Map<string, { stationUs: number; epochMs: number }>> {
   const items = await page
@@ -241,31 +267,7 @@ async function scheduledCues(page: Page): Promise<Map<string, { stationUs: numbe
 
 test('FR-MOD-004 two clients schedule one cue within 20 ms', async ({ browser, request }) => {
   test.setTimeout(90_000);
-  // Series cues: voice ready at the start, voice attention at 2 s, light
-  // green and beep short at 3 s (window open), light red at 5 s (close).
-  const preset = await importPreset(request, 'Short cues', [
-    {
-      kind: 'timed_series',
-      label: 'Short cue series',
-      shot_kind: 'match',
-      duration_s: null,
-      max_shots: null,
-      series_size: 5,
-      accept_shots: true,
-      windows: {
-        type: 'series',
-        count: 1,
-        shots: 5,
-        ready_s: 2,
-        attention_delay_s: 1,
-        open_s: 2,
-        between_s: 1,
-      },
-      end_when: ['time'],
-      out_of_window_policy: 'flag',
-      signals: [],
-    },
-  ]);
+  const preset = await importPreset(request, 'Short cues', [shortCueSeries]);
   const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
   const pages = await Promise.all(contexts.map((context) => context.newPage()));
   await Promise.all(pages.map((page) => openLive(page)));
@@ -276,7 +278,7 @@ test('FR-MOD-004 two clients schedule one cue within 20 ms', async ({ browser, r
       timeout: 10_000,
     });
   }
-  // Voice cues come with group 7, so the voice cues are not scheduled yet.
+  // The ±20 ms rule applies to beeps and light frames, not to voice cues (design decision 2).
   const sent = ['green', 'short', 'red'];
   await expect
     .poll(async () => {
@@ -298,5 +300,65 @@ test('FR-MOD-004 two clients schedule one cue within 20 ms', async ({ browser, r
     expect(Number.isFinite(one.stationUs) && one.stationUs > 0, key).toBe(true);
   }
   await action(request, 'session.end');
+  await Promise.all(contexts.map((context) => context.close()));
+});
+
+/** The output of each scheduled cue of one page, by cue value (FR-MOD-004). */
+async function cueOutputs(page: Page): Promise<Record<string, string>> {
+  const items = await page
+    .getByTestId('cue-schedule')
+    .locator('li')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => [
+        (node.getAttribute('data-key') ?? '').split('|')[2] ?? '',
+        node.getAttribute('data-output') ?? '',
+      ]),
+    );
+  return Object.fromEntries(items);
+}
+
+test('FR-MOD-004 visual and mute choices change only this client', async ({ browser, request }) => {
+  test.setTimeout(90_000);
+  const preset = await importPreset(request, 'Short cue choices', [shortCueSeries]);
+  const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+  const [play, visual, mute] = await Promise.all(contexts.map((context) => context.newPage()));
+  // The mute page records each light frame or label that it shows.
+  await mute.addInitScript(() => {
+    const record = window as unknown as { signalShown: boolean };
+    record.signalShown = false;
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="light-frame"], [data-testid="signal-label"]')) {
+        record.signalShown = true;
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await Promise.all([play, visual, mute].map((page) => openLive(page)));
+  // Each client changes only its own choice (view setting live.signals).
+  await visual.getByLabel('Signals', { exact: true }).selectOption('visual');
+  await mute.getByLabel('Signals', { exact: true }).selectOption('mute');
+  await expect(play.getByLabel('Signals', { exact: true })).toHaveValue('play');
+  expect(await visual.evaluate(() => localStorage.getItem('oosst.v1.view.live.signals'))).toBe('visual');
+  expect(await mute.evaluate(() => localStorage.getItem('oosst.v1.view.live.signals'))).toBe('mute');
+  expect(await play.evaluate(() => localStorage.getItem('oosst.v1.view.live.signals'))).toBeNull();
+
+  await startSession(request, 'Cue choices', preset);
+  // Visual only: the label of the voice cue, then the light frame with its label.
+  await expect(visual.getByTestId('signal-label')).toHaveText('Attention', { timeout: 10_000 });
+  await expect(visual.getByTestId('light-frame')).toHaveAttribute('data-colour', 'green', {
+    timeout: 10_000,
+  });
+  await expect(visual.getByTestId('signal-label')).toHaveText('Green light');
+  // The client with the default choice still plays the beep.
+  await expect.poll(async () => (await cueOutputs(play)).short, { timeout: 10_000 }).toBe('sound');
+  await expect.poll(async () => (await cueOutputs(visual)).red, { timeout: 10_000 }).toBe('visual');
+  await expect.poll(async () => (await cueOutputs(mute)).red, { timeout: 10_000 }).toBe('none');
+  expect((await cueOutputs(play)).green).toBe('visual');
+  expect((await cueOutputs(visual)).short).toBe('none');
+  // Mute: no output, and the page never showed a frame or a label.
+  expect(new Set(Object.values(await cueOutputs(mute)))).toEqual(new Set(['none']));
+  expect(await mute.evaluate(() => (window as unknown as { signalShown: boolean }).signalShown)).toBe(false);
+  await expect(mute.getByTestId('light-frame')).toHaveCount(0);
+  // The session can end on its own after the series, so the result is not checked.
+  await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
   await Promise.all(contexts.map((context) => context.close()));
 });

@@ -39,7 +39,11 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 
 The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
 
-*Implementation state (2026-11-15):* `live.signals` has its default rule (`web/src/signalChoice.ts`). The control and the cue output come with FR-MOD-004 (`m7-modes-presets`).
+*Implementation state (2026-11-17):* `live.signals` has its default rule (`web/src/signalChoice.ts`). The live view shows the control "Signals" next to the timer bar, with the values Play, Visual only and Mute (FR-MOD-004).
+- Play gives the beeps, the speech synthesis of voice cues, the light frame and the label.
+- Visual only gives the light frame and the label. The label shows the text of a voice cue for 2 s, or the colour of a light cue for 1 s.
+- Mute gives no output. The client does not count a cue that its choice does not play.
+- A change of the choice applies to each cue that is not due yet.
 
 ## 2. Global layout
 

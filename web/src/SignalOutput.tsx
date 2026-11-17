@@ -1,6 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import type { Role } from './access';
 import { hasMessage, t } from './i18n';
 import { signalOutput } from './cueOutput';
+import {
+  SIGNAL_CHOICES,
+  defaultSignalChoice,
+  storedSignalChoiceCodec,
+  type SignalChoice,
+} from './signalChoice';
+import { useViewSetting } from './viewSettings';
 import './SignalOutput.css';
 
 /** The reasons of the cues not played, as one line of text. */
@@ -14,16 +22,27 @@ function reasonsText(reasons: Record<string, number | undefined>): string {
 }
 
 /**
- * Signal output on the live view (FR-MOD-004, ADR-015): the light frame at
- * the cue time, the "Turn on sound" button until the first user gesture,
- * and the count of cues not played (A10). A hidden list gives the
- * scheduled cue times to tests on the station clock and the wall clock.
+ * Signal output on the live view (FR-MOD-004, ADR-015): the signal choice
+ * of this client (view setting `live.signals`), the light frame and the
+ * label at the cue time, the "Turn on sound" button until the first user
+ * gesture, and the count of cues not played (A10). A hidden list gives the
+ * scheduled cue times and outputs to tests on the station clock and the
+ * wall clock.
  */
-export default function SignalOutput({ active }: { active: boolean }) {
-  const { light, sound, notPlayed, scheduled } = useSyncExternalStore(
+export default function SignalOutput({ active, role }: { active: boolean; role: Role | null }) {
+  const { light, label, sound, notPlayed, scheduled } = useSyncExternalStore(
     signalOutput.subscribe,
     signalOutput.get,
   );
+  // A stored choice applies; without one, the default of the role applies (docs/12 §3.3).
+  const [stored, setStored] = useViewSetting<SignalChoice | null>(
+    'live',
+    'signals',
+    storedSignalChoiceCodec,
+    null,
+  );
+  const choice = stored ?? defaultSignalChoice(role);
+  useEffect(() => signalOutput.setChoice(choice), [choice]);
   // The autoplay rule: the first click, touch or key press turns the sound on.
   useEffect(() => {
     if (sound !== 'off') return;
@@ -45,8 +64,26 @@ export default function SignalOutput({ active }: { active: boolean }) {
           aria-hidden="true"
         />
       )}
+      {label && (
+        <div className="signal-label" data-testid="signal-label" role="status">
+          {label.text}
+        </div>
+      )}
+      <select
+        className="signal-choice"
+        aria-label={t('signals.choice')}
+        title={t('signals.choice')}
+        value={choice}
+        onChange={(event) => setStored(event.target.value as SignalChoice)}
+      >
+        {SIGNAL_CHOICES.map((option) => (
+          <option key={option} value={option}>
+            {t(`signals.choice.${option}`)}
+          </option>
+        ))}
+      </select>
       {/* The button keeps its place after the first gesture, so the live view does not move. */}
-      {active && sound !== 'unavailable' && (
+      {active && choice === 'play' && sound !== 'unavailable' && (
         <button
           className={sound === 'off' ? 'button sound-button' : 'button sound-button sound-on'}
           onClick={() => void signalOutput.turnOnSound()}
@@ -71,6 +108,7 @@ export default function SignalOutput({ active }: { active: boolean }) {
             data-key={entry.key}
             data-station-us={entry.stationUs === null ? '' : Math.round(entry.stationUs)}
             data-epoch-ms={(performance.timeOrigin + entry.atMs).toFixed(3)}
+            data-output={entry.output ?? ''}
           />
         ))}
       </ol>

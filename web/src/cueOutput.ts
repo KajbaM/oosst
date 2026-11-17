@@ -1,21 +1,27 @@
 import {
   CueScheduler,
+  cueKey,
   parseCue,
   type CueClock,
   type CueHandle,
+  type CueOutputKind,
   type CueOutput,
   type NotPlayedCount,
   type NotPlayedReason,
   type ScheduledCue,
   type SignalCue,
 } from './cueScheduler';
+import { t } from './i18n';
 import { BeepPlayer, browserAudioContext, type SoundState } from './signalAudio';
+import type { SignalChoice } from './signalChoice';
+import { browserSpeech, voiceText, type SpeechOutput } from './signalVoice';
 
 /**
  * Signal output of this client (FR-MOD-004, docs/12 §3.3, ADR-015): the
- * cue scheduler, the Web Audio beeps and the light frame. Light cues show
- * a frame on the live view at the cue time. Voice cues are not played yet:
- * the client counts them.
+ * cue scheduler, the Web Audio beeps, the speech synthesis of voice cues,
+ * the light frame and the label. The signal choice of this client selects
+ * the output: `play` gives all outputs, `visual` gives only the light frame
+ * and the label, and `mute` gives no output.
  */
 
 /** The light colours of docs/12 §3.3. */
@@ -24,14 +30,26 @@ export type LightColour = 'green' | 'red';
 /** How long (ms) the light frame shows after a light cue. */
 export const LIGHT_FRAME_MS = 1000;
 
+/** How long (ms) the label of a voice cue shows. */
+export const VOICE_LABEL_MS = 2000;
+
 export interface LightFrame {
   colour: LightColour;
   /** The key of the cue that shows the frame. */
   key: string;
 }
 
+/** The large text label of the last light or voice cue. */
+export interface SignalLabel {
+  text: string;
+  /** The key of the cue that shows the label. */
+  key: string;
+}
+
 export interface SignalOutputState {
+  choice: SignalChoice;
   light: LightFrame | null;
+  label: SignalLabel | null;
   sound: SoundState;
   notPlayed: NotPlayedCount;
   scheduled: readonly ScheduledCue[];
@@ -39,13 +57,24 @@ export interface SignalOutputState {
 
 const isLightColour = (value: string): value is LightColour => value === 'green' || value === 'red';
 
-export function createSignalOutput(options: { player?: BeepPlayer; now?: () => number } = {}) {
+export function createSignalOutput(
+  options: {
+    player?: BeepPlayer;
+    /** The speech output; null when the browser has no speech synthesis. */
+    speech?: SpeechOutput | null;
+    now?: () => number;
+  } = {},
+) {
   const now = options.now ?? (() => performance.now());
   const player = options.player ?? new BeepPlayer(browserAudioContext, now);
+  const speech = options.speech === undefined ? browserSpeech() : options.speech;
   const listeners = new Set<() => void>();
   let clock: CueClock | null = null;
+  let choice: SignalChoice = 'play';
   let light: LightFrame | null = null;
   let lightTimer: number | undefined;
+  let label: SignalLabel | null = null;
+  let labelTimer: number | undefined;
   let state: SignalOutputState;
 
   const delegatingClock: CueClock = {
@@ -63,22 +92,68 @@ export function createSignalOutput(options: { player?: BeepPlayer; now?: () => n
     changed();
   };
 
+  const showLabel = (next: SignalLabel, durationMs: number) => {
+    label = next;
+    window.clearTimeout(labelTimer);
+    labelTimer = window.setTimeout(() => {
+      label = null;
+      changed();
+    }, durationMs);
+    changed();
+  };
+
+  /** Calls `action` at client time `atMs`. */
+  const at = (atMs: number, action: () => void, output: CueOutputKind): CueHandle => {
+    const timer = window.setTimeout(action, Math.max(0, atMs - now()));
+    return { cancel: () => window.clearTimeout(timer), output };
+  };
+
+  const none: CueHandle = { cancel: () => undefined, output: 'none' };
+
   const output: CueOutput = {
     start(cue: SignalCue, atMs: number): CueHandle | NotPlayedReason {
-      if (cue.signal_type === 'beep') return player.play(cue.value, atMs);
-      if (cue.signal_type === 'voice') return 'no_voice';
+      const key = cueKey(cue);
+      if (cue.signal_type === 'beep') {
+        if (choice !== 'play') return none;
+        const handle = player.play(cue.value, atMs);
+        return typeof handle === 'string' ? handle : { ...handle, output: 'sound' };
+      }
+      if (cue.signal_type === 'voice') {
+        const text = voiceText(cue.value);
+        if (text === null) return 'unknown_value';
+        if (choice === 'mute') return none;
+        const speak = choice === 'play' ? speech : null;
+        return at(
+          atMs,
+          () => {
+            showLabel({ text, key }, VOICE_LABEL_MS);
+            if (speak) speak.speak(text, () => scheduler.countNotPlayed('voice_failed'));
+            // Without speech synthesis the client shows the text and counts the cue as not spoken.
+            else if (choice === 'play') scheduler.countNotPlayed('no_voice');
+          },
+          speak ? 'sound' : 'visual',
+        );
+      }
       const colour = cue.value;
       if (!isLightColour(colour)) return 'unknown_value';
-      const key = `${cue.t_us}|light|${colour}`;
-      const timer = window.setTimeout(() => showLight({ colour, key }), Math.max(0, atMs - now()));
-      return { cancel: () => window.clearTimeout(timer) };
+      if (choice === 'mute') return none;
+      return at(
+        atMs,
+        () => {
+          showLight({ colour, key });
+          showLabel({ text: t(`signals.light.${colour}`), key }, LIGHT_FRAME_MS);
+        },
+        'visual',
+      );
     },
   };
 
   const scheduler = new CueScheduler({ clock: delegatingClock, output, now, onChange: () => changed() });
 
   const snapshot = (): SignalOutputState => ({
+    choice,
     light,
+    label,
     sound: player.soundState(),
     notPlayed: scheduler.notPlayed(),
     scheduled: scheduler.scheduled(),
@@ -105,6 +180,13 @@ export function createSignalOutput(options: { player?: BeepPlayer; now?: () => n
     },
     clockChanged(): void {
       scheduler.clockChanged();
+    },
+    /** The signal choice of this client. It applies to each cue that is not due yet. */
+    setChoice(next: SignalChoice): void {
+      if (next === choice) return;
+      choice = next;
+      scheduler.outputChanged();
+      changed();
     },
     /** Turns the sound on. Call it from a user gesture. */
     turnOnSound(): Promise<void> {

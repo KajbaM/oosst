@@ -28,8 +28,10 @@ export type NotPlayedReason =
   | 'no_audio'
   /** The sound is not on: the page had no user gesture yet. */
   | 'sound_off'
-  /** The client has no voice output (FR-MOD-004 voice cues come later). */
+  /** The browser has no speech synthesis: the client shows the voice text only. */
   | 'no_voice'
+  /** The speech synthesis of the browser could not speak the voice text. */
+  | 'voice_failed'
   /** The cue value is not known. */
   | 'unknown_value';
 
@@ -40,8 +42,12 @@ export interface CueClock {
   toStationUs(clientMs: number): number | null;
 }
 
+/** What a client does with a cue: play a sound, show it only, or nothing (the signal choice). */
+export type CueOutputKind = 'sound' | 'visual' | 'none';
+
 export interface CueHandle {
   cancel(): void;
+  output?: CueOutputKind;
 }
 
 export interface CueOutput {
@@ -55,6 +61,7 @@ export interface ScheduledCue {
   cue: SignalCue;
   atMs: number;
   stationUs: number | null;
+  output?: CueOutputKind;
 }
 
 export interface NotPlayedCount {
@@ -83,7 +90,8 @@ export function parseCue(data: unknown): SignalCue | null {
   return { signal_type: type, value, t_us: tUs };
 }
 
-const cueKey = (cue: SignalCue) => `${cue.t_us}|${cue.signal_type}|${cue.value}`;
+/** The key of a cue: its session time, type and value. */
+export const cueKey = (cue: SignalCue) => `${cue.t_us}|${cue.signal_type}|${cue.value}`;
 
 export class CueScheduler {
   private readonly clock: CueClock;
@@ -140,15 +148,34 @@ export class CueScheduler {
       if (now >= entry.atMs) continue;
       const atMs = this.clock.toClientMs(entry.cue.t_us);
       if (atMs === null || Math.abs(atMs - entry.atMs) <= RESCHEDULE_MS) continue;
-      entry.handle?.cancel();
       entry.atMs = atMs;
       entry.stationUs = this.clock.toStationUs(atMs);
       this.seen.set(entry.key, atMs);
-      if (!this.start(entry)) this.pending.delete(entry.key);
-      this.history = this.history.map((item) => (item.key === entry.key ? this.public(entry) : item));
+      this.restart(entry);
       changed = true;
     }
     if (changed) this.onChange();
+  }
+
+  /** Starts each cue that is not due yet again, for example after a change of the signal choice. */
+  outputChanged(): void {
+    const now = this.now();
+    let changed = false;
+    for (const entry of this.pending.values()) {
+      if (now >= entry.atMs) continue;
+      this.restart(entry);
+      changed = true;
+    }
+    if (changed) this.onChange();
+  }
+
+  /** Counts one cue that the output could not play at its time (A10). */
+  countNotPlayed(reason: NotPlayedReason): void {
+    this.count = {
+      total: this.count.total + 1,
+      reasons: { ...this.count.reasons, [reason]: (this.count.reasons[reason] ?? 0) + 1 },
+    };
+    this.onChange();
   }
 
   /** The last scheduled cues, oldest first. */
@@ -187,12 +214,11 @@ export class CueScheduler {
     return true;
   }
 
-  private countNotPlayed(reason: NotPlayedReason): void {
-    this.count = {
-      total: this.count.total + 1,
-      reasons: { ...this.count.reasons, [reason]: (this.count.reasons[reason] ?? 0) + 1 },
-    };
-    this.onChange();
+  private restart(entry: Pending): void {
+    entry.handle?.cancel();
+    entry.handle = null;
+    if (!this.start(entry)) this.pending.delete(entry.key);
+    this.history = this.history.map((item) => (item.key === entry.key ? this.public(entry) : item));
   }
 
   /** Forgets the cues long after their time. A new session can reuse a session time. */
@@ -206,6 +232,12 @@ export class CueScheduler {
   }
 
   private public(entry: Pending): ScheduledCue {
-    return { key: entry.key, cue: entry.cue, atMs: entry.atMs, stationUs: entry.stationUs };
+    return {
+      key: entry.key,
+      cue: entry.cue,
+      atMs: entry.atMs,
+      stationUs: entry.stationUs,
+      output: entry.handle?.output,
+    };
   }
 }
