@@ -469,6 +469,24 @@ const SHOTS: &str = concat!(
     "/../../testdata/scenarios/cal_shots.json"
 );
 
+/// The `cal_shots` scenario at 50 fps and 320×240 px, like the light
+/// scenario of the wizard e2e tests. The simulated camera renders each
+/// frame in real time. At 100 fps and 640×480 px a frame takes up to 23 ms
+/// to render while the aim moves fast, so the camera skips frames. Under
+/// CPU load it also skips frames during the hold. A skip is a gap longer
+/// than `trace.gap_break_ms`, so G4 can reject a shot with "Need 300 ms of
+/// continuous tracking before trigger" (docs/09 §5). With this scenario
+/// the camera stays on time.
+fn light_shots_scenario(folder: &Path) -> String {
+    let mut scenario: Value =
+        serde_json::from_str(&std::fs::read_to_string(SHOTS).expect("scenario")).expect("json");
+    scenario["fps"] = json!(50);
+    scenario["resolution"] = json!([320, 240]);
+    let file = folder.join("cal_shots_light.json");
+    std::fs::write(&file, scenario.to_string()).expect("scenario file");
+    file.to_string_lossy().into_owned()
+}
+
 fn near(value: &Value, expected: f64, tolerance: f64) -> bool {
     value
         .as_f64()
@@ -478,7 +496,8 @@ fn near(value: &Value, expected: f64, tolerance: f64) -> bool {
 #[tokio::test]
 async fn fr_cal_010_at_cal_06_wizard_mpi_zero_through_the_station() {
     let folder = folder("mpi-zero");
-    let station = start(&folder, &["--simulate", SHOTS]).await;
+    let scenario = light_shots_scenario(&folder);
+    let station = start(&folder, &["--simulate", &scenario]).await;
     let port = station.port;
     let settings = json!({"calibration": {"mpi_shots": 3}});
     request(port, "PATCH", "/api/v1/settings/app", Some(settings)).await;
