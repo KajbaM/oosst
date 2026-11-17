@@ -405,3 +405,280 @@ test('FR-MOD-008 swap dialog confirms the new target', async ({ page, request })
   expect(snapshot.target_id).toBe('issf_25m_rapid_fire_pistol');
   await action(request, 'session.end');
 });
+
+// E2E-09 (docs/19 §2.6): the match presets against the simulator. The test
+// takes each bundled preset from the presets API, makes its durations a few
+// seconds long, and imports the copy (design decision 8). The phase
+// structure, the end conditions and the target faces stay the same.
+
+interface E2eShot {
+  id: number;
+  kind?: string;
+  status?: string;
+  out_of_window?: boolean;
+  score_int: number;
+  score_tenths: number;
+  counted_int?: number;
+  counted_tenths?: number;
+  target_id?: string;
+}
+
+interface E2eSnapshot {
+  session_id: string | null;
+  status: string;
+  target_id: string;
+  shots: E2eShot[];
+  rejections?: Record<string, number>;
+  timer?: { label?: string | null; kind?: unknown; remaining_us?: number | null } | null;
+  target_swap?: { from: string; to: string; scale: boolean } | null;
+  summary?: { by_kind: Record<string, { total_int: number; out_of_window: number }> } | null;
+}
+
+async function e2eSnapshot(request: APIRequestContext): Promise<E2eSnapshot> {
+  return (await (await request.get('/api/v1/session')).json()) as E2eSnapshot;
+}
+
+/**
+ * Imports a short copy of the bundled preset `id`. `phases[i]` replaces
+ * fields of phase i, and `windows` fields merge into the phase windows.
+ * A countdown signal (`phase_end` with a negative offset) moves to 1 s
+ * before the end, so it stays inside the short phase.
+ */
+async function importShortCopy(
+  request: APIRequestContext,
+  id: string,
+  phases: (Phase & { windows?: Record<string, unknown> })[],
+): Promise<string> {
+  const bundled = (await (await request.get(`/api/v1/presets/${id}`)).json()) as Record<string, unknown> & {
+    phases: Phase[];
+  };
+  expect(bundled.phases).toHaveLength(phases.length);
+  const copy = {
+    ...bundled,
+    id: `short_${id}`,
+    name: `Short ${String(bundled.name)}`,
+    phases: bundled.phases.map((phase, index) => {
+      const { windows, ...fields } = phases[index];
+      const signals = (phase.signals as { at: string; offset_s: number }[]).map((signal) =>
+        signal.at === 'phase_end' && signal.offset_s < 0 ? { ...signal, offset_s: -1 } : signal,
+      );
+      return {
+        ...phase,
+        ...fields,
+        signals,
+        windows: windows ? { ...(phase.windows as Record<string, unknown>), ...windows } : phase.windows,
+      };
+    }),
+  };
+  const response = await request.post('/api/v1/presets/import', { data: copy });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as { id: string }).id;
+}
+
+/** Creates a simulator session with a manual start, then starts it. */
+async function startMatchSession(request: APIRequestContext, title: string, preset: string, target: string) {
+  await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
+  const created = await request.post('/api/v1/session', {
+    data: { title, target_id: target, input_mode: 'simulator', preset },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  // The bundled presets start manually.
+  expect(((await created.json()) as E2eSnapshot).status).toBe('created');
+  await action(request, 'session.start');
+}
+
+/**
+ * Fires simulated shots until a shot that `match` accepts exists, and
+ * returns it. The station can refuse a single simulated shot (aiming
+ * gate), so the test fires again. An automatic simulated shot also
+ * matches.
+ */
+async function fireUntil(request: APIRequestContext, match: (shot: E2eShot) => boolean): Promise<E2eShot> {
+  let found: E2eShot | undefined;
+  await expect
+    .poll(
+      async () => {
+        await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+        found = (await e2eSnapshot(request)).shots.find(match);
+        return found !== undefined;
+      },
+      { timeout: 15_000, intervals: [250] },
+    )
+    .toBe(true);
+  return found as E2eShot;
+}
+
+/**
+ * Waits for the automatic simulated shot while the window is closed. The
+ * closed time (12 s) is longer than one simulator cycle (11 s), so one
+ * automatic shot falls in it. The simulator fires it at the hold, so the
+ * shot has a real score. The test fires no manual shot here, because a
+ * manual shot can come while the simulated aim is off the target.
+ */
+async function outOfWindowShot(request: APIRequestContext): Promise<E2eShot> {
+  let found: E2eShot | undefined;
+  await expect
+    .poll(
+      async () => {
+        found = (await e2eSnapshot(request)).shots.find(
+          (shot) => shot.kind === 'match' && shot.out_of_window === true,
+        );
+        return found !== undefined;
+      },
+      { timeout: 15_000, intervals: [250] },
+    )
+    .toBe(true);
+  return found as E2eShot;
+}
+
+test('E2E-09 match preset phases, time limits, flag and zero policies, 25 m target swap', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const bar = page.getByRole('timer', { name: 'Phase timer' });
+  const phase = bar.getByTestId('timer-phase');
+  const summary = page.getByRole('dialog', { name: 'End of session summary' });
+  await openLive(page);
+
+  await test.step('10 m qualification: preparation and sighting, match, end on time', async () => {
+    const preset = await importShortCopy(request, 'issf_10m_ap_qualification', [
+      { duration_s: 6 },
+      // The match is longer than one simulator cycle (11 s), so a match shot comes in time.
+      { duration_s: 12 },
+    ]);
+    await startMatchSession(request, 'E2E-09 10 m qualification', preset, 'issf_10m_air_pistol');
+    await expect(phase).toHaveText('Preparation & sighting');
+    const limit = (await e2eSnapshot(request)).timer?.remaining_us ?? 0;
+    expect(limit).toBeGreaterThan(0);
+    expect(limit).toBeLessThanOrEqual(6_000_000);
+    const sighter = await fireUntil(request, (shot) => shot.kind === 'sighter');
+    expect(sighter.status).toBe('valid');
+    // The time limit ends the phase. The test sends no phase command.
+    await expect(phase).toHaveText('Match', { timeout: 10_000 });
+    const match = await fireUntil(request, (shot) => shot.kind === 'match');
+    expect(match.out_of_window).toBe(false);
+    // The time limit of the last phase ends the session (auto_end).
+    await expect(summary).toBeVisible({ timeout: 20_000 });
+    expect((await e2eSnapshot(request)).status).toBe('ended');
+    await summary.getByRole('button', { name: 'Keep session' }).click();
+  });
+
+  await test.step('25 m precision stage: dry preparation, sighting, zero policy, end', async () => {
+    // The bundled stage uses `flag`. This copy uses `zero` (the ISSF behaviour, docs/12 §3.1).
+    const preset = await importShortCopy(request, 'issf_25m_pistol_precision_stage', [
+      { duration_s: 3 },
+      { windows: { ready_s: 1, attention_delay_s: 1, open_s: 2, between_s: 0 } },
+      {
+        max_shots: 5,
+        out_of_window_policy: 'zero',
+        windows: { count: 1, ready_s: 11, attention_delay_s: 1, open_s: 2, between_s: 0 },
+      },
+    ]);
+    await startMatchSession(request, 'E2E-09 25 m precision stage', preset, 'issf_25m_precision_pistol');
+    await expect(phase).toHaveText('Preparation (dry only)');
+    // The preparation accepts no shot.
+    await request.post('/api/v1/session/action', { data: { name: 'sim.shot' } });
+    await expect
+      .poll(async () => (await e2eSnapshot(request)).rejections?.phase_closed ?? 0)
+      .toBeGreaterThan(0);
+    expect((await e2eSnapshot(request)).shots).toHaveLength(0);
+    await expect(phase).toHaveText('Sighting series', { timeout: 10_000 });
+    // The window schedule of the sighting series ends the phase.
+    await expect(phase).toHaveText('Precision stage', { timeout: 10_000 });
+    await expect(bar).toHaveAttribute('data-window', 'closed');
+    // A shot before the window opens is valid and shows its score, but counts 0.
+    const zeroed = await outOfWindowShot(request);
+    expect(zeroed.status).toBe('valid');
+    expect(zeroed.score_tenths).toBeGreaterThan(0);
+    expect(zeroed.counted_int).toBe(0);
+    expect(zeroed.counted_tenths).toBe(0);
+    await expect(summary).toBeVisible({ timeout: 20_000 });
+    const ended = await e2eSnapshot(request);
+    expect(ended.status).toBe('ended');
+    const matchShots = ended.shots.filter((shot) => shot.kind === 'match' && shot.status === 'valid');
+    const counted = matchShots.reduce((sum, shot) => sum + (shot.counted_int ?? 0), 0);
+    expect(ended.summary?.by_kind.match.total_int).toBe(counted);
+    expect(ended.summary?.by_kind.match.out_of_window).toBeGreaterThanOrEqual(1);
+    await expect(
+      summary.locator('.summary-counts div').filter({ hasText: 'Out of window' }).locator('dd'),
+    ).not.toHaveText('0');
+    await summary.getByRole('button', { name: 'Keep session' }).click();
+  });
+
+  await test.step('25 m full match: flag policy and the target-swap break', async () => {
+    const preset = await importShortCopy(request, 'issf_25m_pistol_full', [
+      { duration_s: 2 },
+      { windows: { ready_s: 1, attention_delay_s: 1, open_s: 2, between_s: 0 } },
+      { max_shots: 5, windows: { count: 1, ready_s: 11, attention_delay_s: 1, open_s: 2, between_s: 0 } },
+      { duration_s: 2 },
+      {
+        max_shots: 1,
+        windows: { shots_per_series: 1, hidden_s: 1, visible_s: 1, ready_s: 1, attention_delay_s: 1 },
+      },
+      {
+        max_shots: 5,
+        windows: {
+          series: 1,
+          hidden_s: 1,
+          visible_s: 1,
+          ready_s: 1,
+          attention_delay_s: 1,
+          between_series_s: 0,
+        },
+      },
+    ]);
+    await startMatchSession(request, 'E2E-09 25 m full match', preset, 'issf_25m_precision_pistol');
+    await expect(phase).toHaveText('Precision stage', { timeout: 15_000 });
+    await expect(bar).toHaveAttribute('data-window', 'closed');
+    // The bundled `flag` policy: the shot is valid and counts with its real score.
+    const flagged = await outOfWindowShot(request);
+    expect(flagged.status).toBe('valid');
+    expect(flagged.score_tenths).toBeGreaterThan(0);
+    expect(flagged.target_id).toBe('issf_25m_precision_pistol');
+    expect(flagged.counted_int).toBe(flagged.score_int);
+    expect(flagged.counted_tenths).toBe(flagged.score_tenths);
+    // The end of the precision stage starts the target-swap break.
+    const dialog = page.getByRole('dialog', { name: 'Target change' });
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    const swap = await e2eSnapshot(request);
+    expect(swap.timer?.kind).toBe('target_swap');
+    expect(swap.target_swap).toMatchObject({
+      from: 'issf_25m_precision_pistol',
+      to: 'issf_25m_rapid_fire_pistol',
+      scale: true,
+    });
+    await expect(dialog).toContainText(
+      'Replace the target face with the 25 m Rapid Fire Pistol target face.',
+    );
+    // The client schedules the voice cue `change_target`.
+    await expect
+      .poll(async () =>
+        (
+          await page
+            .getByTestId('cue-schedule')
+            .locator('li')
+            .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-key') ?? ''))
+        ).some((key) => key.endsWith('|change_target')),
+      )
+      .toBe(true);
+    const before = Math.max(...swap.shots.map((shot) => shot.id));
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(phase).toHaveText('Preparation (dry only)');
+    expect((await e2eSnapshot(request)).target_id).toBe('issf_25m_rapid_fire_pistol');
+    // Each shot after the swap stores the new target.
+    await expect(phase).toHaveText('Sighting series (duel)', { timeout: 10_000 });
+    const rapid = await fireUntil(request, (shot) => shot.id > before);
+    expect(rapid.target_id).toBe('issf_25m_rapid_fire_pistol');
+    await expect(summary).toBeVisible({ timeout: 30_000 });
+    const ended = await e2eSnapshot(request);
+    expect(ended.status).toBe('ended');
+    for (const shot of ended.shots) {
+      expect(shot.target_id, `shot ${shot.id}`).toBe(
+        shot.id > before ? 'issf_25m_rapid_fire_pistol' : 'issf_25m_precision_pistol',
+      );
+    }
+    await summary.getByRole('button', { name: 'Keep session' }).click();
+  });
+});
