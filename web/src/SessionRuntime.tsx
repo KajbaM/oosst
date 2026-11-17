@@ -1,8 +1,8 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { ConformityFlag } from './Conformity';
-import { hasMessage, t, type MessageKey } from './i18n';
+import { hasMessage, t } from './i18n';
 import { formatScore } from './score';
-import type { SessionSummary, ShotKind, Snapshot, SoundEvent, Totals } from './types';
+import type { SessionSummary, SessionWarning, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
 /** Kinds in the order a headline total prefers them. */
 const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter', 'calibration'];
@@ -15,6 +15,18 @@ const KIND_LABELS: Record<ShotKind, string> = {
 };
 
 export { shotLabel } from './shotNumbers';
+
+/**
+ * The text of a session warning (A10). The target has the name of the
+ * target list (`/api/v1/targets`), as in the New session dialog. An
+ * unknown target keeps its id. An unknown code shows the station text.
+ */
+export function warningText(warning: SessionWarning, targets: { id: string; name: string }[]): string {
+  const key = `warnings.${warning.code}`;
+  if (!hasMessage(key)) return warning.message;
+  const target = targets.find((item) => item.id === warning.target_id)?.name ?? warning.target_id;
+  return t(key, { target });
+}
 
 /** The core totals of the main shot kind (match, else practice, …). */
 export function headlineTotals(summary: SessionSummary | null | undefined): Totals | null {
@@ -63,13 +75,15 @@ function clockText(us: number): string {
 
 interface SummaryDialogProps {
   snapshot: Snapshot;
+  /** The target list (`/api/v1/targets`) for the target names of the warnings. */
+  targets?: { id: string; name: string }[];
   onClose: () => void;
   /** Absent when the role cannot discard (FR-NET-003). */
   onDiscard?: () => void;
 }
 
 /** End-of-session summary (FR-SES-004, docs/12 §7). */
-export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDialogProps) {
+export function SessionSummaryDialog({ snapshot, targets = [], onClose, onDiscard }: SummaryDialogProps) {
   const summary = snapshot.summary;
   const rejected = Object.entries(snapshot.rejections ?? {});
   return (
@@ -118,9 +132,7 @@ export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDi
               <ul className="dialog-hint" aria-label={t('warnings.label')}>
                 {snapshot.warnings?.map((warning) => (
                   <li key={`${warning.code}|${warning.t_us}`} title={warning.message}>
-                    {hasMessage(`warnings.${warning.code}`)
-                      ? t(`warnings.${warning.code}` as MessageKey, { target: warning.target_id })
-                      : warning.message}
+                    {warningText(warning, targets)}
                   </li>
                 ))}
               </ul>

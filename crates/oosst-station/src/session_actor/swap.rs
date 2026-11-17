@@ -10,6 +10,9 @@
 //!   for it. Confirm needs the scale.
 //! - `timer.skip` always ends the break. Without a scale it writes a
 //!   warning, and the snapshot counts it (A10).
+//! - When the library does not store the profile of the new target, the
+//!   break continues. The actor writes a warning, and the snapshot counts
+//!   it (A10).
 
 use super::view::{SessionWarning, TargetSwapView};
 use super::Actor;
@@ -18,6 +21,9 @@ use serde_json::json;
 
 /// The warning code of a break that `timer.skip` ended without a scale.
 const SWAP_WITHOUT_SCALE: &str = "swap_without_scale";
+/// The warning code of a calibration profile that the library did not
+/// store at a break.
+const SWAP_PROFILE_FAILED: &str = "swap_profile_failed";
 
 impl Actor {
     /// True when the session has a scale for `target_id`.
@@ -89,6 +95,25 @@ impl Actor {
             t_us: self.clock_us,
         };
         self.snapshot.swap_skips_without_scale += 1;
+        self.push_warning(warning);
+    }
+
+    /// The library did not store the calibration profile of `target_id`.
+    fn warn_profile_failed(&mut self, target_id: String, error: &str) {
+        tracing::warn!(%target_id, %error, "calibration profile of the swap not created");
+        let warning = SessionWarning {
+            code: SWAP_PROFILE_FAILED.to_owned(),
+            message: format!(
+                "The station did not create the calibration profile for {target_id}: {error}"
+            ),
+            target_id,
+            t_us: self.clock_us,
+        };
+        self.snapshot.swap_profile_failures += 1;
+        self.push_warning(warning);
+    }
+
+    fn push_warning(&mut self, warning: SessionWarning) {
         let t_us = warning.t_us;
         self.emit("session.warning", "state", t_us, json!(warning));
         self.snapshot.warnings.push(warning);
@@ -97,7 +122,8 @@ impl Actor {
 }
 
 /// Creates the calibration profiles of the target-swap breaks. The break
-/// view takes the id of its profile. A failed write is logged.
+/// view takes the id of its profile. A failed write is a counted warning
+/// (A10).
 pub(super) async fn create_profiles(actor: &mut Actor, writer: &HistoryWriter) {
     for (equipment_id, target_id) in std::mem::take(&mut actor.pending_profiles) {
         match writer
@@ -115,9 +141,7 @@ pub(super) async fn create_profiles(actor: &mut Actor, writer: &HistoryWriter) {
                     actor.publish_pending = true;
                 }
             }
-            Err(error) => {
-                tracing::warn!(%target_id, %error, "calibration profile of the swap not created");
-            }
+            Err(error) => actor.warn_profile_failed(target_id, &error),
         }
     }
 }

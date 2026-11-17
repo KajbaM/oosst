@@ -180,6 +180,8 @@ export interface Snapshot {
   target_swap?: TargetSwapView | null;
   /** Target-swap breaks that `timer.skip` ended without a scale (A10). */
   swap_skips_without_scale?: number;
+  /** Target-swap breaks whose calibration profile the library did not store (A10). */
+  swap_profile_failures?: number;
   warnings?: SessionWarning[];
 }
 

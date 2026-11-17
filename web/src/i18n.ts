@@ -457,6 +457,7 @@ const en = {
   'swap.error': 'The target change failed: {message}',
   'warnings.label': 'Session warnings',
   'warnings.swap_without_scale': 'Target change to {target} without a scale',
+  'warnings.swap_profile_failed': 'No calibration profile for {target} after the target change',
   'signals.turnOnSound': 'Turn on sound',
   'signals.notPlayed': 'Cues not played: {count}',
   'signals.reason.no_clock': 'No clock sample',

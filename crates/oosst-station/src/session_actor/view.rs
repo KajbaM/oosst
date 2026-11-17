@@ -391,6 +391,10 @@ pub struct Snapshot {
     /// target (FR-MOD-008, A10). Left out when it is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub swap_skips_without_scale: u32,
+    /// The library did not store the calibration profile of the new target
+    /// at a target-swap break (FR-MOD-008, A10). Left out when it is 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub swap_profile_failures: u32,
     /// The warnings of the session (A10). Left out when it is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<SessionWarning>,
@@ -419,7 +423,8 @@ pub struct TargetSwapView {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct SessionWarning {
     /// `swap_without_scale`: `timer.skip` ended a target-swap break
-    /// without a scale for the new target.
+    /// without a scale for the new target. `swap_profile_failed`: the
+    /// library did not store the calibration profile of the new target.
     pub code: String,
     pub target_id: String,
     pub t_us: i64,
@@ -484,6 +489,7 @@ impl Default for Snapshot {
             snippets_dropped: 0,
             target_swap: None,
             swap_skips_without_scale: 0,
+            swap_profile_failures: 0,
             warnings: Vec::new(),
         }
     }

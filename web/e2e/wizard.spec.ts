@@ -598,8 +598,9 @@ test('FR-MOD-008 swap dialog re-locks the scale, and Skip continues without a sc
     page.on('dialog', (confirm) => void confirm.accept());
     await page.getByRole('button', { name: 'End session' }).click();
     const summary = page.getByRole('dialog', { name: 'End of session summary' });
+    // The warning names the target as the New session dialog does (`/api/v1/targets`).
     await expect(summary.getByRole('list', { name: 'Session warnings' })).toHaveText(
-      'Target change to issf_10m_air_rifle without a scale',
+      'Target change to 10 m Air Rifle without a scale',
     );
   } finally {
     await station.stop();

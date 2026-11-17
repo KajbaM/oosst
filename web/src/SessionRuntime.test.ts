@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { headlineTotals, shotLabel } from './SessionRuntime';
-import type { SessionSummary, Shot } from './types';
+import { headlineTotals, shotLabel, warningText } from './SessionRuntime';
+import type { SessionSummary, SessionWarning, Shot } from './types';
 
 const shot = (extra: Partial<Shot>): Shot => ({
   t_us: 0,
@@ -27,5 +27,33 @@ describe('FR-SES-006 session runtime helpers', () => {
     const summary = { by_kind: { sighter: totals(2), match: totals(5) } } as unknown as SessionSummary;
     expect(headlineTotals(summary)?.shots).toBe(5);
     expect(headlineTotals(null)).toBeNull();
+  });
+});
+
+describe('FR-MOD-008 session warnings', () => {
+  const targets = [{ id: 'issf_10m_air_rifle', name: '10 m Air Rifle' }];
+  const warning = (code: string, target_id: string): SessionWarning => ({
+    code,
+    target_id,
+    t_us: 1,
+    message: `station text for ${target_id}`,
+  });
+
+  it('names the target with the name of the target list', () => {
+    expect(warningText(warning('swap_without_scale', 'issf_10m_air_rifle'), targets)).toBe(
+      'Target change to 10 m Air Rifle without a scale',
+    );
+    expect(warningText(warning('swap_profile_failed', 'issf_10m_air_rifle'), targets)).toBe(
+      'No calibration profile for 10 m Air Rifle after the target change',
+    );
+  });
+
+  it('keeps the target id for an unknown target and the station text for an unknown code', () => {
+    expect(warningText(warning('swap_without_scale', 'custom_face'), targets)).toBe(
+      'Target change to custom_face without a scale',
+    );
+    expect(warningText(warning('other', 'issf_10m_air_rifle'), targets)).toBe(
+      'station text for issf_10m_air_rifle',
+    );
   });
 });

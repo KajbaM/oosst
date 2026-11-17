@@ -990,6 +990,7 @@ export default function App() {
           {summaryOpen && snapshot.status === 'ended' && (
             <SessionSummaryDialog
               snapshot={snapshot}
+              targets={targets}
               onClose={() => setSummaryOpen(false)}
               onDiscard={
                 can('session.discard')

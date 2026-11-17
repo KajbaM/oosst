@@ -381,3 +381,66 @@ async fn fr_mod_008_skip_without_a_scale_warns_and_counts() {
     );
     stop(station, &folder);
 }
+
+#[tokio::test]
+async fn fr_mod_008_failed_swap_profile_write_warns_and_counts() {
+    let folder = folder("profile-failure");
+    let station = start(&folder, &["--simulate", BASIC]).await;
+    let port = station.port;
+    let preset = swap_preset(port, None, RAPID_FIRE).await;
+    start_session(port, "simulator", AIR_PISTOL, &preset).await;
+    // Fault injection: the library refuses each new calibration profile.
+    let connection = rusqlite::Connection::open(folder.join("oosst.db")).expect("library");
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .expect("busy timeout");
+    connection
+        .execute_batch(
+            "CREATE TRIGGER refuse_profile BEFORE INSERT ON calibration_profile \
+             BEGIN SELECT RAISE(ABORT, 'test fault'); END;",
+        )
+        .expect("trigger");
+    drop(connection);
+
+    // The break continues, but the failed write is a counted warning (A10).
+    enter_swap(port).await;
+    let mut session = Value::Null;
+    wait_for(
+        "the counted profile failure",
+        Duration::from_secs(5),
+        async || {
+            session = request(port, "GET", SESSION, None).await;
+            session["swap_profile_failures"] == 1
+        },
+    )
+    .await;
+    assert_eq!(
+        session["target_swap"]["profile_id"],
+        Value::Null,
+        "{session}"
+    );
+    let warnings = session["warnings"].as_array().expect("warnings");
+    assert_eq!(warnings.len(), 1, "{session}");
+    assert_eq!(warnings[0]["code"], "swap_profile_failed", "{session}");
+    assert_eq!(warnings[0]["target_id"], RAPID_FIRE, "{session}");
+    assert!(
+        warnings[0]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("test fault")),
+        "{session}"
+    );
+    assert_eq!(profiles(port, RAPID_FIRE).await, Vec::<Value>::new());
+
+    // Confirm continues on the new target.
+    request(
+        port,
+        "POST",
+        ACTION,
+        Some(json!({"name": "target.confirm"})),
+    )
+    .await;
+    let session = request(port, "GET", SESSION, None).await;
+    assert_eq!(session["timer"]["label"], "Second target", "{session}");
+    assert_eq!(session["swap_profile_failures"], 1, "{session}");
+    stop(station, &folder);
+}

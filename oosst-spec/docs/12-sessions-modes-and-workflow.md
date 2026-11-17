@@ -140,6 +140,8 @@ Every shot stores its own `target_id`.
 - In a camera session, the swap dialog offers the wizard single step `scale_lock` inside the break (§3.5). The accepted result is a version with reason `wizard` that applies from now.
 - Confirm (`target.confirm`) needs `scale`. Without it, the station refuses `target.confirm`, and `actions.target_confirm` is false.
 - `timer.skip` always continues. Without `scale`, the station writes a warning `swap_without_scale` to the log and to the snapshot `warnings`, and it counts it in `swap_skips_without_scale` (A10).
+- When the library does not store the profile of the new target, the break continues without `profile_id`. The station writes a warning `swap_profile_failed` to the log and to the snapshot `warnings`, and it counts it in `swap_profile_failures` (A10).
+- The end-of-session summary names the target of a warning with the name of `GET /api/v1/targets`, as the New session dialog does.
 
 ### 3.5 Calibration phase of the calibration wizard
 The calibration wizard (`10` §6, `13` §7.5) runs inside a camera session. The session actor owns the wizard and gives it the camera samples of the session.
