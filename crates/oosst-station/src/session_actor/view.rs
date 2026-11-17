@@ -322,6 +322,12 @@ pub struct Snapshot {
     /// (FR-SCO-005, FR-SES-007, docs/12 §7).
     #[serde(default)]
     pub summary: Option<SessionSummary>,
+    /// Informative final elimination points (FR-MOD-006): the match shot
+    /// numbers after which the core emitted an elimination point. A client
+    /// that connects late or reloads gets them here. The field is left out
+    /// when it is empty, so stored snapshots keep their form (A12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elimination_points: Vec<u32>,
     #[serde(default)]
     pub preview: bool,
     #[serde(default)]
@@ -414,6 +420,7 @@ impl Default for Snapshot {
             phases: Vec::new(),
             timer: None,
             summary: None,
+            elimination_points: Vec::new(),
             preview: false,
             sighter: false,
             actions: SessionActions::default(),

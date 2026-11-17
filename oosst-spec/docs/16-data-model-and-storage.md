@@ -152,7 +152,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | notes | TEXT | |
 | tags_json | TEXT | |
 | conditions_json | TEXT | Location, temperature, mood or sleep, free form |
-| summary_json | TEXT | Derived cache |
+| summary_json | TEXT | Derived cache: the core session summary (`12` §7). It keeps `issf_conform` and the conformity reasons `nonconformities` (FR-MOD-007). A recompute of the shot parts keeps them, because they come from the session timeline. |
 | computed_with | TEXT | Core library version that computed the cache |
 
 **phase**: id, session_id, kind (exactly the `12` §3.1 enum: `free`, `calibration`, `preparation`, `sighting`, `preparation_sighting`, `match`, `timed_series`, `duel`, `final_stage`, `break`; plus `target_swap` for automatic target-change breaks), index, target_id, t_start_us, t_end_us, params_json.

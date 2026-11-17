@@ -576,6 +576,7 @@ impl Actor {
             self.snapshot.rejections.insert(key, *count);
         }
         self.snapshot.summary = Some(summary);
+        self.snapshot.elimination_points = session::elimination_points(engine);
         self.snapshot.actions = available_actions(engine);
         self.snapshot.phase_accepts_shots = Some(engine.current_step.is_some_and(|step| {
             engine

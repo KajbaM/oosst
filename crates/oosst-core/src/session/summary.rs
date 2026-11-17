@@ -156,6 +156,12 @@ pub fn phase_totals(state: &SessionState) -> Vec<PhaseTotals> {
         .collect()
 }
 
+/// The informative final elimination points emitted so far (FR-MOD-006):
+/// match shot numbers in increasing order.
+pub fn elimination_points(state: &SessionState) -> Vec<u32> {
+    state.eliminations.iter().copied().collect()
+}
+
 /// Active session time (excluding pauses) and paused time up to engine time.
 pub fn active_and_paused_us(state: &SessionState) -> (i64, i64) {
     let Some(start) = state.started_us else {
@@ -260,6 +266,12 @@ pub struct TimerView {
     pub elapsed_us: Option<i64>,
     pub remaining_us: Option<i64>,
     pub window: Option<WindowView>,
+    /// Shots still needed to fill the phase quota (FR-LIVE-005); `None`
+    /// when the phase has no quota. Older stored views read `None`. The
+    /// field is left out when it is `None`, so stored views keep their form
+    /// (A12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shots_left: Option<u32>,
     pub timer_running: bool,
     pub active_us: i64,
     pub preview: bool,
@@ -277,6 +289,7 @@ pub fn timer_view(state: &SessionState) -> TimerView {
         elapsed_us: None,
         remaining_us: None,
         window: None,
+        shots_left: None,
         timer_running: false,
         active_us,
         preview: state.preview,
@@ -295,6 +308,10 @@ pub fn timer_view(state: &SessionState) -> TimerView {
         Some((_, phase)) => {
             view.kind = Some(StepKind::Phase(phase.kind));
             view.label = Some(phase.label.clone());
+            let run_index = state.runs.len().saturating_sub(1);
+            view.shots_left = phase
+                .quota()
+                .map(|quota| quota.saturating_sub(state.quota_count(run_index)));
         }
         None => {
             view.kind = Some(StepKind::TargetSwap);

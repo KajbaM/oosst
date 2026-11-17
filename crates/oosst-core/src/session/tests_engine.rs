@@ -683,3 +683,16 @@ fn fr_cal_007_wizard_enters_a_calibration_phase_and_resumes_free_training() {
         Err(SessionError::CalibrationNotAllowed)
     );
 }
+
+#[test]
+fn fr_live_005_timer_view_has_the_remaining_shots_of_the_quota() {
+    let mut sim = Sim::new("issf_10m_ap_qualification");
+    sim.cmd(0, Command::Start);
+    sim.shot(5 * S, score(10, 100));
+    assert_eq!(timer_view(&sim.state).shots_left, None, "no sighter quota");
+    sim.cmd(10 * S, Command::NextPhase);
+    assert_eq!(timer_view(&sim.state).shots_left, Some(60));
+    sim.shot(20 * S, score(10, 100));
+    sim.shot(30 * S, score(9, 90));
+    assert_eq!(timer_view(&sim.state).shots_left, Some(58));
+}

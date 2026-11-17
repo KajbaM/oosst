@@ -15,6 +15,8 @@ mod storage;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_modes;
+#[cfg(test)]
 mod tests_rearm;
 #[cfg(test)]
 mod tests_runtime;

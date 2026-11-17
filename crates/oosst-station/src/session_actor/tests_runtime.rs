@@ -32,7 +32,7 @@ fn manual_actor(preset: &str, input_mode: &str) -> (Actor, broadcast::Receiver<S
 }
 
 /// A camera decision at `t_us` after a fresh on-target trace (re-armed).
-fn camera_shot(actor: &mut Actor, t_us: i64, x_mm: f64) -> Result<u32, String> {
+pub(super) fn camera_shot(actor: &mut Actor, t_us: i64, x_mm: f64) -> Result<u32, String> {
     actor.set_manual_clock(t_us);
     actor.trace_gate.end_episode();
     actor
