@@ -1,0 +1,25 @@
+/* Signal output (FR-MOD-004, docs/12 §3.3): light frame, sound button, count. */
+.light-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 14px solid transparent;
+  pointer-events: none;
+}
+.light-frame.light-green {
+  border-color: var(--signal-green);
+}
+.light-frame.light-red {
+  border-color: var(--signal-red);
+}
+.sound-button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.sound-button.sound-on {
+  visibility: hidden;
+}
+.signals-not-played {
+  color: var(--orange);
+  font-size: 12px;
+}

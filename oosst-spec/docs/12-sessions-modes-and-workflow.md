@@ -110,6 +110,15 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
   | `end_of_hold` | "End of hold" |
 
 - **Beep pattern ids:** `short` (100 ms at 1 kHz), `long` (500 ms at 1 kHz), `double` (2 × 100 ms, 100 ms gap), `triple`.
+  - *Refined 2026-11-17 (Q-MOD-13).* `triple` is 3 × 100 ms at 1 kHz with 100 ms gaps.
+- *Refined 2026-11-17 (FR-MOD-004, ADR-015): client output.*
+  - The client converts `signal.cue.t_us` to its clock with the ping/pong offset (`17` §3.9) and starts the output at that time. When a new clock sample moves the time by more than 2 ms before the cue time, the client schedules the cue again.
+  - Beeps use Web Audio. The ±20 ms rule applies to the scheduled start of a beep and of a light frame. Speech synthesis has a start delay that the client cannot control, so voice cues have a lower accuracy.
+  - A light cue shows a frame in green or red around the window for 1 s.
+  - A cue that comes before the first clock sample of the session waits for the sample. A cue that comes more than 500 ms after its time is not played, for example a replay after a reconnect.
+  - The browser starts audio only after a user gesture. Until then, the live view shows "Turn on sound", and the client does not play beeps.
+  - The client counts each cue that it does not play, with a reason, and the live view shows the count (A10).
+  - *Implementation state (2026-11-17):* the web client plays beeps and light frames (`web/src/cueScheduler.ts`, `web/src/signalAudio.ts`). It does not play voice cues yet: it counts them as not played. The choice play, visual or mute is not applied yet.
 
 ### 3.4 Target-swap break
 When a phase's `target_id` differs from the current target (for example the 25 m Pistol precision → rapid stage), the station does the following before the phase starts:

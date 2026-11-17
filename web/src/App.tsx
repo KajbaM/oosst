@@ -59,6 +59,8 @@ import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import TargetView from './TargetView';
 import TimerBar from './TimerBar';
+import SignalOutput from './SignalOutput';
+import { signalOutput } from './cueOutput';
 import { liveTimer } from './timerCountdown';
 import type {
   AimPoint,
@@ -289,6 +291,8 @@ export default function App() {
       url: stationSocketUrl(),
       spikeDelay: defaultAt<boolean>('display.spike_delay'),
       onStatus: setStreamStatus,
+      // FR-MOD-004: a new clock sample can move the time of a scheduled cue.
+      onClock: () => signalOutput.clockChanged(),
       onEvent: (event: WireEvent) => {
         if (!active) return;
         if (event.type === 'aim.retract') {
@@ -303,6 +307,9 @@ export default function App() {
           // FR-LIVE-005: the core timer view, 4 times per second. Only the
           // timer bar reads it, so the live view does not render again.
           liveTimer.set(event.data);
+        } else if (event.type === 'signal.cue') {
+          // FR-MOD-004: schedule the cue at its time on the client clock.
+          signalOutput.receive(event.data);
         } else if (event.type === 'shot.updated' && isShot(event.data)) {
           // Edits, renumbering and follow-through carry the full record.
           const updated = event.data;
@@ -357,9 +364,11 @@ export default function App() {
         }
       },
     });
+    signalOutput.attach(stream);
     stream.start();
     return () => {
       active = false;
+      signalOutput.attach(null);
       window.cancelAnimationFrame(frame);
       stream.stop();
       traceRef.current = null;
@@ -764,6 +773,11 @@ export default function App() {
                 </span>
                 {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
                 <TimerBar />
+                <SignalOutput
+                  active={
+                    Boolean(snapshot.session_id) && ['created', 'running', 'paused'].includes(snapshot.status)
+                  }
+                />
                 {snapshot.preview && <span className="mode-flag">PREVIEW</span>}
                 {snapshot.sighter && <span className="mode-flag">SIGHTERS</span>}
               </div>

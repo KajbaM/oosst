@@ -48,9 +48,6 @@ const SNAPSHOT_CHANNELS: [&str; 2] = ["state", "episode"];
 const SNAPSHOT_EXCLUDED_KINDS: [&str; 2] = ["error", "log"];
 /// Window of the session-clock estimate (see [`Hub::session_offset_us`]).
 const CLOCK_WINDOW_US: i64 = 2_000_000;
-/// A session time this far below the newest one starts a new session clock
-/// (FR-MOD-004). A smaller step back is the normal order of aim and state.
-const CLOCK_RESTART_US: i64 = 1_000_000;
 /// How far back an `aim.retract` may reach (provisional samples are
 /// retracted one frame later, docs/08 §6.2).
 const RETRACT_SEARCH: usize = 64;
@@ -345,8 +342,8 @@ struct Inner {
     held: Option<Arc<Entry>>,
     /// (station µs, station µs − session µs) of recent events.
     clock: VecDeque<(i64, i64)>,
-    /// The newest session time in `clock`.
-    clock_newest_t_us: Option<i64>,
+    /// `session_id` of the last `state` event: a new id restarts the session clock.
+    clock_session: Option<Value>,
     counters: Counters,
 }
 
@@ -397,7 +394,7 @@ impl Hub {
                 next_client: 0,
                 held: None,
                 clock: VecDeque::new(),
-                clock_newest_t_us: None,
+                clock_session: None,
                 counters: Counters::default(),
             }),
             config,
@@ -460,16 +457,15 @@ impl Hub {
         // episode and timer events can carry an earlier time.
         // A new session starts its clock at 0: the offsets of the old session
         // must not stay in the minimum (FR-MOD-004).
-        if (event.ch == AIM || event.ch == "state")
-            && inner
-                .clock_newest_t_us
-                .is_some_and(|newest| event.t_us < newest - CLOCK_RESTART_US)
-        {
-            inner.clock.clear();
-            inner.clock_newest_t_us = None;
+        if event.ch == "state" {
+            if let Some(session) = event.data.get("session_id") {
+                if inner.clock_session.as_ref() != Some(session) {
+                    inner.clock.clear();
+                    inner.clock_session = Some(session.clone());
+                }
+            }
         }
         if event.t_us > 0 && (event.ch == AIM || event.ch == "state") {
-            inner.clock_newest_t_us = Some(inner.clock_newest_t_us.unwrap_or(0).max(event.t_us));
             inner.clock.push_back((station_us, station_us - event.t_us));
             while inner.clock.len() > 512
                 || inner

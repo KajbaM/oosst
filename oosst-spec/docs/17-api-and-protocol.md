@@ -351,7 +351,7 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
 - The client converts `t_us` to its clock as `t_us + session_offset_us − offset`.
 - The client measures end-to-end latency for live aim samples only (≤ 2 s old). It does not measure replayed samples.
 - `client.perf` also accepts `rtt_ms`, `offset_ms`, `gaps`, `aim_received` and `reconnects`. The station keeps the last report of each client. `GET /api/v1/diagnostics` shows it in `stream.hub.clients[].perf`.
-- *Added 2026-11-17 (FR-MOD-004).* A new session starts its clock at 0. When an `aim` or `state` event has a session time more than 1 s below the newest session time of the estimate, the station clears the estimate. Until the next event with `t_us` > 0, `session_offset_us` is null. Reason: the minimum keeps the offset of the old session for 2 s, and the clients then schedule the first cues of the new session at a wrong time.
+- *Added 2026-11-17 (FR-MOD-004).* A new session starts its clock at 0. When a `state` event has a `session_id` that is different from the last `state` event, the station clears the estimate. Until the next event with `t_us` > 0, `session_offset_us` is null. Reason: the minimum keeps the offset of the old session for 2 s, and the clients then schedule the first cues of the new session at a wrong time.
 - *Added 2026-11-17 (FR-MOD-004).* When a `state` message has a new `session_id`, the client forgets its session offset and sends 4 pings at 250 ms intervals. A signal cue waits until the client has a session offset.
 
 **Signal cues (§3.5).** *Added 2026-11-17 (FR-MOD-004).*

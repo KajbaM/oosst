@@ -223,3 +223,80 @@ test('FR-MOD-007 summary and History show the conformity reasons', async ({ page
   await expect(stored).toContainText('Not ISSF-conform');
   await expect(stored.getByRole('listitem')).toHaveText(reasons);
 });
+
+/** Scheduled cue times of one page, by cue key (FR-MOD-004). */
+async function scheduledCues(page: Page): Promise<Map<string, { stationUs: number; epochMs: number }>> {
+  const items = await page
+    .getByTestId('cue-schedule')
+    .locator('li')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        key: node.getAttribute('data-key') ?? '',
+        stationUs: Number(node.getAttribute('data-station-us')),
+        epochMs: Number(node.getAttribute('data-epoch-ms')),
+      })),
+    );
+  return new Map(items.map((item) => [item.key, { stationUs: item.stationUs, epochMs: item.epochMs }]));
+}
+
+test('FR-MOD-004 two clients schedule one cue within 20 ms', async ({ browser, request }) => {
+  test.setTimeout(90_000);
+  // Series cues: voice ready at the start, voice attention at 2 s, light
+  // green and beep short at 3 s (window open), light red at 5 s (close).
+  const preset = await importPreset(request, 'Short cues', [
+    {
+      kind: 'timed_series',
+      label: 'Short cue series',
+      shot_kind: 'match',
+      duration_s: null,
+      max_shots: null,
+      series_size: 5,
+      accept_shots: true,
+      windows: {
+        type: 'series',
+        count: 1,
+        shots: 5,
+        ready_s: 2,
+        attention_delay_s: 1,
+        open_s: 2,
+        between_s: 1,
+      },
+      end_when: ['time'],
+      out_of_window_policy: 'flag',
+      signals: [],
+    },
+  ]);
+  const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+  const pages = await Promise.all(contexts.map((context) => context.newPage()));
+  await Promise.all(pages.map((page) => openLive(page)));
+  await startSession(request, 'Cue sync', preset);
+  // Each client shows the light frame of the window open.
+  for (const page of pages) {
+    await expect(page.getByTestId('light-frame')).toHaveAttribute('data-colour', 'green', {
+      timeout: 10_000,
+    });
+  }
+  // Voice cues come with group 7, so the voice cues are not scheduled yet.
+  const sent = ['green', 'short', 'red'];
+  await expect
+    .poll(async () => {
+      const [first, second] = await Promise.all(pages.map((page) => scheduledCues(page)));
+      return sent.filter((value) =>
+        [...first.keys()].some((key) => key.endsWith(`|${value}`) && second.has(key)),
+      );
+    })
+    .toEqual(sent);
+  const [first, second] = await Promise.all(pages.map((page) => scheduledCues(page)));
+  for (const [key, one] of first) {
+    const other = second.get(key);
+    if (!other) continue;
+    // The scheduled play times on the station clock differ by 20 ms or less.
+    expect(Math.abs(one.stationUs - other.stationUs), key).toBeLessThanOrEqual(20_000);
+    // Both pages run on this computer, so the wall clocks agree too.
+    expect(Math.abs(one.epochMs - other.epochMs), key).toBeLessThanOrEqual(20);
+    // The cue time is the session time of the cue on the station clock.
+    expect(Number.isFinite(one.stationUs) && one.stationUs > 0, key).toBe(true);
+  }
+  await action(request, 'session.end');
+  await Promise.all(contexts.map((context) => context.close()));
+});

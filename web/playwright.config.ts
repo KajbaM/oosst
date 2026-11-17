@@ -41,7 +41,13 @@ export default defineConfig({
       testMatch: /(equipment|presets)\.spec\.ts/,
       dependencies: ['shared-station'],
     },
-    { name: 'session-modes', testMatch: /modes\.spec\.ts/, dependencies: ['equipment-switch'] },
+    // The signal test needs Web Audio without a user gesture (ADR-015).
+    {
+      name: 'session-modes',
+      testMatch: /modes\.spec\.ts/,
+      dependencies: ['equipment-switch'],
+      use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
+    },
     { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
     { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
   ],

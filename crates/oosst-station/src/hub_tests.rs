@@ -517,23 +517,27 @@ fn fr_net_005_session_offset_is_the_minimum_recent_arrival_delay() {
 
 /// FR-MOD-004: a new session starts its clock at 0. The offsets of the old
 /// session do not stay in the estimate, so the clients schedule the cues of
-/// the new session at once with the new offset.
+/// the new session at once with the new offset. This is true also when the
+/// old session was shorter than 1 s.
 #[test]
 fn fr_mod_004_new_session_clock_replaces_the_old_offset() {
     let hub = hub(HubConfig::default());
     let start = hub.0.started;
     let at = |us: u64| start + Duration::from_micros(us);
-    hub.ingest(aim(4_000_000, 0.0), at(4_500_000));
+    let state =
+        |t_us: i64, session: &str| event("state", "state", t_us, json!({"session_id": session}));
+    hub.ingest(state(0, "a"), at(4_300_000));
+    hub.ingest(aim(200_000, 0.0), at(4_500_000));
     // The old session ended: its state keeps the frozen session time.
-    hub.ingest(event("state", "state", 4_100_000, json!({})), at(4_700_000));
-    assert_eq!(hub.session_offset_us(), Some(500_000));
+    hub.ingest(state(300_000, "a"), at(4_700_000));
+    assert_eq!(hub.session_offset_us(), Some(4_300_000));
     // The new session starts at station 5 000 000 µs.
-    hub.ingest(event("state", "state", 0, json!({})), at(5_001_000));
+    hub.ingest(state(0, "b"), at(5_001_000));
     assert_eq!(hub.session_offset_us(), None);
     hub.ingest(aim(10_000, 0.0), at(5_012_000));
     assert_eq!(hub.session_offset_us(), Some(5_002_000));
-    // A small step back (an aim sample older than the last state) keeps the estimate.
-    hub.ingest(event("state", "state", 40_000, json!({})), at(5_041_000));
+    // A state of the same session keeps the estimate.
+    hub.ingest(state(40_000, "b"), at(5_041_000));
     hub.ingest(aim(30_000, 0.0), at(5_042_000));
     assert_eq!(hub.session_offset_us(), Some(5_001_000));
 }
