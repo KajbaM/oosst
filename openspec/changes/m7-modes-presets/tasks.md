@@ -50,7 +50,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 ## 9. E2E-09 and the requirements that are done (FR-MOD-003, FR-MOD-009)
 
 - [x] 9.1 Add the Playwright test `E2E-09 match preset phases, time limits, flag and zero policies, 25 m target swap`. Use short copies of `issf_10m_ap_qualification`, `issf_25m_pistol_precision_stage` and `issf_25m_pistol_full`, imported through the presets API. Verify: it passes against the simulator.
-- [ ] 9.2 Confirm the core tests of FR-MOD-003 (`fr_mod_003_*`) and FR-MOD-009 (`fr_mod_009_*`). These requirements are done and their tests carry the ids. Verify: `cargo test -p oosst-core -- fr_mod_003 fr_mod_009` passes.
+- [x] 9.2 Confirm the core tests of FR-MOD-003 (`fr_mod_003_*`) and FR-MOD-009 (`fr_mod_009_*`). These requirements are done and their tests carry the ids. Verify: `cargo test -p oosst-core -- fr_mod_003 fr_mod_009` passes.
 
 ## 10. Verification
 
