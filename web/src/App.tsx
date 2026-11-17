@@ -58,6 +58,8 @@ import SessionStats from './SessionStats';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import TargetView from './TargetView';
+import TimerBar from './TimerBar';
+import { liveTimer } from './timerCountdown';
 import type {
   AimPoint,
   CameraSettingsSnapshot,
@@ -67,6 +69,7 @@ import type {
   Snapshot,
   Shot,
   Target,
+  TimerView,
   TraceRender,
   TraceSettingsConfig,
   WireEvent,
@@ -84,6 +87,10 @@ const defaultSnapshot: Snapshot = {
 
 function isSnapshot(value: unknown): value is Snapshot {
   return typeof value === 'object' && value !== null && 'status' in value && 'shots' in value;
+}
+
+function isTimerView(value: unknown): value is TimerView {
+  return typeof value === 'object' && value !== null && 'timer_running' in value && 'remaining_us' in value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -254,6 +261,7 @@ export default function App() {
         lastShotNumber = Math.max(lastShotNumber, shot.number);
       }
       setSnapshot(next);
+      liveTimer.set(next.timer);
       setSelectedTarget(next.target_id);
       refreshTrace();
     };
@@ -291,6 +299,10 @@ export default function App() {
           if (pushAim(liveTrace, event)) refreshTrace();
         } else if (event.type === 'state' && isSnapshot(event.data)) {
           acceptSnapshot(event.data);
+        } else if (event.type === 'timer' && isTimerView(event.data)) {
+          // FR-LIVE-005: the core timer view, 4 times per second. Only the
+          // timer bar reads it, so the live view does not render again.
+          liveTimer.set(event.data);
         } else if (event.type === 'shot.updated' && isShot(event.data)) {
           // Edits, renumbering and follow-through carry the full record.
           const updated = event.data;
@@ -557,8 +569,6 @@ export default function App() {
   const totalTenths = totals?.total_tenths ?? 0;
   const average = totals?.shots ? (totalTenths / totals.shots / 10).toFixed(1) : '—';
   const actions = snapshot.actions;
-  const phaseLabel = snapshot.timer?.label ?? null;
-  const remainingUs = snapshot.timer?.remaining_us ?? null;
   const targetName = targets.find((item) => item.id === snapshot.target_id)?.name ?? '10 m Air Pistol';
   const sampleTimes = useCallback(
     () => (traceRef.current ? (JSON.parse(traceRef.current.sample_times_json()) as number[]) : []),
@@ -753,12 +763,7 @@ export default function App() {
                   {snapshot.status.toUpperCase()}
                 </span>
                 {snapshot.preset_name && <span data-testid="preset-name">{snapshot.preset_name}</span>}
-                {phaseLabel && (
-                  <span className="phase-label" aria-label="Current phase">
-                    {phaseLabel}
-                    {remainingUs !== null && ` · ${clock(remainingUs)} left`}
-                  </span>
-                )}
+                <TimerBar />
                 {snapshot.preview && <span className="mode-flag">PREVIEW</span>}
                 {snapshot.sighter && <span className="mode-flag">SIGHTERS</span>}
               </div>
@@ -1030,7 +1035,12 @@ export default function App() {
                 <DistancePanel shots={activeShots} mode={scoreMode} elapsedUs={snapshot.elapsed_us} />
               ) : (
                 <>
-                  <ShotSummary shots={activeShots} metrics={liveMetrics} mode={scoreMode} />
+                  <ShotSummary
+                    shots={activeShots}
+                    metrics={liveMetrics}
+                    mode={scoreMode}
+                    eliminationPoints={snapshot.elimination_points}
+                  />
                   <LivePanel
                     live={liveView?.live ?? null}
                     controlMs={analysisPreferences.control_ms}
@@ -1109,6 +1119,7 @@ export default function App() {
                             running={snapshot.status === 'running'}
                             mode={scoreMode}
                             onReplay={openHistory}
+                            eliminationPoints={snapshot.elimination_points}
                           />
                         </>
                       ) : sideTab === 'stats' ? (

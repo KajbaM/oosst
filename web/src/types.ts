@@ -62,13 +62,34 @@ export interface SessionSummary {
   active_us: number;
   paused_us: number;
   issf_conform: boolean;
+  /** Why the session is not ISSF-conform (FR-MOD-007); absent in older summaries. */
+  nonconformities?: NonConformity[];
+}
+
+/** A core conformity reason (docs/12 §7): `{"<reason>": {"step": n}}`. */
+export type NonConformity = Partial<Record<NonConformityReason, { step: number }>>;
+export type NonConformityReason = 'paused_timed_match' | 'time_extended' | 'wait_skipped';
+
+/** The window of a windowed phase (core `WindowView`). */
+export interface WindowView {
+  series_index: number;
+  cycle: number;
+  open: boolean;
+  /** Time until the window opens (closed) or closes (open). */
+  remaining_us: number;
 }
 
 export interface TimerView {
   status: string;
+  /** A preset phase, or the target swap break (core `StepKind`). */
+  kind?: 'target_swap' | { phase: string } | null;
   label: string | null;
   elapsed_us: number | null;
   remaining_us: number | null;
+  /** The open window, or the next window (FR-LIVE-005). */
+  window?: WindowView | null;
+  /** Shots still needed to fill the phase quota; null without a quota. */
+  shots_left?: number | null;
   timer_running: boolean;
   active_us: number;
   preview: boolean;
@@ -139,6 +160,8 @@ export interface Snapshot {
   preset_name?: string | null;
   timer?: TimerView | null;
   summary?: SessionSummary | null;
+  /** Match shot numbers with an elimination point after them (FR-MOD-006). */
+  elimination_points?: number[];
   preview?: boolean;
   sighter?: boolean;
   actions?: SessionActions;

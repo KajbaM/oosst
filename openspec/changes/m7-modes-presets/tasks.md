@@ -26,9 +26,9 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 5. Timer bar, elimination markers and conformity (FR-LIVE-005, FR-MOD-006, FR-MOD-007)
 
-- [ ] 5.1 Add tests: vitest `fr_live_005_countdown_shows_tenths_under_10_s`; station `fr_mod_006_snapshot_keeps_elimination_points` and `fr_mod_007_history_summary_keeps_the_conformity_reasons`; Playwright `FR-LIVE-005 timer bar shows tenths, remaining shots and the window state`, `FR-MOD-006 final shows elimination markers` and `FR-MOD-007 summary and History show the conformity reasons`. Verify: they fail first.
-- [ ] 5.2 Add the elimination points to the session snapshot. Keep the conformity reasons in the stored summary. Verify: the station tests of 5.1 pass.
-- [ ] 5.3 Add the timer bar (phase, countdown, remaining shots, window state, also in distance mode), the elimination markers and the conformity reasons with i18n labels. Verify: the vitest and Playwright tests of 5.1 pass. Update docs/13 §5.1.
+- [x] 5.1 Add tests: vitest `fr_live_005_countdown_shows_tenths_under_10_s`; station `fr_mod_006_snapshot_keeps_elimination_points` and `fr_mod_007_history_summary_keeps_the_conformity_reasons`; Playwright `FR-LIVE-005 timer bar shows tenths, remaining shots and the window state`, `FR-MOD-006 final shows elimination markers` and `FR-MOD-007 summary and History show the conformity reasons`. Verify: they fail first.
+- [x] 5.2 Add the elimination points to the session snapshot. Keep the conformity reasons in the stored summary. Verify: the station tests of 5.1 pass.
+- [x] 5.3 Add the timer bar (phase, countdown, remaining shots, window state, also in distance mode), the elimination markers and the conformity reasons with i18n labels. Verify: the vitest and Playwright tests of 5.1 pass. Update docs/13 §5.1.
 
 ## 6. Cue scheduler, beeps and light frame (FR-MOD-004)
 

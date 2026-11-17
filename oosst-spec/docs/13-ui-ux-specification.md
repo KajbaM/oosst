@@ -144,6 +144,16 @@ Actions: **Start**, Cancel.
 - Sound: beeps or voice ("Start", "Stop", "Load") with configurable volume.
 - An optional full-window coloured frame: green = window open, red = stop. This is used for duel/rapid drills.
 
+*Refined 2026-11-17 (FR-LIVE-005, FR-MOD-006, FR-MOD-007).* Implementation of the timer bar, the elimination markers and the conformity flag:
+- The timer bar is in the session bar, after the session status. It shows the phase label, the countdown, the remaining shots and the window state. A target swap break shows the label "Target change".
+- The values come from the core timer view (`timer_view`, `17` §3.5): `remaining_us`, `shots_left` and `window`. The station sends the view 4 times per second on the `timer` channel. Between two views the client counts down with its own clock. It does not go below 0, and it does not change the window state. A stopped timer (pause) does not move.
+- The countdown shows `mm:ss` at 10 s or more and `ss.t` under 10 s. The value is truncated, so the countdown never shows more time than is left.
+- `shots_left` is the phase quota minus the shots that fill the quota (`12` §3.2). A phase without a quota shows no remaining shots.
+- The window state shows "Window closed" and the time until the window opens, or "Window open" and the time until it closes. Only windowed phases show it.
+- Distance mode keeps the timer bar, with a larger text.
+- Elimination markers (FR-MOD-006): the snapshot field `elimination_points` holds the match shot numbers after which the core emitted an elimination point. The series strip shows a marker after the dot of that shot. The live shot list shows a marker row between that shot and the next shot. A client that connects late or reloads gets the markers from the snapshot.
+- Conformity flag (FR-MOD-007): the end-of-session summary and the History session heading show "ISSF-conform" or "Not ISSF-conform", from the stored summary (`issf_conform`). Below "Not ISSF-conform", a list shows one label per core reason in `nonconformities`: `paused_timed_match`, `time_extended` and `wait_skipped`. The labels are in the i18n catalogue.
+
 **Keyboard shortcuts** (configurable; shown with `?`). Shortcuts familiar from SCATT are kept where browsers allow:
 
 | Key | Action |

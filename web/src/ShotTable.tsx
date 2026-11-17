@@ -1,9 +1,9 @@
-import { memo } from 'react';
+import { Fragment, memo } from 'react';
 import { Ban, CircleCheck, Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { formatMetricValue, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
 import { t } from './i18n';
-import { shotLabel, shotName } from './shotNumbers';
+import { endsElimination, shotLabel, shotName } from './shotNumbers';
 import { shotDirection } from './ShotSummary';
 import type { Shot } from './types';
 import { jsonCodec, useViewSetting } from './viewSettings';
@@ -77,7 +77,11 @@ interface Props {
   selected?: number | null;
   /** Live lists the newest shot first; History lists the shots in time order. */
   newestFirst?: boolean;
+  /** Match shot numbers with an elimination point after them (FR-MOD-006). */
+  eliminationPoints?: number[];
 }
+
+const NO_POINTS: number[] = [];
 
 /**
  * Session shot log with the per-client column choice (FR-LIVE-003,
@@ -95,6 +99,7 @@ const ShotTable = memo(function ShotTable({
   onExclude,
   selected = null,
   newestFirst = true,
+  eliminationPoints = NO_POINTS,
 }: Props) {
   const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, SCATT_COLUMNS);
   const all = availableColumns();
@@ -199,80 +204,93 @@ const ShotTable = memo(function ShotTable({
           </tr>
         </thead>
         <tbody>
-          {(newestFirst ? [...shots].reverse() : shots).map((shot) => (
-            <tr
-              key={shot.number}
-              className={
-                [
-                  shot.status === 'deleted' && 'shot-deleted',
-                  shot.status === 'excluded' && 'shot-excluded',
-                  shot.number === selected && 'selected',
-                ]
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              }
-              data-number={shot.number}
-              data-status={shot.status ?? 'valid'}
-              data-kind={shot.kind ?? 'practice'}
-            >
-              {columns.map((column) => (
-                <td key={column.key} data-column={column.key}>
-                  {cell(shot, column.key)}
+          {(newestFirst ? [...shots].reverse() : shots).map((shot) => {
+            // The marker row sits between the shot and the next shot.
+            const marker = endsElimination(shot, eliminationPoints) && (
+              <tr className="elimination-row" data-after={shot.display_number}>
+                <td colSpan={columns.length + 1}>
+                  {t('elimination.marker', { number: shot.display_number ?? 0 })}
                 </td>
-              ))}
-              <td className="row-actions">
-                <button
-                  className="button button-secondary icon-button"
-                  aria-label={t('shot.replay', { shot: shotName(shot) })}
-                  title={t('shot.replay', { shot: shotName(shot) })}
-                  onClick={() => onReplay(shot.number)}
+              </tr>
+            );
+            return (
+              <Fragment key={shot.number}>
+                {newestFirst && marker}
+                <tr
+                  className={
+                    [
+                      shot.status === 'deleted' && 'shot-deleted',
+                      shot.status === 'excluded' && 'shot-excluded',
+                      shot.number === selected && 'selected',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                  data-number={shot.number}
+                  data-status={shot.status ?? 'valid'}
+                  data-kind={shot.kind ?? 'practice'}
                 >
-                  <Play size={13} />
-                </button>
-                {onExclude &&
-                  shot.status !== 'deleted' &&
-                  (shot.status === 'excluded' ? (
-                    <button
-                      className="button button-secondary icon-button"
-                      aria-label={t('shot.include', { shot: shotName(shot) })}
-                      title={t('shot.include', { shot: shotName(shot) })}
-                      onClick={() => onExclude(shot, false)}
-                    >
-                      <CircleCheck size={13} />
-                    </button>
-                  ) : (
-                    <button
-                      className="button button-secondary icon-button"
-                      aria-label={t('shot.exclude', { shot: shotName(shot) })}
-                      title={t('shot.exclude', { shot: shotName(shot) })}
-                      onClick={() => onExclude(shot, true)}
-                    >
-                      <Ban size={13} />
-                    </button>
+                  {columns.map((column) => (
+                    <td key={column.key} data-column={column.key}>
+                      {cell(shot, column.key)}
+                    </td>
                   ))}
-                {onEdit &&
-                  (shot.status === 'deleted' ? (
+                  <td className="row-actions">
                     <button
                       className="button button-secondary icon-button"
-                      aria-label={t('shot.restore', { shot: shotName(shot) })}
-                      title="Restore shot"
-                      onClick={() => onEdit('shot.restore', shot.id ?? shot.number - 1)}
+                      aria-label={t('shot.replay', { shot: shotName(shot) })}
+                      title={t('shot.replay', { shot: shotName(shot) })}
+                      onClick={() => onReplay(shot.number)}
                     >
-                      <RotateCcw size={13} />
+                      <Play size={13} />
                     </button>
-                  ) : (
-                    <button
-                      className="button button-secondary icon-button"
-                      aria-label={t('shot.delete', { shot: shotName(shot) })}
-                      title="Delete shot"
-                      onClick={() => onEdit('shot.delete', shot.id ?? shot.number - 1)}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  ))}
-              </td>
-            </tr>
-          ))}
+                    {onExclude &&
+                      shot.status !== 'deleted' &&
+                      (shot.status === 'excluded' ? (
+                        <button
+                          className="button button-secondary icon-button"
+                          aria-label={t('shot.include', { shot: shotName(shot) })}
+                          title={t('shot.include', { shot: shotName(shot) })}
+                          onClick={() => onExclude(shot, false)}
+                        >
+                          <CircleCheck size={13} />
+                        </button>
+                      ) : (
+                        <button
+                          className="button button-secondary icon-button"
+                          aria-label={t('shot.exclude', { shot: shotName(shot) })}
+                          title={t('shot.exclude', { shot: shotName(shot) })}
+                          onClick={() => onExclude(shot, true)}
+                        >
+                          <Ban size={13} />
+                        </button>
+                      ))}
+                    {onEdit &&
+                      (shot.status === 'deleted' ? (
+                        <button
+                          className="button button-secondary icon-button"
+                          aria-label={t('shot.restore', { shot: shotName(shot) })}
+                          title="Restore shot"
+                          onClick={() => onEdit('shot.restore', shot.id ?? shot.number - 1)}
+                        >
+                          <RotateCcw size={13} />
+                        </button>
+                      ) : (
+                        <button
+                          className="button button-secondary icon-button"
+                          aria-label={t('shot.delete', { shot: shotName(shot) })}
+                          title="Delete shot"
+                          onClick={() => onEdit('shot.delete', shot.id ?? shot.number - 1)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ))}
+                  </td>
+                </tr>
+                {!newestFirst && marker}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

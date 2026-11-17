@@ -11,6 +11,20 @@ import type { Shot } from './types';
 export type SeriesStatistics = SessionStatistics['series'][number];
 
 /**
+ * True for the match shot after which the core emitted an elimination
+ * point (FR-MOD-006). `points` holds the match shot numbers of the
+ * session snapshot.
+ */
+export function endsElimination(shot: Shot, points: readonly number[]): boolean {
+  return (
+    shot.kind === 'match' &&
+    shot.status !== 'deleted' &&
+    shot.display_number != null &&
+    points.includes(shot.display_number)
+  );
+}
+
+/**
  * The shots that count in totals and statistics (FR-SES-005). The core
  * rule decides: deleted, unscored and excluded shots do not count. They
  * stay in the shot list.

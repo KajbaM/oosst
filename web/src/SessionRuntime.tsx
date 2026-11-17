@@ -1,4 +1,5 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
+import { ConformityFlag } from './Conformity';
 import { formatScore } from './score';
 import type { SessionSummary, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
@@ -110,11 +111,8 @@ export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDi
                 <dt>Discarded episodes</dt>
                 <dd>{snapshot.episodes_discarded ?? 0}</dd>
               </div>
-              <div>
-                <dt>ISSF conform</dt>
-                <dd>{summary.issf_conform ? 'Yes' : 'No'}</dd>
-              </div>
             </dl>
+            <ConformityFlag summary={summary} />
             {rejected.length > 0 && (
               <p className="dialog-hint">
                 Rejected sounds: {rejected.map(([reason, count]) => `${reason} ${count}`).join(', ')}

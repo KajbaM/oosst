@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { errorMessage, requestJson } from './api';
+import { ConformityFlag } from './Conformity';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
 import type { DeletedSession } from './HistoryDelete';
 import { formatScore } from './score';
@@ -465,6 +466,7 @@ export default function HistoryView({
                     {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} min · {detail.target.name}
                     {detail.lane && <> · {laneLabel(detail.lane)}</>}
                   </p>
+                  {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
                 </div>
                 <div className="history-session-actions">
                   <button

@@ -1,0 +1,40 @@
+/* Timer bar (FR-LIVE-005, docs/13 §5.1). */
+.timer-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--lime);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.timer-countdown {
+  min-width: 5ch;
+  font:
+    600 15px/1 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}
+.timer-shots {
+  color: var(--soft);
+}
+.timer-window {
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-weight: 600;
+}
+.timer-window.window-open {
+  background: var(--lime);
+  color: var(--surface);
+}
+.timer-window.window-closed {
+  background: var(--orange);
+  color: var(--surface);
+}
+/* Distance mode (FR-LIVE-004): the timer stays readable from 1-3 m. */
+.app-shell.distance-mode .timer-bar {
+  font-size: 20px;
+}
+.app-shell.distance-mode .timer-countdown {
+  font-size: 34px;
+}

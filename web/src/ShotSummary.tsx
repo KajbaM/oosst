@@ -1,9 +1,17 @@
-import { memo, useMemo } from 'react';
+import { Fragment, memo, useMemo } from 'react';
 import { shot_direction_json } from '../pkg/oosst_wasm';
 import { formatMetricValue, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, formatTotal, type ScoreMode } from './scoreMode';
 import type { SessionStatistics } from './SessionStats';
-import { seriesShots, type SeriesStatistics, seriesTitle, sessionStatistics, shotLabel } from './shotNumbers';
+import { t } from './i18n';
+import {
+  endsElimination,
+  seriesShots,
+  type SeriesStatistics,
+  seriesTitle,
+  sessionStatistics,
+  shotLabel,
+} from './shotNumbers';
 import type { Shot } from './types';
 import './ShotSummary.css';
 
@@ -42,14 +50,23 @@ interface Props {
   shots: Shot[];
   metrics: MetricCollection | null;
   mode: ScoreMode;
+  /** Match shot numbers with an elimination point after them (FR-MOD-006). */
+  eliminationPoints?: number[];
 }
+
+const NO_POINTS: number[] = [];
 
 /**
  * Last-shot card and series strip (FR-LIVE-003, docs/13 §5.1): the score
  * with the X badge, the direction arrow and clock position, the key metrics
  * T, 10.0, S1 and DA, and the current series as dots coloured by score.
  */
-const ShotSummary = memo(function ShotSummary({ shots, metrics, mode }: Props) {
+const ShotSummary = memo(function ShotSummary({
+  shots,
+  metrics,
+  mode,
+  eliminationPoints = NO_POINTS,
+}: Props) {
   const { stats, series, seriesShots } = useMemo(() => currentSeries(shots), [shots]);
   const last = shots.at(-1);
   const direction = last ? shotDirection(last) : null;
@@ -96,11 +113,20 @@ const ShotSummary = memo(function ShotSummary({ shots, metrics, mode }: Props) {
         {/* One dot per shot of the core series; the planned size is not known here. */}
         <span className="series-dots" aria-label={`${seriesShots.length} shots`}>
           {seriesShots.map((shot) => (
-            <i
-              key={shot.number}
-              className={`series-dot ${scoreBand(shot.score_int)}`}
-              title={`${shotLabel(shot, false)}: ${formatShotScore(shot, mode)}`}
-            />
+            <Fragment key={shot.number}>
+              <i
+                className={`series-dot ${scoreBand(shot.score_int)}`}
+                title={`${shotLabel(shot, false)}: ${formatShotScore(shot, mode)}`}
+              />
+              {endsElimination(shot, eliminationPoints) && (
+                <i
+                  className="elimination-marker"
+                  role="img"
+                  aria-label={t('elimination.marker', { number: shot.display_number ?? 0 })}
+                  title={t('elimination.marker', { number: shot.display_number ?? 0 })}
+                />
+              )}
+            </Fragment>
           ))}
         </span>
         <span className="series-count">{seriesShots.length}</span>

@@ -2414,8 +2414,7 @@ td {
   color: var(--orange);
   font-weight: 600;
 }
-.mode-flag,
-.phase-label {
+.mode-flag {
   color: var(--lime);
   font-size: 12px;
 }
@@ -2440,6 +2439,34 @@ td {
 }
 .summary-counts dd {
   margin: 0;
+}
+/* ISSF-conformity flag (FR-MOD-007). */
+.conformity {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.conformity[data-conform='false'] strong {
+  color: var(--orange);
+}
+.conformity ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--soft);
+}
+/* Elimination point marker (FR-MOD-006). */
+.elimination-marker {
+  align-self: stretch;
+  width: 3px;
+  min-height: 12px;
+  border-radius: 1px;
+  background: var(--orange);
+}
+.elimination-row td {
+  padding: 2px 8px;
+  border-top: 2px solid var(--orange);
+  color: var(--orange);
+  font-size: 11px;
+  font-weight: 600;
 }
 .discard-toast .button {
   font-size: 12px;

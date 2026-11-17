@@ -29,16 +29,20 @@ export default defineConfig({
   // The wizard tests start their own simulator stations. Their shots pass
   // the aiming gate only when the simulated camera gets enough CPU time, so
   // they run last, one test at a time, when no other test runs.
+  // The mode tests (timer bar, elimination markers, conformity) run timed
+  // sessions and read the live view. A session of a parallel test replaces
+  // their session, so they run alone, after the equipment-switch tests.
   // E2E-11 starts its own station with LAN access on. It runs after the
   // wizard tests, so its station does not take CPU time from them.
   projects: [
-    { name: 'shared-station', testIgnore: /(equipment|presets|wizard|lanPairing)\.spec\.ts/ },
+    { name: 'shared-station', testIgnore: /(equipment|presets|modes|wizard|lanPairing)\.spec\.ts/ },
     {
       name: 'equipment-switch',
       testMatch: /(equipment|presets)\.spec\.ts/,
       dependencies: ['shared-station'],
     },
-    { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['equipment-switch'] },
+    { name: 'session-modes', testMatch: /modes\.spec\.ts/, dependencies: ['equipment-switch'] },
+    { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
     { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
   ],
   webServer: {

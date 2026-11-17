@@ -439,6 +439,19 @@ const en = {
   'targets.preview': 'Preview of {name}',
   'targets.summary': '{rings} rings · Black {black} mm · Card {width} × {height} mm',
   'targets.loadError': 'Could not load the targets: {message}',
+  'timer.label': 'Phase timer',
+  'timer.targetSwap': 'Target change',
+  'timer.shotsLeft': 'Shots left: {count}',
+  'timer.window.closesIn': 'Window open · {time}',
+  'timer.window.opensIn': 'Window closed · {time}',
+  'elimination.marker': 'Elimination point after shot {number}',
+  'conformity.label': 'ISSF conformity',
+  'conformity.conform': 'ISSF-conform',
+  'conformity.notConform': 'Not ISSF-conform',
+  'conformity.reason.paused_timed_match': 'Paused in a timed match phase',
+  'conformity.reason.time_extended': 'Time extended in a match phase',
+  'conformity.reason.wait_skipped': 'Wait time skipped in a match phase',
+  'conformity.reason.unknown': 'Changed timing: {reason}',
 } as const;
 
 export type MessageKey = keyof typeof en;
