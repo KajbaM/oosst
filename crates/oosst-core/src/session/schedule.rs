@@ -121,14 +121,32 @@ impl TimelineItem {
 }
 
 /// Deterministic draws for random durations: ChaCha8 seeded with the session
-/// seed, one stream per plan step (A15, docs/14 §1).
-pub(crate) struct Draws(ChaCha8Rng);
+/// seed, one stream per plan step (A15, docs/14 §1). The timeline preview
+/// (FR-MOD-005) uses the bounds instead: every random duration at its
+/// minimum, or every random duration at its maximum.
+pub(crate) struct Draws(Source);
+
+enum Source {
+    Seeded(Box<ChaCha8Rng>),
+    Min,
+    Max,
+}
 
 impl Draws {
     pub fn new(seed: u64, step: usize) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         rng.set_stream(step as u64);
-        Self(rng)
+        Self(Source::Seeded(Box::new(rng)))
+    }
+
+    /// Each random duration takes its minimum.
+    pub fn min() -> Self {
+        Self(Source::Min)
+    }
+
+    /// Each random duration takes its maximum.
+    pub fn max() -> Self {
+        Self(Source::Max)
     }
 
     /// Duration in µs; a missing duration is 0. Random ranges are uniform over
@@ -140,12 +158,32 @@ impl Draws {
             Some(DurationSpec::Random { random }) => {
                 let lo = secs_to_us(random[0]);
                 let hi = secs_to_us(random[1]).max(lo);
-                let span = u128::from((hi - lo) as u64) + 1;
-                let pick = (u128::from(self.0.next_u64()) * span) >> 64;
-                lo + pick as i64
+                match &mut self.0 {
+                    Source::Seeded(rng) => {
+                        let span = u128::from((hi - lo) as u64) + 1;
+                        let pick = (u128::from(rng.next_u64()) * span) >> 64;
+                        lo + pick as i64
+                    }
+                    Source::Min => lo,
+                    Source::Max => hi,
+                }
             }
         }
     }
+}
+
+/// The timeline of a target-swap step: voice `change_target` at the step
+/// start (docs/12 §3.4).
+pub(crate) fn target_swap_timeline() -> Vec<TimelineItem> {
+    vec![TimelineItem {
+        anchor: Anchor::At(0),
+        event: TimelineEvent::Cue {
+            signal_type: SignalType::Voice,
+            value: "change_target".into(),
+            implicit: true,
+        },
+        done: false,
+    }]
 }
 
 struct Builder {

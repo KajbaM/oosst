@@ -169,7 +169,15 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 ## 6. Custom presets and drills
 - The **preset editor** (Settings → Presets) edits every field of §3: phases, windows and signals.
 - A timeline preview shows the total duration and the signal times.
+  - *Refined 2026-11-17 (FR-MOD-005).* The core calculates the preview with `oosst_core::session::preset_timeline`. It uses the run plan and the schedule builder of the engine, so the preview and the engine agree. The function is pure (A1).
+  - `oosst-wasm` exports it as `preset_timeline_json(preset_json, session_target_id)`. The output is `{ok, problems, timeline}`. `timeline` is null when the preset is not valid.
+  - Each time is a range `{min_us, max_us}` in µs. The two values are equal for fixed durations. For a random duration, `min_us` uses the minimum of each range and `max_us` uses the maximum.
+  - `timeline.steps[]` is the run plan: `step`, `kind` (phase kind or `target_swap`), `phase_index`, `label`, `target_id`, `end_when`, `start` (from the session start), `duration` and `windows[]`. Each window has `series_index`, `cycle`, `capacity`, `open` and `close`, from the step start.
+  - `duration` is null when the step has no time limit: a target swap, or a phase that ends only on shots or manually. A phase with `shots` or `manual` in `end_when` can end before its limit.
+  - `timeline.signals[]` has every cue of the engine, also the implicit window cues and `change_target`. Each cue has `step`, `type`, `value`, `implicit`, `offset` (from the step start) and `at` (from the session start). `offset` and `at` are null for a `phase_end` cue of a step without a time limit: the cue comes when the step ends.
+  - `timeline.total` is the sum of the step limits. A step without a time limit counts as 0. Then `timeline.open_ended` is true, and the session can take longer.
 - Validation catches problems such as a window shorter than 1 s or missing shot limits.
+  - *Refined 2026-11-17 (FR-MOD-005).* `oosst-wasm` exports the core validator as `validate_preset_json(preset_json)`. The output is `{ok, problems}`. Each problem has `path` and `message`. `path` is the JSON path of the field, for example `phases[0].windows.open_s`. `path` is null when the JSON does not parse. The station validates again on save.
 - Presets are exported and imported as JSON.
 
 ## 7. Session summary (at end, and in Replay)

@@ -435,6 +435,57 @@ pub fn tracking_quality_json(valid: f64, expected: f64) -> String {
     }
 }
 
+/// Parses and validates a preset with the core rules (FR-MOD-005, docs/12
+/// §6). The result is the parsed preset, or the list of problems.
+fn checked_preset(
+    preset_json: &str,
+) -> Result<oosst_core::session::Preset, Vec<serde_json::Value>> {
+    use oosst_core::session::{Preset, PresetError};
+    let problem = |path: Option<String>, message: String| serde_json::json!({ "path": path, "message": message });
+    let preset: Preset = serde_json::from_str(preset_json).map_err(|error| {
+        vec![problem(
+            None,
+            PresetError::Parse(error.to_string()).to_string(),
+        )]
+    })?;
+    match preset.validate() {
+        Ok(()) => Ok(preset),
+        Err(PresetError::Invalid(problems)) => Err(problems
+            .iter()
+            .map(|p| problem(Some(p.path()), p.to_string()))
+            .collect()),
+        Err(error) => Err(vec![problem(None, error.to_string())]),
+    }
+}
+
+/// The core preset validator for the preset editor (FR-MOD-005). Returns
+/// `{"ok": bool, "problems": [{"path", "message"}]}`. `path` is the JSON
+/// path of the field, for example `phases[0].windows.open_s`, or `null`
+/// when the JSON does not parse.
+#[wasm_bindgen]
+pub fn validate_preset_json(preset_json: &str) -> String {
+    let problems = checked_preset(preset_json).err().unwrap_or_default();
+    serde_json::json!({ "ok": problems.is_empty(), "problems": problems }).to_string()
+}
+
+/// The timeline preview of a preset, calculated by the core from the
+/// engine schedule builder (FR-MOD-005, docs/12 §6). Returns
+/// `{"ok": true, "problems": [], "timeline": {...}}`, or `ok` false with
+/// the problems of `validate_preset_json` and `timeline` null.
+/// `session_target_id` is the target of the New session dialog.
+#[wasm_bindgen]
+pub fn preset_timeline_json(preset_json: &str, session_target_id: &str) -> String {
+    match checked_preset(preset_json) {
+        Ok(preset) => serde_json::json!({
+            "ok": true,
+            "problems": [],
+            "timeline": oosst_core::session::preset_timeline(&preset, session_target_id),
+        }),
+        Err(problems) => serde_json::json!({ "ok": false, "problems": problems, "timeline": null }),
+    }
+    .to_string()
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -668,6 +719,53 @@ mod tests {
     }
 
     use super::score_json;
+
+    #[test]
+    fn fr_mod_005_wasm_validator_and_timeline_preview() {
+        let preset = include_str!("../../../oosst-spec/data/presets/drill_shot_after_beep.json");
+        let valid: serde_json::Value =
+            serde_json::from_str(&super::validate_preset_json(preset)).expect("JSON");
+        assert_eq!(valid, serde_json::json!({ "ok": true, "problems": [] }));
+        let preview: serde_json::Value =
+            serde_json::from_str(&super::preset_timeline_json(preset, "")).expect("JSON");
+        assert_eq!(preview["ok"], true);
+        let timeline = &preview["timeline"];
+        assert_eq!(timeline["total"]["min_us"], 230_000_000);
+        assert_eq!(timeline["total"]["max_us"], 270_000_000);
+        assert_eq!(timeline["open_ended"], false);
+        assert_eq!(timeline["steps"][0]["kind"], "timed_series");
+        assert_eq!(
+            timeline["steps"][0]["windows"][0]["open"]["max_us"],
+            8_000_000
+        );
+        let beep = timeline["signals"]
+            .as_array()
+            .expect("signals")
+            .iter()
+            .find(|s| s["type"] == "beep")
+            .expect("beep");
+        assert_eq!(beep["value"], "short");
+        assert_eq!(beep["at"]["min_us"], 4_000_000);
+
+        // A window shorter than 1 s gives the core problem at its field.
+        let short = preset.replace("\"open_s\": 10", "\"open_s\": 0.5");
+        assert_ne!(short, preset);
+        for result in [
+            super::validate_preset_json(&short),
+            super::preset_timeline_json(&short, ""),
+        ] {
+            let value: serde_json::Value = serde_json::from_str(&result).expect("JSON");
+            assert_eq!(value["ok"], false);
+            assert_eq!(value["problems"][0]["path"], "phases[0].windows.open_s");
+            let message = value["problems"][0]["message"].as_str().expect("message");
+            assert!(message.contains("open_s must be at least 1 s"), "{message}");
+        }
+        let broken: serde_json::Value =
+            serde_json::from_str(&super::preset_timeline_json("{", "")).expect("JSON");
+        assert_eq!(broken["ok"], false);
+        assert_eq!(broken["problems"][0]["path"], serde_json::Value::Null);
+        assert_eq!(broken["timeline"], serde_json::Value::Null);
+    }
 
     #[test]
     fn fr_sco_003_wasm_wrapper_uses_core_scorer() {

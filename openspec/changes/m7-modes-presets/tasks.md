@@ -11,8 +11,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 2. Timeline preview in the core (FR-MOD-005)
 
-- [ ] 2.1 Add core tests `fr_mod_005_timeline_total_of_fixed_durations`, `fr_mod_005_timeline_random_durations_have_min_and_max` and `fr_mod_005_timeline_signal_times_match_the_engine_cues`. Verify: they fail first.
-- [ ] 2.2 Add the pure timeline function from the schedule builder. Export it and the preset validator from `oosst-wasm`. Verify: tests 2.1 pass and a WASM test calls both exports. Update docs/12 §6.
+- [x] 2.1 Add core tests `fr_mod_005_timeline_total_of_fixed_durations`, `fr_mod_005_timeline_random_durations_have_min_and_max` and `fr_mod_005_timeline_signal_times_match_the_engine_cues`. Verify: they fail first.
+- [x] 2.2 Add the pure timeline function from the schedule builder. Export it and the preset validator from `oosst-wasm`. Verify: tests 2.1 pass and a WASM test calls both exports. Update docs/12 §6.
 
 ## 3. Presets and Targets pages (FR-SET-007, FR-MOD-005)
 

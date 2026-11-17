@@ -19,6 +19,7 @@ mod preset;
 mod schedule;
 mod shots;
 mod summary;
+mod timeline;
 mod validate;
 
 pub use engine::{
@@ -40,6 +41,9 @@ pub use summary::{
     timer_view, totals_by_kind, totals_by_kind_of, upcoming_cues, PhaseTotals, SeriesRow,
     SessionSummary, TimerView, Totals, UpcomingCue, WindowView,
 };
+pub use timeline::{
+    preset_timeline, PresetTimeline, TimeRange, TimelineSignal, TimelineStep, TimelineWindow,
+};
 pub use validate::{PhaseProblem, PresetError, PresetProblem};
 
 #[cfg(test)]
@@ -50,3 +54,5 @@ mod tests_presets;
 mod tests_props;
 #[cfg(test)]
 mod tests_support;
+#[cfg(test)]
+mod tests_timeline;

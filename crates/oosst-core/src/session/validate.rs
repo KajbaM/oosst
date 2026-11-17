@@ -57,6 +57,22 @@ impl fmt::Display for PresetProblem {
     }
 }
 
+impl PresetProblem {
+    /// The JSON path of the field with the problem, for example
+    /// `phases[1].windows.open_s` (FR-MOD-005). A problem of a signal gives
+    /// `phases[i].signals`. A problem of a final stage gives
+    /// `phases[i].windows.stages[].shots`, because the problem has no stage
+    /// index.
+    pub fn path(&self) -> String {
+        match self {
+            Self::WrongSchema(_) => "schema".into(),
+            Self::InvalidId(_) => "id".into(),
+            Self::NoPhases => "phases".into(),
+            Self::Phase { phase, problem } => format!("phases[{phase}].{}", problem.field()),
+        }
+    }
+}
+
 /// Phase-level problems (docs/12 §3.1, §3.2, §6).
 #[derive(Clone, Debug, PartialEq)]
 pub enum PhaseProblem {
@@ -99,6 +115,37 @@ pub enum PhaseProblem {
     /// A negative `phase_end` offset needs a known phase end (duration or windows).
     CountdownWithoutLimit,
     EmptyTargetId,
+}
+
+impl PhaseProblem {
+    /// The field of the phase with the problem, relative to the phase.
+    pub fn field(&self) -> String {
+        match self {
+            Self::EmptyEndWhen | Self::TimeEndWithoutLimit | Self::ShotsEndWithoutQuota => {
+                "end_when".into()
+            }
+            Self::DurationWithoutTimeEnd | Self::DurationWithWindows => "duration_s".into(),
+            Self::MaxShotsWithoutShotsEnd | Self::MaxShotsExceedsWindows { .. } => {
+                "max_shots".into()
+            }
+            Self::ShotsEndWithoutAcceptShots => "accept_shots".into(),
+            Self::MissingShotKind => "shot_kind".into(),
+            Self::ZeroSeriesSize => "series_size".into(),
+            Self::InvalidNumber {
+                field: "duration_s",
+            } => "duration_s".into(),
+            Self::InvalidNumber { field: "offset_s" }
+            | Self::WindowSignalWithoutWindows
+            | Self::SignalOffsetOutsidePhase
+            | Self::CountdownWithoutLimit => "signals".into(),
+            Self::InvalidNumber { field }
+            | Self::RandomRangeReversed { field }
+            | Self::WindowTooShort { field }
+            | Self::ZeroCount { field } => format!("windows.{field}"),
+            Self::EliminationNotIncreasing => "windows.elimination_after_shots".into(),
+            Self::EmptyTargetId => "target_id".into(),
+        }
+    }
 }
 
 impl fmt::Display for PhaseProblem {
