@@ -5,7 +5,7 @@
  * saved JSON (A11). This module only converts the control text. The core
  * validates the document and calculates the timeline through WASM (A2).
  */
-import type { MessageKey } from './i18n';
+import { hasMessage, type MessageKey } from './i18n';
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
 export interface JsonObject {
@@ -210,6 +210,79 @@ export const SIGNAL_VALUES: Record<string, readonly string[]> = {
   beep: ['short', 'long', 'double', 'triple'],
   light: ['green', 'red'],
 };
+
+/**
+ * The catalogue key of each choice label, by field key (FR-UI-005). The
+ * key `windows` holds the window types. A term that has a label in the
+ * catalogue keeps that label, for example the start modes.
+ */
+const CHOICE_LABELS: Record<string, Record<string, MessageKey>> = {
+  scoring_totals: {
+    integer: 'presetEditor.totals.integer',
+    decimal: 'presetEditor.totals.decimal',
+    discipline_default: 'presetEditor.totals.discipline_default',
+  },
+  start: { auto: 'presets.start.auto', manual: 'presets.start.manual' },
+  kind: {
+    free: 'presetEditor.kind.free',
+    calibration: 'presetEditor.kind.calibration',
+    preparation: 'presetEditor.kind.preparation',
+    sighting: 'presetEditor.kind.sighting',
+    preparation_sighting: 'presetEditor.kind.preparation_sighting',
+    match: 'presetEditor.kind.match',
+    timed_series: 'presetEditor.kind.timed_series',
+    duel: 'presetEditor.kind.duel',
+    final_stage: 'presetEditor.kind.final_stage',
+    break: 'presetEditor.kind.break',
+  },
+  shot_kind: {
+    match: 'presetEditor.shotKind.match',
+    sighter: 'presetEditor.shotKind.sighter',
+    practice: 'presetEditor.shotKind.practice',
+    calibration: 'presetEditor.shotKind.calibration',
+  },
+  end_when: {
+    time: 'presetEditor.endWhen.time',
+    shots: 'presetEditor.endWhen.shots',
+    manual: 'presetEditor.endWhen.manual',
+  },
+  out_of_window_policy: {
+    flag: 'presetEditor.policy.flag',
+    zero: 'presetEditor.policy.zero',
+    reject: 'presetEditor.policy.reject',
+  },
+  windows: {
+    series: 'presetEditor.windowType.series',
+    duel: 'presetEditor.windowType.duel',
+    final_series: 'presetEditor.windowType.final_series',
+  },
+  at: {
+    phase_start: 'presetEditor.at.phase_start',
+    phase_end: 'presetEditor.at.phase_end',
+    window_open: 'presetEditor.at.window_open',
+    window_close: 'presetEditor.at.window_close',
+    series_start: 'presetEditor.at.series_start',
+  },
+  type: {
+    voice: 'presetEditor.signalType.voice',
+    beep: 'presetEditor.signalType.beep',
+    light: 'presetEditor.signalType.light',
+  },
+};
+
+/** The catalogue key of the label of `choice` in the field `fieldKey`, else undefined. */
+export function choiceLabel(fieldKey: string, choice: string): MessageKey | undefined {
+  return CHOICE_LABELS[fieldKey]?.[choice];
+}
+
+/**
+ * The catalogue key of the label of a suggested signal value, else
+ * undefined. The key is `signals.<type>.<value>`, as for the cue output.
+ */
+export function signalValueLabel(type: string, value: string): MessageKey | undefined {
+  const key = `signals.${type}.${value}`;
+  return hasMessage(key) ? key : undefined;
+}
 
 type Segment = string | number;
 

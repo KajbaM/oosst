@@ -4,8 +4,17 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync, preset_timeline_json } from '../pkg/oosst_wasm';
+import { t } from './i18n';
 import PresetEditor from './PresetEditor';
-import { formatRange, type JsonObject, type TimeRange } from './presetForm';
+import {
+  PHASE_FIELDS,
+  SIGNAL_VALUES,
+  choiceLabel,
+  formatRange,
+  signalValueLabel,
+  type JsonObject,
+  type TimeRange,
+} from './presetForm';
 
 declare global {
   // React's act() environment flag for non-RTL tests.
@@ -110,6 +119,54 @@ describe('FR-MOD-005 preset editor', () => {
     }
     expect(saved.length).toBe(count);
   }, 60_000);
+
+  it('fr_ui_005_editor_choice_labels_come_from_the_catalogue', async () => {
+    await render(sample());
+    const keys = new Set<string>();
+    const selects = Array.from(container.querySelectorAll('[role="tabpanel"] select'));
+    for (const select of selects as HTMLSelectElement[]) {
+      const path = select.closest('[data-field]')?.getAttribute('data-field') ?? '';
+      const key = path.replace(/^.*\./, '');
+      for (const option of Array.from(select.options)) {
+        // The empty choice and Yes/No of a toggle have their own catalogue texts.
+        if (['', 'true', 'false'].includes(option.value)) continue;
+        keys.add(key);
+        const label = choiceLabel(key, option.value);
+        expect(label, `${path} ${option.value}`).toBeDefined();
+        expect(option.textContent, `${path} ${option.value}`).toBe(t(label!));
+        expect(option.textContent, `${path} ${option.value}`).not.toBe(option.value);
+      }
+    }
+    expect([...keys].sort()).toEqual([
+      'at',
+      'kind',
+      'out_of_window_policy',
+      'scoring_totals',
+      'shot_kind',
+      'start',
+      'type',
+      'windows',
+    ]);
+    const flags = PHASE_FIELDS.find((field) => field.key === 'end_when')?.choices ?? [];
+    const groups = container.querySelectorAll('[data-field$=".end_when"] .preset-flags');
+    expect(groups.length).toBe(4);
+    for (const group of Array.from(groups)) {
+      const texts = Array.from(group.querySelectorAll('label')).map((label) => label.textContent);
+      expect(texts).toEqual(flags.map((flag) => t(choiceLabel('end_when', flag)!)));
+      for (const flag of flags) expect(texts).not.toContain(flag);
+    }
+    // The suggested signal values keep the raw value and show the catalogue text.
+    const suggestions = Array.from(container.querySelectorAll('#preset-signal-values option'));
+    const values = Object.entries(SIGNAL_VALUES).flatMap(([type, list]) =>
+      list.map((value) => ({ value, label: t(signalValueLabel(type, value)!) })),
+    );
+    expect(
+      suggestions.map((option) => ({
+        value: option.getAttribute('value'),
+        label: option.getAttribute('label'),
+      })),
+    ).toEqual(values);
+  });
 
   it('fr_mod_005_editor_shows_the_core_problem_at_the_field', async () => {
     await render(sample());

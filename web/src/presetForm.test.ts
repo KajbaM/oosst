@@ -2,7 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initSync, validate_preset_json } from '../pkg/oosst_wasm';
+import { t } from './i18n';
 import {
+  PHASE_FIELDS,
+  PRESET_FIELDS,
+  SIGNAL_FIELDS,
+  SIGNAL_VALUES,
+  WINDOW_TYPES,
+  choiceLabel,
   controls,
   fieldKeys,
   fieldText,
@@ -14,6 +21,7 @@ import {
   newPhase,
   problemField,
   setAt,
+  signalValueLabel,
   toggleFlag,
   windowsOfType,
   type Control,
@@ -210,5 +218,49 @@ describe('FR-MOD-005 preset editor form model', () => {
     expect(formatRange({ min_us: 4_000_000, max_us: 8_000_000 })).toBe('0:04.0–0:08.0');
     expect(formatRange({ min_us: 5_400_000_000, max_us: 5_400_000_000 })).toBe('90:00.0');
     expect(formatRange(null)).toBe('—');
+  });
+
+  it('fr_ui_005_each_choice_and_signal_value_has_a_catalogue_label', () => {
+    const lists: [string, readonly string[]][] = [
+      ...[...PRESET_FIELDS, ...PHASE_FIELDS, ...SIGNAL_FIELDS]
+        .filter((field) => field.choices)
+        .map((field): [string, readonly string[]] => [field.key, field.choices ?? []]),
+      ['windows', WINDOW_TYPES],
+    ];
+    expect(lists.map(([key]) => key).sort()).toEqual([
+      'at',
+      'end_when',
+      'kind',
+      'out_of_window_policy',
+      'scoring_totals',
+      'shot_kind',
+      'start',
+      'type',
+      'windows',
+    ]);
+    for (const [key, choices] of lists) {
+      const labels = choices.filter(Boolean).map((choice) => {
+        const label = choiceLabel(key, choice);
+        expect(label, `${key} ${choice}`).toBeDefined();
+        expect(t(label!), `${key} ${choice}`).not.toBe(choice);
+        return t(label!);
+      });
+      // Each choice of a list has its own label.
+      expect(new Set(labels).size, key).toBe(labels.length);
+    }
+    for (const [type, values] of Object.entries(SIGNAL_VALUES)) {
+      for (const value of values) {
+        const label = signalValueLabel(type, value);
+        expect(label, `${type} ${value}`).toBe(`signals.${type}.${value}`);
+        expect(t(label!)).not.toBe(value);
+      }
+    }
+    // A term that has a label in the catalogue keeps that label.
+    expect(choiceLabel('start', 'auto')).toBe('presets.start.auto');
+    expect(choiceLabel('start', 'manual')).toBe('presets.start.manual');
+    expect(signalValueLabel('voice', 'change_target')).toBe('signals.voice.change_target');
+    expect(signalValueLabel('light', 'green')).toBe('signals.light.green');
+    expect(choiceLabel('kind', 'unknown')).toBeUndefined();
+    expect(signalValueLabel('voice', 'unknown')).toBeUndefined();
   });
 });

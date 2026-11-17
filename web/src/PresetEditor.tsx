@@ -10,6 +10,7 @@ import {
   SIGNAL_VALUES,
   STAGE_FIELDS,
   WINDOW_TYPES,
+  choiceLabel,
   fieldText,
   fieldValue,
   formatRange,
@@ -19,6 +20,7 @@ import {
   newSignal,
   newStage,
   setAt,
+  signalValueLabel,
   toggleFlag,
   windowFields,
   windowsOfType,
@@ -88,6 +90,10 @@ function FieldView(props: {
   const { doc, path, field, problems, onChange } = props;
   const value = getAt(doc, path);
   const set = (next: Json | undefined) => onChange(path, next);
+  const label = (choice: string) => {
+    const key = choiceLabel(field.key, choice);
+    return key ? t(key) : choice;
+  };
   let control: React.ReactNode;
   if (field.kind === 'boolean') {
     control = (
@@ -103,7 +109,7 @@ function FieldView(props: {
               checked={Array.isArray(value) && value.includes(flag)}
               onChange={() => set(toggleFlag(value, flag))}
             />
-            {flag}
+            {label(flag)}
           </label>
         ))}
       </span>
@@ -114,7 +120,7 @@ function FieldView(props: {
       if (choice === 'true') return t('presetEditor.yes');
       if (choice === 'false') return t('presetEditor.no');
       if (choice === '') return t(field.empty === 'null' ? 'presetEditor.none' : 'presetEditor.default');
-      return choice;
+      return label(choice);
     };
     control = (
       <select
@@ -192,11 +198,14 @@ function PhaseView(props: {
               onChange={(event) => onChange(`${base}.windows`, windowsOfType(event.target.value))}
             >
               <option value="">{t('presetEditor.none')}</option>
-              {WINDOW_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
+              {WINDOW_TYPES.map((type) => {
+                const key = choiceLabel('windows', type);
+                return (
+                  <option key={type} value={type}>
+                    {key ? t(key) : type}
+                  </option>
+                );
+              })}
             </select>
           </label>
         </div>
@@ -439,11 +448,12 @@ export default function PresetEditor(props: {
               </button>
             </div>
             <datalist id="preset-signal-values">
-              {Object.values(SIGNAL_VALUES)
-                .flat()
-                .map((value) => (
-                  <option key={value} value={value} />
-                ))}
+              {Object.entries(SIGNAL_VALUES).flatMap(([type, values]) =>
+                values.map((value) => {
+                  const key = signalValueLabel(type, value);
+                  return <option key={value} value={value} label={key ? t(key) : value} />;
+                }),
+              )}
             </datalist>
           </>
         )}
