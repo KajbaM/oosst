@@ -362,3 +362,46 @@ test('FR-MOD-004 visual and mute choices change only this client', async ({ brow
   await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
   await Promise.all(contexts.map((context) => context.close()));
 });
+
+/** A free phase with a manual end; `targetId` = undefined keeps the session target. */
+const freePhase = (label: string, targetId?: string): Phase => ({
+  kind: 'free',
+  label,
+  shot_kind: 'practice',
+  duration_s: null,
+  max_shots: null,
+  series_size: 10,
+  accept_shots: true,
+  windows: null,
+  end_when: ['manual'],
+  out_of_window_policy: 'flag',
+  signals: [],
+  ...(targetId ? { target_id: targetId } : {}),
+});
+
+test('FR-MOD-008 swap dialog confirms the new target', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const preset = await importPreset(request, 'Short target swap', [
+    freePhase('First target'),
+    freePhase('Second target', 'issf_25m_rapid_fire_pistol'),
+  ]);
+  await openLive(page);
+  await startSession(request, 'Target swap', preset);
+  const dialog = page.getByRole('dialog', { name: 'Target change' });
+  await expect(dialog).toHaveCount(0);
+  await action(request, 'session.phase.next');
+  // The break shows the swap dialog. The simulator scale applies, so Confirm is enabled.
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Replace the target face with the 25 m Rapid Fire Pistol target face.');
+  await expect(dialog).toContainText('The simulator scale applies.');
+  await expect(dialog.getByRole('button', { name: 'Re-lock scale' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Skip' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Confirm' }).click();
+  // The next phase starts on the new target.
+  await expect(dialog).toHaveCount(0);
+  const bar = page.getByRole('timer', { name: 'Phase timer' });
+  await expect(bar.getByTestId('timer-phase')).toHaveText('Second target');
+  const snapshot = (await runtimeSnapshot(request)) as RuntimeSnapshot & { target_id: string };
+  expect(snapshot.target_id).toBe('issf_25m_rapid_fire_pistol');
+  await action(request, 'session.end');
+});

@@ -1,5 +1,6 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { ConformityFlag } from './Conformity';
+import { hasMessage, t, type MessageKey } from './i18n';
 import { formatScore } from './score';
 import type { SessionSummary, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
@@ -113,6 +114,17 @@ export function SessionSummaryDialog({ snapshot, onClose, onDiscard }: SummaryDi
               </div>
             </dl>
             <ConformityFlag summary={summary} />
+            {Boolean(snapshot.warnings?.length) && (
+              <ul className="dialog-hint" aria-label={t('warnings.label')}>
+                {snapshot.warnings?.map((warning) => (
+                  <li key={`${warning.code}|${warning.t_us}`} title={warning.message}>
+                    {hasMessage(`warnings.${warning.code}`)
+                      ? t(`warnings.${warning.code}` as MessageKey, { target: warning.target_id })
+                      : warning.message}
+                  </li>
+                ))}
+              </ul>
+            )}
             {rejected.length > 0 && (
               <p className="dialog-hint">
                 Rejected sounds: {rejected.map(([reason, count]) => `${reason} ${count}`).join(', ')}

@@ -59,6 +59,7 @@ import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import TargetView from './TargetView';
 import TimerBar from './TimerBar';
+import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput from './SignalOutput';
 import { signalOutput } from './cueOutput';
 import { liveTimer } from './timerCountdown';
@@ -971,6 +972,19 @@ export default function App() {
             <DiscardToast
               snapshot={snapshot}
               onUndo={can('session.discard.undo') ? () => void command('session.discard.undo') : undefined}
+            />
+          )}
+          {snapshot.target_swap && ['running', 'paused'].includes(snapshot.status) && (
+            <TargetSwapDialog
+              key={`${snapshot.session_id ?? ''}|${snapshot.target_swap.to}`}
+              swap={snapshot.target_swap}
+              snapshot={snapshot}
+              targetName={
+                targets.find((item) => item.id === snapshot.target_swap?.to)?.name ?? snapshot.target_swap.to
+              }
+              canRelock={can('calib.wizard.start')}
+              onConfirm={can('target.confirm') ? () => void command('target.confirm') : undefined}
+              onSkip={can('timer.skip') ? () => void command('timer.skip') : undefined}
             />
           )}
           {summaryOpen && snapshot.status === 'ended' && (

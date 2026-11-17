@@ -176,6 +176,29 @@ export interface Snapshot {
   equipment_id?: string | null;
   discipline_id?: string | null;
   fire_mode?: 'dry' | 'air' | 'cartridge' | null;
+  /** The target-swap break that runs now (FR-MOD-008). */
+  target_swap?: TargetSwapView | null;
+  /** Target-swap breaks that `timer.skip` ended without a scale (A10). */
+  swap_skips_without_scale?: number;
+  warnings?: SessionWarning[];
+}
+
+/** A target-swap break (FR-MOD-008, docs/12 §3.4). */
+export interface TargetSwapView {
+  from: string;
+  to: string;
+  /** The calibration profile of the equipment and the new target. */
+  profile_id: string | null;
+  /** The new target has a scale. Confirm needs it. */
+  scale: boolean;
+}
+
+/** A warning of the session (A10). */
+export interface SessionWarning {
+  code: string;
+  target_id: string;
+  t_us: number;
+  message: string;
 }
 
 /** A built-in discipline (`GET /api/v1/disciplines`, `data/disciplines.json`). */

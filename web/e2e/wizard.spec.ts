@@ -512,3 +512,96 @@ test('E2E-06 FR-CAL-012 FR-CAL-011 FR-CAL-010 nudge, last-shot correction for th
     await station.stop();
   }
 });
+
+/** A free phase with a manual end on `targetId` (FR-MOD-008). */
+const swapPhase = (label: string, targetId: string) => ({
+  kind: 'free',
+  label,
+  shot_kind: 'practice',
+  duration_s: null,
+  max_shots: null,
+  series_size: 10,
+  accept_shots: true,
+  windows: null,
+  end_when: ['manual'],
+  out_of_window_policy: 'flag',
+  signals: [],
+  target_id: targetId,
+});
+
+test('FR-MOD-008 swap dialog re-locks the scale, and Skip continues without a scale', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const station = await startStation(request, (folder) =>
+    writeScenario(folder, light(readScenario('cal_scale_lock.json'))),
+  );
+  try {
+    // The simulated camera has a scale only for the 10 m Air Pistol target of the scenario.
+    const imported = await request.post(`${station.base}/api/v1/presets/import`, {
+      data: {
+        schema: 'oosst.preset.v1',
+        id: 'swap_copy',
+        name: 'Swap copy',
+        discipline: '*',
+        scoring_totals: 'decimal',
+        start: 'auto',
+        pause_stops_timer: true,
+        auto_end: true,
+        phases: [
+          swapPhase('First target', 'issf_10m_air_rifle'),
+          swapPhase('Second target', 'issf_10m_air_pistol'),
+          swapPhase('Third target', 'issf_10m_air_rifle'),
+        ],
+      },
+    });
+    expect(imported.status(), await imported.text()).toBe(201);
+    const preset = ((await imported.json()) as { id: string }).id;
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`${station.base}/`);
+    await expect(page.getByText('STATION CONNECTED')).toBeVisible();
+    const created = await request.post(`${station.base}/api/v1/session`, {
+      data: { title: 'Swap re-lock', target_id: 'issf_10m_air_pistol', input_mode: 'camera', preset },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const next = async () => {
+      const response = await request.post(`${station.base}/api/v1/session/action`, {
+        data: { name: 'session.phase.next' },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+    };
+    const dialog = page.getByRole('dialog', { name: 'Target change' });
+    const phase = page.getByRole('timer', { name: 'Phase timer' }).getByTestId('timer-phase');
+
+    // The camera has a scale for the new target: re-lock it, then confirm.
+    await next();
+    const relock = dialog.getByRole('group', { name: 'Re-lock scale' });
+    await relock.getByRole('button', { name: 'Re-lock scale' }).click();
+    await expect(relock).toContainText(/Locked scale (1\.99|2\.00)\d* px\/mm \(R_ref 29\.75 mm\)/, {
+      timeout: 30_000,
+    });
+    await relock.getByRole('button', { name: 'Accept' }).click();
+    await expect(relock.getByRole('status')).toContainText('Calibration version stored (wizard).');
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(phase).toHaveText('Second target');
+
+    // No scale for the next target: Confirm is disabled, and Skip continues with a warning.
+    await next();
+    await expect(dialog.getByRole('alert')).toContainText('The camera has no scale for this target.');
+    await expect(dialog.getByRole('group', { name: 'Re-lock scale' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Skip' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(phase).toHaveText('Third target');
+    page.on('dialog', (confirm) => void confirm.accept());
+    await page.getByRole('button', { name: 'End session' }).click();
+    const summary = page.getByRole('dialog', { name: 'End of session summary' });
+    await expect(summary.getByRole('list', { name: 'Session warnings' })).toHaveText(
+      'Target change to issf_10m_air_rifle without a scale',
+    );
+  } finally {
+    await station.stop();
+  }
+});
