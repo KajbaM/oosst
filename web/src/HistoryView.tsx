@@ -8,7 +8,6 @@ import {
   SkipForward,
   Trash2,
 } from 'lucide-react';
-import { LiveTrace } from '../pkg/oosst_wasm';
 import { errorMessage, requestJson } from './api';
 import { ConformityFlag } from './Conformity';
 import { DeleteSessionDialog, DeletedSessionToast } from './HistoryDelete';
@@ -30,8 +29,10 @@ import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import SessionStats from './SessionStats';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
-import type { MetricCollection, MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
-import type { AimPoint, LiveMetrics, Shot, Snapshot, Target, TracePoint, TraceRender } from './types';
+import type { MetricCollection } from './analysisPreferences';
+import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
+import { recordedRenderers, useRecordedShot } from './recordedShot';
+import ShotKindSelect from './ShotKindSelect';
 import { useTracePalette } from './displayPreferences';
 import { scrollRowIntoArea } from './scrollRow';
 
@@ -93,25 +94,6 @@ interface SessionDetail {
     intervals_s: number[];
   };
 }
-interface ShotDetail {
-  shot: Shot;
-  points: TracePoint[];
-  complete: boolean;
-  metrics: MetricValues;
-  timeline: TimelinePoint[];
-  shift: ShiftPoint[];
-  analysis: {
-    samples: number;
-    distance_mm: number;
-    pre_shot_coverage_pct: number;
-    raw_path_1s_mm: number;
-    raw_speed_1s_mm_s: number | null;
-    average_aim_x_mm: number | null;
-    average_aim_y_mm: number | null;
-    release_deviation_mm: number | null;
-  };
-}
-
 const metric = (value: number | null | undefined, unit = ' mm') =>
   value == null ? '--' : `${value.toFixed(2)}${unit}`;
 
@@ -130,11 +112,14 @@ export default function HistoryView({
   initialSessionId,
   initialShotNumber,
   controls = ALL_CONTROLS,
+  canSetKind = true,
 }: {
   initialSessionId: string | null;
   initialShotNumber: number | null;
   /** The controls that the role can use (FR-NET-003); the station checks each request. */
   controls?: typeof ALL_CONTROLS;
+  /** The role can change the kind of a shot (`shot.set_kind`, FR-SES-011). */
+  canSetKind?: boolean;
 }) {
   const [preferences] = useAnalysisPreferences();
   const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
@@ -143,16 +128,12 @@ export default function HistoryView({
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
-  const [shot, setShot] = useState<ShotDetail | null>(null);
-  const [trace, setTrace] = useState<TraceRender | null>(null);
   const [filter, setFilter] = useState('');
   const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
-  const model = useRef<LiveTrace | null>(null);
   const autoSelect = useRef(true);
   const [palette] = useTracePalette();
   const classic = palette === 'classic';
-  const [recordedLive, setRecordedLive] = useState<LiveMetrics | null>(null);
   const [scoreMode] = useScoreMode();
   // Shot navigation (FR-REP-002): the replay state of the current shot, the
   // replay mode for the next shot, and the row to scroll into view.
@@ -231,7 +212,6 @@ export default function HistoryView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, reload]);
 
-  const targetJson = detail ? JSON.stringify(detail.target) : null;
   const selectedShotTime = detail?.snapshot.shots.find((shot) => shot.number === shotNumber)?.t_us;
   const recordingRevision =
     detail?.snapshot.status === 'running' && selectedShotTime !== undefined
@@ -262,43 +242,18 @@ export default function HistoryView({
       active = false;
     };
   }, [sessionId, preferences.control_ms, shotCount, sessionStatus, recordingRevision, reload]);
+  const recorded = useRecordedShot({
+    sessionId,
+    shotNumber,
+    target: detail?.target ?? null,
+    controlMs: preferences.control_ms,
+    classic,
+    revision: `${recordingRevision}:${reload}`,
+  });
+  const { shot, trace, live: recordedLive, model } = recorded;
   useEffect(() => {
-    setShot(null);
-    setTrace(null);
-    if (!sessionId || !shotNumber || !targetJson) return;
-    let active = true;
-    let loaded: LiveTrace | null = null;
-    void requestJson<ShotDetail>(
-      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/shots/${shotNumber}?control_ms=${preferences.control_ms}`,
-    )
-      .then((shot) => {
-        if (!active) return;
-        loaded = new LiveTrace();
-        loaded.configure_target_json(targetJson);
-        loaded.set_control_ms(preferences.control_ms);
-        loaded.load_recorded_json(JSON.stringify(shot.points), shot.shot.t_us);
-        model.current = loaded;
-        // The AAP of the shot's control window, for the AAP cross.
-        setRecordedLive(
-          JSON.parse(loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm)) as LiveMetrics | null,
-        );
-        const render = JSON.parse(loaded.render_json(classic)) as TraceRender;
-        if (!shot.complete) {
-          render.finished = false;
-          render.phase = 'tracking';
-        }
-        setTrace(render);
-        setShot(shot);
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Could not load shot trace');
-      });
-    return () => {
-      active = false;
-      if (model.current === loaded) model.current = null;
-      loaded?.free();
-    };
-  }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms, reload]);
+    if (recorded.error) setError(recorded.error);
+  }, [recorded.error]);
 
   const shown = sessions.filter((session) =>
     `${session.title} ${session.target_id} ${session.input_mode} ${session.status} ${session.notes ?? ''} ${(session.tags ?? []).join(' ')}`
@@ -348,8 +303,6 @@ export default function HistoryView({
     setSessionId(null);
     setDetail(null);
     setShotNumber(null);
-    setShot(null);
-    setTrace(null);
     setDeleted(session);
   }
   async function undoDelete(session: DeletedSession) {
@@ -380,6 +333,19 @@ export default function HistoryView({
       await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/exclude-shot`, {
         method: 'POST',
         body: JSON.stringify({ shot_number: target.number, excluded }),
+      });
+      setReload((value) => value + 1);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
+  /** Changes the kind of a stored shot (FR-SES-011). */
+  async function setKind(target: Shot, kind: ShotKind) {
+    setError('');
+    try {
+      await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/set-kind`, {
+        method: 'POST',
+        body: JSON.stringify({ shot_number: target.number, kind }),
       });
       setReload((value) => value + 1);
     } catch (reason) {
@@ -438,8 +404,6 @@ export default function HistoryView({
                     autoSelect.current = true;
                     setSessionId(session.id);
                     setShotNumber(null);
-                    setShot(null);
-                    setTrace(null);
                   }}
                 >
                   <strong>{session.title}</strong>
@@ -483,8 +447,6 @@ export default function HistoryView({
                     aria-pressed={shotNumber === null}
                     onClick={() => {
                       setShotNumber(null);
-                      setShot(null);
-                      setTrace(null);
                     }}
                   >
                     <Crosshair size={15} /> Shot group
@@ -601,6 +563,12 @@ export default function HistoryView({
                       <MousePointerClick size={15} /> {t('history.adjustShot')}
                     </button>
                   )}
+                  {selectedShot && stored && canSetKind && (
+                    <ShotKindSelect
+                      value={selectedShot.kind ?? 'practice'}
+                      onChange={(kind) => void setKind(selectedShot, kind)}
+                    />
+                  )}
                   {stored && !recalibrating && controls.historyRecalibrate && (
                     <button
                       className="button button-secondary"
@@ -679,28 +647,7 @@ export default function HistoryView({
                   selectedShotNumber={shotNumber}
                   shots={counted}
                   externalPlayhead={seekAt}
-                  renderStyled={(settings, at, x, y, classicColors) =>
-                    model.current
-                      ? (JSON.parse(
-                          model.current.render_styled_json(
-                            JSON.stringify(detail.target),
-                            JSON.stringify(settings),
-                            classicColors,
-                            x,
-                            y,
-                            at ?? -1,
-                          ),
-                        ) as TraceRender)
-                      : null
-                  }
-                  renderReplay={(at, classicColors) =>
-                    model.current
-                      ? (JSON.parse(model.current.replay_json(classicColors, at)) as TraceRender)
-                      : null
-                  }
-                  sampleTimes={() =>
-                    model.current ? (JSON.parse(model.current.sample_times_json()) as number[]) : []
-                  }
+                  {...recordedRenderers(model, detail.target)}
                   autoPlay={resumeReplay}
                   onPlayingChange={(playing) => {
                     replaying.current = playing;

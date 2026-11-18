@@ -46,9 +46,9 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 9. Shot detail drawer and kind change (FR-COACH-007, FR-SES-011)
 
-- [ ] 9.1 Add the station tests `fr_ses_011_set_kind_renumbers_and_audits` and `fr_ses_011_set_kind_of_a_stored_session`, and the Playwright tests `FR-COACH-007 shot drawer shows trace, lanes, metrics and notes` and `FR-SES-011 kind change from the drawer`. Verify: they fail first.
-- [ ] 9.2 Add `POST /api/v1/sessions/{id}/set-kind` through the history writer. Verify: the station tests of 9.1 pass. Update docs/17 §4.4.
-- [ ] 9.3 Add the shot drawer from the History replay components, with Replay, Delete or Restore, and the kind selector. Verify: the Playwright tests of 9.1 pass.
+- [x] 9.1 Add the station tests `fr_ses_011_set_kind_renumbers_and_audits` and `fr_ses_011_set_kind_of_a_stored_session`, and the Playwright tests `FR-COACH-007 shot drawer shows trace, lanes, metrics and notes` and `FR-SES-011 kind change from the drawer`. Verify: they fail first.
+- [x] 9.2 Add `POST /api/v1/sessions/{id}/set-kind` through the history writer. Verify: the station tests of 9.1 pass. Update docs/17 §4.4.
+- [x] 9.3 Add the shot drawer from the History replay components, with Replay, Delete or Restore, and the kind selector. Verify: the Playwright tests of 9.1 pass.
 
 ## 10. Calibration panel (FR-COACH-008)
 

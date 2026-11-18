@@ -14,6 +14,7 @@ import {
   type PresetId,
 } from './layout';
 import { PANEL_VIEWS, type CoachPanelContext } from './panels';
+import ShotDrawer from './ShotDrawer';
 import './CoachView.css';
 
 const panelTitle = (id: string) => {
@@ -29,7 +30,8 @@ const panelTitle = (id: string) => {
  */
 export default function CoachView({ context }: { context: CoachPanelContext }) {
   const [layout, setLayout] = useViewSetting(...LAYOUT_SETTING, presetLayout(DEFAULT_PRESET));
-  // The selected shot of the shot table, for the notes panel (FR-COACH-005).
+  // The selected shot of the shot table, for the notes panel (FR-COACH-005)
+  // and the shot drawer (FR-COACH-007).
   const [selectedShot, setSelectedShot] = useState<number | null>(null);
   const selection = { shot: selectedShot, onSelect: setSelectedShot };
   const last = layout.panels.length - 1;
@@ -92,27 +94,30 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
           </ol>
         </details>
       </div>
-      <div className={`coach-grid preset-${layout.preset}`}>
-        {layout.panels
-          .filter((panel) => panel.visible)
-          .map((panel) => {
-            const Panel = PANEL_VIEWS[panel.id];
-            return (
-              <section
-                key={panel.id}
-                className={`coach-panel span-${panel.span}`}
-                data-panel={panel.id}
-                aria-labelledby={`coach-panel-${panel.id}`}
-              >
-                <h2 id={`coach-panel-${panel.id}`} className="coach-panel-title">
-                  {panelTitle(panel.id)}
-                </h2>
-                <div className="coach-panel-body">
-                  <Panel context={context} selection={selection} />
-                </div>
-              </section>
-            );
-          })}
+      <div className="coach-body">
+        <div className={`coach-grid preset-${layout.preset}`}>
+          {layout.panels
+            .filter((panel) => panel.visible)
+            .map((panel) => {
+              const Panel = PANEL_VIEWS[panel.id];
+              return (
+                <section
+                  key={panel.id}
+                  className={`coach-panel span-${panel.span}`}
+                  data-panel={panel.id}
+                  aria-labelledby={`coach-panel-${panel.id}`}
+                >
+                  <h2 id={`coach-panel-${panel.id}`} className="coach-panel-title">
+                    {panelTitle(panel.id)}
+                  </h2>
+                  <div className="coach-panel-body">
+                    <Panel context={context} selection={selection} />
+                  </div>
+                </section>
+              );
+            })}
+        </div>
+        <ShotDrawer context={context} selection={selection} />
       </div>
     </section>
   );

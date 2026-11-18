@@ -906,6 +906,7 @@ export default function App() {
           initialSessionId={historySelection.id}
           initialShotNumber={historySelection.shot}
           controls={controlAccess}
+          canSetKind={can('shot.set_kind')}
         />
       ) : view === 'coach' ? (
         <>
@@ -946,6 +947,15 @@ export default function App() {
                 restore: can('shot.restore'),
               },
               onSoundCommand: (name, args) =>
+                streamRef.current
+                  ? streamRef.current.command(name, args)
+                  : Promise.reject(new Error('The station is not connected.')),
+              shotAccess: {
+                delete: can('shot.delete'),
+                restore: can('shot.restore'),
+                setKind: can('shot.set_kind'),
+              },
+              onShotCommand: (name, args) =>
                 streamRef.current
                   ? streamRef.current.command(name, args)
                   : Promise.reject(new Error('The station is not connected.')),

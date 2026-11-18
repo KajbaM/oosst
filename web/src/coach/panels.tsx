@@ -17,6 +17,7 @@ import WhatIfPanel from './WhatIfPanel';
 
 export type NoteCommand = 'annotation.add' | 'annotation.edit' | 'annotation.delete';
 export type SoundCommand = 'shot.promote' | 'shot.delete' | 'shot.restore';
+export type ShotCommand = 'shot.delete' | 'shot.restore' | 'shot.set_kind';
 
 /**
  * The data of the Coach panels. The App makes each component prop once
@@ -64,11 +65,16 @@ export interface CoachPanelContext {
   onSoundCommand: (name: SoundCommand, args: Record<string, unknown>) => Promise<unknown>;
   /** True when the role of this client can run the what-if and change the settings (FR-SHOT-012). */
   whatIfAccess: boolean;
+  /** The shot commands of the shot drawer that the role of this client can run (FR-COACH-007). */
+  shotAccess: { delete: boolean; restore: boolean; setKind: boolean };
+  /** Sends a shot command of the shot drawer to the session actor. Gives the ack result. */
+  onShotCommand: (name: ShotCommand, args: Record<string, unknown>) => Promise<unknown>;
 }
 
 /**
  * The selected shot of the Coach view, by record number. The shot table
- * sets it, and the notes panel writes a note on it (FR-COACH-005).
+ * sets it, the notes panel writes a note on it (FR-COACH-005), and the
+ * shot drawer shows it (FR-COACH-007).
  */
 export interface ShotSelection {
   shot: number | null;
