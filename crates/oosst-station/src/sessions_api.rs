@@ -4,6 +4,8 @@
 //!
 //! - `GET /api/v1/sessions?shooter_id=&discipline_id=&target_id=&from=&to=&q=&limit=&cursor=`
 //! - `GET /api/v1/sessions/{id}` (metadata, summary and row counts)
+//! - `PATCH /api/v1/sessions/{id}` `{title?, notes?, tags?, conditions?}`
+//!   (FR-SES-008)
 //! - `GET /api/v1/sessions/{id}/shots?include_deleted=`, `/series`,
 //!   `/phases`, `/episodes`, `/sound-events`, `/audit`, `/streams`
 //! - `GET /api/v1/sessions/{id}/streams/{stream_id}/chunks?t_from_us=&t_to_us=`
@@ -280,6 +282,42 @@ pub async fn exclude_shot(
     Json(request): Json<ShotExclusion>,
 ) -> Result<Json<Value>, ApiError> {
     stored_job(&state, id, StoredJob::ExcludeShot(request)).await
+}
+
+/// `PATCH /api/v1/sessions/{id}` (FR-SES-008): changes the title, notes,
+/// tags and conditions. The session actor changes the session that it
+/// holds, also an active one (A5). The history writer changes the other
+/// stored sessions. Errors use the docs/17 §4 body: 400 `invalid_args`
+/// with `details.field`, 404 `not_found`, 409 `invalid_state` for a
+/// discarded session.
+pub async fn update(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    use crate::shooters_api::ApiError as BodyError;
+    let patch = match serde_json::from_slice::<oosst_core::session::SessionMetaPatch>(&body) {
+        Ok(patch) => patch,
+        Err(error) => {
+            return BodyError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
+                .into_response()
+        }
+    };
+    if let Err(error) = patch.validate() {
+        return crate::session_api::meta_refused(&crate::session_actor::CommandError::meta(error));
+    }
+    match stored_job(&state, id, StoredJob::Meta(patch)).await {
+        Ok(result) => result.into_response(),
+        Err((status, message)) => {
+            let code = match status {
+                StatusCode::NOT_FOUND => "not_found",
+                StatusCode::CONFLICT => "invalid_state",
+                StatusCode::SERVICE_UNAVAILABLE => "unavailable",
+                _ => "internal",
+            };
+            BodyError::new(status, code, message).into_response()
+        }
+    }
 }
 
 /// `POST /api/v1/sessions/{id}/recalibrate` (FR-CAL-014, FR-DATA-007): a

@@ -643,7 +643,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             get(history_shot),
         )
         .route("/api/v1/sessions", get(sessions_api::list))
-        .route("/api/v1/sessions/{id}", get(sessions_api::get))
+        .route(
+            "/api/v1/sessions/{id}",
+            get(sessions_api::get).patch(sessions_api::update),
+        )
         .route("/api/v1/sessions/{id}/shots", get(sessions_api::shots))
         .route("/api/v1/sessions/{id}/series", get(sessions_api::series))
         .route("/api/v1/sessions/{id}/phases", get(sessions_api::phases))

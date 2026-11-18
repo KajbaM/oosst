@@ -9,10 +9,11 @@ use super::{Actor, CommandError, NewSessionSpec};
 use crate::presets;
 use oosst_core::geometry::InterpolationLimits;
 use oosst_core::session::{
-    self, Command as EngineCommand, Effect, SessionConfig, SessionEvent, SessionState,
-    SessionStatus, ShotId, ShotKind,
+    self, Command as EngineCommand, Effect, SessionConfig, SessionEvent, SessionMetaPatch,
+    SessionState, SessionStatus, ShotId, ShotKind,
 };
 use oosst_core::vision::{AimingConfig, EpisodeEndReason};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Instant;
 
@@ -134,6 +135,9 @@ impl Actor {
             equipment_id: spec.equipment_id,
             discipline_id: spec.discipline_id,
             fire_mode: spec.fire_mode,
+            notes: spec.notes,
+            tags: spec.tags,
+            conditions: spec.conditions,
             ..Snapshot::default()
         };
         self.engine = Some(engine);
@@ -263,6 +267,7 @@ impl Actor {
                 return self.promote(id).map_err(CommandError::state);
             }
             "sim.shot" => return self.simulated_shot().map_err(CommandError::state),
+            "session.update" => return self.update_meta(args),
             _ => {
                 return Err(CommandError::new(
                     "unknown_command",
@@ -283,6 +288,27 @@ impl Actor {
         if let Some(target_id) = unscaled.filter(|_| skip) {
             self.warn_swap_skip(target_id);
         }
+        Ok(())
+    }
+
+    /// `session.update` (FR-SES-008): changes the title, notes, tags and
+    /// conditions of the session that the actor holds. A field that the
+    /// args do not give keeps its value.
+    pub(crate) fn update_meta(&mut self, args: &Value) -> Result<(), CommandError> {
+        let args = if args.is_null() { &json!({}) } else { args };
+        let patch = SessionMetaPatch::deserialize(args)
+            .map_err(|error| CommandError::args(error.to_string()))?;
+        self.set_meta(patch)
+    }
+
+    /// Applies a metadata change that the core validator accepts.
+    pub(crate) fn set_meta(&mut self, patch: SessionMetaPatch) -> Result<(), CommandError> {
+        if self.snapshot.session_id.is_none() || self.snapshot.status == "discarded" {
+            return Err(CommandError::state("No session is active"));
+        }
+        patch.validate().map_err(CommandError::meta)?;
+        self.snapshot.apply_meta(patch);
+        self.mark_changed();
         Ok(())
     }
 

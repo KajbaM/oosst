@@ -11,6 +11,9 @@
 //!   same functions as the two REST endpoints above.
 //! - Each command first passes the permission table (`crate::access`,
 //!   FR-NET-003): `cmd` gets `not_allowed`, REST gets 403 `not_allowed`.
+//! - `session.update` and `session.new` check the title, notes, tags and
+//!   conditions with the core validator (FR-SES-008). REST gets 400
+//!   `invalid_args` with `details.field`.
 //! - `POST /api/v1/session/camera-shot`, `POST /api/v1/session/correct-shot`.
 //! - The preset routes are in `crate::presets_api`.
 
@@ -23,8 +26,10 @@ use axum::{
     response::{IntoResponse, Response},
     Extension, Json,
 };
+use oosst_core::session::{MetaError, SessionMetaPatch};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use tokio::sync::oneshot;
 
 pub(crate) type ApiError = (StatusCode, String);
@@ -70,6 +75,27 @@ pub struct NewSessionRequest {
     preset: Option<String>,
     #[serde(default)]
     overrides: SessionOverrides,
+    /// Session metadata (FR-SES-008).
+    #[serde(default)]
+    notes: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    conditions: BTreeMap<String, String>,
+}
+
+impl NewSessionRequest {
+    /// Checks the title, notes, tags and conditions with the core
+    /// validator (FR-SES-008, A2).
+    fn check_meta(&self) -> Result<(), MetaError> {
+        SessionMetaPatch {
+            title: Some(self.title.clone()),
+            notes: Some(self.notes.clone()),
+            tags: Some(self.tags.clone()),
+            conditions: Some(self.conditions.clone()),
+        }
+        .validate()
+    }
 }
 
 #[derive(Deserialize)]
@@ -199,6 +225,9 @@ pub async fn new_session(
     if let Some(refused) = refuse(&state, role, "session.new") {
         return refused;
     }
+    if let Err(error) = request.check_meta() {
+        return meta_refused(&CommandError::meta(error));
+    }
     create_session(&state, request)
         .await
         .map(Json)
@@ -315,6 +344,9 @@ pub(crate) async fn create_session(
         equipment_projectile_mm,
         discipline_id: request.discipline_id,
         fire_mode: Some(request.fire_mode.unwrap_or_else(|| state.audio.fire_mode())),
+        notes: request.notes,
+        tags: request.tags,
+        conditions: request.conditions,
     };
     ask(&state, |reply| Command::NewSession { spec, reply })
         .await?
@@ -331,13 +363,26 @@ pub async fn action(
     if let Some(refused) = refuse(&state, role, &name) {
         return refused;
     }
-    run_action(&state, name, args)
-        .await
-        .map(Json)
-        .map_err(|error| match error.code {
-            "unavailable" => (StatusCode::SERVICE_UNAVAILABLE, error.message),
-            _ => (StatusCode::CONFLICT, error.message),
-        })
+    match run_action(&state, name, args).await {
+        Ok(snapshot) => Json(snapshot).into_response(),
+        Err(error) if error.field.is_some() => meta_refused(&error),
+        Err(error) if error.code == "unavailable" => {
+            (StatusCode::SERVICE_UNAVAILABLE, error.message).into_response()
+        }
+        Err(error) => (StatusCode::CONFLICT, error.message).into_response(),
+    }
+}
+
+/// 400 `invalid_args` with the refused field in `details.field`
+/// (FR-SES-008, docs/17 §4).
+pub(crate) fn meta_refused(error: &CommandError) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(
+            json!({"error": {"code": "invalid_args", "message": error.message,
+            "details": {"field": error.field}}}),
+        ),
+    )
         .into_response()
 }
 
@@ -388,6 +433,7 @@ pub(crate) async fn command(
         let args = if args.is_null() { json!({}) } else { args };
         let request = serde_json::from_value::<NewSessionRequest>(args)
             .map_err(|error| CommandError::args(error.to_string()))?;
+        request.check_meta().map_err(CommandError::meta)?;
         let snapshot = create_session(state, request)
             .await
             .map_err(command_error)?;

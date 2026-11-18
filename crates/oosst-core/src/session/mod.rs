@@ -15,6 +15,7 @@
 mod commands;
 mod engine;
 mod events;
+mod metadata;
 mod preset;
 mod schedule;
 mod shots;
@@ -29,6 +30,10 @@ pub use engine::{
 pub use events::{
     AuditAction, Command, Effect, NonConformity, PhaseEndReason, RejectReason, SessionError,
     SessionEvent, SessionStatus, Shot, ShotId, ShotInput, ShotScore, ShotStatus, StepKind,
+};
+pub use metadata::{
+    MetaError, SessionMetaPatch, CONDITIONS_MAX, CONDITION_NAME_MAX_CHARS,
+    CONDITION_VALUE_MAX_CHARS, NOTES_MAX_CHARS, TAGS_MAX, TAG_MAX_CHARS, TITLE_MAX_CHARS,
 };
 pub use preset::{
     DisciplineSelector, DuelWindows, DurationSpec, EndCondition, FinalSeriesWindows, FinalStage,

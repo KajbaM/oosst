@@ -148,12 +148,14 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 | status | TEXT | `created`, `running`, `paused`, `ended`, `recovered` (`12` §2; RECOVERED is terminal), `discarded` (deferred delete, see `discard_after_utc`) |
 | preview | INT | Preview mode currently on (FR-PAR-008) |
 | discard_after_utc | TEXT? | Set when the user discards the current session or deletes a saved session from History (`status='discarded'`); the row is deleted after this time (undo window `session.discard_undo_s`, default 10 s). Expired rows are deleted at startup. |
-| title | TEXT | |
-| notes | TEXT | |
-| tags_json | TEXT | |
-| conditions_json | TEXT | Location, temperature, mood or sleep, free form |
+| title | TEXT | 1 to 120 characters (FR-SES-008) |
+| notes | TEXT | Up to 2000 characters |
+| tags_json | TEXT | JSON array of up to 20 tags. Each tag has 1 to 40 characters. |
+| conditions_json | TEXT | Location, temperature, mood or sleep, free form. JSON object of up to 20 entries. Each name has 1 to 40 characters. Each value is a string of up to 200 characters. |
 | summary_json | TEXT | Derived cache: the core session summary (`12` §7). It keeps `issf_conform` and the conformity reasons `nonconformities` (FR-MOD-007). A recompute of the shot parts keeps them, because they come from the session timeline. |
 | computed_with | TEXT | Core library version that computed the cache |
+
+*Station (2026-11-18, FR-SES-008):* one core validator (`oosst_core::session::SessionMetaPatch`) checks the title, notes, tags and conditions for `session.new`, `session.update` and `PATCH /api/v1/sessions/{id}` (`17` §4.4). The limits count characters, not bytes. A title or a tag that has only white space is refused. The session snapshot holds the same values in `title`, `notes`, `tags` and `conditions`. Each save writes the columns from the snapshot.
 
 **phase**: id, session_id, kind (exactly the `12` §3.1 enum: `free`, `calibration`, `preparation`, `sighting`, `preparation_sighting`, `match`, `timed_series`, `duel`, `final_stage`, `break`; plus `target_swap` for automatic target-change breaks), index, target_id, t_start_us, t_end_us, params_json.
 

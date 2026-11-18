@@ -16,6 +16,8 @@ mod swap;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_meta;
+#[cfg(test)]
 mod tests_modes;
 #[cfg(test)]
 mod tests_rearm;
@@ -51,6 +53,9 @@ pub struct CommandError {
     /// (the role, FR-NET-003).
     pub code: &'static str,
     pub message: String,
+    /// The refused argument, for `details.field` of a REST error
+    /// (FR-SES-008). `None` when the error has no single argument.
+    pub field: Option<&'static str>,
 }
 
 impl CommandError {
@@ -58,6 +63,15 @@ impl CommandError {
         Self {
             code,
             message: message.into(),
+            field: None,
+        }
+    }
+
+    /// A metadata field that the core validator refused (FR-SES-008).
+    pub fn meta(error: oosst_core::session::MetaError) -> Self {
+        Self {
+            field: Some(error.field),
+            ..Self::args(error.message)
         }
     }
 
@@ -107,6 +121,11 @@ pub struct NewSessionSpec {
     pub discipline_id: Option<String>,
     /// `None` keeps the fire mode of the microphone (Q-SHOT-5).
     pub fire_mode: Option<oosst_core::audio::FireMode>,
+    /// Session metadata (FR-SES-008). The caller validates it with the
+    /// core validator.
+    pub notes: String,
+    pub tags: Vec<String>,
+    pub conditions: BTreeMap<String, String>,
 }
 
 pub enum Command {
@@ -246,6 +265,9 @@ pub enum StoredJob {
     Delete {
         window: Duration,
     },
+    /// Change the title, notes, tags and conditions (FR-SES-008). The
+    /// actor runs it on each session that it holds, also an active one.
+    Meta(oosst_core::session::SessionMetaPatch),
 }
 
 impl StoredJob {
@@ -257,6 +279,7 @@ impl StoredJob {
             Self::Recalibrate(request) => writer.recalibrate(id, request).await,
             Self::ExcludeShot(request) => writer.exclude_shot(id, request).await,
             Self::Delete { window } => writer.delete_from_history(id, window).await,
+            Self::Meta(patch) => writer.update_meta(id, patch).await,
         }
     }
 }
@@ -668,6 +691,13 @@ async fn run_stored_job(
             "status": status,
         }));
     }
+    if let StoredJob::Meta(patch) = job {
+        actor
+            .set_meta(patch)
+            .map_err(|error| format!("Invalid metadata: {}", error.message))?;
+        commit_history(actor, Some(writer), saved).await?;
+        return Ok(actor.snapshot.meta_json());
+    }
     let delete = matches!(job, StoredJob::Delete { .. });
     let result = job.run(writer, id.clone()).await?;
     if delete {
@@ -819,8 +849,10 @@ pub async fn run_actor_with_history(
                     let _ = reply.send(actor.wizard_tap(onset_at));
                 }
                 Some(Command::StoredJob { id, job, reply }) => {
+                    let status = actor.snapshot.status.as_str();
                     let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())
-                        && matches!(actor.snapshot.status.as_str(), "ended" | "recovered");
+                        && (matches!(status, "ended" | "recovered")
+                            || (matches!(job, StoredJob::Meta(_)) && status != "discarded"));
                     let result = match writer.as_ref().filter(|_| held) {
                         Some(writer) => {
                             Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)

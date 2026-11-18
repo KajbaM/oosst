@@ -398,6 +398,15 @@ pub struct Snapshot {
     /// The warnings of the session (A10). Left out when it is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<SessionWarning>,
+    /// Session notes, tags and conditions (FR-SES-008, docs/16 §4.3).
+    /// Each one is left out when it is empty, so stored snapshots keep
+    /// their form (A12).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub conditions: BTreeMap<String, String>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference.
@@ -491,7 +500,35 @@ impl Default for Snapshot {
             swap_skips_without_scale: 0,
             swap_profile_failures: 0,
             warnings: Vec::new(),
+            notes: String::new(),
+            tags: Vec::new(),
+            conditions: BTreeMap::new(),
         }
+    }
+}
+
+impl Snapshot {
+    /// Applies a metadata change (FR-SES-008). A field that the patch
+    /// does not give keeps its value. The caller validates the patch.
+    pub fn apply_meta(&mut self, patch: oosst_core::session::SessionMetaPatch) {
+        if let Some(title) = patch.title {
+            self.title = title;
+        }
+        if let Some(notes) = patch.notes {
+            self.notes = notes;
+        }
+        if let Some(tags) = patch.tags {
+            self.tags = tags;
+        }
+        if let Some(conditions) = patch.conditions {
+            self.conditions = conditions;
+        }
+    }
+
+    /// The metadata fields as JSON (`PATCH /api/v1/sessions/{id}`).
+    pub fn meta_json(&self) -> Value {
+        serde_json::json!({"id": self.session_id, "title": self.title, "notes": self.notes,
+            "tags": self.tags, "conditions": self.conditions})
     }
 }
 

@@ -12,6 +12,8 @@
 //! - `recalibration`: scale, roll and orientation changes of a stored
 //!   session from raw detections (FR-CAL-014).
 //! - `removal`: delete from History with an undo window (FR-REP-008).
+//! - `metadata`: title, notes, tags and conditions of a stored session
+//!   (FR-SES-008).
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
@@ -23,6 +25,7 @@ pub mod calibration;
 pub mod correction;
 pub mod equipment;
 pub mod exclusion;
+mod metadata;
 pub mod mode_presets;
 pub mod paired;
 pub mod query;
@@ -192,6 +195,11 @@ enum Op {
     ExcludeShot {
         id: String,
         request: exclusion::ShotExclusion,
+    },
+    /// Title, notes, tags and conditions of a stored session (FR-SES-008).
+    Meta {
+        id: String,
+        patch: oosst_core::session::SessionMetaPatch,
     },
     /// Retroactive recalibration of a stored session (FR-CAL-014).
     Recalibrate {
@@ -406,6 +414,16 @@ impl HistoryWriter {
         request: exclusion::ShotExclusion,
     ) -> Result<Value, String> {
         self.send(Op::ExcludeShot { id, request }).await
+    }
+
+    /// Changes the title, notes, tags and conditions of a stored session
+    /// (FR-SES-008).
+    pub async fn update_meta(
+        &self,
+        id: String,
+        patch: oosst_core::session::SessionMetaPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Meta { id, patch }).await
     }
 
     /// Recalibrates an ended or recovered session from its raw detections
@@ -640,6 +658,7 @@ impl Writer {
                 self.cache.clear();
                 exclusion::run(&mut self.connection, id, request)
             }
+            Op::Meta { id, patch } => metadata::run(&mut self.connection, id, patch.clone()),
             Op::Recalibrate { id, request } => {
                 self.cache.clear();
                 self.aim.forget(id);
@@ -864,7 +883,8 @@ impl HistoryStore {
             let analysis = group_analysis(&valid_shots(&snapshot));
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
-                "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane)}));
+                "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane),
+                "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions}));
         }
         Ok(json!(sessions))
     }
@@ -1217,6 +1237,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
             &format!(
                 "UPDATE session SET title=?2,status=?3,duration_us=?4,snapshot_json=?5,
                 updated_utc={now},preview=?6,projectile_mm=?7,summary_json=?8,computed_with=?9,
+                notes=?11,tags_json=?12,conditions_json=?13,
                 ended_utc=CASE WHEN ?3 IN ('ended','recovered') THEN coalesce(ended_utc,{now}) END,
                 discard_after_utc=CASE WHEN ?10 IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now',?10) END
                 WHERE id=?1",
@@ -1232,7 +1253,10 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                 snapshot.projectile_mm,
                 summary,
                 oosst_core::VERSION,
-                discard_after
+                discard_after,
+                snapshot.notes,
+                serde_json::to_string(&snapshot.tags).map_err(error)?,
+                serde_json::to_string(&snapshot.conditions).map_err(error)?
             ],
         )
         .map_err(error)?;
