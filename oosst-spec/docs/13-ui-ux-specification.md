@@ -251,7 +251,7 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 
 *Implementation (2026-11-18, FR-COACH-007, FR-SES-011):* the shot drawer is in `web/src/coach/ShotDrawer.tsx`.
 - A selected row of the Coach shot table opens the drawer. A second click on the row or the close button clears the selection.
-- The drawer is a sticky column beside the panel grid, so it does not cover a panel. Below 1100 px width, it comes under the grid.
+- The drawer is a sticky column beside the panel grid, so it does not cover a panel. Below 1100 px width, it is a sheet at the bottom of the screen (§11).
 - The drawer reads the stored shot of the live session with the History replay components. It shows the zoomed target with the trace, the timeline lanes, all metrics of the registry and the notes of the shot.
 - Replay plays the recorded trace of the shot again.
 - Delete or Restore sends `shot.delete` or `shot.restore`. The kind selector sends `shot.set_kind` (`17` §3.9).
@@ -470,6 +470,17 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 | Desktop 1920×1080 | Full support |
 | Tablet 1024×768 / 1180×820, landscape and portrait | Coach and Live views fully usable with touch: pinch-zoom, larger hit targets ≥ 44 px |
 | Phone | Viewer-level support: live target, last shot, shot list |
+
+*Implementation (2026-11-18, FR-UI-007):*
+- The design token `--hit-min` in `web/src/styles.css` is the minimum size of a hit target. It is 44 px under `(pointer: coarse)` and 0 px for a mouse.
+- On a touch screen, each button, select, input, text area, summary, link and tab in the app is at least `--hit-min` high and wide. A checkbox or a radio button uses its label as the hit target. A selectable table row is at least `--hit-min` high.
+- `TargetView` zooms with two pointers about their midpoint, and pans with the midpoint. One pointer pans. A double tap of a touch pointer resets the zoom and the pan to the fit mode. A double click with a mouse keeps the ring zoom (FR-PAR-003). The pinch uses the zoom view settings of the Live target. The pure functions are in `web/src/zoom.ts`.
+- The top bar puts its items on a second row when they need more width. Below 760 px width, the view tabs use one full row.
+- The Coach target panel has the viewport height less 70 px, at most 760 px. The canvas uses the space that the target tools leave.
+- Below 1100 px width, the shot drawer is a sheet at the bottom of the screen, at most 60 % of the viewport height. Space below the grid lets the user scroll each panel above the sheet.
+- On a laptop screen of 768 px height, the shot log of the Live view has a minimum height of 160 px. Then the target, the control metrics, the graphs, the shot log and the session controls fit the viewport.
+- The phone layout of the Live view is one column: the target, the last shot, the control metrics, the graphs and the shot list.
+- The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
 
 ## 12. Visual design guidelines
 - **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. Semantic green, amber and red appear **only** for status.

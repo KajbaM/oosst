@@ -62,8 +62,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 12. Responsive layouts (FR-UI-007)
 
-- [ ] 12.1 Add the Playwright tests `FR-UI-007 tablet coach layout without horizontal scroll and with 44 px targets`, `FR-UI-007 pinch zoom on the live target` and `FR-UI-007 phone viewer layout`, at 1024×768, 1180×820 and 390×844 with touch on, and `FR-UI-007 laptop live view fits 1366×768`. Verify: they fail first.
-- [ ] 12.2 Add the hit-size token, the pinch zoom and double-tap reset, and the tablet and phone layouts. Verify: tests 12.1 pass. Update docs/13 §11.
+- [x] 12.1 Add the Playwright tests `FR-UI-007 tablet coach layout without horizontal scroll and with 44 px targets`, `FR-UI-007 pinch zoom on the live target` and `FR-UI-007 phone viewer layout`, at 1024×768, 1180×820 and 390×844 with touch on, and `FR-UI-007 laptop live view fits 1366×768`. Verify: they fail first.
+- [x] 12.2 Add the hit-size token, the pinch zoom and double-tap reset, and the tablet and phone layouts. Verify: tests 12.1 pass. Update docs/13 §11.
 
 ## 13. Verification
 

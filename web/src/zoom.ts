@@ -79,3 +79,68 @@ export function autoZoom(target: Target, current: number, traceRadiusMm: number 
 export function nextFitMode(mode: FitMode): FitMode {
   return FIT_MODES[(FIT_MODES.indexOf(mode) + 1) % FIT_MODES.length];
 }
+
+/** A point or an offset in logical canvas units (`LOGICAL_SIZE`), from the canvas centre. */
+export interface ViewPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * The pan after a zoom by `ratio` about the point `from`, with that point
+ * moved to `to`. The content point below `from` is then below `to`. When
+ * `to` is `from`, the point below the anchor does not move.
+ */
+export function panAbout(pan: ViewPoint, ratio: number, from: ViewPoint, to: ViewPoint = from): ViewPoint {
+  return { x: to.x + (pan.x - from.x) * ratio, y: to.y + (pan.y - from.y) * ratio };
+}
+
+/** One step of a two-pointer pinch: one pointer moves from `before` to `after`. */
+export interface PinchStep {
+  /** The zoom factor of the step: the new pointer distance divided by the old distance. */
+  ratio: number;
+  /** The midpoint of the two pointers before the step. */
+  from: ViewPoint;
+  /** The midpoint of the two pointers after the step. */
+  to: ViewPoint;
+}
+
+/**
+ * The zoom ratio and the midpoints of a pinch step (FR-UI-007). The pointer
+ * `other` does not move in this step. The result is `null` when the two
+ * pointers were at the same point.
+ */
+export function pinchStep(before: ViewPoint, after: ViewPoint, other: ViewPoint): PinchStep | null {
+  const start = Math.hypot(before.x - other.x, before.y - other.y);
+  if (start <= 0) return null;
+  return {
+    ratio: Math.hypot(after.x - other.x, after.y - other.y) / start,
+    from: { x: (before.x + other.x) / 2, y: (before.y + other.y) / 2 },
+    to: { x: (after.x + other.x) / 2, y: (after.y + other.y) / 2 },
+  };
+}
+
+/** A tap of one touch pointer: its end time (ms) and its position (CSS px). */
+export interface Tap {
+  t_ms: number;
+  x: number;
+  y: number;
+}
+
+/** The maximum time between the two taps of a double tap (ms). */
+export const DOUBLE_TAP_MS = 300;
+/** The maximum distance between the two taps of a double tap (CSS px). */
+export const DOUBLE_TAP_PX = 30;
+/** The maximum movement of one tap (CSS px). A longer movement is a pan. */
+export const TAP_SLOP_PX = 10;
+
+/** True when the tap `second` comes soon enough and near enough after `first`. */
+export function isDoubleTap(first: Tap | null, second: Tap): boolean {
+  if (!first) return false;
+  const interval = second.t_ms - first.t_ms;
+  return (
+    interval >= 0 &&
+    interval <= DOUBLE_TAP_MS &&
+    Math.hypot(second.x - first.x, second.y - first.y) <= DOUBLE_TAP_PX
+  );
+}

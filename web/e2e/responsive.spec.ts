@@ -1,0 +1,418 @@
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type CDPSession,
+  type Page,
+} from '@playwright/test';
+
+/**
+ * Responsive layouts (FR-UI-007, docs/13 §11). The session and the stream
+ * are mocked, so these tests never change the shared station session.
+ * The touch tests use a context with touch on: then `(pointer: coarse)`
+ * applies, and each touch control must be at least 44 px.
+ */
+const shot = (number: number, x_mm: number, y_mm: number, score_tenths: number) => ({
+  id: number - 1,
+  number,
+  display_number: number,
+  t_us: number * 2_000_000,
+  x_mm,
+  y_mm,
+  score_int: Math.floor(score_tenths / 10),
+  score_tenths,
+  inner_ten: false,
+  kind: 'match',
+  status: 'valid',
+});
+
+const snapshot = {
+  session_id: 'responsive-fixture',
+  status: 'running',
+  title: 'Responsive fixture',
+  target_id: 'issf_10m_air_pistol',
+  input_mode: 'simulator',
+  elapsed_us: 7_000_000,
+  shots: [shot(1, 2.5, -1.5, 104), shot(2, -6, 4, 97), shot(3, 0.5, 0.5, 108)],
+  actions: { undo: true },
+};
+
+const OWNER = [
+  'session.pause',
+  'session.end',
+  'shot.undo',
+  'shot.delete',
+  'shot.restore',
+  'shot.exclude',
+  'shot.promote',
+  'shot.set_kind',
+  'sim.shot',
+  'annotation.add',
+  'annotation.edit',
+  'annotation.delete',
+  'calib.nudge',
+  'calib.mpi_zero',
+];
+
+async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: string[]) {
+  await page.route('**/api/v1/session', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/api/v1/history/sessions/**', (route) =>
+    route.fulfill({ json: { control_ms: 1000, definitions: [], rows: [] } }),
+  );
+  await page.route(`**/api/v1/sessions/${snapshot.session_id}/annotations`, (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.routeWebSocket('**/api/v1/ws', (socket) => {
+    socket.onMessage((message) => {
+      const hello = JSON.parse(String(message)) as { type: string };
+      if (hello.type !== 'hello') return;
+      socket.send(
+        JSON.stringify({
+          type: 'welcome',
+          data: {
+            epoch: 'responsive-e2e',
+            channels: {},
+            role,
+            permissions,
+            station: { id: null, name: 'Lane R' },
+          },
+        }),
+      );
+      socket.send(JSON.stringify({ type: 'state', data: snapshot }));
+    });
+  });
+}
+
+/** Opens a page in a new touch context with the given viewport. */
+async function touchPage(browser: Browser, viewport: { width: number; height: number }, isMobile = true) {
+  const context = await browser.newContext({ viewport, hasTouch: true, isMobile });
+  const page = await context.newPage();
+  return { context, page };
+}
+
+async function close(context: BrowserContext, page: Page) {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+  await context.close();
+}
+
+async function openCoach(page: Page) {
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.setItem('oosst.v1.view.live.auto_replay', 'false');
+    localStorage.removeItem('oosst.v1.view.coach.layout');
+  });
+  await page.goto('/coach');
+  await expect(page.getByRole('tab', { name: 'Coach' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-panel="session"]').getByText('Responsive fixture')).toBeVisible();
+}
+
+/**
+ * True when the page has no horizontal scroll at the viewport width. A
+ * mobile browser zooms out a page that is too wide, so the layout width
+ * must also be the viewport width.
+ */
+const noHorizontalScroll = (page: Page, width: number) =>
+  page.evaluate(
+    (width) => window.innerWidth === width && document.documentElement.scrollWidth <= width,
+    width,
+  );
+
+/**
+ * The elements that go past the right edge of the viewport. An element in
+ * a scroll container that is in the viewport is not on this list.
+ */
+const wideElements = (page: Page, width: number) =>
+  page.evaluate((width) => {
+    const clipped = (element: Element) => {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement)
+        if (getComputedStyle(parent).overflowX !== 'visible')
+          return parent.getBoundingClientRect().right <= width + 1;
+      return false;
+    };
+    const wide: string[] = [];
+    for (const element of document.querySelectorAll('main *')) {
+      const box = element.getBoundingClientRect();
+      if (box.right > width + 1 && box.width > 0 && element.checkVisibility() && !clipped(element))
+        wide.push(
+          `${element.tagName.toLowerCase()}.${element.getAttribute('class') ?? ''} ${Math.round(box.right)}`,
+        );
+    }
+    return wide.slice(0, 8);
+  }, width);
+
+/**
+ * Each visible interactive element of `root` that is smaller than 44 px.
+ * A checkbox or a radio button in a label has the label as its hit area.
+ */
+async function smallTargets(page: Page, root: string) {
+  return page.locator(root).evaluateAll((roots) => {
+    const selector = [
+      'button',
+      'select',
+      'input:not([type="hidden"])',
+      'textarea',
+      'summary',
+      'a[href]',
+      '[role="button"]',
+      '[role="tab"]',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(',');
+    const small: string[] = [];
+    for (const element of roots.flatMap((item) => [...item.querySelectorAll<HTMLElement>(selector)])) {
+      if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const input = element instanceof HTMLInputElement ? element : null;
+      const label = input && /^(checkbox|radio)$/.test(input.type) ? input.closest('label') : null;
+      const box = (label ?? element).getBoundingClientRect();
+      if (box.width === 0 && box.height === 0) continue;
+      if (Math.round(box.width) < 44 || Math.round(box.height) < 44) {
+        const name =
+          element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30) ?? element.tagName;
+        small.push(
+          `${element.tagName.toLowerCase()} "${name}" ${Math.round(box.width)}×${Math.round(box.height)}`,
+        );
+      }
+    }
+    return small;
+  });
+}
+
+const TABLETS = [
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 1180, height: 820 },
+  { width: 820, height: 1180 },
+];
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+});
+
+test('FR-UI-007 tablet coach layout without horizontal scroll and with 44 px targets', async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  for (const viewport of TABLETS) {
+    const { context, page } = await touchPage(browser, viewport);
+    try {
+      await mockStation(page, 'owner', OWNER);
+      await openCoach(page);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      // Show each panel of the layout.
+      await page.getByText('Edit layout').click();
+      const editor = page.getByRole('group', { name: 'Panels' });
+      for (const box of await editor.getByRole('checkbox').all()) await box.check();
+      await expect(page.locator('.coach-panel')).toHaveCount(11);
+      // Open the shot drawer.
+      const row = page.locator('[data-panel="shots"] tbody tr[data-number="3"]');
+      // The middle of a narrow row can be a row button: tap the first cell.
+      await row.locator('td').first().click();
+      await expect(row).toHaveAttribute('aria-selected', 'true');
+      const drawer = page.locator('aside.shot-drawer');
+      await expect(drawer).toBeVisible();
+      const label = `${viewport.width}×${viewport.height}`;
+
+      expect.soft(await noHorizontalScroll(page, viewport.width), label).toBe(true);
+      expect.soft(await wideElements(page, viewport.width), label).toEqual([]);
+      // Each panel is in the viewport width, and the target panel fits the viewport height.
+      const width = viewport.width;
+      for (const panel of await page.locator('.coach-panel').all()) {
+        const box = (await panel.boundingBox())!;
+        expect.soft(box.x, `${label} ${await panel.getAttribute('data-panel')}`).toBeGreaterThanOrEqual(0);
+        expect
+          .soft(box.x + box.width, `${label} ${await panel.getAttribute('data-panel')}`)
+          .toBeLessThanOrEqual(width);
+      }
+      const target = (await page.locator('[data-panel="target"]').boundingBox())!;
+      expect.soft(target.height, `${label} target height`).toBeLessThanOrEqual(viewport.height);
+      // The drawer is on the screen when the user selects a shot. A wide
+      // screen shows it as a sticky column beside the grid.
+      await drawer.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 10));
+      const sheet = (await drawer.boundingBox())!;
+      expect.soft(sheet.x, `${label} drawer`).toBeGreaterThanOrEqual(0);
+      expect.soft(sheet.x + sheet.width, `${label} drawer`).toBeLessThanOrEqual(width);
+      expect.soft(sheet.y, `${label} drawer`).toBeGreaterThanOrEqual(0);
+      expect.soft(sheet.y + sheet.height, `${label} drawer`).toBeLessThanOrEqual(viewport.height);
+      // Each touch control is at least 44 px.
+      expect.soft(await smallTargets(page, 'main.app-shell'), label).toEqual([]);
+      // A full-page screenshot turns off the touch emulation, so it comes last.
+      await page.screenshot({ path: testInfo.outputPath(`coach-${label}.png`), fullPage: true });
+    } finally {
+      await close(context, page);
+    }
+  }
+});
+
+/** Sends one touch event with the given points (CSS px) through CDP. */
+async function touch(cdp: CDPSession, type: string, points: { x: number; y: number }[]) {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: points.map((point, id) => ({ ...point, id, radiusX: 1, radiusY: 1, force: 1 })),
+  });
+}
+
+test('FR-UI-007 pinch zoom on the live target', async ({ browser }) => {
+  const { context, page } = await touchPage(browser, { width: 1024, height: 768 });
+  try {
+    await mockStation(page, 'owner', OWNER);
+    await openCoach(page);
+    const canvas = page.locator('[data-panel="target"] canvas.target-canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    const fitMode = await canvas.getAttribute('data-zoom-mode');
+    const fitZoom = Number(await canvas.getAttribute('data-zoom'));
+    expect(fitMode).not.toBe('manual');
+    const box = (await canvas.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const cdp = await context.newCDPSession(page);
+
+    // Two fingers move apart from 80 px to 200 px: the zoom is 2.5 times larger.
+    await touch(cdp, 'touchStart', [
+      { x: cx - 40, y: cy },
+      { x: cx + 40, y: cy },
+    ]);
+    for (let step = 1; step <= 6; step++)
+      await touch(cdp, 'touchMove', [
+        { x: cx - 40 - step * 10, y: cy },
+        { x: cx + 40 + step * 10, y: cy },
+      ]);
+    await touch(cdp, 'touchEnd', []);
+    await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+    expect(Number(await canvas.getAttribute('data-zoom'))).toBeCloseTo(fitZoom * 2.5, 1);
+
+    // Two fingers move together by 60 px: the target pans by the same distance.
+    const panX = Number(await canvas.getAttribute('data-pan-x'));
+    await touch(cdp, 'touchStart', [
+      { x: cx - 50, y: cy },
+      { x: cx + 50, y: cy },
+    ]);
+    for (let step = 1; step <= 6; step++)
+      await touch(cdp, 'touchMove', [
+        { x: cx - 50 + step * 10, y: cy },
+        { x: cx + 50 + step * 10, y: cy },
+      ]);
+    await touch(cdp, 'touchEnd', []);
+    const logical = 800 / box.width;
+    await expect
+      .poll(async () => Number(await canvas.getAttribute('data-pan-x')) - panX)
+      .toBeCloseTo(60 * logical, 0);
+    expect(Number(await canvas.getAttribute('data-zoom'))).toBeCloseTo(fitZoom * 2.5, 1);
+
+    // A double tap resets the zoom and the pan, also on a ring.
+    for (let tap = 0; tap < 2; tap++) {
+      await touch(cdp, 'touchStart', [{ x: cx, y: cy }]);
+      await touch(cdp, 'touchEnd', []);
+    }
+    await expect(canvas).toHaveAttribute('data-zoom-mode', fitMode!);
+    await expect(canvas).toHaveAttribute('data-pan-x', '0');
+    await expect(canvas).toHaveAttribute('data-pan-y', '0');
+    expect(Number(await canvas.getAttribute('data-zoom'))).toBeCloseTo(fitZoom, 3);
+  } finally {
+    await close(context, page);
+  }
+});
+
+test('FR-UI-007 phone viewer layout', async ({ browser }, testInfo) => {
+  const { context, page } = await touchPage(browser, { width: 390, height: 844 });
+  try {
+    await mockStation(page, 'viewer', []);
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Responsive fixture', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    expect(await noHorizontalScroll(page, 390)).toBe(true);
+    expect(await wideElements(page, 390)).toEqual([]);
+    // The top bar items stay in the viewport, and the view tabs do not overlap.
+    for (const item of await page.locator('.topbar :is(a, button, span):visible').all()) {
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
+    const tabs = await page
+      .getByRole('tablist', { name: 'Station views' })
+      .getByRole('tab')
+      .evaluateAll((items) =>
+        items.map((item) => ({
+          box: item.getBoundingClientRect(),
+          text: item.scrollWidth <= item.clientWidth,
+        })),
+      );
+    for (const [index, tab] of tabs.entries()) {
+      expect(tab.text, `tab ${index} shows its full name`).toBe(true);
+      if (index > 0) expect(tab.box.left).toBeGreaterThanOrEqual(tabs[index - 1].box.right);
+    }
+    // One column: the live target, the last shot and the shot list, in this order.
+    const parts = [
+      page.locator('.live-grid .target-stage'),
+      page.getByRole('region', { name: 'Last shot and series' }),
+      page.locator('.shots-section .table-scroll'),
+    ];
+    let bottom = 0;
+    for (const part of parts) {
+      await expect(part).toBeVisible();
+      const box = (await part.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(box.width).toBeGreaterThanOrEqual(390 * 0.8);
+      expect(box.y).toBeGreaterThanOrEqual(bottom - 1);
+      bottom = box.y + box.height;
+    }
+    // The target uses the width of the phone, and the full target is on the screen.
+    const stage = (await parts[0].boundingBox())!;
+    const canvas = (await page.locator('.live-grid canvas.target-canvas').boundingBox())!;
+    expect(canvas.width).toBeGreaterThanOrEqual(390 - 40);
+    expect(stage.height).toBeLessThanOrEqual(844);
+    await expect(page.locator('.shots-section tbody tr')).toHaveCount(3);
+    // A viewer has no session commands.
+    await expect(page.getByRole('button', { name: 'Simulate shot', exact: true })).toHaveCount(0);
+    // A full-page screenshot turns off the touch emulation, so it comes last.
+    await page.screenshot({ path: testInfo.outputPath('phone-viewer.png'), fullPage: true });
+  } finally {
+    await close(context, page);
+  }
+});
+
+test('FR-UI-007 laptop live view fits 1366×768', async ({ page }, testInfo) => {
+  await mockStation(page, 'owner', OWNER);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Responsive fixture', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('laptop-live.png') });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollHeight <= window.innerHeight &&
+        document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  // Each part is fully in the viewport, and no scroll container hides a part of it.
+  const parts = {
+    target: page.locator('.live-grid canvas.target-canvas'),
+    metrics: page.getByRole('region', { name: 'Live control window metrics' }),
+    graphs: page.getByRole('region', { name: 'Live distance and speed graphs' }),
+    'shot log': page.locator('.shots-section'),
+    'session controls': page.getByRole('button', { name: 'Simulate shot', exact: true }),
+  };
+  for (const [name, part] of Object.entries(parts)) {
+    await expect(part, name).toBeInViewport({ ratio: 1 });
+    const hidden = await part.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (!/(auto|scroll|hidden)/.test(style.overflowY + style.overflowX)) continue;
+        const frame = parent.getBoundingClientRect();
+        if (box.top < frame.top - 1 || box.bottom > frame.bottom + 1) return true;
+        if (box.left < frame.left - 1 || box.right > frame.right + 1) return true;
+      }
+      return false;
+    });
+    expect(hidden, `${name} is cut by a scroll container`).toBe(false);
+  }
+  // The shot log shows its rows.
+  await expect(page.locator('.shots-section tbody tr').first()).toBeInViewport({ ratio: 1 });
+});

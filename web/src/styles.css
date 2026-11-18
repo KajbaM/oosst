@@ -18,6 +18,13 @@
   /* Light frame of a signal cue (FR-MOD-004, docs/12 §3.3). */
   --signal-green: #3ddc4a;
   --signal-red: #ff3b30;
+  /* Minimum size of a hit target (FR-UI-007, docs/13 §11). It is 44 px on a touch screen. */
+  --hit-min: 0px;
+}
+@media (pointer: coarse) {
+  :root {
+    --hit-min: 44px;
+  }
 }
 
 * {
@@ -2530,4 +2537,67 @@ td {
   border-radius: 3px;
   color: var(--soft);
   background: var(--panel);
+}
+
+/* Touch screens (FR-UI-007, docs/13 §11): each control is at least --hit-min. */
+@media (pointer: coarse) {
+  .app-shell
+    :is(
+      button,
+      select,
+      input:not([type='checkbox'], [type='radio'], [type='hidden']),
+      textarea,
+      summary,
+      a[href],
+      [role='button'],
+      [role='tab']
+    ) {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
+  /* A checkbox or a radio button has its label as the hit target. */
+  :where(.app-shell label:has(> input[type='checkbox'], > input[type='radio'])) {
+    display: inline-flex;
+    align-items: center;
+  }
+  .app-shell label:has(> input[type='checkbox'], > input[type='radio']) {
+    min-height: var(--hit-min);
+  }
+  /* A selectable table row. A cell height is the minimum row height. */
+  .app-shell tr[tabindex] > td {
+    height: var(--hit-min);
+  }
+}
+/* Tablet and phone (FR-UI-007): the top bar items go on a second row when they need more width. */
+.topbar {
+  height: auto;
+  min-height: 46px;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.topbar-right {
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 6px;
+}
+/* Phone (FR-UI-007): the view tabs use one full row of the top bar. */
+@media (max-width: 760px) {
+  .topbar-right {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .view-switch {
+    flex: 1 1 100%;
+  }
+  .view-tab {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+/* Laptop (FR-UI-007): on a 768 px high screen the shot log fits beside the target. */
+@media (min-width: 1000px) and (max-height: 820px) {
+  .shots-section {
+    min-height: 160px;
+  }
 }

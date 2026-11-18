@@ -83,12 +83,15 @@
   padding: 8px 12px;
   overflow: auto;
 }
-/* The target needs a fixed height: the canvas fills its parent. */
+/* The target needs a fixed height: the canvas fills its parent. The panel fits the viewport height (FR-UI-007). */
 .coach-panel[data-panel='target'] .coach-panel-body {
-  height: 640px;
+  height: min(760px, calc(100vh - 70px));
   padding: 0;
   display: flex;
   flex-direction: column;
+}
+.coach-panel[data-panel='target'] .target-stage {
+  min-height: 240px;
 }
 .coach-panel[data-panel='shots'] .coach-panel-body {
   max-height: 520px;
@@ -397,13 +400,33 @@
   margin: 4px 0 0;
   padding-left: 18px;
 }
+/* Below 1100 px the drawer is a sheet at the bottom of the screen (FR-UI-007). Space below the grid lets the user scroll each panel above it. */
 @media (max-width: 1100px) {
   .coach-body {
     flex-direction: column;
     align-items: stretch;
   }
-  .shot-drawer {
-    position: static;
-    max-height: none;
+  .coach-body:has(> .shot-drawer) {
+    padding-bottom: 60vh;
   }
+  .shot-drawer {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    max-height: 60vh;
+    border-width: 2px 0 0;
+    box-shadow: 0 -8px 24px #0009;
+  }
+  .shot-drawer-target .target-stage {
+    max-height: 40vh;
+  }
+}
+/* The nudge pad is a part of the calibration panel, not a layer above the page. */
+.coach-calibration .nudge-pad {
+  position: static;
+  width: auto;
+  max-width: 340px;
 }

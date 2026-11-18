@@ -32,12 +32,19 @@ import {
   ZOOM_MIN,
   AUTO_WINDOW_US,
   autoZoom,
+  DOUBLE_TAP_MS,
+  TAP_SLOP_PX,
   clampZoom,
   fitZoom,
+  isDoubleTap,
   nextFitMode,
+  panAbout,
+  pinchStep,
   ringAt,
   ringZoom,
   type FitMode,
+  type Tap,
+  type ViewPoint,
 } from './zoom';
 
 interface Props {
@@ -225,6 +232,10 @@ export default function TargetView({
   const [autoZoomValue, setAutoZoomValue] = useState<number | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  // Touch gestures (FR-UI-007): the open tap, the last tap and the type of the last pointer.
+  const tapStart = useRef<(Tap & { id: number }) | null>(null);
+  const lastTap = useRef<Tap | null>(null);
+  const lastPointerType = useRef('mouse');
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   // Auto-replay plays at `live.auto_replay.speed_pct`; manual replay at `speed`.
@@ -285,13 +296,14 @@ export default function TargetView({
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
-  function changeZoom(next: number, anchor = { x: 0, y: 0 }) {
+  /** Zoom about `anchor`, and move the point below the anchor to `to` (logical units from the centre). */
+  function changeZoom(next: number, anchor: ViewPoint = { x: 0, y: 0 }, to: ViewPoint = anchor) {
     const bounded = clampZoom(next);
     const ratio = bounded / zoomRef.current;
     zoomRef.current = bounded;
     setManual(true);
     setStoredZoom(bounded);
-    setPan((pan) => ({ x: anchor.x + (pan.x - anchor.x) * ratio, y: anchor.y + (pan.y - anchor.y) * ratio }));
+    setPan((pan) => panAbout(pan, ratio, anchor, to));
   }
   function fitTarget() {
     setManual(false);
@@ -990,6 +1002,8 @@ export default function TargetView({
             correction
               ? undefined
               : (event) => {
+                  // A double tap resets the zoom (FR-UI-007): ignore the double click of a touch.
+                  if (lastPointerType.current === 'touch') return;
                   // FR-PAR-003: double-click a ring zooms to it; the background resets.
                   const point = toTarget(event);
                   const ring = target ? ringAt(target, Math.hypot(point.x_mm, point.y_mm)) : null;
@@ -998,6 +1012,12 @@ export default function TargetView({
                 }
           }
           onPointerDown={(event) => {
+            lastPointerType.current = event.pointerType;
+            // A tap has one touch pointer only. A second pointer starts a pinch.
+            tapStart.current =
+              event.pointerType === 'touch' && pointers.current.size === 0
+                ? { id: event.pointerId, t_ms: event.timeStamp, x: event.clientX, y: event.clientY }
+                : null;
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
             event.currentTarget.setPointerCapture(event.pointerId);
             correcting.current = Boolean(correction) && pointers.current.size === 1;
@@ -1006,6 +1026,12 @@ export default function TargetView({
           onPointerMove={(event) => {
             const previous = pointers.current.get(event.pointerId);
             if (!previous) return;
+            const tap = tapStart.current;
+            if (
+              tap?.id === event.pointerId &&
+              Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_SLOP_PX
+            )
+              tapStart.current = null;
             if (correcting.current && pointers.current.size === 1) {
               correction?.onPoint(toTarget(event));
               return;
@@ -1014,13 +1040,17 @@ export default function TargetView({
             const bounds = event.currentTarget.getBoundingClientRect();
             const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1];
             if (other) {
-              const before = Math.hypot(previous.x - other.x, previous.y - other.y);
-              const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-              if (before > 0)
-                changeZoom((zoomRef.current * after) / before, {
-                  x: (((event.clientX + other.x) / 2 - bounds.left) * LOGICAL_SIZE) / bounds.width - 400,
-                  y: (((event.clientY + other.y) / 2 - bounds.top) * LOGICAL_SIZE) / bounds.height - 400,
-                });
+              // Pinch (FR-UI-007): zoom about the midpoint, and pan with the midpoint.
+              const logical = (point: { x: number; y: number }) => ({
+                x: ((point.x - bounds.left) * LOGICAL_SIZE) / bounds.width - LOGICAL_SIZE / 2,
+                y: ((point.y - bounds.top) * LOGICAL_SIZE) / bounds.height - LOGICAL_SIZE / 2,
+              });
+              const step = pinchStep(
+                logical(previous),
+                logical({ x: event.clientX, y: event.clientY }),
+                logical(other),
+              );
+              if (step) changeZoom(zoomRef.current * step.ratio, step.from, step.to);
             } else
               setPan((pan) => ({
                 x: pan.x + ((event.clientX - previous.x) * LOGICAL_SIZE) / bounds.width,
@@ -1032,8 +1062,25 @@ export default function TargetView({
             correcting.current = false;
             pointers.current.delete(event.pointerId);
             event.currentTarget.releasePointerCapture(event.pointerId);
+            // A double tap resets the zoom and the pan (FR-UI-007).
+            const start = tapStart.current;
+            tapStart.current = null;
+            if (start?.id !== event.pointerId || correction) return;
+            // A long press is not a tap.
+            if (event.timeStamp - start.t_ms > DOUBLE_TAP_MS) {
+              lastTap.current = null;
+              return;
+            }
+            const tap = { t_ms: event.timeStamp, x: event.clientX, y: event.clientY };
+            if (isDoubleTap(lastTap.current, tap)) {
+              lastTap.current = null;
+              fitTarget();
+            } else lastTap.current = tap;
           }}
-          onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
+          onPointerCancel={(event) => {
+            pointers.current.delete(event.pointerId);
+            tapStart.current = null;
+          }}
           data-trace-points={trace?.points ?? 0}
           data-trace-first-us={trace?.first_t_us ?? ''}
           data-trace-last-us={trace?.last_t_us ?? ''}
