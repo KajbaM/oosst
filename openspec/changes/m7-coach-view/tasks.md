@@ -69,4 +69,4 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 - [ ] 13.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass, including E2E-02, E2E-04, E2E-06 and E2E-14.
 - [ ] 13.2 Run `openspec validate --all --strict`. Verify: it passes.
-- [ ] 13.3 Manual: open the Coach view on a real Android tablet with `adb reverse tcp:8080 tcp:8080`, because LAN access comes with `m7-network-pairing`. Verify the touch zoom and the 44 px targets by hand.
+- [ ] 13.3 Manual: pair a real Android tablet over the LAN as `coach`, and open the Coach view. Verify the touch zoom and the 44 px targets by hand.

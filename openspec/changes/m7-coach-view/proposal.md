@@ -22,7 +22,7 @@ docs/13 §5.2 specifies a Coach view for a second screen or a tablet. The UI has
 Requirement ids: FR-COACH-001, FR-COACH-002, FR-COACH-004, FR-COACH-005, FR-COACH-006, FR-COACH-007, FR-COACH-008, FR-SES-008, FR-SES-011, FR-SHOT-005, FR-SHOT-010, FR-SHOT-011, FR-SHOT-012, FR-PAR-009, FR-UI-007.
 
 Out of scope:
-- Pairing, roles and the LAN binding. They are in `m7-network-pairing`. Until then every client is `owner`, and a note gets the author role `shooter`.
+- Pairing, roles and the LAN binding. `m7-network-pairing` added them. This change uses the roles and the command classes of docs/17 §3.7.
 - The lane name and number (FR-PAR-019). It moved to `m7-network-pairing`.
 - Timer, signals and the preset editor. They are in `m7-modes-presets`.
 - Timeline lanes beyond the existing History lanes, analysis tabs and the PDF report (M8, `m8-analytics-history-exports-tools`).
