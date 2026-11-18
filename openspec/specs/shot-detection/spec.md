@@ -41,6 +41,10 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `oosst-spec/doc
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Fire mode comes from the session
+- **WHEN** the user starts a session with fire mode dry
+- **THEN** the session stores fire_mode dry and the gates use the dry-fire switches and fingerprint
+
 ### Requirement: FR-SHOT-006 Decision timing within NFR-LAT-004
 The system SHALL satisfy this requirement: Decision timing within NFR-LAT-004. Emit `shot.created` and `shot.updated`.
 
@@ -67,6 +71,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `oosst-spec/docs/0
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
+
+#### Scenario: Interpolation record is persisted
+- **WHEN** the station stores a shot
+- **THEN** the shot row stores the bracketing frame seqs, the interpolation weight, pos_approx and timing_approx
 
 ### Requirement: FR-SHOT-009 Store audio snippets of candidates (configurable)
 The system SHALL satisfy this requirement: Store audio snippets of candidates (configurable).

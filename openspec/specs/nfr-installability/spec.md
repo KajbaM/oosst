@@ -23,6 +23,10 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Tray indicator
+- **WHEN** the station runs on a Linux desktop with a status tray
+- **THEN** a tray icon shows the station state and gives Open UI and Quit actions
+
 ### Requirement: NFR-INST-003 All data lives in one data directory (16-data-model-and-storage.md §2)
 The system SHALL satisfy this requirement: All data lives in one data directory (`16-data-model-and-storage.md` §2). Portable mode keeps everything next to the executable.
 

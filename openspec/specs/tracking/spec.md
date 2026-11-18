@@ -14,6 +14,10 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Rejected samples reach the aiming state machine
+- **WHEN** the tracker rejects camera samples for acq_frames consecutive frames during TRACKING
+- **THEN** the session actor receives each rejected sample with its reject reason and the aiming state changes to HOLD_LOST without a timeout
+
 ### Requirement: FR-TRK-002 Episode segmentation (start, end, consecutive shots)
 The system SHALL satisfy this requirement: Episode segmentation (start, end, consecutive shots).
 

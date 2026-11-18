@@ -32,6 +32,14 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `oosst-sp
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Last-shot card shows the display number
+- **WHEN** the newest valid shot has display_number 3 and record number 4
+- **THEN** the last-shot card shows "#03" and the live panel shows "AT SHOT 03"
+
+#### Scenario: Series strip after undo
+- **WHEN** the user undoes the last shot of the current series
+- **THEN** the series strip shows one shot less and the series total drops by the score of that shot
+
 ### Requirement: FR-LIVE-004 Distance mode for reading from the shooting position
 The system SHALL satisfy this requirement: Distance mode for reading from the shooting position.
 

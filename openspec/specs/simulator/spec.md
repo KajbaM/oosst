@@ -14,6 +14,14 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Simulator supports rotation
+- **WHEN** a scenario sets orientation rotate to 90, 180 or 270
+- **THEN** the simulator renders rotated frames and does not refuse the scenario
+
+#### Scenario: Simulator draws ring numbers
+- **WHEN** the simulator renders a target that has ring numbers
+- **THEN** the frames show the ring numbers as the target definition specifies
+
 ### Requirement: FR-SIM-002 Ground-truth export for tests
 The system SHALL satisfy this requirement: Ground-truth export for tests.
 

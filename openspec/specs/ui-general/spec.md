@@ -14,6 +14,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Role badge
+- **WHEN** a client connects
+- **THEN** the top bar shows the connection status and the role badge `owner`, `coach` or `viewer` from `welcome.data.role`
+
 ### Requirement: FR-UI-002 Per-client view settings in localStorage
 The system SHALL satisfy this requirement: Per-client view settings in localStorage.
 
@@ -40,6 +44,14 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `oosst-spec/docs/0
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
+
+#### Scenario: Pairing toasts
+- **WHEN** a client pairs, a pairing ends after 5 wrong PINs, or the owner revokes a client
+- **THEN** the owner clients show a toast with the client name and the event
+
+#### Scenario: Pairing events are private
+- **WHEN** the station sends a pairing event on the `log` channel
+- **THEN** only `owner` connections receive it, and each `coach` or `viewer` connection gets a `withheld` message with the same `seq` and no data
 
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The system SHALL satisfy this requirement: Complete i18n catalogue for English. No hard-coded strings.
