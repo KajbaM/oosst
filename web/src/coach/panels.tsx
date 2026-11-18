@@ -7,12 +7,15 @@ import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
 import TargetView from '../TargetView';
 import type { Annotation } from '../notes';
+import type { SoundLogEvent } from '../soundLog';
 import type { Shot, Snapshot, Target } from '../types';
 import type { PanelId } from './layout';
 import { CameraPanel, GraphsPanel } from './mediaPanels';
 import NotesPanel from './NotesPanel';
+import SoundLogPanel from './SoundLogPanel';
 
 export type NoteCommand = 'annotation.add' | 'annotation.edit' | 'annotation.delete';
+export type SoundCommand = 'shot.promote' | 'shot.delete' | 'shot.restore';
 
 /**
  * The data of the Coach panels. The App makes each component prop once
@@ -52,6 +55,12 @@ export interface CoachPanelContext {
   noteAccess: { add: boolean; edit: boolean; delete: boolean };
   /** Sends an annotation command to the session actor. Gives the ack result. */
   onNoteCommand: (name: NoteCommand, args: Record<string, unknown>) => Promise<unknown>;
+  /** The sound events of the session, newest first (FR-COACH-006). */
+  soundEvents: SoundLogEvent[];
+  /** The sound event actions that the role of this client can run. */
+  soundAccess: { promote: boolean; reject: boolean; restore: boolean };
+  /** Sends a shot command to the session actor. Gives the ack result. */
+  onSoundCommand: (name: SoundCommand, args: Record<string, unknown>) => Promise<unknown>;
 }
 
 /**
@@ -115,4 +124,5 @@ export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode>
   camera: CameraPanel,
   graphs: GraphsPanel,
   notes: NotesPanel,
+  sound: SoundLogPanel,
 };

@@ -312,6 +312,9 @@ pub struct AudioMeta {
     pub similarity: Option<f64>,
     /// The inputs of the gate evaluation (FR-SHOT-012).
     pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
+    /// The aim at the shot time, when the camera has samples (docs/09 §7).
+    /// A gate-rejected event keeps it, so Promote can score the event.
+    pub aim: Option<camera::TriggerAim>,
 }
 
 /// Station-side context of the shot the engine is about to create.

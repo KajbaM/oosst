@@ -56,6 +56,7 @@ import SessionControls from './SessionControls';
 import CoachView from './coach/CoachView';
 import { frameSizeOf } from './previewOrientation';
 import type { CoachPanelContext } from './coach/panels';
+import { useSoundLog } from './soundLog';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import TargetView from './TargetView';
@@ -163,6 +164,10 @@ export default function App() {
   const receiveNote = useRef(sessionNotes.receive);
   receiveNote.current = sessionNotes.receive;
   const shotNotes = useMemo(() => notesByShot(sessionNotes.notes), [sessionNotes.notes]);
+  // FR-COACH-006: the sound event log merges the state and the sound messages.
+  const soundLog = useSoundLog();
+  const receiveSound = useRef(soundLog.receive);
+  receiveSound.current = soundLog.receive;
   const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
   const connected = streamStatus?.state === 'connected';
   // FR-NET-003: hide the controls that the role cannot use. The station checks each command.
@@ -284,6 +289,7 @@ export default function App() {
         lastShotNumber = Math.max(lastShotNumber, shot.number);
       }
       setSnapshot(next);
+      receiveSound.current({ snapshot: next });
       liveTimer.set(next.timer);
       setSelectedTarget(next.target_id);
       refreshTrace();
@@ -331,6 +337,9 @@ export default function App() {
         } else if (isNoteEvent(event)) {
           // FR-COACH-005: a note was created, edited or deleted.
           receiveNote.current(event);
+        } else if (event.type === 'sound' || event.type === 'sound.updated') {
+          // FR-SHOT-010: a decision with its envelope, or a later change of it.
+          receiveSound.current({ message: event.data });
         } else if (event.type === 'signal.cue') {
           // FR-MOD-004: schedule the cue at its time on the client clock.
           signalOutput.receive(event.data);
@@ -927,6 +936,16 @@ export default function App() {
                 streamRef.current
                   ? streamRef.current.command(name, args)
                   : Promise.reject(new Error('The station is not connected.')),
+              soundEvents: soundLog.log.events,
+              soundAccess: {
+                promote: can('shot.promote'),
+                reject: can('shot.delete'),
+                restore: can('shot.restore'),
+              },
+              onSoundCommand: (name, args) =>
+                streamRef.current
+                  ? streamRef.current.command(name, args)
+                  : Promise.reject(new Error('The station is not connected.')),
               // The New session dialog is part of the Live view.
               onNewSession:
                 can('session.new') &&
@@ -1151,6 +1170,9 @@ export default function App() {
                               can('shot.promote')
                                 ? (id) => void command('shot.promote', { sound_event_id: id })
                                 : undefined
+                            }
+                            onRestore={
+                              can('shot.restore') ? (shotId) => editShot('shot.restore', shotId) : undefined
                             }
                           />
                           <ShotTable {...shotTableProps} />

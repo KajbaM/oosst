@@ -300,6 +300,7 @@ impl ShotDecider {
             features: json!(sound.candidate.features),
             similarity: decision.similarity,
             gate_input: Some(gate_input),
+            aim: aim.as_ref().ok().copied(),
         };
         // The actor logs every decision it receives (A10).
         let mut logged_by_actor = false;

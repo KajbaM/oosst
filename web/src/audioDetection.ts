@@ -1,5 +1,6 @@
 import { enumValues, numericSetting, resolveSchema, settingSchema } from './settingsSchema';
 import { formatDbfs, meterPercent } from './audioMeter';
+import { hasMessage, t } from './i18n';
 
 /**
  * Shot-detection settings and candidate markers (docs/09 §5, §9,
@@ -122,27 +123,14 @@ export interface SoundEvent {
   gates?: Record<string, string>;
 }
 
-const REASON_LABELS: Record<string, string> = {
-  no_session: 'No session',
-  paused: 'Paused',
-  preview: 'Preview mode',
-  phase_closed: 'Phase closed',
-  level: 'Level',
-  rise: 'Not impulsive',
-  refractory: 'Refractory',
-  not_aiming: 'Not aiming',
-  relative_level: 'Too quiet (neighbour)',
-  fingerprint: 'Not my shot',
-  no_recoil: 'No recoil',
-  out_of_window: 'Out of window',
-  device_lost: 'Device lost',
-  manual_reject: 'Rejected by user',
-};
-
-/** Short label of a normative reason code (docs/09 §5.3). */
+/**
+ * Short label of a normative reason code (docs/09 §5.3), from the message
+ * catalogue. An unknown code shows as it is.
+ */
 export function reasonLabel(code: string | null | undefined): string {
-  if (!code) return 'Accepted';
-  return REASON_LABELS[code] ?? code;
+  if (!code) return t('sound.reason.accepted');
+  const key = `sound.reason.${code}`;
+  return hasMessage(key) ? t(key) : code;
 }
 
 export interface CandidateDot {

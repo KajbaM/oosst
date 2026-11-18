@@ -438,3 +438,46 @@ test('FR-COACH-005 quick tag on a shot and a note at the current time', async ({
     await viewerContext.close();
   }
 });
+
+test('FR-COACH-006 viewer sees the sound event log without buttons', async ({ page }) => {
+  const event = (id: number, accepted: boolean, reason: string | null) => ({
+    id,
+    t_us: 2_000_000 * (id + 1),
+    source: 'audio',
+    accepted,
+    reason,
+    message: reason ?? 'accepted',
+    shot_id: accepted ? id : null,
+    x_mm: 1,
+    y_mm: 1,
+    features: { peak_db: -14 },
+  });
+  const events = [event(0, true, null), event(1, false, 'relative_level'), event(2, false, 'manual_reject')];
+  let send: (message: object) => void = () => {};
+  await mockStation(page, 'viewer', [], (socketSend) => (send = socketSend));
+  await openCoach(page);
+  await page.getByText('Edit layout').click();
+  await page.getByRole('group', { name: 'Panels' }).getByLabel('Show Sound event log').check();
+  const panel = page.locator('[data-panel="sound"]');
+  // The waveforms draw only while the panel is on the screen.
+  await panel.scrollIntoViewIfNeeded();
+  send({ type: 'state', data: { ...snapshot, sound_events: events } });
+  send({
+    type: 'sound',
+    data: {
+      ...events[1],
+      decision: 'rejected',
+      level_dbfs: -30.5,
+      envelope: { rate_hz: 500, t0_us: 0, values: [1, 2] },
+    },
+  });
+  const rows = panel.getByRole('table', { name: 'Sound events' }).locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  // Newest first, with the reason from the message catalogue.
+  await expect(rows.nth(0)).toContainText('Rejected by user');
+  await expect(rows.nth(1)).toContainText('Too quiet (neighbour)');
+  await expect(rows.nth(1)).toContainText('−30.5 dBFS');
+  await expect(rows.nth(1).getByRole('img', { name: 'Waveform of sound event 1' })).toBeVisible();
+  await expect(rows.nth(2)).toContainText('Accepted');
+  await expect(panel.getByRole('button')).toHaveCount(0);
+});

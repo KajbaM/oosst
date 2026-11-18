@@ -4,7 +4,7 @@
 //! version changes (docs/10 §8; FR-CAL-015), and the `audio.env.v1` and
 //! `sys.perf.v1` records (docs/16 §5.3; FR-DATA-003).
 
-use super::{view::SoundSource, Actor, AudioMeta};
+use super::{shots::DecisionAim, view::SoundSource, Actor, AudioMeta};
 use crate::history;
 use oosst_core::audio::{snippet_store, SnippetStore};
 use oosst_core::session::PlanStep;
@@ -197,6 +197,13 @@ impl Actor {
         else {
             return;
         };
+        // docs/09 §5.3: the event keeps the aim at its time for a promote.
+        let aim = meta.aim.map(|trigger| DecisionAim {
+            x_mm: trigger.aim.x_mm,
+            y_mm: trigger.aim.y_mm,
+            pos_approx: trigger.pos_approx,
+            interp: trigger.interp,
+        });
         self.pending_audio = Some(meta);
         self.log_decision(
             t_us,
@@ -204,7 +211,7 @@ impl Actor {
             Some(reason),
             message,
             None,
-            None,
+            aim.as_ref(),
             true,
         );
         self.pending_audio = None;

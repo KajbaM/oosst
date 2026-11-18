@@ -43,6 +43,7 @@ fn meta(candidate_id: u64) -> AudioMeta {
         features: json!({"peak_db": -25.5, "rise_ms": 0.4}),
         similarity: Some(0.42),
         gate_input: Some(gate_input(candidate_id as i64)),
+        aim: None,
     }
 }
 
@@ -233,4 +234,41 @@ fn fr_shot_011_delete_sets_manual_reject_and_restore_clears_it() {
             AuditAction::Restore
         ]
     );
+}
+
+#[test]
+fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
+    // docs/09 §5.3: a gate-rejected audio event keeps the aim at its time,
+    // so Promote scores it there.
+    let (mut actor, _rx) = camera_actor();
+    let mut aimed = meta(9);
+    aimed.aim = Some(crate::camera::TriggerAim {
+        aim: oosst_core::AimPosition {
+            x_mm: 3.0,
+            y_mm: -1.0,
+        },
+        pos_approx: false,
+        interp: None,
+    });
+    actor.record_audio_rejection(
+        Instant::now(),
+        aimed,
+        "relative_level".into(),
+        "quiet".into(),
+    );
+    let event = actor.snapshot.sound_events.last().cloned().expect("logged");
+    assert_eq!((event.x_mm, event.y_mm), (Some(3.0), Some(-1.0)));
+    actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .expect("promote");
+    let shot = actor.snapshot.shots.last().expect("promoted shot");
+    assert_eq!((shot.x_mm, shot.y_mm), (3.0, -1.0));
+    assert_eq!(shot.source.as_deref(), Some("promoted"));
+    // Without camera samples the event has no aim and Promote refuses it.
+    actor.record_audio_rejection(Instant::now(), meta(10), "level".into(), "quiet".into());
+    let event = actor.snapshot.sound_events.last().cloned().expect("logged");
+    assert_eq!(event.x_mm, None);
+    assert!(actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .is_err());
 }

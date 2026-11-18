@@ -236,3 +236,45 @@
 .table-scroll tr[aria-selected] {
   cursor: pointer;
 }
+/* Sound event log panel (FR-COACH-006). */
+.coach-sound {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.coach-sound table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.coach-sound th,
+.coach-sound td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.coach-sound .decision-accepted {
+  color: var(--lime);
+}
+.coach-sound .decision-rejected {
+  color: var(--orange);
+  font-weight: 600;
+}
+.coach-sound .promoted {
+  margin-right: 6px;
+  color: var(--lime);
+}
+.coach-sound-wave {
+  display: block;
+}
+.coach-sound-wave path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.coach-sound-wave .onset {
+  stroke: var(--muted);
+  stroke-dasharray: 2 2;
+}

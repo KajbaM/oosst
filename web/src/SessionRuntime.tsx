@@ -2,6 +2,7 @@ import { RotateCcw, Trash2 } from 'lucide-react';
 import { ConformityFlag } from './Conformity';
 import { hasMessage, t } from './i18n';
 import { formatScore } from './score';
+import { soundEventAction } from './soundLog';
 import type { SessionSummary, SessionWarning, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
 /** Kinds in the order a headline total prefers them. */
@@ -189,10 +190,12 @@ interface RejectedShotsProps {
   events: SoundEvent[];
   /** Absent when the role cannot promote (FR-NET-003). */
   onPromote?: (id: number) => void;
+  /** Restores the shot of a `manual_reject` event. Absent when the role cannot restore. */
+  onRestore?: (shotId: number) => void;
 }
 
-/** Recent rejected shot decisions with their reasons (A10) and Promote. */
-export function RejectedShots({ events, onPromote }: RejectedShotsProps) {
+/** Recent rejected shot decisions with their reasons (A10), Promote and Restore. */
+export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsProps) {
   const rejected = events
     .filter((event) => !event.accepted)
     .slice(-5)
@@ -202,26 +205,39 @@ export function RejectedShots({ events, onPromote }: RejectedShotsProps) {
     <section className="rejected-shots" aria-label="Rejected shots">
       <h3>Rejected shots</h3>
       <ul>
-        {rejected.map((event) => (
-          <li key={event.id} data-reason={event.reason ?? ''}>
-            <span className="reason">{event.reason}</span> <span>{event.message}</span>{' '}
-            {event.promoted ? (
-              <span className="promoted">promoted</span>
-            ) : (
-              event.x_mm !== null &&
-              onPromote && (
+        {rejected.map((event) => {
+          // docs/09 §5.3: one rule gives the action of a logged event.
+          const action = soundEventAction(event);
+          return (
+            <li key={event.id} data-reason={event.reason ?? ''}>
+              <span className="reason">{event.reason}</span> <span>{event.message}</span>{' '}
+              {event.promoted ? (
+                <span className="promoted">promoted</span>
+              ) : action === 'restore' && onRestore && event.shot_id !== null ? (
                 <button
                   type="button"
                   className="text-action"
-                  aria-label={`Promote rejected shot ${event.id}`}
-                  onClick={() => onPromote(event.id)}
+                  aria-label={t('rejected.restoreLabel', { id: event.id })}
+                  onClick={() => event.shot_id !== null && onRestore(event.shot_id)}
                 >
-                  Promote
+                  {t('coach.sound.restore')}
                 </button>
-              )
-            )}
-          </li>
-        ))}
+              ) : (
+                action === 'promote' &&
+                onPromote && (
+                  <button
+                    type="button"
+                    className="text-action"
+                    aria-label={`Promote rejected shot ${event.id}`}
+                    onClick={() => onPromote(event.id)}
+                  >
+                    Promote
+                  </button>
+                )
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

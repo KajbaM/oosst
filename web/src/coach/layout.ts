@@ -25,6 +25,7 @@ export const COACH_PANELS = [
   { id: 'camera', title: 'coach.panel.camera', minSpan: 1 },
   { id: 'graphs', title: 'coach.panel.graphs', minSpan: 1 },
   { id: 'notes', title: 'coach.panel.notes', minSpan: 1 },
+  { id: 'sound', title: 'coach.panel.sound', minSpan: 1 },
 ] as const satisfies readonly { id: string; title: MessageKey; minSpan: number }[];
 
 export type PanelId = (typeof COACH_PANELS)[number]['id'];
@@ -66,6 +67,8 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       // are hidden until the user shows them (FR-COACH-002, FR-COACH-004).
       { id: 'graphs', visible: false, span: 2 },
       { id: 'camera', visible: false, span: 2 },
+      // The sound event log is for a coach: hidden until the user shows it (FR-COACH-006).
+      { id: 'sound', visible: false, span: 2 },
     ],
   },
   wide: {
@@ -78,6 +81,8 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       { id: 'graphs', visible: false, span: 2 },
       // Shown, the notes come in a full row above the target (FR-COACH-005).
       { id: 'notes', visible: false, span: 3 },
+      // Shown, the sound event log comes in a full row above the target (FR-COACH-006).
+      { id: 'sound', visible: false, span: 3 },
       { id: 'target', visible: true, span: 1 },
       { id: 'composite', visible: true, span: 1 },
       { id: 'stats', visible: true, span: 1 },

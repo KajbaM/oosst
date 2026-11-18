@@ -35,8 +35,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 7. Sound event log panel and E2E-14 (FR-COACH-006)
 
-- [ ] 7.1 Add the Playwright tests `FR-COACH-006 log panel promotes a rejected event and rejects an accepted shot` and `E2E-14 neighbour shots and handling noise are rejected with reasons shown`. Verify: they fail first.
-- [ ] 7.2 Add the sound event log panel with decision, reason, level, similarity, mini waveform, Promote and Reject. Verify: tests 7.1 pass.
+- [x] 7.1 Add the Playwright tests `FR-COACH-006 log panel promotes a rejected event and rejects an accepted shot` and `E2E-14 neighbour shots and handling noise are rejected with reasons shown`. Verify: they fail first.
+- [x] 7.2 Add the sound event log panel with decision, reason, level, similarity, mini waveform, Promote and Reject. Verify: tests 7.1 pass.
 
 ## 8. What-if and the ultra-sensitive test (FR-SHOT-012, FR-PAR-009)
 

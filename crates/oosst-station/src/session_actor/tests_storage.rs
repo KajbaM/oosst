@@ -16,6 +16,7 @@ fn meta(candidate_id: u64) -> AudioMeta {
         features: json!({"peak_db": -30.0}),
         similarity: None,
         gate_input: None,
+        aim: None,
     }
 }
 

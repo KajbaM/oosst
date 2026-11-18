@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EMPTY_SOUND_LOG,
+  envelopePath,
+  mergeSoundLog,
+  soundEventAction,
+  soundEventCommand,
+  type SoundLog,
+} from './soundLog';
+import type { SoundEvent } from './types';
+
+const event = (
+  id: number,
+  accepted: boolean,
+  reason: string | null,
+  extra: Partial<SoundEvent> = {},
+): SoundEvent => ({
+  id,
+  t_us: 1_000_000 * (id + 1),
+  source: 'audio',
+  accepted,
+  reason,
+  message: reason ?? 'accepted',
+  shot_id: accepted ? id : null,
+  x_mm: 1,
+  y_mm: 2,
+  features: { peak_db: -12.5 },
+  ...extra,
+});
+
+const envelope = (peak: number) => ({ rate_hz: 500, t0_us: 0, values: [100, null, peak] });
+const message = (base: SoundEvent, data: object) => ({
+  message: {
+    ...base,
+    decision: base.accepted ? 'accepted' : 'rejected',
+    level_dbfs: -12.5,
+    similarity: null,
+    ...data,
+  },
+});
+const ids = (log: SoundLog) => log.events.map((item) => item.id);
+
+describe('FR-COACH-006 sound event log', () => {
+  it('fr_coach_006_merge_sound_messages_with_the_state', () => {
+    const first = event(0, true, null);
+    const second = event(1, false, 'relative_level');
+    let log = mergeSoundLog(EMPTY_SOUND_LOG, { snapshot: { session_id: 's1', sound_events: [first] } });
+    expect(log.events[0]).toMatchObject({ id: 0, decision: 'accepted', level_dbfs: -12.5, envelope: null });
+    // The held `sound` message gives the envelope of a known event.
+    log = mergeSoundLog(log, message(first, { envelope: envelope(60000) }));
+    expect(log.events[0].envelope?.values).toEqual([100, null, 60000]);
+    // A message of a new event comes before the state that has it. The
+    // state keeps it, and the newest event is first.
+    log = mergeSoundLog(log, message(second, { envelope: envelope(3000), similarity: 0.4 }));
+    log = mergeSoundLog(log, { snapshot: { session_id: 's1', sound_events: [first] } });
+    expect(ids(log)).toEqual([1, 0]);
+    expect(log.events[0]).toMatchObject({ decision: 'rejected', reason: 'relative_level', similarity: 0.4 });
+    // A state keeps the envelopes. A later state changes the decision.
+    const rejected = { ...first, accepted: false, reason: 'manual_reject' };
+    log = mergeSoundLog(log, { snapshot: { session_id: 's1', sound_events: [rejected, second] } });
+    expect(log.events[1]).toMatchObject({ id: 0, decision: 'rejected', reason: 'manual_reject' });
+    expect(log.events.map((item) => item.envelope?.values[2])).toEqual([3000, 60000]);
+    // `sound.updated` without an envelope keeps the envelope.
+    log = mergeSoundLog(log, message(first, { envelope: null }));
+    expect(log.events[1]).toMatchObject({ decision: 'accepted', reason: null });
+    expect(log.events[1].envelope?.values[2]).toBe(60000);
+    // A message that is not a sound event changes nothing.
+    expect(mergeSoundLog(log, { message: { id: 'x' } })).toBe(log);
+    // The state of another session starts a new log.
+    log = mergeSoundLog(log, { snapshot: { session_id: 's2', sound_events: [event(0, true, null)] } });
+    expect(log.sessionId).toBe('s2');
+    expect(log.events.map((item) => item.envelope)).toEqual([null]);
+  });
+
+  it('fr_coach_006_row_actions', () => {
+    expect(soundEventAction(event(0, true, null))).toBe('reject');
+    expect(soundEventAction(event(1, false, 'relative_level'))).toBe('promote');
+    expect(soundEventAction(event(1, false, 'rise', { x_mm: null }))).toBeNull();
+    expect(soundEventAction(event(1, false, 'not_aiming', { promoted: true }))).toBeNull();
+    expect(soundEventAction(event(2, false, 'manual_reject', { shot_id: 2 }))).toBe('restore');
+    expect(soundEventCommand('promote', event(1, false, 'level'))).toEqual({
+      name: 'shot.promote',
+      args: { sound_event_id: 1 },
+    });
+    expect(soundEventCommand('reject', event(3, true, null))).toEqual({
+      name: 'shot.delete',
+      args: { shot_id: 3 },
+    });
+    expect(soundEventCommand('restore', event(3, true, null))).toEqual({
+      name: 'shot.restore',
+      args: { shot_id: 3 },
+    });
+  });
+
+  it('fr_coach_006_envelope_path', () => {
+    // Full scale is the top, the floor (-60 dBFS) and zero are the bottom,
+    // and a missing bin breaks the line.
+    expect(envelopePath([65535, 65.535, 0, null, 6553.5], 40, 10)).toBe(
+      'M0.0 0.0 L10.0 10.0 L20.0 10.0 M40.0 3.3',
+    );
+    expect(envelopePath([], 40, 10)).toBe('');
+  });
+});

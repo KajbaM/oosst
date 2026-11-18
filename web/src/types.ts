@@ -125,6 +125,13 @@ export interface SoundEvent {
   x_mm: number | null;
   y_mm: number | null;
   promoted?: boolean;
+  /** Audio onset on the session clock (docs/16 `sound_event.t_onset_us`). */
+  t_onset_us?: number;
+  candidate_id?: number;
+  /** docs/09 §4 features of an audio candidate, for example `peak_db`. */
+  features?: Record<string, unknown>;
+  /** Fingerprint similarity (G6), when a fingerprint exists. */
+  similarity?: number;
 }
 
 export interface AuditRecord {
