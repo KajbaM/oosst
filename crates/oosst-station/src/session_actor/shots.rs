@@ -145,8 +145,11 @@ impl Actor {
             candidate_id: audio.as_ref().map(|meta| meta.candidate_id),
             features: audio.as_ref().map(|meta| meta.features.clone()),
             similarity: audio.as_ref().and_then(|meta| meta.similarity),
+            envelope: None,
+            gate_input: audio.as_ref().and_then(|meta| meta.gate_input),
         };
-        self.emit("sound", "sound", t_us, json!(event));
+        // The decider sends the envelope of each audio decision later.
+        self.publish_sound(&event, audio.is_some());
         self.snapshot.sound_events.push(event);
         let excess = self
             .snapshot
@@ -627,6 +630,9 @@ impl Actor {
             .find(|event| event.id == sound_event_id)
             .cloned()
             .ok_or_else(|| format!("Unknown sound event {sound_event_id}"))?;
+        if event.reason.as_deref() == Some(oosst_core::audio::RejectReason::ManualReject.as_str()) {
+            return self.promote_manual_reject(&event);
+        }
         if event.accepted || event.promoted {
             return Err("Only a rejected event can be promoted".to_owned());
         }
@@ -661,15 +667,11 @@ impl Actor {
             "promoted",
             run,
         )?;
-        if let Some(stored) = self
-            .snapshot
-            .sound_events
-            .iter_mut()
-            .find(|e| e.id == sound_event_id)
-        {
+        self.change_sound_event(sound_event_id, |stored| {
             stored.promoted = true;
             stored.shot_id = Some(id);
-        }
+            true
+        });
         Ok(())
     }
 

@@ -403,12 +403,15 @@ impl Actor {
                     action,
                     shot_id,
                     t_us,
-                } => self.snapshot.audit.push(AuditRecord {
-                    action: *action,
-                    shot_id: shot_id.0,
-                    t_us: *t_us,
-                    applied_unix_ms: unix_ms(),
-                }),
+                } => {
+                    self.snapshot.audit.push(AuditRecord {
+                        action: *action,
+                        shot_id: shot_id.0,
+                        t_us: *t_us,
+                        applied_unix_ms: unix_ms(),
+                    });
+                    self.on_shot_audit(*action, shot_id.0);
+                }
                 Effect::PhaseStarted {
                     target_id, kind, ..
                 } => {

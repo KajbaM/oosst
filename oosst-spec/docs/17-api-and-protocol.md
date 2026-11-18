@@ -341,6 +341,17 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
 - The station reads the next message of a client only after the ack of its command. Thus the commands of one client run in the order that the client sent them.
 - `not_allowed`: the role of the client does not let it run the command (§2). *Added 2026-11-13.* The station checks the role before it checks the name. Thus a `coach` or a `viewer` gets `not_allowed` also for a name that the station does not know.
 
+**Sound events (`sound` channel).** *Added 2026-11-18 (FR-SHOT-010, FR-SHOT-011).*
+- Each logged decision goes out as `sound`. The data is the sound event of the session state (`id`, `t_us`, `source`, `accepted`, `reason`, `message`, `shot_id`, `x_mm`, `y_mm`, `promoted`, `t_onset_us`, `candidate_id`, `features`). These fields are added:
+  - `decision`: `accepted` or `rejected`, as in `sound_event.decision` (`16` §4.3).
+  - `level_dbfs`: `features.peak_db`, or `null` without audio features.
+  - `similarity`: the fingerprint similarity, or `null` without a fingerprint.
+  - `envelope`: `{rate_hz: 500, t0_us, values}` with 250 values from 250 ms before to 250 ms after the onset (`09` §5.3), or `null`.
+- The `sound` message of an audio decision waits for the envelope window, for not more than 1 s. Without the window it goes out with `envelope: null`. The shot messages do not wait.
+- A later change of a logged event goes out as `sound.updated` with the same data: a late envelope, `manual_reject` after a delete or an undo, `accepted` after a restore, and `promoted` after a promote.
+- The session state (§3.4) has the sound events without `envelope`. Reason: 200 windows make each `state` message about 300 kB larger. History reads the envelope from `sound_event.features_json` (§4.4).
+- `shot.promote` of an event with reason `manual_reject` restores its shot (`shot.restore`). The ack result is `{}`.
+
 **Station `perf` channel (§3.5, §3.8).** *Added 2026-11-12 (FR-NET-005).*
 - The station sends one `perf` message each second. `t_us` is the session clock, or 0 when the station knows no session clock.
 - The values come from the counters of `GET /api/v1/diagnostics`. `data` has these fields:

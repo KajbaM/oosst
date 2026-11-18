@@ -1519,6 +1519,10 @@ async fn run_inputs(state: AppState) {
                 state.camera_settings.link.idle();
             }
         }
+        // Envelope records go to the session store (FR-DATA-003). The
+        // decider keeps a copy for the envelope windows (FR-SHOT-010).
+        let envelope = state.audio.take_envelope();
+        decider.observe_envelope(&envelope);
         if !decider
             .poll(&state, &snapshot, active, selected.as_deref())
             .await
@@ -1540,10 +1544,7 @@ async fn run_inputs(state: AppState) {
                 return;
             }
         }
-        // Envelope records go to the session store (FR-DATA-003).
-        let envelope: Vec<_> = state
-            .audio
-            .take_envelope()
+        let envelope: Vec<_> = envelope
             .into_iter()
             .map(|entry| (state.audio.instant_at(entry.at_us), entry.record))
             .collect();

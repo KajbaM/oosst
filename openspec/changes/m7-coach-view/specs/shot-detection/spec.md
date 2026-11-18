@@ -43,6 +43,10 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs
 - **WHEN** a client rejects the shot of an accepted sound event
 - **THEN** the shot is soft-deleted with an audit entry, and the sound event gets decision `rejected` with reason `manual_reject`
 
+#### Scenario: Restore a rejected shot
+- **WHEN** a client restores the shot of a `manual_reject` event, or promotes that event
+- **THEN** the shot is valid again, no second shot exists, and the sound event gets decision `accepted` without a reason
+
 ### Requirement: FR-SHOT-012 What-if re-evaluation of recent events with modified thresholds
 The system SHALL satisfy this requirement: What-if re-evaluation of recent events with modified thresholds.
 

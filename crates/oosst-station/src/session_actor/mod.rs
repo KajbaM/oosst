@@ -12,6 +12,7 @@ mod lifecycle;
 pub mod notes;
 mod shots;
 mod simulator;
+mod sound;
 mod storage;
 mod swap;
 #[cfg(test)]
@@ -24,6 +25,8 @@ mod tests_modes;
 mod tests_rearm;
 #[cfg(test)]
 mod tests_runtime;
+#[cfg(test)]
+mod tests_sound;
 #[cfg(test)]
 mod tests_storage;
 pub mod view;
@@ -163,6 +166,12 @@ pub enum Command {
         reason: String,
         message: String,
     },
+    /// The envelope window of an audio decision (FR-SHOT-010). The
+    /// decider sends it when the window after the onset is complete.
+    SoundEnvelope {
+        candidate_id: u64,
+        values: Vec<Option<u16>>,
+    },
     /// The audio onset of a sound candidate. The tap-test step of the
     /// wizard takes it as a tap (FR-CAL-006). The reply is true when the
     /// sound is a tap: it is then not a shot candidate.
@@ -301,6 +310,8 @@ pub struct AudioMeta {
     pub onset_at: Instant,
     pub features: Value,
     pub similarity: Option<f64>,
+    /// The inputs of the gate evaluation (FR-SHOT-012).
+    pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
 }
 
 /// Station-side context of the shot the engine is about to create.
@@ -396,6 +407,9 @@ pub struct Actor {
     pub(crate) pending_deletes: Vec<String>,
     /// The audio candidate of the decision being logged.
     pub(crate) pending_audio: Option<AudioMeta>,
+    /// Audio sound events whose `sound` message waits for the envelope
+    /// window (FR-SHOT-010): event id and the time of the decision.
+    held_sounds: Vec<(u64, Instant)>,
     /// Snippets to store with the next commit (FR-SHOT-009).
     pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
     /// Stream records to store with the next commit (FR-DATA-003).
@@ -477,6 +491,7 @@ impl Actor {
             last_timer_us: i64::MIN,
             pending_deletes: Vec::new(),
             pending_audio: None,
+            held_sounds: Vec::new(),
             pending_snippets: Vec::new(),
             pending_streams: history::StreamRecords::default(),
             perf_drops: storage::PerfDrops::default(),
@@ -778,6 +793,9 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::AudioRejected { at, meta, reason, message }) => {
                     actor.record_audio_rejection(at, meta, reason, message);
+                }
+                Some(Command::SoundEnvelope { candidate_id, values }) => {
+                    actor.sound_envelope(candidate_id, values);
                 }
                 Some(Command::AudioSnippet { candidate_id, rate, pcm }) => {
                     actor.audio_snippet(candidate_id, rate, pcm);

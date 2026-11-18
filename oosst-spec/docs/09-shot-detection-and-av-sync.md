@@ -138,6 +138,13 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 - **Reject** an accepted shot. This is the same as delete/undo: a soft delete with an audit entry.
 - **Tune** the thresholds. A "what-if" replay of the session's recent events shows which would be accepted with the new settings.
 
+*Refined 2026-11-18 (FR-SHOT-010, FR-SHOT-011).*
+- **Envelope.** Each audio decision has an envelope window: 250 values of `audio.env.v1` (`16` §5.3, 500 Hz) from 250 ms before to 250 ms after the onset. The decision thread copies the values from the envelope records that go to the session store, so the audio callback does not change. Value k is the record whose bin time is nearest to the window start + k · 2 ms. A bin without a record is `null`. The station stores the window in `sound_event.features_json` as `envelope: {rate_hz, t0_us, values}`. `t0_us` is the session time of the first value.
+- **Timing of the window.** The decision does not wait for the window, because the shot must reach the UI in time (NFR-LAT-004). The decision thread sends the window when the record of its last bin exists, or 750 ms after the onset with the records that it has.
+- **Gate input.** The session actor keeps the gate inputs of each of the last 200 decisions of the session in memory: fire mode, G1 session state, candidate features, onset, G4 aiming context and G7 motion evidence. A what-if replay gives them to the core gate function again. The accepted-shot history and the fingerprint are not part of the record.
+- **Reject is delete.** When `shot.delete` or `shot.undo` deletes the shot of an accepted sound event, the event gets decision `rejected` with reason `manual_reject`. `shot.restore` gives the event decision `accepted` again. Promote of a `manual_reject` event restores its shot, so one sound never gives two shots. The event of a promoted shot keeps its gate reason.
+- **Below the trigger level.** A sound below the trigger level (§3 step 4) is not a candidate and has no sound event. For example, a neighbour shot at −30 dBFS is below the default trigger level of −30 dBFS after the high-pass filter, while the own shots peak at −12 dBFS.
+
 ## 6. A/V synchronisation
 
 ### 6.1 Time base

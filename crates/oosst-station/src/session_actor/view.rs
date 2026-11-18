@@ -263,6 +263,31 @@ pub struct SoundEventView {
     /// Fingerprint similarity (G6), when a fingerprint exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub similarity: Option<f64>,
+    /// The envelope window of an audio decision (FR-SHOT-010). The `sound`
+    /// message and `sound_event.features_json` carry it. The session state
+    /// does not, because 200 windows make each `state` message too large.
+    #[serde(skip_serializing, default)]
+    pub envelope: Option<SoundEnvelope>,
+    /// The gate input of an audio decision, for a what-if replay
+    /// (FR-SHOT-012). It stays in the memory of the session actor.
+    #[serde(skip)]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "The what-if replay of FR-SHOT-012 reads it")
+    )]
+    pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
+}
+
+/// The envelope window of an audio decision (FR-SHOT-010, docs/09 §5.3):
+/// the `audio.env.v1` levels at 500 Hz from 250 ms before to 250 ms after
+/// the onset.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SoundEnvelope {
+    pub rate_hz: u32,
+    /// Session time of the first value, µs.
+    pub t0_us: Option<i64>,
+    /// Linear full scale × 65535. A bin without a record is `null`.
+    pub values: Vec<Option<u16>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

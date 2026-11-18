@@ -30,8 +30,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 6. Sound event record and manual reject (FR-SHOT-010, FR-SHOT-011)
 
-- [ ] 6.1 Add station tests `fr_shot_010_sound_message_has_the_envelope_and_features`, `fr_shot_010_stored_sound_event_keeps_the_envelope`, `fr_shot_011_delete_sets_manual_reject_and_restore_clears_it` and `e2e_14_simulator_neighbour_and_handling_are_rejected_with_reasons`. Verify: they fail first. Check that the simulator events reach the core gates (Q-SIM-4).
-- [ ] 6.2 Add the envelope slice and the gate input to each decision. Store the envelope in `features_json`. Set `manual_reject` on delete and clear it on restore. Verify: tests 6.1 pass and E2E-04 still passes. Update docs/09 §5.3 and docs/17 §3.9.
+- [x] 6.1 Add station tests `fr_shot_010_sound_message_has_the_envelope_and_features`, `fr_shot_010_stored_sound_event_keeps_the_envelope`, `fr_shot_011_delete_sets_manual_reject_and_restore_clears_it` and `e2e_14_simulator_neighbour_and_handling_are_rejected_with_reasons`. Verify: they fail first. Check that the simulator events reach the core gates (Q-SIM-4).
+- [x] 6.2 Add the envelope slice and the gate input to each decision. Store the envelope in `features_json`. Set `manual_reject` on delete and clear it on restore. Verify: tests 6.1 pass and E2E-04 still passes. Update docs/09 §5.3 and docs/17 §3.9.
 
 ## 7. Sound event log panel and E2E-14 (FR-COACH-006)
 

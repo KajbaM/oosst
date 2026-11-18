@@ -198,7 +198,7 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 
 **episode**: id, session_id, t_start_us, t_end_us, shot_id?, kind (`shot`\|`nonshot`), stored INT, quality_json (valid fraction, gaps, rejected count).
 
-**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?.
+**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?. *Added 2026-11-18 (FR-SHOT-010):* `features_json` of an audio decision also has `envelope: {rate_hz, t0_us, values}`, the envelope window of `09` §5.3.
 
 **annotation**: id, session_id, shot_id?, t_us?, author_role (`shooter`\|`coach`\|`viewer`), client_name, text, created_utc.
 

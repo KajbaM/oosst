@@ -22,6 +22,7 @@ impl Actor {
     /// One actor tick (30 Hz): session clock, engine timers, simulator,
     /// episode time-outs and follow-through completion.
     pub(crate) fn tick(&mut self) {
+        self.release_held_sounds(Instant::now());
         if self.engine.is_none() {
             return;
         }

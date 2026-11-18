@@ -578,6 +578,8 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             candidate_id: Some(41),
             features: Some(json!({"peak_db": -12.0})),
             similarity: Some(0.8),
+            envelope: None,
+            gate_input: None,
         },
         SoundEventView {
             id: 1,
@@ -596,6 +598,8 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             candidate_id: Some(42),
             features: None,
             similarity: None,
+            envelope: None,
+            gate_input: None,
         },
     ];
     let request = SaveRequest {
