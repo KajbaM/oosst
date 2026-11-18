@@ -215,6 +215,30 @@ describe('station stream client (FR-NET-002)', () => {
     expect(statuses.at(-1)?.e2eP50Ms).toBeCloseTo(11, 0);
     stream.stop();
   });
+
+  it('fr_coach_005_command_gets_its_ack', async () => {
+    const { sockets, stream } = setup();
+    await expect(stream.command('annotation.add', { text: 'late' })).rejects.toThrow('not connected');
+    sockets[0].open();
+    sockets[0].receive(welcome('e1'));
+    const added = stream.command('annotation.add', { text: 'late' });
+    const refused = stream.command('annotation.delete', { id: 'n-9' });
+    const [first, second] = sockets[0].sent.filter((message) => message.type === 'cmd');
+    expect(first).toEqual({
+      type: 'cmd',
+      id: 'c-1',
+      data: { name: 'annotation.add', args: { text: 'late' } },
+    });
+    sockets[0].receive({ type: 'ack', id: second.id, data: { ok: false, error: { message: 'Not found' } } });
+    sockets[0].receive({ type: 'ack', id: first.id, data: { ok: true, result: { id: 'n-1' } } });
+    await expect(added).resolves.toEqual({ id: 'n-1' });
+    await expect(refused).rejects.toThrow('Not found');
+    // A command without an ack fails when the socket closes.
+    const lost = stream.command('annotation.add', { text: 'trigger' });
+    sockets[0].close();
+    await expect(lost).rejects.toThrow('closed');
+    stream.stop();
+  });
 });
 
 describe('station lane (FR-PAR-019)', () => {

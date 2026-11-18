@@ -176,6 +176,11 @@ export interface StreamOptions {
   now?: () => number;
 }
 
+interface Pending {
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -213,6 +218,9 @@ export class StationStream {
   private lastFrame: number | null = null;
   private renderFps = 0;
   private animation = 0;
+  /** The commands that wait for their `ack` (docs/17 §3.7), by command id. */
+  private readonly pending = new Map<string, Pending>();
+  private commandCount = 0;
   private status: StreamStatus = {
     state: 'connecting',
     station: null,
@@ -253,6 +261,44 @@ export class StationStream {
       window.cancelAnimationFrame(this.animation);
     this.socket?.close();
     this.socket = null;
+    this.failPending();
+  }
+
+  /**
+   * Sends the command `name` on the socket (docs/17 §3.7). The promise
+   * gives the `ack` result, or an error with the rejection message. A
+   * command fails when the socket is not open or closes before the ack.
+   */
+  command(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    if (!this.socket || this.socket.readyState !== 1)
+      return Promise.reject(new Error('The station is not connected.'));
+    this.commandCount += 1;
+    const id = `c-${this.commandCount}`;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.send({ type: 'cmd', id, data: { name, args } });
+    });
+  }
+
+  /** Gives the result or the error of an `ack` to its command. */
+  private acknowledge(message: WireEvent & { id?: unknown }): void {
+    const command = typeof message.id === 'string' ? this.pending.get(message.id) : undefined;
+    if (!command || !isObject(message.data)) return;
+    this.pending.delete(message.id as string);
+    const data = message.data;
+    if (data.ok === true) command.resolve(data.result);
+    else {
+      const error = isObject(data.error) ? data.error : {};
+      command.reject(
+        new Error(typeof error.message === 'string' ? error.message : 'Station command failed.'),
+      );
+    }
+  }
+
+  private failPending(): void {
+    for (const command of this.pending.values())
+      command.reject(new Error('The connection to the station closed.'));
+    this.pending.clear();
   }
 
   /** Asks the station for a fresh snapshot (after a gap). */
@@ -318,6 +364,7 @@ export class StationStream {
       if (this.socket !== socket) return;
       this.socket = null;
       window.clearInterval(this.pingInterval);
+      this.failPending();
       if (this.stopped) return;
       if (!opened) this.probeAccess();
       const delay = RECONNECT_BACKOFF_MS[Math.min(this.attempt, RECONNECT_BACKOFF_MS.length - 1)];
@@ -348,7 +395,7 @@ export class StationStream {
       case 'pong':
         return this.pong(message.data);
       case 'ack':
-        return;
+        return this.acknowledge(message);
       case 'snapshot':
         if (isObject(message.data)) this.dispatchSnapshot(message.data.snapshot);
         return;
