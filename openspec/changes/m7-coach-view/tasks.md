@@ -20,7 +20,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 4. Camera preview and live graphs panels (FR-COACH-002, FR-COACH-004)
 
-- [ ] 4.1 Add the Playwright tests `FR-COACH-002 camera panel shows the overlay and stops the stream when hidden` and `FR-COACH-004 live graphs panel shows the ring reference lines`, and the vitest test `fr_coach_004_ring_reference_distances`. Verify: they fail first.
+- [x] 4.1 Add the Playwright tests `FR-COACH-002 camera panel shows the overlay and stops the stream when hidden` and `FR-COACH-004 live graphs panel shows the ring reference lines`, and the vitest test `fr_coach_004_ring_reference_distances`. Verify: they fail first.
 - [ ] 4.2 Move the preview and its debug overlay into a shared component. Add the camera panel with fps and confidence, and the visibility rule. Add the live graphs panel with the 10-ring and 9-ring lines from the target definition. Verify: tests 4.1 pass, and `FR-DET-012` and `FR-MET-001` tests still pass.
 
 ## 5. Notes panel (FR-COACH-005)

@@ -32,7 +32,12 @@ const snapshot = {
 
 const OWNER = ['session.pause', 'session.end', 'shot.undo', 'shot.delete', 'shot.exclude', 'sim.shot'];
 
-async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: string[]) {
+async function mockStation(
+  page: Page,
+  role: 'owner' | 'viewer',
+  permissions: string[],
+  onSocket: (send: (event: object) => void) => void = () => {},
+) {
   await page.route('**/api/v1/session', (route) => route.fulfill({ json: snapshot }));
   await page.route('**/api/v1/history/sessions/**', (route) =>
     route.fulfill({ json: { control_ms: 1000, definitions: [], rows: [] } }),
@@ -54,6 +59,7 @@ async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: st
         }),
       );
       socket.send(JSON.stringify({ type: 'state', data: snapshot }));
+      onSocket((event) => socket.send(JSON.stringify(event)));
     });
   });
 }
@@ -169,4 +175,41 @@ test('FR-COACH-001 viewer sees the Coach view without session controls', async (
   // The layout is a view setting of this client, so a viewer can change it.
   await page.getByLabel('Layout preset').selectOption('wide');
   expect(await panelOrder(page)).toEqual(['session', 'target', 'composite', 'stats', 'shots']);
+});
+
+test('FR-COACH-004 live graphs panel shows the ring reference lines', async ({ page }) => {
+  let send: (event: object) => void = () => {};
+  await mockStation(page, 'owner', OWNER, (socketSend) => (send = socketSend));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await openCoach(page);
+  await page.getByText('Edit layout').click();
+  await page.getByRole('group', { name: 'Panels' }).getByLabel('Show Live graphs').check();
+  const panel = page.locator('[data-panel="graphs"]');
+  // The panel draws only while it is on the screen.
+  await panel.scrollIntoViewIfNeeded();
+  const graphs = panel.getByRole('region', { name: 'Live distance and speed graphs' });
+  await expect(graphs).toBeVisible();
+
+  // The 10-ring and 9-ring lines come from the target definition and the
+  // projectile: 11.5 / 2 + 4.5 / 2 = 8.0 mm and 27.5 / 2 + 4.5 / 2 = 16.0 mm.
+  const references = graphs.getByRole('list', { name: 'Ring reference lines' }).getByRole('listitem');
+  await expect(references).toHaveText(['10 ring 8.0 mm', '9 ring 16.0 mm']);
+  await expect(references.first()).toHaveAttribute('data-distance-mm', '8');
+  await expect(references.last()).toHaveAttribute('data-distance-mm', '16');
+
+  // 1.2 s of aim at (3, 0) mm, 100 Hz, after the last shot of the fixture.
+  for (let index = 0; index <= 120; index += 1)
+    send({ type: 'aim', seq: index + 1, t_us: 7_000_000 + index * 10_000, data: { x_mm: 3, y_mm: 0 } });
+  await expect(graphs).not.toHaveAttribute('data-graph-points', '0');
+  await expect(graphs.locator('.live-plot')).toHaveCount(2);
+
+  // A new shot marks the shot time: the graphs show the shot at 0.
+  send({
+    type: 'shot',
+    seq: 1,
+    t_us: 8_300_000,
+    data: { ...shot(4, 3, 0, 105), t_us: 8_300_000 },
+  });
+  await expect(graphs).toContainText('LAST SHOT · 0 = SHOT');
 });

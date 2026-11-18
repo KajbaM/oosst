@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PROTOCOL, stationSocketUrl } from './stream';
 
 /** Debug view modes of the camera preview (docs/08 §8.2, FR-DET-012). */
@@ -22,6 +22,10 @@ interface Circle {
   v: number;
   r: number;
 }
+/** The fused circle has the detection confidence in [0, 1] (docs/17 §3.5.3). */
+interface FusedCircle extends Circle {
+  confidence?: number;
+}
 interface Mask {
   roi: Roi;
   scale: number;
@@ -32,7 +36,7 @@ interface Mask {
 interface DebugCall {
   roi: Roi;
   predicted: [number, number] | null;
-  fused: Circle | null;
+  fused: FusedCircle | null;
   per_method: {
     method: string;
     candidates: Circle[];
@@ -53,7 +57,9 @@ interface PreviewDebug {
  * connection (`preview.config`, docs/17 §3.5.3). It returns the newest
  * `preview.debug` data and the newest mask, which comes at most 5 fps.
  */
-function usePreviewDebug(view: DebugView) {
+function usePreviewDebug(view: DebugView, onConfidence?: (confidence: number | null) => void) {
+  const confidence = useRef(onConfidence);
+  confidence.current = onConfidence;
   const [debug, setDebug] = useState<PreviewDebug | null>(null);
   const [mask, setMask] = useState<Mask | null>(null);
   useEffect(() => {
@@ -74,10 +80,19 @@ function usePreviewDebug(view: DebugView) {
       if (message.type !== 'preview.debug' || !message.data) return;
       const data = message.data;
       setDebug(data);
+      const fused = data.calls.map((call) => call.fused).filter((circle) => circle !== null);
+      confidence.current?.(fused[fused.length - 1]?.confidence ?? null);
       const found = data.calls.flatMap((call) => call.per_method).find((method) => method.mask);
       if (found?.mask) setMask(found.mask);
     };
-    return () => socket.close();
+    return () => {
+      // Set the debug mode of this client to `raw` before the close, so
+      // the station stops the debug collection at once (FR-COACH-002).
+      if (socket.readyState === WebSocket.OPEN)
+        socket.send(JSON.stringify({ type: 'preview.config', data: { debug: 'raw' } }));
+      socket.close();
+      confidence.current?.(null);
+    };
   }, [view]);
   return { debug, mask };
 }
@@ -85,9 +100,18 @@ function usePreviewDebug(view: DebugView) {
 /**
  * Draws the debug vectors over the preview image; the image itself is not
  * changed. The calibrated centre crosshair is the one of `targetId`.
+ * `onConfidence` gets the confidence of the newest fused circle.
  */
-export default function PreviewDebugOverlay({ view, targetId }: { view: DebugView; targetId: string }) {
-  const { debug, mask } = usePreviewDebug(view);
+export default function PreviewDebugOverlay({
+  view,
+  targetId,
+  onConfidence,
+}: {
+  view: DebugView;
+  targetId: string;
+  onConfidence?: (confidence: number | null) => void;
+}) {
+  const { debug, mask } = usePreviewDebug(view, onConfidence);
   if (!debug) return null;
   const centre = debug.centres?.find((item) => item.target_id === targetId);
   const show = (...views: DebugView[]) => view === 'all' || views.includes(view);

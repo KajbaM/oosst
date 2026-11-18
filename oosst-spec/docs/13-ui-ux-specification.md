@@ -222,6 +222,13 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - "New session" opens the New session dialog of the Live view.
 - Below 720 px width, the grid has one column.
 
+*Implementation (2026-11-18, FR-COACH-002, FR-COACH-004):* the camera preview panel and the live graphs panel are in `web/src/coach/mediaPanels.tsx`.
+- `web/src/CameraPreview.tsx` has the MJPEG preview and its debug overlay. Camera settings and the camera panel use it.
+- The camera panel shows the preview of the selected camera during a camera session only. It shows the debug view selector, the capture fps of the `perf` channel and the confidence of the newest fused circle. The default debug view is `roi`: it shows the detected circle and the calibrated centre crosshair. The view `raw` has no confidence.
+- The camera panel streams only while it is visible. A hidden panel is not mounted. A panel off the screen (`IntersectionObserver`) or a hidden page has no image element. Leaving the Coach view unmounts the panel. At unmount, the client removes the image source, sends `preview.config {debug: "raw"}` and closes the debug socket.
+- The station counts each frame to a preview client in `preview_sent`, also for a client that shares the session capture. Diagnostics show the counter in `camera.performance`, with `debug.frames`.
+- The live graphs panel uses `LiveGraphs` with the props of the Live view. It adds the 10-ring and 9-ring reference lines. The core function `ring_score_limit_mm` gives each distance with the scoring thresholds of the shot score: the gauging and the session projectile. The panel draws only while it is on the screen.
+
 **Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
 
 ### 5.3 Shot table columns

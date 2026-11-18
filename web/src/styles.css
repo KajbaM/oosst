@@ -2507,3 +2507,12 @@ td {
   align-items: center;
   gap: 6px;
 }
+.live-graphs-references {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #d7dfd5;
+  font-size: 10px;
+}

@@ -791,7 +791,12 @@ fn stream_pipeline(
             if let Some(frame) = counters.latest_frame.load_full() {
                 if frame.arrived_at.elapsed() <= Duration::from_millis(100) {
                     let jpeg = encode_luma_jpeg(&frame.luma, frame.width, frame.height)?;
-                    let _ = frames.try_send(Ok(jpeg));
+                    // A client that shares the running capture counts in
+                    // `preview_sent` too, so diagnostics show each preview
+                    // frame (FR-COACH-002).
+                    if frames.try_send(Ok(jpeg)).is_ok() {
+                        counters.preview_sent.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             }
             std::thread::park_timeout(Duration::from_millis(40));

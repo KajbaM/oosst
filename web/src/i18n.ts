@@ -563,6 +563,22 @@ const en = {
   'coach.panel.composite': 'Composite',
   'coach.panel.shots': 'Shot table',
   'coach.panel.stats': 'Statistics',
+  'coach.panel.camera': 'Camera preview',
+  'coach.panel.graphs': 'Live graphs',
+  'coach.camera.needsSession': 'The camera preview shows during a camera session.',
+  'coach.camera.noCamera': 'No camera is selected. Select a camera in Settings.',
+  'coach.camera.alt': 'Live frame from the session camera',
+  'coach.camera.error': 'The camera preview stopped. Hide the panel and show it again to try again.',
+  'coach.camera.debugView': 'Debug view',
+  'coach.camera.status': 'Camera preview status',
+  'coach.camera.fps': 'Camera {fps} fps',
+  'coach.camera.fpsUnknown': 'Camera -- fps',
+  'coach.camera.confidence': 'Confidence {value} %',
+  'coach.camera.confidenceUnknown': 'Confidence --',
+  'coach.camera.offScreen': 'The preview stops while the panel is not on the screen.',
+  'coach.graphs.references': 'Ring reference lines',
+  'coach.graphs.reference': '{score} ring {distance} mm',
+  'coach.graphs.offScreen': 'The graphs stop while the panel is not on the screen.',
 } as const;
 
 export type MessageKey = keyof typeof en;

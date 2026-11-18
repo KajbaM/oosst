@@ -10,7 +10,8 @@ import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
 import PresetLibrary from './PresetLibrary';
 import TargetLibrary from './TargetLibrary';
-import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
+import CameraPreview from './CameraPreview';
+import { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
 import NetworkSettings from './NetworkSettings';
 import { previewTransform, type PreviewOrientation } from './previewOrientation';
@@ -577,31 +578,22 @@ export default function CameraSettings({
           </button>
         </div>
         {previewing && selectedDevice?.available ? (
-          <div className="camera-preview-frame">
-            {/* The oriented, roll-corrected frame (docs/10 §3): the image and its overlay turn together. */}
-            <div
-              className="camera-preview-oriented"
-              style={
-                orientation
-                  ? {
-                      transform: previewTransform(
-                        orientation,
-                        activeMode?.width ?? calibration?.image_width ?? 4,
-                        activeMode?.height ?? calibration?.image_height ?? 3,
-                      ),
-                    }
-                  : undefined
-              }
-            >
-              <img
-                className="camera-preview-image"
-                src={`/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/preview`}
-                alt="Live frame from the selected camera"
-                onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
-              />
-              {debugView !== 'raw' && <PreviewDebugOverlay view={debugView} targetId={targetId} />}
-            </div>
-          </div>
+          <CameraPreview
+            deviceId={selectedDevice.id}
+            debugView={debugView}
+            targetId={targetId}
+            alt="Live frame from the selected camera"
+            transform={
+              orientation
+                ? previewTransform(
+                    orientation,
+                    activeMode?.width ?? calibration?.image_width ?? 4,
+                    activeMode?.height ?? calibration?.image_height ?? 3,
+                  )
+                : undefined
+            }
+            onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
+          />
         ) : (
           <div className="camera-preview-empty">
             Preview is off. Starting it briefly opens the selected V4L2 camera.

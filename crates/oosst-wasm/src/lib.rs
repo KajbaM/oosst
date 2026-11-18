@@ -390,6 +390,23 @@ pub fn shot_correction_preview_json(
     .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The 10-ring and 9-ring reference distances of the live graphs
+/// (FR-COACH-004): `[{score, distance_mm}]` with the scoring thresholds of
+/// the core. A ring that the target does not define gives no entry.
+#[wasm_bindgen]
+pub fn ring_reference_json(target_json: &str, projectile_mm: f64) -> Result<String, JsValue> {
+    let target: Target =
+        serde_json::from_str(target_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let lines: Vec<serde_json::Value> = [10, 9]
+        .into_iter()
+        .filter_map(|score| {
+            oosst_core::ring_score_limit_mm(&target, score, projectile_mm)
+                .map(|distance_mm| serde_json::json!({"score": score, "distance_mm": distance_mm}))
+        })
+        .collect();
+    serde_json::to_string(&lines).map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// Shot direction (docs/11 `dir`, docs/10 §2) of a position relative to the
 /// target centre: θ clockwise from 12 o'clock, the clock position and the
 /// 8-way arrow (index 0 = up, clockwise) for the last-shot card and the D

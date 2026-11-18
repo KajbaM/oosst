@@ -118,3 +118,46 @@
     grid-column: auto;
   }
 }
+/* Camera preview and live graphs panels (FR-COACH-002, FR-COACH-004). */
+.coach-camera,
+.coach-graphs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 180px;
+}
+.coach-camera .camera-preview-frame {
+  width: 100%;
+}
+.coach-camera-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.coach-camera-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.coach-camera-bar select {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--soft);
+  background: var(--panel);
+}
+.coach-camera-status {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.coach-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -35,7 +35,7 @@ import { useGlobalShortcuts, useShortcutAction, useShortcutBindings, dispatchSho
 import ShotSummary, { DistancePanel } from './ShotSummary';
 import ShotTable from './ShotTable';
 import { statisticsShots } from './shotNumbers';
-import { stationBanners, useStationStatus, type StationPerf } from './stationStatus';
+import { perfWindow, stationBanners, useStationStatus, type StationPerf } from './stationStatus';
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
@@ -702,6 +702,11 @@ export default function App() {
       setView('history');
     },
   };
+  const liveGraphsProps: CoachPanelContext['liveGraphs'] = {
+    points: liveView?.graph ?? [],
+    atShot: Boolean(liveView?.live?.at_shot),
+    controlMs: analysisPreferences.control_ms,
+  };
   const sessionControls = (
     <SessionControls
       snapshot={snapshot}
@@ -884,6 +889,11 @@ export default function App() {
               targetView: targetProps,
               shotTable: shotTableProps,
               stats: statsProps,
+              liveGraphs: liveGraphsProps,
+              camera: {
+                deviceId: status.doc?.camera.selected_device_id ?? null,
+                fps: perfWindow(stationPerf, Date.now())?.capture_fps ?? null,
+              },
               showDeleted,
               onShowDeleted: setShowDeleted,
               sessionControls,
@@ -1053,11 +1063,7 @@ export default function App() {
                     onControlMs={(control_ms) => setAnalysisPreferences({ control_ms })}
                     lastShot={lastShot}
                   />
-                  <LiveGraphs
-                    points={liveView?.graph ?? []}
-                    atShot={Boolean(liveView?.live?.at_shot)}
-                    controlMs={analysisPreferences.control_ms}
-                  />
+                  <LiveGraphs {...liveGraphsProps} />
                   <section className="shots-section">
                     <div className="side-tabs" role="tablist" aria-label="Session panels">
                       <button

@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import CompositeView from '../CompositeView';
 import { t } from '../i18n';
+import type LiveGraphs from '../LiveGraphs';
 import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
 import TargetView from '../TargetView';
@@ -23,6 +24,10 @@ export interface CoachPanelContext {
   targetView: ComponentProps<typeof TargetView>;
   shotTable: ComponentProps<typeof ShotTable>;
   stats: ComponentProps<typeof SessionStats>;
+  /** The live graphs of the Live view, without the reference lines. */
+  liveGraphs: ComponentProps<typeof LiveGraphs>;
+  /** The selected camera and its capture rate (station `perf` channel). */
+  camera: { deviceId: string | null; fps: number | null };
   showDeleted: boolean;
   onShowDeleted: (on: boolean) => void;
   /** The session controls of the Live view (`SessionControls`). */
