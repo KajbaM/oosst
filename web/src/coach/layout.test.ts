@@ -32,6 +32,7 @@ describe('FR-COACH-001 coach layout', () => {
       'notes',
       'sound',
       'whatif',
+      'calibration',
     ]);
     for (const preset of PRESET_IDS) {
       const layout = presetLayout(preset);
@@ -62,6 +63,7 @@ describe('FR-COACH-001 coach layout', () => {
       'notes',
       'sound',
       'whatif',
+      'calibration',
       'target',
       'composite',
       'shots',
@@ -112,6 +114,7 @@ describe('FR-COACH-001 coach layout', () => {
       'shots',
       'stats',
       'target',
+      'calibration',
       'whatif',
       'sound',
       'notes',

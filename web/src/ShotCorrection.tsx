@@ -30,6 +30,8 @@ interface Props {
   onPoint: (point: AimPoint) => void;
   onCancel: () => void;
   onApplied?: (snapshot: Snapshot) => void;
+  /** The first selected scope of the prompt (FR-COACH-008). The default is `from_shot`. */
+  initialScope?: CorrectionScope;
   /**
    * A stored session (History): the last of `shots` is the corrected shot,
    * `laterShots` shots follow it, and `submit` applies the correction.
@@ -103,12 +105,13 @@ export default function ShotCorrection({
   onPoint,
   onCancel,
   onApplied,
+  initialScope = 'from_shot',
   stored,
 }: Props) {
   const last = shots.at(-1);
   const [step, setStep] = useState(NUDGE_DEFAULT);
   const [confirming, setConfirming] = useState(false);
-  const [scope, setScope] = useState<CorrectionScope>('from_shot');
+  const [scope, setScope] = useState<CorrectionScope>(initialScope);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const targetJson = useMemo(() => JSON.stringify(target), [target]);

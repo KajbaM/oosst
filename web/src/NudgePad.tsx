@@ -9,7 +9,8 @@ import { numberCodec, useViewSetting } from './viewSettings';
 import './NudgePad.css';
 
 type Arrow = 'up' | 'down' | 'left' | 'right';
-type Scope = 'from_now' | 'series' | 'session';
+export type ZeroScope = 'from_now' | 'series' | 'session';
+type Scope = ZeroScope;
 
 const STEPS = enumAt<number>('calibration.nudge_step_mm');
 const stepCodec = numberCodec(Math.min(...STEPS), Math.max(...STEPS), STEPS);
@@ -24,8 +25,14 @@ interface ZeroResponse {
 
 interface Props {
   snapshot: Snapshot;
-  onClose: () => void;
+  /** Absent: the pad has no close button (the Coach calibration panel). */
+  onClose?: () => void;
   onApplied: (session: Snapshot) => void;
+  /**
+   * The scope of a parent scope selector (FR-COACH-008). When it is set,
+   * the pad uses it and does not show its own scope selector.
+   */
+  scope?: ZeroScope;
 }
 
 /**
@@ -34,7 +41,7 @@ interface Props {
  * The station applies the change through the correction path with the
  * chosen scope (default "from now", FR-CAL-014).
  */
-export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
+export default function NudgePad({ snapshot, onClose, onApplied, scope: parentScope }: Props) {
   const notify = useNotify();
   const [step, setStep] = useViewSetting(
     'calibration',
@@ -42,7 +49,8 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
     stepCodec,
     defaultAt<number>('calibration.nudge_step_mm'),
   );
-  const [scope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
+  const [ownScope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
+  const scope = parentScope ?? ownScope;
   const [zero, setZero] = useState<{ x: number; y: number } | null>(null);
   const [entry, setEntry] = useState({ x: '', y: '' });
   const [busy, setBusy] = useState(false);
@@ -137,9 +145,11 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
         <output aria-label="Current zero" data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
           {zero ? `${zero.x.toFixed(2)} / ${zero.y.toFixed(2)} mm` : camera ? 'No calibration' : '--'}
         </output>
-        <button type="button" className="close-button" aria-label="Close nudge pad" onClick={onClose}>
-          <X size={15} />
-        </button>
+        {onClose && (
+          <button type="button" className="close-button" aria-label="Close nudge pad" onClick={onClose}>
+            <X size={15} />
+          </button>
+        )}
       </header>
       <div className="nudge-body">
         <div className="nudge-arrows">
@@ -163,18 +173,20 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
               ))}
             </select>
           </label>
-          <label>
-            Scope
-            <select
-              aria-label="Zero change scope"
-              value={scope}
-              onChange={(event) => setScope(event.target.value as Scope)}
-            >
-              <option value="from_now">From now</option>
-              <option value="series">Current series</option>
-              <option value="session">Whole session</option>
-            </select>
-          </label>
+          {parentScope === undefined && (
+            <label>
+              Scope
+              <select
+                aria-label="Zero change scope"
+                value={scope}
+                onChange={(event) => setScope(event.target.value as Scope)}
+              >
+                <option value="from_now">From now</option>
+                <option value="series">Current series</option>
+                <option value="session">Whole session</option>
+              </select>
+            </label>
+          )}
           <form
             className="nudge-entry"
             onSubmit={(event) => {

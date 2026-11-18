@@ -35,13 +35,15 @@ export default defineConfig({
   // their session, so they run alone, after the equipment-switch tests.
   // E2E-11 starts its own station with LAN access on. It runs after the
   // wizard tests, so its station does not take CPU time from them.
-  // E2E-14 and the sound event log test start their own simulator station
-  // with a camera session. Its shots pass the aiming gate only with enough
-  // CPU time, so they run last, when no other test runs.
+  // E2E-14, the sound event log test and the calibration panel test start
+  // their own simulator station with a camera session. Its shots pass the
+  // aiming gate only with enough CPU time, so they run last, one file at a
+  // time, when no other test runs.
   projects: [
     {
       name: 'shared-station',
-      testIgnore: /(equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog)\.spec\.ts/,
+      testIgnore:
+        /(equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
     },
     {
       name: 'equipment-switch',
@@ -58,6 +60,7 @@ export default defineConfig({
     { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
     { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
     { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
+    { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
   ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',

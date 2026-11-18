@@ -27,6 +27,7 @@ export const COACH_PANELS = [
   { id: 'notes', title: 'coach.panel.notes', minSpan: 1 },
   { id: 'sound', title: 'coach.panel.sound', minSpan: 1 },
   { id: 'whatif', title: 'coach.panel.whatif', minSpan: 1 },
+  { id: 'calibration', title: 'coach.panel.calibration', minSpan: 1 },
 ] as const satisfies readonly { id: string; title: MessageKey; minSpan: number }[];
 
 export type PanelId = (typeof COACH_PANELS)[number]['id'];
@@ -72,6 +73,8 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       { id: 'sound', visible: false, span: 2 },
       // The what-if is for the tuning of the gates: hidden until the user shows it (FR-SHOT-012).
       { id: 'whatif', visible: false, span: 2 },
+      // The calibration panel changes the zero: hidden until the user shows it (FR-COACH-008).
+      { id: 'calibration', visible: false, span: 2 },
     ],
   },
   wide: {
@@ -87,6 +90,8 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       // Shown, the sound event log comes in a full row above the target (FR-COACH-006).
       { id: 'sound', visible: false, span: 3 },
       { id: 'whatif', visible: false, span: 3 },
+      // Shown, the calibration panel comes in a full row above the target (FR-COACH-008).
+      { id: 'calibration', visible: false, span: 3 },
       { id: 'target', visible: true, span: 1 },
       { id: 'composite', visible: true, span: 1 },
       { id: 'stats', visible: true, span: 1 },

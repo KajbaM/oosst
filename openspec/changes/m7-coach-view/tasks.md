@@ -52,8 +52,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 10. Calibration panel (FR-COACH-008)
 
-- [ ] 10.1 Add the station test `fr_coach_008_mpi_zero_command_stores_an_mpi_version` and the Playwright test `FR-COACH-008 calibration panel nudge, last-shot correction and MPI zero`. Verify: they fail first.
-- [ ] 10.2 Add `calib.mpi_zero` in the session actor with the wizard core function. Add the calibration panel from `NudgePad` and `ShotCorrection` with the scope selector. Verify: tests 10.1 pass and E2E-06 still passes. Update docs/17 §3.9.
+- [x] 10.1 Add the station test `fr_coach_008_mpi_zero_command_stores_an_mpi_version` and the Playwright test `FR-COACH-008 calibration panel nudge, last-shot correction and MPI zero`. Verify: they fail first.
+- [x] 10.2 Add `calib.mpi_zero` in the session actor with the wizard core function. Add the calibration panel from `NudgePad` and `ShotCorrection` with the scope selector. Verify: tests 10.1 pass and E2E-06 still passes. Update docs/17 §3.9.
 
 ## 11. Fingerprint per equipment profile (FR-SHOT-005)
 

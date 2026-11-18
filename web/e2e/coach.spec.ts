@@ -481,3 +481,20 @@ test('FR-COACH-006 viewer sees the sound event log without buttons', async ({ pa
   await expect(rows.nth(2)).toContainText('Accepted');
   await expect(panel.getByRole('button')).toHaveCount(0);
 });
+
+test('FR-COACH-008 viewer sees the calibration panel without controls', async ({ page }) => {
+  await mockStation(page, 'viewer', []);
+  await openCoach(page);
+  await page.getByText('Edit layout').click();
+  await page.getByRole('group', { name: 'Panels' }).getByLabel('Show Calibration').check();
+  const panel = page.locator('[data-panel="calibration"]');
+  await expect(panel).toContainText('Your role cannot change the calibration.');
+  await expect(panel.locator('canvas.target-canvas')).toBeVisible();
+  // The target view keeps its view buttons (zoom). No control changes the calibration.
+  await expect(
+    panel.getByRole('button', { name: /Nudge|Set zero|Adjust last shot|MPI zero|Apply/ }),
+  ).toHaveCount(0);
+  await expect(panel.getByLabel('Calibration scope')).toHaveCount(0);
+  await expect(panel.getByLabel('MPI shots')).toHaveCount(0);
+  await expect(panel.getByRole('region', { name: 'Calibration nudge pad' })).toHaveCount(0);
+});

@@ -959,6 +959,18 @@ export default function App() {
                 streamRef.current
                   ? streamRef.current.command(name, args)
                   : Promise.reject(new Error('The station is not connected.')),
+              // The nudge and the last-shot correction use the REST routes of the
+              // Live view. These routes have the role class of their commands.
+              calibrationAccess: {
+                nudge: can('calib.nudge'),
+                lastShot: can('calib.last_shot'),
+                mpiZero: can('calib.mpi_zero'),
+              },
+              onCalibrationCommand: (name, args) =>
+                streamRef.current
+                  ? streamRef.current.command(name, args)
+                  : Promise.reject(new Error('The station is not connected.')),
+              onSnapshot: (next) => snapshotHandler.current?.(next),
               // `POST /api/v1/audio/what-if` and `PATCH /api/v1/settings/app` are
               // `coach` routes, like `audio.set` (docs/17 §2).
               whatIfAccess: can('audio.set'),

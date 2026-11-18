@@ -294,6 +294,38 @@
 .coach-whatif-form input {
   width: 96px;
 }
+/* Calibration panel (FR-COACH-008). The target needs a fixed height: the canvas fills its parent. */
+.coach-calibration {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.coach-calibration-scope,
+.coach-calibration-mpi label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.coach-calibration-mpi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.coach-calibration-mpi input {
+  width: 64px;
+}
+.coach-calibration-result {
+  margin: 0;
+  color: var(--soft);
+  font-size: 12px;
+}
+.coach-calibration-target {
+  height: 480px;
+  display: flex;
+  flex-direction: column;
+}
 /* The grid and the shot drawer (FR-COACH-007). The drawer does not cover a panel. */
 .coach-body {
   display: flex;

@@ -249,6 +249,23 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 
 **Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
 
+*Implementation (2026-11-18, FR-COACH-007, FR-SES-011):* the shot drawer is in `web/src/coach/ShotDrawer.tsx`.
+- A selected row of the Coach shot table opens the drawer. A second click on the row or the close button clears the selection.
+- The drawer is a sticky column beside the panel grid, so it does not cover a panel. Below 1100 px width, it comes under the grid.
+- The drawer reads the stored shot of the live session with the History replay components. It shows the zoomed target with the trace, the timeline lanes, all metrics of the registry and the notes of the shot.
+- Replay plays the recorded trace of the shot again.
+- Delete or Restore sends `shot.delete` or `shot.restore`. The kind selector sends `shot.set_kind` (`17` §3.9).
+- A change of the shot in the session state reads the stored shot again. A role without a command sees no control for it.
+
+*Implementation (2026-11-18, FR-COACH-008):* the calibration panel is in `web/src/coach/CalibrationPanel.tsx`.
+- One scope selector has "From now", "Current series" and "Whole session". Its first value comes from `calibration.default_scope`.
+- The panel has the nudge pad of the Live view. A nudge moves the zero by `calibration.nudge_step_mm` with the selected scope (`POST /api/v1/session/zero`).
+- "Adjust last shot" starts the last-shot correction of the Live view on the target of the panel. The selected scope is the first choice of the scope prompt. "From now" gives "Last shot and following shots" (`10` §6.7).
+- MPI zero sends `calib.mpi_zero {last_n, scope}` on the WebSocket (`17` §3.9). The number of shots has the default and the range of `calibration.mpi_shots`. The panel shows the zero change, and a warning for a large change (FR-PAR-012).
+- The station sends the moved shots to every client in the `state` message.
+- Both presets have the calibration panel, hidden. In "Wide", it comes in a full row above the target.
+- A `viewer` sees the target and no calibration control.
+
 ### 5.3 Shot table columns
 Default visible columns, in SCATT style (definitions in `11-metrics-and-analytics.md` and `03-scatt-feature-parity.md`):
 

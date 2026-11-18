@@ -9,6 +9,7 @@ import TargetView from '../TargetView';
 import type { Annotation } from '../notes';
 import type { SoundLogEvent } from '../soundLog';
 import type { Shot, Snapshot, Target } from '../types';
+import CalibrationPanel from './CalibrationPanel';
 import type { PanelId } from './layout';
 import { CameraPanel, GraphsPanel } from './mediaPanels';
 import NotesPanel from './NotesPanel';
@@ -18,6 +19,7 @@ import WhatIfPanel from './WhatIfPanel';
 export type NoteCommand = 'annotation.add' | 'annotation.edit' | 'annotation.delete';
 export type SoundCommand = 'shot.promote' | 'shot.delete' | 'shot.restore';
 export type ShotCommand = 'shot.delete' | 'shot.restore' | 'shot.set_kind';
+export type CalibrationCommand = 'calib.mpi_zero';
 
 /**
  * The data of the Coach panels. The App makes each component prop once
@@ -69,6 +71,12 @@ export interface CoachPanelContext {
   shotAccess: { delete: boolean; restore: boolean; setKind: boolean };
   /** Sends a shot command of the shot drawer to the session actor. Gives the ack result. */
   onShotCommand: (name: ShotCommand, args: Record<string, unknown>) => Promise<unknown>;
+  /** The calibration controls that the role of this client can use (FR-COACH-008). */
+  calibrationAccess: { nudge: boolean; lastShot: boolean; mpiZero: boolean };
+  /** Sends a calibration command to the session actor. Gives the ack result. */
+  onCalibrationCommand: (name: CalibrationCommand, args: Record<string, unknown>) => Promise<unknown>;
+  /** Gives the session of a REST reply to the App, as the Live view does. */
+  onSnapshot: (snapshot: Snapshot) => void;
 }
 
 /**
@@ -135,4 +143,5 @@ export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode>
   notes: NotesPanel,
   sound: SoundLogPanel,
   whatif: WhatIfPanel,
+  calibration: CalibrationPanel,
 };
