@@ -146,6 +146,13 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 - **Aim of a rejected event.** A gate-rejected audio event keeps the aim at its shot time (§7) when the camera has samples. Thus Promote scores the event at that aim. Without samples the event has no aim, and Promote refuses it (Q-SHOT-6).
 - **Below the trigger level.** A sound below the trigger level (§3 step 4) is not a candidate and has no sound event. For example, a neighbour shot at −30 dBFS is below the default trigger level of −30 dBFS after the high-pass filter, while the own shots peak at −12 dBFS.
 
+*Refined 2026-11-18 (FR-SHOT-012).*
+- **What-if.** `POST /api/v1/audio/what-if` (`17` §4.1) takes a settings patch. The settings validator checks the patch. The session actor replays the recorded gate inputs of the audio events of the session with the patched settings, through the core function `audio::what_if`. The settings and the session do not change.
+- **Replay order.** The replay evaluates the records in onset order with a fresh accepted-shot history, because G3 and G5 depend on the earlier accepted shots. A record that the replay accepts goes into this history. Each record keeps its G1 session state, its G4 aiming context and its G7 motion evidence. G6 uses the current fingerprint of the fire mode.
+- **Events that are not re-evaluated.** The replay evaluates an event again only when its recorded reason is the result of the gates. An event that the decider or the session actor rejected after the gates passed (for example the re-arm rule, an engine refusal or a stopped capture) is not re-evaluated. A `manual_reject` event is not re-evaluated. These events keep their recorded decision and do not go into the history of the replay. A promoted event keeps its gate reason as the recorded decision, and the replay evaluates it again.
+- **Limit.** Only detected candidates are re-evaluated. A sound below the trigger level was never a candidate, so it has no record. The replay cannot test `hp_hz`, `snr_margin_db`, `onset_fraction` or the trigger level, and the what-if panel states this limit.
+- **Apply.** The panel sends the tested patch to `PATCH /api/v1/settings/app`. A changed value switches the preset to `custom` (§5.1a), in the what-if and in Apply, so that a preset that forces a gate on has the same effect in both. The later decisions use the new values.
+
 ## 6. A/V synchronisation
 
 ### 6.1 Time base

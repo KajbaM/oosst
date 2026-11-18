@@ -14,6 +14,7 @@ pub mod fingerprint;
 pub mod gates;
 pub mod onset;
 pub mod synth;
+pub mod what_if;
 
 #[cfg(test)]
 mod corpus_tests;
@@ -31,6 +32,7 @@ pub use onset::{
     snippet_store, Candidate, OnsetConfig, OnsetDetector, SnippetStatus, SnippetStore,
     SNIPPET_REJECTED_CAP,
 };
+pub use what_if::what_if;
 
 use serde::{Deserialize, Serialize};
 

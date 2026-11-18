@@ -43,6 +43,7 @@ fn meta(candidate_id: u64) -> AudioMeta {
         features: json!({"peak_db": -25.5, "rise_ms": 0.4}),
         similarity: Some(0.42),
         gate_input: Some(gate_input(candidate_id as i64)),
+        gate_reason: None,
         aim: None,
     }
 }

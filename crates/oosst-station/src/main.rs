@@ -560,6 +560,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/audio/threshold", put(audio_set_threshold))
         .route("/api/v1/audio/peak/reset", post(audio_reset_peak))
         .route("/api/v1/audio/preset", put(audio_set_preset))
+        .route("/api/v1/audio/what-if", post(audio_what_if))
         .route("/api/v1/audio/snippets/{id}", get(audio_snippet))
         .route("/api/v1/audio/fingerprint", post(audio_train_fingerprint))
         .route(
@@ -879,6 +880,35 @@ async fn audio_set_preset(
     )
     .await?;
     Ok(Json(json!({"settings": *settings})))
+}
+
+/// What-if replay of the recent audio events (FR-SHOT-012, docs/09 §5.3).
+/// The settings validator checks the patch (A2). The session actor
+/// replays the events with the patched settings (A5). Nothing is stored.
+async fn audio_what_if(State(state): State<AppState>, Json(patch): Json<Value>) -> Response {
+    let settings = match state.app_settings.current().apply_patch(&patch) {
+        Ok(settings) => Arc::new(settings),
+        Err(error) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({"errors": error.0}))).into_response();
+        }
+    };
+    let fingerprints = oosst_core::audio::FireMode::ALL
+        .into_iter()
+        .filter_map(|mode| Some((mode, state.audio.fingerprint(mode)?)))
+        .collect();
+    let (reply, result) = oneshot::channel();
+    let command = Command::WhatIf {
+        settings,
+        fingerprints,
+        reply,
+    };
+    if state.commands.send(command).await.is_err() {
+        return (StatusCode::SERVICE_UNAVAILABLE, "The session actor stopped").into_response();
+    }
+    match result.await {
+        Ok(body) => Json(body).into_response(),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "The session actor stopped").into_response(),
+    }
 }
 
 /// The candidate's audio snippet as WAV (docs/09 §8, FR-SHOT-009).

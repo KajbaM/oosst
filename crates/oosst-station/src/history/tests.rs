@@ -580,6 +580,7 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             similarity: Some(0.8),
             envelope: None,
             gate_input: None,
+            gate_reason: None,
         },
         SoundEventView {
             id: 1,
@@ -600,6 +601,7 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             similarity: None,
             envelope: None,
             gate_input: None,
+            gate_reason: None,
         },
     ];
     let request = SaveRequest {

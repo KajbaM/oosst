@@ -30,6 +30,7 @@ mod tests_sound;
 #[cfg(test)]
 mod tests_storage;
 pub mod view;
+mod what_if;
 pub mod wizard;
 
 use crate::{camera, diagnostics, history, ServerEvent};
@@ -201,6 +202,14 @@ pub enum Command {
     /// open session data, close the history library, reply and exit.
     Shutdown(oneshot::Sender<Result<(), String>>),
     Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
+    /// A what-if replay of the recorded audio events with `settings`
+    /// (FR-SHOT-012). The session and the settings do not change.
+    WhatIf {
+        settings: Arc<Settings>,
+        fingerprints:
+            std::collections::BTreeMap<oosst_core::audio::FireMode, oosst_core::audio::Fingerprint>,
+        reply: oneshot::Sender<Value>,
+    },
     /// Instant of session time 0, so the simulator can map its ground truth
     /// to session time (FR-SIM-002). `None` without a running clock.
     ClockOrigin(oneshot::Sender<Option<Instant>>),
@@ -312,6 +321,9 @@ pub struct AudioMeta {
     pub similarity: Option<f64>,
     /// The inputs of the gate evaluation (FR-SHOT-012).
     pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
+    /// The result of the gates for `gate_input`, before a later rejection
+    /// by the decider or the session actor. `None` is accepted.
+    pub gate_reason: Option<oosst_core::audio::RejectReason>,
     /// The aim at the shot time, when the camera has samples (docs/09 §7).
     /// A gate-rejected event keeps it, so Promote can score the event.
     pub aim: Option<camera::TriggerAim>,
@@ -819,6 +831,9 @@ pub async fn run_actor_with_history(
                 Some(Command::Diagnostics(reply)) => {
                     actor.refresh_clock();
                     let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
+                }
+                Some(Command::WhatIf { settings, fingerprints, reply }) => {
+                    let _ = reply.send(actor.what_if(&settings, &fingerprints));
                 }
                 Some(Command::ClockOrigin(reply)) => {
                     let _ = reply.send(actor.clock_origin);

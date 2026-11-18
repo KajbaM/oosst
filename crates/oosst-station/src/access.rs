@@ -130,6 +130,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("PUT", "/api/v1/audio/threshold", C),
     ("POST", "/api/v1/audio/peak/reset", C),
     ("PUT", "/api/v1/audio/preset", C),
+    // The what-if changes nothing, but its result is for the tuning of the gates.
+    ("POST", "/api/v1/audio/what-if", C),
     ("GET", "/api/v1/audio/snippets/{id}", R),
     ("POST", "/api/v1/audio/fingerprint", O),
     ("DELETE", "/api/v1/audio/fingerprint/{fire_mode}", O),

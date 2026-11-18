@@ -271,11 +271,12 @@ pub struct SoundEventView {
     /// The gate input of an audio decision, for a what-if replay
     /// (FR-SHOT-012). It stays in the memory of the session actor.
     #[serde(skip)]
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "The what-if replay of FR-SHOT-012 reads it")
-    )]
     pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
+    /// The result of the gates for `gate_input` (`None` is accepted). The
+    /// what-if replays an event only when its recorded reason is this
+    /// reason (FR-SHOT-012).
+    #[serde(skip)]
+    pub gate_reason: Option<oosst_core::audio::RejectReason>,
 }
 
 /// The envelope window of an audio decision (FR-SHOT-010, docs/09 §5.3):

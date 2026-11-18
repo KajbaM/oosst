@@ -147,6 +147,7 @@ impl Actor {
             similarity: audio.as_ref().and_then(|meta| meta.similarity),
             envelope: None,
             gate_input: audio.as_ref().and_then(|meta| meta.gate_input),
+            gate_reason: audio.as_ref().and_then(|meta| meta.gate_reason),
         };
         // The decider sends the envelope of each audio decision later.
         self.publish_sound(&event, audio.is_some());

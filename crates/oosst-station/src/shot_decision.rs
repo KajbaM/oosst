@@ -279,6 +279,7 @@ impl ShotDecider {
         };
         let mut decision = evaluate(&params, &inputs);
         let gate_input = RecordedGateInput::new(pending.fire_mode, &inputs);
+        let gate_reason = decision.reason;
         if matches!(
             decision.reason,
             Some(RejectReason::NotAiming | RejectReason::DeviceLost)
@@ -300,6 +301,7 @@ impl ShotDecider {
             features: json!(sound.candidate.features),
             similarity: decision.similarity,
             gate_input: Some(gate_input),
+            gate_reason,
             aim: aim.as_ref().ok().copied(),
         };
         // The actor logs every decision it receives (A10).
@@ -411,6 +413,15 @@ fn actor_reason(message: &str, snapshot: &Snapshot) -> RejectReason {
     }
 }
 
+/// The status of each stage, by stage name (`G1` … `G7`).
+pub(crate) fn gate_statuses(decision: &GateDecision) -> serde_json::Map<String, Value> {
+    GateDecision::NAMES
+        .iter()
+        .zip(decision.statuses)
+        .map(|(name, status)| ((*name).to_owned(), json!(status)))
+        .collect()
+}
+
 /// The decision record kept in `/api/v1/audio` and sent as `trigger`.
 fn decision_event(
     pending: &Pending,
@@ -421,11 +432,7 @@ fn decision_event(
 ) -> Value {
     let sound = &pending.sound;
     let candidate = &sound.candidate;
-    let gates: serde_json::Map<String, Value> = GateDecision::NAMES
-        .iter()
-        .zip(decision.statuses)
-        .map(|(name, status)| ((*name).to_owned(), json!(status)))
-        .collect();
+    let gates = gate_statuses(decision);
     let accepted = decision.accepted();
     let snippet = match settings.audio.save_snippets {
         SaveSnippets::Off => false,
