@@ -949,6 +949,9 @@ export default function App() {
                 streamRef.current
                   ? streamRef.current.command(name, args)
                   : Promise.reject(new Error('The station is not connected.')),
+              // `POST /api/v1/audio/what-if` and `PATCH /api/v1/settings/app` are
+              // `coach` routes, like `audio.set` (docs/17 §2).
+              whatIfAccess: can('audio.set'),
               // The New session dialog is part of the Live view.
               onNewSession:
                 can('session.new') &&

@@ -198,6 +198,73 @@ test('E2E-14 neighbour shots and handling noise are rejected with reasons shown'
     await expect(row(reloaded, id).getByRole('img', { name: `Waveform of sound event ${id}` })).toBeVisible();
 });
 
+test('FR-SHOT-012 what-if shows old and new decisions and applies the values', async ({ request }) => {
+  test.setTimeout(120_000);
+  expect(injected, 'the E2E-14 session').not.toBeNull();
+  const neighbourId = injected?.neighbour ?? -1;
+  const settings = async () =>
+    (
+      await json<{ settings: { audio: { rel_margin_db: number; preset: string } } }>(
+        request,
+        '/api/v1/settings/app',
+      )
+    ).settings.audio;
+  expect((await settings()).rel_margin_db).toBe(12);
+
+  await page.getByText('Edit layout').click();
+  await page.getByRole('group', { name: 'Panels' }).getByLabel('Show What-if').check();
+  const panel = page.locator('[data-panel="whatif"]');
+  await expect(panel).toBeVisible();
+  await panel.scrollIntoViewIfNeeded();
+  await expect(panel).toContainText('Only detected candidates are re-evaluated');
+  await expect(panel.getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+  // The neighbour is 14 dB below the own shots. A margin of 20 dB accepts it.
+  await panel.getByLabel('Relative margin (G5)').fill('20');
+  await panel.getByRole('button', { name: 'Run' }).click();
+  const neighbourRow = panel.locator(`tr[data-event-id="${neighbourId}"]`);
+  await expect(neighbourRow).toHaveAttribute('data-old', 'rejected');
+  await expect(neighbourRow).toHaveAttribute('data-old-reason', 'relative_level');
+  await expect(neighbourRow).toHaveAttribute('data-new', 'accepted');
+  await expect(neighbourRow).toHaveAttribute('data-changed', 'true');
+  await expect(neighbourRow).toContainText('Too quiet (neighbour)');
+  // The handling noise stays rejected: G2 does not depend on the margin.
+  const handlingRow = panel.locator(`tr[data-event-id="${injected?.handling ?? -1}"]`);
+  await expect(handlingRow).toHaveAttribute('data-new', 'rejected');
+  await expect(handlingRow).toHaveAttribute('data-new-reason', 'rise');
+  await expect(panel.locator('tr[data-new="accepted"][data-old="accepted"]').first()).toBeVisible();
+  // The what-if does not change the settings or the session.
+  expect((await settings()).rel_margin_db).toBe(12);
+  const logged = (await session(request)).sound_events?.find((event) => event.id === neighbourId);
+  expect([logged?.accepted, logged?.reason]).toEqual([false, 'relative_level']);
+
+  // Apply stores the values through the settings API.
+  await panel.getByRole('button', { name: 'Apply' }).click();
+  await expect(panel.getByRole('status')).toContainText('later decisions use the new values');
+  expect(await settings()).toMatchObject({ rel_margin_db: 20, preset: 'custom' });
+
+  // A later neighbour shot of the same level is now an accepted shot.
+  const truth = await json<{ session_origin_us: number; shots: { t_us: number }[] }>(
+    request,
+    '/api/v1/simulator/truth',
+  );
+  const now = await simulatorNow(request);
+  const next = truth.shots.map((shot) => shot.t_us).find((tUs) => tUs > now + 1_500_000);
+  expect(next, 'a later planned shot').toBeDefined();
+  const laterAt = await inject(request, { type: 'neighbour_shot', db: -26 }, (next ?? 0) - 900_000);
+  await expect
+    .poll(() => simulatorNow(request), { timeout: 30_000, intervals: [250] })
+    .toBeGreaterThan(laterAt + 1_500_000);
+  const later = eventAt((await session(request)).sound_events ?? [], laterAt - truth.session_origin_us);
+  expect([later.accepted, later.reason]).toEqual([true, null]);
+
+  // Set the default margin again for the next test.
+  const reset = await request.patch(`${base}/api/v1/settings/app`, {
+    data: { audio: { rel_margin_db: 12 } },
+  });
+  expect(reset.ok()).toBe(true);
+});
+
 test('FR-COACH-006 log panel promotes a rejected event and rejects an accepted shot', async ({ request }) => {
   test.setTimeout(60_000);
   expect(injected, 'the E2E-14 session').not.toBeNull();

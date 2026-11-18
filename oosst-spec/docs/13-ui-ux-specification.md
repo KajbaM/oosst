@@ -240,6 +240,13 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - The shot table row of a shot with notes has the note texts as its tooltip, in the Live view and in the Coach view.
 - Both presets have the notes panel, hidden. A `viewer` sees the notes but has no quick tags, no note form and no Edit or Delete.
 
+*Implementation (2026-11-18, FR-SHOT-012):* the what-if panel is in `web/src/coach/WhatIfPanel.tsx`.
+- The panel has the fields `audio.max_rise_ms`, `audio.rel_margin_db` and `audio.fingerprint_min`, with the labels and the bounds of the detection settings.
+- Run sends the changed values to `POST /api/v1/audio/what-if` (`17` §4.1). The table shows the recorded and the new decision of each audio event of the session, newest first. An event that the replay cannot evaluate again shows "Not re-evaluated" (`09` §5.3).
+- Apply sends the tested patch to `PATCH /api/v1/settings/app`. Apply is available only after a Run with the same values.
+- The panel states that only detected candidates are re-evaluated.
+- Both presets have the what-if panel, hidden. A `viewer` sees the limit text and no field or button.
+
 **Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
 
 ### 5.3 Shot table columns

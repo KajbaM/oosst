@@ -13,6 +13,7 @@ import type { PanelId } from './layout';
 import { CameraPanel, GraphsPanel } from './mediaPanels';
 import NotesPanel from './NotesPanel';
 import SoundLogPanel from './SoundLogPanel';
+import WhatIfPanel from './WhatIfPanel';
 
 export type NoteCommand = 'annotation.add' | 'annotation.edit' | 'annotation.delete';
 export type SoundCommand = 'shot.promote' | 'shot.delete' | 'shot.restore';
@@ -61,6 +62,8 @@ export interface CoachPanelContext {
   soundAccess: { promote: boolean; reject: boolean; restore: boolean };
   /** Sends a shot command to the session actor. Gives the ack result. */
   onSoundCommand: (name: SoundCommand, args: Record<string, unknown>) => Promise<unknown>;
+  /** True when the role of this client can run the what-if and change the settings (FR-SHOT-012). */
+  whatIfAccess: boolean;
 }
 
 /**
@@ -125,4 +128,5 @@ export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode>
   graphs: GraphsPanel,
   notes: NotesPanel,
   sound: SoundLogPanel,
+  whatif: WhatIfPanel,
 };

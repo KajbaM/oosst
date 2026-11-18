@@ -278,3 +278,19 @@
   stroke: var(--muted);
   stroke-dasharray: 2 2;
 }
+/* What-if panel (FR-SHOT-012). */
+.coach-whatif-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.coach-whatif-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.coach-whatif-form input {
+  width: 96px;
+}

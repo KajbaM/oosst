@@ -40,9 +40,9 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 8. What-if and the ultra-sensitive test (FR-SHOT-012, FR-PAR-009)
 
-- [ ] 8.1 Add the core tests `fr_shot_012_what_if_replays_in_order_with_a_fresh_history` and `fr_shot_012_what_if_keeps_the_recorded_session_state`, the station test `fr_shot_012_what_if_does_not_change_the_settings`, and the Playwright test `FR-SHOT-012 what-if shows old and new decisions and applies the values`. Verify: they fail first.
-- [ ] 8.2 Add the core what-if function, `POST /api/v1/audio/what-if` and the what-if panel with Apply. State the limit of the re-evaluation in the panel. Verify: tests 8.1 pass. Update docs/09 §5.3 and docs/17 §4.1.
-- [ ] 8.3 Add the core test `fr_par_009_ultra_sensitive_bundle_accepts_quiet_clicks` from the existing corpus case (requirement done; the id is missing). Verify: it passes without code changes.
+- [x] 8.1 Add the core tests `fr_shot_012_what_if_replays_in_order_with_a_fresh_history` and `fr_shot_012_what_if_keeps_the_recorded_session_state`, the station test `fr_shot_012_what_if_does_not_change_the_settings`, and the Playwright test `FR-SHOT-012 what-if shows old and new decisions and applies the values`. Verify: they fail first.
+- [x] 8.2 Add the core what-if function, `POST /api/v1/audio/what-if` and the what-if panel with Apply. State the limit of the re-evaluation in the panel. Verify: tests 8.1 pass. Update docs/09 §5.3 and docs/17 §4.1.
+- [x] 8.3 Add the core test `fr_par_009_ultra_sensitive_bundle_accepts_quiet_clicks` from the existing corpus case (requirement done; the id is missing). Verify: it passes without code changes.
 
 ## 9. Shot detail drawer and kind change (FR-COACH-007, FR-SES-011)
 
