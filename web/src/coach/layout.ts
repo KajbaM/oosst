@@ -22,6 +22,8 @@ export const COACH_PANELS = [
   { id: 'composite', title: 'coach.panel.composite', minSpan: 1 },
   { id: 'shots', title: 'coach.panel.shots', minSpan: 1 },
   { id: 'stats', title: 'coach.panel.stats', minSpan: 1 },
+  { id: 'camera', title: 'coach.panel.camera', minSpan: 1 },
+  { id: 'graphs', title: 'coach.panel.graphs', minSpan: 1 },
 ] as const satisfies readonly { id: string; title: MessageKey; minSpan: number }[];
 
 export type PanelId = (typeof COACH_PANELS)[number]['id'];
@@ -57,6 +59,10 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
       { id: 'shots', visible: true, span: 1 },
       { id: 'stats', visible: true, span: 2 },
       { id: 'composite', visible: false, span: 1 },
+      // The camera preview and the live graphs use CPU on a tablet: they
+      // are hidden until the user shows them (FR-COACH-002, FR-COACH-004).
+      { id: 'graphs', visible: false, span: 2 },
+      { id: 'camera', visible: false, span: 2 },
     ],
   },
   wide: {
@@ -64,6 +70,9 @@ export const COACH_PRESETS: Record<PresetId, Preset> = {
     columns: 3,
     panels: [
       { id: 'session', visible: true, span: 3 },
+      // Shown, the camera and the graphs come below the session controls.
+      { id: 'camera', visible: false, span: 1 },
+      { id: 'graphs', visible: false, span: 2 },
       { id: 'target', visible: true, span: 1 },
       { id: 'composite', visible: true, span: 1 },
       { id: 'stats', visible: true, span: 1 },

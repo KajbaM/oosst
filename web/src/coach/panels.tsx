@@ -8,6 +8,7 @@ import ShotTable from '../ShotTable';
 import TargetView from '../TargetView';
 import type { Shot, Snapshot, Target } from '../types';
 import type { PanelId } from './layout';
+import { CameraPanel, GraphsPanel } from './mediaPanels';
 
 /**
  * The data of the Coach panels. The App makes each component prop once
@@ -27,7 +28,12 @@ export interface CoachPanelContext {
   /** The live graphs of the Live view, without the reference lines. */
   liveGraphs: ComponentProps<typeof LiveGraphs>;
   /** The selected camera and its capture rate (station `perf` channel). */
-  camera: { deviceId: string | null; fps: number | null };
+  camera: {
+    deviceId: string | null;
+    fps: number | null;
+    /** Raw frame size of the camera, for the oriented preview. */
+    frameSize: { width: number; height: number } | null;
+  };
   showDeleted: boolean;
   onShowDeleted: (on: boolean) => void;
   /** The session controls of the Live view (`SessionControls`). */
@@ -80,4 +86,6 @@ export const PANEL_VIEWS: Record<PanelId, (props: { context: CoachPanelContext }
   composite: ({ context }) => <CompositeView shots={context.countedShots} target={context.target} />,
   shots: ShotsPanel,
   stats: ({ context }) => <SessionStats {...context.stats} />,
+  camera: CameraPanel,
+  graphs: GraphsPanel,
 };
