@@ -52,7 +52,7 @@ The system SHALL satisfy this requirement: What-if re-evaluation of recent event
 
 Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
-#### Scenario: What-if with a lower relative margin
+#### Scenario: What-if with a changed relative margin
 - **WHEN** the user sets `audio.rel_margin_db` to a new value in the what-if panel
 - **THEN** the panel shows the old and the new decision of each recent event of the session, from the core gate function, and the settings do not change
 
