@@ -3,33 +3,18 @@ import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import CalibrationWizard from './CalibrationWizard';
 import { t } from './i18n';
-import type { PreviewOrientation } from './previewOrientation';
-import { boundsAt, defaultAt, enumAt } from './settingsSchema';
-
-interface CalibrationVersion {
-  id: string;
-  created_utc: string;
-  reason: string;
-  params: { orientation: Omit<PreviewOrientation, 'roll_deg'>; roll_deg: number; zero_mm: [number, number] };
-}
-interface CurrentCalibration {
-  profile: { id: string };
-  version: CalibrationVersion | null;
-}
+import {
+  DEFAULT_ORIENTATION as DEFAULT,
+  fetchCurrentCalibration,
+  orientationOf,
+  type CalibrationVersion,
+  type CurrentCalibration,
+  type PreviewOrientation,
+} from './previewOrientation';
+import { boundsAt, enumAt } from './settingsSchema';
 
 const ROLL = boundsAt('calibration.roll_deg');
 const ROTATIONS = enumAt<number>('orientation.rotate');
-/** The camera path without a version uses the default orientation and roll (docs/10 §8). */
-const DEFAULT: PreviewOrientation = {
-  rotate: defaultAt<number>('orientation.rotate'),
-  mirror_h: defaultAt<boolean>('orientation.mirror_h'),
-  mirror_v: defaultAt<boolean>('orientation.mirror_v'),
-  roll_deg: defaultAt<number>('calibration.roll_deg'),
-};
-
-function orientationOf(version: CalibrationVersion | null): PreviewOrientation {
-  return version ? { ...version.params.orientation, roll_deg: version.params.roll_deg } : DEFAULT;
-}
 
 /**
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
@@ -71,12 +56,8 @@ export default function CalibrationSettings({
 
   useEffect(() => {
     setError('');
-    void fetch(`/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(targetId)}`)
-      .then(async (response) => {
-        if (response.status === 404) return load(null);
-        if (!response.ok) throw new Error(await response.text());
-        return load((await response.json()) as CurrentCalibration);
-      })
+    void fetchCurrentCalibration(targetId)
+      .then(load)
       .catch((reason: unknown) => setError(t('calibration.loadError', { message: errorMessage(reason) })));
     // `load` changes on each render; the target is the only input.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -10,7 +10,8 @@ import { useOnScreen } from './visibility';
 /**
  * The camera preview panel (FR-COACH-002, docs/13 §5.2). It shows the
  * preview of the session camera with the debug overlay, the camera fps and
- * the detection confidence. The preview streams only while the panel is
+ * the detection confidence. The preview turns with the calibration
+ * orientation and roll, as in Camera settings. It streams only while the panel is
  * on the screen: else the panel has no image element and no debug socket.
  */
 export function CameraPanel({ context }: { context: CoachPanelContext }) {
@@ -35,6 +36,7 @@ export function CameraPanel({ context }: { context: CoachPanelContext }) {
         debugView={view}
         targetId={snapshot.target_id}
         alt={t('coach.camera.alt')}
+        frameSize={camera.frameSize}
         onError={() => setFailed(true)}
         onConfidence={(value) => setConfidence(value === null ? null : Math.round(value * 100))}
       />

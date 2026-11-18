@@ -14,7 +14,7 @@ import CameraPreview from './CameraPreview';
 import { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
 import NetworkSettings from './NetworkSettings';
-import { previewTransform, type PreviewOrientation } from './previewOrientation';
+import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
 import type {
@@ -583,15 +583,11 @@ export default function CameraSettings({
             debugView={debugView}
             targetId={targetId}
             alt="Live frame from the selected camera"
-            transform={
-              orientation
-                ? previewTransform(
-                    orientation,
-                    activeMode?.width ?? calibration?.image_width ?? 4,
-                    activeMode?.height ?? calibration?.image_height ?? 3,
-                  )
-                : undefined
-            }
+            orientation={orientation}
+            frameSize={{
+              width: activeMode?.width ?? calibration?.image_width ?? 4,
+              height: activeMode?.height ?? calibration?.image_height ?? 3,
+            }}
             onError={() => setError('Camera preview failed. Check the selected mode and device access.')}
           />
         ) : (

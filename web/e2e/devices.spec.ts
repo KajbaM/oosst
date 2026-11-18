@@ -333,6 +333,11 @@ test('FR-COACH-002 camera panel shows the overlay and stops the stream when hidd
   // The panel streams only while it is on the screen.
   await panel.scrollIntoViewIfNeeded();
   await expect(panel.locator('img.camera-preview-image')).toBeVisible();
+  // The image and the overlay turn with the calibration orientation and roll (docs/10 §3).
+  await expect(panel.locator('.camera-preview-oriented')).toHaveAttribute(
+    'style',
+    /transform: rotate\(-?[\d.]+deg\) scale\(-?[\d.]+, -?[\d.]+\)/,
+  );
   const debugView = panel.getByLabel('Debug view');
   for (const view of ['raw', 'roi', 'edges+fit', 'mask'])
     await expect(debugView.locator(`option[value="${view}"]`)).toHaveCount(1);

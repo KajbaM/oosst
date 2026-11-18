@@ -53,6 +53,7 @@ import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from 
 import SessionStats from './SessionStats';
 import SessionControls from './SessionControls';
 import CoachView from './coach/CoachView';
+import { frameSizeOf } from './previewOrientation';
 import type { CoachPanelContext } from './coach/panels';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
@@ -702,6 +703,7 @@ export default function App() {
       setView('history');
     },
   };
+  const cameraId = status.doc?.camera.selected_device_id ?? null;
   const liveGraphsProps: CoachPanelContext['liveGraphs'] = {
     points: liveView?.graph ?? [],
     atShot: Boolean(liveView?.live?.at_shot),
@@ -891,8 +893,9 @@ export default function App() {
               stats: statsProps,
               liveGraphs: liveGraphsProps,
               camera: {
-                deviceId: status.doc?.camera.selected_device_id ?? null,
+                deviceId: cameraId,
                 fps: perfWindow(stationPerf, Date.now())?.capture_fps ?? null,
+                frameSize: cameraId ? frameSizeOf(status.settings, cameraId, snapshot.target_id) : null,
               },
               showDeleted,
               onShowDeleted: setShowDeleted,

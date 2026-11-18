@@ -80,8 +80,10 @@ function usePreviewDebug(view: DebugView, onConfidence?: (confidence: number | n
       if (message.type !== 'preview.debug' || !message.data) return;
       const data = message.data;
       setDebug(data);
+      // A frame without a fused circle keeps the last confidence.
       const fused = data.calls.map((call) => call.fused).filter((circle) => circle !== null);
-      confidence.current?.(fused[fused.length - 1]?.confidence ?? null);
+      const newest = fused[fused.length - 1]?.confidence;
+      if (newest !== undefined) confidence.current?.(newest);
       const found = data.calls.flatMap((call) => call.per_method).find((method) => method.mask);
       if (found?.mask) setMask(found.mask);
     };
