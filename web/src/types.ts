@@ -183,6 +183,10 @@ export interface Snapshot {
   /** Target-swap breaks whose calibration profile the library did not store (A10). */
   swap_profile_failures?: number;
   warnings?: SessionWarning[];
+  /** Session metadata (FR-SES-008). The station leaves out an empty value. */
+  notes?: string;
+  tags?: string[];
+  conditions?: Record<string, string>;
 }
 
 /** A target-swap break (FR-MOD-008, docs/12 §3.4). */

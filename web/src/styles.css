@@ -667,6 +667,21 @@ button {
 .history-session > span {
   font-size: 11px;
 }
+.history-session small.history-tags {
+  color: var(--lime);
+}
+.history-meta {
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.history-meta strong {
+  margin-right: 6px;
+}
 .history-analysis {
   min-width: 0;
 }

@@ -25,6 +25,7 @@ import type { CorrectionScope } from './ShotCorrection';
 import Recalibrate from './Recalibrate';
 import type { Control } from './access';
 import { t } from './i18n';
+import { conditionLines } from './sessionMeta';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import SessionStats from './SessionStats';
@@ -63,6 +64,10 @@ interface SessionSummary {
   analysis: GroupAnalysis;
   /** The lane of the session start (FR-PAR-019); null without a settings snapshot. */
   lane?: SessionLane | null;
+  /** Session metadata (FR-SES-008). */
+  notes?: string;
+  tags?: string[];
+  conditions?: Record<string, string>;
 }
 /** The lane name and number of a stored session (docs/16 §4.3). */
 interface SessionLane {
@@ -296,7 +301,7 @@ export default function HistoryView({
   }, [sessionId, shotNumber, targetJson, recordingRevision, classic, preferences.control_ms, reload]);
 
   const shown = sessions.filter((session) =>
-    `${session.title} ${session.target_id} ${session.input_mode} ${session.status}`
+    `${session.title} ${session.target_id} ${session.input_mode} ${session.status} ${session.notes ?? ''} ${(session.tags ?? []).join(' ')}`
       .toLowerCase()
       .includes(filter.toLowerCase()),
   );
@@ -447,6 +452,9 @@ export default function HistoryView({
                     {session.target_id.split('_').join(' ')} · {session.input_mode}
                     {session.lane && <> · {laneLabel(session.lane)}</>}
                   </small>
+                  {session.tags?.length ? (
+                    <small className="history-tags">{session.tags.join(', ')}</small>
+                  ) : null}
                 </button>
               </li>
             ))}
@@ -467,6 +475,7 @@ export default function HistoryView({
                     {detail.lane && <> · {laneLabel(detail.lane)}</>}
                   </p>
                   {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
+                  <SessionMetaList snapshot={detail.snapshot} />
                 </div>
                 <div className="history-session-actions">
                   <button
@@ -806,5 +815,30 @@ export default function HistoryView({
         </section>
       </div>
     </main>
+  );
+}
+
+/** The notes, tags and conditions of a stored session (FR-SES-008). */
+function SessionMetaList({ snapshot }: { snapshot: Snapshot }) {
+  const conditions = conditionLines(snapshot.conditions);
+  if (!snapshot.notes && !snapshot.tags?.length && !conditions.length) return null;
+  return (
+    <ul className="history-meta" aria-label={t('history.details')}>
+      {snapshot.notes && (
+        <li>
+          <strong>{t('history.notes')}</strong> {snapshot.notes}
+        </li>
+      )}
+      {snapshot.tags?.length ? (
+        <li>
+          <strong>{t('history.tags')}</strong> {snapshot.tags.join(', ')}
+        </li>
+      ) : null}
+      {conditions.length ? (
+        <li>
+          <strong>{t('history.conditions')}</strong> {conditions.join(' · ')}
+        </li>
+      ) : null}
+    </ul>
   );
 }

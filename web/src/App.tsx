@@ -58,6 +58,7 @@ import SessionStats from './SessionStats';
 import ShotCorrection from './ShotCorrection';
 import { DiscardToast, RejectedShots, SessionSummaryDialog, headlineTotals } from './SessionRuntime';
 import TargetView from './TargetView';
+import { emptyMetaText, metaRequest, type SessionMetaText } from './sessionMeta';
 import TimerBar from './TimerBar';
 import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput from './SignalOutput';
@@ -192,6 +193,7 @@ export default function App() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [title, setTitle] = useState('Practice session');
+  const [metaText, setMetaText] = useState<SessionMetaText>(emptyMetaText);
   const [inputMode, setInputMode] = useState<'simulator' | 'camera'>('simulator');
   const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
   const [error, setError] = useState('');
@@ -442,6 +444,8 @@ export default function App() {
           throw new Error('Lock the camera scale for this target in Settings first.');
         }
       }
+      const meta = metaRequest(metaText);
+      if (!meta) throw new Error(t('session.conditionsError'));
       const sessionData = await requestJson<Snapshot>('/api/v1/session', {
         method: 'POST',
         body: JSON.stringify({
@@ -450,6 +454,7 @@ export default function App() {
           input_mode: inputMode,
           preset: presetId,
           ...setupRequest(setup),
+          ...meta,
         }),
       });
       snapshotHandler.current?.(sessionData);
@@ -1213,6 +1218,31 @@ export default function App() {
                   />
                 </label>
                 <SessionSetupFields value={setup} setValue={setSetup} onTarget={setSelectedTarget} />
+                <label>
+                  {t('session.notes')}
+                  <textarea
+                    value={metaText.notes}
+                    onChange={(event) => setMetaText({ ...metaText, notes: event.target.value })}
+                    rows={2}
+                  />
+                </label>
+                <label>
+                  {t('session.tags')}
+                  <input
+                    value={metaText.tags}
+                    placeholder={t('session.tagsHint')}
+                    onChange={(event) => setMetaText({ ...metaText, tags: event.target.value })}
+                  />
+                </label>
+                <label>
+                  {t('session.conditions')}
+                  <textarea
+                    value={metaText.conditions}
+                    placeholder={t('session.conditionsHint')}
+                    onChange={(event) => setMetaText({ ...metaText, conditions: event.target.value })}
+                    rows={2}
+                  />
+                </label>
                 <label>
                   Mode
                   <select

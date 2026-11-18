@@ -4,9 +4,9 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 1. Session metadata (FR-SES-008)
 
-- [ ] 1.1 Add the core test `fr_ses_008_metadata_limits`, the station tests `fr_ses_008_session_update_changes_the_snapshot_and_the_row` and `fr_ses_008_patch_stored_session_metadata`, and the Playwright test `FR-SES-008 metadata from the New session dialog appears in History`. Verify: they fail first.
-- [ ] 1.2 Add the core metadata validator, the `session.update` command and `PATCH /api/v1/sessions/{id}`. Verify: the core and station tests of 1.1 pass. Update docs/16 §4.3 and docs/17 §3.9 and §4.4.
-- [ ] 1.3 Add the notes, tags and conditions fields to the New session dialog, and show them in History. Verify: the Playwright test of 1.1 passes.
+- [x] 1.1 Add the core test `fr_ses_008_metadata_limits`, the station tests `fr_ses_008_session_update_changes_the_snapshot_and_the_row` and `fr_ses_008_patch_stored_session_metadata`, and the Playwright test `FR-SES-008 metadata from the New session dialog appears in History`. Verify: they fail first.
+- [x] 1.2 Add the core metadata validator, the `session.update` command and `PATCH /api/v1/sessions/{id}`. Verify: the core and station tests of 1.1 pass. Update docs/16 §4.3 and docs/17 §3.9 and §4.4.
+- [x] 1.3 Add the notes, tags and conditions fields to the New session dialog, and show them in History. Verify: the Playwright test of 1.1 passes.
 
 ## 2. Annotation storage and commands (FR-COACH-005)
 
