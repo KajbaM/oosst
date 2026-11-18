@@ -47,6 +47,7 @@ import { formatScore } from './score';
 import { t } from './i18n';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
+import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
 import { StationStream, laneLabel, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
 import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
@@ -153,6 +154,15 @@ export default function App() {
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const snapshotHandler = useRef<((snapshot: Snapshot) => void) | null>(null);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
+  const streamRef = useRef<StationStream | null>(null);
+  // FR-COACH-005: the notes of the session. A new connection reads them again.
+  const sessionNotes = useSessionNotes(
+    snapshot.session_id,
+    streamStatus?.state === 'connected' ? streamStatus.reconnects : -1,
+  );
+  const receiveNote = useRef(sessionNotes.receive);
+  receiveNote.current = sessionNotes.receive;
+  const shotNotes = useMemo(() => notesByShot(sessionNotes.notes), [sessionNotes.notes]);
   const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
   const connected = streamStatus?.state === 'connected';
   // FR-NET-003: hide the controls that the role cannot use. The station checks each command.
@@ -318,6 +328,9 @@ export default function App() {
           // FR-LIVE-005: the core timer view, 4 times per second. Only the
           // timer bar reads it, so the live view does not render again.
           liveTimer.set(event.data);
+        } else if (isNoteEvent(event)) {
+          // FR-COACH-005: a note was created, edited or deleted.
+          receiveNote.current(event);
         } else if (event.type === 'signal.cue') {
           // FR-MOD-004: schedule the cue at its time on the client clock.
           signalOutput.receive(event.data);
@@ -376,9 +389,11 @@ export default function App() {
       },
     });
     signalOutput.attach(stream);
+    streamRef.current = stream;
     stream.start();
     return () => {
       active = false;
+      streamRef.current = null;
       signalOutput.attach(null);
       window.cancelAnimationFrame(frame);
       stream.stop();
@@ -694,6 +709,7 @@ export default function App() {
     mode: scoreMode,
     onReplay: openHistory,
     eliminationPoints: snapshot.elimination_points,
+    notes: shotNotes,
   };
   const statsProps: CoachPanelContext['stats'] = {
     shots: countedShots,
@@ -900,6 +916,17 @@ export default function App() {
               showDeleted,
               onShowDeleted: setShowDeleted,
               sessionControls,
+              notes: sessionNotes.notes,
+              notesError: sessionNotes.error,
+              noteAccess: {
+                add: can('annotation.add'),
+                edit: can('annotation.edit'),
+                delete: can('annotation.delete'),
+              },
+              onNoteCommand: (name, args) =>
+                streamRef.current
+                  ? streamRef.current.command(name, args)
+                  : Promise.reject(new Error('The station is not connected.')),
               // The New session dialog is part of the Live view.
               onNewSession:
                 can('session.new') &&

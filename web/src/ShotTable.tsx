@@ -1,4 +1,4 @@
-import { Fragment, memo } from 'react';
+import { Fragment, memo, type KeyboardEvent, type MouseEvent } from 'react';
 import { Ban, CircleCheck, Columns3, Crosshair, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { formatMetricValue, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { formatShotScore, type ScoreMode } from './scoreMode';
@@ -79,9 +79,41 @@ interface Props {
   newestFirst?: boolean;
   /** Match shot numbers with an elimination point after them (FR-MOD-006). */
   eliminationPoints?: number[];
+  /** The note texts of each shot by record number: the row tooltip (FR-COACH-005). */
+  notes?: ReadonlyMap<number, readonly string[]>;
+  /**
+   * Selects a row by record number, or clears the selection with null
+   * (the Coach view, FR-COACH-005). Without it the rows are not selectable.
+   */
+  onSelect?: (number: number | null) => void;
 }
 
 const NO_POINTS: number[] = [];
+
+/** The row tooltip with the notes of the shot, or none. */
+function noteTitle(texts: readonly string[] | undefined): string | undefined {
+  return texts?.length ? t('shot.notesTitle', { notes: texts.join('\n') }) : undefined;
+}
+
+/**
+ * The props of a selectable row. A click or Enter selects the row, and a
+ * second one clears the selection. The row buttons keep their own action.
+ */
+function selectable(number: number, isSelected: boolean, onSelect: (number: number | null) => void) {
+  const toggle = () => onSelect(isSelected ? null : number);
+  return {
+    tabIndex: 0,
+    'aria-selected': isSelected,
+    onClick: (event: MouseEvent<HTMLTableRowElement>) => {
+      if (!(event.target as HTMLElement).closest('button, summary, input')) toggle();
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+      if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      toggle();
+    },
+  };
+}
 
 /**
  * Session shot log with the per-client column choice (FR-LIVE-003,
@@ -100,6 +132,8 @@ const ShotTable = memo(function ShotTable({
   selected = null,
   newestFirst = true,
   eliminationPoints = NO_POINTS,
+  notes,
+  onSelect,
 }: Props) {
   const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, SCATT_COLUMNS);
   const all = availableColumns();
@@ -229,6 +263,8 @@ const ShotTable = memo(function ShotTable({
                   data-number={shot.number}
                   data-status={shot.status ?? 'valid'}
                   data-kind={shot.kind ?? 'practice'}
+                  title={noteTitle(notes?.get(shot.number))}
+                  {...(onSelect && selectable(shot.number, shot.number === selected, onSelect))}
                 >
                   {columns.map((column) => (
                     <td key={column.key} data-column={column.key}>

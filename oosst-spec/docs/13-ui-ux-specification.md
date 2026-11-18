@@ -231,6 +231,15 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - Both presets have the camera preview panel and the live graphs panel, hidden. The user shows them in "Edit layout". In "Wide", they come below the session controls.
 - The live graphs panel uses `LiveGraphs` with the props of the Live view. It adds the 10-ring and 9-ring reference lines. The core function `ring_score_limit_mm` gives each distance with the scoring thresholds of the shot score: the gauging and the session projectile. The panel draws only while it is on the screen.
 
+*Implementation (2026-11-18, FR-COACH-005):* the notes panel is in `web/src/coach/NotesPanel.tsx`.
+- A click or Enter on a row of the Coach shot table selects the shot. A second click clears the selection. The notes panel shows the selected shot and a button that clears the selection.
+- The quick tags come from the app setting `coach.quick_tags`. Without a station value, the panel uses the schema default.
+- A quick tag or a saved free-text note sends `annotation.add` on the WebSocket (`17` §3.7). With a selected shot, the command has its `shot_id`. Without one, the command has no `shot_id` and no `t_us`, and the station sets the current session time.
+- Each note row has Edit and Delete. They send `annotation.edit` and `annotation.delete`.
+- The client reads the notes of the session with `GET /api/v1/sessions/{id}/annotations` at the start, for a new session and after each new connection. Each `notes` message then changes the list.
+- The shot table row of a shot with notes has the note texts as its tooltip, in the Live view and in the Coach view.
+- Both presets have the notes panel, hidden. A `viewer` sees the notes but has no quick tags, no note form and no Edit or Delete.
+
 **Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
 
 ### 5.3 Shot table columns

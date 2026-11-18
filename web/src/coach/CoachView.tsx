@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { t } from '../i18n';
 import { useViewSetting } from '../viewSettings';
@@ -28,6 +29,9 @@ const panelTitle = (id: string) => {
  */
 export default function CoachView({ context }: { context: CoachPanelContext }) {
   const [layout, setLayout] = useViewSetting(...LAYOUT_SETTING, presetLayout(DEFAULT_PRESET));
+  // The selected shot of the shot table, for the notes panel (FR-COACH-005).
+  const [selectedShot, setSelectedShot] = useState<number | null>(null);
+  const selection = { shot: selectedShot, onSelect: setSelectedShot };
   const last = layout.panels.length - 1;
   return (
     <section className="coach-view" aria-label={t('coach.title')}>
@@ -104,7 +108,7 @@ export default function CoachView({ context }: { context: CoachPanelContext }) {
                   {panelTitle(panel.id)}
                 </h2>
                 <div className="coach-panel-body">
-                  <Panel context={context} />
+                  <Panel context={context} selection={selection} />
                 </div>
               </section>
             );

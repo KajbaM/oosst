@@ -21,7 +21,7 @@ describe('FR-COACH-001 coach layout', () => {
 
   it('fr_coach_001_layout_presets', () => {
     const ids = COACH_PANELS.map((panel) => panel.id);
-    expect(ids).toEqual(['session', 'target', 'composite', 'shots', 'stats', 'camera', 'graphs']);
+    expect(ids).toEqual(['session', 'target', 'composite', 'shots', 'stats', 'camera', 'graphs', 'notes']);
     for (const preset of PRESET_IDS) {
       const layout = presetLayout(preset);
       const { columns } = COACH_PRESETS[preset];
@@ -48,6 +48,7 @@ describe('FR-COACH-001 coach layout', () => {
       'session',
       'camera',
       'graphs',
+      'notes',
       'target',
       'composite',
       'shots',
@@ -98,6 +99,7 @@ describe('FR-COACH-001 coach layout', () => {
       'shots',
       'stats',
       'target',
+      'notes',
       'graphs',
       'camera',
       'session',

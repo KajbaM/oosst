@@ -161,3 +161,78 @@
   color: var(--muted);
   font-size: 12px;
 }
+/* Notes panel (FR-COACH-005). */
+.coach-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.coach-notes-selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  font-size: 13px;
+}
+.coach-quick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.coach-note-form,
+.coach-note-edit {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.coach-note-form textarea,
+.coach-note-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--soft);
+  background: var(--panel);
+  font: inherit;
+}
+.coach-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.coach-notes-list li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.coach-note-anchor {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.coach-note-text {
+  overflow-wrap: anywhere;
+}
+.coach-note-author {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 11px;
+}
+.coach-note-actions {
+  display: flex;
+  grid-row: 1;
+  grid-column: 3;
+  gap: 4px;
+}
+/* A selectable shot row of the Coach shot table. */
+.table-scroll tr[aria-selected] {
+  cursor: pointer;
+}

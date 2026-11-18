@@ -213,3 +213,228 @@ test('FR-COACH-004 live graphs panel shows the ring reference lines', async ({ p
   });
   await expect(graphs).toContainText('LAST SHOT · 0 = SHOT');
 });
+
+interface Note {
+  id: string;
+  session_id: string;
+  shot_id: number | null;
+  shot_number: number | null;
+  t_us: number | null;
+  author_role: string;
+  client_name: string;
+  text: string;
+  created_utc: string;
+}
+
+/**
+ * A mocked station that runs the annotation commands of docs/17 §3.9. It
+ * keeps the notes, acknowledges each command and sends each change on the
+ * `notes` channel to every connected client.
+ */
+function notesStation(initial: Note[]) {
+  const notes = [...initial];
+  const clients = new Set<(event: object) => void>();
+  const commands: { name: string; args: Record<string, unknown> }[] = [];
+  let seq = 0;
+  let next = notes.length + 1;
+  const broadcast = (type: string, data: object) => {
+    seq += 1;
+    for (const send of clients) send({ type, ch: 'notes', seq, t_us: snapshot.elapsed_us, data });
+  };
+  const run = (name: string, args: Record<string, unknown>, role: string): object => {
+    commands.push({ name, args });
+    if (name === 'annotation.add') {
+      const target = snapshot.shots.find((item) => item.id === args.shot_id);
+      const note: Note = {
+        id: `note-${next++}`,
+        session_id: snapshot.session_id,
+        shot_id: target ? target.id + 100 : null,
+        shot_number: target?.number ?? null,
+        // A note without a shot and without a time gets the session time.
+        t_us: typeof args.t_us === 'number' ? args.t_us : target ? null : snapshot.elapsed_us,
+        author_role: role === 'owner' ? 'shooter' : role,
+        client_name: `${role} client`,
+        text: String(args.text),
+        created_utc: new Date().toISOString(),
+      };
+      notes.push(note);
+      broadcast('annotation.created', note);
+      return note;
+    }
+    const index = notes.findIndex((note) => note.id === args.id);
+    if (name === 'annotation.edit') {
+      notes[index] = { ...notes[index], text: String(args.text) };
+      broadcast('annotation.updated', notes[index]);
+      return notes[index];
+    }
+    notes.splice(index, 1);
+    const deleted = { id: String(args.id), session_id: snapshot.session_id };
+    broadcast('annotation.deleted', deleted);
+    return deleted;
+  };
+  const attach = async (page: Page, role: 'owner' | 'coach' | 'viewer', permissions: string[]) => {
+    await page.route('**/api/v1/session', (route) => route.fulfill({ json: snapshot }));
+    await page.route('**/api/v1/history/sessions/**', (route) =>
+      route.fulfill({ json: { control_ms: 1000, definitions: [], rows: [] } }),
+    );
+    // No changed value of `coach.quick_tags`: the panel uses the schema default.
+    await page.route('**/api/v1/settings/app', (route) => route.fulfill({ json: { settings: {} } }));
+    await page.route(`**/api/v1/sessions/${snapshot.session_id}/annotations`, (route) =>
+      route.fulfill({ json: notes }),
+    );
+    await page.routeWebSocket('**/api/v1/ws', (socket) => {
+      const send = (event: object) => socket.send(JSON.stringify(event));
+      socket.onMessage((raw) => {
+        const message = JSON.parse(String(raw)) as {
+          type: string;
+          id?: string;
+          data?: { name: string; args: Record<string, unknown> };
+        };
+        if (message.type === 'hello') {
+          send({
+            type: 'welcome',
+            data: {
+              epoch: 'notes-e2e',
+              channels: {},
+              role,
+              permissions,
+              station: { id: null, name: 'Lane C' },
+            },
+          });
+          send({ type: 'state', data: snapshot });
+          clients.add(send);
+        } else if (message.type === 'cmd' && message.data) {
+          const result = run(message.data.name, message.data.args, role);
+          send({ type: 'ack', id: message.id, data: { ok: true, result } });
+        }
+      });
+      socket.onClose(() => clients.delete(send));
+    });
+  };
+  return { attach, commands };
+}
+
+const NOTE_WRITES = ['annotation.add', 'annotation.edit', 'annotation.delete'];
+
+async function showNotes(page: Page) {
+  await page.getByText('Edit layout').click();
+  await page.getByRole('group', { name: 'Panels' }).getByLabel('Show Notes').check();
+  const panel = page.locator('[data-panel="notes"]');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+test('FR-COACH-005 quick tag on a shot and a note at the current time', async ({ page, browser }) => {
+  const station = notesStation([
+    {
+      id: 'note-0',
+      session_id: snapshot.session_id,
+      shot_id: null,
+      shot_number: null,
+      t_us: 3_000_000,
+      author_role: 'coach',
+      client_name: 'Tablet',
+      text: 'Warm-up done',
+      created_utc: '2026-11-18T10:00:00Z',
+    },
+  ]);
+  await station.attach(page, 'owner', [...OWNER, ...NOTE_WRITES]);
+  await openCoach(page);
+  const notes = await showNotes(page);
+  const list = (panel: typeof notes) => panel.getByRole('list', { name: 'Notes' }).getByRole('listitem');
+
+  // The default quick tags come from the settings schema.
+  await expect(notes.getByRole('group', { name: 'Quick tags' }).getByRole('button')).toHaveText([
+    'flinch',
+    'good follow-through',
+    'late',
+    'breathing',
+    'trigger',
+  ]);
+  // The notes of the session load at the start.
+  await expect(list(notes)).toHaveCount(1);
+  await expect(list(notes).first()).toContainText('00:03');
+  await expect(list(notes).first()).toContainText('Warm-up done');
+
+  // A second client sees each change on the `notes` channel.
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  try {
+    await station.attach(second, 'coach', NOTE_WRITES);
+    await openCoach(second);
+    const secondNotes = await showNotes(second);
+    await expect(list(secondNotes)).toHaveCount(1);
+
+    // Select shot 2 in the shot table and press the quick tag "flinch".
+    const shotRow = (target: Page) => target.locator('[data-panel="shots"] tbody tr[data-number="2"]');
+    await shotRow(page).click();
+    await expect(shotRow(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(notes.getByText('Selected shot: 2')).toBeVisible();
+    await notes.getByRole('button', { name: 'flinch' }).click();
+    expect(station.commands.at(-1)).toEqual({ name: 'annotation.add', args: { shot_id: 1, text: 'flinch' } });
+    for (const panel of [notes, secondNotes]) {
+      await expect(list(panel)).toHaveCount(2);
+      await expect(list(panel).last()).toContainText('Shot 2');
+      await expect(list(panel).last()).toContainText('flinch');
+    }
+    // The shot table tooltip shows the notes of the shot.
+    await expect(shotRow(second)).toHaveAttribute('title', /flinch/);
+
+    // With no shot selected, a free-text note gets the current session time.
+    await notes.getByRole('button', { name: 'Clear the shot selection' }).click();
+    await expect(shotRow(page)).toHaveAttribute('aria-selected', 'false');
+    await expect(notes.getByText('No shot selected')).toBeVisible();
+    await notes.getByLabel('Note text').fill('Breathing too long');
+    await notes.getByRole('button', { name: 'Save note' }).click();
+    expect(station.commands.at(-1)).toEqual({ name: 'annotation.add', args: { text: 'Breathing too long' } });
+    await expect(notes.getByLabel('Note text')).toHaveValue('');
+    for (const panel of [notes, secondNotes]) {
+      await expect(list(panel)).toHaveCount(3);
+      await expect(list(panel).last()).toContainText('00:07');
+      await expect(list(panel).last()).toContainText('Breathing too long');
+      await expect(list(panel).last()).not.toContainText('Shot');
+    }
+
+    // Edit a note on the first client.
+    await notes.getByRole('button', { name: 'Edit note flinch' }).click();
+    await notes.getByLabel('Edited note text').fill('flinch on release');
+    await notes.getByRole('button', { name: 'Save the edited note' }).click();
+    expect(station.commands.at(-1)).toEqual({
+      name: 'annotation.edit',
+      args: { id: 'note-2', text: 'flinch on release' },
+    });
+    for (const panel of [notes, secondNotes])
+      await expect(list(panel).nth(1)).toContainText('flinch on release');
+    await expect(shotRow(second)).toHaveAttribute('title', /flinch on release/);
+
+    // Delete a note on the second client.
+    await secondNotes.getByRole('button', { name: 'Delete note Breathing too long' }).click();
+    expect(station.commands.at(-1)).toEqual({ name: 'annotation.delete', args: { id: 'note-3' } });
+    for (const panel of [notes, secondNotes]) {
+      await expect(list(panel)).toHaveCount(2);
+      await expect(panel).not.toContainText('Breathing too long');
+    }
+
+    // The Live view uses the same shot table, with the same tooltip.
+    await page.getByRole('tab', { name: 'Live' }).click();
+    await expect(
+      page.getByRole('table', { name: 'Shot list' }).locator('tbody tr[data-number="2"]'),
+    ).toHaveAttribute('title', /flinch on release/);
+  } finally {
+    await other.close();
+  }
+
+  // A viewer sees the notes but has no write controls.
+  const viewerContext = await browser.newContext();
+  const viewer = await viewerContext.newPage();
+  try {
+    await station.attach(viewer, 'viewer', []);
+    await openCoach(viewer);
+    const viewerNotes = await showNotes(viewer);
+    await expect(list(viewerNotes)).toHaveCount(2);
+    await expect(viewerNotes.getByRole('button')).toHaveCount(0);
+    await expect(viewerNotes.getByRole('textbox')).toHaveCount(0);
+  } finally {
+    await viewerContext.close();
+  }
+});

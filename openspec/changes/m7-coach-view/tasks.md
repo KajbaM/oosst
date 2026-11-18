@@ -25,8 +25,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 5. Notes panel (FR-COACH-005)
 
-- [ ] 5.1 Add the Playwright test `FR-COACH-005 quick tag on a shot and a note at the current time`. Verify: it fails first.
-- [ ] 5.2 Add the notes panel with quick tags, free text, edit and delete. Show the notes of a shot in the shot table tooltip. Verify: test 5.1 passes.
+- [x] 5.1 Add the Playwright test `FR-COACH-005 quick tag on a shot and a note at the current time`. Verify: it fails first.
+- [x] 5.2 Add the notes panel with quick tags, free text, edit and delete. Show the notes of a shot in the shot table tooltip. Verify: test 5.1 passes.
 
 ## 6. Sound event record and manual reject (FR-SHOT-010, FR-SHOT-011)
 

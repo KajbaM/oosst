@@ -6,9 +6,13 @@ import type LiveGraphs from '../LiveGraphs';
 import SessionStats from '../SessionStats';
 import ShotTable from '../ShotTable';
 import TargetView from '../TargetView';
+import type { Annotation } from '../notes';
 import type { Shot, Snapshot, Target } from '../types';
 import type { PanelId } from './layout';
 import { CameraPanel, GraphsPanel } from './mediaPanels';
+import NotesPanel from './NotesPanel';
+
+export type NoteCommand = 'annotation.add' | 'annotation.edit' | 'annotation.delete';
 
 /**
  * The data of the Coach panels. The App makes each component prop once
@@ -40,9 +44,31 @@ export interface CoachPanelContext {
   sessionControls: ReactNode;
   /** Absent when the role or the session state does not allow a new session. */
   onNewSession?: () => void;
+  /** The notes of the session in the order of creation (FR-COACH-005). */
+  notes: Annotation[];
+  /** The error of the last notes load, else null. */
+  notesError: string | null;
+  /** The annotation commands that the role of this client can run. */
+  noteAccess: { add: boolean; edit: boolean; delete: boolean };
+  /** Sends an annotation command to the session actor. Gives the ack result. */
+  onNoteCommand: (name: NoteCommand, args: Record<string, unknown>) => Promise<unknown>;
 }
 
-function SessionPanel({ context }: { context: CoachPanelContext }) {
+/**
+ * The selected shot of the Coach view, by record number. The shot table
+ * sets it, and the notes panel writes a note on it (FR-COACH-005).
+ */
+export interface ShotSelection {
+  shot: number | null;
+  onSelect: (number: number | null) => void;
+}
+
+export interface CoachPanelProps {
+  context: CoachPanelContext;
+  selection: ShotSelection;
+}
+
+function SessionPanel({ context }: CoachPanelProps) {
   const { snapshot } = context;
   return (
     <div className="coach-session">
@@ -63,7 +89,7 @@ function SessionPanel({ context }: { context: CoachPanelContext }) {
   );
 }
 
-function ShotsPanel({ context }: { context: CoachPanelContext }) {
+function ShotsPanel({ context, selection }: CoachPanelProps) {
   return (
     <>
       <label className="show-deleted">
@@ -74,13 +100,13 @@ function ShotsPanel({ context }: { context: CoachPanelContext }) {
         />{' '}
         {t('coach.showDeleted')}
       </label>
-      <ShotTable {...context.shotTable} />
+      <ShotTable {...context.shotTable} selected={selection.shot} onSelect={selection.onSelect} />
     </>
   );
 }
 
 /** The component of each registry panel (`layout.ts`). */
-export const PANEL_VIEWS: Record<PanelId, (props: { context: CoachPanelContext }) => ReactNode> = {
+export const PANEL_VIEWS: Record<PanelId, (props: CoachPanelProps) => ReactNode> = {
   session: SessionPanel,
   target: ({ context }) => <TargetView {...context.targetView} />,
   composite: ({ context }) => <CompositeView shots={context.countedShots} target={context.target} />,
@@ -88,4 +114,5 @@ export const PANEL_VIEWS: Record<PanelId, (props: { context: CoachPanelContext }
   stats: ({ context }) => <SessionStats {...context.stats} />,
   camera: CameraPanel,
   graphs: GraphsPanel,
+  notes: NotesPanel,
 };
