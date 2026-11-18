@@ -3,6 +3,7 @@ import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json } from '../pkg/oosst_wasm';
 import { useDisplayPreferences, useTracePalette, type DisplayPreferences } from './displayPreferences';
 import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
+import { t } from './i18n';
 import { formatScore } from './score';
 import { boundsAt, defaultAt, enumAt } from './settingsSchema';
 import { useShortcutAction, type ShortcutAction } from './shortcuts';
@@ -34,17 +35,22 @@ import {
   autoZoom,
   DOUBLE_TAP_MS,
   TAP_SLOP_PX,
+  SMOOTH_ZOOM_MS,
   clampZoom,
   fitZoom,
+  interpolateView,
   isDoubleTap,
   nextFitMode,
   panAbout,
   pinchStep,
+  prefersReducedMotion,
   ringAt,
   ringZoom,
+  zoomToRect,
   type FitMode,
   type Tap,
   type ViewPoint,
+  type ZoomView,
 } from './zoom';
 
 interface Props {
@@ -136,6 +142,45 @@ function GradientBar({ gradient }: { gradient: GradientLegend }) {
   );
 }
 
+/** A client position in logical canvas units from the canvas centre. */
+function toLogical(bounds: DOMRect, clientX: number, clientY: number): ViewPoint {
+  return {
+    x: ((clientX - bounds.left) * LOGICAL_SIZE) / bounds.width - LOGICAL_SIZE / 2,
+    y: ((clientY - bounds.top) * LOGICAL_SIZE) / bounds.height - LOGICAL_SIZE / 2,
+  };
+}
+
+const sameView = (a: ZoomView, b: ZoomView) =>
+  a.zoom === b.zoom && a.pan.x === b.pan.x && a.pan.y === b.pan.y;
+
+/**
+ * The view to draw (FR-PAR-003 smooth zoom). When `wanted` changes and
+ * `animate` is true, the shown view moves to `wanted` in `SMOOTH_ZOOM_MS`.
+ * Otherwise the shown view is `wanted` at once.
+ */
+function useSmoothView(wanted: ZoomView, animate: boolean): ZoomView {
+  const motion = useRef<{ from: ZoomView; to: ZoomView; start: number } | null>(null);
+  const shown = useRef(wanted);
+  const [, setFrame] = useState(0);
+  if (!sameView(motion.current?.to ?? shown.current, wanted)) {
+    motion.current = animate ? { from: shown.current, to: wanted, start: performance.now() } : null;
+  }
+  let view = wanted;
+  if (motion.current) {
+    const progress = (performance.now() - motion.current.start) / SMOOTH_ZOOM_MS;
+    if (progress >= 1) motion.current = null;
+    else view = interpolateView(motion.current.from, motion.current.to, progress);
+  }
+  shown.current = view;
+  const moving = motion.current !== null;
+  useEffect(() => {
+    if (!moving) return;
+    const frame = requestAnimationFrame(() => setFrame((count) => count + 1));
+    return () => cancelAnimationFrame(frame);
+  });
+  return view;
+}
+
 /** Largest distance from the centre of the newest trace part (auto zoom). */
 function traceRadius(segments: TraceSegment[]): number | null {
   const newest = segments.at(-1)?.to.t_us;
@@ -210,6 +255,12 @@ export default function TargetView({
   );
   const [manual, setManual] = useViewSetting('live', 'zoom_manual', boolCodec, false);
   const [storedZoom, setStoredZoom] = useViewSetting('live', 'zoom', numberCodec(ZOOM_MIN, ZOOM_MAX), 1);
+  const [smoothZoom, setSmoothZoom] = useViewSetting(
+    'live',
+    'smooth_zoom',
+    boolCodec,
+    defaultAt<boolean>('display.smooth_zoom'),
+  );
   const [interpolated, setInterpolated] = useViewSetting(
     'live',
     'show_interpolated',
@@ -232,6 +283,12 @@ export default function TargetView({
   const [autoZoomValue, setAutoZoomValue] = useState<number | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  // Rubber-band zoom (FR-PAR-003): the start of a Shift + drag (CSS px from the
+  // canvas corner) and the rectangle to show (CSS px in the target stage).
+  const bandStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // A direct change (wheel, slider, pinch, pan) shows the new view at once.
+  const jump = useRef(false);
   // Touch gestures (FR-UI-007): the open tap, the last tap and the type of the last pointer.
   const tapStart = useRef<(Tap & { id: number }) | null>(null);
   const lastTap = useRef<Tap | null>(null);
@@ -295,11 +352,25 @@ export default function TargetView({
       : 1;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const shown = useSmoothView({ zoom, pan }, smoothZoom && !jump.current && !prefersReducedMotion());
+  // The flag applies to the render of the change only.
+  useEffect(() => {
+    jump.current = false;
+  });
 
-  /** Zoom about `anchor`, and move the point below the anchor to `to` (logical units from the centre). */
-  function changeZoom(next: number, anchor: ViewPoint = { x: 0, y: 0 }, to: ViewPoint = anchor) {
+  /**
+   * Zoom about `anchor`, and move the point below the anchor to `to` (logical
+   * units from the centre). A `direct` change does not animate.
+   */
+  function changeZoom(
+    next: number,
+    anchor: ViewPoint = { x: 0, y: 0 },
+    to: ViewPoint = anchor,
+    direct = false,
+  ) {
     const bounded = clampZoom(next);
     const ratio = bounded / zoomRef.current;
+    jump.current = direct;
     zoomRef.current = bounded;
     setManual(true);
     setStoredZoom(bounded);
@@ -313,6 +384,20 @@ export default function TargetView({
     setFitMode(mode);
     setAutoZoomValue(null);
     fitTarget();
+  }
+  /** Zoom to the rubber-band rectangle with the corners `a` and `b` (CSS px from the canvas corner). */
+  function zoomToBand(bounds: DOMRect, a: ViewPoint, b: ViewPoint) {
+    const next = zoomToRect(
+      shown,
+      toLogical(bounds, bounds.left + a.x, bounds.top + a.y),
+      toLogical(bounds, bounds.left + b.x, bounds.top + b.y),
+    );
+    if (!next) return;
+    jump.current = false;
+    zoomRef.current = next.zoom;
+    setManual(true);
+    setStoredZoom(next.zoom);
+    setPan(next.pan);
   }
   function zoomToRing(score: number) {
     if (!target) return;
@@ -401,11 +486,8 @@ export default function TargetView({
     if (!canvas) return;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
-      const bounds = canvas.getBoundingClientRect();
-      changeZoom(zoomRef.current * Math.exp(-event.deltaY * 0.001), {
-        x: ((event.clientX - bounds.left) * LOGICAL_SIZE) / bounds.width - 400,
-        y: ((event.clientY - bounds.top) * LOGICAL_SIZE) / bounds.height - 400,
-      });
+      const anchor = toLogical(canvas.getBoundingClientRect(), event.clientX, event.clientY);
+      changeZoom(zoomRef.current * Math.exp(-event.deltaY * 0.001), anchor, anchor, true);
     };
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);
@@ -499,11 +581,11 @@ export default function TargetView({
     const started = performance.now();
     const pixels = Math.max(200, Math.round(canvasSize * (window.devicePixelRatio || 1)));
     const center = LOGICAL_SIZE / 2;
-    const centerX = center + pan.x;
-    const centerY = center + pan.y;
+    const centerX = center + shown.pan.x;
+    const centerY = center + shown.pan.y;
     const outerDiameter = Math.max(...target.rings.map((ring) => ring.diameter_mm));
     const halfWidth = trace?.canvas_half_width_mm ?? 0;
-    const scale = (halfWidth > 0 ? 400 / halfWidth : 520 / outerDiameter) * zoom;
+    const scale = (halfWidth > 0 ? 400 / halfWidth : 520 / outerDiameter) * shown.zoom;
     const view: ViewGeometry = { centerX, centerY, scale };
     geometry.current = view;
     const geometryKey = `${pixels}|${centerX}|${centerY}|${scale}`;
@@ -646,8 +728,9 @@ export default function TargetView({
     shots,
     scopedShots,
     target,
-    zoom,
-    pan,
+    shown.zoom,
+    shown.pan.x,
+    shown.pan.y,
     showGhost,
     recorded,
     playhead,
@@ -888,6 +971,14 @@ export default function TargetView({
               />
               Fade between colors
             </label>
+            <label title={t('target.smoothZoomTitle')}>
+              <input
+                type="checkbox"
+                checked={smoothZoom}
+                onChange={(event) => setSmoothZoom(event.target.checked)}
+              />
+              {t('target.smoothZoom')}
+            </label>
             {display.color_mode === 'speed' && (
               <label>
                 Speed scale
@@ -1013,6 +1104,23 @@ export default function TargetView({
           }
           onPointerDown={(event) => {
             lastPointerType.current = event.pointerType;
+            // Shift + drag with a mouse or a pen draws a rubber band (FR-PAR-003).
+            if (
+              !correction &&
+              event.shiftKey &&
+              event.pointerType !== 'touch' &&
+              event.button === 0 &&
+              pointers.current.size === 0
+            ) {
+              const bounds = event.currentTarget.getBoundingClientRect();
+              bandStart.current = {
+                id: event.pointerId,
+                x: event.clientX - bounds.left,
+                y: event.clientY - bounds.top,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+              return;
+            }
             // A tap has one touch pointer only. A second pointer starts a pinch.
             tapStart.current =
               event.pointerType === 'touch' && pointers.current.size === 0
@@ -1024,6 +1132,20 @@ export default function TargetView({
             if (correcting.current) correction?.onPoint(toTarget(event));
           }}
           onPointerMove={(event) => {
+            const start = bandStart.current;
+            if (start?.id === event.pointerId) {
+              const canvas = event.currentTarget;
+              const bounds = canvas.getBoundingClientRect();
+              const x = event.clientX - bounds.left;
+              const y = event.clientY - bounds.top;
+              setBand({
+                left: canvas.offsetLeft + Math.min(start.x, x),
+                top: canvas.offsetTop + Math.min(start.y, y),
+                width: Math.abs(x - start.x),
+                height: Math.abs(y - start.y),
+              });
+              return;
+            }
             const previous = pointers.current.get(event.pointerId);
             if (!previous) return;
             const tap = tapStart.current;
@@ -1041,24 +1163,31 @@ export default function TargetView({
             const other = [...pointers.current.entries()].find(([id]) => id !== event.pointerId)?.[1];
             if (other) {
               // Pinch (FR-UI-007): zoom about the midpoint, and pan with the midpoint.
-              const logical = (point: { x: number; y: number }) => ({
-                x: ((point.x - bounds.left) * LOGICAL_SIZE) / bounds.width - LOGICAL_SIZE / 2,
-                y: ((point.y - bounds.top) * LOGICAL_SIZE) / bounds.height - LOGICAL_SIZE / 2,
-              });
               const step = pinchStep(
-                logical(previous),
-                logical({ x: event.clientX, y: event.clientY }),
-                logical(other),
+                toLogical(bounds, previous.x, previous.y),
+                toLogical(bounds, event.clientX, event.clientY),
+                toLogical(bounds, other.x, other.y),
               );
-              if (step) changeZoom(zoomRef.current * step.ratio, step.from, step.to);
-            } else
+              if (step) changeZoom(zoomRef.current * step.ratio, step.from, step.to, true);
+            } else {
+              jump.current = true;
               setPan((pan) => ({
                 x: pan.x + ((event.clientX - previous.x) * LOGICAL_SIZE) / bounds.width,
                 y: pan.y + ((event.clientY - previous.y) * LOGICAL_SIZE) / bounds.height,
               }));
+            }
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
           }}
           onPointerUp={(event) => {
+            const band = bandStart.current;
+            if (band?.id === event.pointerId) {
+              bandStart.current = null;
+              setBand(null);
+              event.currentTarget.releasePointerCapture(event.pointerId);
+              const bounds = event.currentTarget.getBoundingClientRect();
+              zoomToBand(bounds, band, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+              return;
+            }
             correcting.current = false;
             pointers.current.delete(event.pointerId);
             event.currentTarget.releasePointerCapture(event.pointerId);
@@ -1078,6 +1207,10 @@ export default function TargetView({
             } else lastTap.current = tap;
           }}
           onPointerCancel={(event) => {
+            if (bandStart.current?.id === event.pointerId) {
+              bandStart.current = null;
+              setBand(null);
+            }
             pointers.current.delete(event.pointerId);
             tapStart.current = null;
           }}
@@ -1119,6 +1252,7 @@ export default function TargetView({
           data-replay-speed={playSpeed}
           data-replay-loop={loopActive}
           data-zoom={Number(zoom.toFixed(4))}
+          data-zoom-shown={Number(shown.zoom.toFixed(4))}
           data-zoom-mode={manual ? 'manual' : fitMode}
           data-pan-x={pan.x}
           data-pan-y={pan.y}
@@ -1129,6 +1263,13 @@ export default function TargetView({
             ',',
           )}
         />
+        {band && (
+          <div
+            className="rubber-band"
+            aria-hidden="true"
+            style={{ left: band.left, top: band.top, width: band.width, height: band.height }}
+          />
+        )}
         <div className="target-axis target-axis-x">NOMINAL X / MM</div>
         <div className="target-axis target-axis-y">NOMINAL Y / MM</div>
       </div>
@@ -1188,7 +1329,7 @@ export default function TargetView({
           max={ZOOM_MAX}
           step="0.25"
           value={zoom}
-          onChange={(event) => changeZoom(Number(event.target.value))}
+          onChange={(event) => changeZoom(Number(event.target.value), undefined, undefined, true)}
         />
         <output>{Math.round(zoom * 100)}%</output>
         <button

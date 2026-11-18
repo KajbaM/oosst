@@ -71,6 +71,7 @@ fn m0_leaf_metadata_and_defaults_follow_appendix_a() {
         json!("accepted+rejected")
     );
     assert_eq!(leaf("display.zoom").default, json!("fit_black"));
+    assert_eq!(leaf("display.smooth_zoom").default, json!(true));
     assert_eq!(
         leaf("display.group_overlay").default,
         json!(["mpi", "enclosing_circle"])

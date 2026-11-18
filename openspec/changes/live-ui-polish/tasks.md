@@ -4,7 +4,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 1. Zoom (FR-LIVE-001, FR-PAR-003)
 
-- [ ] 1.1 Add rubber-band zoom and animated zoom transitions. Verify: vitest for `zoom.ts` and a Playwright drag test.
+- [x] 1.1 Add rubber-band zoom and animated zoom transitions. Verify: vitest for `zoom.ts` and a Playwright drag test.
 
 ## 2. Trace display (FR-LIVE-002, FR-PAR-002)
 

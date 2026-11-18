@@ -409,6 +409,9 @@ pub struct DisplaySettings {
     pub group_overlay: BTreeSet<GroupOverlay>,
     pub scope: DisplayScope,
     pub zoom: ZoomMode,
+    /// Animate the change between two zoom levels (FR-PAR-003 "smooth zoom").
+    /// The browser setting "reduced motion" stops the animation.
+    pub smooth_zoom: bool,
     pub ghost_previous: bool,
     pub smoothing: Smoothing,
     pub spike_delay: bool,
@@ -437,6 +440,7 @@ impl Default for DisplaySettings {
             group_overlay: [GroupOverlay::Mpi, GroupOverlay::EnclosingCircle].into(),
             scope: DisplayScope::Series,
             zoom: ZoomMode::FitBlack,
+            smooth_zoom: true,
             ghost_previous: true,
             smoothing: Smoothing::Off,
             spike_delay: true,

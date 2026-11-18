@@ -320,6 +320,106 @@ test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', 
   expect(await zoomOf()).toBeGreaterThan(10);
 });
 
+test('FR-LIVE-001 FR-PAR-003 rubber-band zoom and smooth zoom', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  const attribute = async (name: string) => Number(await canvas.getAttribute(name));
+  await page.getByLabel('Zoom mode').selectOption('fit_scoring');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
+  // Record each zoom that the canvas shows.
+  const record = () =>
+    canvas.evaluate((element) => {
+      const seen: number[] = [];
+      const holder = window as unknown as { zoomSeen: number[]; zoomObserver?: MutationObserver };
+      holder.zoomObserver?.disconnect();
+      holder.zoomSeen = seen;
+      holder.zoomObserver = new MutationObserver(() =>
+        seen.push(Number(element.getAttribute('data-zoom-shown'))),
+      );
+      holder.zoomObserver.observe(element, { attributes: true, attributeFilter: ['data-zoom-shown'] });
+    });
+  const seen = () => page.evaluate(() => (window as unknown as { zoomSeen: number[] }).zoomSeen);
+  const between = (values: number[], low: number, high: number) =>
+    values.filter((value) => value > Math.min(low, high) + 0.01 && value < Math.max(low, high) - 0.01);
+
+  // Shift + drag a rectangle of a quarter of the canvas width. Its centre is
+  // 200 logical units right of and below the canvas centre (800 units wide).
+  await record();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas');
+  const x0 = box.x + box.width * (5 / 8);
+  const y0 = box.y + box.height * (5 / 8);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x0 + box.width / 8, y0 + box.height / 8, { steps: 4 });
+  await expect(page.locator('.rubber-band')).toBeVisible();
+  await page.mouse.move(x0 + box.width / 4, y0 + box.height / 4, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.locator('.rubber-band')).toHaveCount(0);
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+  // The view zooms 4 times, and the rectangle centre moves to the canvas centre.
+  const zoomed = await attribute('data-zoom');
+  expect(zoomed).toBeCloseTo(4, 1);
+  for (const name of ['data-pan-x', 'data-pan-y']) {
+    expect(await attribute(name)).toBeGreaterThan(-816);
+    expect(await attribute(name)).toBeLessThan(-784);
+  }
+  // Smooth zoom: the canvas shows zooms between the old and the new zoom.
+  await expect(canvas).toHaveAttribute('data-zoom-shown', String(zoomed));
+  expect(between(await seen(), 1, zoomed).length).toBeGreaterThan(0);
+
+  // A drag without Shift pans and does not zoom.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 10);
+  await page.mouse.up();
+  await expect.poll(() => attribute('data-pan-x')).toBeGreaterThan(-784);
+  expect(await attribute('data-zoom')).toBe(zoomed);
+  await expect(page.locator('.rubber-band')).toHaveCount(0);
+
+  // A double-click on the background resets the zoom with a smooth zoom.
+  await record();
+  await canvas.dblclick({ position: { x: box.width - 4, y: box.height - 4 } });
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_scoring');
+  await expect(canvas).toHaveAttribute('data-pan-x', '0');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
+  expect(between(await seen(), 1, zoomed).length).toBeGreaterThan(0);
+
+  // With reduced motion, the zoom changes in one step.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await record();
+  await page.keyboard.press('0');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+  const ring10 = await attribute('data-zoom');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', String(ring10));
+  expect(await seen()).toEqual([ring10]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // The smooth zoom option is a view setting of this browser.
+  await page.locator('.display-options > summary').click();
+  const smooth = page.getByLabel('Smooth zoom', { exact: true });
+  await expect(smooth).toBeChecked();
+  await smooth.uncheck();
+  await page.locator('.display-options > summary').click();
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.smooth_zoom'))).toBe('false');
+  await record();
+  await page.keyboard.press('Escape');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_scoring');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
+  expect(await seen()).toEqual([1]);
+  await page.reload();
+  await page.locator('.display-options > summary').click();
+  await expect(page.getByLabel('Smooth zoom', { exact: true })).not.toBeChecked();
+  await page.locator('.display-options > summary').click();
+
+  // The help overlay lists the mouse gesture.
+  await page.keyboard.press('?');
+  await expect(page.getByRole('table', { name: 'Mouse and touch' })).toContainText('Shift + drag');
+});
+
 test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);

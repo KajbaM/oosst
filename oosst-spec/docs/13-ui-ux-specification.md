@@ -24,6 +24,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses | core `display::DisplaySettings` |
 | `live.trace_palette` | Time colours: `oosst` or `classic` | `oosst` |
 | `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
+| `live.smooth_zoom` | Smooth zoom on/off | `display.smooth_zoom` (on) |
 | `live.show_interpolated` | `dashed`, `solid` or `hidden` | `display.show_interpolated` |
 | `live.group_overlay_on`, `live.group_overlay` | Group overlay on the live target and the overlay set | off, `display.group_overlay` |
 | `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | `display.ghost_previous` (on), `live.auto_replay.*` |
@@ -191,6 +192,9 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 - Shortcuts do not operate while a text field has the focus. Esc and function keys always operate.
 - A zoom factor of 1 frames the scoring area with a margin. A fit mode frames its circle with the same margin. Auto zoom frames the newest 2 s of the trace. It zooms out at once when the trace leaves the view. It zooms in only when the needed zoom is 1.35 times the current zoom or more.
 - Double-click on a ring zooms to that ring. Double-click outside the rings or Esc returns to the fit mode.
+- Rubber-band zoom (FR-PAR-003): hold Shift and drag a rectangle with the mouse. The view zooms so that the longer side of the rectangle fills the canvas. The rectangle centre moves to the canvas centre. A rectangle shorter than 12 logical units (of 800) does not zoom. A drag without Shift pans. In the shot correction mode, a drag moves the shot and does not zoom.
+- Smooth zoom (FR-PAR-003, `display.smooth_zoom`, on by default): a zoom button, a fit mode, a ring zoom, auto zoom, a rubber band or a reset changes the view in 250 ms. The zoom changes by the same ratio in equal times. The wheel, the zoom slider, the pinch and the pan change the view at once. When the browser asks for reduced motion (`prefers-reduced-motion: reduce`), each change occurs at once. The checkbox "Smooth zoom" is in the display options.
+- The help overlay lists the mouse and touch gestures of the target in the table "Mouse and touch". These gestures are not configurable.
 - Distance mode hides the toolbars, the legend and the session figures. The side column shows the last score, the series total, the total and the session time.
 
 **Auto-replay after the shot** (FR-PAR-001, SCATT behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.

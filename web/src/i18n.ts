@@ -697,6 +697,22 @@ const en = {
   'sound.reason.out_of_window': 'Out of window',
   'sound.reason.device_lost': 'Device lost',
   'sound.reason.manual_reject': 'Rejected by user',
+  'target.smoothZoom': 'Smooth zoom',
+  'target.smoothZoomTitle':
+    'Animate the change between two zoom levels. Reduced motion in the browser stops the animation.',
+  'gestures.title': 'Mouse and touch',
+  'gestures.wheel': 'Wheel',
+  'gestures.wheelAction': 'Zoom about the pointer',
+  'gestures.drag': 'Drag',
+  'gestures.dragAction': 'Pan the target',
+  'gestures.rubberBand': 'Shift + drag',
+  'gestures.rubberBandAction': 'Zoom to the rectangle',
+  'gestures.doubleClick': 'Double-click',
+  'gestures.doubleClickAction': 'Zoom to the ring, or fit the target on the background',
+  'gestures.pinch': 'Pinch',
+  'gestures.pinchAction': 'Zoom about the midpoint of the two fingers',
+  'gestures.doubleTap': 'Double tap',
+  'gestures.doubleTapAction': 'Fit the target',
 } as const;
 
 export type MessageKey = keyof typeof en;

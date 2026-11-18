@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { t, type MessageKey } from './i18n';
 import { SHORTCUTS, comboFromEvent, type ShortcutAction, type ShortcutBindings } from './shortcuts';
 import './ShortcutHelp.css';
 
@@ -13,6 +14,16 @@ interface Props {
 }
 
 const GROUPS = ['Target', 'Replay', 'Session', 'Calibration', 'View'] as const;
+
+/** Target gestures (docs/13 §5.1, FR-PAR-003, FR-UI-007). They are not configurable. */
+const GESTURES: [MessageKey, MessageKey][] = [
+  ['gestures.wheel', 'gestures.wheelAction'],
+  ['gestures.drag', 'gestures.dragAction'],
+  ['gestures.rubberBand', 'gestures.rubberBandAction'],
+  ['gestures.doubleClick', 'gestures.doubleClickAction'],
+  ['gestures.pinch', 'gestures.pinchAction'],
+  ['gestures.doubleTap', 'gestures.doubleTapAction'],
+];
 
 /**
  * Keyboard shortcut help and editor (FR-UI-003, `?`). Changes apply to
@@ -93,6 +104,20 @@ export default function ShortcutHelp({ bindings, onBind, onReset, onClose, onCap
               </tbody>
             </table>
           ))}
+          <table className="shortcut-table" aria-label={t('gestures.title')}>
+            <caption>{t('gestures.title')}</caption>
+            <tbody>
+              {GESTURES.map(([gesture, action]) => (
+                <tr key={gesture}>
+                  <td>{t(action)}</td>
+                  <td className="shortcut-keys">
+                    <kbd>{t(gesture)}</kbd>
+                  </td>
+                  <td />
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
         <p className="shortcut-note">Key presenters and foot pedals that send these keys work too.</p>
       </section>

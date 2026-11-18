@@ -751,6 +751,11 @@
           "default": null,
           "description": "`null`: `play` on the shooter display, `visual` elsewhere."
         },
+        "smooth_zoom": {
+          "default": true,
+          "description": "Animate the change between two zoom levels (FR-PAR-003 \"smooth zoom\").\nThe browser setting \"reduced motion\" stops the animation.",
+          "type": "boolean"
+        },
         "smoothing": {
           "$ref": "#/$defs/Smoothing",
           "default": "off"
@@ -2076,6 +2081,7 @@
         "show_interpolated": "dashed",
         "show_shots": "series",
         "signals": null,
+        "smooth_zoom": true,
         "smoothing": "off",
         "speed_max_rings_per_s": 6.0,
         "spike_delay": true,

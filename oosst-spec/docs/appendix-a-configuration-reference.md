@@ -193,6 +193,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `display.group_overlay` | set | {mpi, enclosing_circle} | mpi, enclosing_circle, extreme_spread, r50 | Client | L |
 | `display.scope` | enum | `series` | series, session | Client | L |
 | `display.zoom` | enum | `fit_black` | fit_card, fit_scoring, fit_black, fit_9, auto | Client | L |
+| `display.smooth_zoom` | bool | true | Animates zoom changes; off when the browser asks for reduced motion (FR-PAR-003) | Client | L |
 | `display.ghost_previous` | bool | true | | Client | L |
 | `display.smoothing` | enum | `off` | off, one_euro | Client | L |
 | `display.spike_delay` | bool | true | | Client | L |

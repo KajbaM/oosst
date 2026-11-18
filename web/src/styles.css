@@ -2601,3 +2601,11 @@ td {
     min-height: 160px;
   }
 }
+
+/* Rubber-band zoom rectangle (FR-PAR-003): Shift + drag on the target. */
+.rubber-band {
+  position: absolute;
+  border: 1px dashed var(--lime);
+  background: rgb(142 211 91 / 12%);
+  pointer-events: none;
+}
