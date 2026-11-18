@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
-import { noteTime, type Annotation } from '../notes';
+import { noteAuthor, noteTime, type Annotation } from '../notes';
 import { defaultAt } from '../settingsSchema';
 import { recordLabel } from '../shotNumbers';
 import type { CoachPanelProps, NoteCommand } from './panels';
@@ -170,9 +170,7 @@ export default function NotesPanel({ context, selection }: CoachPanelProps) {
               ) : (
                 <span className="coach-note-text">{note.text}</span>
               )}
-              <small className="coach-note-author">
-                {t('coach.notes.author', { role: note.author_role, client: note.client_name })}
-              </small>
+              <small className="coach-note-author">{noteAuthor(note)}</small>
               <span className="coach-note-actions">
                 {noteAccess.edit && editing?.id !== note.id && (
                   <button

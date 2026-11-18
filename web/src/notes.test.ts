@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyNoteEvent, notesByShot, noteTime, type Annotation } from './notes';
+import { applyNoteEvent, noteAuthor, notesByShot, noteTime, type Annotation } from './notes';
 
 const note = (id: string, shot_number: number | null, text: string, session_id = 's1'): Annotation => ({
   id,
@@ -33,5 +33,13 @@ describe('FR-COACH-005 notes', () => {
     expect([...byShot]).toEqual([[2, ['flinch', 'trigger']]]);
     expect(noteTime(7_900_000)).toBe('00:07');
     expect(noteTime(75_000_000)).toBe('01:15');
+  });
+
+  it('fr_coach_005_author_role_comes_from_the_catalogue', () => {
+    expect(noteAuthor({ author_role: 'shooter', client_name: 'Lane C' })).toBe('Shooter · Lane C');
+    expect(noteAuthor({ author_role: 'coach', client_name: 'Tablet' })).toBe('Coach · Tablet');
+    expect(noteAuthor({ author_role: 'viewer', client_name: 'Phone' })).toBe('Viewer · Phone');
+    // A role that the catalogue does not have stays as stored.
+    expect(noteAuthor({ author_role: 'judge', client_name: 'Desk' })).toBe('judge · Desk');
   });
 });

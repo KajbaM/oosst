@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, requestJson } from './api';
+import { hasMessage, t } from './i18n';
 import type { WireEvent } from './types';
 
 /**
@@ -67,6 +68,16 @@ export function notesByShot(notes: readonly Annotation[]): Map<number, string[]>
     byShot.set(note.shot_number, [...(byShot.get(note.shot_number) ?? []), note.text]);
   }
   return byShot;
+}
+
+/**
+ * The author label of a note: the catalogue word of the stored role and
+ * the client name. A role that the catalogue does not have stays as stored.
+ */
+export function noteAuthor(note: Pick<Annotation, 'author_role' | 'client_name'>): string {
+  const key = `coach.notes.role.${note.author_role}`;
+  const role = hasMessage(key) ? t(key) : note.author_role;
+  return t('coach.notes.author', { role, client: note.client_name });
 }
 
 /** The session time of a note as `mm:ss`. */
