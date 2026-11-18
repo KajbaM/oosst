@@ -350,6 +350,7 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
 - The `sound` message of an audio decision waits for the envelope window, for not more than 1 s. Without the window it goes out with `envelope: null`. The shot messages do not wait.
 - A later change of a logged event goes out as `sound.updated` with the same data: a late envelope, `manual_reject` after a delete or an undo, `accepted` after a restore, and `promoted` after a promote.
 - The session state (§3.4) has the sound events without `envelope`. Reason: 200 windows make each `state` message about 300 kB larger. History reads the envelope from `sound_event.features_json` (§4.4).
+- A client gets the envelope of an event from before its connection from the stored rows of the live session (`GET /api/v1/sessions/{id}/sound-events`, §4.4). The stored row `number` is the live event `id`, and `detail.t_us` is the live `t_us` (`16` §4.3). The station stores the live session after each change, and at least every `storage.stream_flush_ms`. Thus the newest envelope can be missing from the stored rows for that time.
 - `shot.promote` of an event with reason `manual_reject` restores its shot (`shot.restore`). The ack result is `{}`.
 
 **Station `perf` channel (§3.5, §3.8).** *Added 2026-11-12 (FR-NET-005).*

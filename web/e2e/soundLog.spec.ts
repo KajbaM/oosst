@@ -188,6 +188,14 @@ test('E2E-14 neighbour shots and handling noise are rejected with reasons shown'
     .evaluateAll((rows) => rows.map((item) => Number((item as HTMLElement).dataset.tUs)));
   expect(times.length).toBeGreaterThanOrEqual(own + 2);
   expect(times).toEqual([...times].sort((a, b) => b - a));
+
+  // After a page load the older rows have no live message. Their
+  // waveforms come from the stored rows of the live session.
+  await page.reload();
+  const reloaded = page.locator('[data-panel="sound"]');
+  await reloaded.scrollIntoViewIfNeeded();
+  for (const id of [neighbour.id, handling.id])
+    await expect(row(reloaded, id).getByRole('img', { name: `Waveform of sound event ${id}` })).toBeVisible();
 });
 
 test('FR-COACH-006 log panel promotes a rejected event and rejects an accepted shot', async ({ request }) => {

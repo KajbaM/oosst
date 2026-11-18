@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { requestJson } from './api';
 import type { Snapshot, SoundEvent } from './types';
 
 /**
@@ -10,6 +11,12 @@ import type { Snapshot, SoundEvent } from './types';
  * have the full event with the envelope. The station sends all messages
  * in order, so the latest value of an event is correct. An envelope stays
  * on its event until a message gives a new envelope.
+ *
+ * An event from before the page load or a reconnection has no message. Its
+ * envelope comes from the stored row of the live session
+ * (`GET /api/v1/sessions/{id}/sound-events`, docs/17 §4.4). The stored row
+ * `number` is the live event `id` (docs/16 §4.3), and `detail.t_us` is the
+ * live `t_us`.
  */
 
 /** The envelope window of an audio decision: 500 Hz, linear full scale × 65535. */
@@ -26,16 +33,29 @@ export interface SoundLogEvent extends Omit<SoundEvent, 'similarity'> {
   envelope: SoundEnvelope | null;
 }
 
+/** The stored envelopes of one session, by live event id. */
+export interface StoredEnvelopes {
+  sessionId: string | null;
+  byId: ReadonlyMap<number, { t_us: number; envelope: SoundEnvelope }>;
+}
+
 export interface SoundLog {
   sessionId: string | null;
   /** Newest first. */
   events: SoundLogEvent[];
+  stored: StoredEnvelopes;
 }
 
 export type SoundLogUpdate =
-  { snapshot: Pick<Snapshot, 'session_id' | 'sound_events'> } | { message: unknown };
+  | { snapshot: Pick<Snapshot, 'session_id' | 'sound_events'> }
+  | { message: unknown }
+  | { stored: { sessionId: string; rows: unknown } };
 
-export const EMPTY_SOUND_LOG: SoundLog = { sessionId: null, events: [] };
+export const EMPTY_SOUND_LOG: SoundLog = {
+  sessionId: null,
+  events: [],
+  stored: { sessionId: null, byId: new Map() },
+};
 
 /** The session state keeps the last 200 decisions (docs/17 §4.4). */
 const LOG_LIMIT = 200;
@@ -54,6 +74,30 @@ function parseEnvelope(value: unknown): SoundEnvelope | null {
     t0_us: numberOrNull(value.t0_us),
     values: value.values.map(numberOrNull),
   };
+}
+
+/** The envelopes of the stored rows that have one. */
+function parseStored(rows: unknown): StoredEnvelopes['byId'] {
+  const byId = new Map<number, { t_us: number; envelope: SoundEnvelope }>();
+  if (!Array.isArray(rows)) return byId;
+  for (const row of rows) {
+    if (!isRecord(row) || typeof row.number !== 'number') continue;
+    const tUs = isRecord(row.detail) ? numberOrNull(row.detail.t_us) : null;
+    const envelope = isRecord(row.features) ? parseEnvelope(row.features.envelope) : null;
+    if (tUs !== null && envelope) byId.set(row.number, { t_us: tUs, envelope });
+  }
+  return byId;
+}
+
+/** The stored envelope of a live event of session `sessionId`, else null. */
+function storedEnvelope(
+  stored: StoredEnvelopes,
+  sessionId: string | null,
+  event: Pick<SoundEvent, 'id' | 't_us'>,
+): SoundEnvelope | null {
+  if (stored.sessionId !== sessionId) return null;
+  const row = stored.byId.get(event.id);
+  return row && row.t_us === event.t_us ? row.envelope : null;
 }
 
 /** A log event from a snapshot event. The level is `features.peak_db`. */
@@ -89,39 +133,71 @@ function fromMessage(data: unknown): SoundLogEvent | null {
 const newestFirst = (a: SoundLogEvent, b: SoundLogEvent) => b.t_us - a.t_us || b.id - a.id;
 
 /**
- * Applies a session state or a `sound` / `sound.updated` message to the log.
- * A state of another session starts a new log. A state keeps the events of
- * newer messages that it does not have yet.
+ * Applies a session state, a `sound` / `sound.updated` message or the
+ * stored rows of the live session to the log. A state of another session
+ * starts a new log. A state keeps the events of newer messages that it
+ * does not have yet. An event without an envelope gets the stored one.
  */
 export function mergeSoundLog(log: SoundLog, update: SoundLogUpdate): SoundLog {
+  if ('stored' in update) {
+    const stored = { sessionId: update.stored.sessionId, byId: parseStored(update.stored.rows) };
+    const events = log.events.map((event) =>
+      event.envelope ? event : { ...event, envelope: storedEnvelope(stored, log.sessionId, event) },
+    );
+    return { ...log, events, stored };
+  }
   if ('snapshot' in update) {
     const { session_id: sessionId, sound_events: events = [] } = update.snapshot;
     const previous = sessionId === log.sessionId ? log.events : [];
     const known = new Map(previous.map((event) => [event.id, event]));
     const merged = events.map((event) => {
       const old = known.get(event.id);
-      return fromSnapshot(event, old && old.t_us === event.t_us ? old.envelope : null);
+      const kept = old && old.t_us === event.t_us ? old.envelope : null;
+      return fromSnapshot(event, kept ?? storedEnvelope(log.stored, sessionId, event));
     });
     const ids = new Set(events.map((event) => event.id));
     const newest = events.reduce((max, event) => Math.max(max, event.id), -1);
     const ahead = previous.filter((event) => !ids.has(event.id) && event.id > newest);
-    return { sessionId, events: [...merged, ...ahead].sort(newestFirst).slice(0, LOG_LIMIT) };
+    const all = [...merged, ...ahead].sort(newestFirst).slice(0, LOG_LIMIT);
+    return { sessionId, events: all, stored: log.stored };
   }
   const event = fromMessage(update.message);
   if (!event) return log;
   const old = log.events.find((item) => item.id === event.id);
-  const next = { ...event, envelope: event.envelope ?? (old?.t_us === event.t_us ? old.envelope : null) };
+  const kept = old?.t_us === event.t_us ? old.envelope : null;
+  const next = {
+    ...event,
+    envelope: event.envelope ?? kept ?? storedEnvelope(log.stored, log.sessionId, event),
+  };
   const events = [next, ...log.events.filter((item) => item.id !== event.id)];
   return { ...log, events: events.sort(newestFirst).slice(0, LOG_LIMIT) };
 }
 
-/** The log of the current session. `receive` applies each state and sound message. */
-export function useSoundLog() {
+/**
+ * The log of the current session. `receive` applies each state and sound
+ * message. The hook reads the stored rows of session `sessionId` at the
+ * start, for a new session and after each new connection (`connection`
+ * changes), so the older events get their envelopes.
+ */
+export function useSoundLog(sessionId: string | null, connection: number) {
   const [log, setLog] = useState<SoundLog>(EMPTY_SOUND_LOG);
   const receive = useCallback(
     (update: SoundLogUpdate) => setLog((current) => mergeSoundLog(current, update)),
     [],
   );
+  useEffect(() => {
+    if (!sessionId || connection < 0) return;
+    let active = true;
+    requestJson<unknown>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/sound-events`)
+      .then((rows) => {
+        if (active) receive({ stored: { sessionId, rows } });
+      })
+      // A new session has no stored rows yet. The live messages give the envelopes.
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [sessionId, connection, receive]);
   return { log, receive };
 }
 

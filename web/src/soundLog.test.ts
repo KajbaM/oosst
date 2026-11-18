@@ -72,6 +72,42 @@ describe('FR-COACH-006 sound event log', () => {
     expect(log.events.map((item) => item.envelope)).toEqual([null]);
   });
 
+  it('fr_coach_006_stored_envelopes_fill_older_rows', () => {
+    // The stored row `number` is the live event id, `detail.t_us` the live time.
+    const row = (number: number, tUs: number, peak: number | null) => ({
+      id: `row-${number}`,
+      number,
+      detail: { t_us: tUs },
+      features: peak === null ? { peak_db: -12.5 } : { peak_db: -12.5, envelope: envelope(peak) },
+    });
+    const older = event(0, true, null);
+    const newer = event(1, false, 'rise');
+    // The stored rows come before the first state: the state uses them.
+    let log = mergeSoundLog(EMPTY_SOUND_LOG, {
+      stored: { sessionId: 's1', rows: [row(0, older.t_us, 1000), row(1, newer.t_us, null)] },
+    });
+    log = mergeSoundLog(log, { snapshot: { session_id: 's1', sound_events: [older, newer] } });
+    expect(log.events.map((item) => item.envelope?.values[2] ?? null)).toEqual([null, 1000]);
+    // Stored rows after the state fill only the events without an envelope.
+    // A row with another time is not the same event.
+    log = mergeSoundLog(log, message(newer, { envelope: envelope(2000) }));
+    log = mergeSoundLog(log, {
+      stored: { sessionId: 's1', rows: [row(0, older.t_us, 5000), row(1, newer.t_us, 3000)] },
+    });
+    expect(log.events.map((item) => item.envelope?.values[2])).toEqual([2000, 1000]);
+    const fresh = mergeSoundLog(EMPTY_SOUND_LOG, { snapshot: { session_id: 's1', sound_events: [older] } });
+    const moved = mergeSoundLog(fresh, { stored: { sessionId: 's1', rows: [row(0, older.t_us + 1, 1000)] } });
+    expect(moved.events[0].envelope).toBeNull();
+    // The rows of another session or rows that are not valid give nothing.
+    const other = mergeSoundLog(fresh, { stored: { sessionId: 's2', rows: [row(0, older.t_us, 1000)] } });
+    expect(other.events[0].envelope).toBeNull();
+    expect(mergeSoundLog(fresh, { stored: { sessionId: 's1', rows: 'none' } }).events[0].envelope).toBeNull();
+    // A message without an envelope gets the stored one.
+    const stored = mergeSoundLog(fresh, { stored: { sessionId: 's1', rows: [row(1, newer.t_us, 4000)] } });
+    const late = mergeSoundLog(stored, message(newer, { envelope: null }));
+    expect(late.events[0].envelope?.values[2]).toBe(4000);
+  });
+
   it('fr_coach_006_row_actions', () => {
     expect(soundEventAction(event(0, true, null))).toBe('reject');
     expect(soundEventAction(event(1, false, 'relative_level'))).toBe('promote');

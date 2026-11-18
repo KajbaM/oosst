@@ -165,7 +165,10 @@ export default function App() {
   receiveNote.current = sessionNotes.receive;
   const shotNotes = useMemo(() => notesByShot(sessionNotes.notes), [sessionNotes.notes]);
   // FR-COACH-006: the sound event log merges the state and the sound messages.
-  const soundLog = useSoundLog();
+  const soundLog = useSoundLog(
+    snapshot.session_id,
+    streamStatus?.state === 'connected' ? streamStatus.reconnects : -1,
+  );
   const receiveSound = useRef(soundLog.receive);
   receiveSound.current = soundLog.receive;
   const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
