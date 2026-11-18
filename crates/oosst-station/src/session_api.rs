@@ -363,6 +363,13 @@ pub async fn action(
     if let Some(refused) = refuse(&state, role, &name) {
         return refused;
     }
+    if name == "calib.mpi_zero" {
+        // The MPI zero keeps the REST status of its error (docs/17 §3.9).
+        return match crate::zero::mpi_zero(&state, args).await {
+            Ok(_) => snapshot(&state).await.map(Json).into_response(),
+            Err(error) => error.into_response(),
+        };
+    }
     match run_action(&state, name, args).await {
         Ok(snapshot) => Json(snapshot).into_response(),
         Err(error) if error.field.is_some() => meta_refused(&error),
@@ -413,9 +420,10 @@ pub(crate) async fn run_action(
 
 /// A docs/17 §3.7 command from the WebSocket `cmd` message (FR-NET-002).
 /// `session.new` takes the `POST /api/v1/session` body as `args`. The
-/// `annotation.*` commands store `client_name` (FR-COACH-005). The
-/// other names are the `POST /api/v1/session/action` commands. The role
-/// check comes first, also for a name that the station does not know
+/// `annotation.*` commands store `client_name` (FR-COACH-005).
+/// `calib.mpi_zero` gives the result of `crate::zero::mpi_zero`
+/// (FR-COACH-008). The other names are the `POST /api/v1/session/action`
+/// commands. The role check comes first, also for a name that the station does not know
 /// (FR-NET-003, fail closed).
 pub(crate) async fn command(
     state: &AppState,
@@ -433,6 +441,11 @@ pub(crate) async fn command(
     }
     if let Some(verb) = name.strip_prefix("annotation.") {
         return crate::notes_api::command(state, role, client_name, verb, args).await;
+    }
+    if name == "calib.mpi_zero" {
+        return crate::zero::mpi_zero(state, args)
+            .await
+            .map_err(command_error);
     }
     if name == "session.new" {
         let args = if args.is_null() { json!({}) } else { args };

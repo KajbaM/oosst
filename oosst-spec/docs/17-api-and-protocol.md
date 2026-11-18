@@ -329,6 +329,14 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
   - The `notes` messages are `annotation.created` and `annotation.updated` with the row, and `annotation.deleted` with `{id, session_id}`.
   - `author_role` and `client_name` come from the connection (`16` §4.3). A text outside the limits of `16` §4.3 gets `invalid_args`. An unknown shot or annotation gets `not_found`. Without a session the command gets `invalid_state`.
   - `POST /api/v1/session/action` does not run the annotation commands. Use the REST routes of §4.4.
+- *Added 2026-11-18 (FR-COACH-008).* `calib.mpi_zero {last_n | shot_ids, scope?}` moves the zero to the MPI of the selected shots (`10` §6.6):
+  - Give `last_n` or `shot_ids`, not both. `last_n` selects the last N valid shots of the session. `shot_ids` are shot ids of the session state (§3.6). The number of shots is in the range of `calibration.mpi_shots` (3–20).
+  - `scope` is `from_now`, `series` or `session` (`10` §6.7). Without `scope`, the station uses `calibration.default_scope`.
+  - The session actor uses the core function of the wizard zeroing step: `Z_new = Z_old + ((0, 0) − MPI)`. It applies the change through the path of a manual zero change, so the shots and samples in scope move and the audit log records the change.
+  - A camera session stores the new zero in the camera calibration and as a calibration version with the reason `mpi` (`16` §4.7a). The station stores the version as it stores the MPI zero of the wizard, also in simulator mode with a library that is not the default library. Later samples use the new zero.
+  - The ack result is `{correction, mpi_mm, shots, camera_zero}`. `correction` is the plan of the zero change, with `large` (FR-PAR-012).
+  - Too few valid shots for `last_n` give `invalid_state`. A shot id that is not a valid shot gives `not_found`. Other wrong args give `invalid_args`. Without a session the command gets `invalid_state`.
+  - `POST /api/v1/session/action` also runs the command. It returns the session state, or 400, 404 or 409 for the errors above.
 - Each other name, also the other names of the §3.7 table, gets `ack` with `ok: false` and `error.code: "unknown_command"`. The socket stays open.
 - `error.code` of a refused command:
   - `unknown_command`: the station does not know the name.

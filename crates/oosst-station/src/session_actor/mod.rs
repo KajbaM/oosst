@@ -9,6 +9,7 @@
 
 mod episodes;
 mod lifecycle;
+pub mod mpi;
 pub mod notes;
 mod shots;
 mod simulator;
@@ -270,6 +271,14 @@ pub enum Command {
         zero_new: oosst_core::AimPosition,
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
+    },
+    /// MPI zero of the selected shots from `zero_old` (FR-COACH-008,
+    /// FR-CAL-010), applied through the path of `ChangeZero`.
+    MpiZero {
+        selection: mpi::MpiSelection,
+        zero_old: oosst_core::AimPosition,
+        scope: oosst_core::correction::CorrectionScope,
+        reply: oneshot::Sender<Result<mpi::MpiZero, CommandError>>,
     },
     /// A calibration wizard request (FR-CAL-007).
     Wizard {
@@ -901,6 +910,16 @@ pub async fn run_actor_with_history(
                     if result.is_ok() {
                         if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
                             result = Err(error);
+                            failed = true;
+                        }
+                    }
+                    let _ = reply.send(result);
+                }
+                Some(Command::MpiZero { selection, zero_old, scope, reply }) => {
+                    let mut result = actor.mpi_zero(&selection, zero_old, scope);
+                    if result.is_ok() {
+                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                            result = Err(CommandError::new("storage_error", error));
                             failed = true;
                         }
                     }

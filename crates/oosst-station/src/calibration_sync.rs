@@ -311,8 +311,9 @@ pub fn wizard_base(
 
 /// Stores an accepted wizard result as a version of the current equipment
 /// profile and the target, with the reason `wizard`, or `mpi` for the MPI
-/// zero. The camera path uses it from the next frame, so it applies from
-/// now (FR-CAL-007, FR-CAL-010, FR-CAL-015). Returns the version row.
+/// zero of the wizard and of `calib.mpi_zero`. The camera path uses it from
+/// the next frame, so it applies from now (FR-CAL-007, FR-CAL-010,
+/// FR-CAL-015, FR-COACH-008). Returns the version row.
 pub async fn store_wizard(
     state: &AppState,
     target_id: &str,
