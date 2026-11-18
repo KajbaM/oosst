@@ -36,6 +36,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |
 | `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
+| `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 
 The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
 
@@ -210,6 +211,16 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - **Sound event log.** Candidates with their decision and reason, a mini waveform, and promote/reject buttons.
 - **Session controls.** Same as Live, plus phase management.
 - **Calibration panel.** Nudge, last-shot correction (click on the target), MPI zero, scope selection.
+
+*Implementation (2026-11-18, FR-COACH-001):* the Coach view is at `/coach` (`17` §1). The top bar has the tab "Coach".
+- `web/src/coach/layout.ts` has the panel registry, the two presets and the layout operations. A registry entry has the panel id, the title and the minimum column span.
+- The "Tablet" preset has 2 columns: session controls, live target, shot table and statistics. The composite is hidden.
+- The "Wide" preset has 3 columns: session controls, live target, composite, statistics and shot table.
+- The user selects a preset, and shows, hides or moves a panel up or down in "Edit layout". The user cannot resize a panel. A preset sets each span.
+- Each change goes to `oosst.v1.view.coach.layout` (§1.1). A stored layout that is not valid gives its preset, else the `tablet` preset. A panel that is not in a stored layout is added at the end, hidden.
+- The panels use the components of the Live view with the same props: `TargetView`, `CompositeView`, `ShotTable`, `SessionStats` and `SessionControls`. The station checks each command, and the panels hide the controls that the role cannot use.
+- "New session" opens the New session dialog of the Live view.
+- Below 720 px width, the grid has one column.
 
 **Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
 

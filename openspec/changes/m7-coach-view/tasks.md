@@ -15,8 +15,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 3. Coach view and panel grid (FR-COACH-001)
 
-- [ ] 3.1 Add vitest tests `fr_coach_001_layout_presets` and `fr_coach_001_invalid_stored_layout_gives_the_preset`, and the Playwright test `FR-COACH-001 coach layout presets and per-client layout`. Verify: they fail first.
-- [ ] 3.2 Add the Coach view at `/coach`, the panel registry, the Tablet and Wide presets, show, hide and move, and the layout storage. Add the panels live target, composite, shot table, statistics and session controls from the existing components. Verify: tests 3.1 pass. Update docs/13 §1.1 and §5.2.
+- [x] 3.1 Add vitest tests `fr_coach_001_layout_presets` and `fr_coach_001_invalid_stored_layout_gives_the_preset`, and the Playwright test `FR-COACH-001 coach layout presets and per-client layout`. Verify: they fail first.
+- [x] 3.2 Add the Coach view at `/coach`, the panel registry, the Tablet and Wide presets, show, hide and move, and the layout storage. Add the panels live target, composite, shot table, statistics and session controls from the existing components. Verify: tests 3.1 pass. Update docs/13 §1.1 and §5.2.
 
 ## 4. Camera preview and live graphs panels (FR-COACH-002, FR-COACH-004)
 

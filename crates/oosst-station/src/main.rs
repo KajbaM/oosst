@@ -1576,6 +1576,8 @@ mod tests {
             ("", "index.html", "text/html"),
             ("pair", "index.html", "text/html"),
             ("live", "index.html", "text/html"),
+            // The Coach view deep link (FR-COACH-001, docs/17 §1).
+            ("coach", "index.html", "text/html"),
             ("assets/app.js", "assets/app.js", "text/javascript"),
         ] {
             let (name, _) = resolve_asset(request, files).expect("file");
