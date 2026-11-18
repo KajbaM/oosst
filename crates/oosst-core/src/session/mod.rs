@@ -42,6 +42,7 @@ pub use preset::{
     SignalType, StartMode, Windows, DEFAULT_LOAD_TO_START_S, MIN_WINDOW_S, PRESET_SCHEMA,
 };
 pub use schedule::{Schedule, WindowSlot};
+pub use shots::{renumber_shots, NumberingRule};
 pub use summary::{
     active_and_paused_us, elimination_points, phase_totals, resummarize, series_rows,
     series_rows_of, summary, timer_view, totals_by_kind, totals_by_kind_of, upcoming_cues,

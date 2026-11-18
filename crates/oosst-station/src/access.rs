@@ -208,6 +208,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/sessions/{id}/recompute", O),
     ("POST", "/api/v1/sessions/{id}/correct-shot", C),
     ("POST", "/api/v1/sessions/{id}/exclude-shot", C),
+    // The stored form of `shot.set_kind` (FR-SES-011).
+    ("POST", "/api/v1/sessions/{id}/set-kind", C),
     ("POST", "/api/v1/sessions/{id}/recalibrate", C),
     ("GET", "/api/v1/shooters", R),
     ("POST", "/api/v1/shooters", C),

@@ -289,6 +289,8 @@ pub enum StoredJob {
     Recalibrate(history::recalibration::Recalibration),
     /// Exclude or include a shot (FR-SES-005).
     ExcludeShot(history::exclusion::ShotExclusion),
+    /// Change the kind of a shot (FR-SES-011).
+    SetKind(history::kind::ShotKindChange),
     /// Delete from History with an undo window (FR-REP-008).
     Delete {
         window: Duration,
@@ -306,6 +308,7 @@ impl StoredJob {
             Self::Recompute { control_ms } => writer.recompute(id, control_ms).await,
             Self::Recalibrate(request) => writer.recalibrate(id, request).await,
             Self::ExcludeShot(request) => writer.exclude_shot(id, request).await,
+            Self::SetKind(request) => writer.set_kind(id, request).await,
             Self::Delete { window } => writer.delete_from_history(id, window).await,
             Self::Meta(patch) => writer.update_meta(id, patch).await,
         }
@@ -702,34 +705,49 @@ async fn run_stored_job(
     job: StoredJob,
 ) -> Result<Value, String> {
     commit_history(actor, Some(writer), saved).await?;
-    if let StoredJob::ExcludeShot(request) = &job {
-        // The engine of the held session makes the change (A5), as in Live.
-        let name = if request.excluded {
-            "shot.exclude"
-        } else {
-            "shot.include"
-        };
+    // The engine of the held session makes a shot change (A5), as in Live.
+    let shot_change = match &job {
+        StoredJob::ExcludeShot(request) => Some((
+            request.shot_number,
+            if request.excluded {
+                "shot.exclude"
+            } else {
+                "shot.include"
+            },
+            serde_json::json!({}),
+        )),
+        StoredJob::SetKind(request) => Some((
+            request.shot_number,
+            "shot.set_kind",
+            serde_json::json!({ "kind": request.kind }),
+        )),
+        _ => None,
+    };
+    if let Some((number, name, mut args)) = shot_change {
         let shot = |actor: &Actor| {
             actor
                 .snapshot
                 .shots
                 .iter()
-                .find(|shot| shot.number == request.shot_number)
-                .map(|shot| (shot.id, shot.status))
+                .find(|shot| shot.number == number)
+                .map(|shot| (shot.id, shot.status, shot.kind))
         };
-        let Some((shot_id, _)) = shot(actor) else {
-            return Err(format!("Shot {} not found", request.shot_number));
+        let Some((shot_id, _, _)) = shot(actor) else {
+            return Err(format!("Shot {number} not found"));
         };
+        args["shot_id"] = serde_json::json!(shot_id);
         actor
-            .action(name, &serde_json::json!({ "shot_id": shot_id }))
+            .action(name, &args)
             .map_err(|e| format!("Invalid shot change: {}", e.message))?;
         commit_history(actor, Some(writer), saved).await?;
-        let status = shot(actor).map(|(_, status)| status);
-        return Ok(serde_json::json!({
-            "session_id": id,
-            "shot_number": request.shot_number,
-            "status": status,
-        }));
+        let after = shot(actor);
+        let mut result = serde_json::json!({ "session_id": id, "shot_number": number });
+        if matches!(job, StoredJob::SetKind(_)) {
+            result["kind"] = serde_json::json!(after.map(|(_, _, kind)| kind));
+        } else {
+            result["status"] = serde_json::json!(after.map(|(_, status, _)| status));
+        }
+        return Ok(result);
     }
     if let StoredJob::Meta(patch) = job {
         actor

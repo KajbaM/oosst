@@ -27,6 +27,7 @@ pub mod calibration;
 pub mod correction;
 pub mod equipment;
 pub mod exclusion;
+pub mod kind;
 mod metadata;
 pub mod mode_presets;
 pub mod paired;
@@ -197,6 +198,11 @@ enum Op {
     ExcludeShot {
         id: String,
         request: exclusion::ShotExclusion,
+    },
+    /// Change the kind of a shot of a stored session (FR-SES-011).
+    SetKind {
+        id: String,
+        request: kind::ShotKindChange,
     },
     /// Title, notes, tags and conditions of a stored session (FR-SES-008).
     Meta {
@@ -421,6 +427,16 @@ impl HistoryWriter {
         request: exclusion::ShotExclusion,
     ) -> Result<Value, String> {
         self.send(Op::ExcludeShot { id, request }).await
+    }
+
+    /// Changes the kind of a shot of an ended or recovered session, with
+    /// the new numbers and summary (FR-SES-011).
+    pub async fn set_kind(
+        &self,
+        id: String,
+        request: kind::ShotKindChange,
+    ) -> Result<Value, String> {
+        self.send(Op::SetKind { id, request }).await
     }
 
     /// Changes the title, notes, tags and conditions of a stored session
@@ -674,6 +690,10 @@ impl Writer {
             Op::ExcludeShot { id, request } => {
                 self.cache.clear();
                 exclusion::run(&mut self.connection, id, request)
+            }
+            Op::SetKind { id, request } => {
+                self.cache.clear();
+                kind::run(&mut self.connection, id, request)
             }
             Op::Meta { id, patch } => metadata::run(&mut self.connection, id, patch.clone()),
             Op::Annotation { id, change } => annotations::run(&mut self.connection, id, change),

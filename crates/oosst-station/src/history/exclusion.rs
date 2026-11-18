@@ -23,29 +23,54 @@ pub struct ShotExclusion {
     pub excluded: bool,
 }
 
-/// The out-of-window policy of the phase `phase_index` of a stored session:
-/// the session setting, else the preset, else the default (docs/12 §3.1).
-fn stored_policy(transaction: &Transaction<'_>, id: &str, phase_index: usize) -> OutOfWindowPolicy {
-    let stored: Option<(Option<String>, Option<String>)> = transaction
-        .query_row(
-            "SELECT settings_json,mode_preset_json FROM session WHERE id=?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .ok();
-    let (settings, preset) = stored.unwrap_or_default();
-    let read = |text: Option<String>, pointer: &str| {
-        let value: Value = serde_json::from_str(text.as_deref()?).ok()?;
-        serde_json::from_value::<OutOfWindowPolicy>(value.pointer(pointer)?.clone()).ok()
-    };
-    read(settings, "/session/out_of_window_policy")
-        .or_else(|| {
-            read(
-                preset,
-                &format!("/phases/{phase_index}/out_of_window_policy"),
+/// The stored session settings and mode preset of a session (docs/12 §3.1).
+pub(super) struct StoredPreset {
+    settings: Option<Value>,
+    pub(super) preset: Option<Value>,
+}
+
+impl StoredPreset {
+    pub(super) fn read(transaction: &Transaction<'_>, id: &str) -> Self {
+        let stored: Option<(Option<String>, Option<String>)> = transaction
+            .query_row(
+                "SELECT settings_json,mode_preset_json FROM session WHERE id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-        })
-        .unwrap_or_default()
+            .ok();
+        let (settings, preset) = stored.unwrap_or_default();
+        let parse = |text: Option<String>| serde_json::from_str(text.as_deref()?).ok();
+        Self {
+            settings: parse(settings),
+            preset: parse(preset),
+        }
+    }
+
+    /// The out-of-window policy of the phase `phase_index`: the session
+    /// setting, else the preset, else the default.
+    pub(super) fn policy(&self, phase_index: usize) -> OutOfWindowPolicy {
+        let read = |value: Option<&Value>, pointer: &str| {
+            serde_json::from_value::<OutOfWindowPolicy>(value?.pointer(pointer)?.clone()).ok()
+        };
+        read(self.settings.as_ref(), "/session/out_of_window_policy")
+            .or_else(|| {
+                read(
+                    self.preset.as_ref(),
+                    &format!("/phases/{phase_index}/out_of_window_policy"),
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    /// The series size of the phase `phase_index`; 0 gives one series.
+    pub(super) fn series_size(&self, phase_index: usize) -> u32 {
+        self.preset
+            .as_ref()
+            .and_then(|preset| preset.pointer(&format!("/phases/{phase_index}/series_size")))
+            .and_then(Value::as_u64)
+            .and_then(|size| u32::try_from(size).ok())
+            .unwrap_or(0)
+    }
 }
 
 /// Applies `request` to the stored session `id`. Returns `{session_id,
@@ -68,7 +93,7 @@ pub(super) fn run(
         .iter()
         .position(|shot| shot.number == request.shot_number)
         .ok_or_else(|| format!("Shot {} not found", request.shot_number))?;
-    let policy = stored_policy(&transaction, id, snapshot.shots[index].phase_index);
+    let policy = StoredPreset::read(&transaction, id).policy(snapshot.shots[index].phase_index);
     let run = rows::shot_run(&snapshot, &snapshot.shots[index]);
     let mut shot = recompute::core_shot(&snapshot.shots[index], run);
     let action = shot
@@ -83,10 +108,26 @@ pub(super) fn run(
         t_us: snapshot.now_us.max(snapshot.elapsed_us),
         applied_unix_ms: unix_ms(),
     });
+    save(&transaction, id, &mut snapshot)?;
+    transaction.commit().map_err(error)?;
+    Ok(json!({
+        "session_id": id,
+        "shot_number": request.shot_number,
+        "status": shot.status,
+    }))
+}
+
+/// Derives the summary of the changed `snapshot` again from its shots and
+/// writes the session, the summary and the rows in `transaction`.
+pub(super) fn save(
+    transaction: &Transaction<'_>,
+    id: &str,
+    snapshot: &mut crate::Snapshot,
+) -> Result<(), String> {
     let core_shots: Vec<_> = snapshot
         .shots
         .iter()
-        .map(|view| recompute::core_shot(view, rows::shot_run(&snapshot, view)))
+        .map(|view| recompute::core_shot(view, rows::shot_run(snapshot, view)))
         .collect();
     if let Some(summary) = snapshot.summary.as_ref() {
         snapshot.summary = Some(resummarize(summary, &core_shots));
@@ -105,22 +146,17 @@ pub(super) fn run(
             ),
             params![
                 id,
-                serde_json::to_string(&snapshot).map_err(error)?,
+                serde_json::to_string(&*snapshot).map_err(error)?,
                 summary
             ],
         )
         .map_err(error)?;
     rows::sync(
-        &transaction,
+        transaction,
         id,
-        &snapshot,
+        snapshot,
         &rows::Extra::default(),
         &mut rows::RowCache::default(),
     )?;
-    transaction.commit().map_err(error)?;
-    Ok(json!({
-        "session_id": id,
-        "shot_number": request.shot_number,
-        "status": shot.status,
-    }))
+    Ok(())
 }

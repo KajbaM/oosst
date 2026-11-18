@@ -691,6 +691,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             post(sessions_api::exclude_shot),
         )
         .route(
+            "/api/v1/sessions/{id}/set-kind",
+            post(sessions_api::set_kind),
+        )
+        .route(
             "/api/v1/sessions/{id}/recalibrate",
             post(sessions_api::recalibrate),
         )

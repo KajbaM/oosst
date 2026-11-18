@@ -293,70 +293,105 @@ impl SessionState {
     /// Recomputes numbers, series and counted values of every shot
     /// (docs/12 §4); returns the ids whose derived fields changed.
     fn renumber(&mut self) -> Vec<ShotId> {
-        let mut order: Vec<usize> = (0..self.shots.len()).collect();
-        order.sort_by_key(|&i| (self.shots[i].t_us, self.shots[i].id));
-        let mut per_kind: BTreeMap<ShotKind, u32> = BTreeMap::new();
-        let mut per_run_kind: BTreeMap<(usize, ShotKind), u32> = BTreeMap::new();
-        let mut per_series: BTreeMap<(usize, ShotKind, u32), u32> = BTreeMap::new();
-        let mut per_slot: BTreeMap<(usize, usize), u32> = BTreeMap::new();
-        let mut changed = Vec::new();
-        for i in order {
-            let capacity = self.shots[i].slot.and_then(|k| {
-                let schedule = self.runs[self.shots[i].run].schedule.as_ref()?;
-                schedule.slots.get(k).map(|slot| slot.capacity)
-            });
-            let series_size = self.preset.phases[self.shots[i].phase_index]
-                .series_size
-                .unwrap_or(0);
-            let policy = self.policy_for(self.shots[i].phase_index);
-            let shot = &mut self.shots[i];
-            let before = (
-                shot.out_of_window,
-                shot.number,
-                shot.series_index,
-                shot.number_in_series,
-                shot.counted_int,
-                shot.counted_tenths,
-            );
-            if shot.status == ShotStatus::Deleted {
-                shot.number = None;
-                shot.number_in_series = None;
-            } else {
-                let n = per_kind.entry(shot.kind).or_insert(0);
-                *n += 1;
-                shot.number = Some(*n);
-                if shot.window_index.is_none() {
-                    let m = per_run_kind.entry((shot.run, shot.kind)).or_insert(0);
-                    *m += 1;
-                    shot.series_index = (*m - 1).checked_div(series_size).map_or(1, |q| q + 1);
-                }
-                let k = per_series
-                    .entry((shot.run, shot.kind, shot.series_index))
-                    .or_insert(0);
-                *k += 1;
-                shot.number_in_series = Some(*k);
-                // Shots beyond a window's count are extras (docs/12 §3.2),
-                // ranked in time order so deletes and restores re-derive them.
-                if let (Some(slot), Some(capacity)) = (shot.slot, capacity) {
-                    let rank = per_slot.entry((shot.run, slot)).or_insert(0);
-                    shot.out_of_window = *rank >= capacity;
-                    *rank += 1;
-                }
+        let rules: Vec<NumberingRule> = self
+            .shots
+            .iter()
+            .map(|shot| NumberingRule {
+                capacity: shot.slot.and_then(|k| {
+                    let schedule = self.runs[shot.run].schedule.as_ref()?;
+                    schedule.slots.get(k).map(|slot| slot.capacity)
+                }),
+                series_size: self.preset.phases[shot.phase_index]
+                    .series_size
+                    .unwrap_or(0),
+                policy: self.policy_for(shot.phase_index),
+            })
+            .collect();
+        renumber_shots(&mut self.shots, &rules)
+    }
+}
+
+/// The numbering inputs of one shot (docs/12 §3.2, §4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NumberingRule {
+    /// The shot count of the window slot of the shot; `None` outside a
+    /// window slot. The shot keeps its `out_of_window` flag without it.
+    pub capacity: Option<u32>,
+    /// The series size of the phase of the shot; 0 gives one series.
+    pub series_size: u32,
+    /// The out-of-window policy of the phase of the shot.
+    pub policy: OutOfWindowPolicy,
+}
+
+/// Recomputes the numbers, series and counted values of `shots` (docs/12
+/// §4) with the rule of the same index in `rules`. Returns the ids whose
+/// derived fields changed, in order. The session engine uses it after each
+/// shot edit, and the station uses it for a stored session (FR-SES-006,
+/// FR-SES-011).
+///
+/// # Panics
+/// When `rules` is shorter than `shots`.
+pub fn renumber_shots(shots: &mut [Shot], rules: &[NumberingRule]) -> Vec<ShotId> {
+    let mut order: Vec<usize> = (0..shots.len()).collect();
+    order.sort_by_key(|&i| (shots[i].t_us, shots[i].id));
+    let mut per_kind: BTreeMap<ShotKind, u32> = BTreeMap::new();
+    let mut per_run_kind: BTreeMap<(usize, ShotKind), u32> = BTreeMap::new();
+    let mut per_series: BTreeMap<(usize, ShotKind, u32), u32> = BTreeMap::new();
+    let mut per_slot: BTreeMap<(usize, usize), u32> = BTreeMap::new();
+    let mut changed = Vec::new();
+    for i in order {
+        let NumberingRule {
+            capacity,
+            series_size,
+            policy,
+        } = rules[i];
+        let shot = &mut shots[i];
+        let before = (
+            shot.out_of_window,
+            shot.number,
+            shot.series_index,
+            shot.number_in_series,
+            shot.counted_int,
+            shot.counted_tenths,
+        );
+        if shot.status == ShotStatus::Deleted {
+            shot.number = None;
+            shot.number_in_series = None;
+        } else {
+            let n = per_kind.entry(shot.kind).or_insert(0);
+            *n += 1;
+            shot.number = Some(*n);
+            if shot.window_index.is_none() {
+                let m = per_run_kind.entry((shot.run, shot.kind)).or_insert(0);
+                *m += 1;
+                shot.series_index = (*m - 1).checked_div(series_size).map_or(1, |q| q + 1);
             }
-            (shot.counted_int, shot.counted_tenths) = shot.counted_values(policy);
-            let after = (
-                shot.out_of_window,
-                shot.number,
-                shot.series_index,
-                shot.number_in_series,
-                shot.counted_int,
-                shot.counted_tenths,
-            );
-            if before != after {
-                changed.push(shot.id);
+            let k = per_series
+                .entry((shot.run, shot.kind, shot.series_index))
+                .or_insert(0);
+            *k += 1;
+            shot.number_in_series = Some(*k);
+            // Shots beyond a window's count are extras (docs/12 §3.2),
+            // ranked in time order so deletes and restores re-derive them.
+            if let (Some(slot), Some(capacity)) = (shot.slot, capacity) {
+                let rank = per_slot.entry((shot.run, slot)).or_insert(0);
+                shot.out_of_window = *rank >= capacity;
+                *rank += 1;
             }
         }
-        changed.sort_unstable();
-        changed
+        (shot.counted_int, shot.counted_tenths) = shot.counted_values(policy);
+        let after = (
+            shot.out_of_window,
+            shot.number,
+            shot.series_index,
+            shot.number_in_series,
+            shot.counted_int,
+            shot.counted_tenths,
+        );
+        if before != after {
+            changed.push(shot.id);
+        }
     }
+    changed.sort_unstable();
+    changed
 }

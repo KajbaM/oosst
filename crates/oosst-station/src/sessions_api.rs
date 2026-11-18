@@ -13,14 +13,15 @@
 //! - `POST /api/v1/sessions/{id}/recompute` `{params: {control_time_ms}}`
 //! - `POST /api/v1/sessions/{id}/correct-shot` `{shot_number, x_mm, y_mm, scope}`
 //! - `POST /api/v1/sessions/{id}/recalibrate` `{shot_number?, scope, change | version_id}`
+//! - `POST /api/v1/sessions/{id}/set-kind` `{shot_number, kind}` (FR-SES-011)
 //! - `DELETE /api/v1/history/sessions/{id}`, `POST …/{id}/restore` (FR-REP-008)
 //!
 //! The session actor runs the jobs on the ended session that it holds and
 //! reloads it (A5). The history writer runs the jobs on other sessions.
 
 use crate::history::{
-    correction::ShotCorrection, exclusion::ShotExclusion, query::Rows, query::SessionFilter,
-    recalibration::Recalibration, HistoryStore,
+    correction::ShotCorrection, exclusion::ShotExclusion, kind::ShotKindChange, query::Rows,
+    query::SessionFilter, recalibration::Recalibration, HistoryStore,
 };
 use crate::session_actor::{Command, StoredJob};
 use crate::AppState;
@@ -241,6 +242,7 @@ fn writer_error(message: String) -> ApiError {
     } else if message.contains("active")
         || message.contains("discarded")
         || message.contains("no raw detections")
+        || message.contains("no stored preset")
     {
         StatusCode::CONFLICT
     } else if message.starts_with("Invalid") || message.starts_with("No shot") {
@@ -282,6 +284,21 @@ pub async fn exclude_shot(
     Json(request): Json<ShotExclusion>,
 ) -> Result<Json<Value>, ApiError> {
     stored_job(&state, id, StoredJob::ExcludeShot(request)).await
+}
+
+/// `POST /api/v1/sessions/{id}/set-kind` (FR-SES-011): changes the kind of
+/// a shot of an ended or recovered session. The shots get new numbers, and
+/// the summary and an audit entry are written in one transaction. 404 for
+/// an unknown session or shot, 409 for an active or discarded session and
+/// for a session without a stored preset, 400 for an invalid body.
+pub async fn set_kind(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let request: ShotKindChange = serde_json::from_slice(&body)
+        .map_err(|error| (StatusCode::BAD_REQUEST, format!("Invalid request: {error}")))?;
+    stored_job(&state, id, StoredJob::SetKind(request)).await
 }
 
 /// `PATCH /api/v1/sessions/{id}` (FR-SES-008): changes the title, notes,
