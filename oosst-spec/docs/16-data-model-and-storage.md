@@ -11,7 +11,7 @@ This document defines the persistent data model, the storage layout, the binary 
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5); 8 = the `mode_preset` table (§4.2). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5); 8 = the `mode_preset` table (§4.2); 9 = the `annotation` table (§4.3). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
 
 ## 2. Storage locations
 
@@ -201,6 +201,13 @@ A session keeps its own copy in `session.mode_preset_json`. A change or a delete
 **sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?.
 
 **annotation**: id, session_id, shot_id?, t_us?, author_role (`shooter`\|`coach`\|`viewer`), client_name, text, created_utc.
+
+*Station (2026-11-18, FR-COACH-005, schema version 9):*
+- `annotation.session_id` refers to `session(id)` with `ON DELETE CASCADE`. `shot_id` refers to `shot(id)` with `ON DELETE SET NULL`.
+- `author_role` comes from the role of the client (`17` §2): `owner` gives `shooter`, `coach` gives `coach`. A `viewer` cannot write an annotation.
+- `client_name` is the `hello` client name of the WebSocket client. Over REST it is the name of the paired client, else the lane name of the station.
+- One core validator (`oosst_core::session::validate_annotation`) checks the text for the commands and the REST routes (`17` §3.9, §4.4). The text has 1–2000 characters and not only white space. The limit counts characters, not bytes. `t_us` is not negative.
+- An edit changes only `text`. The shot and the time do not change.
 
 **audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `exclude`, `include`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
 

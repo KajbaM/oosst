@@ -340,7 +340,7 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     camera.set_test_equipment(&equipment);
     let (commands, receiver) = mpsc::channel(16);
     let (events, _) = broadcast::channel(256);
-    tokio::spawn(run_actor(receiver, events.clone()));
+    tokio::spawn(crate::session_actor::run_actor(receiver, events.clone()));
     let stats = Arc::new(StationStats::new());
     let state = AppState {
         history: Some(Arc::clone(&store)),

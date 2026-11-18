@@ -505,6 +505,37 @@ pub struct UiSettings {
     pub footer: FooterSettings,
 }
 
+/// Coach view settings (FR-COACH-005, docs/13 §5.2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(extend("x-scope" = "app", "x-apply" = "live"))]
+pub struct CoachSettings {
+    /// The quick tags of the notes panel, in this order: up to 20 tags of
+    /// 1 to 40 characters.
+    #[schemars(
+        length(max = 20),
+        inner(length(min = 1, max = 40)),
+        extend("uniqueItems" = true)
+    )]
+    pub quick_tags: Vec<String>,
+}
+
+impl Default for CoachSettings {
+    fn default() -> Self {
+        Self {
+            quick_tags: [
+                "flinch",
+                "good follow-through",
+                "late",
+                "breathing",
+                "trigger",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Compression {

@@ -363,6 +363,33 @@
       ],
       "type": "string"
     },
+    "CoachSettings": {
+      "additionalProperties": false,
+      "description": "Coach view settings (FR-COACH-005, docs/13 §5.2).",
+      "properties": {
+        "quick_tags": {
+          "default": [
+            "flinch",
+            "good follow-through",
+            "late",
+            "breathing",
+            "trigger"
+          ],
+          "description": "The quick tags of the notes panel, in this order: up to 20 tags of\n1 to 40 characters.",
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "type": "object",
+      "x-apply": "live",
+      "x-scope": "app"
+    },
     "ColorInterval": {
       "additionalProperties": false,
       "description": "One interval of the colour-interval model (docs/13 §10.2), relative to\nthe shot. Later intervals win where they overlap.",
@@ -1963,6 +1990,18 @@
         "reapply_on_open": true,
         "width": 640,
         "y16_bits": 10
+      }
+    },
+    "coach": {
+      "$ref": "#/$defs/CoachSettings",
+      "default": {
+        "quick_tags": [
+          "flinch",
+          "good follow-through",
+          "late",
+          "breathing",
+          "trigger"
+        ]
       }
     },
     "d1": {

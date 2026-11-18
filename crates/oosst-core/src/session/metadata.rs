@@ -1,7 +1,9 @@
-//! Session title, notes, tags and conditions (FR-SES-008, docs/16 §4.3).
+//! Session title, notes, tags and conditions (FR-SES-008, docs/16 §4.3),
+//! and the annotation text (FR-COACH-005).
 //!
 //! One validator for `session.new`, `session.update` and
-//! `PATCH /api/v1/sessions/{id}` (A2). The limits count Unicode scalar
+//! `PATCH /api/v1/sessions/{id}` (A2). One validator for the annotation
+//! commands and the `/annotations` routes. The limits count Unicode scalar
 //! values, not bytes.
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +24,9 @@ pub const CONDITIONS_MAX: usize = 20;
 pub const CONDITION_NAME_MAX_CHARS: usize = 40;
 /// A condition value has up to 200 characters.
 pub const CONDITION_VALUE_MAX_CHARS: usize = 200;
+
+/// An annotation text has 1 to 2000 characters (FR-COACH-005).
+pub const ANNOTATION_TEXT_MAX_CHARS: usize = 2000;
 
 /// A change of the session metadata. A field that is `None` does not
 /// change. `session.new` gives all fields.
@@ -113,6 +118,26 @@ impl SessionMetaPatch {
         }
         Ok(())
     }
+}
+
+/// Checks an annotation (FR-COACH-005, docs/16 §4.3). The text has 1 to
+/// [`ANNOTATION_TEXT_MAX_CHARS`] characters and not only white space. A
+/// session time `t_us` is not negative. `field` of the error is `text` or
+/// `t_us`.
+pub fn validate_annotation(text: &str, t_us: Option<i64>) -> Result<(), MetaError> {
+    if text.trim().is_empty() || chars(text) > ANNOTATION_TEXT_MAX_CHARS {
+        return Err(refuse(
+            "text",
+            format!("The note must have 1 to {ANNOTATION_TEXT_MAX_CHARS} characters"),
+        ));
+    }
+    if t_us.is_some_and(|t_us| t_us < 0) {
+        return Err(refuse(
+            "t_us",
+            "The session time of a note must not be negative".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn chars(text: &str) -> usize {
@@ -215,5 +240,19 @@ mod tests {
         assert_eq!(field(&both), Some("notes"));
         // An unknown field is refused at parse time.
         assert!(serde_json::from_str::<SessionMetaPatch>(r#"{"mood": "x"}"#).is_err());
+    }
+
+    #[test]
+    fn fr_coach_005_annotation_limits() {
+        let field = |text: &str, t_us| validate_annotation(text, t_us).err().map(|e| e.field);
+        assert_eq!(validate_annotation("flinch", None), Ok(()));
+        assert_eq!(validate_annotation("flinch", Some(0)), Ok(()));
+        let longest = "č".repeat(ANNOTATION_TEXT_MAX_CHARS);
+        assert_eq!(validate_annotation(&longest, Some(5)), Ok(()));
+        assert_eq!(field("", None), Some("text"));
+        assert_eq!(field(" \n", None), Some("text"));
+        let long = "n".repeat(ANNOTATION_TEXT_MAX_CHARS + 1);
+        assert_eq!(field(&long, None), Some("text"));
+        assert_eq!(field("late", Some(-1)), Some("t_us"));
     }
 }

@@ -526,7 +526,8 @@ async fn handle_text(
             let result = match data.get("name").and_then(Value::as_str) {
                 Some(name) => {
                     let args = data.get("args").cloned().unwrap_or(Value::Null);
-                    crate::session_api::command(state, role, name.to_owned(), args)
+                    let client_name = hub.client_name(client);
+                    crate::session_api::command(state, role, &client_name, name.to_owned(), args)
                         .await
                         .map_err(|error| (error.code, error.message))
                 }

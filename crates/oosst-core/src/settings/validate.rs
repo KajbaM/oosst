@@ -101,6 +101,7 @@ fn check(root: &Value, node: &Value, value: &Value, path: &str, errors: &mut Vec
             check_number(node, number.as_f64().unwrap_or(f64::NAN), path, errors)
         }
         Value::String(text) => {
+            check_length(node, text, path, errors);
             if node.get("x-format").and_then(Value::as_str) == Some("color-hex")
                 && !is_hex_color(text)
             {
@@ -139,6 +140,21 @@ fn check_number(node: &Value, number: f64, path: &str, errors: &mut Vec<String>)
         && (number.fract() != 0.0 || number % 2.0 == 0.0)
     {
         errors.push(format!("{path}: {number} must be an odd integer"));
+    }
+}
+
+/// `minLength` and `maxLength` count characters, not bytes.
+fn check_length(node: &Value, text: &str, path: &str, errors: &mut Vec<String>) {
+    let len = text.chars().count() as u64;
+    if let Some(min) = node.get("minLength").and_then(Value::as_u64) {
+        if len < min {
+            errors.push(format!("{path}: needs at least {min} characters"));
+        }
+    }
+    if let Some(max) = node.get("maxLength").and_then(Value::as_u64) {
+        if len > max {
+            errors.push(format!("{path}: allows at most {max} characters"));
+        }
     }
 }
 

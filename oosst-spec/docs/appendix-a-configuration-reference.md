@@ -214,6 +214,12 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `ui.footer.cpu_warn_pct` | int | 80 | 10–100 | App | L |
 | `ui.footer.calibration_age_warn_days` | int | 14 | 1–365 | App | L |
 
+## Coach
+
+| Key | Type | Default | Range / values | Scope | Apply |
+|---|---|---|---|---|---|
+| `coach.quick_tags` | list | flinch, good follow-through, late, breathing, trigger | Up to 20 different tags of 1–40 characters, in display order (FR-COACH-005) | App | L |
+
 ## Storage
 
 | Key | Type | Default | Range / values | Scope | Apply |

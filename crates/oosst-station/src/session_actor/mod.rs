@@ -9,6 +9,7 @@
 
 mod episodes;
 mod lifecycle;
+pub mod notes;
 mod shots;
 mod simulator;
 mod storage;
@@ -234,6 +235,15 @@ pub enum Command {
         id: String,
         job: StoredJob,
         reply: oneshot::Sender<Option<Result<Value, String>>>,
+    },
+    /// An annotation change (FR-COACH-005). `session_id: None` is the
+    /// session that the actor holds (the `annotation.*` commands). The
+    /// reply is `None` when the actor does not hold `session_id`: the
+    /// caller then runs the change on the history writer.
+    Annotation {
+        session_id: Option<String>,
+        change: history::annotations::AnnotationChange,
+        reply: oneshot::Sender<Option<Result<Value, CommandError>>>,
     },
     /// Manual zero change (FR-CAL-012) from `zero_old` to `zero_new`,
     /// applied through the correction path (`crate::zero`).
@@ -859,6 +869,15 @@ pub async fn run_actor_with_history(
                         }
                         None => None,
                     };
+                    let _ = reply.send(result);
+                }
+                Some(Command::Annotation { session_id, change, reply }) => {
+                    let result = notes::annotate(
+                        &mut actor, writer.as_ref(), &mut saved, session_id, change,
+                    )
+                    .await;
+                    failed = matches!(&result, Some(Err(error))
+                        if error.message.starts_with("History write failed"));
                     let _ = reply.send(result);
                 }
                 Some(Command::CameraShot { x_mm, y_mm, reply }) => {

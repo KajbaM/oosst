@@ -69,6 +69,7 @@ pub struct Settings {
     pub preview: PreviewSettings,
     pub ui: UiSettings,
     pub storage: StorageSettings,
+    pub coach: CoachSettings,
 }
 
 /// One flattened setting, as listed in appendix A.

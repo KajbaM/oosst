@@ -14,6 +14,7 @@
 //! - `removal`: delete from History with an undo window (FR-REP-008).
 //! - `metadata`: title, notes, tags and conditions of a stored session
 //!   (FR-SES-008).
+//! - `annotations`: notes and quick tags of a session (FR-COACH-005).
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
@@ -21,6 +22,7 @@
 //! - `paired`: paired LAN clients (FR-NET-003).
 
 mod aim;
+pub mod annotations;
 pub mod calibration;
 pub mod correction;
 pub mod equipment;
@@ -200,6 +202,11 @@ enum Op {
     Meta {
         id: String,
         patch: oosst_core::session::SessionMetaPatch,
+    },
+    /// Add, edit or delete an annotation of a session (FR-COACH-005).
+    Annotation {
+        id: String,
+        change: annotations::AnnotationChange,
     },
     /// Retroactive recalibration of a stored session (FR-CAL-014).
     Recalibrate {
@@ -424,6 +431,16 @@ impl HistoryWriter {
         patch: oosst_core::session::SessionMetaPatch,
     ) -> Result<Value, String> {
         self.send(Op::Meta { id, patch }).await
+    }
+
+    /// Adds, edits or deletes an annotation of session `id`
+    /// (FR-COACH-005).
+    pub async fn annotate(
+        &self,
+        id: String,
+        change: annotations::AnnotationChange,
+    ) -> Result<Value, String> {
+        self.send(Op::Annotation { id, change }).await
     }
 
     /// Recalibrates an ended or recovered session from its raw detections
@@ -659,6 +676,7 @@ impl Writer {
                 exclusion::run(&mut self.connection, id, request)
             }
             Op::Meta { id, patch } => metadata::run(&mut self.connection, id, patch.clone()),
+            Op::Annotation { id, change } => annotations::run(&mut self.connection, id, change),
             Op::Recalibrate { id, request } => {
                 self.cache.clear();
                 self.aim.forget(id);

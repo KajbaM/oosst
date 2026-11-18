@@ -413,12 +413,14 @@ pub(crate) async fn run_action(
 
 /// A docs/17 §3.7 command from the WebSocket `cmd` message (FR-NET-002).
 /// `session.new` takes the `POST /api/v1/session` body as `args`. The
+/// `annotation.*` commands store `client_name` (FR-COACH-005). The
 /// other names are the `POST /api/v1/session/action` commands. The role
 /// check comes first, also for a name that the station does not know
 /// (FR-NET-003, fail closed).
 pub(crate) async fn command(
     state: &AppState,
     role: Role,
+    client_name: &str,
     name: String,
     args: Value,
 ) -> Result<Value, CommandError> {
@@ -428,6 +430,9 @@ pub(crate) async fn command(
             "not_allowed",
             format!("the role {} cannot run {name}", role.name()),
         ));
+    }
+    if let Some(verb) = name.strip_prefix("annotation.") {
+        return crate::notes_api::command(state, role, client_name, verb, args).await;
     }
     if name == "session.new" {
         let args = if args.is_null() { json!({}) } else { args };

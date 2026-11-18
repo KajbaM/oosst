@@ -32,8 +32,9 @@ pub use events::{
     SessionEvent, SessionStatus, Shot, ShotId, ShotInput, ShotScore, ShotStatus, StepKind,
 };
 pub use metadata::{
-    MetaError, SessionMetaPatch, CONDITIONS_MAX, CONDITION_NAME_MAX_CHARS,
-    CONDITION_VALUE_MAX_CHARS, NOTES_MAX_CHARS, TAGS_MAX, TAG_MAX_CHARS, TITLE_MAX_CHARS,
+    validate_annotation, MetaError, SessionMetaPatch, ANNOTATION_TEXT_MAX_CHARS, CONDITIONS_MAX,
+    CONDITION_NAME_MAX_CHARS, CONDITION_VALUE_MAX_CHARS, NOTES_MAX_CHARS, TAGS_MAX, TAG_MAX_CHARS,
+    TITLE_MAX_CHARS,
 };
 pub use preset::{
     DisciplineSelector, DuelWindows, DurationSpec, EndCondition, FinalSeriesWindows, FinalStage,

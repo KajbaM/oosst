@@ -306,6 +306,15 @@ impl Hub {
             .is_none_or(|slot| slot.revoked)
     }
 
+    /// The `client_name` of the `hello` of this socket (FR-COACH-005).
+    pub fn client_name(&self, client: &ClientHandle) -> String {
+        self.lock()
+            .clients
+            .get(&client.id)
+            .map(|slot| slot.client_name.clone())
+            .unwrap_or_default()
+    }
+
     /// The number of open sockets of each paired client.
     pub fn paired_sockets(&self) -> BTreeMap<String, usize> {
         let mut sockets = BTreeMap::new();

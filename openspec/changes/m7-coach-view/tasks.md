@@ -10,8 +10,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 2. Annotation storage and commands (FR-COACH-005)
 
-- [ ] 2.1 Add station tests `fr_coach_005_annotation_migration`, `fr_coach_005_annotation_add_edit_delete_on_the_notes_channel`, `fr_coach_005_stored_session_annotations_rest` and `fr_coach_005_quick_tags_default_from_the_schema`. Verify: they fail first.
-- [ ] 2.2 Add the `annotation` migration, `annotation.add`, `annotation.edit`, `annotation.delete`, the `notes` channel, the `/annotations` REST routes and the settings key `coach.quick_tags`. Verify: tests 2.1 pass and `nfr_main_003_defaults_defined_once` passes. Update docs/16 §4.3, docs/17 §3.9 and §4.4, and appendix A.
+- [x] 2.1 Add station tests `fr_coach_005_annotation_migration`, `fr_coach_005_annotation_add_edit_delete_on_the_notes_channel`, `fr_coach_005_stored_session_annotations_rest` and `fr_coach_005_quick_tags_default_from_the_schema`. Verify: they fail first.
+- [x] 2.2 Add the `annotation` migration, `annotation.add`, `annotation.edit`, `annotation.delete`, the `notes` channel, the `/annotations` REST routes and the settings key `coach.quick_tags`. Verify: tests 2.1 pass and `nfr_main_003_defaults_defined_once` passes. Update docs/16 §4.3, docs/17 §3.9 and §4.4, and appendix A.
 
 ## 3. Coach view and panel grid (FR-COACH-001)
 

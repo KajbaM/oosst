@@ -36,6 +36,7 @@ mod hub;
 mod mdns;
 mod network;
 mod network_api;
+mod notes_api;
 mod paired_clients;
 mod pairing;
 mod pairing_api;
@@ -646,6 +647,14 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route(
             "/api/v1/sessions/{id}",
             get(sessions_api::get).patch(sessions_api::update),
+        )
+        .route(
+            "/api/v1/sessions/{id}/annotations",
+            get(notes_api::list).post(notes_api::add),
+        )
+        .route(
+            "/api/v1/sessions/{id}/annotations/{annotation_id}",
+            axum::routing::patch(notes_api::edit).delete(notes_api::delete),
         )
         .route("/api/v1/sessions/{id}/shots", get(sessions_api::shots))
         .route("/api/v1/sessions/{id}/series", get(sessions_api::series))

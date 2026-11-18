@@ -1143,14 +1143,15 @@ fn fr_mod_005_mode_preset_migration() {
     let path = temp_path("mode-preset-migrate");
     let mut c = Connection::open(&path).expect("v7");
     schema::migrate_to(&mut c, &path, 0, 7).expect("v7");
+    // Version 9 and later add other tables; this test checks step 8.
+    schema::migrate_to(&mut c, &path, 7, 8).expect("v8");
     drop(c);
-    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
     let c = Connection::open(&path).expect("v8");
     let version: u32 = c
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
     assert_eq!(version, 8);
-    assert_eq!(LATEST_VERSION, 8);
+    const { assert!(LATEST_VERSION >= 8) };
     assert_eq!(
         count(&c, "SELECT count(*) FROM schema_migration WHERE version=8"),
         1
@@ -1192,6 +1193,79 @@ fn fr_mod_005_mode_preset_migration() {
     assert!(insert("custom_b", "imported").is_ok());
     assert!(insert("custom_c", "builtin").is_err());
     assert!(insert("custom_a", "custom").is_err());
+    drop(c);
+    cleanup(&path);
+}
+
+/// FR-COACH-005, A12: the migration to version 9 adds `annotation`
+/// (docs/16 §4.3). The author role is `shooter`, `coach` or `viewer`. The
+/// annotations of a session go with the session.
+#[test]
+fn fr_coach_005_annotation_migration() {
+    let path = temp_path("annotation-migrate");
+    let mut c = Connection::open(&path).expect("v8");
+    schema::migrate_to(&mut c, &path, 0, 8).expect("v8");
+    drop(c);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v9");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 9);
+    assert_eq!(LATEST_VERSION, 9);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=9"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v8.db")
+        .exists());
+    let columns: Vec<(String, String, bool)> = c
+        .prepare("SELECT name,type,\"notnull\" FROM pragma_table_info('annotation') ORDER BY cid")
+        .expect("columns")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .expect("columns")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    let expected = [
+        ("id", "TEXT", false),
+        ("session_id", "TEXT", true),
+        ("shot_id", "TEXT", false),
+        ("t_us", "INTEGER", false),
+        ("author_role", "TEXT", true),
+        ("client_name", "TEXT", true),
+        ("text", "TEXT", true),
+        ("created_utc", "TEXT", true),
+    ];
+    assert_eq!(
+        columns,
+        expected
+            .iter()
+            .map(|(name, kind, required)| ((*name).to_owned(), (*kind).to_owned(), *required))
+            .collect::<Vec<_>>()
+    );
+    c.execute_batch(
+        "PRAGMA foreign_keys=ON;
+        INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,core_version)
+        VALUES('s1','Notes','issf_10m_air_rifle','simulator','ended',0,'{}','{}','test');",
+    )
+    .expect("session");
+    let insert = |id: &str, role: &str| {
+        c.execute(
+            "INSERT INTO annotation VALUES(?1,'s1',NULL,5,?2,'Coach iPad','flinch','2026-11-18T00:00:00.000Z')",
+            params![id, role],
+        )
+    };
+    assert!(insert("a1", "shooter").is_ok());
+    assert!(insert("a2", "coach").is_ok());
+    assert!(insert("a3", "viewer").is_ok());
+    assert!(insert("a4", "owner").is_err());
+    assert!(insert("a1", "coach").is_err());
+    c.execute("DELETE FROM session WHERE id='s1'", [])
+        .expect("delete");
+    assert_eq!(count(&c, "SELECT count(*) FROM annotation"), 0);
     drop((store, writer, c));
     cleanup(&path);
 }

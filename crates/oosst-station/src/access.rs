@@ -181,6 +181,19 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/sessions/{id}", R),
     // `session.update` of a stored session (FR-SES-008).
     ("PATCH", "/api/v1/sessions/{id}", C),
+    // The annotations of a session (FR-COACH-005).
+    ("GET", "/api/v1/sessions/{id}/annotations", R),
+    ("POST", "/api/v1/sessions/{id}/annotations", C),
+    (
+        "PATCH",
+        "/api/v1/sessions/{id}/annotations/{annotation_id}",
+        C,
+    ),
+    (
+        "DELETE",
+        "/api/v1/sessions/{id}/annotations/{annotation_id}",
+        C,
+    ),
     ("GET", "/api/v1/sessions/{id}/shots", R),
     ("GET", "/api/v1/sessions/{id}/series", R),
     ("GET", "/api/v1/sessions/{id}/phases", R),

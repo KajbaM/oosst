@@ -8,7 +8,7 @@ use crate::{
     hub::{Hub, HubConfig},
     protocol::{decode_aim_batch, PROTOCOL},
     security,
-    session_actor::{run_actor, NewSessionSpec},
+    session_actor::{run_actor_with_history, NewSessionSpec},
     AppState, Command,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -75,12 +75,39 @@ async fn station_on(
     listener: TcpListener,
     peer: Option<SocketAddr>,
 ) -> Station {
+    station_build(
+        config,
+        input_mode,
+        camera_settings,
+        role,
+        listener,
+        peer,
+        None,
+    )
+    .await
+}
+
+/// A station as [`station_on`]. With `history`, the session actor and the
+/// REST API use this library.
+async fn station_build(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    role: Option<crate::access::Role>,
+    listener: TcpListener,
+    peer: Option<SocketAddr>,
+    history: Option<(
+        Arc<crate::history::HistoryStore>,
+        crate::history::HistoryWriter,
+    )>,
+) -> Station {
     let (commands, receiver) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     let stats = Arc::new(StationStats::new());
     let hub = Hub::new(config, Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
-    tokio::spawn(run_actor(receiver, events.clone()));
+    let (store, writer) = history.unzip();
+    tokio::spawn(run_actor_with_history(receiver, events.clone(), writer));
     if let Some(input_mode) = input_mode {
         let (reply, result) = oneshot::channel();
         // Free training starts when it is created (preset `start: auto`).
@@ -97,7 +124,7 @@ async fn station_on(
         result.await.expect("reply").expect("session");
     }
     let state = AppState {
-        history: None,
+        history: store,
         commands: commands.clone(),
         events,
         camera_settings,
@@ -546,6 +573,9 @@ mod commands;
 
 #[path = "ws_role_tests.rs"]
 mod roles;
+
+#[path = "ws_notes_tests.rs"]
+mod notes;
 
 #[path = "ws_lan_tests.rs"]
 mod lan;
