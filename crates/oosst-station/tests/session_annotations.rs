@@ -63,7 +63,7 @@ async fn fr_coach_005_stored_session_annotations_rest() {
         port,
         "POST",
         &base,
-        Some(json!({"shot_id": shot_id, "text": "flinch"})),
+        Some(json!({"shot_number": 1, "text": "flinch"})),
     )
     .await;
     assert_eq!(status, 201, "{tag}");
@@ -128,7 +128,7 @@ async fn fr_coach_005_stored_session_annotations_rest() {
         port,
         "POST",
         &base,
-        Some(json!({"shot_id": "no-such-shot", "text": "x"})),
+        Some(json!({"shot_number": 99, "text": "x"})),
     )
     .await;
     assert_eq!(status, 404, "{refused}");

@@ -31,10 +31,8 @@ pub enum ShotRef {
     /// The shot id of the session state (docs/17 §3.6). The session actor
     /// replaces it with [`ShotRef::Number`] before the write.
     Live(u32),
-    /// The shot number in the session.
+    /// The shot number in the session. The writer finds the shot row.
     Number(u32),
-    /// The id of the stored shot row (`GET /api/v1/sessions/{id}/shots`).
-    Row(String),
 }
 
 /// A new annotation. `author_role` is `shooter`, `coach` or `viewer`.
@@ -106,18 +104,7 @@ pub(super) fn run(
             let shot_id: Option<String> = match &new.shot {
                 None => None,
                 Some(ShotRef::Live(_)) => return Err("Invalid shot reference".to_owned()),
-                Some(ShotRef::Number(number)) => Some(shot(
-                    &transaction,
-                    "SELECT id FROM shot WHERE session_id=?1 AND number=?2",
-                    session_id,
-                    &number,
-                )?),
-                Some(ShotRef::Row(row)) => Some(shot(
-                    &transaction,
-                    "SELECT id FROM shot WHERE session_id=?1 AND id=?2",
-                    session_id,
-                    row,
-                )?),
+                Some(ShotRef::Number(number)) => Some(shot(&transaction, session_id, *number)?),
             };
             let id = uuid::Uuid::now_v7().to_string();
             transaction
@@ -170,15 +157,19 @@ pub(super) fn run(
     Ok(row)
 }
 
-/// The id of a shot row of the session, else the error "Shot not found".
+/// The id of the row of shot `number` of the session, else the error
+/// "Shot not found".
 fn shot(
     transaction: &rusqlite::Transaction<'_>,
-    sql: &str,
     session_id: &str,
-    key: &dyn rusqlite::ToSql,
+    number: u32,
 ) -> Result<String, String> {
     transaction
-        .query_row(sql, params![session_id, key], |row| row.get(0))
+        .query_row(
+            "SELECT id FROM shot WHERE session_id=?1 AND number=?2",
+            params![session_id, number],
+            |row| row.get(0),
+        )
         .optional()
         .map_err(error)?
         .ok_or_else(|| "Shot not found".to_owned())

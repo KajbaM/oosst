@@ -5,8 +5,8 @@
 //!   session that the session actor holds. `shot_id` is the shot id of the
 //!   session state (docs/17 §3.6).
 //! - `GET /api/v1/sessions/{id}/annotations` lists the annotations.
-//! - `POST /api/v1/sessions/{id}/annotations` `{shot_id?, t_us?, text}`
-//!   adds one. `shot_id` is the id of a stored shot row.
+//! - `POST /api/v1/sessions/{id}/annotations` `{shot_number?, t_us?,
+//!   text}` adds one. `shot_number` is the shot number in the session.
 //! - `PATCH …/annotations/{annotation_id}` `{text}` and `DELETE
 //!   …/annotations/{annotation_id}` edit and delete one.
 //!
@@ -42,11 +42,25 @@ fn author_role(role: Role) -> &'static str {
     }
 }
 
+/// The args of `annotation.add`. `shot_id` is the shot id of the session
+/// state (docs/17 §3.6).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AddArgs<Shot> {
+struct AddArgs {
     #[serde(default)]
-    shot_id: Option<Shot>,
+    shot_id: Option<u32>,
+    #[serde(default)]
+    t_us: Option<i64>,
+    text: String,
+}
+
+/// The body of `POST …/annotations`. `shot_number` is the shot number in
+/// the session, as in the other stored-session routes.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddBody {
+    #[serde(default)]
+    shot_number: Option<u32>,
     #[serde(default)]
     t_us: Option<i64>,
     text: String,
@@ -80,7 +94,7 @@ fn command_change(
 ) -> Result<AnnotationChange, CommandError> {
     let change = match verb {
         "add" => {
-            let args: AddArgs<u32> = parse(args)?;
+            let args: AddArgs = parse(args)?;
             AnnotationChange::Add(NewAnnotation {
                 shot: args.shot_id.map(ShotRef::Live),
                 t_us: args.t_us,
@@ -224,8 +238,8 @@ pub async fn list(State(state): State<AppState>, Path(id): Path<String>) -> Resp
     }
 }
 
-/// `POST /api/v1/sessions/{id}/annotations` `{shot_id?, t_us?, text}`:
-/// 201 with the new row. The client name is the name of the paired
+/// `POST /api/v1/sessions/{id}/annotations` `{shot_number?, t_us?,
+/// text}`: 201 with the new row. 404 for an unknown shot number. The client name is the name of the paired
 /// client, else the lane name of the station.
 pub async fn add(
     State(state): State<AppState>,
@@ -238,9 +252,9 @@ pub async fn add(
         Some(Extension(client)) => client.client_name,
         None => crate::network::lane(&state.app_settings.current().station).name,
     };
-    let change = body::<AddArgs<String>>(&bytes).map(|args| {
+    let change = body::<AddBody>(&bytes).map(|args| {
         AnnotationChange::Add(NewAnnotation {
-            shot: args.shot_id.map(ShotRef::Row),
+            shot: args.shot_number.map(ShotRef::Number),
             t_us: args.t_us,
             text: args.text,
             author_role: author_role(role),
