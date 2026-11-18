@@ -228,13 +228,6 @@ async fn main() -> anyhow::Result<()> {
     if let Some(simulator) = &simulator {
         start_simulated_microphone(&audio, simulator, app_settings.current()).await?;
     }
-    match history_store
-        .fingerprints()
-        .and_then(|prints| audio.load_fingerprints(&prints))
-    {
-        Ok(()) => {}
-        Err(error) => tracing::warn!(%error, "stored shot fingerprints not loaded"),
-    }
     // The persistent station id (FR-NET-004, docs/16 §4.5).
     let station_id = match history_store
         .writer()
@@ -929,43 +922,42 @@ struct FingerprintRequest {
     n_shots: usize,
 }
 
-/// "Learn my shot" from the last accepted shots (docs/09 §5.1).
+/// "Learn my shot" from the last accepted shots (docs/09 §5.1). The
+/// fingerprint goes to the current equipment profile (FR-SHOT-005).
 async fn audio_train_fingerprint(
     State(state): State<AppState>,
     Json(request): Json<FingerprintRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let print = state
-        .audio
-        .train_fingerprint(request.fire_mode, request.n_shots)
-        .map_err(|error| (StatusCode::CONFLICT, error))?;
-    store_fingerprints(&state).await?;
+    let print = equipment_api::change_fingerprints(&state, |audio| {
+        audio.train_fingerprint(request.fire_mode, request.n_shots)
+    })
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+    .map_err(|error| (StatusCode::CONFLICT, error))?;
     Ok(Json(json!(print)))
 }
 
+/// Deletes the fingerprint of the fire mode from the current equipment
+/// profile (FR-SHOT-005).
 async fn audio_delete_fingerprint(
     State(state): State<AppState>,
     Path(fire_mode): Path<oosst_core::audio::FireMode>,
 ) -> StatusCode {
-    if !state.audio.delete_fingerprint(fire_mode) {
-        return StatusCode::NOT_FOUND;
+    let change = equipment_api::change_fingerprints(&state, |audio| {
+        if audio.delete_fingerprint(fire_mode) {
+            Ok(())
+        } else {
+            Err("No fingerprint".to_owned())
+        }
+    });
+    match change.await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT,
+        Ok(Err(_)) => StatusCode::NOT_FOUND,
+        Err(error) => {
+            tracing::warn!(%error, "shot fingerprints not stored");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
     }
-    match store_fingerprints(&state).await {
-        Ok(()) => StatusCode::NO_CONTENT,
-        Err((status, _)) => status,
-    }
-}
-
-/// Writes the fingerprints to the default equipment profile (docs/16
-/// `equipment_profile.fingerprints_json`), so they survive a restart.
-async fn store_fingerprints(state: &AppState) -> Result<(), (StatusCode, String)> {
-    let Some(store) = state.history.as_ref() else {
-        return Ok(());
-    };
-    store
-        .writer()
-        .save_fingerprints(state.audio.fingerprints_json())
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn audio_reset_peak(

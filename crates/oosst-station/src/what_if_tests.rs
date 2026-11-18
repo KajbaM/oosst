@@ -55,7 +55,7 @@ async fn reject(station: &Station, meta: AudioMeta, reason: &str) {
         .expect("rejected");
 }
 
-async fn send(station: &Station, method: &str, path: &str, body: &str) -> (u16, Value) {
+pub(super) async fn send(station: &Station, method: &str, path: &str, body: &str) -> (u16, Value) {
     let port = station.addr.port();
     let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\n\

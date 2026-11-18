@@ -847,8 +847,8 @@ impl AudioService {
         std::iter::from_fn(|| self.envelope.pop()).collect()
     }
 
-    /// All shot fingerprints by fire mode (stored in the default
-    /// equipment profile, docs/16 `fingerprints_json`).
+    /// All shot fingerprints by fire mode. They belong to the current
+    /// equipment profile (docs/16 `fingerprints_json`, FR-SHOT-005).
     pub fn fingerprints_json(&self) -> Value {
         json!(*self
             .fingerprints
@@ -856,16 +856,27 @@ impl AudioService {
             .unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
-    /// Installs stored fingerprints. Unknown fire modes or invalid entries
-    /// are skipped and reported.
+    /// Installs the stored fingerprints of the current equipment profile in
+    /// place of all others. Invalid stored data gives no fingerprints and an
+    /// error: G6 never uses the fingerprints of another profile.
     pub fn load_fingerprints(&self, value: &Value) -> Result<(), String> {
-        let prints: BTreeMap<FireMode, Fingerprint> =
-            serde_json::from_value(value.clone()).map_err(|error| error.to_string())?;
+        let loaded: Result<BTreeMap<FireMode, Fingerprint>, _> =
+            serde_json::from_value(value.clone());
+        let prints = loaded.as_ref().cloned().unwrap_or_default();
         *self
             .fingerprints
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = prints;
-        Ok(())
+        loaded.map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    /// Forgets the accepted shots for fingerprint training. The shots of
+    /// one equipment profile must not train the fingerprint of another.
+    pub fn forget_training_shots(&self) {
+        self.accepted_features
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 
     #[cfg(test)]

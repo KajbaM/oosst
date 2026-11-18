@@ -219,7 +219,9 @@ enum Op {
         id: String,
         request: recalibration::Recalibration,
     },
-    Fingerprints(Value),
+    /// Store the shot fingerprints of an equipment profile (`None` = the
+    /// default profile).
+    Fingerprints(Option<String>, Value),
     /// Read the stored snapshot of a session.
     Snapshot(String),
     /// Create a shooter (`None`) or patch one (FR-PRO-001).
@@ -476,8 +478,23 @@ impl HistoryWriter {
     }
 
     /// Stores the shot fingerprints of the default equipment profile.
+    #[cfg(test)]
     pub async fn save_fingerprints(&self, fingerprints: Value) -> Result<(), String> {
-        self.send(Op::Fingerprints(fingerprints)).await.map(|_| ())
+        self.send(Op::Fingerprints(None, fingerprints))
+            .await
+            .map(|_| ())
+    }
+
+    /// Stores the shot fingerprints of the equipment profile `id`
+    /// (FR-SHOT-005). An unknown id is an error.
+    pub async fn save_equipment_fingerprints(
+        &self,
+        id: String,
+        fingerprints: Value,
+    ) -> Result<(), String> {
+        self.send(Op::Fingerprints(Some(id), fingerprints))
+            .await
+            .map(|_| ())
     }
 
     /// Stores a new shooter from a validated patch and returns its row.
@@ -704,24 +721,34 @@ impl Writer {
             }
             Op::Snapshot(id) => self
                 .connection
-                .query_row("SELECT snapshot_json FROM session WHERE id=?1", [id], |row| {
-                    row.get::<_, String>(0)
-                })
+                .query_row(
+                    "SELECT snapshot_json FROM session WHERE id=?1",
+                    [id],
+                    |row| row.get::<_, String>(0),
+                )
                 .optional()
                 .map_err(error)?
-                .map_or(Ok(Value::Null), |text| serde_json::from_str(&text).map_err(error)),
-            Op::Fingerprints(value) => self
-                .connection
-                .execute(
-                    &format!(
-                        "UPDATE equipment_profile SET fingerprints_json=?1,updated_utc={}
-                        WHERE id=(SELECT id FROM equipment_profile ORDER BY created_utc,id LIMIT 1)",
-                        schema::NOW_UTC
-                    ),
-                    [value.to_string()],
-                )
-                .map(|_| Value::Null)
-                .map_err(error),
+                .map_or(Ok(Value::Null), |text| {
+                    serde_json::from_str(&text).map_err(error)
+                }),
+            Op::Fingerprints(id, value) => {
+                let changed = self
+                    .connection
+                    .execute(
+                        &format!(
+                            "UPDATE equipment_profile SET fingerprints_json=?1,updated_utc={}
+                            WHERE id=coalesce(?2,
+                            (SELECT id FROM equipment_profile ORDER BY created_utc,id LIMIT 1))",
+                            schema::NOW_UTC
+                        ),
+                        params![value.to_string(), id],
+                    )
+                    .map_err(error)?;
+                match id {
+                    Some(id) if changed == 0 => Err(format!("Equipment profile {id} not found")),
+                    _ => Ok(Value::Null),
+                }
+            }
             Op::Shooter(None, patch) => shooters::create(&self.connection, patch),
             Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
             Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
@@ -885,7 +912,9 @@ impl HistoryStore {
     }
 
     /// The stored shot fingerprints (`equipment_profile.fingerprints_json`
-    /// of the default profile).
+    /// of the default profile). The station reads the fingerprints of the
+    /// current profile from its row (FR-SHOT-005).
+    #[cfg(test)]
     pub fn fingerprints(&self) -> Result<Value, String> {
         let connection = self.reader()?;
         let text: Option<String> = connection

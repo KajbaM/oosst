@@ -86,14 +86,16 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 | G3 | **Refractory** | t_onset − t_last_accepted ≥ `audio.refractory_ms` (default 500 ms). Repeated echoes of one shot are merged. | on / on / on |
 | G4 | **Aiming context** | The aiming state was TRACKING with valid samples for ≥ `shot.min_tracking_before_ms` (default 300 ms) before t_shot, and the target is still visible at t_shot (± `interp_max_ms`). **This rejects handling noise** (reloading while the gun points away from the target). | on / on / on |
 | G5 | **Relative level** | After ≥ 3 accepted shots in the session: `peak_db` ≥ median(peak_db of the last 5 accepted shots) − `audio.rel_margin_db` (default 12 dB). **This rejects quieter neighbour shots.** | on / on / on |
-| G6 | **Fingerprint** | If a shot fingerprint exists for the active equipment profile and fire mode: similarity ≥ `audio.fingerprint_min` (default 0.6) (§5.1). **This rejects sounds that are not your shot.** | on when trained |
+| G6 | **Fingerprint** | If a shot fingerprint exists for the current equipment profile and fire mode: similarity ≥ `audio.fingerprint_min` (default 0.6) (§5.1). **This rejects sounds that are not your shot.** | on when trained |
 | G7 | **Motion confirmation** | Within [t_shot, t_shot + `shot.confirm_window_ms` (default 60 ms)] **either** (a) the maximum **raw** detection speed exceeds `shot.confirm_speed_mm_s` (default 300 mm/s), **or** (b) ≥ 2 consecutive frames are rejected or lost after ≥ 100 ms of continuous tracking. Raw means pre-gate: the jump gate of `08` §6.1 rejects samples moving faster than 2000 mm/s, and recoil can reach 10–30 m/s. Both are recoil signatures (the target jumps or leaves the frame). **This strongly rejects neighbour shots in live fire.** | off / optional / on |
 
 ### 5.1 Shot fingerprint ("Learn my shot")
 - **Wizard:** the user fires 5–10 shots in the chosen fire mode. The features of the accepted candidates are recorded.
 - **Template:** the per-feature mean μ and standard deviation σ, using `peak_db` (optional), `rise_ms`, `decay_ms`, `crest`, `bands_db[*]` and `centroid_hz`. σ floor: max(σ, 1 dB) for dB features (`peak_db`, `bands_db`); max(σ, 0.1·|μ|) for all others. For `rise_ms` and `decay_ms` the floor is at least 0.5 ms (Q-SHOT-4). A band that is missing in a training shot is not in the template.
 - **Similarity** = exp(−0.5 · mean_i(((f_i − μ_i)/σ_i)²)), which falls in (0, 1]. It is shown on every event in the event log.
-- Fingerprints are stored per **equipment profile × fire mode**. They can be retrained or deleted.
+- Fingerprints are stored per **equipment profile × fire mode**, in `fingerprints_json` of the profile (`16` §4.1). They can be retrained or deleted.
+- Training writes to the current equipment profile. G6 reads the fingerprints of the current profile only. It does not use the fingerprint of another profile or of the default profile.
+- A change to another equipment profile loads its fingerprints and forgets the accepted shots for training. The shots of one profile do not train the fingerprint of another profile.
 
 ### 5.1a Audio presets
 `audio.preset` selects a bundle of threshold defaults:

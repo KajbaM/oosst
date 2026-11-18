@@ -57,8 +57,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 ## 11. Fingerprint per equipment profile (FR-SHOT-005)
 
-- [ ] 11.1 Add the station tests `fr_shot_005_fingerprint_is_stored_in_the_current_equipment_profile` and `fr_shot_005_other_profile_has_no_fingerprint`. Verify: they fail first.
-- [ ] 11.2 Store and read fingerprints in the current equipment profile. Verify: tests 11.1 pass and the existing `fr_shot_005_*` tests pass. Update docs/09 §5.1, docs/17 §4.3 and docs/21 Q-DATA-8.
+- [x] 11.1 Add the station tests `fr_shot_005_fingerprint_is_stored_in_the_current_equipment_profile` and `fr_shot_005_other_profile_has_no_fingerprint`. Verify: they fail first.
+- [x] 11.2 Store and read fingerprints in the current equipment profile. Verify: tests 11.1 pass and the existing `fr_shot_005_*` tests pass. Update docs/09 §5.1, docs/17 §4.3 and docs/21 Q-DATA-8.
 
 ## 12. Responsive layouts (FR-UI-007)
 

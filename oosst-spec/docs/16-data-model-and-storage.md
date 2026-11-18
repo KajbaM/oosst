@@ -261,7 +261,7 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 
 - `shot.source` also accepts `simulator` (Q-DATA-6).
 - Version-1 traces stay in the table `aim_sample`. They are read-only, except for the zero translation of a stored-session correction (`10` §6.7). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
-- Shot fingerprints are stored in `fingerprints_json` of the first `equipment_profile` row (the default profile) until equipment profiles exist (Q-DATA-8).
+- Shot fingerprints are stored in `fingerprints_json` of the current `equipment_profile` row (FR-SHOT-005, Q-DATA-8). Fingerprints stored before this change are in the default profile row and stay there.
 - `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
 - The current equipment profile is saved as `selected_equipment_id` in the station settings file. At startup, an empty `camera_json` of the default profile gets the control values, mode and identity that the settings file holds for the selected camera. The settings file keeps these values.
 - `session` (version 2 columns, written since FR-SES-001): `shooter_id`, `equipment_id`, `discipline_id` and `fire_mode` come from `session.new` (`17` §4.4). `equipment_id` is the current profile when the request has none. `fire_mode` is the microphone fire mode when the request has none (Q-SHOT-5). NULL in sessions recorded before.

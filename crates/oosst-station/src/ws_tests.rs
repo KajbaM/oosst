@@ -592,6 +592,9 @@ mod presets_api;
 #[path = "what_if_tests.rs"]
 mod what_if;
 
+#[path = "fingerprint_tests.rs"]
+mod fingerprint;
+
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");
     stream.write_all(request.as_bytes()).await.expect("write");

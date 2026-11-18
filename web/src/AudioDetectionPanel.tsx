@@ -15,6 +15,7 @@ import {
   type DetectionSettingsDoc,
   type NumericField,
 } from './audioDetection';
+import { EquipmentNote } from './EquipmentProfiles';
 
 interface Props {
   /** Fire mode of the running capture (or the one selected for the next start). */
@@ -127,6 +128,8 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
   return (
     <details className="audio-detection" open>
       <summary>Shot detection</summary>
+      {/* The audio settings and the fingerprints belong to the current equipment profile (FR-SHOT-005). */}
+      <EquipmentNote />
       <div className="audio-detection-row">
         <label>
           Preset
