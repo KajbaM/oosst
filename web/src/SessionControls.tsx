@@ -70,12 +70,12 @@ export default function SessionControls({
           {snapshot.sighter ? t('session.sightersOn') : t('session.sightersOff')}
         </button>
       )}
-      {(actions?.preview || snapshot.preview) && can('session.previewOn') && (
+      {(actions?.preview || snapshot.preview) && can('session.preview') && (
         <button
           className="button button-secondary"
           aria-pressed={Boolean(snapshot.preview)}
           title={t('session.trackShowTraceWithout')}
-          onClick={() => onCommand('session.previewOn', { on: !snapshot.preview })}
+          onClick={() => onCommand('session.preview', { on: !snapshot.preview })}
         >
           {snapshot.preview ? t('session.previewOn') : t('session.previewOff')}
         </button>
