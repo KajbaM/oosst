@@ -109,7 +109,7 @@ const en = {
   'settings.form.auto': 'Automatic {label}',
   'settings.form.autoShort': 'Auto',
   'settings.form.apply': 'Apply',
-  'settings.form.reset': 'Reset to defaults',
+  'settings.form.reset': 'Reset group to defaults',
   'settings.form.applied': 'Applied. The station holds these values now.',
   'settings.form.loadError': 'Could not load the settings: {message}',
   'settings.form.saveError': 'Could not save the settings: {message}',

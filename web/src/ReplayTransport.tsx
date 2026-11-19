@@ -142,6 +142,7 @@ export default function ReplayTransport(props: Props) {
             {t('replay.startBeforeShotMs')}
             <input
               aria-label={t('replay.loopStartBeforeShot')}
+              data-setting-key="live.replay_loop.before_ms"
               type="number"
               min={beforeBounds.min}
               max={beforeBounds.max}
@@ -158,6 +159,7 @@ export default function ReplayTransport(props: Props) {
             {t('replay.endAfterShotMs')}
             <input
               aria-label={t('replay.loopEndAfterShot')}
+              data-setting-key="live.replay_loop.after_ms"
               type="number"
               min={afterBounds.min}
               max={afterBounds.max}

@@ -87,7 +87,7 @@ export default function TraceColorEditor({ value, cvd, onChange }: Props) {
   const colorList = cvd ? paletteId : undefined;
 
   return (
-    <fieldset className="trace-color-editor">
+    <fieldset className="trace-color-editor" data-setting-key="display.trace_colors">
       <legend>{t('traceColors.title')}</legend>
       <p className="trace-color-help">{t('traceColors.help')}</p>
       {cvd && <p className="trace-color-help">{t('traceColors.cvdHelp')}</p>}

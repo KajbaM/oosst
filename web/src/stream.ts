@@ -193,7 +193,7 @@ export function stationSocketUrl(): string {
 }
 
 export class StationStream {
-  private readonly options: StreamOptions;
+  private options: StreamOptions;
   private readonly now: () => number;
   private readonly id = clientId();
   private socket: SocketLike | null = null;
@@ -243,6 +243,17 @@ export class StationStream {
   constructor(options: StreamOptions) {
     this.options = options;
     this.now = options.now ?? (() => performance.now());
+  }
+
+  /**
+   * Changes the spike delay of this client (FR-DET-009). The station reads
+   * it from `hello`, so an open socket closes and the client connects
+   * again with a resume: no message is lost.
+   */
+  setSpikeDelay(spikeDelay: boolean): void {
+    if (spikeDelay === (this.options.spikeDelay ?? defaultAt<boolean>('display.spike_delay'))) return;
+    this.options = { ...this.options, spikeDelay };
+    this.socket?.close();
   }
 
   start(): void {

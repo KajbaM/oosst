@@ -98,6 +98,7 @@ export default function CompositeView({ shots, target }: Props) {
       <div className="composite-controls">
         <select
           aria-label={t('composite.compositeScope')}
+          data-setting-key="display.scope"
           value={scope}
           onChange={(event) => setScope(event.target.value as Scope)}
         >

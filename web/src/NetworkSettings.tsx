@@ -184,6 +184,7 @@ export default function NetworkSettings() {
           <label title={t('network.lanHelp')}>
             <input
               type="checkbox"
+              data-setting-key="network.lan_enabled"
               aria-label={t('network.lan')}
               checked={stored.lan_enabled}
               onChange={(event) => void toggle('lan_enabled', event.target.checked)}
@@ -194,6 +195,7 @@ export default function NetworkSettings() {
           <label title={t('network.mdnsHelp')}>
             <input
               type="checkbox"
+              data-setting-key="network.mdns"
               aria-label={t('network.mdns')}
               checked={stored.mdns}
               onChange={(event) => void toggle('mdns', event.target.checked)}

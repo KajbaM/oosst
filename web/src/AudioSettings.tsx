@@ -209,6 +209,7 @@ export default function AudioSettings() {
         <label htmlFor="audio-input">{t('audio.inputDevice')}</label>
         <select
           id="audio-input"
+          data-setting-key="audio.device_id"
           value={config?.device_id ?? ''}
           onChange={(event) =>
             setConfig((config) => (config ? { ...config, device_id: event.target.value } : null))
@@ -282,6 +283,7 @@ export default function AudioSettings() {
           <div className="range-editor">
             <input
               id="audio-threshold"
+              data-setting-key="audio.abs_threshold_db"
               type="range"
               min={bounds.min}
               max={bounds.max}
@@ -330,6 +332,7 @@ export default function AudioSettings() {
         <label>
           {t('audio.refractoryMs')}
           <input
+            data-setting-key="audio.refractory_ms"
             type="number"
             min="50"
             max="5000"
@@ -346,6 +349,7 @@ export default function AudioSettings() {
         <label>
           {t('audio.vOffsetMs')}
           <input
+            data-setting-key="av_offset_us"
             type="number"
             min="-200"
             max="200"

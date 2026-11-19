@@ -31,8 +31,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 6. Settings coverage (FR-SET-001)
 
-- [ ] 6.1 Add the coverage test: each schema key has a UI control or a listed exemption. Verify: the test fails for an unwired key.
-- [ ] 6.2 Wire or exempt each key that the test reports. Verify: the test passes.
+- [x] 6.1 Add the coverage test: each schema key has a UI control or a listed exemption. Verify: the test fails for an unwired key.
+- [x] 6.2 Wire or exempt each key that the test reports. Verify: the test passes.
 
 ## 7. Verification
 

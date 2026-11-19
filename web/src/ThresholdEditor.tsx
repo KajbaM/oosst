@@ -36,6 +36,7 @@ export default function ThresholdEditor({ value, onChange }: Props) {
     <span className="range-editor threshold-editor">
       <input
         type="range"
+        data-setting-key="d1.threshold"
         aria-label={t('detection.darkThreshold')}
         min={BOUNDS.min}
         max={BOUNDS.max}

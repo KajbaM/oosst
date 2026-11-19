@@ -14,6 +14,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 
 **Apply:** **L** = live, **R** = re-open device or restart component (the UI says so).
 
+**UI coverage (FR-SET-001, `19` §6):** each key has a UI control or an exemption with a reason in `web/src/settingsCoverage.test.ts`. The generic forms of Settings (`web/src/SettingsForm.tsx`) show many keys. They take the range and the default from the schema, and the core validator checks each value.
+
 ## Station and network
 
 | Key | Type | Default | Range / values | Scope | Apply |

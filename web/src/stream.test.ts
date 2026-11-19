@@ -171,6 +171,25 @@ describe('station stream client (FR-NET-002)', () => {
     stream.stop();
   });
 
+  it('fr_det_009_a_spike_delay_change_sends_hello_again_with_resume', () => {
+    const { sockets, stream } = setup();
+    sockets[0].open();
+    expect(sockets[0].sent[0]).toMatchObject({ type: 'hello', data: { spike_delay: true } });
+    sockets[0].receive(welcome('e1', 10));
+    // The same value keeps the socket open.
+    stream.setSpikeDelay(true);
+    expect(sockets[0].readyState).toBe(1);
+    stream.setSpikeDelay(false);
+    expect(sockets[0].readyState).toBe(3);
+    vi.advanceTimersByTime(250);
+    sockets[1].open();
+    expect(sockets[1].sent[0]).toMatchObject({
+      type: 'hello',
+      data: { spike_delay: false, resume: { epoch: 'e1' } },
+    });
+    stream.stop();
+  });
+
   it('reports gaps explicitly and asks for a snapshot', () => {
     const { sockets, events, stream } = setup();
     sockets[0].open();

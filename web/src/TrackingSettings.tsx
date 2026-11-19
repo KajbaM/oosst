@@ -45,7 +45,7 @@ interface Field {
  * Detection tolerances (docs/08 §3, §6). Ranges and defaults come from the
  * generated settings schema, never from this file (AGENTS.md A3).
  */
-const FIELDS: Field[] = [
+export const TRACKING_FIELDS: Field[] = [
   {
     group: 'gate',
     key: 'min_confidence',
@@ -212,8 +212,10 @@ export default function TrackingSettings() {
   }
 
   const resetPatch = {
-    gate: Object.fromEntries(FIELDS.filter((f) => f.group === 'gate').map((f) => [f.key, null])),
-    tracking: Object.fromEntries(FIELDS.filter((f) => f.group === 'tracking').map((f) => [f.key, null])),
+    gate: Object.fromEntries(TRACKING_FIELDS.filter((f) => f.group === 'gate').map((f) => [f.key, null])),
+    tracking: Object.fromEntries(
+      TRACKING_FIELDS.filter((f) => f.group === 'tracking').map((f) => [f.key, null]),
+    ),
     trace: { gap_break_ms: null },
   };
   const set = (group: keyof AppSettings, key: string, value: number | boolean | string) =>
@@ -241,16 +243,18 @@ export default function TrackingSettings() {
             void send(changed);
           }}
         >
-          {FIELDS.map((field) => {
+          {TRACKING_FIELDS.map((field) => {
             const node = fieldSchema(field.group, field.key);
             const value = draft[field.group][field.key];
             const id = `tracking-${field.group}-${field.key}`;
+            const settingKey = `${field.group}.${field.key}`;
             return (
               <label key={id} htmlFor={id} title={field.help}>
                 <span>{field.label}</span>
                 {typeof value === 'boolean' ? (
                   <input
                     id={id}
+                    data-setting-key={settingKey}
                     type="checkbox"
                     checked={value}
                     onChange={(event) => set(field.group, field.key, event.target.checked)}
@@ -258,6 +262,7 @@ export default function TrackingSettings() {
                 ) : (
                   <input
                     id={id}
+                    data-setting-key={settingKey}
                     type="number"
                     min={node?.minimum}
                     max={node?.maximum}
@@ -280,6 +285,7 @@ export default function TrackingSettings() {
             <span className="tracking-auto">
               <input
                 id="tracking-trace-gap-auto"
+                data-setting-key="trace.gap_break_ms"
                 type="checkbox"
                 aria-label={t('tracking.automaticGapBridging')}
                 checked={gap === 'auto'}

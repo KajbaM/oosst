@@ -177,6 +177,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
           <label>
             {t('nudge.step')}
             <select
+              data-setting-key="calibration.nudge_step_mm"
               aria-label={t('nudge.nudgeStep')}
               value={step}
               onChange={(event) => setStep(Number(event.target.value))}
@@ -215,6 +216,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
             <label>
               {t('nudge.zx')}
               <input
+                data-setting-key="calibration.zero_mm"
                 aria-label={t('nudge.zeroXMm')}
                 type="number"
                 step="0.01"
@@ -227,6 +229,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
             <label>
               {t('nudge.zy')}
               <input
+                data-setting-key="calibration.zero_mm"
                 aria-label={t('nudge.zeroYMm')}
                 type="number"
                 step="0.01"

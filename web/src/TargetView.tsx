@@ -779,6 +779,7 @@ export default function TargetView({
         <label className="tool-select">
           {t('target.traceColors')}
           <select
+            data-setting-key="display.color_mode display.trace_color_preset"
             aria-label={t('target.traceColors')}
             value={colorChoice}
             onChange={(event) => {
@@ -810,6 +811,7 @@ export default function TargetView({
         <label className="tool-select">
           {t('target.shots')}
           <select
+            data-setting-key="display.show_shots"
             aria-label={t('target.showShots')}
             value={display.shot_scope}
             onChange={(event) =>
@@ -853,6 +855,7 @@ export default function TargetView({
         <label title={t('target.previousTrace30Opacity')}>
           <input
             type="checkbox"
+            data-setting-key="display.ghost_previous"
             checked={showGhost}
             onChange={(event) => setShowGhost(event.target.checked)}
           />
@@ -861,6 +864,7 @@ export default function TargetView({
         <label title={t('target.replayTraceAfterFollow')}>
           <input
             type="checkbox"
+            data-setting-key="live.auto_replay.enabled"
             checked={autoReplay}
             onChange={(event) => setAutoReplay(event.target.checked)}
           />
@@ -908,6 +912,7 @@ export default function TargetView({
               {t('target.traceLineWidth')}
               <input
                 aria-label={t('target.traceLineWidth')}
+                data-setting-key="display.trace_line_width_px"
                 type="range"
                 min={lineWidthBounds.min}
                 max={lineWidthBounds.max}
@@ -942,6 +947,7 @@ export default function TargetView({
               {t('target.interpolatedPieces')}
               <select
                 aria-label={t('target.interpolatedPieces')}
+                data-setting-key="display.show_interpolated"
                 value={interpolated}
                 onChange={(event) => setInterpolated(event.target.value as InterpolatedStyle)}
               >
@@ -954,6 +960,7 @@ export default function TargetView({
               {t('target.autoReplayPauseMs')}
               <input
                 aria-label={t('target.autoReplayPauseMs')}
+                data-setting-key="live.auto_replay.pause_ms"
                 type="number"
                 min={pauseBounds.min}
                 max={pauseBounds.max}
@@ -970,6 +977,7 @@ export default function TargetView({
               {t('target.autoReplayRate')}
               <input
                 aria-label={t('target.autoReplayRate')}
+                data-setting-key="live.auto_replay.speed_pct"
                 type="number"
                 min={speedPctBounds.min}
                 max={speedPctBounds.max}
@@ -988,6 +996,7 @@ export default function TargetView({
                 <label key={overlay}>
                   <input
                     type="checkbox"
+                    data-setting-key="display.group_overlay"
                     checked={overlaySet.has(overlay)}
                     onChange={(event) =>
                       setOverlays(
@@ -1013,6 +1022,7 @@ export default function TargetView({
               {t('target.palette')}
               <select
                 aria-label={t('target.palette')}
+                data-setting-key="display.palette"
                 value={display.palette}
                 onChange={(event) =>
                   setDisplay({ palette: event.target.value as DisplayPreferences['palette'] })
@@ -1025,6 +1035,7 @@ export default function TargetView({
             <label title={t('target.smoothingTitle')}>
               <input
                 type="checkbox"
+                data-setting-key="display.smoothing"
                 checked={display.smoothing === 'one_euro'}
                 onChange={(event) => setDisplay({ smoothing: event.target.checked ? 'one_euro' : 'off' })}
               />
@@ -1033,6 +1044,7 @@ export default function TargetView({
             <label title={t('target.glowTitle')}>
               <input
                 type="checkbox"
+                data-setting-key="display.on_target_glow"
                 checked={display.on_target_glow}
                 onChange={(event) => setDisplay({ on_target_glow: event.target.checked })}
               />
@@ -1048,6 +1060,7 @@ export default function TargetView({
             <label title={t('target.smoothZoomTitle')}>
               <input
                 type="checkbox"
+                data-setting-key="display.smooth_zoom"
                 checked={smoothZoom}
                 onChange={(event) => setSmoothZoom(event.target.checked)}
               />
@@ -1073,6 +1086,7 @@ export default function TargetView({
                 {t('target.speedColorMaximumRings')}
                 <input
                   aria-label={t('target.speedColorMaximumRings')}
+                  data-setting-key="display.speed_max_rings_per_s"
                   type="number"
                   min="0.5"
                   max="100"
@@ -1378,6 +1392,7 @@ export default function TargetView({
         <span className="tool-spacer" />
         <select
           aria-label={t('target.zoomMode')}
+          data-setting-key="display.zoom"
           value={manual ? 'manual' : fitMode}
           onChange={(event) => chooseFit(event.target.value as FitMode)}
         >

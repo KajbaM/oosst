@@ -72,6 +72,7 @@ export default function SignalOutput({ active, role }: { active: boolean; role: 
       <select
         className="signal-choice"
         aria-label={t('signals.choice')}
+        data-setting-key="display.signals"
         title={t('signals.choice')}
         value={choice}
         onChange={(event) => setStored(event.target.value as SignalChoice)}

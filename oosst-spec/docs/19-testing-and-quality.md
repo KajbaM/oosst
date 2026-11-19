@@ -249,6 +249,15 @@ Every key in the settings schema must have:
 
 A generated test iterates over the schema to guarantee (1) and (2).
 
+*Implementation (2026-11-19, FR-SET-001):* the vitest `web/src/settingsCoverage.test.ts` guarantees (1).
+- Each control that changes a setting has the attribute `data-setting-key` with its dotted key. A template literal gives a pattern, for example `shot.gates.${mode}.${gate}`.
+- A control made from a field list gives its keys through the list (`DYNAMIC_CONTROLS` in the test).
+- The exemptions are one list in the test, `SETTING_EXEMPTIONS`, not a schema annotation. Each exemption has a kind (`flow`, `gap` or `fixed`) and a reason.
+- The test fails for a schema key without a control or an exemption. It also fails for an exemption of a key that has a control, and for an attribute that names no schema key.
+- The Playwright test `web/e2e/settings.spec.ts` checks that each `data-setting-key` of the Settings view names a key of the station settings.
+
+Part (2) has no generated test yet. Some controls have their own end-to-end tests.
+
 ## 7. Latency measurement
 - **Pipeline latency** (station-internal): `t_emitted − t_capture_us` (capture latency) and `t_emitted − t_arrival_us` (arrival latency) per sample. Both are shown as p50/p95 in `perf`.
 - **End-to-end latency** (capture → render):

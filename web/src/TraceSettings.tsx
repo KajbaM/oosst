@@ -3,12 +3,22 @@ import { Save, SlidersHorizontal } from 'lucide-react';
 import { requestJson } from './api';
 import type { TraceSettingsConfig } from './types';
 import { t } from './i18n';
+import SettingsForm from './SettingsForm';
+import { defaultAt } from './settingsSchema';
+import { boolCodec, useViewSetting } from './viewSettings';
 
 export default function TraceSettings() {
   const [seconds, setSeconds] = useState('');
   const [saved, setSaved] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // FR-DET-009: the spike delay of this browser (`oosst.v1.view.live.spike_delay`).
+  const [spikeDelay, setSpikeDelay] = useViewSetting(
+    'live',
+    'spike_delay',
+    boolCodec,
+    defaultAt<boolean>('display.spike_delay'),
+  );
   useEffect(() => {
     let active = true;
     void requestJson<TraceSettingsConfig>('/api/v1/settings/trace')
@@ -57,6 +67,7 @@ export default function TraceSettings() {
         <label htmlFor="trace-outside-seconds">{t('trace.outsideCanvasSeconds')}</label>
         <input
           id="trace-outside-seconds"
+          data-setting-key="trace.outside_hold_ms"
           type="number"
           min="0.1"
           max="10"
@@ -75,6 +86,16 @@ export default function TraceSettings() {
           </span>
         )}
       </form>
+      <label className="trace-settings-row">
+        <input
+          type="checkbox"
+          data-setting-key="display.spike_delay"
+          checked={spikeDelay}
+          onChange={(event) => setSpikeDelay(event.target.checked)}
+        />
+        {t('trace.spikeDelay')}
+      </label>
+      <SettingsForm group="recording" />
       {error && (
         <div className="settings-warning" role="alert">
           {error}

@@ -5,6 +5,7 @@ import {
   Camera,
   CircleDot,
   Crosshair,
+  Hash,
   History,
   Keyboard,
   LayoutGrid,
@@ -137,6 +138,15 @@ export default function App() {
     boolCodec,
     defaultAt<boolean>('display.distance_mode'),
   );
+  // FR-DET-009: the spike delay of this browser (Settings → Trace).
+  const [spikeDelay] = useViewSetting(
+    'live',
+    'spike_delay',
+    boolCodec,
+    defaultAt<boolean>('display.spike_delay'),
+  );
+  const spikeDelayRef = useRef(spikeDelay);
+  spikeDelayRef.current = spikeDelay;
   const { bindings, bind, reset: resetShortcuts } = useShortcutBindings();
   const [helpOpen, setHelpOpen] = useState(false);
   const [capturingKey, setCapturingKey] = useState(false);
@@ -325,7 +335,7 @@ export default function App() {
     // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
     const stream = new StationStream({
       url: stationSocketUrl(),
-      spikeDelay: defaultAt<boolean>('display.spike_delay'),
+      spikeDelay: spikeDelayRef.current,
       onStatus: setStreamStatus,
       // FR-MOD-004: a new clock sample can move the time of a scheduled cue.
       onClock: () => signalOutput.clockChanged(),
@@ -420,6 +430,11 @@ export default function App() {
       liveTrace.free();
     };
   }, []);
+
+  // A change of the spike delay connects the stream again with the new value.
+  useEffect(() => {
+    streamRef.current?.setSpikeDelay(spikeDelay);
+  }, [spikeDelay]);
 
   useEffect(() => {
     let active = true;
@@ -1109,11 +1124,26 @@ export default function App() {
                     : 'button button-secondary icon-button'
                 }
                 aria-label={t('app.distanceMode')}
+                data-setting-key="display.distance_mode"
                 aria-pressed={distanceMode}
                 title={t('app.distanceModeLargePrint')}
                 onClick={() => setDistanceMode(!distanceMode)}
               >
                 <Monitor size={16} />
+              </button>
+              <button
+                className={
+                  scoreMode === 'integer'
+                    ? 'button button-secondary icon-button active'
+                    : 'button button-secondary icon-button'
+                }
+                aria-label={t('app.integerScores')}
+                aria-pressed={scoreMode === 'integer'}
+                data-setting-key="display.score_mode"
+                title={t('app.integerScoresTitle')}
+                onClick={() => setScoreMode(scoreMode === 'decimal' ? 'integer' : 'decimal')}
+              >
+                <Hash size={16} />
               </button>
               {sessionControls}
             </div>

@@ -135,6 +135,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
         <label>
           {t('audioDetection.preset')}
           <select
+            data-setting-key="audio.preset"
             aria-label={t('audioDetection.audioPreset')}
             value={preset}
             disabled={!settings}
@@ -150,6 +151,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
         <label>
           {t('audioDetection.snippets')}
           <select
+            data-setting-key="audio.save_snippets"
             aria-label={t('audioDetection.saveAudioSnippets')}
             value={policy}
             disabled={!settings}
@@ -172,6 +174,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
               {field.unit && ` (${field.unit})`}
               <input
                 className="numeric-control"
+                data-setting-key={id}
                 type="number"
                 aria-label={t('audioDetection.value', { label: field.label })}
                 min={field.min}
@@ -230,6 +233,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                     <td key={gate}>
                       <input
                         type="checkbox"
+                        data-setting-key={`shot.gates.${mode}.${gate}`}
                         aria-label={`${mode} ${gate}`}
                         title={isForced ? t('audioDetection.presetForces', { preset, gate }) : undefined}
                         checked={Boolean(set?.[gate]) || isForced}
@@ -243,6 +247,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                   <input
                     className="numeric-control"
                     type="number"
+                    data-setting-key={`shot.delay_us.${mode}`}
                     aria-label={t('audioDetection.shotDelays', { mode })}
                     min={bounds.min}
                     max={bounds.max}
