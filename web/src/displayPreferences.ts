@@ -3,6 +3,20 @@ import { display_settings_json, stored_display_settings_json } from '../pkg/ooss
 import { defaultAt } from './settingsSchema';
 import { readRaw, writeRaw } from './viewSettings';
 
+/** One interval of the colour-interval model, in ms relative to the shot (`display.trace_colors`). */
+export interface ColorInterval {
+  begin_ms: number;
+  end_ms: number;
+  color: string;
+}
+
+/** Custom time-mode colours (`display.trace_colors`, FR-PAR-002). */
+export interface TraceColors {
+  before: string;
+  after: string;
+  intervals: ColorInterval[];
+}
+
 export interface DisplayPreferences {
   line_width: number;
   show_scores: boolean;
@@ -17,6 +31,10 @@ export interface DisplayPreferences {
   max_trace_s: number;
   show_aap: boolean;
   show_mpi: boolean;
+  /** `display.palette`. */
+  palette: 'default' | 'cvd_safe';
+  /** `display.trace_colors`: the custom intervals; `null` until the user makes a custom preset. */
+  trace_colors: TraceColors | null;
 }
 // `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002). A stored
 // field that is not valid gives its schema default (docs/13 §1.1).
@@ -45,17 +63,22 @@ export function useDisplayPreferences() {
   return [settings, update] as const;
 }
 
-export type TracePalette = 'oosst' | 'classic';
-// The default comes from `display.trace_color_preset` (A3): `scatt_classic`
-// is `classic`, the other presets are `oosst`.
-const DEFAULT_PALETTE: TracePalette =
-  defaultAt<string>('display.trace_color_preset') === 'scatt_classic' ? 'classic' : 'oosst';
+/** Time-colour preset: OOSST default, SCATT classic or the custom intervals of `display.trace_colors`. */
+export type TracePalette = 'oosst' | 'classic' | 'custom';
+const PRESETS: Record<string, TracePalette> = {
+  oosst_default: 'oosst',
+  scatt_classic: 'classic',
+  custom: 'custom',
+};
+// The default comes from `display.trace_color_preset` (A3). PRESETS maps
+// each value of that schema enum.
+const DEFAULT_PALETTE: TracePalette = PRESETS[defaultAt<string>('display.trace_color_preset')];
 // `oosst.v1.view.live.trace_palette`.
 const readPalette = (): TracePalette => {
   const stored = readRaw('live', 'trace_palette');
-  return stored === 'classic' || stored === 'oosst' ? stored : DEFAULT_PALETTE;
+  return stored === 'classic' || stored === 'oosst' || stored === 'custom' ? stored : DEFAULT_PALETTE;
 };
-/** Time-colour palette (OOSST default or SCATT classic), shared by Live and History. */
+/** Time-colour preset, shared by Live and History. */
 export function useTracePalette() {
   const [palette, setPalette] = useState(readPalette);
   useEffect(() => {

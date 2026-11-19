@@ -21,8 +21,8 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 
 | Key | Content | Default |
 |---|---|---|
-| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses | core `display::DisplaySettings` |
-| `live.trace_palette` | Time colours: `oosst` or `classic` | `oosst` |
+| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses, palette, custom colour intervals | core `display::DisplaySettings` |
+| `live.trace_palette` | Time colours: `oosst`, `classic` or `custom` (the intervals of `target.display`) | `display.trace_color_preset` |
 | `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
 | `live.smooth_zoom` | Smooth zoom on/off | `display.smooth_zoom` (on) |
 | `live.show_interpolated` | `dashed`, `solid` or `hidden` | `display.show_interpolated` |
@@ -458,6 +458,13 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 - **Shot markers:** none, last shot, current/selected series, all session shots, or one selected shot.
 - **Crosses:** the live **average aiming point** (AAP, cyan ×) of the control window, with a dashed AAP→shot line once the shot is known, and optionally the session **MPI** (yellow +, the 10a0 centre).
 - A **CVD-safe palette** variant exists for every mode.
+- *Implementation (2026-11-18, FR-PAR-002):* the core time colour model (`time_colors::TimeColorModel`) holds both presets and the custom intervals. The trace colour list has the choice "Time · Custom intervals". The first choice copies the intervals of "OOSST default" into `display.trace_colors`. The display options then show the interval editor:
+  - The before-shot colour and the after-shot colour.
+  - One row per interval: begin (ms), end (ms), colour and Remove.
+  - Add interval adds [−300, 0) ms with the after-shot colour.
+  - Each change saves the intervals at once. The core refuses an interval that does not begin before it ends, and the editor shows the message.
+  - The legend shows "Before", one entry per interval ("−0.3 to 0 s") and "After".
+- *Implementation (2026-11-18):* the palette choice is in the display options. The CVD-safe palette is the Okabe–Ito set without black. In time mode, each colour changes to the nearest palette colour (RGB distance). Score zones use their own safe set (10 bluish green, 9 sky blue, 8 yellow, 7 orange, ≤ 6 vermillion). Speed uses blue → sky blue → yellow → orange → vermillion. With the CVD palette, the colour inputs of the interval editor offer the palette colours.
 - **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed. The core marks a connected segment as interpolated when at least one sample is missing (span > 1.5 × median sample interval) and the span is not more than `trace.interp_max_ms` (`InterpolationLimits`, the same limit as the tracker's `interpolated_join`).
 - **Layers (implementation):** the target face is a cached bitmap per view geometry. The trace layer appends the new segments. It is drawn again only when the drawn trace is not a prefix of the new trace (recolouring at the shot, history clipping, a new episode). Shots, crosses and overlays are drawn on each frame. `window.__oosstRender` records the draw time per frame for NFR-PERF-005.
 

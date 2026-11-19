@@ -21,6 +21,7 @@ pub mod settings;
 pub mod simulator;
 pub mod stream;
 pub mod targets;
+pub mod time_colors;
 pub mod trace;
 pub mod vision;
 pub mod wizard;

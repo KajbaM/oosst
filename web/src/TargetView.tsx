@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
-import { group_summary_json } from '../pkg/oosst_wasm';
+import { group_summary_json, preset_trace_colors_json } from '../pkg/oosst_wasm';
 import { useDisplayPreferences, useTracePalette, type DisplayPreferences } from './displayPreferences';
 import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
+import TraceColorEditor from './TraceColorEditor';
 import { t } from './i18n';
 import { formatScore } from './score';
 import { boundsAt, defaultAt, enumAt } from './settingsSchema';
@@ -103,6 +104,8 @@ const loopCodec = jsonCodec(
     typeof (value as LoopWindow).after_ms === 'number',
 );
 const COLOR_CYCLE = ['oosst', 'classic', 'speed', 'score', 'group'] as const;
+// Control time C (`metrics.control_time_ms`) for a trace that has none yet.
+const controlDefaultUs = defaultAt<number>('metrics.control_time_ms') * 1000;
 const OVERLAY_LABELS: Record<GroupOverlayKind, string> = {
   mpi: 'MPI cross',
   enclosing_circle: 'Enclosing circle',
@@ -330,8 +333,13 @@ export default function TargetView({
   );
   // The MPI cross is the session MPI: the absolute-ten centre of 10a0.
   const sessionGroup = useMemo(() => groupGeometry(shots), [shots]);
+  // The custom intervals apply only while the custom preset is on (FR-PAR-002).
+  const styleSettings = useMemo(
+    () => ({ ...display, trace_colors: palette === 'custom' ? display.trace_colors : null }),
+    [display, palette],
+  );
   const displayTrace =
-    renderStyled?.(display, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0, classic) ??
+    renderStyled?.(styleSettings, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0, classic) ??
     (playhead === null ? trace : (renderReplay(playhead, classic) ?? trace));
   const colorChoice = display.color_mode === 'time' ? palette : display.color_mode;
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
@@ -760,14 +768,25 @@ export default function TargetView({
             value={colorChoice}
             onChange={(event) => {
               const value = event.target.value;
-              if (value === 'oosst' || value === 'classic') {
+              if (value === 'oosst' || value === 'classic' || value === 'custom') {
                 setPalette(value);
-                setDisplay({ color_mode: 'time' });
+                // A new custom preset starts from the OOSST default intervals.
+                const seed =
+                  value === 'custom' && !display.trace_colors
+                    ? (JSON.parse(
+                        preset_trace_colors_json(
+                          false,
+                          Math.round((trace?.control_us ?? controlDefaultUs) / 1000),
+                        ),
+                      ) as DisplayPreferences['trace_colors'])
+                    : display.trace_colors;
+                setDisplay({ color_mode: 'time', trace_colors: seed });
               } else setDisplay({ color_mode: value as DisplayPreferences['color_mode'] });
             }}
           >
             <option value="oosst">Time · OOSST</option>
             <option value="classic">Time · SCATT classic</option>
+            <option value="custom">{t('target.traceColorsCustom')}</option>
             <option value="speed">Movement speed</option>
             <option value="score">Score zone</option>
             <option value="group">Distance from group center</option>
@@ -971,6 +990,26 @@ export default function TargetView({
               />
               Fade between colors
             </label>
+            <label title={t('target.paletteTitle')}>
+              {t('target.palette')}
+              <select
+                aria-label={t('target.palette')}
+                value={display.palette}
+                onChange={(event) =>
+                  setDisplay({ palette: event.target.value as DisplayPreferences['palette'] })
+                }
+              >
+                <option value="default">{t('target.paletteDefault')}</option>
+                <option value="cvd_safe">{t('target.paletteCvd')}</option>
+              </select>
+            </label>
+            {display.color_mode === 'time' && palette === 'custom' && display.trace_colors && (
+              <TraceColorEditor
+                value={display.trace_colors}
+                cvd={display.palette === 'cvd_safe'}
+                onChange={(next) => setDisplay({ trace_colors: next })}
+              />
+            )}
             <label title={t('target.smoothZoomTitle')}>
               <input
                 type="checkbox"
@@ -1243,6 +1282,7 @@ export default function TargetView({
           data-aap-x={live?.aap_x_mm ?? ''}
           data-aap-y={live?.aap_y_mm ?? ''}
           data-fade-colors={display.fade_colors}
+          data-palette={display.palette}
           data-shot-scope={display.shot_scope}
           data-outside-required-us={trace?.outside_required_us ?? 0}
           data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}

@@ -221,27 +221,46 @@ impl LiveTrace {
         let settings: oosst_core::display::DisplaySettings = serde_json::from_str(settings_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         settings.validate().map_err(JsValue::from_str)?;
+        // The custom colours and the palette come from the settings
+        // (FR-PAR-002); the core draws the segments.
+        let colors = settings.time_colors(classic, self.inner.control_us());
+        let full = self.inner.render_with(&colors);
         let (render, speed_max) = if playhead_us.is_finite() && playhead_us >= 0.0 {
             // Replay keeps the complete trace's speed scale.
             (
-                self.inner.render_at(classic, playhead_us as i64),
-                Some(oosst_core::display::trace_speed_max(
-                    &self.inner.render(classic),
-                )),
+                self.inner.render_at_with(&colors, playhead_us as i64),
+                Some(oosst_core::display::trace_speed_max(&full)),
             )
         } else {
-            (self.inner.render(classic), None)
+            (full, None)
         };
-        serde_json::to_string(&oosst_core::display::style_trace(
+        serde_json::to_string(&oosst_core::display::style_trace_with(
             render,
             &settings,
             &target,
-            classic,
+            &colors,
             (center_x, center_y),
             speed_max,
         ))
         .map_err(|error| JsValue::from_str(&error.to_string()))
     }
+}
+
+/// The colour intervals of a preset as a `display.trace_colors` value: the
+/// start of a custom preset (FR-PAR-002). `classic` selects "SCATT
+/// classic"; `control_ms` is the control time C.
+#[wasm_bindgen]
+pub fn preset_trace_colors_json(classic: bool, control_ms: u32) -> Result<String, JsValue> {
+    let model =
+        oosst_core::time_colors::TimeColorModel::preset(classic, i64::from(control_ms) * 1000);
+    serde_json::to_string(&model.to_settings())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+/// The colours of the colour-vision-safe palette (`display.palette`).
+#[wasm_bindgen]
+pub fn cvd_palette_json() -> String {
+    serde_json::to_string(&oosst_core::time_colors::CVD_PALETTE).unwrap_or_default()
 }
 
 #[wasm_bindgen]

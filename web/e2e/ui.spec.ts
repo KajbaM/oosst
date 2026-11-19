@@ -826,3 +826,77 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   expect(classic[2]).toBeGreaterThan(0);
   await expect(page.getByLabel('Trace color legend')).toContainText('-0.2 to 0 s');
 });
+
+const storedDisplay = (page: Page) =>
+  page.evaluate(
+    () => JSON.parse(localStorage.getItem('oosst.v1.view.target.display') ?? '{}') as Record<string, unknown>,
+  );
+
+test('E2E-17 custom colour-interval preset and the CVD palette recolour the trace', async ({ page }) => {
+  // The mock sends on the socket of the current page, also after the reload.
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  const cyan = '#00ffff';
+  const cvd = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'];
+  // The custom preset starts from the OOSST default intervals.
+  await page.getByLabel('Trace colors', { exact: true }).selectOption('custom');
+  await page.locator('.display-options > summary').click();
+  const editor = page.getByRole('group', { name: 'Custom trace colors' });
+  await expect(editor.locator('[data-interval]')).toHaveCount(3);
+  await editor.getByRole('button', { name: 'Add interval' }).click();
+  await expect(editor.getByLabel('Interval 4 begin (ms)')).toHaveValue('-300');
+  await expect(editor.getByLabel('Interval 4 end (ms)')).toHaveValue('0');
+  await editor.getByLabel('Interval 4 color').fill(cyan);
+  await page.locator('.display-options > summary').click();
+  const stored = await storedDisplay(page);
+  expect((stored.trace_colors as { intervals: unknown[] }).intervals[3]).toEqual({
+    begin_ms: -300,
+    end_ms: 0,
+    color: cyan,
+  });
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.trace_palette'))).toBe('custom');
+
+  const shoot = async () => {
+    aims(mock, 0, 200, wiggle);
+    await expect(canvas).toHaveAttribute('data-trace-points', '201');
+    const [x_mm, y_mm] = wiggle(200);
+    mock.send({
+      type: 'shot',
+      seq: 1,
+      t_us: 2_000_000,
+      data: { number: 1, t_us: 2_000_000, x_mm, y_mm, score_int: 10, score_tenths: 102, inner_ten: false },
+    });
+    await expect(canvas).toHaveAttribute('data-trace-shot-us', '2000000');
+    aims(mock, 201, 340, wiggle);
+    await expect(canvas).toHaveAttribute('data-trace-points', '341');
+  };
+  await shoot();
+  // The interval [−300, 0) ms is cyan. It wins over the blue band [−250, 0) ms.
+  await expect(canvas).toHaveAttribute('data-trace-colors', /#00ffff/);
+  await expect(canvas).not.toHaveAttribute('data-trace-colors', /#2687ed/);
+  const [cyanPixels, yellow, blue] = await pixelCount(page, [cyan, '#f2c230', '#2687ed']);
+  expect(cyanPixels).toBeGreaterThan(0);
+  expect(yellow).toBeGreaterThan(0);
+  expect(blue).toBe(0);
+  await expect(page.getByLabel('Trace color legend')).toContainText('-0.3 to 0 s');
+
+  // The preset is saved per client: a reload keeps it.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'UI fixture', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Trace colors', { exact: true })).toHaveValue('custom');
+  // The CVD palette takes every interval colour from the safe palette.
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Trace palette').selectOption('cvd_safe');
+  await expect(page.getByRole('group', { name: 'Custom trace colors' })).toContainText('nearest safe color');
+  await page.locator('.display-options > summary').click();
+  expect((await storedDisplay(page)).palette).toBe('cvd_safe');
+  await shoot();
+  const colors = ((await canvas.getAttribute('data-trace-colors')) ?? '').split(',');
+  expect(colors.length).toBeGreaterThan(2);
+  for (const color of colors) expect(cvd).toContain(color);
+  const [cyanAfter, safeBlue] = await pixelCount(page, [cyan, '#56b4e9']);
+  expect(cyanAfter).toBe(0);
+  expect(safeBlue).toBeGreaterThan(0);
+});

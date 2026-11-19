@@ -1,3 +1,4 @@
+use crate::time_colors::TimeColorModel;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -166,81 +167,21 @@ fn default_control_us() -> i64 {
     i64::from(crate::metrics::default_control_ms()) * 1000
 }
 
-/// Start of the blue "release" band before the shot, in µs.
-fn release_band_us(classic: bool) -> i64 {
-    if classic {
-        -200_000
-    } else {
-        -250_000
-    }
-}
-
-/// Seconds formatted without a trailing `.0` ("1", "2.5").
-fn seconds_label(us: i64) -> String {
-    let ms = (us.abs() + 500) / 1000;
-    let text = format!("{}.{:03}", ms / 1000, ms % 1000);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
-/// Time-colour legend for a control interval (`control_us`, µs).
-pub fn time_legend(classic: bool, control_us: i64) -> Vec<LegendEntry> {
-    let control = seconds_label(control_us);
-    let release = seconds_label(release_band_us(classic));
-    let mut legend = vec![
-        LegendEntry::new("Before", "#29a34a"),
-        LegendEntry::new(format!("-{control} to -{release} s"), "#f2c230"),
-        LegendEntry::new(format!("-{release} to 0 s"), "#2687ed"),
-    ];
-    if classic {
-        legend.push(LegendEntry::new("After", "#ed3939"));
-    } else {
-        legend.push(LegendEntry::new("0 to +1 s", "#ed3939"));
-        legend.push(LegendEntry::new("After +1 s", "#d83bd2"));
-    }
-    legend
-}
-
-/// Boundaries (relative to the shot, µs) where the time colour changes.
-pub fn time_boundaries(classic: bool, control_us: i64) -> Vec<i64> {
-    let mut edges = vec![
-        -control_us.max(-release_band_us(classic)),
-        release_band_us(classic),
-        0,
-    ];
-    if !classic {
-        edges.push(1_000_000);
-    }
-    edges.dedup();
-    edges
-}
-
-pub fn time_color(t_us: i64, shot_t_us: Option<i64>, classic: bool) -> &'static str {
+pub fn time_color(t_us: i64, shot_t_us: Option<i64>, classic: bool) -> String {
     time_color_with(t_us, shot_t_us, classic, default_control_us())
 }
 
-/// Time colour with the yellow band starting at the control interval C
-/// (`control_us`) before the shot (FR-LIVE-002, docs/13).
+/// Time colour of a preset with the yellow band starting at the control
+/// interval C (`control_us`) before the shot (FR-LIVE-002, docs/13).
 pub fn time_color_with(
     t_us: i64,
     shot_t_us: Option<i64>,
     classic: bool,
     control_us: i64,
-) -> &'static str {
-    let Some(shot) = shot_t_us else {
-        return "#29a34a";
-    };
-    let relative = t_us.saturating_sub(shot);
-    if relative < -control_us {
-        "#29a34a"
-    } else if relative < release_band_us(classic) {
-        "#f2c230"
-    } else if relative < 0 {
-        "#2687ed"
-    } else if classic || relative < 1_000_000 {
-        "#ed3939"
-    } else {
-        "#d83bd2"
-    }
+) -> String {
+    TimeColorModel::preset(classic, control_us)
+        .color_at(t_us, shot_t_us)
+        .to_owned()
 }
 
 /// The span range (µs, exclusive start, inclusive end) of a connected
@@ -675,20 +616,27 @@ impl LiveTrace {
     }
 
     pub fn render(&self, classic: bool) -> TraceRender {
+        self.render_with(&TimeColorModel::preset(classic, self.control_us()))
+    }
+
+    /// Renders the trace with a time colour model (FR-PAR-002).
+    pub fn render_with(&self, colors: &TimeColorModel) -> TraceRender {
         let control_us = self.control_us();
-        let color_at = |t_us: i64| time_color_with(t_us, self.shot_t_us, classic, control_us);
-        let bridged = interpolated_span_us(self.points.iter().copied());
+        let color_at = |t_us: i64| colors.color_at(t_us, self.shot_t_us).to_owned();
+        let points: Vec<TracePoint> = self.points.iter().copied().collect();
+        let boundaries = colors.boundaries();
+        let bridged = interpolated_span_us(points.iter().copied());
         let mut segments = Vec::new();
         let mut previous: Option<TracePoint> = None;
-        for point in self.points.iter().copied() {
+        for point in points.iter().copied() {
             if let Some(start) = previous.filter(|_| !point.break_before) {
                 let span = point.t_us.saturating_sub(start.t_us);
                 let interpolated = point.interpolated_join
                     || bridged.is_some_and(|(above, up_to)| span > above && span <= up_to);
                 let mut from = start;
                 if let Some(shot) = self.shot_t_us {
-                    for boundary in time_boundaries(classic, control_us) {
-                        let at = shot.saturating_add(boundary);
+                    for boundary in &boundaries {
+                        let at = shot.saturating_add(*boundary);
                         if start.t_us < at && at < point.t_us {
                             let fraction =
                                 (at - start.t_us) as f64 / (point.t_us - start.t_us) as f64;
@@ -701,8 +649,8 @@ impl LiveTrace {
                             segments.push(TraceSegment {
                                 from,
                                 to,
-                                color: color_at(from.t_us).to_owned(),
-                                end_color: color_at(from.t_us).to_owned(),
+                                color: color_at(from.t_us),
+                                end_color: color_at(from.t_us),
                                 interpolated,
                             });
                             from = to;
@@ -712,14 +660,14 @@ impl LiveTrace {
                 segments.push(TraceSegment {
                     from,
                     to: point,
-                    color: color_at(from.t_us).to_owned(),
-                    end_color: color_at(from.t_us).to_owned(),
+                    color: color_at(from.t_us),
+                    end_color: color_at(from.t_us),
                     interpolated,
                 });
             }
             previous = Some(point);
         }
-        let legend = time_legend(classic, control_us);
+        let legend = colors.legend();
         TraceRender {
             ghost_shot_t_us: self.ghost.as_ref().and_then(|ghost| ghost.shot_t_us),
             outside_elapsed_us: self
@@ -749,15 +697,15 @@ impl LiveTrace {
             ghost_segments: self
                 .ghost
                 .as_ref()
-                .map_or_else(Vec::new, |ghost| ghost.render(classic).segments),
+                .map_or_else(Vec::new, |ghost| ghost.render_with(colors).segments),
             ghost_points: self.ghost.as_ref().map_or(0, |ghost| ghost.points.len()),
             segments,
             points: self.points.len(),
             first_t_us: self.points.front().map(|point| point.t_us),
             last_t_us: self.points.back().map(|point| point.t_us),
             shot_t_us: self.shot_t_us,
-            head: self.points.back().copied(),
-            head_color: color_at(self.points.back().map_or(0, |point| point.t_us)).to_owned(),
+            head: points.last().copied(),
+            head_color: color_at(points.last().map_or(0, |point| point.t_us)),
             legend,
             gradient: None,
             control_us,
@@ -765,7 +713,15 @@ impl LiveTrace {
     }
 
     pub fn render_at(&self, classic: bool, playhead_us: i64) -> TraceRender {
-        let mut render = self.render(classic);
+        self.render_at_with(
+            &TimeColorModel::preset(classic, self.control_us()),
+            playhead_us,
+        )
+    }
+
+    /// [`Self::render_with`] up to the replay playhead.
+    pub fn render_at_with(&self, colors: &TimeColorModel, playhead_us: i64) -> TraceRender {
+        let mut render = self.render_with(colors);
         render.segments.retain_mut(|segment| {
             if segment.from.t_us > playhead_us {
                 return false;
@@ -791,8 +747,7 @@ impl LiveTrace {
                     .copied()
                     .filter(|point| point.t_us <= playhead_us)
             });
-        render.head_color =
-            time_color_with(playhead_us, self.shot_t_us, classic, self.control_us()).to_owned();
+        render.head_color = colors.color_at(playhead_us, self.shot_t_us).to_owned();
         render
     }
 }

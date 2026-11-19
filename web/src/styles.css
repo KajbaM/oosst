@@ -570,6 +570,34 @@ button {
   outline: 2px solid #96ce7c;
   outline-offset: 2px;
 }
+.trace-color-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #465148;
+  border-radius: 3px;
+}
+.trace-color-editor legend {
+  padding: 0 4px;
+  color: #e8e9e3;
+}
+.trace-color-help {
+  margin: 0;
+  color: #9aa49c;
+}
+.trace-color-ends,
+.trace-color-interval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.trace-color-editor > .button {
+  align-self: flex-start;
+}
 .trace-settings-row {
   display: flex;
   flex-wrap: wrap;

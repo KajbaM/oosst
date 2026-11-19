@@ -1,10 +1,11 @@
-use crate::settings::{Settings, ShowShots};
+use crate::settings::{Palette, Settings, ShowShots, TraceColors};
 use crate::{
     live::{smoothed_speeds, SpeedVertex, DISPLAY_SPEED_HALF_WINDOW_US},
     score_shot,
+    time_colors::{validate_trace_colors, TimeColorModel},
     trace::{
-        time_boundaries, time_color_with, GradientLegend, GradientStop, GradientTick, LegendEntry,
-        TracePoint, TraceRender, TraceSegment,
+        GradientLegend, GradientStop, GradientTick, LegendEntry, TracePoint, TraceRender,
+        TraceSegment,
     },
     Target,
 };
@@ -37,6 +38,12 @@ pub struct DisplaySettings {
     pub show_aap: bool,
     /// Draw the group MPI (absolute-ten centre).
     pub show_mpi: bool,
+    /// `display.palette`: `cvd_safe` takes every trace colour from the
+    /// colour-vision-safe palette (FR-PAR-002, docs/13 §10.2).
+    pub palette: Palette,
+    /// `display.trace_colors`: the custom colour intervals. `null` uses the
+    /// preset (FR-PAR-002).
+    pub trace_colors: Option<TraceColors>,
 }
 
 /// The `color_mode` name of this struct for a schema `display.color_mode`.
@@ -50,11 +57,12 @@ pub fn color_mode_name(mode: crate::settings::ColorMode) -> &'static str {
     }
 }
 
-/// The line width, the colour mode, the speed colour range and the shot
-/// scope come from the settings schema (`display.trace_line_width_px`,
-/// `display.color_mode`, `display.speed_max_rings_per_s`,
-/// `display.show_shots`; A3, NFR-MAIN-003). The other fields have no schema
-/// key yet.
+/// The line width, the colour mode, the speed colour range, the shot
+/// scope, the palette and the custom colours come from the settings schema
+/// (`display.trace_line_width_px`, `display.color_mode`,
+/// `display.speed_max_rings_per_s`, `display.show_shots`, `display.palette`,
+/// `display.trace_colors`; A3, NFR-MAIN-003). The other fields have no
+/// schema key yet.
 impl Default for DisplaySettings {
     fn default() -> Self {
         let schema = crate::settings::DisplaySettings::default();
@@ -71,6 +79,8 @@ impl Default for DisplaySettings {
             max_trace_s: 0.0,
             show_aap: true,
             show_mpi: false,
+            palette: schema.palette,
+            trace_colors: schema.trace_colors,
         }
     }
 }
@@ -129,7 +139,23 @@ impl DisplaySettings {
         if !self.max_trace_s.is_finite() || !(0.0..=MAX_TRACE_S_LIMIT).contains(&self.max_trace_s) {
             return Err("Invalid maximum trace length");
         }
+        if let Some(colors) = &self.trace_colors {
+            validate_trace_colors(colors)?;
+        }
         Ok(())
+    }
+
+    /// The time colour model: the custom colours when set, else the preset
+    /// (`classic`), in the colour-vision-safe palette when selected.
+    pub fn time_colors(&self, classic: bool, control_us: i64) -> TimeColorModel {
+        let model = self.trace_colors.as_ref().map_or_else(
+            || TimeColorModel::preset(classic, control_us),
+            TimeColorModel::custom,
+        );
+        match self.palette {
+            Palette::Default => model,
+            Palette::CvdSafe => model.cvd_safe(),
+        }
     }
 }
 
@@ -155,20 +181,42 @@ const SPEED_STOPS: [(f64, &str); 5] = [
     (1.0, "#e5383b"),
 ];
 
+/// Colour-vision-safe speed stops: blue to vermillion (Okabe–Ito).
+const CVD_SPEED_STOPS: [(f64, &str); 5] = [
+    (0.0, "#0072b2"),
+    (0.25, "#56b4e9"),
+    (0.5, "#f0e442"),
+    (0.75, "#e69f00"),
+    (1.0, "#d55e00"),
+];
+
+fn speed_stops(palette: Palette) -> &'static [(f64, &'static str); 5] {
+    match palette {
+        Palette::Default => &SPEED_STOPS,
+        Palette::CvdSafe => &CVD_SPEED_STOPS,
+    }
+}
+
 /// Colour of a speed as a fraction of the scale maximum.
 pub fn speed_color(fraction: f64) -> String {
+    speed_color_in(Palette::Default, fraction)
+}
+
+/// [`speed_color`] in a palette.
+pub fn speed_color_in(palette: Palette, fraction: f64) -> String {
+    let stops = speed_stops(palette);
     let fraction = if fraction.is_finite() {
         fraction.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    for pair in SPEED_STOPS.windows(2) {
+    for pair in stops.windows(2) {
         let ((start, from), (end, to)) = (pair[0], pair[1]);
         if fraction <= end {
             return blend(from, to, (fraction - start) / (end - start));
         }
     }
-    SPEED_STOPS[SPEED_STOPS.len() - 1].1.to_owned()
+    stops[stops.len() - 1].1.to_owned()
 }
 
 /// A "nice" tick step (1, 2, 2.5 or 5 × 10^k) giving about five ticks.
@@ -193,6 +241,11 @@ fn trim_number(text: &str) -> String {
 
 /// Legend for the speed scale `[0, maximum]` mm/s.
 pub fn speed_legend(maximum: f64) -> GradientLegend {
+    speed_legend_in(Palette::Default, maximum)
+}
+
+/// [`speed_legend`] in a palette.
+pub fn speed_legend_in(palette: Palette, maximum: f64) -> GradientLegend {
     let maximum = if maximum.is_finite() && maximum > 0.0 {
         maximum
     } else {
@@ -223,7 +276,7 @@ pub fn speed_legend(maximum: f64) -> GradientLegend {
         title: "Speed".into(),
         unit: "mm/s".into(),
         max: maximum,
-        stops: SPEED_STOPS
+        stops: speed_stops(palette)
             .iter()
             .map(|(offset, color)| GradientStop {
                 offset: *offset,
@@ -234,22 +287,38 @@ pub fn speed_legend(maximum: f64) -> GradientLegend {
     }
 }
 
-fn zone(target: &Target, point: TracePoint, center: (f64, f64)) -> String {
-    let score = score_shot(
+/// Score-zone colours for 10, 9, 8, 7 and 6 or lower.
+const ZONE_COLORS: [&str; 5] = ["#29a34a", "#a3d638", "#f2c230", "#f08c32", "#ed3939"];
+/// Colour-vision-safe score-zone colours (Okabe–Ito).
+const CVD_ZONE_COLORS: [&str; 5] = ["#009e73", "#56b4e9", "#f0e442", "#e69f00", "#d55e00"];
+
+fn zone_colors(palette: Palette) -> &'static [&'static str; 5] {
+    match palette {
+        Palette::Default => &ZONE_COLORS,
+        Palette::CvdSafe => &CVD_ZONE_COLORS,
+    }
+}
+
+/// Integer score of an aim point measured from `center`.
+fn zone_score(target: &Target, point: TracePoint, center: (f64, f64)) -> u8 {
+    score_shot(
         target,
         point.x_mm - center.0,
         point.y_mm - center.1,
         target.default_projectile_diameter_mm,
     )
-    .map_or(0, |score| score.score_int);
-    match score {
-        10.. => "#29a34a",
-        9 => "#a3d638",
-        8 => "#f2c230",
-        7 => "#f08c32",
-        _ => "#ed3939",
-    }
-    .to_owned()
+    .map_or(0, |score| score.score_int)
+}
+
+fn zone(target: &Target, point: TracePoint, center: (f64, f64), palette: Palette) -> String {
+    let index = match zone_score(target, point, center) {
+        10.. => 0,
+        9 => 1,
+        8 => 2,
+        7 => 3,
+        _ => 4,
+    };
+    zone_colors(palette)[index].to_owned()
 }
 
 /// Ring width w (10 to 9 ring radius difference) in mm.
@@ -269,7 +338,11 @@ fn ring_width(target: &Target) -> f64 {
 
 struct ColorContext<'a> {
     shot: Option<i64>,
+    // Only the test helper `color` reads the preset choice and the control
+    // time. `style_trace_with` uses its time colour model instead.
+    #[cfg_attr(not(test), allow(dead_code))]
     classic: bool,
+    #[cfg_attr(not(test), allow(dead_code))]
     control_us: i64,
     settings: &'a DisplaySettings,
     target: &'a Target,
@@ -277,18 +350,30 @@ struct ColorContext<'a> {
     speed_max: f64,
 }
 
+#[cfg(test)]
 fn color(point: TracePoint, speed: f64, context: &ColorContext<'_>) -> String {
+    let model = context
+        .settings
+        .time_colors(context.classic, context.control_us);
+    color_with(point, speed, context, &model)
+}
+
+fn color_with(
+    point: TracePoint,
+    speed: f64,
+    context: &ColorContext<'_>,
+    model: &TimeColorModel,
+) -> String {
     let settings = context.settings;
     match settings.color_mode.as_str() {
-        "speed" => speed_color(speed / context.speed_max),
-        "score" => zone(context.target, point, (0.0, 0.0)),
-        "group" => zone(context.target, point, context.center),
+        "speed" => speed_color_in(settings.palette, speed / context.speed_max),
+        "score" => zone(context.target, point, (0.0, 0.0), settings.palette),
+        "group" => zone(context.target, point, context.center, settings.palette),
         _ => {
-            let at_time =
-                |t_us| time_color_with(t_us, context.shot, context.classic, context.control_us);
+            let at_time = |t_us| model.color_at(t_us, context.shot);
             if settings.fade_colors {
                 if let Some(shot) = context.shot {
-                    for edge in time_boundaries(context.classic, context.control_us) {
+                    for edge in model.boundaries() {
                         let at = shot.saturating_add(edge);
                         if (at.saturating_sub(50_000)..=at.saturating_add(50_000))
                             .contains(&point.t_us)
@@ -384,10 +469,25 @@ fn clip_history(segments: &mut Vec<TraceSegment>, end_us: i64, window_us: i64) {
 /// (FR-LIVE-002). `speed_max` overrides the automatic speed scale (replay
 /// passes the complete trace's maximum).
 pub fn style_trace(
-    mut render: TraceRender,
+    render: TraceRender,
     settings: &DisplaySettings,
     target: &Target,
     classic: bool,
+    center: (f64, f64),
+    speed_max: Option<f64>,
+) -> TraceRender {
+    let colors = settings.time_colors(classic, render.control_us);
+    style_trace_with(render, settings, target, &colors, center, speed_max)
+}
+
+/// [`style_trace`] with a time colour model. Render the trace with the same
+/// model ([`crate::trace::LiveTrace::render_with`]), so that the segments
+/// break at the edges of its intervals.
+pub fn style_trace_with(
+    mut render: TraceRender,
+    settings: &DisplaySettings,
+    target: &Target,
+    colors: &TimeColorModel,
     center: (f64, f64),
     speed_max: Option<f64>,
 ) -> TraceRender {
@@ -403,7 +503,7 @@ pub fn style_trace(
     };
     let context = ColorContext {
         shot: render.shot_t_us,
-        classic,
+        classic: false,
         control_us: render.control_us,
         settings,
         target,
@@ -413,9 +513,9 @@ pub fn style_trace(
     let style_segments = |segments: &mut [TraceSegment], context: &ColorContext<'_>| {
         let speeds = segment_speeds(segments);
         for (segment, (start, end)) in segments.iter_mut().zip(speeds) {
-            segment.color = color(segment.from, start, context);
+            segment.color = color_with(segment.from, start, context, colors);
             segment.end_color = if settings.fade_colors {
-                color(segment.to, end, context)
+                color_with(segment.to, end, context, colors)
             } else {
                 segment.color.clone()
             };
@@ -433,7 +533,7 @@ pub fn style_trace(
         let speed = segment_speeds(&render.segments)
             .last()
             .map_or(0.0, |speeds| speeds.1);
-        render.head_color = color(head, speed, &context);
+        render.head_color = color_with(head, speed, &context, colors);
     }
     if settings.max_trace_s > 0.0 {
         let window_us = (settings.max_trace_s * 1_000_000.0) as i64;
@@ -446,15 +546,16 @@ pub fn style_trace(
     }
     if settings.color_mode == "speed" {
         render.legend = Vec::new();
-        render.gradient = Some(speed_legend(speed_max));
-    } else if settings.color_mode != "time" {
-        render.legend = vec![
-            LegendEntry::new("10", "#29a34a"),
-            LegendEntry::new("9", "#a3d638"),
-            LegendEntry::new("8", "#f2c230"),
-            LegendEntry::new("7", "#f08c32"),
-            LegendEntry::new("6 or lower", "#ed3939"),
-        ];
+        render.gradient = Some(speed_legend_in(settings.palette, speed_max));
+    } else if settings.color_mode == "time" {
+        render.legend = colors.legend();
+    } else {
+        let zones = zone_colors(settings.palette);
+        render.legend = ["10", "9", "8", "7", "6 or lower"]
+            .into_iter()
+            .zip(zones.iter())
+            .map(|(label, color)| LegendEntry::new(label, *color))
+            .collect();
     }
     render
 }
@@ -719,3 +820,7 @@ mod tests {
         assert_eq!(styled.ghost_segments[0].color, "#2687ed");
     }
 }
+
+#[cfg(test)]
+#[path = "display_palette_tests.rs"]
+mod palette_tests;
