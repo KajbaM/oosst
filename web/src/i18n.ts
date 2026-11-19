@@ -726,6 +726,8 @@ const en = {
   'traceColors.add': 'Add interval',
   'traceColors.empty': 'No intervals. The trace uses the before and after colors.',
   'traceColors.notInteger': 'Each begin and end must be a whole number of ms.',
+  'shortcuts.fullscreen': 'Full screen',
+  'shortcuts.fullscreenError': 'Full screen is not available: {message}',
   'gestures.title': 'Mouse and touch',
   'gestures.wheel': 'Wheel',
   'gestures.wheelAction': 'Zoom about the pointer',

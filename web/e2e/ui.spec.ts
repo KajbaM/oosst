@@ -307,6 +307,24 @@ test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'auto');
 });
 
+test('FR-UI-003 F11 toggles full screen and the help overlay lists it', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+  expect(await fullscreen()).toBe(false);
+  await page.keyboard.press('F11');
+  await expect.poll(fullscreen).toBe(true);
+  await page.keyboard.press('F11');
+  await expect.poll(fullscreen).toBe(false);
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  const row = help.locator('[data-action="fullscreen"]');
+  await expect(row).toContainText('Full screen');
+  await expect(row.locator('kbd')).toHaveText('F11');
+  // Ctrl+P stays free for the PDF report (M8).
+  await expect(help.locator('kbd', { hasText: 'Ctrl+P' })).toHaveCount(0);
+});
+
 test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);

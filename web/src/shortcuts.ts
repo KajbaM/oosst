@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { t } from './i18n';
 import { jsonCodec, useViewSetting } from './viewSettings';
 
 /**
@@ -48,6 +49,7 @@ export type ShortcutAction =
   | 'previous_shot'
   | 'next_shot'
   | 'escape'
+  | 'fullscreen'
   | 'help';
 
 export interface ShortcutDefinition {
@@ -105,10 +107,26 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'score_mode', group: 'View', label: 'Decimal ↔ integer scores', keys: ['D'] },
   { action: 'distance_mode', group: 'View', label: 'Distance mode', keys: ['F2'] },
   { action: 'escape', group: 'View', label: 'Close overlay / reset zoom', keys: ['Esc'] },
+  { action: 'fullscreen', group: 'View', label: t('shortcuts.fullscreen'), keys: ['F11'] },
   { action: 'help', group: 'View', label: 'Keyboard shortcuts', keys: ['?'] },
 ];
 
 export type ShortcutBindings = Record<ShortcutAction, string[]>;
+
+/** The part of `document` that the full-screen toggle uses (Fullscreen API). */
+export interface FullscreenDocument {
+  fullscreenElement: Element | null;
+  documentElement: { requestFullscreen: () => Promise<void> };
+  exitFullscreen: () => Promise<void>;
+}
+
+/**
+ * Toggles full screen for the whole page (FR-UI-003, F11). The promise
+ * rejects when the browser refuses the change.
+ */
+export function toggleFullscreen(target: FullscreenDocument = document): Promise<void> {
+  return target.fullscreenElement ? target.exitFullscreen() : target.documentElement.requestFullscreen();
+}
 
 const isOverrides = (value: unknown): value is Partial<ShortcutBindings> =>
   typeof value === 'object' &&

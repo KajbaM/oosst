@@ -18,7 +18,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
-import { requestJson } from './api';
+import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
 import HistoryView from './HistoryView';
@@ -31,7 +31,13 @@ import { BannerStack, useNotify, type Banner } from './Notifications';
 import NudgePad from './NudgePad';
 import { useScoreMode } from './scoreMode';
 import ShortcutHelp from './ShortcutHelp';
-import { useGlobalShortcuts, useShortcutAction, useShortcutBindings, dispatchShortcut } from './shortcuts';
+import {
+  useGlobalShortcuts,
+  useShortcutAction,
+  useShortcutBindings,
+  dispatchShortcut,
+  toggleFullscreen,
+} from './shortcuts';
 import ShotSummary, { DistancePanel } from './ShotSummary';
 import ShotTable from './ShotTable';
 import { statisticsShots } from './shotNumbers';
@@ -638,6 +644,15 @@ export default function App() {
     const running = snapshot.status === 'running';
     const live = running || snapshot.status === 'paused';
     if (action === 'help') setHelpOpen((open) => !open);
+    else if (action === 'fullscreen')
+      toggleFullscreen().catch((reason: unknown) =>
+        notify({
+          tone: 'warn',
+          label: t('shortcuts.fullscreen'),
+          key: 'fullscreen',
+          text: t('shortcuts.fullscreenError', { message: errorMessage(reason) }),
+        }),
+      );
     else if (action === 'escape') {
       if (helpOpen) setHelpOpen(false);
       else if (creating) setCreating(false);
