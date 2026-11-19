@@ -818,7 +818,9 @@ export type MessageKey = keyof typeof en;
 
 /** Returns the message for `key` with each `{name}` replaced by its value. */
 export function t(key: MessageKey, values: Record<string, string | number> = {}): string {
-  return en[key].replace(/\{(\w+)\}/g, (match: string, name: string) =>
+  // A key that is not in the catalogue shows the key, never an empty string.
+  const message: string = Object.prototype.hasOwnProperty.call(en, key) ? en[key] : key;
+  return message.replace(/\{(\w+)\}/g, (match: string, name: string) =>
     name in values ? String(values[name]) : match,
   );
 }
@@ -826,4 +828,9 @@ export function t(key: MessageKey, values: Record<string, string | number> = {})
 /** Whether the catalogue has a message for `key` (for keys made from data). */
 export function hasMessage(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(en, key);
+}
+
+/** All keys of the catalogue. */
+export function messageKeys(): MessageKey[] {
+  return Object.keys(en) as MessageKey[];
 }
