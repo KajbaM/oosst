@@ -12,8 +12,23 @@ interface NetworkInfo {
   mdns: boolean;
   mdns_state: { state: string; error?: string } | null;
   urls: string[];
+  /** The URLs in rank order, with the interface and the kind (FR-SET-008). */
+  addresses?: StationAddress[];
+  /** The URL in the QR code: `network.qr_host` when available, else the first URL. */
+  qr_url?: string | null;
+  /** The stored `network.qr_host`. */
+  qr_host?: string | null;
+  qr_host_available?: boolean;
   qr_svg: string | null;
   restart_required: boolean;
+}
+
+/** One entry of `addresses` of `GET /api/v1/network` (docs/17 §4.8). */
+interface StationAddress {
+  url: string;
+  host: string;
+  interface: string | null;
+  kind: string;
 }
 
 interface PairedClient {
@@ -142,6 +157,22 @@ export default function NetworkSettings() {
     }
   }
 
+  async function selectQrHost(host: string) {
+    setError('');
+    // Show the new value at once; the reload gives the stored value.
+    setInfo((current) => current && { ...current, qr_host: host || null });
+    try {
+      await requestJson('/api/v1/settings/app', {
+        method: 'PATCH',
+        body: JSON.stringify({ network: { qr_host: host || null } }),
+      });
+      await loadNetwork();
+    } catch (reason) {
+      fail(reason);
+      await loadNetwork().catch(fail);
+    }
+  }
+
   async function addDevice() {
     setError('');
     setMessage('');
@@ -167,7 +198,10 @@ export default function NetworkSettings() {
     }
   }
 
-  const firstUrl = info?.urls[0];
+  const qrUrl = info?.qr_url ?? info?.urls[0];
+  const addresses = info?.addresses ?? [];
+  const qrHost = info?.qr_host ?? '';
+  const qrHostListed = addresses.some((address) => address.host === qrHost);
   return (
     <section className="settings-band network-settings" aria-label={t('network.title')}>
       <div className="settings-section-heading">
@@ -226,14 +260,39 @@ export default function NetworkSettings() {
               ))}
             </ul>
           </div>
-          {info.qr_svg && firstUrl && (
-            <img
-              className="network-qr"
-              src={svgSource(info.qr_svg)}
-              alt={t('network.qr', { url: firstUrl })}
-            />
+          {info.qr_svg && qrUrl && (
+            <img className="network-qr" src={svgSource(info.qr_svg)} alt={t('network.qr', { url: qrUrl })} />
           )}
         </div>
+      )}
+      {info && addresses.length > 0 && (
+        <label className="network-qr-host" title={t('network.qrHostHelp')}>
+          {t('network.qrHost')}
+          <select
+            data-setting-key="network.qr_host"
+            aria-label={t('network.qrHost')}
+            value={qrHost}
+            onChange={(event) => void selectQrHost(event.target.value)}
+          >
+            <option value="">{t('network.qrHostAuto', { url: info.urls[0] ?? '' })}</option>
+            {addresses.map((address) => (
+              <option key={address.url} value={address.host}>
+                {address.interface
+                  ? t('network.qrHostOption', { url: address.url, interface: address.interface })
+                  : address.url}
+              </option>
+            ))}
+            {qrHost && !qrHostListed && (
+              <option value={qrHost}>{t('network.qrHostUnavailable', { host: qrHost })}</option>
+            )}
+          </select>
+          <small>{t('network.qrHostHelp')}</small>
+        </label>
+      )}
+      {info?.lan_enabled && info.qr_host && info.qr_host_available === false && (
+        <p className="network-note" role="status" aria-label={t('network.qrHostMissingLabel')}>
+          {t('network.qrHostMissing', { host: info.qr_host, url: qrUrl ?? '' })}
+        </p>
       )}
 
       <h3>{t('network.addTitle')}</h3>

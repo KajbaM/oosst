@@ -576,6 +576,7 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
   - One pairing is open at a time. A new start ends the open pairing. A pairing ends after one success, after `network.pairing_ttl_s`, and after the 5th wrong PIN or one-time token.
   - `start` also returns `role` and `ttl_s`. `expires_at` is ISO-8601 UTC. The PIN has 6 digits. The one-time token and the client token are 128 random bits in base64url without padding.
   - The host of `qr_payload` is the first LAN IPv4 address of the station, else the first LAN host name (`14` §9), else the `Host` of the request.
+    - *Refined 2026-11-19 (FR-NET-003, ADR-016).* The host of `qr_payload` is `network.qr_host` when the station has that host now. Else it is the first LAN host name of the rank order (ADR-016), else the `Host` of the request. Thus a virtual interface such as `docker0` is not the default.
   - `complete` returns `client_token`, `role` and `client_id`. Send `pin` or `one_time_token`, not both. `client_id` has 1 to 64 letters, digits, `-` or `_`. `client_name` has 1 to 64 characters. The body has at most 4 KiB.
   - `complete` errors: 429 `rate_limited` with `Retry-After: 1` (checked first, for each request), 400 `invalid_args` with `details.field` (`role` when the body names a role), 404 `not_found` when no pairing is open, 401 `unauthorized` with `details.remaining` for a wrong PIN or token (`remaining` 0: the pairing ended), and 503 `unavailable` without a history library.
   - The station keeps the last attempt time of at most 256 IP addresses. When the table is full of addresses of the last second, a new address gets 429.
@@ -585,6 +586,11 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
     - `mdns` is true while the station advertises `_oosst._tcp`. `mdns_state` is `{state: "advertising", service_type, instance, host}`, `{state: "off", reason}` (`lan_off`, `mdns_off` or `not_started`) or `{state: "failed", error}`.
     - `urls` has one `http://<IPv4 address>:<port>/` for each LAN address (`14` §9), then `http://<host>.local:<port>/` while `mdns` is true. It is empty while LAN access is off.
     - `qr_svg` is an SVG QR code of the first URL, else `null`.
+    - *Added 2026-11-19 (FR-SET-008, ADR-016).* `urls` is in the rank order of ADR-016. The answer adds these fields:
+      - `addresses`: one entry for each URL of `urls`, in the same order: `{url, host, interface, kind}`. `host` has no port. `interface` is the interface name, or `null` for a host name. `kind` is `default_route`, `lan`, `virtual`, `mdns` or `host_name`.
+      - `qr_url`: the URL in the QR code. It is `http://<network.qr_host>:<port>/` when the station has that host now, else the first URL, else `null`. `qr_svg` is an SVG QR code of `qr_url`.
+      - `qr_host`: the stored `network.qr_host`, or `null`.
+      - `qr_host_available`: false when `qr_host` is set and the station does not have that host now, else true.
     - `station_id` is the station id, else `null`.
     - `restart_required` is true when the stored `network.lan_enabled` or `network.mdns` differs from the value at start.
 

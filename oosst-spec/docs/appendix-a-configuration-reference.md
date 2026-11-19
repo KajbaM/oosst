@@ -29,8 +29,11 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `network.https` | bool | false | | App | R |
 | `network.mdns` | bool | true (when LAN is enabled) | | App | R |
 | `network.pairing_ttl_s` | int | 300 | 60–1800 | App | L |
+| `network.qr_host` | string | null (first LAN address of the rank order) | IPv4 address or LAN host name, without a port | App | L |
 | `network.client_queue_max_mb` | int | 4 | 1–64 | App | L |
 | `network.aim_replay_buffer_s` | int | 120 | 30–600 | App | R |
+
+*Added 2026-11-19 (FR-SET-008).* `network.qr_host` selects the host of the URL QR code and the pairing QR code (`17` §4.8). A station build before this key refuses a settings file that has it. That station then uses the defaults and shows the load error. Before a downgrade, remove `network.qr_host` from `settings.json`.
 
 ## Camera
 

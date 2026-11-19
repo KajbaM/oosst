@@ -73,7 +73,73 @@ async fn fr_net_004_network_info_while_local_only() {
         body,
         json!({"lan_enabled": false, "mdns": false, "port": rig.owner.port(),
             "station_id": null, "urls": [], "qr_svg": null,
+            "addresses": [], "qr_url": null, "qr_host": null, "qr_host_available": true,
             "mdns_state": {"state": "off", "reason": "lan_off"},
             "restart_required": false})
     );
+}
+
+fn qr_of(url: &str) -> String {
+    qrcode::QrCode::new(url.as_bytes())
+        .expect("qr")
+        .render::<qrcode::render::svg::Color<'_>>()
+        .min_dimensions(256, 256)
+        .build()
+}
+
+#[tokio::test]
+async fn fr_set_008_network_info_lists_addresses_and_qr_url() {
+    let network = Arc::new(NetworkState::new(true, true, None));
+    network.set_mdns(mdns::State::Advertising {
+        instance: "Lane A".to_owned(),
+        host: "range-pc.local.".to_owned(),
+    });
+    let rig = rig_with(network).await;
+    let port = rig.owner.port();
+    let lan_url = format!("http://192.168.1.10:{port}/");
+    let mdns_url = format!("http://range-pc.local:{port}/");
+    let (status, body, _) = request(rig.owner, "GET", NETWORK, "").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["addresses"],
+        json!([
+            {"url": lan_url, "host": "192.168.1.10", "interface": null, "kind": "lan"},
+            {"url": mdns_url, "host": "range-pc.local", "interface": null, "kind": "mdns"},
+        ]),
+        "{body}"
+    );
+    assert_eq!(body["qr_url"], lan_url, "{body}");
+    assert_eq!(body["qr_host"], Value::Null, "{body}");
+    assert_eq!(body["qr_host_available"], true, "{body}");
+    assert_eq!(body["qr_svg"], qr_of(&lan_url));
+    let restart_required = body["restart_required"].clone();
+
+    // The owner selects the mDNS URL: the QR code follows without a restart.
+    let patch = json!({"network": {"qr_host": "range-pc.local"}}).to_string();
+    let (status, text, _) = request(rig.owner, "PATCH", "/api/v1/settings/app", &patch).await;
+    assert_eq!(status, 200, "{text}");
+    let (_, body, _) = request(rig.owner, "GET", NETWORK, "").await;
+    assert_eq!(body["qr_url"], mdns_url, "{body}");
+    assert_eq!(body["qr_host"], "range-pc.local", "{body}");
+    assert_eq!(body["qr_host_available"], true, "{body}");
+    assert_eq!(body["qr_svg"], qr_of(&mdns_url));
+    // `network.qr_host` applies live: it adds no restart notice.
+    assert_eq!(body["restart_required"], restart_required, "{body}");
+
+    // A host that the station does not have: the first URL, and a flag.
+    let patch = json!({"network": {"qr_host": "10.0.0.5"}}).to_string();
+    let (status, text, _) = request(rig.owner, "PATCH", "/api/v1/settings/app", &patch).await;
+    assert_eq!(status, 200, "{text}");
+    let (_, body, _) = request(rig.owner, "GET", NETWORK, "").await;
+    assert_eq!(body["qr_url"], lan_url, "{body}");
+    assert_eq!(body["qr_host"], "10.0.0.5", "{body}");
+    assert_eq!(body["qr_host_available"], false, "{body}");
+    assert_eq!(body["qr_svg"], qr_of(&lan_url));
+
+    // A value with a port is refused, and the stored value stays.
+    let patch = json!({"network": {"qr_host": "192.168.1.10:8080"}}).to_string();
+    let (status, text, _) = request(rig.owner, "PATCH", "/api/v1/settings/app", &patch).await;
+    assert_eq!(status, 400, "{text}");
+    let (_, body, _) = request(rig.owner, "GET", NETWORK, "").await;
+    assert_eq!(body["qr_host"], "10.0.0.5", "{body}");
 }

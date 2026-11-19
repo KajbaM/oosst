@@ -57,24 +57,163 @@ pub async fn bind(
     }))
 }
 
-/// The `host:port` names of the LAN: each IPv4 address that is not
-/// loopback, the host name and `<first label>.local`. A host name with
-/// characters outside `a-z`, `0-9`, `-` and `.` is not used (fail closed).
-pub fn lan_hosts(addresses: &[IpAddr], host_name: Option<&str>, port: u16) -> BTreeSet<String> {
-    let mut hosts = BTreeSet::new();
-    for address in addresses {
-        if let IpAddr::V4(ip) = address.to_canonical() {
-            if !(ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast())
-            {
-                hosts.insert(format!("{ip}:{port}"));
-            }
+/// The kind of a LAN address, in rank order (FR-NET-003, docs/14 §9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AddressKind {
+    /// An IPv4 address of an interface with an IPv4 default route.
+    DefaultRoute,
+    /// Another IPv4 address that is not loopback.
+    Lan,
+    /// An address of a virtual interface, or a link-local address.
+    Virtual,
+    /// `<first label>.local`.
+    Mdns,
+    /// The host name of the system.
+    HostName,
+}
+
+impl AddressKind {
+    /// The name in `GET /api/v1/network` (docs/17 §4.8).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DefaultRoute => "default_route",
+            Self::Lan => "lan",
+            Self::Virtual => "virtual",
+            Self::Mdns => "mdns",
+            Self::HostName => "host_name",
         }
     }
-    if let Some(name) = host_name.and_then(valid_host_name) {
-        hosts.insert(format!("{}:{port}", mdns_host(&name)));
-        hosts.insert(format!("{name}:{port}"));
+}
+
+/// One LAN host name of the station, with the interface of its address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LanAddress {
+    /// `host:port`, lower case.
+    pub host: String,
+    /// The interface name; `None` for a host name.
+    pub interface: Option<String>,
+    pub kind: AddressKind,
+}
+
+/// Name prefixes of virtual interfaces: container, VM and bridge
+/// interfaces. A remote device usually cannot reach their addresses.
+const VIRTUAL_PREFIXES: [&str; 12] = [
+    "docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "lxcbr", "lxdbr", "podman", "cni",
+    "flannel", "cali",
+];
+
+/// The metric of the IPv4 default route of each interface, from the text
+/// of `/proc/net/route`. A route counts when its destination and its mask
+/// are `00000000` and the flag `RTF_UP` (0x1) is set. Malformed lines are
+/// ignored.
+fn default_routes(routes: &str) -> std::collections::BTreeMap<String, u32> {
+    let mut metrics = std::collections::BTreeMap::new();
+    for line in routes.lines().skip(1) {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let [name, destination, _, flags, _, _, metric, mask, ..] = fields.as_slice() else {
+            continue;
+        };
+        let up = u32::from_str_radix(flags, 16).is_ok_and(|flags| flags & 0x1 != 0);
+        let Ok(metric) = metric.parse::<u32>() else {
+            continue;
+        };
+        if *destination == "00000000" && *mask == "00000000" && up {
+            let best = metrics.entry((*name).to_owned()).or_insert(metric);
+            *best = (*best).min(metric);
+        }
     }
-    hosts
+    metrics
+}
+
+/// The LAN host names in rank order (design of `qr-address-selection`
+/// D1). The sort key is the kind, the route metric, the interface name and
+/// the address. `routes` is the text of `/proc/net/route`; `None` gives no
+/// default route. One address on two interfaces is listed once, with its
+/// best rank. A host name with characters outside `a-z`, `0-9`, `-` and
+/// `.` is not used (fail closed).
+pub fn rank_addresses(
+    interfaces: &[(String, IpAddr)],
+    routes: Option<&str>,
+    host_name: Option<&str>,
+    port: u16,
+) -> Vec<LanAddress> {
+    let metrics = routes.map(default_routes).unwrap_or_default();
+    let mut ranked: Vec<(AddressKind, u32, String, Ipv4Addr)> = Vec::new();
+    for (name, address) in interfaces {
+        let IpAddr::V4(ip) = address.to_canonical() else {
+            continue;
+        };
+        if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast() {
+            continue;
+        }
+        let is_virtual = ip.is_link_local()
+            || VIRTUAL_PREFIXES
+                .iter()
+                .any(|prefix| name.starts_with(prefix));
+        let (kind, metric) = match metrics.get(name) {
+            Some(&metric) if !is_virtual => (AddressKind::DefaultRoute, metric),
+            _ if is_virtual => (AddressKind::Virtual, u32::MAX),
+            _ => (AddressKind::Lan, u32::MAX),
+        };
+        ranked.push((kind, metric, name.clone(), ip));
+    }
+    ranked.sort();
+    let mut addresses: Vec<LanAddress> = Vec::new();
+    for (kind, _, name, ip) in ranked {
+        let host = format!("{ip}:{port}");
+        if addresses.iter().any(|address| address.host == host) {
+            continue;
+        }
+        addresses.push(LanAddress {
+            host,
+            interface: (!name.is_empty()).then_some(name),
+            kind,
+        });
+    }
+    if let Some(name) = host_name.and_then(valid_host_name) {
+        addresses.push(LanAddress {
+            host: format!("{}:{port}", mdns_host(&name)),
+            interface: None,
+            kind: AddressKind::Mdns,
+        });
+        addresses.push(LanAddress {
+            host: format!("{name}:{port}"),
+            interface: None,
+            kind: AddressKind::HostName,
+        });
+    }
+    addresses
+}
+
+/// The LAN host names of `addresses` without interface names or routes
+/// (tests): each IPv4 address that is not loopback, then the host names.
+#[cfg(test)]
+pub fn lan_hosts(addresses: &[IpAddr], host_name: Option<&str>, port: u16) -> Vec<LanAddress> {
+    let interfaces: Vec<(String, IpAddr)> = addresses
+        .iter()
+        .map(|address| (String::new(), *address))
+        .collect();
+    rank_addresses(&interfaces, None, host_name, port)
+}
+
+/// The host of the QR codes (design of `qr-address-selection` D4):
+/// `selected` with `port` when `addresses` has it, else the first address.
+/// The second value is false when `selected` is set and not available.
+pub fn qr_host(
+    addresses: &[LanAddress],
+    selected: Option<&str>,
+    port: u16,
+) -> (Option<String>, bool) {
+    let wanted = selected.map(|host| format!("{}:{port}", host.to_ascii_lowercase()));
+    match wanted {
+        Some(wanted) if addresses.iter().any(|address| address.host == wanted) => {
+            (Some(wanted), true)
+        }
+        other => (
+            addresses.first().map(|address| address.host.clone()),
+            other.is_none(),
+        ),
+    }
 }
 
 /// The host name in lower case, without a final dot. `None` for a name
@@ -99,15 +238,37 @@ pub fn mdns_host(valid_name: &str) -> String {
     format!("{label}.local")
 }
 
-/// The addresses of the network interfaces. A read error gives no
-/// address (fail closed) and a warning (A10).
-pub fn interface_addresses() -> Vec<IpAddr> {
+/// The interfaces and their addresses. A read error gives no address
+/// (fail closed) and a warning (A10).
+pub fn interface_addresses() -> Vec<(String, IpAddr)> {
     match if_addrs::get_if_addrs() {
-        Ok(interfaces) => interfaces.iter().map(if_addrs::Interface::ip).collect(),
+        Ok(interfaces) => interfaces
+            .iter()
+            .map(|interface| (interface.name.clone(), interface.ip()))
+            .collect(),
         Err(error) => {
             tracing::warn!(%error, "network interfaces not read; LAN addresses refused");
             Vec::new()
         }
+    }
+}
+
+/// The text of `/proc/net/route`, else `None` with a warning. Only Linux
+/// has it (Q-PLAT-2).
+fn route_table() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        match std::fs::read_to_string("/proc/net/route") {
+            Ok(text) => Some(text),
+            Err(error) => {
+                tracing::warn!(%error, "route table not read; no default-route rank");
+                None
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
     }
 }
 
@@ -144,22 +305,27 @@ pub fn lane(station: &oosst_core::settings::StationSettings) -> Lane {
     }
 }
 
-/// The LAN host names of this computer now. It does blocking system
-/// calls; do not call it on the request path.
-pub fn current_hosts(port: u16) -> BTreeSet<String> {
-    lan_hosts(&interface_addresses(), host_name().as_deref(), port)
+/// The LAN host names of this computer now, in rank order. It does
+/// blocking system calls; do not call it on the request path.
+pub fn current_hosts(port: u16) -> Vec<LanAddress> {
+    rank_addresses(
+        &interface_addresses(),
+        route_table().as_deref(),
+        host_name().as_deref(),
+        port,
+    )
 }
 
 /// Keeps the LAN part of the shared policy (FR-NET-001).
 pub struct LanHosts {
     base: Policy,
     shared: SharedPolicy,
-    hosts: BTreeSet<String>,
+    hosts: Vec<LanAddress>,
 }
 
 impl LanHosts {
     /// Puts `base` plus `hosts` in `shared`.
-    pub fn new(base: Policy, shared: SharedPolicy, hosts: BTreeSet<String>) -> Self {
+    pub fn new(base: Policy, shared: SharedPolicy, hosts: Vec<LanAddress>) -> Self {
         shared.store(Arc::new(base.with_lan_hosts(&hosts)));
         Self {
             base,
@@ -168,18 +334,23 @@ impl LanHosts {
         }
     }
 
-    pub fn hosts(&self) -> &BTreeSet<String> {
+    pub fn hosts(&self) -> &[LanAddress] {
         &self.hosts
     }
 
-    /// Replaces the LAN host names. Returns true if they changed.
-    pub fn update(&mut self, hosts: BTreeSet<String>) -> bool {
+    /// Replaces the LAN host names. Returns true if they or their rank
+    /// order changed.
+    pub fn update(&mut self, hosts: Vec<LanAddress>) -> bool {
         if hosts == self.hosts {
             return false;
         }
+        let names = |list: &[LanAddress]| -> BTreeSet<String> {
+            list.iter().map(|address| address.host.clone()).collect()
+        };
+        let (new, old) = (names(&hosts), names(&self.hosts));
         tracing::info!(
-            added = ?hosts.difference(&self.hosts).collect::<Vec<_>>(),
-            removed = ?self.hosts.difference(&hosts).collect::<Vec<_>>(),
+            added = ?new.difference(&old).collect::<Vec<_>>(),
+            removed = ?old.difference(&new).collect::<Vec<_>>(),
             "LAN host names changed"
         );
         self.shared
@@ -210,10 +381,12 @@ impl LanHosts {
 /// The first IPv4 address of this computer that is not loopback.
 #[cfg(test)]
 pub fn lan_ipv4() -> Option<Ipv4Addr> {
-    interface_addresses().into_iter().find_map(|ip| match ip {
-        IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() => Some(ip),
-        _ => None,
-    })
+    interface_addresses()
+        .into_iter()
+        .find_map(|(_, ip)| match ip {
+            IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() => Some(ip),
+            _ => None,
+        })
 }
 
 #[cfg(test)]
@@ -221,6 +394,110 @@ mod tests {
     use super::*;
     use oosst_core::settings::Settings;
     use tokio::net::TcpStream;
+
+    fn interfaces(list: &[(&str, &str)]) -> Vec<(String, IpAddr)> {
+        list.iter()
+            .map(|(name, ip)| ((*name).to_owned(), ip.parse().expect("ip")))
+            .collect()
+    }
+
+    fn hosts_of(addresses: &[LanAddress]) -> Vec<&str> {
+        addresses
+            .iter()
+            .map(|address| address.host.as_str())
+            .collect()
+    }
+
+    /// `/proc/net/route` of a laptop on Wi-Fi with Docker.
+    const ROUTES: &str =
+        "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n\
+        wlp0s20f3\t00000000\t0164A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n\
+        wlp0s20f3\t0064A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n\
+        docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
+
+    #[test]
+    fn fr_net_003_rank_puts_default_route_first() {
+        let list = interfaces(&[
+            ("docker0", "172.17.0.1"),
+            ("enp3s0", "10.1.1.5"),
+            ("lo", "127.0.0.1"),
+            ("wlp0s20f3", "192.168.100.9"),
+        ]);
+        let ranked = rank_addresses(&list, Some(ROUTES), Some("range-pc"), 8080);
+        assert_eq!(
+            hosts_of(&ranked),
+            [
+                "192.168.100.9:8080",
+                "10.1.1.5:8080",
+                "172.17.0.1:8080",
+                "range-pc.local:8080",
+                "range-pc:8080",
+            ]
+        );
+        assert_eq!(ranked[0].kind, AddressKind::DefaultRoute);
+        assert_eq!(ranked[0].interface.as_deref(), Some("wlp0s20f3"));
+        assert_eq!(ranked[1].kind, AddressKind::Lan);
+        assert_eq!(ranked[2].kind, AddressKind::Virtual);
+        assert_eq!(ranked[3].kind, AddressKind::Mdns);
+        assert_eq!(ranked[3].interface, None);
+        assert_eq!(ranked[4].kind, AddressKind::HostName);
+
+        // Two default routes: the lower metric comes first.
+        let routes =
+            format!("{ROUTES}enp3s0\t00000000\t0101010A\t0003\t0\t0\t100\t00000000\t0\t0\t0\n");
+        let ranked = rank_addresses(&list, Some(&routes), None, 8080);
+        assert_eq!(
+            hosts_of(&ranked),
+            ["10.1.1.5:8080", "192.168.100.9:8080", "172.17.0.1:8080"]
+        );
+        // A route that is not up does not count.
+        let down = ROUTES.replace("0164A8C0\t0003", "0164A8C0\t0002");
+        let ranked = rank_addresses(&list, Some(&down), None, 8080);
+        assert_eq!(ranked[0].host, "10.1.1.5:8080");
+    }
+
+    #[test]
+    fn fr_net_003_rank_puts_virtual_and_link_local_last() {
+        let list = interfaces(&[
+            ("br-1a2b3c", "172.18.0.1"),
+            ("veth9f8e", "169.254.10.2"),
+            ("virbr0", "192.168.122.1"),
+            ("eth0", "169.254.3.4"),
+            ("wg0", "10.8.0.2"),
+            ("eth1", "192.168.1.20"),
+        ]);
+        let ranked = rank_addresses(&list, Some(""), None, 8080);
+        assert_eq!(
+            hosts_of(&ranked),
+            [
+                "192.168.1.20:8080",
+                "10.8.0.2:8080",
+                "172.18.0.1:8080",
+                "169.254.3.4:8080",
+                "169.254.10.2:8080",
+                "192.168.122.1:8080",
+            ]
+        );
+        assert!(ranked[2..]
+            .iter()
+            .all(|address| address.kind == AddressKind::Virtual));
+        // One address on two interfaces is listed once, with the best rank.
+        let twice = interfaces(&[("docker0", "10.0.0.7"), ("eth0", "10.0.0.7")]);
+        let ranked = rank_addresses(&twice, None, None, 8080);
+        assert_eq!(hosts_of(&ranked), ["10.0.0.7:8080"]);
+        assert_eq!(ranked[0].interface.as_deref(), Some("eth0"));
+    }
+
+    #[test]
+    fn fr_net_003_rank_without_route_table_uses_prefixes() {
+        let list = interfaces(&[("docker0", "172.17.0.1"), ("wlp0s20f3", "192.168.100.9")]);
+        let ranked = rank_addresses(&list, None, None, 8080);
+        assert_eq!(hosts_of(&ranked), ["192.168.100.9:8080", "172.17.0.1:8080"]);
+        assert_eq!(ranked[0].kind, AddressKind::Lan);
+        // A malformed route table gives no default route and no panic.
+        let ranked = rank_addresses(&list, Some("garbage\n\t\t\n00000000"), None, 8080);
+        assert_eq!(ranked[0].host, "192.168.100.9:8080");
+    }
 
     #[tokio::test]
     async fn fr_net_001_default_binds_loopback_only() {
@@ -278,6 +555,7 @@ mod tests {
         .map(|ip| ip.parse().expect("ip"))
         .collect();
         let hosts = lan_hosts(&addresses, Some(" Range-PC.lan.\n"), 8080);
+        let names: BTreeSet<String> = hosts.iter().map(|address| address.host.clone()).collect();
         let expected: BTreeSet<String> = [
             "10.0.0.5:8080",
             "192.168.1.10:8080",
@@ -286,7 +564,7 @@ mod tests {
         ]
         .map(str::to_owned)
         .into();
-        assert_eq!(hosts, expected);
+        assert_eq!(names, expected);
         for bad in ["", "localhost", "evil host", "a/b", "-x", "x..y", "x\u{e9}"] {
             assert!(
                 lan_hosts(&[], Some(bad), 8080).is_empty(),

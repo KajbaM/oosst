@@ -51,6 +51,21 @@
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
+.network-settings .network-qr-host {
+  display: grid;
+  gap: 4px;
+  max-width: 420px;
+  margin-top: 12px;
+  color: var(--paper);
+  font-size: 12px;
+}
+.network-settings .network-qr-host select {
+  font-family: ui-monospace, monospace;
+}
+.network-settings .network-qr-host small {
+  color: var(--muted);
+  font-size: 10px;
+}
 .network-settings .network-qr {
   width: 168px;
   height: 168px;

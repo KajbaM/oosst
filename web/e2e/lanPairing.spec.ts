@@ -317,3 +317,60 @@ test('E2E-11 pair a coach with a PIN; a viewer cannot run commands', async ({ pa
     await station.stop();
   }
 });
+
+interface NetworkAddresses {
+  urls: string[];
+  addresses: { url: string; host: string; interface: string | null; kind: string }[];
+  qr_url: string | null;
+  qr_host: string | null;
+  qr_host_available: boolean;
+}
+
+test('FR-SET-008 QR code address selection changes the URL QR code and the pairing QR code', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const station = await startLanStation(request);
+  try {
+    const network = async () =>
+      (await (await request.get(`${station.base}/api/v1/network`)).json()) as NetworkAddresses;
+    const first = await network();
+    expect(first.addresses.length).toBeGreaterThan(0);
+    expect(first.addresses.map((address) => address.url)).toEqual(first.urls);
+    expect(first.qr_url).toBe(first.urls[0]);
+    expect(first.qr_host).toBeNull();
+    // A virtual interface never comes before a LAN address (FR-NET-003).
+    const kinds = first.addresses.map((address) => address.kind);
+    const lastLan = Math.max(kinds.lastIndexOf('default_route'), kinds.lastIndexOf('lan'));
+    const firstVirtual = kinds.indexOf('virtual');
+    if (firstVirtual >= 0) expect(firstVirtual).toBeGreaterThan(lastLan);
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const section = await openNetwork(page, station.base);
+    const selection = section.getByRole('combobox', { name: 'QR code address' });
+    await expect(selection).toHaveValue('');
+    await expect(selection.locator('option').first()).toHaveText(`Automatic (${first.urls[0]})`);
+    await expect(section.getByRole('img', { name: `QR code of ${first.urls[0]}` })).toBeVisible();
+
+    // Select the last address: on a machine with two addresses it is not the default.
+    const chosen = first.addresses[first.addresses.length - 1];
+    await selection.selectOption(chosen.host);
+    await expect(section.getByRole('img', { name: `QR code of ${chosen.url}` })).toBeVisible();
+    await expect.poll(async () => (await network()).qr_url).toBe(chosen.url);
+    expect((await network()).qr_host).toBe(chosen.host);
+
+    // The pairing QR code uses the same address.
+    await section.getByRole('button', { name: 'Add device' }).click();
+    const panel = section.getByRole('group', { name: 'Pairing' });
+    await expect(panel).toContainText(`open ${chosen.url}pair and enter the PIN`);
+    await panel.getByRole('button', { name: 'Close' }).click();
+
+    // Automatic resets the setting.
+    await selection.selectOption('');
+    await expect.poll(async () => (await network()).qr_host).toBeNull();
+    await expect(section.getByRole('img', { name: `QR code of ${first.urls[0]}` })).toBeVisible();
+  } finally {
+    await station.stop();
+  }
+});

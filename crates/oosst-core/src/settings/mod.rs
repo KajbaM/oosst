@@ -11,6 +11,7 @@
 //! - `x-leaf`: an object value treated as one setting (not flattened).
 //! - `x-odd`: integer values must be odd.
 //! - `x-format: "color-hex"`: `#rrggbb`.
+//! - `x-format: "lan-host"`: an IPv4 address or a host name, without a port.
 //!
 //! Layering (defaults → app → equipment → calibration → session): the
 //! station applies the app and equipment layers (FR-PRO-002).

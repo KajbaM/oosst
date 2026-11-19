@@ -63,6 +63,11 @@ pub struct NetworkSettings {
     pub mdns: bool,
     #[schemars(range(min = 60, max = 1800), extend("x-apply" = "live"))]
     pub pairing_ttl_s: u32,
+    /// Host of the QR codes: an IPv4 address or a LAN host name, without
+    /// the port. `null` uses the first LAN address of the rank order
+    /// (FR-SET-008, docs/17 §4.8).
+    #[schemars(extend("x-apply" = "live", "x-format" = "lan-host"))]
+    pub qr_host: Option<String>,
     #[schemars(range(min = 1, max = 64), extend("x-apply" = "live"))]
     pub client_queue_max_mb: u32,
     /// Per-channel replay buffer for reconnecting clients (A6).
@@ -77,6 +82,7 @@ impl Default for NetworkSettings {
             https: false,
             mdns: true,
             pairing_ttl_s: 300,
+            qr_host: None,
             client_queue_max_mb: 4,
             aim_replay_buffer_s: 120,
         }

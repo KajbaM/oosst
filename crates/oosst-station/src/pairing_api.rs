@@ -36,7 +36,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -86,14 +86,12 @@ fn secret(body: Value) -> Response {
     response
 }
 
-/// The host of the QR payload: the first LAN IPv4 address, else the first
-/// LAN host name, else the `Host` of the request (it passed the guard).
-fn qr_host(policy: &Policy, headers: &HeaderMap) -> String {
-    let lan = policy.lan_hosts();
-    lan.iter()
-        .find(|host| host.parse::<SocketAddrV4>().is_ok())
-        .or_else(|| lan.iter().next())
-        .cloned()
+/// The host of the QR payload: `network.qr_host` when the station has it,
+/// else the first LAN host name of the rank order (`network::qr_host`),
+/// else the `Host` of the request (it passed the guard).
+fn qr_host(policy: &Policy, selected: Option<&str>, headers: &HeaderMap) -> String {
+    crate::network::qr_host(policy.lan_hosts(), selected, policy.port())
+        .0
         .or_else(|| {
             headers
                 .get(header::HOST)
@@ -135,14 +133,16 @@ pub async fn start(
         PairRole::Coach => Role::Coach,
         PairRole::Viewer => Role::Viewer,
     };
-    let ttl_s = state.app_settings.current().network.pairing_ttl_s.max(1);
+    let settings = state.app_settings.current();
+    let ttl_s = settings.network.pairing_ttl_s.max(1);
     let started = state
         .pairing
         .start(role, Duration::from_secs(u64::from(ttl_s)))
         .map_err(ApiError::internal)?;
+    let selected = settings.network.qr_host.as_deref();
     let host = match policy {
-        Some(Extension(policy)) => qr_host(&policy, &headers),
-        None => qr_host(&Policy::new(0, &[]), &headers),
+        Some(Extension(policy)) => qr_host(&policy, selected, &headers),
+        None => qr_host(&Policy::new(0, &[]), selected, &headers),
     };
     let payload = format!("http://{host}/pair#t={}", started.one_time_token);
     let svg = qr_svg(&payload)?;

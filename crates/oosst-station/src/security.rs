@@ -41,8 +41,9 @@ pub enum Rejection {
 pub struct Policy {
     hosts: BTreeSet<String>,
     origins: BTreeSet<String>,
-    /// The LAN host names only (FR-NET-001). The pairing QR code uses them.
-    lan: BTreeSet<String>,
+    /// The LAN host names only, in rank order (FR-NET-001, FR-NET-003).
+    /// The QR codes use them.
+    lan: Vec<crate::network::LanAddress>,
     /// The bound port (FR-NET-004, `GET /api/v1/network`).
     port: u16,
 }
@@ -90,7 +91,7 @@ impl Policy {
         Self {
             hosts,
             origins,
-            lan: BTreeSet::new(),
+            lan: Vec::new(),
             port,
         }
     }
@@ -120,18 +121,19 @@ impl Policy {
 
     /// This policy plus the LAN host names (`host:port`, lower case) and
     /// their `http://` origins (FR-NET-001, docs/14 §9).
-    pub fn with_lan_hosts(&self, hosts: &BTreeSet<String>) -> Self {
+    pub fn with_lan_hosts(&self, hosts: &[crate::network::LanAddress]) -> Self {
         let mut policy = self.clone();
-        for host in hosts {
-            policy.hosts.insert(host.clone());
-            policy.origins.insert(format!("http://{host}"));
+        for address in hosts {
+            policy.hosts.insert(address.host.clone());
+            policy.origins.insert(format!("http://{}", address.host));
         }
-        policy.lan.clone_from(hosts);
+        policy.lan = hosts.to_vec();
         policy
     }
 
-    /// The LAN host names (`host:port`), empty while LAN access is off.
-    pub fn lan_hosts(&self) -> &BTreeSet<String> {
+    /// The LAN host names (`host:port`) in rank order, empty while LAN
+    /// access is off.
+    pub fn lan_hosts(&self) -> &[crate::network::LanAddress] {
         &self.lan
     }
 

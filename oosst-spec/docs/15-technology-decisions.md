@@ -336,3 +336,43 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - Two clients on one station play a cue within the clock-offset error of each client.
 - A client that has no gesture yet plays no beep. It shows the light frame and counts the beep.
 - E2E tests do not listen to audio. They compare the scheduled times of two clients.
+
+## ADR-016 - Rank order of the LAN addresses and the QR code host
+
+**Decision (2026-11-19, FR-NET-003, FR-SET-008, change `qr-address-selection`):** the station puts its LAN addresses in a rank order. The QR codes use the address that the owner selects in `network.qr_host`, else the first address of the rank order.
+
+**Problem:** the station sorted the LAN host names as text. On a laptop with Docker, the QR code used `172.17.0.1` (`docker0`). A phone on Wi-Fi could not open that address.
+
+**Rank order:** the sort key is the kind, the route metric, the interface name and the address.
+
+| Rank | Kind | Rule |
+|---|---|---|
+| 0 | `default_route` | The interface has an IPv4 default route in `/proc/net/route` (destination and mask `00000000`, flag `RTF_UP`). A lower metric comes first. |
+| 1 | `lan` | Another IPv4 address that is not loopback. |
+| 2 | `virtual` | The interface name starts with `docker`, `br-`, `veth`, `virbr`, `vmnet`, `vboxnet`, `lxcbr`, `lxdbr`, `podman`, `cni`, `flannel` or `cali`, or the address is link-local (`169.254.0.0/16`). |
+| 3 | `mdns` | `<first label of the host name>.local`. |
+| 4 | `host_name` | The host name. |
+
+- The refresh task of ADR-013 reads the route table with the interface list, every 10 s. The request path does no system call.
+- One address on two interfaces is listed once, with its best rank.
+- When the station cannot read `/proc/net/route`, no address gets rank 0, and the station logs a warning. Only Linux has this file (Q-PLAT-2).
+
+**QR code host:**
+- `network.qr_host` holds an IPv4 address or a host name, without the port. `null` is "Automatic". It applies live.
+- When the station has the selected host now, both QR codes use it. Else they use the first address of the rank order. A missing host does not stop a pairing.
+- The station does not refuse a host that it does not have now, because DHCP can change the addresses.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Default route first, then a prefix list, plus an owner choice | **Selected**: correct for unknown interface names, and the owner can correct it |
+| A prefix list only | Rejected: an unknown virtual interface name still sorts as text |
+| A test connection from a remote device to each address | Rejected: the station has no remote peer, and A14 forbids outbound connections |
+| A `host` field on `POST /api/v1/pairing/start` only | Rejected: the URL QR code also needs it, and the owner must select it again after each reload |
+| Store the interface name | Rejected: the owner sees URLs, and `<host>.local` has no interface |
+
+**Consequences:**
+- The order of `urls` in `GET /api/v1/network` changes. Clients must not depend on the order (`17` §5).
+- A VPN interface such as `wg0` gets rank 1. The owner can select another address.
+- A station build before this change refuses a settings file with `network.qr_host` (appendix A).

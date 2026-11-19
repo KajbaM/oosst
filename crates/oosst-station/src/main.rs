@@ -316,8 +316,8 @@ async fn main() -> anyhow::Result<()> {
         let lan =
             network::LanHosts::new(security::Policy::from_env(port), Arc::clone(&policy), hosts);
         println!("OOSST LAN access is on. Other devices can open the station at:");
-        for host in lan.hosts() {
-            println!("  http://{host}/");
+        for address in lan.hosts() {
+            println!("  http://{}/", address.host);
         }
         if lan.hosts().is_empty() {
             println!("  (no LAN address found; the list refreshes every 10 s)");

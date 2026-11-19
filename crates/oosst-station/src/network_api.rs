@@ -5,7 +5,9 @@
 //! station keeps the values of the start here. The answer shows them, and
 //! `restart_required` is true when the stored settings differ.
 
-use crate::{access::Role, mdns, security::Policy, shooters_api::ApiError, AppState};
+use crate::{
+    access::Role, mdns, network::LanAddress, security::Policy, shooters_api::ApiError, AppState,
+};
 use axum::{
     extract::State,
     http::{header, HeaderValue, StatusCode},
@@ -14,7 +16,6 @@ use axum::{
 };
 use serde_json::json;
 use std::{
-    collections::BTreeSet,
     net::SocketAddrV4,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -101,29 +102,47 @@ fn lane_settings(station: &oosst_core::settings::StationSettings) -> LaneSetting
     (station.lane_name.clone(), station.lane_number)
 }
 
-/// The LAN URLs (docs/17 §4.8): `http://<address>:<port>/` for each
-/// interface address, then the mDNS URL while the station advertises it.
-/// The LAN host names of the policy have the bound port.
-fn urls(lan_hosts: &BTreeSet<String>, mdns_host: Option<&str>) -> Vec<String> {
-    let mut urls: Vec<String> = lan_hosts
+/// The LAN URLs (docs/17 §4.8) in rank order: `http://<address>:<port>/`
+/// for each interface address, then the mDNS URL while the station
+/// advertises it. The LAN host names of the policy have the bound port.
+fn listed<'a>(lan_hosts: &'a [LanAddress], mdns_host: Option<&str>) -> Vec<&'a LanAddress> {
+    let mut listed: Vec<&LanAddress> = lan_hosts
         .iter()
-        .filter(|host| host.parse::<SocketAddrV4>().is_ok())
-        .map(|host| format!("http://{host}/"))
+        .filter(|address| address.host.parse::<SocketAddrV4>().is_ok())
         .collect();
     if let Some(mdns_host) = mdns_host {
         let prefix = format!("{}:", mdns_host.trim_end_matches('.'));
-        urls.extend(
+        listed.extend(
             lan_hosts
                 .iter()
-                .filter(|host| host.starts_with(&prefix))
-                .map(|host| format!("http://{host}/")),
+                .filter(|address| address.host.starts_with(&prefix)),
         );
     }
-    urls
+    listed
 }
 
-/// `GET /api/v1/network` (owner only): the LAN state, the URLs, a QR code
-/// of the first URL and the mDNS state.
+/// `http://<host:port>/`.
+fn url(host: &str) -> String {
+    format!("http://{host}/")
+}
+
+/// One entry of `addresses`: the URL, the host without the port, the
+/// interface and the kind.
+fn address_json(address: &LanAddress) -> serde_json::Value {
+    let host = address
+        .host
+        .rsplit_once(':')
+        .map_or(address.host.as_str(), |(host, _)| host);
+    json!({
+        "url": url(&address.host),
+        "host": host,
+        "interface": address.interface,
+        "kind": address.kind.as_str(),
+    })
+}
+
+/// `GET /api/v1/network` (owner only): the LAN state, the URLs with their
+/// interfaces, the QR code URL and its QR code, and the mDNS state.
 pub async fn info(
     State(state): State<AppState>,
     role: Option<Extension<Role>>,
@@ -146,16 +165,28 @@ pub async fn info(
         mdns::State::Advertising { host, .. } => Some(host.as_str()),
         _ => None,
     };
-    let urls = if network.lan_enabled {
-        urls(policy.lan_hosts(), mdns_host)
-    } else {
-        Vec::new()
-    };
-    let qr_svg = urls
-        .first()
-        .map(|url| crate::pairing_api::qr_svg(url))
-        .transpose()?;
     let stored = state.app_settings.current();
+    let lan_hosts: &[LanAddress] = if network.lan_enabled {
+        policy.lan_hosts()
+    } else {
+        &[]
+    };
+    let listed = listed(lan_hosts, mdns_host);
+    let urls: Vec<String> = listed.iter().map(|address| url(&address.host)).collect();
+    let addresses: Vec<serde_json::Value> =
+        listed.iter().map(|address| address_json(address)).collect();
+    // The QR code uses `network.qr_host` when the station has it, else
+    // the first URL (FR-SET-008, docs/17 §4.8).
+    let selected = stored.network.qr_host.as_deref();
+    let (qr_host, qr_host_available) = crate::network::qr_host(lan_hosts, selected, policy.port());
+    let qr_url = match qr_host {
+        Some(host) if selected.is_some() && qr_host_available => Some(url(&host)),
+        _ => urls.first().cloned(),
+    };
+    let qr_svg = qr_url
+        .as_deref()
+        .map(crate::pairing_api::qr_svg)
+        .transpose()?;
     let restart_required =
         stored.network.lan_enabled != network.lan_enabled || stored.network.mdns != network.mdns;
     let mut response = Json(json!({
@@ -165,6 +196,10 @@ pub async fn info(
         "port": policy.port(),
         "station_id": network.station_id,
         "urls": urls,
+        "addresses": addresses,
+        "qr_url": qr_url,
+        "qr_host": stored.network.qr_host,
+        "qr_host_available": qr_host_available,
         "qr_svg": qr_svg,
         "restart_required": restart_required,
     }))

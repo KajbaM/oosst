@@ -1260,6 +1260,16 @@
           "minimum": 60,
           "type": "integer",
           "x-apply": "live"
+        },
+        "qr_host": {
+          "default": null,
+          "description": "Host of the QR codes: an IPv4 address or a LAN host name, without\nthe port. `null` uses the first LAN address of the rank order\n(FR-SET-008, docs/17 §4.8).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-apply": "live",
+          "x-format": "lan-host"
         }
       },
       "type": "object",
@@ -2163,7 +2173,8 @@
         "https": false,
         "lan_enabled": false,
         "mdns": true,
-        "pairing_ttl_s": 300
+        "pairing_ttl_s": 300,
+        "qr_host": null
       }
     },
     "orientation": {

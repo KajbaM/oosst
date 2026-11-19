@@ -252,3 +252,53 @@ fn fr_pro_002_patch_splits_by_scope() {
     );
     assert_eq!(layer, json!({"gate": {}, "kf": {}}));
 }
+
+#[test]
+fn fr_set_008_qr_host_defaults_to_null() {
+    assert_eq!(Settings::default().network.qr_host, None);
+    let qr_host = leaf("network.qr_host");
+    assert_eq!(qr_host.default, Value::Null);
+    assert_eq!(qr_host.scope, "app");
+    assert_eq!(qr_host.apply, "live");
+}
+
+#[test]
+fn fr_set_008_qr_host_accepts_ipv4_and_host_name() {
+    for host in [
+        "192.168.100.9",
+        "10.0.0.5",
+        "range-pc.local",
+        "Range-PC",
+        "range-pc.lan",
+    ] {
+        let settings = Settings::default()
+            .apply_patch(&json!({"network": {"qr_host": host}}))
+            .unwrap_or_else(|error| panic!("{host}: {error}"));
+        assert_eq!(settings.network.qr_host.as_deref(), Some(host));
+    }
+    let reset = Settings::default()
+        .apply_patch(&json!({"network": {"qr_host": "192.168.100.9"}}))
+        .and_then(|settings| settings.apply_patch(&json!({"network": {"qr_host": null}})))
+        .expect("reset");
+    assert_eq!(reset.network.qr_host, None);
+}
+
+#[test]
+fn fr_set_008_qr_host_refuses_port_and_bad_name() {
+    for host in [
+        "192.168.100.9:8080",
+        "http://192.168.100.9/",
+        "range pc",
+        "-range.local",
+        "range..local",
+        "",
+        "fe80::1",
+    ] {
+        let error = patch_err(json!({"network": {"qr_host": host}}));
+        assert!(
+            error.contains("IPv4 address or host name"),
+            "{host}: {error}"
+        );
+    }
+    assert!(Settings::validate_leaf("network.qr_host", &json!("a:1")).is_err());
+}

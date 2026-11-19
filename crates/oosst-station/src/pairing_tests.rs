@@ -243,6 +243,55 @@ async fn fr_net_003_pin_pairing_returns_a_token_bound_to_the_role() {
     assert_eq!((status, error_code(&text)), (404, "not_found"), "{text}");
 }
 
+/// Sets `network.qr_host` as the owner.
+async fn select_qr_host(rig: &Rig, host: Value) {
+    let patch = json!({"network": {"qr_host": host}}).to_string();
+    let (status, body, _) = request(rig.owner, "PATCH", "/api/v1/settings/app", &patch).await;
+    assert_eq!(status, 200, "{body}");
+}
+
+#[tokio::test]
+async fn fr_net_003_pairing_qr_uses_selected_host() {
+    let rig = rig().await;
+    let port = rig.owner.port();
+    // Automatic: the first address of the rank order.
+    let started = start(&rig, "viewer").await;
+    let payload = started["qr_payload"].as_str().expect("payload");
+    assert!(
+        payload.starts_with(&format!("http://192.168.1.10:{port}/pair#t=")),
+        "{payload}"
+    );
+    // The owner selects the mDNS name; the next pairing uses it at once.
+    select_qr_host(&rig, json!("Range-PC.local")).await;
+    let started = start(&rig, "coach").await;
+    let payload = started["qr_payload"].as_str().expect("payload");
+    assert!(
+        payload.starts_with(&format!("http://range-pc.local:{port}/pair#t=")),
+        "{payload}"
+    );
+    let expected = crate::pairing_api::qr_svg(payload).expect("svg");
+    assert_eq!(started["qr_svg"], expected);
+}
+
+#[tokio::test]
+async fn fr_net_003_pairing_qr_ignores_missing_selected_host() {
+    let rig = rig().await;
+    select_qr_host(&rig, json!("10.0.0.5")).await;
+    let started = start(&rig, "viewer").await;
+    let payload = started["qr_payload"].as_str().expect("payload");
+    let prefix = format!("http://192.168.1.10:{}/pair#t=", rig.owner.port());
+    assert!(payload.starts_with(&prefix), "{payload}");
+    // The pairing works with this QR code.
+    let once = payload.strip_prefix(&prefix).expect(payload);
+    let (status, paired, _) = post(
+        rig.remote,
+        COMPLETE,
+        &json!({"one_time_token": once, "client_id": "c-qr", "client_name": "Phone"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{paired}");
+}
+
 #[tokio::test]
 async fn fr_net_003_one_time_token_pairing() {
     let rig = rig().await;
