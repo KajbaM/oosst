@@ -5,6 +5,7 @@ import { enumValues, groupKeys, settingSchema } from './settingsSchema';
 import './detectionSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
 import DetectorParameters from './DetectorParametersForm';
+import SettingsForm from './SettingsForm';
 import { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
 import { t } from './i18n';
 
@@ -244,6 +245,7 @@ export default function DetectionSettings({
               <label key={fusion} className="detection-choice">
                 <input
                   type="radio"
+                  data-setting-key="detector.fusion"
                   name="detector-fusion"
                   value={fusion}
                   checked={settings.fusion === fusion}
@@ -265,6 +267,7 @@ export default function DetectionSettings({
                   <label key={id} className="detection-choice">
                     <input
                       type="radio"
+                      data-setting-key="detector.primary"
                       name="detector-primary"
                       value={id}
                       checked={settings.primary === id}
@@ -295,6 +298,7 @@ export default function DetectionSettings({
                 <label className="detection-choice">
                   <input
                     type="checkbox"
+                    data-setting-key="detector.cascade_refine"
                     checked={settings.cascade_refine}
                     onChange={(event) => update({ cascade_refine: event.target.checked })}
                   />
@@ -306,6 +310,7 @@ export default function DetectionSettings({
                 <label className="detection-choice">
                   <input
                     type="checkbox"
+                    data-setting-key="detector.cascade_fallback"
                     checked={settings.cascade_fallback}
                     onChange={(event) => update({ cascade_fallback: event.target.checked })}
                   />
@@ -325,6 +330,7 @@ export default function DetectionSettings({
                     <label key={id} className="detection-choice">
                       <input
                         type="checkbox"
+                        data-setting-key="detector.consensus_set"
                         checked={checked}
                         disabled={checked && settings.consensus_set.length <= MIN_CONSENSUS}
                         onChange={(event) => toggleConsensus(id, event.target.checked)}
@@ -344,6 +350,8 @@ export default function DetectionSettings({
       )}
 
       <DetectorParameters />
+      <SettingsForm group="d1" />
+      <SettingsForm group="tracking" />
 
       <label className="detection-debug-view" htmlFor="detection-debug-view">
         <span>{t('detection.debugView')}</span>

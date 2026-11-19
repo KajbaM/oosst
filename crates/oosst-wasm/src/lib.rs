@@ -495,6 +495,22 @@ fn checked_preset(
     }
 }
 
+/// The core validator of one setting for the settings forms (FR-SET-001,
+/// A2). `key` is the dotted key, for example `kf.q`, and `value_json` is
+/// the value as JSON. Returns a JSON array of the error texts; the array
+/// is empty when the value is valid.
+#[wasm_bindgen]
+pub fn validate_setting_json(key: &str, value_json: &str) -> String {
+    let errors = match serde_json::from_str::<serde_json::Value>(value_json) {
+        Ok(value) => oosst_core::settings::Settings::validate_leaf(key, &value)
+            .err()
+            .map(|error| error.0)
+            .unwrap_or_default(),
+        Err(error) => vec![error.to_string()],
+    };
+    serde_json::to_string(&errors).unwrap_or_else(|_| "[]".to_owned())
+}
+
 /// The core preset validator for the preset editor (FR-MOD-005). Returns
 /// `{"ok": bool, "problems": [{"path", "message"}]}`. `path` is the JSON
 /// path of the field, for example `phases[0].windows.open_s`, or `null`
@@ -544,6 +560,21 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_set_001_validate_setting_uses_the_schema_rules() {
+        let errors = |key: &str, value: &str| -> Vec<String> {
+            serde_json::from_str(&super::validate_setting_json(key, value)).expect("JSON")
+        };
+        assert!(errors("kf.q", "50").is_empty());
+        assert!(errors("d1.k_close", "\"auto\"").is_empty());
+        assert!(errors("session.out_of_window_policy", "null").is_empty());
+        assert_eq!(errors("kf.q", "0").len(), 1);
+        // `x-odd`: a kernel size must be odd.
+        assert_eq!(errors("d1.k_open", "4").len(), 1);
+        assert_eq!(errors("coach.quick_tags", r#"["a","a"]"#).len(), 1);
+        assert_eq!(errors("no.such_key", "1").len(), 1);
+        assert_eq!(errors("kf.q", "not json").len(), 1);
+    }
     #[test]
     fn fr_rep_002_recorded_shot_uses_shared_time_colors_and_replay() {
         let mut trace = super::LiveTrace::new();

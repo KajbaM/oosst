@@ -9,6 +9,7 @@ import TrackingSettings from './TrackingSettings';
 import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
 import PresetLibrary from './PresetLibrary';
+import StationSettings from './StationSettings';
 import TargetLibrary from './TargetLibrary';
 import CameraPreview from './CameraPreview';
 import { type DebugView } from './PreviewDebugOverlay';
@@ -553,6 +554,7 @@ export default function CameraSettings({
           <label className="detection-threshold">
             {t('camera.threshold')}
             <select
+              data-setting-key="d1.threshold_mode"
               aria-label={t('camera.thresholdMode')}
               value={thresholdMode ?? ''}
               disabled={thresholdMode === null}
@@ -825,6 +827,7 @@ export default function CameraSettings({
       <ShooterProfiles />
       <EquipmentProfiles />
       <PresetLibrary />
+      <StationSettings />
       <TargetLibrary />
       {sections.network && <NetworkSettings />}
     </main>
