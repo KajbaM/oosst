@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json, preset_trace_colors_json } from '../pkg/oosst_wasm';
-import { useDisplayPreferences, useTracePalette, type DisplayPreferences } from './displayPreferences';
+import {
+  nextColorChoice,
+  useDisplayPreferences,
+  useTracePalette,
+  type ColorChoice,
+  type DisplayPreferences,
+} from './displayPreferences';
 import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
 import TraceColorEditor from './TraceColorEditor';
 import { t } from './i18n';
@@ -104,7 +110,6 @@ const loopCodec = jsonCodec(
     typeof (value as LoopWindow).before_ms === 'number' &&
     typeof (value as LoopWindow).after_ms === 'number',
 );
-const COLOR_CYCLE = ['oosst', 'classic', 'speed', 'score', 'group'] as const;
 // Control time C (`metrics.control_time_ms`) for a trace that has none yet.
 const controlDefaultUs = defaultAt<number>('metrics.control_time_ms') * 1000;
 const OVERLAY_LABELS: Record<GroupOverlayKind, string> = {
@@ -342,7 +347,7 @@ export default function TargetView({
   const displayTrace =
     renderStyled?.(styleSettings, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0, classic) ??
     (playhead === null ? trace : (renderReplay(playhead, classic) ?? trace));
-  const colorChoice = display.color_mode === 'time' ? palette : display.color_mode;
+  const colorChoice: ColorChoice = display.color_mode === 'time' ? palette : display.color_mode;
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
 
   // Zoom: a fit mode (or auto) unless the user zoomed by hand.
@@ -471,11 +476,8 @@ export default function TargetView({
     else if (action === 'scope_toggle')
       setDisplay({ shot_scope: display.shot_scope === 'series' ? 'session' : 'series' });
     else if (action === 'color_cycle') {
-      const next =
-        COLOR_CYCLE[
-          (COLOR_CYCLE.indexOf(colorChoice as (typeof COLOR_CYCLE)[number]) + 1) % COLOR_CYCLE.length
-        ];
-      if (next === 'oosst' || next === 'classic') {
+      const next = nextColorChoice(colorChoice, display.trace_colors !== null);
+      if (next === 'oosst' || next === 'classic' || next === 'custom') {
         setPalette(next);
         setDisplay({ color_mode: 'time' });
       } else setDisplay({ color_mode: next });

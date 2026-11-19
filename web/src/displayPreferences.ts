@@ -101,3 +101,17 @@ export function useTracePalette() {
   };
   return [palette, update] as const;
 }
+
+/** A choice of the "Trace colors" list: a time preset or a colour mode. */
+export type ColorChoice = TracePalette | Exclude<DisplayPreferences['color_mode'], 'time'>;
+
+/**
+ * The next choice of the C shortcut (`color_cycle`, docs/13 §5.1). The
+ * custom preset is in the cycle only when custom intervals exist.
+ */
+export function nextColorChoice(current: ColorChoice, hasCustom: boolean): ColorChoice {
+  const cycle: ColorChoice[] = hasCustom
+    ? ['oosst', 'classic', 'custom', 'speed', 'score', 'group']
+    : ['oosst', 'classic', 'speed', 'score', 'group'];
+  return cycle[(cycle.indexOf(current) + 1) % cycle.length];
+}
