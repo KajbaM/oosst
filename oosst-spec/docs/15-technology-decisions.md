@@ -309,9 +309,9 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | The station keeps the dropped samples | Rejected: the run boundaries are domain logic |
 | Read the samples of a promoted shot from the database | Rejected: the actor must not wait for storage (A5) |
 
-## ADR-015 - Browser signal output (proposed)
+## ADR-015 - Browser signal output
 
-**Status:** proposed (2026-11-17, FR-MOD-004, change `m7-modes-presets`). The project owner accepts it when the manual test of task 10.3 passes.
+**Status:** accepted (2026-11-19). Proposed on 2026-11-17 (FR-MOD-004, change `m7-modes-presets`). The manual test of task 10.3 passed on 2026-11-19.
 
 **Decision:** each client plays the signals of a session itself. The station never plays a signal. The client schedules each `signal.cue` at its cue time, converted to the client clock with the ping/pong offset (`17` §3.8). Beeps use the Web Audio API. Voice cues use the Web Speech API (speech synthesis). The light frame is a frame on the live view. The product ships no recorded voice clips in M7.
 

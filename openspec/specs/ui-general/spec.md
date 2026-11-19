@@ -73,3 +73,24 @@ Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `oosst-spec/docs
 #### Scenario: Missing key is visible
 - **WHEN** a component asks for a key that the catalogue does not have
 - **THEN** a unit test fails, and the UI never shows an empty string
+
+### Requirement: FR-UI-007 Responsive layouts
+The system SHALL satisfy this requirement: Responsive layouts: laptop, tablet, phone viewer.
+
+Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Tablet coach layout
+- **WHEN** the Coach view opens at 1024×768 or 1180×820, in landscape or portrait
+- **THEN** all panels of the layout are usable without horizontal page scroll, and each touch control is at least 44 px
+
+#### Scenario: Touch zoom
+- **WHEN** the user pinches on the live target on a touch device
+- **THEN** the target zooms and pans, and a double tap resets the zoom
+
+#### Scenario: Phone viewer
+- **WHEN** the UI opens at a phone width of 390 px
+- **THEN** it shows the live target, the last shot and the shot list in one column
+
+#### Scenario: Laptop
+- **WHEN** the Live view opens at 1366×768
+- **THEN** the target, the control metrics, the graphs, the shot log and the session controls fit the viewport without page scroll
