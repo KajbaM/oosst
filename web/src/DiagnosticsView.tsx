@@ -17,6 +17,7 @@ import {
 } from './diagnostics';
 import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
+import { t } from './i18n';
 
 const POLL_MS = 1000;
 
@@ -56,7 +57,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="diag-section" aria-label={`${title} diagnostics`}>
+    <section className="diag-section" aria-label={t('diagnostics.sectionLabel', { title })}>
       <header>
         <h2>{title}</h2>
         <Badge assessment={assessment} />
@@ -101,7 +102,7 @@ export default function DiagnosticsView({ simulatorControls = false }: { simulat
         setError('');
       } catch (reason) {
         if (active)
-          setError(reason instanceof Error ? reason.message : 'Station diagnostics are unavailable.');
+          setError(reason instanceof Error ? reason.message : t('diagnostics.stationDiagnosticsUnavailable'));
       } finally {
         if (active) timer = window.setTimeout(() => void poll(), POLL_MS);
       }
@@ -133,130 +134,179 @@ export default function DiagnosticsView({ simulatorControls = false }: { simulat
     <main className="settings-page diagnostics-page">
       <header className="settings-page-heading">
         <div>
-          <span className="eyebrow">STATION HEALTH</span>
-          <h1>Diagnostics</h1>
-          <p>Live counters from the station, refreshed every second. Drops and errors are never hidden.</p>
+          <span className="eyebrow">{t('diagnostics.stationHealth')}</span>
+          <h1>{t('diagnostics.title')}</h1>
+          <p>{t('diagnostics.liveCountersStationRefreshed')}</p>
         </div>
         <button className="button button-secondary" onClick={() => void copy()} disabled={!doc}>
           {copyState === 'copied' ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
-          {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy diagnostics'}
+          {copyState === 'copied'
+            ? t('diagnostics.copied')
+            : copyState === 'failed'
+              ? t('diagnostics.copyFailed')
+              : t('diagnostics.copyDiagnostics')}
         </button>
       </header>
       {error && (
         <div className="settings-warning" role="alert">
-          {doc ? `Showing the last snapshot; ${error}` : error}
+          {doc ? t('diagnostics.showingLastSnapshot', { error }) : error}
         </div>
       )}
       {!doc && !error && (
         <p className="settings-empty">
-          <Activity size={14} /> Loading diagnostics…
+          <Activity size={14} /> {t('diagnostics.loadingDiagnostics')}
         </p>
       )}
       {doc && (
         <div className="diag-grid">
           {simulatorControls && <SimulatorControls doc={doc} />}
-          <Section title="Station" assessment={stationHealth(doc, browser.wasm_core_version)}>
-            <Row label="Version" value={doc.station.version} />
-            <Row label="Core" value={doc.station.core_version} />
-            <Row label="Build" value={doc.station.build_profile} />
-            <Row label="Platform" value={`${doc.station.os} / ${doc.station.arch}`} />
-            <Row label="Uptime" value={formatDuration(doc.station.uptime_s)} />
+          <Section
+            title={t('diagnostics.station')}
+            assessment={stationHealth(doc, browser.wasm_core_version)}
+          >
+            <Row label={t('diagnostics.version')} value={doc.station.version} />
+            <Row label={t('diagnostics.core')} value={doc.station.core_version} />
+            <Row label={t('diagnostics.build')} value={doc.station.build_profile} />
+            <Row label={t('diagnostics.platform')} value={`${doc.station.os} / ${doc.station.arch}`} />
+            <Row label={t('diagnostics.uptime')} value={formatDuration(doc.station.uptime_s)} />
           </Section>
 
-          <Section title="Session" assessment={sessionHealth(doc)}>
+          <Section title={t('diagnostics.session')} assessment={sessionHealth(doc)}>
             {session?.available ? (
               <>
-                <Row label="Status" value={session.status} />
-                <Row label="Input" value={session.input_mode} />
-                <Row label="Shots" value={session.shots} />
-                <Row label="Aim events" value={session.aim_events} />
-                <Row label="Trace points pending" value={session.trace_points_pending} />
-                <Row label="Recording" value={session.recording ? 'yes' : 'no'} />
-                <Row label="Actor queue lost" value={session.internal_lagged_events} />
+                <Row label={t('diagnostics.status')} value={session.status} />
+                <Row label={t('diagnostics.input')} value={session.input_mode} />
+                <Row label={t('diagnostics.shots')} value={session.shots} />
+                <Row label={t('diagnostics.aimEvents')} value={session.aim_events} />
+                <Row label={t('diagnostics.tracePointsPending')} value={session.trace_points_pending} />
+                <Row
+                  label={t('diagnostics.recording')}
+                  value={session.recording ? t('diagnostics.yes') : t('diagnostics.no')}
+                />
+                <Row label={t('diagnostics.actorQueueLost')} value={session.internal_lagged_events} />
               </>
             ) : (
-              <Row label="Actor" value="unavailable" />
+              <Row label={t('diagnostics.actor')} value={t('diagnostics.unavailable')} />
             )}
           </Section>
 
-          <Section title="Live stream" assessment={streamHealth(doc)}>
-            <Row label="Clients" value={doc.stream.clients_connected} />
-            <Row label="Connections" value={doc.stream.connections_total} />
-            <Row label="Broadcast" value={doc.stream.events_broadcast} />
-            <Row label="Sent" value={doc.stream.events_sent} />
-            <Row label="Lag events" value={`${doc.stream.lagged_events} (${doc.stream.lag_occurrences}×)`} />
-            {doc.stream.hub && <Row label="Gaps sent" value={doc.stream.hub.gaps} />}
+          <Section title={t('diagnostics.liveStream')} assessment={streamHealth(doc)}>
+            <Row label={t('diagnostics.clients')} value={doc.stream.clients_connected} />
+            <Row label={t('diagnostics.connections')} value={doc.stream.connections_total} />
+            <Row label={t('diagnostics.broadcast')} value={doc.stream.events_broadcast} />
+            <Row label={t('diagnostics.sent')} value={doc.stream.events_sent} />
+            <Row
+              label={t('diagnostics.lagEvents')}
+              value={`${doc.stream.lagged_events} (${doc.stream.lag_occurrences}×)`}
+            />
+            {doc.stream.hub && <Row label={t('diagnostics.gapsSent')} value={doc.stream.hub.gaps} />}
             {doc.security && (
               <Row
-                label="Refused host / origin"
+                label={t('diagnostics.refusedHostOrigin')}
                 value={`${doc.security.rejected_host} / ${doc.security.rejected_origin}`}
               />
             )}
             {doc.stream.hub?.clients.map((client, index) => (
               <Row
                 key={`${client.client_id}-${index}`}
-                label={client.client_name || client.client_id || `Client ${index + 1}`}
+                label={
+                  client.client_name ||
+                  client.client_id ||
+                  t('diagnostics.clientNumber', { value: index + 1 })
+                }
                 value={
                   client.perf
-                    ? `latency ${fixed(client.perf.e2e_p50_ms, 0)} / ${fixed(client.perf.e2e_p95_ms, 0)} ms, rtt ${fixed(client.perf.rtt_ms)} ms, ${fixed(client.perf.render_fps, 0)} fps`
-                    : 'no client.perf yet'
+                    ? t('diagnostics.clientPerf', {
+                        p50: fixed(client.perf.e2e_p50_ms, 0),
+                        p95: fixed(client.perf.e2e_p95_ms, 0),
+                        rtt: fixed(client.perf.rtt_ms),
+                        fps: fixed(client.perf.render_fps, 0),
+                      })
+                    : t('diagnostics.noClientPerfYet')
                 }
               />
             ))}
           </Section>
 
-          <Section title="Camera" assessment={cameraHealth(doc)}>
-            <Row label="Device" value={doc.camera.selected_device_id ?? 'none'} />
+          <Section title={t('diagnostics.camera')} assessment={cameraHealth(doc)}>
+            <Row
+              label={t('diagnostics.device')}
+              value={doc.camera.selected_device_id ?? t('diagnostics.none')}
+            />
             {performance && (
               <>
                 <Row
-                  label="FPS cap / vis / prev"
+                  label={t('diagnostics.fpsCapVisPrev')}
                   value={`${fixed(performance.capture_fps)} / ${fixed(performance.processing_fps)} / ${fixed(performance.preview_fps)}`}
                 />
-                <Row label="Processing" value={`${performance.processing_mean_us} µs`} />
-                <Row label="Pipeline drops" value={performance.pipeline_drops} />
-                <Row label="Driver gaps" value={performance.driver_gaps} />
-                <Row label="Decode errors" value={performance.decode_errors} />
-                <Row label="Arrival-time frames" value={performance.timestamp_fallbacks ?? 0} />
-                <Row label="Exposure unknown" value={performance.exposure_unknown ?? 0} />
-                <Row label="Backpressure" value={performance.backpressure_drops} />
+                <Row
+                  label={t('diagnostics.processing')}
+                  value={t('unit.usValue', { value: performance.processing_mean_us })}
+                />
+                <Row label={t('diagnostics.pipelineDrops')} value={performance.pipeline_drops} />
+                <Row label={t('diagnostics.driverGaps')} value={performance.driver_gaps} />
+                <Row label={t('diagnostics.decodeErrors')} value={performance.decode_errors} />
+                <Row
+                  label={t('diagnostics.arrivalTimeFrames')}
+                  value={performance.timestamp_fallbacks ?? 0}
+                />
+                <Row label={t('diagnostics.exposureUnknown')} value={performance.exposure_unknown ?? 0} />
+                <Row label={t('diagnostics.backpressure')} value={performance.backpressure_drops} />
                 {performance.tracker &&
                   Object.entries(performance.tracker).map(([key, value]) => (
-                    <Row key={key} label={`Tracker ${key.replace(/_/g, ' ')}`} value={value} />
+                    <Row
+                      key={key}
+                      label={t('diagnostics.tracker', { key: key.replace(/_/g, ' ') })}
+                      value={value}
+                    />
                   ))}
               </>
             )}
           </Section>
 
-          <Section title="Audio" assessment={audioHealth(doc)}>
-            <Row label="Running" value={audio?.running ? 'yes' : 'no'} />
-            <Row label="Sample rate" value={audio?.sample_rate ? `${audio.sample_rate} Hz` : '--'} />
-            <Row label="Dropped samples" value={audio?.dropped_samples ?? 0} />
-            <Row label="Candidates" value={audio?.candidates ?? 0} />
-            <Row label="Event overruns" value={audio?.event_overruns ?? 0} />
+          <Section title={t('diagnostics.audio')} assessment={audioHealth(doc)}>
             <Row
-              label="Last decision"
+              label={t('diagnostics.running')}
+              value={audio?.running ? t('diagnostics.yes') : t('diagnostics.no')}
+            />
+            <Row
+              label={t('diagnostics.sampleRate')}
+              value={audio?.sample_rate ? t('unit.hzValue', { value: audio.sample_rate }) : '--'}
+            />
+            <Row label={t('diagnostics.droppedSamples')} value={audio?.dropped_samples ?? 0} />
+            <Row label={t('diagnostics.candidates')} value={audio?.candidates ?? 0} />
+            <Row label={t('diagnostics.eventOverruns')} value={audio?.event_overruns ?? 0} />
+            <Row
+              label={t('diagnostics.lastDecision')}
               value={
                 audio?.last_event
-                  ? `${audio.last_event.accepted ? 'accepted' : 'rejected'} · ${audio.last_event.reason}`
+                  ? t('diagnostics.lastDecisionValue', {
+                      decision: audio.last_event.accepted
+                        ? t('diagnostics.accepted')
+                        : t('diagnostics.rejected'),
+                      reason: audio.last_event.reason,
+                    })
                   : '--'
               }
             />
           </Section>
 
-          <Section title="History" assessment={historyHealth(doc)}>
+          <Section title={t('diagnostics.history')} assessment={historyHealth(doc)}>
             {history?.available ? (
               <>
-                <Row label="Path" value={<code>{history.path}</code>} />
+                <Row label={t('diagnostics.path')} value={<code>{history.path}</code>} />
                 <Row
-                  label="Size"
-                  value={`${formatBytes(history.size_bytes)} + WAL ${formatBytes(history.wal_bytes)}`}
+                  label={t('diagnostics.size')}
+                  value={t('diagnostics.wal', {
+                    formatBytes: formatBytes(history.size_bytes),
+                    formatBytes2: formatBytes(history.wal_bytes),
+                  })}
                 />
-                <Row label="Queued writes" value={history.queued} />
-                <Row label="Commits" value={history.commits} />
-                <Row label="Failed commits" value={history.errors} />
+                <Row label={t('diagnostics.queuedWrites')} value={history.queued} />
+                <Row label={t('diagnostics.commits')} value={history.commits} />
+                <Row label={t('diagnostics.failedCommits2')} value={history.errors} />
                 <Row
-                  label="Last commit"
+                  label={t('diagnostics.lastCommit')}
                   value={
                     history.last_commit_unix_ms
                       ? new Date(history.last_commit_unix_ms).toLocaleTimeString()
@@ -265,21 +315,30 @@ export default function DiagnosticsView({ simulatorControls = false }: { simulat
                 />
               </>
             ) : (
-              <Row label="Database" value="unavailable" />
+              <Row label={t('diagnostics.database')} value={t('diagnostics.unavailable')} />
             )}
           </Section>
 
-          <Section title="Settings" assessment={settingsHealth(doc)}>
-            <Row label="App settings" value={doc.settings.app_load_error ?? 'loaded'} />
-            <Row label="Camera settings" value={doc.settings.camera_load_error ?? 'loaded'} />
+          <Section title={t('diagnostics.settings')} assessment={settingsHealth(doc)}>
+            <Row
+              label={t('diagnostics.appSettings')}
+              value={doc.settings.app_load_error ?? t('diagnostics.loaded')}
+            />
+            <Row
+              label={t('diagnostics.cameraSettings')}
+              value={doc.settings.camera_load_error ?? t('diagnostics.loaded')}
+            />
           </Section>
 
-          <Section title="Browser" assessment={{ health: 'ok', note: 'OK' }}>
-            <Row label="WASM core" value={browser.wasm_core_version ?? 'unavailable'} />
-            <Row label="Pixel ratio" value={browser.device_pixel_ratio} />
-            <Row label="Viewport" value={browser.viewport} />
-            <Row label="Language" value={browser.language} />
-            <Row label="User agent" value={<code>{browser.user_agent}</code>} />
+          <Section title={t('diagnostics.browser')} assessment={{ health: 'ok', note: t('diagnostics.ok') }}>
+            <Row
+              label={t('diagnostics.wasmCore')}
+              value={browser.wasm_core_version ?? t('diagnostics.unavailable')}
+            />
+            <Row label={t('diagnostics.pixelRatio')} value={browser.device_pixel_ratio} />
+            <Row label={t('diagnostics.viewport')} value={browser.viewport} />
+            <Row label={t('diagnostics.language')} value={browser.language} />
+            <Row label={t('diagnostics.userAgent')} value={<code>{browser.user_agent}</code>} />
           </Section>
         </div>
       )}

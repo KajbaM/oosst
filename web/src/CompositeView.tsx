@@ -26,10 +26,10 @@ const overlayCodec = jsonCodec(
     Array.isArray(value) && value.every((item) => OVERLAYS.includes(item as GroupOverlayKind)),
 );
 const LABELS: Record<GroupOverlayKind, string> = {
-  mpi: 'MPI',
+  mpi: t('composite.mpi'),
   enclosing_circle: t('composite.enclosingCircle'),
   extreme_spread: t('composite.extremeSpread'),
-  r50: 'R50',
+  r50: t('composite.r50'),
 };
 
 interface Props {

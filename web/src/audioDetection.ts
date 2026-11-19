@@ -189,7 +189,9 @@ export function candidateDots(events: SoundEvent[] | undefined, min: number, max
 /** The tooltip of a candidate: decision, reason, level, SNR and similarity. */
 export function candidateTitle(event: SoundEvent): string {
   const parts = [
-    event.accepted ? 'ACCEPTED' : `REJECTED: ${reasonLabel(event.reason_code)}`,
+    event.accepted
+      ? t('audioDetection.accepted')
+      : t('audioDetection.rejected', { reason: reasonLabel(event.reason_code) }),
     t('unit.dbfsValue', { value: formatDbfs(event.level_dbfs) }),
   ];
   if (typeof event.snr_db === 'number')

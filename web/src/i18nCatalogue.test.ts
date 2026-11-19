@@ -15,15 +15,17 @@ import { hasMessage, messageKeys, t } from './i18n';
  * 2. A string or template literal with a letter in a visible JSX attribute
  *    (VISIBLE_ATTRIBUTES) or in a visible object property (VISIBLE_PROPERTIES).
  * 3. Any other string or template literal that reads as text: two words with
- *    a space between them, or a capital letter followed by a small letter.
+ *    a space (and optional punctuation) between them, a capital letter
+ *    followed by a small letter, or one word in capital letters. A prop of a
+ *    component (for example `value` of a table row) is in this group too.
  *    This form finds toast texts, error texts, labels in tables and
  *    returned messages.
  *
  * These positions are never text, so the test ignores them: import and
  * export paths, literal types, `case` labels, operands of `===` and `!==`,
  * element access keys, property names, arguments of `t`, `hasMessage` and
- * `console.*`, JSX attributes that are not visible (for example
- * `className`, `data-testid`, `role`, `type`, `value`), and a literal that
+ * `console.*`, attributes of HTML elements that are not visible (for
+ * example `className`, `data-testid`, `role`, `type`, `value`), and a literal that
  * is a catalogue key (the code gives it to `t` later).
  *
  * Unit symbols (mm, s, Hz, dBFS) are catalogue messages too, because the
@@ -68,6 +70,12 @@ interface Allowed {
  */
 const ALLOWED: Allowed[] = [
   { file: 'api.ts', match: /^Bearer \{\}$/, reason: 'HTTP Authorization header value, not UI text.' },
+  { file: '*', match: /^(GET|POST|PUT|PATCH|DELETE)$/, reason: 'HTTP method names, not UI text.' },
+  {
+    file: '*',
+    match: /^(linear-gradient\(|rotate\(|\(prefers-reduced-motion|button, summary, input$)/,
+    reason: 'CSS values, media queries and selectors, not UI text.',
+  },
   {
     file: 'settingsSchema.ts',
     match: /^settings schema: /,
@@ -96,24 +104,12 @@ const ALLOWED: Allowed[] = [
   },
 ];
 
-/**
- * Modules that still hold inline strings. Task 5.2 of the change
- * `live-ui-polish` moves their strings and empties this list.
- */
-const PENDING = new Set<string>([
-  'AudioDetectionPanel.tsx',
-  'AudioSettings.tsx',
-  'DetectionSettings.tsx',
-  'DiagnosticsView.tsx',
-  'ThresholdEditor.tsx',
-]);
-
 const LETTER = /\p{L}/u;
 
 function readsAsText(text: string): boolean {
   // A substitution counts as a word: "(mode {} fps)" reads as text.
   const value = text.replace(/\{\}/g, 'x').trim();
-  return /\p{L}\s+\p{L}/u.test(value) || /^\p{Lu}\p{Ll}/u.test(value);
+  return /\p{L}\p{P}*\s+\p{P}*\p{L}/u.test(value) || /^\p{Lu}(\p{Ll}|\p{Lu}+$)/u.test(value);
 }
 
 function nameOf(node: ts.PropertyName | ts.JsxAttributeName): string {
@@ -173,6 +169,10 @@ function passesValue(parent: ts.Node, child: ts.Node): boolean {
   return false;
 }
 
+function isComponentTag(tag: ts.JsxTagNameExpression): boolean {
+  return !ts.isIdentifier(tag) || /^[A-Z]/.test(tag.text);
+}
+
 function isComparison(kind: ts.SyntaxKind): boolean {
   return (
     kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
@@ -199,7 +199,11 @@ function contextOf(node: ts.Node): Context {
     ) {
       return 'ignore';
     }
-    if (ts.isJsxAttribute(parent)) return VISIBLE_ATTRIBUTES.has(nameOf(parent.name)) ? 'visible' : 'ignore';
+    if (ts.isJsxAttribute(parent)) {
+      if (VISIBLE_ATTRIBUTES.has(nameOf(parent.name))) return 'visible';
+      // A prop of a component (capital tag name) can be text, for example `value` of a row.
+      return isComponentTag(parent.parent.parent.tagName) ? 'other' : 'ignore';
+    }
     if (ts.isJsxExpression(parent)) {
       if (parent.parent && ts.isJsxAttribute(parent.parent)) continue;
       return 'visible';
@@ -269,6 +273,9 @@ describe('FR-UI-005 inline string check', () => {
       "notify({ tone: 'error', label: 'Station message', text: `Shot ${n} rejected` });",
       "const c = { key: 'cam', label: 'cam' };",
       "setError('Could not save.');",
+      'const d = <Row label={name} value="no data yet" />;',
+      "const e = ok('RUNNING');",
+      'const f = `REJECTED: ${reason}`;',
     ].join('\n');
     expect(findInlineStrings('Probe.tsx', source).map((finding) => finding.text)).toEqual([
       'Shot list',
@@ -279,6 +286,9 @@ describe('FR-UI-005 inline string check', () => {
       'Shot {} rejected',
       'cam',
       'Could not save.',
+      'no data yet',
+      'RUNNING',
+      'REJECTED: {}',
     ]);
   });
 
@@ -296,17 +306,10 @@ describe('FR-UI-005 inline string check', () => {
   });
 
   it('finds no user-visible string literal outside the catalogue', () => {
-    const findings = allFindings().filter(
-      (finding) => !PENDING.has(finding.file) && !ALLOWED.some((entry) => isAllowed(finding, entry)),
-    );
+    const findings = allFindings().filter((finding) => !ALLOWED.some((entry) => isAllowed(finding, entry)));
     expect(
       findings.map((finding) => `${finding.file}:${finding.line} ${JSON.stringify(finding.text)}`),
     ).toEqual([]);
-  });
-
-  it('keeps each pending module in the list only while it holds inline strings', () => {
-    const files = new Set(allFindings().map((finding) => finding.file));
-    expect([...PENDING].filter((file) => !files.has(file))).toEqual([]);
   });
 
   it('keeps each allow-list entry in use and gives it a reason', () => {

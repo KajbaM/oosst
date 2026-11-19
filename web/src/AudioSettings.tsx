@@ -7,6 +7,7 @@ import AudioDetection from './AudioDetectionPanel';
 import EnvelopePlot from './EnvelopePlot';
 import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
+import { t } from './i18n';
 
 interface AudioInput {
   id: string;
@@ -17,10 +18,10 @@ interface AudioInput {
 
 /** Why the station opened this input (FR-CAP-009). */
 const INPUT_REASONS: Record<string, string> = {
-  selected: 'selected input',
-  camera_microphone: 'automatic: the camera microphone',
-  no_camera_microphone: 'automatic: no camera microphone found, system default',
-  system_default: 'system default',
+  selected: t('audio.selectedInput'),
+  camera_microphone: t('audio.automaticCameraMicrophone'),
+  no_camera_microphone: t('audio.automaticNoCameraMicrophone'),
+  system_default: t('audio.systemDefault'),
 };
 
 interface AudioConfig {
@@ -81,7 +82,7 @@ export default function AudioSettings() {
       setDevices(await requestJson<AudioInput[]>('/api/v1/devices/audio'));
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not enumerate station microphones.');
+      setError(reason instanceof Error ? reason.message : t('audio.couldNotEnumerateStation'));
     }
   }
 
@@ -104,7 +105,7 @@ export default function AudioSettings() {
           return pending === null ? current.config : { ...current.config, threshold_dbfs: pending };
         });
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : 'Station audio is unavailable.');
+        if (active) setError(reason instanceof Error ? reason.message : t('audio.stationAudioUnavailable'));
       } finally {
         if (active) timer = window.setTimeout(() => void poll(), 150);
       }
@@ -131,7 +132,7 @@ export default function AudioSettings() {
       setStatus(next);
       setConfig(next.config);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Station microphone capture failed.');
+      setError(reason instanceof Error ? reason.message : t('audio.stationMicrophoneCaptureFailed'));
     } finally {
       setBusy(false);
     }
@@ -146,7 +147,7 @@ export default function AudioSettings() {
       setStatus(next);
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not change the threshold.');
+      setError(reason instanceof Error ? reason.message : t('audio.couldNotChangeThreshold'));
     } finally {
       if (pendingThreshold.current === value) pendingThreshold.current = null;
     }
@@ -165,7 +166,7 @@ export default function AudioSettings() {
       setStatus(await requestJson<AudioStatus>('/api/v1/audio/peak/reset', { method: 'POST' }));
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not reset the peak meter.');
+      setError(reason instanceof Error ? reason.message : t('audio.couldNotResetPeak'));
     }
   }
 
@@ -186,8 +187,8 @@ export default function AudioSettings() {
   const residualUs = status?.clock?.residual_rms_us;
   const timing =
     typeof residualUs === 'number'
-      ? `Timing: clock model ±${(residualUs / 1000).toFixed(2)} ms`
-      : 'Timing: clock model (no fit yet)';
+      ? t('audio.timingClockModelMs', { ms: (residualUs / 1000).toFixed(2) })
+      : t('audio.timingClockModelNo');
 
   return (
     <section className="settings-band audio-settings">
@@ -196,16 +197,16 @@ export default function AudioSettings() {
           <Volume2 size={17} />
         </span>
         <div>
-          <span className="eyebrow">STATION INPUT</span>
-          <h2>Microphone level</h2>
+          <span className="eyebrow">{t('audio.stationInput')}</span>
+          <h2>{t('audio.microphoneLevel')}</h2>
           <EquipmentNote />
         </div>
         <button className="button button-secondary" onClick={() => void refreshInputs()} disabled={busy}>
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={14} /> {t('audio.refresh')}
         </button>
       </div>
       <div className="audio-controls-row">
-        <label htmlFor="audio-input">Input device</label>
+        <label htmlFor="audio-input">{t('audio.inputDevice')}</label>
         <select
           id="audio-input"
           value={config?.device_id ?? ''}
@@ -214,16 +215,16 @@ export default function AudioSettings() {
           }
           disabled={disabled}
         >
-          {devices.length === 0 && <option value="">No station audio inputs found</option>}
+          {devices.length === 0 && <option value="">{t('audio.noStationAudioInputs')}</option>}
           {devices.map((device) => (
             <option key={device.id} value={device.id}>
               {device.name}
-              {device.camera_microphone ? ' · camera microphone' : ''}
+              {device.camera_microphone ? t('audio.cameraMicrophone') : ''}
             </option>
           ))}
         </select>
         <select
-          aria-label="Fire mode"
+          aria-label={t('audio.fireMode')}
           value={config?.fire_mode ?? modes[0]}
           onChange={(event) =>
             setConfig((config) => (config ? { ...config, fire_mode: event.target.value } : null))
@@ -243,26 +244,33 @@ export default function AudioSettings() {
         >
           {running ? (
             <>
-              <MicOff size={15} /> Stop capture
+              <MicOff size={15} /> {t('audio.stopCapture')}
             </>
           ) : (
             <>
-              <Mic size={15} /> Start capture
+              <Mic size={15} /> {t('audio.startCapture')}
             </>
           )}
         </button>
       </div>
       {(status?.input || reconnecting) && (
-        <div className="device-detail-row audio-input-state" role="status" aria-label="Microphone input">
+        <div
+          className="device-detail-row audio-input-state"
+          role="status"
+          aria-label={t('audio.microphoneInput')}
+        >
           {reconnecting ? (
             <span>
-              Microphone lost: reconnecting
-              {status?.link?.retries ? ` (attempt ${status.link.retries + 1})` : ''}…
+              {t('audio.microphoneLostReconnecting')}
+              {status?.link?.retries ? t('audio.attempt', { attempt: status.link.retries + 1 }) : ''}…
             </span>
           ) : (
             status?.input && (
               <span>
-                Input {status.input.name} · {INPUT_REASONS[status.input.reason] ?? status.input.reason}
+                {t('audio.input', {
+                  name: status.input.name,
+                  reason: INPUT_REASONS[status.input.reason] ?? status.input.reason,
+                })}
               </span>
             )
           )}
@@ -270,7 +278,7 @@ export default function AudioSettings() {
       )}
       <div className="audio-threshold-controls">
         <div className="audio-threshold-editor">
-          <label htmlFor="audio-threshold">Threshold (dBFS)</label>
+          <label htmlFor="audio-threshold">{t('audio.thresholdDbfs')}</label>
           <div className="range-editor">
             <input
               id="audio-threshold"
@@ -288,7 +296,7 @@ export default function AudioSettings() {
             <input
               className="numeric-control"
               type="number"
-              aria-label="Threshold value (dBFS)"
+              aria-label={t('audio.thresholdValueDbfs')}
               min={bounds.min}
               max={bounds.max}
               step="0.5"
@@ -303,24 +311,24 @@ export default function AudioSettings() {
             />
             <button
               className="reset-control"
-              title={`Reset to ${bounds.defaultValue}`}
-              aria-label="Reset threshold"
+              title={t('audio.resetToDefault', { defaultValue: bounds.defaultValue })}
+              aria-label={t('audio.resetThreshold')}
               disabled={thresholdDisabled}
               onClick={() => {
                 setThresholdText(null);
                 changeThreshold(bounds.defaultValue);
               }}
             >
-              Reset
+              {t('audio.reset')}
             </button>
           </div>
           <span className="audio-threshold-range">
-            {bounds.min} – {bounds.max} · default {bounds.defaultValue}
-            {running ? ' · applies live' : ''}
+            {bounds.min} – {bounds.max} {t('audio.default')} {bounds.defaultValue}
+            {running ? t('audio.appliesLive') : ''}
           </span>
         </div>
         <label>
-          Refractory (ms)
+          {t('audio.refractoryMs')}
           <input
             type="number"
             min="50"
@@ -336,7 +344,7 @@ export default function AudioSettings() {
           />
         </label>
         <label>
-          A/V offset (ms)
+          {t('audio.vOffsetMs')}
           <input
             type="number"
             min="-200"
@@ -350,7 +358,7 @@ export default function AudioSettings() {
           />
         </label>
       </div>
-      <div className="audio-meter-row" aria-label="Station audio level">
+      <div className="audio-meter-row" aria-label={t('audio.stationAudioLevel')}>
         <div className="audio-meter-track">
           <span style={{ width: percent(level) }} />
           {peakVisible && (
@@ -364,7 +372,7 @@ export default function AudioSettings() {
             <b
               className="audio-meter-floor"
               data-testid="audio-noise-floor-marker"
-              title={`Noise floor ${formatDbfs(noiseFloor)} dBFS`}
+              title={t('audio.noiseFloorDbfs', { formatDbfs: formatDbfs(noiseFloor) })}
               style={{ left: percent(noiseFloor) }}
             />
           )}
@@ -372,16 +380,16 @@ export default function AudioSettings() {
             <i
               className="audio-meter-trigger"
               data-testid="audio-trigger-marker"
-              title={`Trigger ${formatDbfs(trigger)} dBFS (noise floor + SNR margin)`}
+              title={t('audio.triggerDbfsNoiseFloor', { formatDbfs: formatDbfs(trigger) })}
               style={{ left: percent(trigger) }}
             />
           )}
           <i style={{ left: percent(threshold) }} />
         </div>
-        <strong>{formatDbfs(level)} dBFS</strong>
-        <span>{status?.sample_rate ?? 0} Hz · MONO</span>
+        <strong>{t('unit.dbfsValue', { value: formatDbfs(level) })}</strong>
+        <span>{t('audio.hzMono', { rate: status?.sample_rate ?? 0 })}</span>
       </div>
-      <div className="audio-candidate-track" aria-label="Sound candidates">
+      <div className="audio-candidate-track" aria-label={t('audio.soundCandidates')}>
         {dots.map((dot) => (
           <span
             key={dot.key}
@@ -396,7 +404,7 @@ export default function AudioSettings() {
       <div className="audio-meter-scale" aria-hidden="true">
         <div>
           <span>{bounds.min}</span>
-          <span>{bounds.max} dBFS</span>
+          <span>{t('unit.dbfsValue', { value: bounds.max })}</span>
         </div>
       </div>
       <EnvelopePlot
@@ -406,57 +414,65 @@ export default function AudioSettings() {
         min={bounds.min}
         max={bounds.max}
       />
-      <div className="audio-peak-readouts" role="status" aria-label="Audio peak meter">
+      <div className="audio-peak-readouts" role="status" aria-label={t('audio.audioPeakMeter')}>
         <span>
-          Peak ({holdSeconds} s) <strong>{formatDbfs(peakHold)}</strong> dBFS
+          {t('audio.peak')}
+          {holdSeconds} {t('audio.s')} <strong>{formatDbfs(peakHold)}</strong> {t('unit.dbfs')}
         </span>
         <span>
-          Max <strong>{formatDbfs(status?.max_dbfs)}</strong> dBFS
+          {t('audio.max')} <strong>{formatDbfs(status?.max_dbfs)}</strong> {t('unit.dbfs')}
         </span>
         <span>
-          Threshold <strong>{formatDbfs(threshold)}</strong> dBFS
+          {t('audio.envelope.threshold')} <strong>{formatDbfs(threshold)}</strong> {t('unit.dbfs')}
         </span>
         <span>
-          Noise floor <strong>{formatDbfs(noiseFloor)}</strong> dBFS
+          {t('audio.envelope.noiseFloor')} <strong>{formatDbfs(noiseFloor)}</strong> {t('unit.dbfs')}
         </span>
         <span>
-          Trigger <strong>{formatDbfs(trigger)}</strong> dBFS
+          {t('audio.envelope.trigger')} <strong>{formatDbfs(trigger)}</strong> {t('unit.dbfs')}
         </span>
         <button
           className="button button-secondary audio-peak-reset"
           disabled={!running}
           onClick={() => void resetPeak()}
         >
-          <RotateCcw size={13} /> Reset peak
+          <RotateCcw size={13} /> {t('audio.resetPeak')}
         </button>
       </div>
       {running && (
-        <div className="audio-threshold-hint" role="status" aria-label="Threshold calibration hint">
+        <div className="audio-threshold-hint" role="status" aria-label={t('audio.thresholdCalibrationHint')}>
           {thresholdHint(peakHold, threshold)}
         </div>
       )}
       <div
         className="device-detail-row camera-performance"
         role="status"
-        aria-label="Station audio diagnostics"
+        aria-label={t('audio.stationAudioDiagnostics')}
       >
-        <span>{running ? 'CAPTURING' : 'STOPPED'}</span>
-        <span>Samples {status?.captured_samples ?? 0}</span>
-        <span>Threshold candidates {status?.candidates ?? 0}</span>
-        <span>Dropped samples {status?.dropped_samples ?? 0}</span>
+        <span>{running ? t('audio.capturing') : t('audio.stopped')}</span>
+        <span>{t('audio.samples', { count: status?.captured_samples ?? 0 })}</span>
+        <span>{t('audio.thresholdCandidates', { count: status?.candidates ?? 0 })}</span>
+        <span>{t('audio.droppedSamples', { count: status?.dropped_samples ?? 0 })}</span>
         <span>{timing}</span>
       </div>
       {status?.last_event && (
         <div className="audio-meter-note" role="status">
-          {status.last_event.accepted ? 'SHOT ACCEPTED' : 'TRIGGER REJECTED'} · {status.last_event.reason}
+          {status.last_event.accepted ? t('audio.shotAccepted') : t('audio.triggerRejected')} ·{' '}
+          {status.last_event.reason}
         </div>
       )}
       {(status?.recent_events?.length ?? 0) > 1 && (
-        <ol className="audio-decisions" aria-label="Recent trigger decisions">
+        <ol className="audio-decisions" aria-label={t('audio.recentTriggerDecisions')}>
           {status?.recent_events?.map((event, index) => (
             <li key={index} className={event.accepted ? 'accepted' : 'rejected'}>
-              <span>{event.accepted ? 'ACCEPTED' : `REJECTED · ${reasonLabel(event.reason_code)}`}</span>
-              {typeof event.level_dbfs === 'number' && <span>{event.level_dbfs.toFixed(1)} dBFS</span>}
+              <span>
+                {event.accepted
+                  ? t('audio.accepted')
+                  : t('audio.rejected', { reasonLabel: reasonLabel(event.reason_code) })}
+              </span>
+              {typeof event.level_dbfs === 'number' && (
+                <span>{t('unit.dbfsValue', { value: event.level_dbfs.toFixed(1) })}</span>
+              )}
               <span>{event.reason}</span>
             </li>
           ))}

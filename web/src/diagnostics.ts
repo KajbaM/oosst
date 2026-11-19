@@ -177,7 +177,7 @@ export interface Assessment {
   note: string;
 }
 
-const ok = (note = 'OK'): Assessment => ({ health: 'ok', note });
+const ok = (note = t('diagnostics.ok')): Assessment => ({ health: 'ok', note });
 
 export function sessionHealth(doc: StationDiagnostics): Assessment {
   const session = doc.session;
@@ -230,7 +230,9 @@ export function cameraHealth(doc: StationDiagnostics): Assessment {
   if (!performance) return { health: 'idle', note: t('diagnostics.pipelineNotStarted') };
   const drops = cameraDrops(performance);
   if (drops > 0) return { health: 'warn', note: t('diagnostics.dropsErrors', { drops }) };
-  return performance.running ? ok('RUNNING') : { health: 'idle', note: t('diagnostics.stopped') };
+  return performance.running
+    ? ok(t('diagnostics.runningCaps'))
+    : { health: 'idle', note: t('diagnostics.stopped') };
 }
 
 export function audioHealth(doc: StationDiagnostics): Assessment {
@@ -246,7 +248,9 @@ export function audioHealth(doc: StationDiagnostics): Assessment {
   if (audio.error) return { health: 'error', note: audio.error };
   const dropped = (audio.dropped_samples ?? 0) + (audio.event_overruns ?? 0);
   if (dropped > 0) return { health: 'warn', note: t('diagnostics.samplesEventsDropped', { dropped }) };
-  return audio.running ? ok('CAPTURING') : { health: 'idle', note: t('diagnostics.notCapturing') };
+  return audio.running
+    ? ok(t('diagnostics.capturingCaps'))
+    : { health: 'idle', note: t('diagnostics.notCapturing') };
 }
 
 export function historyHealth(doc: StationDiagnostics): Assessment {

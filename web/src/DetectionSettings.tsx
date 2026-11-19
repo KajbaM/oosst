@@ -42,35 +42,35 @@ const MIN_CONSENSUS = settingSchema('detector', 'consensus_set')?.minItems ?? 1;
 
 const FUSION_TEXT: Record<Fusion, { label: string; help: string }> = {
   single: {
-    label: 'Single detector',
-    help: 'Runs one detector only. Lowest CPU use, but you get only that detector’s precision and robustness.',
+    label: t('detection.singleDetector'),
+    help: t('detection.runsOneDetectorOnly'),
   },
   cascade: {
-    label: 'Cascade (recommended)',
-    help: 'D1 finds the disk, D2 refines its centre, D3 searches only when D1 finds nothing. Best precision for little extra CPU.',
+    label: t('detection.cascadeRecommended'),
+    help: t('detection.d1FindsDiskD2'),
   },
   consensus: {
-    label: 'Consensus',
-    help: 'Runs every selected detector on every frame and averages the ones that agree. Most robust against false detections; highest CPU use.',
+    label: t('detection.consensus'),
+    help: t('detection.runsEverySelectedDetector'),
   },
 };
 
 const DETECTOR_TEXT: Record<DetectorId, { label: string; help: string }> = {
   D1: {
-    label: 'D1 · threshold blob',
-    help: 'Fastest. Finds the dark disk by brightness and takes the centre of its pixels. Precise on an evenly lit target; depends on the threshold.',
+    label: t('detection.d1ThresholdBlob'),
+    help: t('detection.fastestFindsDarkDisk'),
   },
   D2: {
-    label: 'D2 · edge fit',
-    help: 'Most precise (sub-pixel circle fit to the disk edge), moderate CPU. It only refines a known position and cannot find the target on its own.',
+    label: t('detection.params.group.d2'),
+    help: t('detection.mostPreciseSubPixel'),
   },
   D3: {
-    label: 'D3 · circle search',
-    help: 'Slowest but most robust: votes for circle centres from edges, needs no threshold, copes with uneven light. Lower precision.',
+    label: t('detection.params.group.d3'),
+    help: t('detection.slowestButMostRobust'),
   },
   D4: {
-    label: 'D4 · template match',
-    help: 'Not available in this build.',
+    label: t('detection.d4TemplateMatch'),
+    help: t('detection.notAvailableBuild'),
   },
 };
 
@@ -79,13 +79,19 @@ function percent(part: number, whole: number): string {
 }
 
 function microseconds(value: number): string {
-  return value >= 1000 ? `${(value / 1000).toFixed(2)} ms` : `${Math.round(value)} µs`;
+  return value >= 1000
+    ? t('unit.msValue', { value: (value / 1000).toFixed(2) })
+    : t('unit.usValue', { value: Math.round(value) });
 }
 
 function describe(settings: DetectorSettings): string {
-  if (settings.fusion === 'single') return `single ${settings.primary}`;
-  if (settings.fusion === 'consensus') return `consensus ${settings.consensus_set.join('+')}`;
-  return `cascade ${settings.cascade_fallback ? 'D1/D3' : 'D1'}${settings.cascade_refine ? ' → D2' : ''}`;
+  if (settings.fusion === 'single') return t('detection.singleLabel', { primary: settings.primary });
+  if (settings.fusion === 'consensus')
+    return t('detection.consensusLabel', { consensus_set: settings.consensus_set.join('+') });
+  return t('detection.cascadeLabel', {
+    detectors: settings.cascade_fallback ? 'D1/D3' : 'D1',
+    refine: settings.cascade_refine ? ' → D2' : '',
+  });
 }
 
 function errorText(reason: unknown, fallback: string): string {
@@ -130,7 +136,10 @@ export default function DetectionSettings({
     let active = true;
     void requestJson<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app')
       .then((app) => active && setSettings(app.settings.detector))
-      .catch((reason: unknown) => active && setError(errorText(reason, 'Detection settings unavailable')));
+      .catch(
+        (reason: unknown) =>
+          active && setError(errorText(reason, t('detection.detectionSettingsUnavailable'))),
+      );
     return () => {
       active = false;
     };
@@ -183,7 +192,7 @@ export default function DetectionSettings({
       });
       if (request === latestRequest.current) setSettings(result.settings.detector);
     } catch (reason) {
-      setError(errorText(reason, 'Could not save detection settings'));
+      setError(errorText(reason, t('detection.couldNotSaveDetection')));
       // Show what the station actually holds again.
       void requestJson<{ settings: { detector: DetectorSettings } }>('/api/v1/settings/app')
         .then((app) => request === latestRequest.current && setSettings(app.settings.detector))
@@ -208,14 +217,14 @@ export default function DetectionSettings({
   const shown = (id: DetectorId, inUse: boolean) => id !== 'D4' || inUse;
 
   return (
-    <section className="settings-band" aria-label="Detection methods">
+    <section className="settings-band" aria-label={t('detection.detectionMethods')}>
       <div className="settings-section-heading">
         <span className="settings-section-icon">
           <Cpu size={17} />
         </span>
         <div>
-          <span className="eyebrow">ACCURACY VS CPU</span>
-          <h2>Detection methods</h2>
+          <span className="eyebrow">{t('detection.accuracyVsCpu')}</span>
+          <h2>{t('detection.detectionMethods')}</h2>
           <EquipmentNote />
         </div>
         <button
@@ -224,13 +233,13 @@ export default function DetectionSettings({
           disabled={busy || !settings}
           onClick={() => void save(resetPatch, false)}
         >
-          <RotateCcw size={15} /> Reset to defaults
+          <RotateCcw size={15} /> {t('detection.resetDefaults')}
         </button>
       </div>
       {settings && (
         <div className="detection-methods">
           <fieldset className="detection-fieldset">
-            <legend>How detectors are combined</legend>
+            <legend>{t('detection.howDetectorsCombined')}</legend>
             {FUSIONS.map((fusion) => (
               <label key={fusion} className="detection-choice">
                 <input
@@ -251,7 +260,7 @@ export default function DetectionSettings({
           <fieldset className="detection-fieldset">
             {settings.fusion === 'single' && (
               <>
-                <legend>Detector</legend>
+                <legend>{t('detection.detector')}</legend>
                 {DETECTORS.filter((id) => shown(id, settings.primary === id)).map((id) => (
                   <label key={id} className="detection-choice">
                     <input
@@ -269,17 +278,19 @@ export default function DetectionSettings({
                 ))}
                 {settings.primary === 'D2' && (
                   <p className="detection-note" role="note">
-                    D2 alone never finds the target from scratch: tracking only works while a position is
-                    already known. Choose D1 or D3 unless you are testing D2.
+                    {t('detection.d2AloneNeverFinds')}
                   </p>
                 )}
               </>
             )}
             {settings.fusion === 'cascade' && (
               <>
-                <legend>Cascade stages</legend>
+                <legend>{t('detection.cascadeStages')}</legend>
                 <p className="detection-note">
-                  {DETECTOR_TEXT.D1.label} always runs first. {DETECTOR_TEXT.D1.help}
+                  {t('detection.alwaysRunsFirst', {
+                    label: DETECTOR_TEXT.D1.label,
+                    help: DETECTOR_TEXT.D1.help,
+                  })}
                 </p>
                 <label className="detection-choice">
                   <input
@@ -288,11 +299,8 @@ export default function DetectionSettings({
                     onChange={(event) => update({ cascade_refine: event.target.checked })}
                   />
                   <span>
-                    <strong>Refine with D2 edge fit</strong>
-                    <small>
-                      Sub-pixel centre (about 0.03 px instead of 0.08 px on a clean disk). Adds D2’s time to
-                      every frame. Turn off on a slow machine if frames are dropped.
-                    </small>
+                    <strong>{t('detection.refineD2EdgeFit')}</strong>
+                    <small>{t('detection.subPixelCentreAbout')}</small>
                   </span>
                 </label>
                 <label className="detection-choice">
@@ -302,18 +310,15 @@ export default function DetectionSettings({
                     onChange={(event) => update({ cascade_fallback: event.target.checked })}
                   />
                   <span>
-                    <strong>Fall back to D3 circle search</strong>
-                    <small>
-                      Rescues frames where D1 finds nothing (glare, uneven light). Costs time only on those
-                      frames; off reports them as “no disk”.
-                    </small>
+                    <strong>{t('detection.fallBackD3Circle')}</strong>
+                    <small>{t('detection.rescuesFramesWhereD1')}</small>
                   </span>
                 </label>
               </>
             )}
             {settings.fusion === 'consensus' && (
               <>
-                <legend>Detectors that vote</legend>
+                <legend>{t('detection.detectorsThatVote')}</legend>
                 {DETECTORS.filter((id) => shown(id, settings.consensus_set.includes(id))).map((id) => {
                   const checked = settings.consensus_set.includes(id);
                   return (
@@ -331,9 +336,7 @@ export default function DetectionSettings({
                     </label>
                   );
                 })}
-                <p className="detection-note">
-                  Every selected detector runs on every frame. Two or more must agree for full confidence.
-                </p>
+                <p className="detection-note">{t('detection.everySelectedDetectorRuns')}</p>
               </>
             )}
           </fieldset>
@@ -359,22 +362,22 @@ export default function DetectionSettings({
         {!previewing && <small>{t('detection.debugView.help')}</small>}
       </label>
 
-      <div className="detection-work" role="status" aria-label="Detection cost">
+      <div className="detection-work" role="status" aria-label={t('detection.detectionCost')}>
         {work ? (
           <>
             <p>
-              Measured with {describe(work.detector)} over {work.calls} detection calls:{' '}
-              <strong>{microseconds(work.mean_us)}</strong> per call, disk found in{' '}
-              {percent(work.fused, work.calls)}.
+              {t('detection.measured')} {describe(work.detector)} {t('detection.over')} {work.calls}{' '}
+              {t('detection.detectionCalls')} <strong>{microseconds(work.mean_us)}</strong>{' '}
+              {t('detection.perCallDiskFound')} {percent(work.fused, work.calls)}.
             </p>
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Method</th>
-                  <th scope="col">Ran</th>
-                  <th scope="col">Found a disk</th>
-                  <th scope="col">Used in result</th>
-                  <th scope="col">Time per run</th>
+                  <th scope="col">{t('detection.method')}</th>
+                  <th scope="col">{t('detection.ran')}</th>
+                  <th scope="col">{t('detection.foundDisk')}</th>
+                  <th scope="col">{t('detection.usedResult')}</th>
+                  <th scope="col">{t('detection.timePerRun')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -389,7 +392,8 @@ export default function DetectionSettings({
                         <td>{percent(method.used, work.fused)}</td>
                         <td>
                           {method.runs > 0 ? microseconds(method.mean_us) : '--'}
-                          {method.unavailable > 0 && ` · not available (${method.unavailable}×)`}
+                          {method.unavailable > 0 &&
+                            t('detection.notAvailable', { unavailable: method.unavailable })}
                         </td>
                       </tr>
                     );
@@ -397,21 +401,18 @@ export default function DetectionSettings({
                 )}
               </tbody>
             </table>
-            <small>Counters restart whenever the detection settings change.</small>
+            <small>{t('detection.countersRestartWheneverDetection')}</small>
           </>
         ) : (
-          <small>
-            Start the camera preview or a session to measure what each detector costs on this machine.
-          </small>
+          <small>{t('detection.startCameraPreviewSession')}</small>
         )}
       </div>
       {work && confidenceRejects !== null && confidenceRejects > 0.3 && (
-        <div className="settings-warning" role="alert" aria-label="Detection confidence warning">
-          {Math.round(confidenceRejects * 100)} % of frames fail the tracker&apos;s minimum confidence, so the
-          trace breaks up and audio-triggered shots are rejected.
+        <div className="settings-warning" role="alert" aria-label={t('detection.detectionConfidenceWarning')}>
+          {Math.round(confidenceRejects * 100)} {t('detection.framesFailTrackerS')}
           {settings && (settings.fusion !== 'cascade' || !settings.cascade_refine)
-            ? ' Without D2 refinement the confidence of D1 depends on image contrast: use Cascade with D2 refinement, or lower Minimum confidence in Tracking and detection.'
-            : ' Improve lighting or lower Minimum confidence in Tracking and detection.'}
+            ? t('detection.withoutD2RefinementConfidence')
+            : t('detection.improveLightingLowerMinimum')}
         </div>
       )}
       {error && (
