@@ -188,6 +188,7 @@ Until scenario files exist, simulator sessions use a built-in deterministic shoo
 - **Audio:** the shot click is a 0.5 ms impulse plus a band-limited decaying noise burst (τ = 8 ms). Handling noise is a low-frequency thump plus rustle. Neighbour shots are attenuated with a different spectral tilt. The background is pink noise. A/V offset injection is supported.
   - The dry-fire click (`fire_mode: dry`) is a 3 kHz tone burst with a 0.1 ms rise (`audio::synth::click`). Air and cartridge shots use the shot click above.
   - The own-shot sound starts at `t_shot − audio.av_offset_ms` (`09` §6.1). The fire-mode delay is 0.
+  - Seeds (A15, FR-SIM-003). The noise of a neighbour shot and the rustle of handling noise use a seed from the scenario seed and a variant. A sound event of the scenario file uses its onset time in µs as the variant. An injected event (`POST /api/v1/simulator/events`) uses `0x5EED1A1E` XOR its ordinal. The ordinal is the 0-based position of the event in the injected events, and each injected event, also a fault, takes one. Thus the n-th injected sound has the same samples in each run, and the time of the request does not change it.
 
 ### 4.4 Scenario file reference (FR-SIM-001, FR-CAP-011)
 The §4.1 fields are required, except where a default is given. Unknown fields are errors (A10). The fields below are extensions with defaults (docs/21 Q-SIM-1).

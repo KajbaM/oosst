@@ -243,7 +243,9 @@ test('FR-SHOT-012 what-if shows old and new decisions and applies the values', a
   await expect(panel.getByRole('status')).toContainText('later decisions use the new values');
   expect(await settings()).toMatchObject({ rel_margin_db: 20, preset: 'custom' });
 
-  // A later neighbour shot of the same level is now an accepted shot.
+  // A later neighbour shot is now an accepted shot. The third injected sound
+  // has a fixed waveform (FR-SIM-003): at -22 dB its peak is -26.5 dBFS, in
+  // the same G5 window as the first neighbour shot (-27.1 dBFS at -26 dB).
   const truth = await json<{ session_origin_us: number; shots: { t_us: number }[] }>(
     request,
     '/api/v1/simulator/truth',
@@ -251,7 +253,7 @@ test('FR-SHOT-012 what-if shows old and new decisions and applies the values', a
   const now = await simulatorNow(request);
   const next = truth.shots.map((shot) => shot.t_us).find((tUs) => tUs > now + 1_500_000);
   expect(next, 'a later planned shot').toBeDefined();
-  const laterAt = await inject(request, { type: 'neighbour_shot', db: -26 }, (next ?? 0) - 900_000);
+  const laterAt = await inject(request, { type: 'neighbour_shot', db: -22 }, (next ?? 0) - 900_000);
   await expect
     .poll(() => simulatorNow(request), { timeout: 30_000, intervals: [250] })
     .toBeGreaterThan(laterAt + 1_500_000);

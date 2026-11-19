@@ -16,7 +16,7 @@
 
 use super::{sleep_until, SimDevices};
 use oosst_core::simulator::scenario::{clock_jump_us, in_fault, FaultDevice};
-use oosst_core::simulator::sound::{event_sound, MicSynth};
+use oosst_core::simulator::sound::{event_sound, injected_sound, MicSynth};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -76,8 +76,15 @@ pub fn start(
                 mic.seek(position);
             }
             let events = simulator.events();
-            for event in events.iter().skip(consumed) {
-                if let Some(sound) = event_sound(event) {
+            // An injected sound takes its seed from its ordinal in the
+            // injected events, not from its onset (FR-SIM-003, A15).
+            let file_events = simulator.file_events();
+            for (index, event) in events.iter().enumerate().skip(consumed) {
+                let sound = match index.checked_sub(file_events) {
+                    Some(ordinal) => injected_sound(event, ordinal as u64),
+                    None => event_sound(event),
+                };
+                if let Some(sound) = sound {
                     mic.add(sound);
                 }
             }

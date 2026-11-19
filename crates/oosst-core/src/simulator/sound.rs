@@ -21,6 +21,8 @@ const NEIGHBOUR_TILT_HZ: f64 = 2000.0;
 /// Seed offsets of the sound streams (A15).
 const NOISE_SEED: u64 = 0x5EED_0A0D;
 const SOUND_SEED: u64 = 0x5EED_50D0;
+/// Seed offset of the injected sounds (FR-SIM-003, A15).
+const INJECTED_SEED: u64 = 0x5EED_1A1E;
 
 /// The kind of a scheduled sound.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -43,6 +45,11 @@ pub struct SoundEvent {
     pub kind: SoundKind,
     /// Peak level, dBFS.
     pub db: f64,
+    /// Seed part of a random sound (neighbour shot, handling rustle). A
+    /// scenario event uses its onset; an injected event uses its ordinal,
+    /// so its samples do not depend on the request time (A15).
+    #[serde(skip)]
+    pub variant: u64,
 }
 
 /// The own-shot sounds of a trajectory plus the sound events of a list.
@@ -55,6 +62,7 @@ pub fn scheduled_sounds(scenario: &Scenario, trajectory: &Trajectory) -> Vec<Sou
             onset_us: cycle.shot_us - offset_us,
             kind: SoundKind::OwnShot { index: cycle.index },
             db: scenario.audio.click_db,
+            variant: u64::from(cycle.index),
         })
         .collect();
     sounds.extend(scenario.events.iter().filter_map(event_sound));
@@ -62,21 +70,32 @@ pub fn scheduled_sounds(scenario: &Scenario, trajectory: &Trajectory) -> Vec<Sou
     sounds
 }
 
-/// The sound of an event, if the event makes one.
+/// The sound of a scenario file event, if the event makes one. Its seed
+/// part is its onset.
 pub fn event_sound(event: &Event) -> Option<SoundEvent> {
-    match event {
-        Event::NeighbourShot { db, .. } => Some(SoundEvent {
-            onset_us: event.t_us(),
-            kind: SoundKind::Neighbour,
-            db: *db,
-        }),
-        Event::HandlingNoise { db, .. } => Some(SoundEvent {
-            onset_us: event.t_us(),
-            kind: SoundKind::Handling,
-            db: *db,
-        }),
-        _ => None,
-    }
+    sound_with_variant(event, event.t_us() as u64)
+}
+
+/// The sound of the injected event with the 0-based `ordinal` in the
+/// injected events (FR-SIM-003). Its seed part comes from the ordinal,
+/// not from the onset, so the same injected sequence gives the same
+/// samples at any request time (A15).
+pub fn injected_sound(event: &Event, ordinal: u64) -> Option<SoundEvent> {
+    sound_with_variant(event, INJECTED_SEED ^ ordinal)
+}
+
+fn sound_with_variant(event: &Event, variant: u64) -> Option<SoundEvent> {
+    let (kind, db) = match event {
+        Event::NeighbourShot { db, .. } => (SoundKind::Neighbour, *db),
+        Event::HandlingNoise { db, .. } => (SoundKind::Handling, *db),
+        _ => return None,
+    };
+    Some(SoundEvent {
+        onset_us: event.t_us(),
+        kind,
+        db,
+        variant,
+    })
 }
 
 /// Streaming PCM source of the simulated microphone.
@@ -147,7 +166,15 @@ impl MicSynth {
     /// Schedules a sound. A sound that starts before the current position
     /// plays only its remaining part.
     pub fn add(&mut self, sound: SoundEvent) {
-        let pcm = match sound.kind {
+        let pcm = self.render(sound);
+        let start = self.sample_at_us(sound.onset_us);
+        let at = self.pending.partition_point(|(first, _)| *first <= start);
+        self.pending.insert(at, (start, pcm));
+    }
+
+    /// The samples of `sound`, without the noise bed.
+    pub fn render(&self, sound: SoundEvent) -> Vec<f32> {
+        match sound.kind {
             SoundKind::OwnShot { index } => match self.fire_mode {
                 SimFireMode::Dry => click(self.rate, sound.db, CLICK_RISE_MS),
                 SimFireMode::Air | SimFireMode::Cartridge => shot(
@@ -161,22 +188,15 @@ impl MicSynth {
                 self.click_db,
                 self.click_db - sound.db,
                 NEIGHBOUR_TILT_HZ,
-                self.seed ^ SOUND_SEED ^ (sound.onset_us as u64),
+                self.seed ^ SOUND_SEED ^ sound.variant,
             ),
             SoundKind::Handling => {
                 let mut pcm = thump(self.rate, sound.db);
-                let rustling = rustle(
-                    self.rate,
-                    sound.db - 6.0,
-                    self.seed ^ (sound.onset_us as u64),
-                );
+                let rustling = rustle(self.rate, sound.db - 6.0, self.seed ^ sound.variant);
                 crate::audio::synth::mix(&mut pcm, &rustling, 0);
                 pcm
             }
-        };
-        let start = self.sample_at_us(sound.onset_us);
-        let at = self.pending.partition_point(|(first, _)| *first <= start);
-        self.pending.insert(at, (start, pcm));
+        }
     }
 
     /// Moves the stream forward to sample `index` without output. The
@@ -214,5 +234,73 @@ impl MicSynth {
         self.pending
             .retain(|(start, pcm)| start + pcm.len() as u64 > end);
         self.next = end;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BASIC: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json");
+
+    fn basic() -> Scenario {
+        Scenario::from_json(BASIC).expect("scenario")
+    }
+
+    fn neighbour_at(t_s: f64) -> Event {
+        Event::NeighbourShot { t_s, db: -26.0 }
+    }
+
+    fn handling_at(t_s: f64) -> Event {
+        Event::HandlingNoise { t_s, db: -20.0 }
+    }
+
+    #[test]
+    fn fr_sim_003_injected_sound_does_not_depend_on_the_injection_time() {
+        let mic = MicSynth::new(&basic(), &[]);
+        for (early, late) in [
+            (neighbour_at(1.0), neighbour_at(1.734_567)),
+            (handling_at(2.0), handling_at(9.000_013)),
+        ] {
+            let first = injected_sound(&early, 0).expect("sound");
+            let second = injected_sound(&late, 0).expect("sound");
+            assert_ne!(first.onset_us, second.onset_us);
+            assert_eq!(mic.render(first), mic.render(second), "{early:?}");
+            // Another ordinal gives another waveform.
+            let other = injected_sound(&late, 1).expect("sound");
+            assert_ne!(mic.render(first), mic.render(other), "{early:?}");
+        }
+        assert!(injected_sound(
+            &Event::AudioDropout {
+                t_s: 1.0,
+                duration_s: 1.0
+            },
+            0
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn fr_sim_003_scenario_sound_keeps_its_onset_seed() {
+        let scenario = basic();
+        let mic = MicSynth::new(&scenario, &[]);
+        let event = neighbour_at(35.2);
+        let sound = event_sound(&event).expect("sound");
+        let onset = event.t_us() as u64;
+        // The waveform of a scenario neighbour shot before the change.
+        let before = neighbour(
+            scenario.audio.rate,
+            scenario.audio.click_db,
+            scenario.audio.click_db + 26.0,
+            NEIGHBOUR_TILT_HZ,
+            scenario.seed ^ SOUND_SEED ^ onset,
+        );
+        assert_eq!(mic.render(sound), before);
+        let event = handling_at(12.5);
+        let onset = event.t_us() as u64;
+        let mut before = thump(scenario.audio.rate, -20.0);
+        let rustling = rustle(scenario.audio.rate, -26.0, scenario.seed ^ onset);
+        crate::audio::synth::mix(&mut before, &rustling, 0);
+        assert_eq!(mic.render(event_sound(&event).expect("sound")), before);
     }
 }

@@ -26,7 +26,7 @@ pub mod microphone;
 use crate::camera::{CameraCalibration, CameraDevice, CameraModeSetting};
 use oosst_core::simulator::render::FrameRenderer;
 use oosst_core::simulator::scenario::{in_fault, Event, FaultDevice, Scenario};
-use oosst_core::simulator::sound::{scheduled_sounds, SoundEvent};
+use oosst_core::simulator::sound::{injected_sound, scheduled_sounds, SoundEvent};
 use oosst_core::simulator::trajectory::Trajectory;
 use oosst_core::simulator::truth::{ground_truth, GroundTruth};
 use serde_json::{json, Value};
@@ -341,9 +341,23 @@ impl SimDevices {
 
     /// The scheduled sounds with the injected events.
     pub fn sounds(&self) -> Vec<SoundEvent> {
-        let mut scenario = self.scenario.clone();
-        scenario.events = self.events().as_ref().clone();
-        scheduled_sounds(&scenario, &self.trajectory())
+        let mut sounds = scheduled_sounds(&self.scenario, &self.trajectory());
+        let events = self.events();
+        sounds.extend(
+            events
+                .iter()
+                .skip(self.scenario.events.len())
+                .enumerate()
+                .filter_map(|(ordinal, event)| injected_sound(event, ordinal as u64)),
+        );
+        sounds.sort_by_key(|sound| sound.onset_us);
+        sounds
+    }
+
+    /// The number of events of the scenario file. The injected events
+    /// follow them in [`Self::events`] (FR-SIM-003).
+    pub fn file_events(&self) -> usize {
+        self.scenario.events.len()
     }
 
     /// The ground truth (FR-SIM-002) with an optional sampled path.
