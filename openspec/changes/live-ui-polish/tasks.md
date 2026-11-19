@@ -36,6 +36,6 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 7. Verification
 
-- [ ] 7.1 Add a `docs/21` entry for the FR-SCO-010 display and scope modes. Verify: doc review.
+- [x] 7.1 Add a `docs/21` entry for the FR-SCO-010 display and scope modes. Verify: doc review.
 - [ ] 7.2 Run `npm --prefix web test`, `npm --prefix web run e2e` and `cargo xtask ci`. Verify: all pass.
 - [ ] 7.3 Run `openspec validate --all --strict`. Verify: it passes.
