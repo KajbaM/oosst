@@ -1275,3 +1275,38 @@ fn fr_coach_005_annotation_migration() {
     drop((store, writer, c));
     cleanup(&path);
 }
+
+/// FR-REP-001: the History list has the discipline and the session mode
+/// (preset) of each session, so the scope filters can use them.
+#[tokio::test]
+async fn fr_rep_001_session_list_has_discipline_and_mode() {
+    let path = temp_path("rep-001-scope");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("open");
+    let mut match_session = snapshot("scope-match", "ended", Vec::new());
+    match_session.discipline_id = Some("issf_10m_air_pistol_men".into());
+    match_session.preset_id = Some("match_60".into());
+    match_session.preset_name = Some("Match 60".into());
+    writer.save(match_session, Vec::new()).await.expect("match");
+    writer
+        .save(snapshot("scope-free", "ended", Vec::new()), Vec::new())
+        .await
+        .expect("free");
+    let sessions = store.sessions().expect("list");
+    let rows: std::collections::BTreeMap<&str, &Value> = sessions
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|row| (row["id"].as_str().expect("id"), row))
+        .collect();
+    assert_eq!(
+        rows["scope-match"]["discipline_id"],
+        "issf_10m_air_pistol_men"
+    );
+    assert_eq!(rows["scope-match"]["preset_id"], "match_60");
+    assert_eq!(rows["scope-match"]["preset_name"], "Match 60");
+    assert_eq!(rows["scope-free"]["discipline_id"], Value::Null);
+    assert_eq!(rows["scope-free"]["preset_id"], Value::Null);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

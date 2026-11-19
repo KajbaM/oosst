@@ -36,6 +36,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `calibration.nudge_step_mm` | Nudge step | `calibration.nudge_step_mm` |
 | `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |
 | `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
+| `history.scope` | Scope filters of the History session list: `discipline`, `mode` (preset id), `from` and `to` (local days, `YYYY-MM-DD`; empty = no filter) (§6) | all empty |
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 
@@ -303,6 +304,8 @@ Implementation notes (FR-REP-009):
 - While a session is running, the view is **locked to the current session** by default. The rows update live.
 - An explicit "Browse other sessions" switch unlocks it for coaches.
 - When no session is running, the most recent session is opened, and any saved session can be chosen.
+- *Implementation (2026-11-19, FR-REP-001):* the History view gets the running or paused session from the live snapshot. When the session list has that session, the library shows "Locked to the running session." and the switch "Browse other sessions" (off). While the view is locked, it shows the running session. A new running session locks the view again, with Browse off. When the user opened another session before, Browse stays on, so the view does not move. Browse on unlocks the view, and the user can open any session; the running session continues. Browse off opens the running session again. A click on another session in the list also turns Browse on. Without a running session, the switch is not shown. All roles can use the switch.
+- *Scope filters (FR-REP-001, FR-HIST-001):* the library has a Scope group above the text filter. "Discipline" and "Session mode" list the disciplines and the session modes (presets) of the listed sessions, with "All disciplines" and "All modes". "From date" and "To date" limit the start day of the session; the range includes both days. The list shows only the sessions that match all filters and the text filter, and the group shows "<shown> of <total> sessions". The filters are the view setting `history.scope` (§1.1). The session list of `GET /api/v1/history/sessions` has `discipline_id`, `preset_id` and `preset_name` for the filters (`17` §4.4). A session without a discipline or a preset matches only an empty filter.
 - **Delete session** (FR-REP-008): the session header has a Delete session button. A dialog asks for confirmation; Cancel changes nothing. After the confirmation, the session leaves the list at once and its detail closes. A toast offers Undo for the undo window (`session.discard_undo_s`, default 10 s) and counts down. Undo puts the session back in the list with all shots and traces. After the window, the station deletes the session with its shots, streams and audit entries (`DELETE /api/v1/history/sessions/{id}`, `17` §4.4). The station refuses to delete the running or paused session, and the view shows the reason.
 
 ### 6.1 Shot replay

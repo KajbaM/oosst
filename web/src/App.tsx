@@ -924,6 +924,9 @@ export default function App() {
           initialShotNumber={historySelection.shot}
           controls={controlAccess}
           canSetKind={can('shot.set_kind')}
+          runningSessionId={
+            snapshot.status === 'running' || snapshot.status === 'paused' ? snapshot.session_id : null
+          }
         />
       ) : view === 'coach' ? (
         <>

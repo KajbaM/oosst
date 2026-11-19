@@ -35,6 +35,8 @@ import { recordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
 import { useTracePalette } from './displayPreferences';
 import { scrollRowIntoArea } from './scrollRow';
+import { useViewSetting } from './viewSettings';
+import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
 
 interface GroupAnalysis {
   r50_mm: number | null;
@@ -69,6 +71,10 @@ interface SessionSummary {
   notes?: string;
   tags?: string[];
   conditions?: Record<string, string>;
+  /** Discipline and session mode of the scope filters (FR-REP-001). */
+  discipline_id?: string | null;
+  preset_id?: string | null;
+  preset_name?: string | null;
 }
 /** The lane name and number of a stored session (docs/16 §4.3). */
 interface SessionLane {
@@ -113,6 +119,7 @@ export default function HistoryView({
   initialShotNumber,
   controls = ALL_CONTROLS,
   canSetKind = true,
+  runningSessionId = null,
 }: {
   initialSessionId: string | null;
   initialShotNumber: number | null;
@@ -120,6 +127,8 @@ export default function HistoryView({
   controls?: typeof ALL_CONTROLS;
   /** The role can change the kind of a shot (`shot.set_kind`, FR-SES-011). */
   canSetKind?: boolean;
+  /** The running or paused session: the view locks to it (FR-REP-001). */
+  runningSessionId?: string | null;
 }) {
   const [preferences] = useAnalysisPreferences();
   const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
@@ -132,6 +141,14 @@ export default function HistoryView({
   const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
   const autoSelect = useRef(true);
+  // Session selection (FR-REP-001): the view locks to the running session
+  // until the user turns Browse on. The scope filters are a view setting.
+  const [browse, setBrowse] = useState(false);
+  // The user opened another session than the running one: a new running
+  // session then keeps Browse on, so the view does not move.
+  const picked = useRef(false);
+  const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
+  const [disciplineNames, setDisciplineNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [palette] = useTracePalette();
   const classic = palette === 'classic';
   const [scoreMode] = useScoreMode();
@@ -173,7 +190,37 @@ export default function HistoryView({
     return () => {
       active = false;
     };
-  }, [reload]);
+    // A new running session must be in the list, so the view can lock to it.
+  }, [reload, runningSessionId]);
+
+  useEffect(() => {
+    let active = true;
+    void requestJson<{ disciplines: { id: string; name: string }[] }>('/api/v1/disciplines')
+      .then((body) => {
+        if (active) setDisciplineNames(new Map(body.disciplines.map((item) => [item.id, item.name])));
+      })
+      .catch(() => {
+        // Without names, the discipline choices show the ids.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // A new running session locks the view, unless the user picked a session.
+  useEffect(() => setBrowse(picked.current), [runningSessionId]);
+  function changeBrowse(on: boolean) {
+    picked.current = on;
+    setBrowse(on);
+  }
+  const lockable = runningSessionId !== null && sessions.some((session) => session.id === runningSessionId);
+  const locked = lockable && !browse;
+  useEffect(() => {
+    if (!locked || !runningSessionId || sessionId === runningSessionId) return;
+    autoSelect.current = true;
+    setSessionId(runningSessionId);
+    setShotNumber(null);
+  }, [locked, runningSessionId, sessionId]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -255,11 +302,14 @@ export default function HistoryView({
     if (recorded.error) setError(recorded.error);
   }, [recorded.error]);
 
-  const shown = sessions.filter((session) =>
-    `${session.title} ${session.target_id} ${session.input_mode} ${session.status} ${session.notes ?? ''} ${(session.tags ?? []).join(' ')}`
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
+  const shown = sessions.filter(
+    (session) =>
+      matchesScope(session, scope) &&
+      `${session.title} ${session.target_id} ${session.input_mode} ${session.status} ${session.notes ?? ''} ${(session.tags ?? []).join(' ')}`
+        .toLowerCase()
+        .includes(filter.toLowerCase()),
   );
+  const options = useMemo(() => scopeOptions(sessions, disciplineNames), [sessions, disciplineNames]);
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   // Deleted shots keep their table row but leave the target, graphs and statistics.
@@ -385,6 +435,78 @@ export default function HistoryView({
       )}
       <div className="history-layout">
         <aside className="history-library" aria-label="Saved sessions">
+          {lockable && (
+            <div className="history-lock">
+              {locked && (
+                <p className="history-locked" role="status">
+                  {t('history.locked')}
+                </p>
+              )}
+              <label className="history-browse">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={browse}
+                  onChange={(event) => changeBrowse(event.target.checked)}
+                />
+                {t('history.browse')}
+              </label>
+            </div>
+          )}
+          <fieldset className="history-scope">
+            <legend>{t('history.scope.title')}</legend>
+            <label>
+              {t('history.scope.discipline')}
+              <select
+                aria-label={t('history.scope.discipline')}
+                value={scope.discipline}
+                onChange={(event) => setScope({ ...scope, discipline: event.target.value })}
+              >
+                <option value="">{t('history.scope.allDisciplines')}</option>
+                {options.disciplines.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('history.scope.mode')}
+              <select
+                aria-label={t('history.scope.mode')}
+                value={scope.mode}
+                onChange={(event) => setScope({ ...scope, mode: event.target.value })}
+              >
+                <option value="">{t('history.scope.allModes')}</option>
+                {options.modes.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('history.scope.from')}
+              <input
+                type="date"
+                value={scope.from}
+                max={scope.to || undefined}
+                onChange={(event) => setScope({ ...scope, from: event.target.value })}
+              />
+            </label>
+            <label>
+              {t('history.scope.to')}
+              <input
+                type="date"
+                value={scope.to}
+                min={scope.from || undefined}
+                onChange={(event) => setScope({ ...scope, to: event.target.value })}
+              />
+            </label>
+            <small className="history-scope-count">
+              {t('history.scope.count', { shown: shown.length, total: sessions.length })}
+            </small>
+          </fieldset>
           <label className="history-filter">
             Filter sessions
             <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
@@ -401,6 +523,9 @@ export default function HistoryView({
                   className={session.id === sessionId ? 'history-session selected' : 'history-session'}
                   aria-pressed={session.id === sessionId}
                   onClick={() => {
+                    // A click on another session unlocks the view (FR-REP-001).
+                    if (session.id !== runningSessionId) picked.current = true;
+                    if (locked && session.id !== runningSessionId) setBrowse(true);
                     autoSelect.current = true;
                     setSessionId(session.id);
                     setShotNumber(null);

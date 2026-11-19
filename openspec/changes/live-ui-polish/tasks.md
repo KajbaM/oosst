@@ -22,7 +22,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 - [x] 4.1 Add simulator fault and noise controls in dev mode. Verify: Playwright test posts each event and sees the banner.
 - [x] 4.2 Bind F11 to full screen and list it in the help overlay. Verify: vitest for `shortcuts.ts`.
-- [ ] 4.3 Lock Replay to the running session, add the Browse switch and the scope filters. Verify: Playwright test.
+- [x] 4.3 Lock Replay to the running session, add the Browse switch and the scope filters. Verify: Playwright test.
 
 ## 5. English catalogue (FR-UI-005)
 

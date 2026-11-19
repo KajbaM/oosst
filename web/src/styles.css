@@ -666,6 +666,56 @@ button {
   border: 1px solid #465148;
   border-radius: 3px;
 }
+/* Session selection and scope filters (FR-REP-001). */
+.history-lock {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+.history-locked {
+  margin: 0;
+  color: var(--lime);
+}
+.history-browse {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+}
+.history-scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.history-scope legend {
+  padding: 0 4px;
+}
+.history-scope label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.history-scope select,
+.history-scope input {
+  min-width: 0;
+  width: 100%;
+  padding: 6px;
+  color: var(--paper);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.history-scope-count {
+  grid-column: 1 / -1;
+}
 .history-library ul {
   list-style: none;
   padding: 0;

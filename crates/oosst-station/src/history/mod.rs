@@ -951,7 +951,9 @@ impl HistoryStore {
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
                 "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane),
-                "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions}));
+                "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions,
+                "discipline_id":snapshot.discipline_id,"preset_id":snapshot.preset_id,
+                "preset_name":snapshot.preset_name}));
         }
         Ok(json!(sessions))
     }
