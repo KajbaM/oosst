@@ -1,9 +1,11 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
+import type { MetricCollection } from './analysisPreferences';
 import { ConformityFlag } from './Conformity';
+import { SummaryStatistics } from './GroupStatistics';
 import { hasMessage, t } from './i18n';
 import { formatScore } from './score';
 import { soundEventAction } from './soundLog';
-import type { SessionSummary, SessionWarning, ShotKind, Snapshot, SoundEvent, Totals } from './types';
+import type { SessionSummary, SessionWarning, Shot, ShotKind, Snapshot, SoundEvent, Totals } from './types';
 
 /** Kinds in the order a headline total prefers them. */
 const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter', 'calibration'];
@@ -78,18 +80,33 @@ interface SummaryDialogProps {
   snapshot: Snapshot;
   /** The target list (`/api/v1/targets`) for the target names of the warnings. */
   targets?: { id: string; name: string }[];
+  /** The shots in the statistics (FR-SES-005): valid shots only. */
+  shots?: Shot[];
+  /** The recorded metric rows of the session, or null while they load. */
+  metrics?: MetricCollection | null;
   onClose: () => void;
   /** Absent when the role cannot discard (FR-NET-003). */
   onDiscard?: () => void;
 }
 
 /** End-of-session summary (FR-SES-004, docs/12 §7). */
-export function SessionSummaryDialog({ snapshot, targets = [], onClose, onDiscard }: SummaryDialogProps) {
+export function SessionSummaryDialog({
+  snapshot,
+  targets = [],
+  shots = [],
+  metrics = null,
+  onClose,
+  onDiscard,
+}: SummaryDialogProps) {
   const summary = snapshot.summary;
   const rejected = Object.entries(snapshot.rejections ?? {});
   return (
     <div className="dialog-backdrop" role="presentation">
-      <section className="session-dialog" role="dialog" aria-label="End of session summary">
+      <section
+        className="session-dialog session-summary-dialog"
+        role="dialog"
+        aria-label="End of session summary"
+      >
         <div className="dialog-heading">
           <div>
             <span className="eyebrow">END OF SESSION</span>
@@ -128,6 +145,7 @@ export function SessionSummaryDialog({ snapshot, targets = [], onClose, onDiscar
                 <dd>{snapshot.episodes_discarded ?? 0}</dd>
               </div>
             </dl>
+            {shots.length > 0 && <SummaryStatistics shots={shots} metrics={metrics} />}
             <ConformityFlag summary={summary} />
             {Boolean(snapshot.warnings?.length) && (
               <ul className="dialog-hint" aria-label={t('warnings.label')}>

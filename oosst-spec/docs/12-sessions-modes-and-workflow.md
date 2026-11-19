@@ -212,6 +212,13 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 - Counts: non-shot episodes, deleted shots, rejected sounds by reason, out-of-window shots.
 - Active time, pause time, and an ISSF-conformity flag (paused or modified timing).
 
+*Implementation (2026-11-19, FR-SES-004):* the end-of-session dialog shows the summary statistics below the totals:
+- A group statistics table. It has one row for each core series and one row for the session, with the shots, MPI x/y, ES, MR, R50 and SD x/y in mm.
+- The trace group values `ef_trace`, `aim_stability` and `aim_accuracy` (`11` §4).
+- The metric averages of the session: the mean, SD, range and n of each registered metric.
+
+The scope is the shots that count in the statistics (FR-SES-005). The core computes all values through WASM (A2). The session values come from `session_statistics_json` with the recorded metric rows. Each series row comes from `group_summary_json` over the shots of that core series.
+
 ## 8. Station runtime rules (M4)
 
 The station session actor uses the core engine (`oosst_core::session`) for all rules in this document. These rules refine the station behaviour:

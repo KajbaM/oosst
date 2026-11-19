@@ -3,9 +3,8 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import './SessionStats.css';
 import { session_statistics_json } from '../pkg/oosst_wasm';
-import { TraceGroupTiles } from './GroupStatistics';
+import { MetricAveragesTable, statisticsShotsJson, TraceGroupTiles } from './GroupStatistics';
 import { formatScore } from './score';
-import { formatMetric, metricDefinitions } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
@@ -289,22 +288,7 @@ export default function SessionStats({
   onShot?: (n: number) => void;
 }) {
   // Value-equality keys: live parents pass new arrays on every poll.
-  const shotsJson = JSON.stringify(
-    shots.map(
-      ({ number, t_us, x_mm, y_mm, score_int, score_tenths, inner_ten, kind, run, series_index }) => ({
-        number,
-        t_us,
-        x_mm,
-        y_mm,
-        score_int,
-        score_tenths,
-        inner_ten,
-        kind,
-        run,
-        series_index,
-      }),
-    ),
-  );
+  const shotsJson = statisticsShotsJson(shots);
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
   const result = useMemo(() => {
     try {
@@ -313,7 +297,6 @@ export default function SessionStats({
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }, [shotsJson, rowsJson]);
-  const definitions = useMemo(() => new Map(metricDefinitions().map((metric) => [metric.key, metric])), []);
   if (!('statistics' in result) || !result.statistics) {
     return (
       <div className="settings-warning" role="alert">
@@ -339,7 +322,6 @@ export default function SessionStats({
         {formatScore(tenths)} <small>#{label(number)}</small>
       </>
     );
-  const metricRows = statistics.metrics.filter((metric) => definitions.has(metric.key));
   return (
     <section
       className="session-stats"
@@ -484,42 +466,7 @@ export default function SessionStats({
             </tbody>
           </table>
         </div>
-        <div className="stats-table-scroll">
-          <table className="stats-table" aria-label="Metric averages">
-            <thead>
-              <tr>
-                <th>Metric</th>
-                <th>Mean ± SD</th>
-                <th>Min – max</th>
-                <th>n</th>
-              </tr>
-            </thead>
-            <tbody>
-              {metricRows.map((metric) => {
-                const definition = definitions.get(metric.key);
-                const unit = definition?.unit ?? '';
-                return (
-                  <tr key={metric.key} data-metric={metric.key}>
-                    <td>{definition?.label ?? metric.key}</td>
-                    <td>
-                      {formatMetric(metric.mean, unit)}
-                      {metric.sd !== null && <small> ± {formatMetric(metric.sd, '')}</small>}
-                    </td>
-                    <td>
-                      {formatMetric(metric.min, '')} – {formatMetric(metric.max, '')}
-                    </td>
-                    <td>{metric.n}</td>
-                  </tr>
-                );
-              })}
-              {metricRows.length === 0 && (
-                <tr>
-                  <td colSpan={4}>{metrics ? 'No metric values.' : 'Metrics loading…'}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <MetricAveragesTable metrics={statistics.metrics} loading={!metrics} />
       </div>
     </section>
   );

@@ -772,6 +772,8 @@ export default function App() {
         <SessionSummaryDialog
           snapshot={snapshot}
           targets={targets}
+          shots={countedShots}
+          metrics={liveMetrics}
           onClose={() => setSummaryOpen(false)}
           onDiscard={
             can('session.discard')

@@ -2637,3 +2637,10 @@ td {
   background: rgb(142 211 91 / 12%);
   pointer-events: none;
 }
+/* End-of-session summary with the group statistics (FR-SES-004). */
+.session-dialog.session-summary-dialog {
+  width: min(100%, 720px);
+}
+.summary-statistics {
+  margin: 14px 0;
+}

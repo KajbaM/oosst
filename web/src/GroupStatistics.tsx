@@ -1,9 +1,41 @@
+import { useMemo } from 'react';
+import { group_summary_json, session_statistics_json } from '../pkg/oosst_wasm';
+import { formatMetric, metricDefinitions, type MetricCollection } from './analysisPreferences';
 import { t } from './i18n';
-import type { TraceGroupStatistics } from './SessionStats';
+import type { SessionStatistics, TraceGroupStatistics } from './SessionStats';
+import { seriesShots, seriesTitle } from './shotNumbers';
+import type { Shot } from './types';
+
+type GroupValues = SessionStatistics['group'];
 
 /** A length in mm with one decimal, or "--" when the core has no value. */
 export const formatMm = (value: number | null | undefined) =>
   value == null ? '--' : `${value.toFixed(1)} ${t('stats.unit.mm')}`;
+
+const mm = (value: number | null | undefined) => (value == null ? '--' : value.toFixed(1));
+
+/**
+ * The shot fields of the core statistics input, as JSON. Live parents pass
+ * new arrays on every poll, so the JSON text is the memo key.
+ */
+export function statisticsShotsJson(shots: Shot[]): string {
+  return JSON.stringify(
+    shots.map(
+      ({ number, t_us, x_mm, y_mm, score_int, score_tenths, inner_ten, kind, run, series_index }) => ({
+        number,
+        t_us,
+        x_mm,
+        y_mm,
+        score_int,
+        score_tenths,
+        inner_ten,
+        kind,
+        run,
+        series_index,
+      }),
+    ),
+  );
+}
 
 /**
  * The trace group values of the core (FR-MET-004, docs/11 §4): `ef_trace`,
@@ -31,5 +63,141 @@ export function TraceGroupTiles({ group }: { group: TraceGroupStatistics }) {
         <dd>{formatMm(group.aim_accuracy_mm)}</dd>
       </div>
     </dl>
+  );
+}
+
+/** Mean, SD and range of each registered per-shot metric (docs/11 §4 `avg_<metric>`). */
+export function MetricAveragesTable({
+  metrics,
+  loading,
+}: {
+  metrics: SessionStatistics['metrics'];
+  /** The metric rows are not loaded yet. */
+  loading: boolean;
+}) {
+  const definitions = useMemo(() => new Map(metricDefinitions().map((metric) => [metric.key, metric])), []);
+  const rows = metrics.filter((metric) => definitions.has(metric.key));
+  return (
+    <div className="stats-table-scroll">
+      <table className="stats-table" aria-label={t('stats.metrics.label')}>
+        <thead>
+          <tr>
+            <th>{t('stats.metrics.metric')}</th>
+            <th>{t('stats.metrics.mean')}</th>
+            <th>{t('stats.metrics.range')}</th>
+            <th>{t('stats.metrics.n')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((metric) => {
+            const definition = definitions.get(metric.key);
+            const unit = definition?.unit ?? '';
+            return (
+              <tr key={metric.key} data-metric={metric.key}>
+                <td>{definition?.label ?? metric.key}</td>
+                <td>
+                  {formatMetric(metric.mean, unit)}
+                  {metric.sd !== null && <small> ± {formatMetric(metric.sd, '')}</small>}
+                </td>
+                <td>
+                  {formatMetric(metric.min, '')} – {formatMetric(metric.max, '')}
+                </td>
+                <td>{metric.n}</td>
+              </tr>
+            );
+          })}
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={4}>{loading ? t('stats.metrics.loading') : t('stats.metrics.empty')}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function GroupRow({
+  scope,
+  label,
+  group,
+}: {
+  scope: 'series' | 'session';
+  label: string;
+  group: GroupValues;
+}) {
+  return (
+    <tr data-scope={scope}>
+      <td>{label}</td>
+      <td data-col="shots">{group.shots}</td>
+      <td data-col="mpi">
+        {mm(group.mpi_x_mm)} / {mm(group.mpi_y_mm)}
+      </td>
+      <td data-col="es">{mm(group.extreme_spread_mm)}</td>
+      <td data-col="mr">{mm(group.mean_radius_mm)}</td>
+      <td data-col="r50">{mm(group.r50_mm)}</td>
+      <td data-col="sd">
+        {mm(group.sd_x_mm)} / {mm(group.sd_y_mm)}
+      </td>
+    </tr>
+  );
+}
+
+/**
+ * The statistics of the end-of-session summary (FR-SES-004, docs/12 §7):
+ * group statistics per series and for the session, the trace group values
+ * and the metric averages. The core computes every value through WASM
+ * (A2): the session from `session_statistics_json`, each series from
+ * `group_summary_json` over the shots of that core series.
+ */
+export function SummaryStatistics({ shots, metrics }: { shots: Shot[]; metrics: MetricCollection | null }) {
+  const shotsJson = statisticsShotsJson(shots);
+  const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
+  const result = useMemo(() => {
+    try {
+      const statistics = JSON.parse(session_statistics_json(shotsJson, rowsJson)) as SessionStatistics;
+      const scoped = JSON.parse(shotsJson) as Shot[];
+      const series = seriesShots(scoped, statistics).map((members, index) => ({
+        label: seriesTitle(statistics.series[index]),
+        group: JSON.parse(group_summary_json(JSON.stringify(members))) as GroupValues,
+      }));
+      return { statistics, series };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [shotsJson, rowsJson]);
+  if (!('statistics' in result) || !result.statistics) {
+    return (
+      <div className="settings-warning" role="alert">
+        {t('summary.statistics.error', { message: result.error ?? '' })}
+      </div>
+    );
+  }
+  return (
+    <section className="session-stats summary-statistics" aria-label={t('summary.statistics.label')}>
+      <div className="stats-table-scroll">
+        <table className="stats-table" aria-label={t('summary.groups.label')}>
+          <thead>
+            <tr>
+              <th>{t('summary.groups.scope')}</th>
+              <th>{t('summary.groups.shots')}</th>
+              <th>{t('summary.groups.mpi')}</th>
+              <th>{t('summary.groups.es')}</th>
+              <th>{t('summary.groups.mr')}</th>
+              <th>{t('summary.groups.r50')}</th>
+              <th>{t('summary.groups.sd')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.series.map((series, index) => (
+              <GroupRow key={index} scope="series" label={series.label} group={series.group} />
+            ))}
+            <GroupRow scope="session" label={t('summary.groups.session')} group={result.statistics.group} />
+          </tbody>
+        </table>
+      </div>
+      <TraceGroupTiles group={result.statistics.trace_group} />
+      <MetricAveragesTable metrics={result.statistics.metrics} loading={!metrics} />
+    </section>
   );
 }

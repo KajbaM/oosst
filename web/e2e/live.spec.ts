@@ -1481,6 +1481,8 @@ type RuntimeShot = {
   display_number: number | null;
   score_int: number;
   score_tenths: number;
+  run?: number;
+  series_index?: number | null;
 };
 type RuntimeSnapshot = {
   session_id: string;
@@ -1563,6 +1565,60 @@ test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core 
   await toast.getByRole('button', { name: 'Undo discard' }).click();
   await expect(page.getByText('ENDED')).toBeVisible();
   expect((await runtimeSnapshot(request)).status).toBe('ended');
+});
+
+test('FR-SES-004 the end-of-session summary shows metric averages and group statistics', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await freeTraining(request, 'Summary statistics test');
+  await page.goto('/');
+  await shotsUntil(request, 3, 60_000);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'End session' }).click();
+  const summary = page.getByRole('dialog', { name: 'End of session summary' });
+  await expect(summary).toBeVisible();
+  const session = await runtimeSnapshot(request);
+  const shots = session.shots.filter((shot) => shot.status === 'valid');
+  // The station stores the core group analysis of the valid shots.
+  const detail = (await (await request.get(`/api/v1/history/sessions/${session.session_id}`)).json()) as {
+    analysis: {
+      extreme_spread_mm: number;
+      mean_radius_mm: number;
+      r50_mm: number;
+      mpi_x_mm: number;
+      mpi_y_mm: number;
+    };
+  };
+  const mm = (value: number) => value.toFixed(1);
+
+  // Group statistics: one row per series, then the session row (docs/12 §7).
+  const groups = summary.getByRole('table', { name: 'Group statistics' });
+  const seriesCount = new Set(shots.map((shot) => `${shot.kind}|${shot.run}|${shot.series_index}`)).size;
+  await expect(groups.locator('tbody tr[data-scope="series"]')).toHaveCount(seriesCount);
+  const sessionRow = groups.locator('tbody tr[data-scope="session"]');
+  await expect(sessionRow.locator('[data-col="shots"]')).toHaveText(String(shots.length));
+  await expect(sessionRow.locator('[data-col="es"]')).toHaveText(mm(detail.analysis.extreme_spread_mm));
+  await expect(sessionRow.locator('[data-col="mr"]')).toHaveText(mm(detail.analysis.mean_radius_mm));
+  await expect(sessionRow.locator('[data-col="r50"]')).toHaveText(mm(detail.analysis.r50_mm));
+  await expect(sessionRow.locator('[data-col="mpi"]')).toHaveText(
+    `${mm(detail.analysis.mpi_x_mm)} / ${mm(detail.analysis.mpi_y_mm)}`,
+  );
+  // With one series, the series row has the session values.
+  if (seriesCount === 1) {
+    const seriesRow = groups.locator('tbody tr[data-scope="series"]');
+    await expect(seriesRow.locator('[data-col="es"]')).toHaveText(mm(detail.analysis.extreme_spread_mm));
+    await expect(seriesRow.locator('[data-col="mr"]')).toHaveText(mm(detail.analysis.mean_radius_mm));
+  }
+
+  // Metric averages of the session, from the recorded metric rows.
+  const metrics = summary.getByRole('table', { name: 'Metric averages' });
+  await expect(metrics.locator('tr[data-metric="da_mm"] td').last()).toHaveText(String(shots.length));
+  await expect(metrics.locator('tr[data-metric="l_mm"] td').nth(1)).not.toHaveText('--');
+  await expect(summary.getByLabel('Trace group statistics')).toHaveAttribute('data-trace-shots', /^\d+$/);
+  await summary.getByRole('button', { name: 'Keep session' }).click();
+  await expect(summary).toBeHidden();
 });
 
 test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the audit log', async ({
