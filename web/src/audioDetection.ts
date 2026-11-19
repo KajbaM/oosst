@@ -121,6 +121,8 @@ export interface SoundEvent {
   similarity?: number | null;
   snr_db?: number;
   gates?: Record<string, string>;
+  /** Onset on the station audio clock, µs (docs/17 §4). */
+  onset_us?: number;
 }
 
 /**
@@ -146,19 +148,22 @@ export function candidateDots(events: SoundEvent[] | undefined, min: number, max
     .filter((event) => typeof event.level_dbfs === 'number')
     .slice()
     .reverse()
-    .map((event, index) => {
-      const parts = [
-        event.accepted ? 'ACCEPTED' : `REJECTED: ${reasonLabel(event.reason_code)}`,
-        `${formatDbfs(event.level_dbfs)} dBFS`,
-      ];
-      if (typeof event.snr_db === 'number') parts.push(`SNR ${event.snr_db.toFixed(1)} dB`);
-      if (typeof event.similarity === 'number') parts.push(`similarity ${event.similarity.toFixed(2)}`);
-      if (!event.accepted) parts.push(event.reason);
-      return {
-        key: `${event.id ?? 'event'}-${index}`,
-        left: meterPercent(event.level_dbfs, min, max),
-        accepted: event.accepted,
-        title: parts.join(' · '),
-      };
-    });
+    .map((event, index) => ({
+      key: `${event.id ?? 'event'}-${index}`,
+      left: meterPercent(event.level_dbfs, min, max),
+      accepted: event.accepted,
+      title: candidateTitle(event),
+    }));
+}
+
+/** The tooltip of a candidate: decision, reason, level, SNR and similarity. */
+export function candidateTitle(event: SoundEvent): string {
+  const parts = [
+    event.accepted ? 'ACCEPTED' : `REJECTED: ${reasonLabel(event.reason_code)}`,
+    `${formatDbfs(event.level_dbfs)} dBFS`,
+  ];
+  if (typeof event.snr_db === 'number') parts.push(`SNR ${event.snr_db.toFixed(1)} dB`);
+  if (typeof event.similarity === 'number') parts.push(`similarity ${event.similarity.toFixed(2)}`);
+  if (!event.accepted) parts.push(event.reason);
+  return parts.join(' · ');
 }

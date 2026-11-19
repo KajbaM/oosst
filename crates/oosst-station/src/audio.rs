@@ -18,6 +18,7 @@
 //! again every second ([`AudioService::supervise`]), with the same
 //! preference and fallback rules ([`input`]).
 
+mod envelope_tail;
 mod input;
 
 use crossbeam_queue::ArrayQueue;
@@ -370,6 +371,9 @@ pub struct AudioService {
     snippets_in: Arc<ArrayQueue<SnippetData>>,
     /// `audio.env.v1` records for the session store (FR-DATA-003).
     envelope: Arc<ArrayQueue<EnvelopeRecord>>,
+    /// The last 5 s of envelope records for the Microphone page
+    /// (FR-SHOT-013). Only the input loop writes it, never the worker.
+    envelope_tail: envelope_tail::EnvelopeTail,
     snippets: RwLock<VecDeque<StoredSnippet>>,
     decided: RwLock<VecDeque<(u64, bool)>>,
     snippets_evicted: AtomicU64,
@@ -423,6 +427,7 @@ impl AudioService {
             candidates: Arc::new(ArrayQueue::new(256)),
             snippets_in: Arc::new(ArrayQueue::new(SNIPPET_PENDING)),
             envelope: Arc::new(ArrayQueue::new(ENVELOPE_QUEUE)),
+            envelope_tail: envelope_tail::EnvelopeTail::default(),
             snippets: RwLock::new(VecDeque::new()),
             decided: RwLock::new(VecDeque::new()),
             snippets_evicted: AtomicU64::new(0),
@@ -842,9 +847,18 @@ impl AudioService {
             .collect()
     }
 
-    /// The `audio.env.v1` records since the last call (FR-DATA-003).
+    /// The `audio.env.v1` records since the last call (FR-DATA-003). The
+    /// live envelope tail keeps a copy (FR-SHOT-013).
     pub fn take_envelope(&self) -> Vec<EnvelopeRecord> {
-        std::iter::from_fn(|| self.envelope.pop()).collect()
+        let records: Vec<_> = std::iter::from_fn(|| self.envelope.pop()).collect();
+        self.envelope_tail.extend(&records);
+        records
+    }
+
+    /// The live envelope records after `since_us` as dBFS
+    /// (`GET /api/v1/audio/envelope`, FR-SHOT-013).
+    pub fn envelope_json(&self, since_us: Option<i64>) -> Value {
+        self.envelope_tail.json(since_us)
     }
 
     /// All shot fingerprints by fire mode. They belong to the current
@@ -922,6 +936,7 @@ impl AudioService {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop_worker(&mut worker);
+        self.envelope_tail.clear();
         self.link.idle();
     }
 
@@ -1000,6 +1015,7 @@ impl AudioService {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop_worker(&mut worker);
+        self.envelope_tail.clear();
         if clear_events {
             *self
                 .last_event

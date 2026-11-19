@@ -14,7 +14,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 3. Audio and statistics (FR-SHOT-013, FR-SES-004, FR-MET-004)
 
-- [ ] 3.1 Add the 5 s scrolling envelope plot with noise floor, threshold, peak-hold and candidate markers. Verify: vitest and Playwright test.
+- [x] 3.1 Add the 5 s scrolling envelope plot with noise floor, threshold, peak-hold and candidate markers. Verify: vitest and Playwright test.
 - [x] 3.2 Add metric averages and per-series group statistics to the end-of-session summary. Verify: Playwright test against the simulator.
 - [x] 3.3 Show the trace group values in session statistics. Verify: vitest.
 

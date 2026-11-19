@@ -255,3 +255,22 @@ fn fr_data_003_worker_queues_envelope_records_and_counts_drops() {
     // Bin 399 starts at sample 38 304, 798 ms at the nominal rate.
     assert_eq!(queues.envelope.pop().expect("record").at_us, 798_000);
 }
+
+/// FR-SHOT-013, A4: the input loop that takes the envelope records keeps
+/// the live tail of the Microphone page. A stop clears it.
+#[test]
+fn fr_shot_013_taken_envelope_records_reach_the_live_tail() {
+    let service = AudioService::new();
+    for k in 0..3 {
+        let record = EnvelopeRecord {
+            at_us: 10_000 + k * 2_000,
+            record: oosst_core::stream::AudioEnvRecord { level: 65_535 },
+        };
+        assert!(service.envelope.push(record).is_ok());
+    }
+    assert_eq!(service.take_envelope().len(), 3);
+    let tail = service.envelope_json(Some(10_000));
+    assert_eq!(tail["records"], json!([[12_000, 0.0], [14_000, 0.0]]));
+    service.stop();
+    assert_eq!(service.envelope_json(None)["records"], json!([]));
+}

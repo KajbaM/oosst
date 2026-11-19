@@ -207,6 +207,12 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 - A dot for each candidate, coloured by decision (green accepted, grey rejected, with a tooltip giving the reason).
 - In the Settings view, a 5 s scrolling envelope plot with markers at candidate onsets.
 
+*Refined 2026-11-19 (FR-SHOT-013).*
+- **Source.** The plot shows the `audio.env.v1` records (`16` §5.3) of the last 5 s. The input loop of the station copies each record into a 5 s tail when it takes the records for the session store. The audio callback and the worker thread do not change. `GET /api/v1/audio/envelope` (`17` §4) gives the tail as dBFS. The core function `amplitude_db` converts each level. A stop or a new capture clears the tail.
+- **Plot.** The x axis is the 5 s before the newest record. The y axis is the range of `audio.abs_threshold_db` in the settings schema. The plot has horizontal lines for the noise floor, the threshold, the effective trigger level and the peak hold. A line is not drawn when its value is not known.
+- **Candidate markers.** Each decision in `recent_events` whose `onset_us` is in the window has a vertical line and a dot at its onset. The colour shows the decision (accepted or rejected). The tooltip gives the reason.
+- **Cost.** The page reads the envelope every 100 ms and draws it only while capture runs and the plot is visible.
+
 ## 10. Configuration summary
 
 Full ranges are in `appendix-a-configuration-reference.md`.

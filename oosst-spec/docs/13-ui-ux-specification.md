@@ -379,6 +379,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 ### 7.2 Devices → Microphone
 - Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.
+  *Implementation (2026-11-19, FR-SHOT-013):* the 5 s envelope plot is below the level meter. It has the noise floor, threshold, trigger and peak-hold lines and a marker at each candidate onset (`09` §9).
 - Thresholds and the gates G1–G7 per fire mode (`09-shot-detection-and-av-sync.md` §5).
 - **Learn my shot** fingerprint wizard.
 - Event log with **what-if** re-evaluation.

@@ -554,6 +554,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/audio/peak/reset", post(audio_reset_peak))
         .route("/api/v1/audio/preset", put(audio_set_preset))
         .route("/api/v1/audio/what-if", post(audio_what_if))
+        .route("/api/v1/audio/envelope", get(audio_envelope))
         .route("/api/v1/audio/snippets/{id}", get(audio_snippet))
         .route("/api/v1/audio/fingerprint", post(audio_train_fingerprint))
         .route(
@@ -909,6 +910,19 @@ async fn audio_what_if(State(state): State<AppState>, Json(patch): Json<Value>) 
 }
 
 /// The candidate's audio snippet as WAV (docs/09 §8, FR-SHOT-009).
+#[derive(Deserialize)]
+struct EnvelopeQuery {
+    since_us: Option<i64>,
+}
+
+/// The live envelope of the last 5 s (FR-SHOT-013, docs/17 §4).
+async fn audio_envelope(
+    State(state): State<AppState>,
+    Query(query): Query<EnvelopeQuery>,
+) -> Json<Value> {
+    Json(state.audio.envelope_json(query.since_us))
+}
+
 async fn audio_snippet(State(state): State<AppState>, Path(id): Path<u64>) -> Response {
     match state.audio.snippet_wav(id) {
         Some(bytes) => ([(header::CONTENT_TYPE, "audio/wav")], bytes).into_response(),

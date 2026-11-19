@@ -4,6 +4,7 @@ import { requestJson } from './api';
 import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
 import { candidateDots, fireModes, reasonLabel, type SoundEvent } from './audioDetection';
 import AudioDetection from './AudioDetectionPanel';
+import EnvelopePlot from './EnvelopePlot';
 import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
 
@@ -398,6 +399,13 @@ export default function AudioSettings() {
           <span>{bounds.max} dBFS</span>
         </div>
       </div>
+      <EnvelopePlot
+        running={Boolean(status?.running)}
+        levels={{ noiseFloor, threshold, trigger, peakHold }}
+        events={status?.recent_events}
+        min={bounds.min}
+        max={bounds.max}
+      />
       <div className="audio-peak-readouts" role="status" aria-label="Audio peak meter">
         <span>
           Peak ({holdSeconds} s) <strong>{formatDbfs(peakHold)}</strong> dBFS
