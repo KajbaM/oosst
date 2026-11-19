@@ -3,11 +3,20 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import './SessionStats.css';
 import { session_statistics_json } from '../pkg/oosst_wasm';
+import { TraceGroupTiles } from './GroupStatistics';
 import { formatScore } from './score';
 import { formatMetric, metricDefinitions } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import { recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
+
+/** JSON shape of `oosst_core::analysis::TraceGroupAnalysis` (FR-MET-004). */
+export interface TraceGroupStatistics {
+  shots: number;
+  ef_trace: number | null;
+  aim_stability_mm: number | null;
+  aim_accuracy_mm: number | null;
+}
 
 /** JSON shape of `oosst_core::session_stats::SessionStatistics` (FR-MET-005/007). */
 export interface SessionStatistics {
@@ -65,11 +74,18 @@ export interface SessionStatistics {
   };
   metrics: { key: string; n: number; mean: number; sd: number | null; min: number; max: number }[];
   group: {
+    shots: number;
     extreme_spread_mm: number | null;
     mean_radius_mm: number | null;
     mpi_x_mm: number | null;
     mpi_y_mm: number | null;
+    r50_mm: number | null;
+    sd_x_mm: number | null;
+    sd_y_mm: number | null;
+    enclosing_circle: { x_mm: number; y_mm: number; r_mm: number } | null;
   };
+  /** Trace group values from the metric rows (FR-MET-004, docs/11 §4). */
+  trace_group: TraceGroupStatistics;
   timing: {
     duration_s: number;
     average_interval_s: number | null;
@@ -379,6 +395,7 @@ export default function SessionStats({
           </div>
         )}
       </dl>
+      <TraceGroupTiles group={statistics.trace_group} />
       <div className="stats-grid">
         <div className="stats-distributions">
           <Bars

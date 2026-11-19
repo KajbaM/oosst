@@ -739,6 +739,12 @@ const en = {
   'gestures.pinchAction': 'Zoom about the midpoint of the two fingers',
   'gestures.doubleTap': 'Double tap',
   'gestures.doubleTapAction': 'Fit the target',
+  'stats.unit.mm': 'mm',
+  'stats.traceGroup.label': 'Trace group statistics',
+  'stats.traceGroup.shots': '{count} shots with a trace in the control interval',
+  'stats.traceGroup.ef': 'Elliptical factor (trace)',
+  'stats.traceGroup.stability': 'Aim stability',
+  'stats.traceGroup.accuracy': 'Aim accuracy',
 } as const;
 
 export type MessageKey = keyof typeof en;

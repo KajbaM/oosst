@@ -211,6 +211,7 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - **Composite.** Series n / session / custom selection. Overlays: MPI cross, enclosing circle, extreme-spread line, R50 circle (each a toggle).
 - **Shot table.** All columns (§5.3), sortable. Each row opens the shot detail drawer.
 - **Statistics.** Series and session aggregates (`11-metrics-and-analytics.md` §4).
+  *Implementation (2026-11-19, FR-MET-004):* the statistics show the trace group values of the core for the shots in scope: `ef_trace`, `aim_stability` and `aim_accuracy` (`11` §4). The core computes them from the metric rows in `session_statistics_json`. The UI only formats them. History shows the same statistics.
 - **Live graphs.** Distance from centre vs time and speed vs time for the current episode, scrolling, with the shot marker and 10/9 ring reference lines.
 - **Notes.** Quick tags (configurable: "flinch", "good follow-through", "late", "breathing", "trigger") and free text. A note attaches to the selected shot or to the current time.
 - **Sound event log.** Candidates with their decision and reason, a mini waveform, and promote/reject buttons.

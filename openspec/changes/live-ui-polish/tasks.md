@@ -16,7 +16,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 - [ ] 3.1 Add the 5 s scrolling envelope plot with noise floor, threshold, peak-hold and candidate markers. Verify: vitest and Playwright test.
 - [ ] 3.2 Add metric averages and per-series group statistics to the end-of-session summary. Verify: Playwright test against the simulator.
-- [ ] 3.3 Show the trace group values in session statistics. Verify: vitest.
+- [x] 3.3 Show the trace group values in session statistics. Verify: vitest.
 
 ## 4. Simulator, shortcuts and replay (FR-SIM-003, FR-UI-003, FR-REP-001)
 
