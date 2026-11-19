@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { PROTOCOL, stationSocketUrl } from './stream';
+import { t } from './i18n';
 
 /** Debug view modes of the camera preview (docs/08 §8.2, FR-DET-012). */
 export const DEBUG_VIEWS = [
-  { value: 'raw', label: 'Image only' },
-  { value: 'roi', label: 'ROI and candidates' },
-  { value: 'edges+fit', label: 'Edges and fit' },
-  { value: 'mask', label: 'Threshold mask' },
-  { value: 'all', label: 'All' },
+  { value: 'raw', label: t('preview.imageOnly') },
+  { value: 'roi', label: t('preview.roiCandidates') },
+  { value: 'edges+fit', label: t('preview.edgesFit') },
+  { value: 'mask', label: t('preview.thresholdMask') },
+  { value: 'all', label: t('preview.all') },
 ] as const;
 export type DebugView = (typeof DEBUG_VIEWS)[number]['value'];
 
@@ -123,7 +124,7 @@ export default function PreviewDebugOverlay({
       className="preview-debug-overlay"
       viewBox={`0 0 ${debug.w} ${debug.h}`}
       data-view={view}
-      aria-label="Detection debug overlay"
+      aria-label={t('preview.detectionDebugOverlay')}
       role="img"
     >
       {show('mask') && mask && (

@@ -103,13 +103,9 @@ const ALLOWED: Allowed[] = [
 const PENDING = new Set<string>([
   'AudioDetectionPanel.tsx',
   'AudioSettings.tsx',
-  'CameraControls.tsx',
-  'CameraSettings.tsx',
   'DetectionSettings.tsx',
   'DiagnosticsView.tsx',
-  'PreviewDebugOverlay.tsx',
   'ThresholdEditor.tsx',
-  'TrackingSettings.tsx',
 ]);
 
 const LETTER = /\p{L}/u;

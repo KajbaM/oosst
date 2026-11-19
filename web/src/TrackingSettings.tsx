@@ -3,6 +3,7 @@ import { Crosshair, RotateCcw, Save } from 'lucide-react';
 import schema from './generated/settings.schema.json';
 import { requestJson } from './api';
 import { EquipmentNote } from './EquipmentProfiles';
+import { t } from './i18n';
 
 /** Settings document subset this panel edits (`/api/v1/settings/app`). */
 type Group = Record<string, number | boolean | string>;
@@ -48,56 +49,56 @@ const FIELDS: Field[] = [
   {
     group: 'gate',
     key: 'min_confidence',
-    label: 'Minimum confidence',
-    help: 'Detections below this are rejected. Lower it if a clear disk is reported as "low confidence".',
+    label: t('tracking.minimumConfidence'),
+    help: t('tracking.detectionsBelowRejectedLower'),
     step: 0.05,
   },
   {
     group: 'gate',
     key: 'radius_pct',
-    label: 'Radius tolerance (%)',
-    help: 'Allowed deviation from the radius recorded at scale lock. Raise it for blur or uneven light.',
+    label: t('tracking.radiusTolerance'),
+    help: t('tracking.allowedDeviationRadiusRecorded'),
     step: 1,
   },
   {
     group: 'gate',
     key: 'jump_px',
-    label: 'Jump tolerance (px)',
-    help: 'Minimum allowed distance from the predicted position; the speed limit below can allow more.',
+    label: t('tracking.jumpTolerancePx'),
+    help: t('tracking.minimumAllowedDistancePredicted'),
     step: 1,
   },
   {
     group: 'gate',
     key: 'v_max_mm_s',
-    label: 'Max aim speed (mm/s)',
-    help: 'Fastest plausible aim movement at the target; faster jumps are rejected as outliers.',
+    label: t('tracking.maxAimSpeedMm'),
+    help: t('tracking.fastestPlausibleAimMovement'),
     step: 100,
   },
   {
     group: 'gate',
     key: 'spike_filter',
-    label: 'Spike filter',
-    help: 'Drops one-frame jumps that return on the next frame (adds one frame of delay).',
+    label: t('tracking.spikeFilter'),
+    help: t('tracking.dropsOneFrameJumps'),
   },
   {
     group: 'tracking',
     key: 'roi_factor',
-    label: 'Search window (× radius)',
-    help: 'Size of the tracking window around the predicted position. Raise it if fast movement loses the disk.',
+    label: t('tracking.searchWindowRadius'),
+    help: t('tracking.sizeTrackingWindowAround'),
     step: 0.1,
   },
   {
     group: 'tracking',
     key: 'acquire_after_ms',
-    label: 'Full-frame search after (ms)',
-    help: 'Time without a valid detection before the whole frame is searched again.',
+    label: t('tracking.fullFrameSearchAfter'),
+    help: t('tracking.timeWithoutValidDetection'),
     step: 10,
   },
   {
     group: 'tracking',
     key: 'acq_frames',
-    label: 'Frames to lock on',
-    help: 'Consecutive valid frames needed before an aiming episode starts.',
+    label: t('tracking.framesLock'),
+    help: t('tracking.consecutiveValidFramesNeeded'),
     step: 1,
   },
 ];
@@ -151,10 +152,11 @@ export default function TrackingSettings() {
         setSaved(app.settings);
         setDraft(app.settings);
         setDeviceId(camera.selected_device_id);
-        if (app.load_error) setError(`Saved settings could not be read: ${app.load_error}`);
+        if (app.load_error) setError(t('tracking.savedSettingsCouldNot', { load_error: app.load_error }));
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Tracking settings unavailable');
+        if (active)
+          setError(reason instanceof Error ? reason.message : t('tracking.trackingSettingsUnavailable'));
       });
     return () => {
       active = false;
@@ -198,7 +200,7 @@ export default function TrackingSettings() {
       setSaved(result.settings);
       setDraft(result.settings);
     } catch (reason) {
-      const text = reason instanceof Error ? reason.message : 'Could not save tracking settings';
+      const text = reason instanceof Error ? reason.message : t('tracking.couldNotSaveTracking');
       try {
         setError((JSON.parse(text) as { errors: string[] }).errors.join('; '));
       } catch {
@@ -220,14 +222,14 @@ export default function TrackingSettings() {
   const gap = draft?.trace.gap_break_ms;
   const tracker = performance?.tracker;
   return (
-    <section className="settings-band" aria-label="Tracking and detection">
+    <section className="settings-band" aria-label={t('tracking.trackingDetection')}>
       <div className="settings-section-heading">
         <span className="settings-section-icon">
           <Crosshair size={17} />
         </span>
         <div>
-          <span className="eyebrow">TOLERANCES</span>
-          <h2>Tracking and detection</h2>
+          <span className="eyebrow">{t('tracking.tolerances')}</span>
+          <h2>{t('tracking.trackingDetection')}</h2>
           <EquipmentNote />
         </div>
       </div>
@@ -265,28 +267,27 @@ export default function TrackingSettings() {
                   />
                 )}
                 <small>
-                  {field.help} Default {String(node?.default)}
-                  {node?.minimum !== undefined && `, range ${node.minimum}–${node.maximum}`}.
+                  {field.help} {t('tracking.default')} {String(node?.default)}
+                  {node?.minimum !== undefined &&
+                    t('tracking.range', { minimum: node.minimum, maximum: node.maximum })}
+                  .
                 </small>
               </label>
             );
           })}
-          <label
-            htmlFor="tracking-trace-gap_break_ms"
-            title="Longest detection dropout drawn as a continuous line"
-          >
-            <span>Bridge gaps up to (ms)</span>
+          <label htmlFor="tracking-trace-gap_break_ms" title={t('tracking.longestDetectionDropoutDrawn')}>
+            <span>{t('tracking.bridgeGapsUpMs')}</span>
             <span className="tracking-auto">
               <input
                 id="tracking-trace-gap-auto"
                 type="checkbox"
-                aria-label="Automatic gap bridging"
+                aria-label={t('tracking.automaticGapBridging')}
                 checked={gap === 'auto'}
                 onChange={(event) =>
                   set('trace', 'gap_break_ms', event.target.checked ? 'auto' : (gapBounds.min ?? 0) * 10)
                 }
               />
-              auto
+              {t('tracking.auto')}
               <input
                 id="tracking-trace-gap_break_ms"
                 type="number"
@@ -299,8 +300,7 @@ export default function TrackingSettings() {
               />
             </span>
             <small>
-              Detection dropouts up to this long are drawn as a continuous line; longer ones break the trace.
-              Auto = max(40 ms, 3.5 frame periods). Range {gapBounds.min}–{gapBounds.max} ms.
+              {t('tracking.detectionDropoutsUpLong')} {gapBounds.min}–{gapBounds.max} {t('tracking.ms')}
             </small>
           </label>
           <div className="tracking-actions">
@@ -309,7 +309,7 @@ export default function TrackingSettings() {
               type="submit"
               disabled={busy || Object.keys(changed).length === 0}
             >
-              <Save size={15} /> Apply tolerances
+              <Save size={15} /> {t('tracking.applyTolerances')}
             </button>
             <button
               className="button button-secondary"
@@ -317,25 +317,32 @@ export default function TrackingSettings() {
               disabled={busy}
               onClick={() => void send(resetPatch)}
             >
-              <RotateCcw size={15} /> Reset to defaults
+              <RotateCcw size={15} /> {t('tracking.resetDefaults')}
             </button>
           </div>
         </form>
       )}
       {performance && (
-        <div className="tracking-diagnostics" role="status" aria-label="Tracking diagnostics">
+        <div className="tracking-diagnostics" role="status" aria-label={t('tracking.trackingDiagnostics')}>
           <span>
-            Processing {performance.processing_fps.toFixed(1)} / {performance.capture_fps.toFixed(1)} fps ·{' '}
-            {(performance.processing_mean_us / 1000).toFixed(1)} ms/frame · dropped{' '}
-            {rate(performance.pipeline_drops, performance.captured)}
+            {t('tracking.processingFpsMsFrame', {
+              processing_fps: performance.processing_fps.toFixed(1),
+              capture_fps: performance.capture_fps.toFixed(1),
+              value: (performance.processing_mean_us / 1000).toFixed(1),
+              rate: rate(performance.pipeline_drops, performance.captured),
+            })}
           </span>
           {tracker && (
             <span>
-              Valid {rate(tracker.valid, tracker.processed)} · no disk{' '}
-              {rate(tracker.rej_no_candidate, tracker.processed)} · confidence{' '}
-              {rate(tracker.rej_confidence, tracker.processed)} · radius{' '}
-              {rate(tracker.rej_radius, tracker.processed)} · jump {rate(tracker.rej_jump, tracker.processed)}{' '}
-              · spikes {tracker.spikes} · trace segments {tracker.segments}
+              {t('tracking.trackerCounters', {
+                valid: rate(tracker.valid, tracker.processed),
+                noDisk: rate(tracker.rej_no_candidate, tracker.processed),
+                confidence: rate(tracker.rej_confidence, tracker.processed),
+                radius: rate(tracker.rej_radius, tracker.processed),
+                jump: rate(tracker.rej_jump, tracker.processed),
+                spikes: tracker.spikes,
+                segments: tracker.segments,
+              })}
             </span>
           )}
         </div>
