@@ -1,5 +1,6 @@
 import type { StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
+import { t } from './i18n';
 
 /**
  * Device banners of a live camera session (FR-CAP-008, FR-CAP-012,
@@ -15,7 +16,7 @@ export function lossReason(error: string | null | undefined, prefix: string): st
 }
 
 function reconnecting(retries: number): string {
-  return retries > 0 ? `Reconnecting (attempt ${retries + 1})…` : 'Reconnecting…';
+  return retries > 0 ? t('banners.reconnectingAttempt', { value: retries + 1 }) : t('banners.reconnecting');
 }
 
 export function deviceBanners(doc: StationDiagnostics, cameraStalled: boolean): DeviceBanner[] {
@@ -23,49 +24,51 @@ export function deviceBanners(doc: StationDiagnostics, cameraStalled: boolean): 
   const performance = doc.camera.performance;
   const cameraLink = doc.camera.link;
   if (!doc.camera.selected_device_id) {
-    banners.push({ id: 'camera', tone: 'error', text: 'Camera lost: no camera is selected.' });
+    banners.push({ id: 'camera', tone: 'error', text: t('banners.cameraLostNoCamera') });
   } else if (cameraLink?.status === 'lost') {
-    const reason = lossReason(cameraLink.last_error, 'Camera lost:') || 'no frames';
+    const reason = lossReason(cameraLink.last_error, 'Camera lost:') || t('banners.noFrames');
     banners.push({
       id: 'camera',
       tone: 'error',
-      text: `Camera lost: ${reason}. ${reconnecting(cameraLink.retries)} Pause the session if this takes long.`,
+      text: t('banners.cameraLostPauseSession', { reason, reconnecting: reconnecting(cameraLink.retries) }),
     });
   } else if (!performance?.running || cameraStalled) {
     banners.push({
       id: 'camera',
       tone: 'error',
-      text: `Camera lost: no frames from ${doc.camera.selected_device_id}.`,
+      text: t('banners.cameraLostNoFrames', { selected_device_id: doc.camera.selected_device_id }),
     });
   } else if (performance.rate?.low && performance.rate.delivered_fps !== null) {
     const rate = performance.rate;
     banners.push({
       id: 'camera-rate',
       tone: 'warn',
-      text:
-        `Camera delivers ${rate.delivered_fps?.toFixed(1)} fps of the requested ${rate.requested_fps?.toFixed(0)} fps. ` +
-        'Turn off auto-exposure priority (Exposure, Dynamic Framerate) or use a shorter exposure.',
+      text: t('banners.cameraDeliversFpsRequested', {
+        delivered_fps: rate.delivered_fps?.toFixed(1),
+        requested_fps: rate.requested_fps?.toFixed(0),
+      }),
     });
   }
   const audioLink = doc.audio.link;
   if (audioLink?.status === 'lost') {
-    const reason = lossReason(audioLink.last_error ?? doc.audio.error, 'Microphone lost:') || 'no audio';
+    const reason =
+      lossReason(audioLink.last_error ?? doc.audio.error, 'Microphone lost:') || t('banners.noAudio');
     banners.push({
       id: 'microphone',
       tone: 'error',
-      text: `Microphone lost: ${reason}. ${reconnecting(audioLink.retries)} No shots are detected.`,
+      text: t('banners.microphoneLostNoShots', { reason, reconnecting: reconnecting(audioLink.retries) }),
     });
   } else if (doc.audio.error) {
     banners.push({
       id: 'microphone',
       tone: 'error',
-      text: `Microphone lost: ${lossReason(doc.audio.error, 'Microphone lost:')}`,
+      text: t('banners.microphoneLost', { lossReason: lossReason(doc.audio.error, 'Microphone lost:') }),
     });
   } else if (!doc.audio.running) {
     banners.push({
       id: 'microphone',
       tone: 'warn',
-      text: 'Microphone is not capturing: shots are not detected.',
+      text: t('banners.microphoneNotCapturingShots'),
     });
   }
   return banners;

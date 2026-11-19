@@ -42,7 +42,7 @@ export function shotLabel(shot: Shot, pad = true): string {
   if (shot.status === 'deleted') return '—';
   const number = String(shot.display_number ?? shot.number);
   const text = pad ? number.padStart(2, '0') : number;
-  return shot.kind === 'sighter' ? `S${text}` : text;
+  return shot.kind === 'sighter' ? t('shot.sighterNumber', { text }) : text;
 }
 
 /** The label of the shot with record number `number` in `shots`, else the number. */
@@ -95,7 +95,7 @@ export function seriesShots(shots: Shot[], statistics: SessionStatistics): Shot[
 /** The title of a series: "Series 2", or "Sighter series 1" for sighters. */
 export function seriesTitle(series: SeriesStatistics): string {
   const index = series.series_index ?? series.number;
-  return series.kind === 'sighter' ? `Sighter series ${index}` : `Series ${index}`;
+  return series.kind === 'sighter' ? t('shot.sighterSeries', { index }) : t('shot.series', { index });
 }
 
 /**

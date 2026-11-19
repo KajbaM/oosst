@@ -4,6 +4,7 @@ import { errorMessage, requestJson } from './api';
 import type { MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
 import type TargetView from './TargetView';
 import type { LiveMetrics, Shot, Target, TracePoint, TraceRender } from './types';
+import { t } from './i18n';
 
 /**
  * The recorded trace, lanes and metrics of one stored shot (FR-REP-001,
@@ -64,7 +65,7 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, clas
     )
       .then((shot) => {
         if (!active) return;
-        if (!Array.isArray(shot.points)) throw new Error('The station sent no shot trace.');
+        if (!Array.isArray(shot.points)) throw new Error(t('shot.stationSentNoShot'));
         loaded = new LiveTrace();
         loaded.configure_target_json(targetJson);
         loaded.set_control_ms(controlMs);

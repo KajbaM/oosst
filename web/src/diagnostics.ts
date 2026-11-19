@@ -1,4 +1,5 @@
 import type { CameraRate, DeviceLinkState } from './types';
+import { t } from './i18n';
 
 /** `GET /api/v1/diagnostics` document (`oosst.diagnostics.v1`). */
 export interface StationDiagnostics {
@@ -182,16 +183,26 @@ export function sessionHealth(doc: StationDiagnostics): Assessment {
   const session = doc.session;
   if (!session.available) return { health: 'error', note: session.error };
   if (session.internal_lagged_events > 0) {
-    return { health: 'warn', note: `${session.internal_lagged_events} events lost in the actor` };
+    return {
+      health: 'warn',
+      note: t('diagnostics.eventsLostActor', { internal_lagged_events: session.internal_lagged_events }),
+    };
   }
   return ok(session.status.toUpperCase());
 }
 
 export function streamHealth(doc: StationDiagnostics): Assessment {
   if (doc.stream.lagged_events > 0) {
-    return { health: 'warn', note: `${doc.stream.lagged_events} events skipped by slow clients` };
+    return {
+      health: 'warn',
+      note: t('diagnostics.eventsSkippedSlowClients', { lagged_events: doc.stream.lagged_events }),
+    };
   }
-  return ok(`${doc.stream.clients_connected} client${doc.stream.clients_connected === 1 ? '' : 's'}`);
+  return ok(
+    doc.stream.clients_connected === 1
+      ? t('diagnostics.clientOne', { count: doc.stream.clients_connected })
+      : t('diagnostics.clientMany', { count: doc.stream.clients_connected }),
+  );
 }
 
 /** Drop and error counters of the camera pipeline (A10). */
@@ -206,37 +217,49 @@ export function cameraDrops(performance: CameraPerformance): number {
 }
 
 export function cameraHealth(doc: StationDiagnostics): Assessment {
-  if (!doc.camera.selected_device_id) return { health: 'idle', note: 'No camera selected' };
+  if (!doc.camera.selected_device_id) return { health: 'idle', note: t('diagnostics.noCameraSelected') };
   const link = doc.camera.link;
   if (link?.status === 'lost') {
-    return { health: 'error', note: `${link.last_error ?? 'Camera lost'} (reconnecting)` };
+    return {
+      health: 'error',
+      note: t('diagnostics.reconnecting', { value: link.last_error ?? t('diagnostics.cameraLost') }),
+    };
   }
-  if (link?.present === false) return { health: 'warn', note: 'Camera disconnected' };
+  if (link?.present === false) return { health: 'warn', note: t('diagnostics.cameraDisconnected') };
   const performance = doc.camera.performance;
-  if (!performance) return { health: 'idle', note: 'Pipeline not started' };
+  if (!performance) return { health: 'idle', note: t('diagnostics.pipelineNotStarted') };
   const drops = cameraDrops(performance);
-  if (drops > 0) return { health: 'warn', note: `${drops} drops or errors` };
-  return performance.running ? ok('RUNNING') : { health: 'idle', note: 'Stopped' };
+  if (drops > 0) return { health: 'warn', note: t('diagnostics.dropsErrors', { drops }) };
+  return performance.running ? ok('RUNNING') : { health: 'idle', note: t('diagnostics.stopped') };
 }
 
 export function audioHealth(doc: StationDiagnostics): Assessment {
   const audio = doc.audio;
   if (audio.link?.status === 'lost') {
-    return { health: 'error', note: `${audio.link.last_error ?? 'Microphone lost'} (reconnecting)` };
+    return {
+      health: 'error',
+      note: t('diagnostics.reconnecting', {
+        value: audio.link.last_error ?? t('diagnostics.microphoneLost'),
+      }),
+    };
   }
   if (audio.error) return { health: 'error', note: audio.error };
   const dropped = (audio.dropped_samples ?? 0) + (audio.event_overruns ?? 0);
-  if (dropped > 0) return { health: 'warn', note: `${dropped} samples or events dropped` };
-  return audio.running ? ok('CAPTURING') : { health: 'idle', note: 'Not capturing' };
+  if (dropped > 0) return { health: 'warn', note: t('diagnostics.samplesEventsDropped', { dropped }) };
+  return audio.running ? ok('CAPTURING') : { health: 'idle', note: t('diagnostics.notCapturing') };
 }
 
 export function historyHealth(doc: StationDiagnostics): Assessment {
   const history = doc.history;
-  if (!history.available) return { health: 'warn', note: 'History database unavailable' };
+  if (!history.available) return { health: 'warn', note: t('diagnostics.historyDatabaseUnavailable') };
   if (history.errors > 0 || history.last_error) {
-    return { health: 'error', note: history.last_error ?? `${history.errors} failed commits` };
+    return {
+      health: 'error',
+      note: history.last_error ?? t('diagnostics.failedCommits', { errors: history.errors }),
+    };
   }
-  if (history.queued > 2) return { health: 'warn', note: `${history.queued} writes queued` };
+  if (history.queued > 2)
+    return { health: 'warn', note: t('diagnostics.writesQueued', { queued: history.queued }) };
   return ok();
 }
 
@@ -249,7 +272,10 @@ export function stationHealth(doc: StationDiagnostics, wasmCoreVersion: string |
   if (wasmCoreVersion && wasmCoreVersion !== doc.station.core_version) {
     return {
       health: 'warn',
-      note: `Browser core ${wasmCoreVersion} differs from station core ${doc.station.core_version}`,
+      note: t('diagnostics.browserCoreDiffersStation', {
+        wasmCoreVersion,
+        core_version: doc.station.core_version,
+      }),
     };
   }
   return ok(doc.station.build_profile.toUpperCase());
@@ -260,14 +286,14 @@ export function formatDuration(seconds: number): string {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const rest = total % 60;
-  if (hours > 0) return `${hours} h ${minutes} min`;
-  if (minutes > 0) return `${minutes} min ${rest} s`;
-  return `${rest} s`;
+  if (hours > 0) return t('diagnostics.hMin', { hours, minutes });
+  if (minutes > 0) return t('diagnostics.minS', { minutes, rest });
+  return t('unit.sValue', { value: rest });
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return '--';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+  if (bytes < 1024) return t('unit.bValue', { value: bytes });
+  if (bytes < 1024 * 1024) return t('unit.kibValue', { value: (bytes / 1024).toFixed(1) });
+  return t('unit.mibValue', { value: (bytes / (1024 * 1024)).toFixed(1) });
 }

@@ -14,7 +14,7 @@ import { t } from './i18n';
 export const CLIENT_TOKEN_KEY = 'oosst.v1.client_token';
 export const CLIENT_ID_KEY = 'oosst.v1.client_id';
 export const CLIENT_NAME_KEY = 'oosst.v1.client_name';
-export const DEFAULT_CLIENT_NAME = 'Web client';
+export const DEFAULT_CLIENT_NAME = t('pair.webClient');
 export const PIN_PATTERN = /^\d{6}$/;
 
 export type PairedRole = 'coach' | 'viewer';

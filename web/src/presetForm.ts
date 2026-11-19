@@ -5,7 +5,7 @@
  * saved JSON (A11). This module only converts the control text. The core
  * validates the document and calculates the timeline through WASM (A2).
  */
-import { hasMessage, type MessageKey } from './i18n';
+import { hasMessage, type MessageKey, t } from './i18n';
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
 export interface JsonObject {
@@ -480,7 +480,7 @@ export function groupProblems(problems: readonly PresetProblem[], doc: JsonObjec
 export function newPhase(index: number): JsonObject {
   return {
     kind: 'free',
-    label: `Phase ${index + 1}`,
+    label: t('presetEditor.phaseDefault', { number: index + 1 }),
     shot_kind: 'practice',
     accept_shots: true,
     end_when: ['manual'],

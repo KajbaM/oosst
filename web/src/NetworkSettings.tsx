@@ -47,7 +47,10 @@ export function formatLeft(ms: number): string {
 export function clientLatency(doc: StationDiagnostics | null, clientId: string): string {
   const perf = doc?.stream.hub?.clients.find((client) => client.client_id === clientId && client.perf)?.perf;
   if (typeof perf?.e2e_p50_ms !== 'number' || typeof perf.e2e_p95_ms !== 'number') return '—';
-  return `${Math.round(perf.e2e_p50_ms)} / ${Math.round(perf.e2e_p95_ms)} ms`;
+  return t('network.ms', {
+    e2e_p50_ms: Math.round(perf.e2e_p50_ms),
+    e2e_p95_ms: Math.round(perf.e2e_p95_ms),
+  });
 }
 
 /**

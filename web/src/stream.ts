@@ -11,6 +11,7 @@ import {
 } from './pairing';
 import { defaultAt } from './settingsSchema';
 import type { WireEvent } from './types';
+import { t } from './i18n';
 
 /**
  * WebSocket client of the station protocol `oosst.v1` (docs/17 §3).
@@ -271,7 +272,7 @@ export class StationStream {
    */
   command(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
     if (!this.socket || this.socket.readyState !== 1)
-      return Promise.reject(new Error('The station is not connected.'));
+      return Promise.reject(new Error(t('station.stationNotConnected')));
     this.commandCount += 1;
     const id = `c-${this.commandCount}`;
     return new Promise((resolve, reject) => {
@@ -290,14 +291,14 @@ export class StationStream {
     else {
       const error = isObject(data.error) ? data.error : {};
       command.reject(
-        new Error(typeof error.message === 'string' ? error.message : 'Station command failed.'),
+        new Error(typeof error.message === 'string' ? error.message : t('station.stationCommandFailed')),
       );
     }
   }
 
   private failPending(): void {
     for (const command of this.pending.values())
-      command.reject(new Error('The connection to the station closed.'));
+      command.reject(new Error(t('station.connectionStationClosed')));
     this.pending.clear();
   }
 

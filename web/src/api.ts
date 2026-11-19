@@ -1,4 +1,5 @@
 import { routeToPairing, storedClientToken } from './pairing';
+import { t } from './i18n';
 
 /** The `Authorization` header of a paired client (docs/17 §2); none on loopback. */
 export function authHeaders(): Record<string, string> {
@@ -15,7 +16,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
     const body = await response.text();
     // No valid client token: a remote browser pairs first (docs/17 §2).
     if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
-    throw new Error(body || `Request failed (${response.status})`);
+    throw new Error(body || t('station.requestFailed', { status: response.status }));
   }
   return response.json() as Promise<T>;
 }

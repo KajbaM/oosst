@@ -78,6 +78,11 @@ const ALLOWED: Allowed[] = [
     reason: 'CSS font shorthand for the canvas, not UI text.',
   },
   {
+    file: 'deviceBanners.ts',
+    match: /^(Camera|Microphone) lost:$/,
+    reason: 'Prefix of the error text that the station sends. The station text is English only.',
+  },
+  {
     file: 'shortcuts.ts',
     match: /^(Target|Replay|Session|Calibration|View)$/,
     reason: 'Shortcut group ids. ShortcutHelp shows each group with a catalogue message.',
@@ -85,7 +90,7 @@ const ALLOWED: Allowed[] = [
   {
     file: 'shortcuts.ts',
     match:
-      /^((Ctrl|Alt|Shift)\+)*(Space|Enter|Esc|PageUp|PageDown|Home|End|Arrow\w*|Key|Shift|Control|Alt|Meta|AltGraph|CapsLock|Dead|Ctrl)$/,
+      /^((Ctrl|Alt|Shift)\+)*(Space|Enter|Esc|PageUp|PageDown|Home|End|Arrow\w*|Key|Shift|Control|Alt|Meta|AltGraph|CapsLock|Dead|Ctrl|[A-Z0-9])$/,
     reason: 'KeyboardEvent key names and key combination ids. The stored bindings use them.',
   },
 ];
@@ -125,26 +130,13 @@ const PENDING = new Set<string>([
   'ThresholdEditor.tsx',
   'TraceSettings.tsx',
   'TrackingSettings.tsx',
-  'api.ts',
-  'audioDetection.ts',
-  'audioMeter.ts',
-  'deviceBanners.ts',
-  'diagnostics.ts',
-  'main.tsx',
-  'pairing.ts',
-  'presetForm.ts',
-  'recordedShot.ts',
-  'shortcuts.ts',
-  'shotNumbers.ts',
-  'simulatorEvents.ts',
-  'stationStatus.ts',
-  'stream.ts',
 ]);
 
 const LETTER = /\p{L}/u;
 
 function readsAsText(text: string): boolean {
-  const value = text.trim();
+  // A substitution counts as a word: "(mode {} fps)" reads as text.
+  const value = text.replace(/\{\}/g, 'x').trim();
   return /\p{L}\s+\p{L}/u.test(value) || /^\p{Lu}\p{Ll}/u.test(value);
 }
 

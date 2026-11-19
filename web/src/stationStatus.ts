@@ -6,6 +6,7 @@ import { cameraDrops, type StationDiagnostics } from './diagnostics';
 import type { Banner } from './Notifications';
 import { defaultAt } from './settingsSchema';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
+import { t } from './i18n';
 
 /**
  * Station health for the footer and banners (FR-UI-001, FR-UI-004,
@@ -219,22 +220,22 @@ export function footerItems(input: FooterInput): FooterItem[] {
           : 'ok';
     items.push({
       key: 'cam',
-      label: 'cam',
-      value: `${fixed(pipeline.capture_fps, 1)} fps`,
+      label: t('status.cam'),
+      value: t('unit.fpsValue', { value: fixed(pipeline.capture_fps, 1) }),
       level: fpsLevel(pipeline.capture_fps),
-      title: `Capture rate over the last 5 s${nominal ? ` (mode ${nominal.toFixed(0)} fps)` : ''}`,
+      title: nominal ? t('status.captureRateMode', { fps: nominal.toFixed(0) }) : t('status.captureRate'),
     });
     items.push({
       key: 'proc',
-      label: 'proc',
+      label: t('status.proc'),
       value: fixed(pipeline.processing_fps, 1),
       level: fpsLevel(pipeline.processing_fps),
-      title: 'Processed frames per second over the last 5 s',
+      title: t('status.processedFramesPerSecond'),
     });
     const captured = pipeline.capture_fps ? pipeline.capture_fps * 60 : 0;
     items.push({
       key: 'drop',
-      label: 'drop',
+      label: t('status.drop'),
       value: pipeline.drops === null ? '--' : String(pipeline.drops),
       level:
         pipeline.drops === null
@@ -244,13 +245,13 @@ export function footerItems(input: FooterInput): FooterItem[] {
             : captured > 0 && pipeline.drops > captured * 0.01
               ? 'error'
               : 'warn',
-      title: 'Dropped or missing frames over the last 60 s',
+      title: t('status.droppedMissingFramesOver'),
     });
   }
   const tracking = camera ? pipeline.tracking_pct : input.traceTrackingPct;
   items.push({
     key: 'track',
-    label: 'track',
+    label: t('status.track'),
     value: tracking === null ? '--' : `${tracking.toFixed(1)}%`,
     level:
       tracking === null || !active
@@ -260,9 +261,7 @@ export function footerItems(input: FooterInput): FooterItem[] {
           : tracking >= thresholds.tracking_warn_pct - 10
             ? 'warn'
             : 'error',
-    title: camera
-      ? 'Tracking quality: valid samples / processed frames over the last 10 s'
-      : 'Tracking quality: received samples / expected samples of the live trace over the last 10 s',
+    title: camera ? t('status.trackingQualityValidSamples') : t('status.trackingQualityReceivedSamples'),
   });
   const performance = doc?.camera.performance;
   const latencyLevel = (ms: number | null): Level =>
@@ -278,41 +277,45 @@ export function footerItems(input: FooterInput): FooterItem[] {
     if (latency) {
       items.push({
         key: 'lat',
-        label: 'lat',
-        value: `${latency.p50.toFixed(0)}/${latency.p95.toFixed(0)} ms`,
+        label: t('status.lat'),
+        value: t('status.ms', { p50: latency.p50.toFixed(0), p95: latency.p95.toFixed(0) }),
         level: latencyLevel(latency.p95),
-        title: 'Pipeline latency from the frame time to the station output (p50 / p95) over the last 5 s',
+        title: t('status.pipelineLatencyFrameTime'),
       });
     } else {
       const ms = performance ? performance.processing_mean_us / 1000 : null;
       items.push({
         key: 'lat',
-        label: 'vision',
-        value: `${fixed(ms, 1)} ms`,
+        label: t('status.vision'),
+        value: t('unit.msValue', { value: fixed(ms, 1) }),
         level: latencyLevel(ms),
-        title: 'Mean vision processing time per frame (pipeline latency)',
+        title: t('status.meanVisionProcessingTime'),
       });
     }
     const age = calibrationAgeDays(input.settings, snapshot.target_id, input.now_ms);
     items.push({
       key: 'cal',
-      label: 'cal',
-      value: !age.present ? 'none' : age.days === null ? 'set' : `${Math.floor(age.days)} d`,
+      label: t('status.cal'),
+      value: !age.present
+        ? t('status.calNone')
+        : age.days === null
+          ? t('status.calSet')
+          : t('unit.dValue', { value: Math.floor(age.days) }),
       level: !age.present
         ? 'error'
         : age.days !== null && age.days > thresholds.calibration_age_warn_days
           ? 'warn'
           : 'ok',
-      title: 'Camera calibration for this target and its age',
+      title: t('status.cameraCalibrationTargetIts'),
     });
   }
   if (perf && perf.cpu_pct !== null) {
     items.push({
       key: 'cpu',
-      label: 'cpu',
+      label: t('status.cpu'),
       value: `${perf.cpu_pct.toFixed(0)}%`,
       level: perf.cpu_pct > thresholds.cpu_warn_pct ? 'warn' : 'ok',
-      title: 'Station CPU load in percent of one core',
+      title: t('status.stationCpuLoadPercent'),
     });
   }
   const audio = doc?.audio;
@@ -320,8 +323,9 @@ export function footerItems(input: FooterInput): FooterItem[] {
     const level = audio.level_dbfs;
     items.push({
       key: 'mic',
-      label: 'mic',
-      value: audio.running && typeof level === 'number' ? `${level.toFixed(0)} dB` : 'off',
+      label: t('status.mic'),
+      value:
+        audio.running && typeof level === 'number' ? t('unit.dbValue', { value: level.toFixed(0) }) : 'off',
       level: audio.error
         ? 'error'
         : audio.running
@@ -329,20 +333,20 @@ export function footerItems(input: FooterInput): FooterItem[] {
             ? 'warn'
             : 'ok'
           : 'warn',
-      title: audio.error ?? 'Microphone peak level (dBFS)',
+      title: audio.error ?? t('status.microphonePeakLevelDbfs'),
     });
   }
   const history = doc?.history;
   if (history) {
     items.push({
       key: 'rec',
-      label: 'rec',
+      label: t('status.rec'),
       value: !history.available
         ? 'off'
         : history.errors > 0
           ? 'error'
           : history.queued > 2
-            ? `${history.queued} queued`
+            ? t('status.queued', { queued: history.queued })
             : 'ok',
       level: !history.available
         ? 'warn'
@@ -351,26 +355,30 @@ export function footerItems(input: FooterInput): FooterItem[] {
           : history.queued > 2
             ? 'warn'
             : 'ok',
-      title: history.available ? (history.last_error ?? 'Session storage') : 'History database unavailable',
+      title: history.available
+        ? (history.last_error ?? t('status.sessionStorage'))
+        : t('status.historyDatabaseUnavailable'),
     });
   }
   const simulator = doc?.simulator;
   if (simulator?.active) {
     items.push({
       key: 'devices',
-      label: 'devices',
+      label: t('status.devices'),
       value: 'simulated',
       level: simulator.camera.connected ? 'ok' : 'warn',
-      title: `Simulated camera and microphone (FR-CAP-011): scenario ${simulator.scenario.name || simulator.scenario.path}`,
+      title: t('status.simulatedCameraMicrophoneFr', {
+        value: simulator.scenario.name || simulator.scenario.path,
+      }),
     });
   }
   if (doc) {
     items.push({
       key: 'clients',
-      label: 'clients',
+      label: t('status.clients'),
       value: String(doc.stream.clients_connected),
       level: doc.stream.lagged_events > 0 ? 'warn' : 'ok',
-      title: 'Connected browser clients',
+      title: t('status.connectedBrowserClients'),
     });
   }
   return items;
@@ -393,13 +401,20 @@ export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
   const banners: Omit<Banner, 'action'>[] = [];
   const { doc, snapshot } = input;
   if (input.pollError) {
-    banners.push({ id: 'station', tone: 'warn', text: `Station status unavailable: ${input.pollError}` });
+    banners.push({
+      id: 'station',
+      tone: 'warn',
+      text: t('status.stationStatusUnavailable', { pollError: input.pollError }),
+    });
   }
   if (doc && doc.station.core_version !== input.wasmCoreVersion) {
     banners.push({
       id: 'version',
       tone: 'error',
-      text: `Version mismatch: this page runs core ${input.wasmCoreVersion}, the station runs ${doc.station.core_version}. Reload the page.`,
+      text: t('status.versionMismatchPageRuns', {
+        wasmCoreVersion: input.wasmCoreVersion,
+        core_version: doc.station.core_version,
+      }),
     });
   }
   const live = snapshot.status === 'running' || snapshot.status === 'paused';
@@ -412,30 +427,36 @@ export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
       banners.push({
         id: 'calibration',
         tone: 'error',
-        text: 'Calibration missing for this camera and target.',
+        text: t('status.calibrationMissingCameraTarget'),
       });
     } else if (age.days !== null && age.days > input.thresholds.calibration_age_warn_days) {
       banners.push({
         id: 'calibration',
         tone: 'warn',
-        text: `Calibration is ${Math.floor(age.days)} days old; check the zero or run the calibration again.`,
+        text: t('status.calibrationDaysOldCheck', { days: Math.floor(age.days) }),
       });
     }
   }
   if (doc) {
     const history = doc.history;
     if (!history.available) {
-      banners.push({ id: 'storage', tone: 'warn', text: 'Storage unavailable: sessions are not saved.' });
+      banners.push({ id: 'storage', tone: 'warn', text: t('status.storageUnavailableSessionsNot') });
     } else if (history.errors > 0 || history.last_error) {
       banners.push({
         id: 'storage',
         tone: 'error',
-        text: `Storage error: ${history.last_error ?? `${history.errors} failed writes`}`,
+        text: t('status.storageError', {
+          value: history.last_error ?? t('status.failedWrites', { errors: history.errors }),
+        }),
       });
     }
     const settingsError = doc.settings.app_load_error ?? doc.settings.camera_load_error;
     if (settingsError) {
-      banners.push({ id: 'settings', tone: 'warn', text: `Settings could not be loaded: ${settingsError}` });
+      banners.push({
+        id: 'settings',
+        tone: 'warn',
+        text: t('status.settingsCouldNotLoaded', { settingsError }),
+      });
     }
   }
   return banners;
@@ -493,7 +514,7 @@ export function useStationStatus(): StationStatus {
         if (active)
           setState((current) => ({
             ...current,
-            pollError: reason instanceof Error ? reason.message : 'request failed',
+            pollError: reason instanceof Error ? reason.message : t('status.requestFailed'),
           }));
       }
       if (tick % 5 === 0) {

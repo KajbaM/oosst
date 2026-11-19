@@ -1,4 +1,5 @@
 import type { MessageKey } from './i18n';
+import { t } from './i18n';
 
 /**
  * Simulator fault and noise events of the dev-mode controls (FR-SIM-003,
@@ -83,6 +84,6 @@ export const SIMULATOR_EVENTS: readonly SimulatorEventDefinition[] = [
 /** The request body of one event with the parameter `value`. */
 export function simulatorEvent(type: SimulatorEventType, value: number): Record<string, number | string> {
   const definition = SIMULATOR_EVENTS.find((event) => event.type === type);
-  if (!definition) throw new Error(`Unknown simulator event ${type}`);
+  if (!definition) throw new Error(t('sim.unknownSimulatorEvent', { type }));
   return { type, t_s: SIMULATOR_EVENT_DELAY_S, [definition.field]: value };
 }

@@ -5,6 +5,7 @@ import App from './App';
 import { NotificationProvider } from './Notifications';
 import PairPage from './PairPage';
 import './styles.css';
+import { t } from './i18n';
 
 // The pairing page of a remote browser needs no core (FR-NET-003).
 if (window.location.pathname === '/pair') {
@@ -29,6 +30,8 @@ if (window.location.pathname === '/pair') {
       const root = document.getElementById('root');
       if (root) {
         root.setAttribute('role', 'alert');
-        root.textContent = `Shared core initialization failed: ${error instanceof Error ? error.message : String(error)}`;
+        root.textContent = t('app.sharedCoreInitializationFailed', {
+          value: error instanceof Error ? error.message : String(error),
+        });
       }
     });
