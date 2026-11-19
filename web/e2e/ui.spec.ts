@@ -76,6 +76,23 @@ test.afterEach(async ({ page }) => {
 
 const wiggle = (index: number): [number, number] => [Math.sin(index * 0.05) * 6, Math.cos(index * 0.07) * 5];
 
+/**
+ * Waits for a stable drawn frame: the smooth zoom (FR-PAR-003, 250 ms) has
+ * reached the target zoom, and the frame after it is drawn. A pixel count
+ * during the zoom animation uses a smaller scale.
+ */
+async function zoomSettled(page: Page) {
+  await expect
+    .poll(() =>
+      page.locator('canvas.target-canvas').evaluate(async (element: HTMLCanvasElement) => {
+        // Two animation frames let React run the draw effect of the last commit.
+        for (let frame = 0; frame < 2; frame++) await new Promise((done) => requestAnimationFrame(done));
+        return element.dataset.zoomShown === element.dataset.zoom;
+      }),
+    )
+    .toBe(true);
+}
+
 async function pixelCount(page: Page, colors: string[]) {
   return page.locator('canvas.target-canvas').evaluate((element: HTMLCanvasElement, wanted) => {
     const context = element.getContext('2d');
@@ -436,6 +453,7 @@ test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden',
   }
   await expect(canvas).toHaveAttribute('data-trace-points', '80');
   await expect(canvas).toHaveAttribute('data-interpolated-segments', '11');
+  await zoomSettled(page);
   const green = '#29a34a';
   const [dashed] = await pixelCount(page, [green]);
   await page.locator('.display-options > summary').click();
@@ -871,6 +889,7 @@ test('FR-LIVE-002 FR-DET-011 trace smoothing redraws the trace from the core', a
   ]);
   await expect(canvas).toHaveAttribute('data-trace-points', '151');
   await expect(canvas).toHaveAttribute('data-smoothing', 'off');
+  await zoomSettled(page);
   const [raw] = await pixelCount(page, ['#29a34a']);
   await page.locator('.display-options > summary').click();
   await page.getByLabel('Smooth the drawn trace', { exact: true }).check();
