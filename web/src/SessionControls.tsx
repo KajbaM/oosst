@@ -1,5 +1,6 @@
 import { Camera, Crosshair, Pause, Play, SkipForward, Square, Undo2 } from 'lucide-react';
 import type { Snapshot } from './types';
+import { t } from './i18n';
 
 interface Props {
   snapshot: Snapshot;
@@ -30,8 +31,8 @@ export default function SessionControls({
   const endButton = can('session.end') && (
     <button
       className="button button-danger icon-button"
-      aria-label="End session"
-      title="End session"
+      aria-label={t('session.endSession')}
+      title={t('session.endSession')}
       onClick={() => onCommand('session.end')}
     >
       <Square size={15} />
@@ -41,12 +42,12 @@ export default function SessionControls({
     <>
       {snapshot.status === 'created' && can('session.start') && (
         <button className="button button-primary" onClick={() => onCommand('session.start')}>
-          <Play size={16} /> Start
+          <Play size={16} /> {t('session.start')}
         </button>
       )}
       {actions?.cancel && can('session.cancel') && (
         <button className="button button-secondary" onClick={() => onCommand('session.cancel')}>
-          Cancel session
+          {t('session.cancelSession')}
         </button>
       )}
       {actions?.undo &&
@@ -54,10 +55,10 @@ export default function SessionControls({
         can('shot.undo') && (
           <button
             className="button button-secondary"
-            title="Delete the last valid shot (it can be restored)"
+            title={t('session.deleteLastValidShot')}
             onClick={() => onCommand('shot.undo')}
           >
-            <Undo2 size={16} /> Undo shot
+            <Undo2 size={16} /> {t('session.undoShot')}
           </button>
         )}
       {(actions?.sighter || snapshot.sighter) && can('session.sighter') && (
@@ -66,27 +67,27 @@ export default function SessionControls({
           aria-pressed={Boolean(snapshot.sighter)}
           onClick={() => onCommand('session.sighter', { on: !snapshot.sighter })}
         >
-          {snapshot.sighter ? 'Sighters on' : 'Sighters off'}
+          {snapshot.sighter ? t('session.sightersOn') : t('session.sightersOff')}
         </button>
       )}
-      {(actions?.preview || snapshot.preview) && can('session.preview') && (
+      {(actions?.preview || snapshot.preview) && can('session.previewOn') && (
         <button
           className="button button-secondary"
           aria-pressed={Boolean(snapshot.preview)}
-          title="Track and show the trace without registering shots"
-          onClick={() => onCommand('session.preview', { on: !snapshot.preview })}
+          title={t('session.trackShowTraceWithout')}
+          onClick={() => onCommand('session.previewOn', { on: !snapshot.preview })}
         >
-          {snapshot.preview ? 'Preview on' : 'Preview off'}
+          {snapshot.preview ? t('session.previewOn') : t('session.previewOff')}
         </button>
       )}
       {actions?.next_phase && can('session.phase.next') && (
         <button className="button button-secondary" onClick={() => onCommand('session.phase.next')}>
-          <SkipForward size={16} /> Next phase
+          <SkipForward size={16} /> {t('session.nextPhase')}
         </button>
       )}
       {(snapshot.status === 'ended' || snapshot.status === 'recovered') && (
         <button className="button button-secondary" onClick={onSummary}>
-          Summary
+          {t('session.summary')}
         </button>
       )}
       {snapshot.status === 'running' && (
@@ -94,19 +95,19 @@ export default function SessionControls({
           {snapshot.input_mode === 'simulator'
             ? can('sim.shot') && (
                 <button className="button button-secondary" onClick={() => onCommand('sim.shot')}>
-                  <Crosshair size={16} /> Simulate shot
+                  <Crosshair size={16} /> {t('session.simulateShot')}
                 </button>
               )
             : cameraShot && (
                 <button className="button button-secondary" onClick={onCameraShot}>
-                  <Camera size={16} /> Capture camera shot
+                  <Camera size={16} /> {t('session.captureCameraShot')}
                 </button>
               )}
           {can('session.pause') && (
             <button
               className="button button-secondary icon-button"
-              aria-label="Pause session"
-              title="Pause session"
+              aria-label={t('session.pauseSession')}
+              title={t('session.pauseSession')}
               onClick={() => onCommand('session.pause')}
             >
               <Pause size={17} />
@@ -119,7 +120,7 @@ export default function SessionControls({
         <>
           {can('session.resume') && (
             <button className="button button-primary" onClick={() => onCommand('session.resume')}>
-              <Play size={16} /> Resume
+              <Play size={16} /> {t('session.resume')}
             </button>
           )}
           {endButton}

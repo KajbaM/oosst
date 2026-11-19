@@ -7,6 +7,7 @@ import { useShortcutAction } from './shortcuts';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
 import { numberCodec, useViewSetting } from './viewSettings';
 import './NudgePad.css';
+import { t } from './i18n';
 
 type Arrow = 'up' | 'down' | 'left' | 'right';
 export type ZeroScope = 'from_now' | 'series' | 'session';
@@ -101,17 +102,22 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
       onApplied(result.session);
       notify({
         tone: correction.large ? 'warn' : 'success',
-        label: 'Zero changed',
+        label: t('nudge.zeroChanged'),
         key: 'zero',
         text: correction.large
-          ? `Large zero change (${Math.hypot(correction.dx_mm, correction.dy_mm).toFixed(1)} mm). The mount can have moved: do the calibration again.`
-          : `Zero now ${correction.zero_x_mm.toFixed(2)} / ${correction.zero_y_mm.toFixed(2)} mm.`,
+          ? t('nudge.largeZeroChangeMm', {
+              distance: Math.hypot(correction.dx_mm, correction.dy_mm).toFixed(1),
+            })
+          : t('nudge.zeroNowMm', {
+              zero_x_mm: correction.zero_x_mm.toFixed(2),
+              zero_y_mm: correction.zero_y_mm.toFixed(2),
+            }),
       });
     } catch (reason) {
       notify({
         tone: 'error',
-        label: 'Zero change failed',
-        text: reason instanceof Error ? reason.message : 'Zero change failed',
+        label: t('nudge.zeroChangeFailed'),
+        text: reason instanceof Error ? reason.message : t('nudge.zeroChangeFailed'),
       });
     } finally {
       setBusy(false);
@@ -131,7 +137,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
       type="button"
       className={`button button-secondary icon-button nudge-${direction}`}
       aria-label={label}
-      title={`${label} (Shift+Arrow)`}
+      title={t('nudge.shiftArrow', { label })}
       disabled={disabled}
       onClick={() => nudge(direction)}
     >
@@ -139,51 +145,60 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
     </button>
   );
   return (
-    <section className="nudge-pad" aria-label="Calibration nudge pad">
+    <section className="nudge-pad" aria-label={t('nudge.calibrationNudgePad')}>
       <header>
-        <strong>Zero</strong>
-        <output aria-label="Current zero" data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
-          {zero ? `${zero.x.toFixed(2)} / ${zero.y.toFixed(2)} mm` : camera ? 'No calibration' : '--'}
+        <strong>{t('nudge.zero')}</strong>
+        <output aria-label={t('nudge.currentZero')} data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
+          {zero
+            ? t('nudge.offsetMm', { x: zero.x.toFixed(2), y: zero.y.toFixed(2) })
+            : camera
+              ? t('nudge.noCalibration')
+              : '--'}
         </output>
         {onClose && (
-          <button type="button" className="close-button" aria-label="Close nudge pad" onClick={onClose}>
+          <button
+            type="button"
+            className="close-button"
+            aria-label={t('nudge.closeNudgePad')}
+            onClick={onClose}
+          >
             <X size={15} />
           </button>
         )}
       </header>
       <div className="nudge-body">
         <div className="nudge-arrows">
-          {arrow('up', 'Nudge up', <ArrowUp size={15} />)}
-          {arrow('left', 'Nudge left', <ArrowLeft size={15} />)}
-          {arrow('right', 'Nudge right', <ArrowRight size={15} />)}
-          {arrow('down', 'Nudge down', <ArrowDown size={15} />)}
+          {arrow('up', t('nudge.nudgeUp'), <ArrowUp size={15} />)}
+          {arrow('left', t('nudge.nudgeLeft'), <ArrowLeft size={15} />)}
+          {arrow('right', t('nudge.nudgeRight'), <ArrowRight size={15} />)}
+          {arrow('down', t('nudge.nudgeDown'), <ArrowDown size={15} />)}
         </div>
         <div className="nudge-fields">
           <label>
-            Step
+            {t('nudge.step')}
             <select
-              aria-label="Nudge step"
+              aria-label={t('nudge.nudgeStep')}
               value={step}
               onChange={(event) => setStep(Number(event.target.value))}
             >
               {STEPS.map((value) => (
                 <option key={value} value={value}>
-                  {value} mm
+                  {t('unit.mmValue', { value: value })}
                 </option>
               ))}
             </select>
           </label>
           {parentScope === undefined && (
             <label>
-              Scope
+              {t('nudge.scope')}
               <select
-                aria-label="Zero change scope"
+                aria-label={t('nudge.zeroChangeScope')}
                 value={scope}
                 onChange={(event) => setScope(event.target.value as Scope)}
               >
-                <option value="from_now">From now</option>
-                <option value="series">Current series</option>
-                <option value="session">Whole session</option>
+                <option value="from_now">{t('nudge.now')}</option>
+                <option value="series">{t('nudge.currentSeries')}</option>
+                <option value="session">{t('nudge.wholeSession')}</option>
               </select>
             </label>
           )}
@@ -198,9 +213,9 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
             }}
           >
             <label>
-              Zx
+              {t('nudge.zx')}
               <input
-                aria-label="Zero X (mm)"
+                aria-label={t('nudge.zeroXMm')}
                 type="number"
                 step="0.01"
                 min={zeroBounds.min}
@@ -210,9 +225,9 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
               />
             </label>
             <label>
-              Zy
+              {t('nudge.zy')}
               <input
-                aria-label="Zero Y (mm)"
+                aria-label={t('nudge.zeroYMm')}
                 type="number"
                 step="0.01"
                 min={zeroBounds.min}
@@ -222,7 +237,7 @@ export default function NudgePad({ snapshot, onClose, onApplied, scope: parentSc
               />
             </label>
             <button type="submit" className="button button-secondary" disabled={disabled}>
-              Set zero
+              {t('nudge.setZero')}
             </button>
           </form>
         </div>

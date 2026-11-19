@@ -56,6 +56,7 @@ const VISIBLE_PROPERTIES = new Set([
 ]);
 
 interface Allowed {
+  /** The module name, or `*` for all modules. */
   file: string;
   match: RegExp;
   reason: string;
@@ -73,9 +74,9 @@ const ALLOWED: Allowed[] = [
     reason: 'Developer assertion for a broken schema file. The vitest schema tests stop such a file.',
   },
   {
-    file: 'targetRenderer.ts',
-    match: /px sans-serif$/,
-    reason: 'CSS font shorthand for the canvas, not UI text.',
+    file: '*',
+    match: /^(\{\}|\d+)px [\w\s,-]+$/,
+    reason: 'CSS font shorthand for a canvas or a chart, not UI text.',
   },
   {
     file: 'deviceBanners.ts',
@@ -109,14 +110,8 @@ const PENDING = new Set<string>([
   'DetectionSettings.tsx',
   'DiagnosticsView.tsx',
   'HistoryView.tsx',
-  'LiveGraphs.tsx',
-  'LivePanel.tsx',
-  'NudgePad.tsx',
   'PreviewDebugOverlay.tsx',
-  'SessionControls.tsx',
-  'SessionRuntime.tsx',
   'SessionStats.tsx',
-  'ShotCorrection.tsx',
   'ShotSummary.tsx',
   'ShotTable.tsx',
   'ThresholdEditor.tsx',
@@ -273,7 +268,7 @@ function allFindings(): Finding[] {
 }
 
 function isAllowed(finding: Finding, entry: Allowed): boolean {
-  return finding.file === entry.file && entry.match.test(finding.text);
+  return (entry.file === '*' || finding.file === entry.file) && entry.match.test(finding.text);
 }
 
 describe('FR-UI-005 inline string check', () => {

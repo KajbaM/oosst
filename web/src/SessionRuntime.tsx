@@ -11,10 +11,10 @@ import type { SessionSummary, SessionWarning, Shot, ShotKind, Snapshot, SoundEve
 const HEADLINE_KINDS: ShotKind[] = ['match', 'practice', 'sighter', 'calibration'];
 
 const KIND_LABELS: Record<ShotKind, string> = {
-  match: 'Match',
-  practice: 'Practice',
-  sighter: 'Sighters',
-  calibration: 'Calibration',
+  match: t('session.match'),
+  practice: t('session.practice'),
+  sighter: t('session.kindSighter'),
+  calibration: t('session.calibration'),
 };
 
 export { shotLabel } from './shotNumbers';
@@ -46,11 +46,11 @@ function TotalsRows({ summary }: { summary: SessionSummary }) {
     <table className="summary-table">
       <thead>
         <tr>
-          <th>Kind</th>
-          <th>Shots</th>
-          <th>Total</th>
-          <th>Decimal</th>
-          <th>X</th>
+          <th>{t('session.kind')}</th>
+          <th>{t('session.shots')}</th>
+          <th>{t('session.total')}</th>
+          <th>{t('session.decimal')}</th>
+          <th>{t('session.x')}</th>
         </tr>
       </thead>
       <tbody>
@@ -105,14 +105,19 @@ export function SessionSummaryDialog({
       <section
         className="session-dialog session-summary-dialog"
         role="dialog"
-        aria-label="End of session summary"
+        aria-label={t('session.endSessionSummary')}
       >
         <div className="dialog-heading">
           <div>
-            <span className="eyebrow">END OF SESSION</span>
+            <span className="eyebrow">{t('session.endSessionCaps')}</span>
             <h2>{snapshot.title}</h2>
           </div>
-          <button type="button" className="close-button" onClick={onClose} aria-label="Close summary">
+          <button
+            type="button"
+            className="close-button"
+            onClick={onClose}
+            aria-label={t('session.closeSummary')}
+          >
             ×
           </button>
         </div>
@@ -121,27 +126,27 @@ export function SessionSummaryDialog({
             <TotalsRows summary={summary} />
             <dl className="summary-counts">
               <div>
-                <dt>Active time</dt>
+                <dt>{t('session.activeTime')}</dt>
                 <dd>{clockText(summary.active_us)}</dd>
               </div>
               <div>
-                <dt>Paused</dt>
+                <dt>{t('session.paused')}</dt>
                 <dd>{clockText(summary.paused_us)}</dd>
               </div>
               <div>
-                <dt>Deleted shots</dt>
+                <dt>{t('session.deletedShots')}</dt>
                 <dd data-count="deleted">{summary.deleted_shots}</dd>
               </div>
               <div>
-                <dt>Excluded shots</dt>
+                <dt>{t('session.excludedShots')}</dt>
                 <dd data-count="excluded">{summary.excluded_shots ?? 0}</dd>
               </div>
               <div>
-                <dt>Out of window</dt>
+                <dt>{t('session.outWindow')}</dt>
                 <dd>{summary.out_of_window_shots}</dd>
               </div>
               <div>
-                <dt>Discarded episodes</dt>
+                <dt>{t('session.discardedEpisodes')}</dt>
                 <dd>{snapshot.episodes_discarded ?? 0}</dd>
               </div>
             </dl>
@@ -158,21 +163,23 @@ export function SessionSummaryDialog({
             )}
             {rejected.length > 0 && (
               <p className="dialog-hint">
-                Rejected sounds: {rejected.map(([reason, count]) => `${reason} ${count}`).join(', ')}
+                {t('session.rejectedSounds', {
+                  rejected: rejected.map(([reason, count]) => `${reason} ${count}`).join(', '),
+                })}
               </p>
             )}
           </>
         ) : (
-          <p className="dialog-hint">No totals are available.</p>
+          <p className="dialog-hint">{t('session.noTotalsAvailable')}</p>
         )}
         <div className="dialog-actions">
           {snapshot.actions?.discard && onDiscard && (
             <button type="button" className="button button-danger" onClick={onDiscard}>
-              <Trash2 size={15} /> Discard session
+              <Trash2 size={15} /> {t('session.discardSession')}
             </button>
           )}
           <button type="button" className="button button-primary" onClick={onClose}>
-            Keep session
+            {t('session.keepSession')}
           </button>
         </div>
       </section>
@@ -193,11 +200,11 @@ export function DiscardToast({ snapshot, onUndo }: DiscardToastProps) {
       ? Math.max(0, Math.ceil((snapshot.discard_at_us - (snapshot.now_us ?? 0)) / 1_000_000))
       : 0;
   return (
-    <div className="notice discard-toast" role="status" aria-label="Session discarded">
-      Session discarded. It is deleted in {remaining} s.
+    <div className="notice discard-toast" role="status" aria-label={t('session.sessionDiscarded')}>
+      {t('session.sessionDiscardedDeleted')} {remaining} {t('session.s')}
       {onUndo && (
         <button type="button" className="button button-secondary" onClick={onUndo}>
-          <RotateCcw size={14} /> Undo discard
+          <RotateCcw size={14} /> {t('session.undoDiscard')}
         </button>
       )}
     </div>
@@ -220,8 +227,8 @@ export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsPro
     .reverse();
   if (!rejected.length) return null;
   return (
-    <section className="rejected-shots" aria-label="Rejected shots">
-      <h3>Rejected shots</h3>
+    <section className="rejected-shots" aria-label={t('session.rejectedShots')}>
+      <h3>{t('session.rejectedShots')}</h3>
       <ul>
         {rejected.map((event) => {
           // docs/09 §5.3: one rule gives the action of a logged event.
@@ -230,7 +237,7 @@ export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsPro
             <li key={event.id} data-reason={event.reason ?? ''}>
               <span className="reason">{event.reason}</span> <span>{event.message}</span>{' '}
               {event.promoted ? (
-                <span className="promoted">promoted</span>
+                <span className="promoted">{t('session.promoted')}</span>
               ) : action === 'restore' && onRestore && event.shot_id !== null ? (
                 <button
                   type="button"
@@ -246,10 +253,10 @@ export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsPro
                   <button
                     type="button"
                     className="text-action"
-                    aria-label={`Promote rejected shot ${event.id}`}
+                    aria-label={t('session.promoteRejectedShot', { id: event.id })}
                     onClick={() => onPromote(event.id)}
                   >
-                    Promote
+                    {t('session.promote')}
                   </button>
                 )
               )}

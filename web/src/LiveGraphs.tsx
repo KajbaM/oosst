@@ -190,8 +190,8 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
     const lines = JSON.parse(referenceKey) as RingReference[];
     const data = series(latest.current);
     plots.current = [
-      makePlot(distanceHost.current, 'Distance', 'mm', '#8bcbb3', 1, overlay, data, lines),
-      makePlot(speedHost.current, 'Speed', 'mm/s', '#64a9f5', 2, overlay, data),
+      makePlot(distanceHost.current, t('live.distance'), 'mm', '#8bcbb3', 1, overlay, data, lines),
+      makePlot(speedHost.current, t('live.speed'), 'mm/s', '#64a9f5', 2, overlay, data),
     ];
     const hosts = [distanceHost.current, speedHost.current];
     const observer = new ResizeObserver(() => {
@@ -215,14 +215,14 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
   return (
     <section
       className="live-graphs"
-      aria-label="Live distance and speed graphs"
+      aria-label={t('live.liveDistanceSpeedGraphs')}
       data-graph-points={points.length}
     >
       <header>
-        <span className="eyebrow">{atShot ? 'LAST SHOT · 0 = SHOT' : 'CURRENT TRACE · 0 = NOW'}</span>
+        <span className="eyebrow">{atShot ? t('live.lastShot0Shot') : t('live.currentTrace0Now')}</span>
         <span className="live-graphs-key">
-          <i className="key-distance" /> Distance <i className="key-speed" /> Speed{' '}
-          <i className="key-window" /> Control time
+          <i className="key-distance" /> {t('live.distance')} <i className="key-speed" /> {t('live.speed')}{' '}
+          <i className="key-window" /> {t('live.controlTime')}
         </span>
         {references.length > 0 && (
           <ul className="live-graphs-references" aria-label={t('coach.graphs.references')}>
@@ -237,8 +237,13 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
           </ul>
         )}
       </header>
-      <div ref={distanceHost} className="live-plot" role="img" aria-label="Distance from center over time" />
-      <div ref={speedHost} className="live-plot" role="img" aria-label="Aim speed over time" />
+      <div
+        ref={distanceHost}
+        className="live-plot"
+        role="img"
+        aria-label={t('live.distanceCenterOverTime')}
+      />
+      <div ref={speedHost} className="live-plot" role="img" aria-label={t('live.aimSpeedOverTime')} />
     </section>
   );
 }
