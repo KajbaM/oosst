@@ -113,17 +113,17 @@ const loopCodec = jsonCodec(
 // Control time C (`metrics.control_time_ms`) for a trace that has none yet.
 const controlDefaultUs = defaultAt<number>('metrics.control_time_ms') * 1000;
 const OVERLAY_LABELS: Record<GroupOverlayKind, string> = {
-  mpi: 'MPI cross',
-  enclosing_circle: 'Enclosing circle',
-  extreme_spread: 'Extreme spread',
+  mpi: t('target.mpiCross'),
+  enclosing_circle: t('target.enclosingCircle'),
+  extreme_spread: t('target.extremeSpread'),
   r50: 'R50 circle',
 };
 const FIT_LABELS: Record<FitMode, string> = {
-  fit_card: 'Fit card',
-  fit_scoring: 'Fit scoring area',
-  fit_black: 'Fit black',
-  fit_9: 'Fit 9 ring',
-  auto: 'Auto (follow trace)',
+  fit_card: t('target.fitCard'),
+  fit_scoring: t('target.fitScoringArea'),
+  fit_black: t('target.fitBlack'),
+  fit_9: t('target.fit9Ring'),
+  auto: t('target.autoFollowTrace'),
 };
 
 function GradientBar({ gradient }: { gradient: GradientLegend }) {
@@ -133,7 +133,11 @@ function GradientBar({ gradient }: { gradient: GradientLegend }) {
   return (
     <span
       className="gradient-legend"
-      aria-label={`${gradient.title} scale 0 to ${gradient.max.toFixed(1)} ${gradient.unit}`}
+      aria-label={t('target.gradientLabel', {
+        title: gradient.title,
+        max: gradient.max.toFixed(1),
+        unit: gradient.unit,
+      })}
     >
       <span className="gradient-title">
         {gradient.title} ({gradient.unit})
@@ -146,7 +150,9 @@ function GradientBar({ gradient }: { gradient: GradientLegend }) {
           </span>
         ))}
       </span>
-      <span className="gradient-max">max {gradient.max.toFixed(gradient.max < 10 ? 1 : 0)}</span>
+      <span className="gradient-max">
+        {t('target.gradientMax', { max: gradient.max.toFixed(gradient.max < 10 ? 1 : 0) })}
+      </span>
     </span>
   );
 }
@@ -769,11 +775,11 @@ export default function TargetView({
   const interpolatedCount = displayTrace?.segments.filter((segment) => segment.interpolated).length ?? 0;
   return (
     <div className="target-view">
-      <div className="target-tools target-tools-top" aria-label="Target view controls">
+      <div className="target-tools target-tools-top" aria-label={t('target.targetViewControls')}>
         <label className="tool-select">
-          Trace colors
+          {t('target.traceColors')}
           <select
-            aria-label="Trace colors"
+            aria-label={t('target.traceColors')}
             value={colorChoice}
             onChange={(event) => {
               const value = event.target.value;
@@ -793,37 +799,37 @@ export default function TargetView({
               } else setDisplay({ color_mode: value as DisplayPreferences['color_mode'] });
             }}
           >
-            <option value="oosst">Time · OOSST</option>
-            <option value="classic">Time · SCATT classic</option>
+            <option value="oosst">{t('target.timeOosst')}</option>
+            <option value="classic">{t('target.timeScattClassic')}</option>
             <option value="custom">{t('target.traceColorsCustom')}</option>
-            <option value="speed">Movement speed</option>
-            <option value="score">Score zone</option>
-            <option value="group">Distance from group center</option>
+            <option value="speed">{t('target.movementSpeed')}</option>
+            <option value="score">{t('target.scoreZone')}</option>
+            <option value="group">{t('target.distanceGroupCenter')}</option>
           </select>
         </label>
         <label className="tool-select">
-          Shots
+          {t('target.shots')}
           <select
-            aria-label="Show shots"
+            aria-label={t('target.showShots')}
             value={display.shot_scope}
             onChange={(event) =>
               setDisplay({ shot_scope: event.target.value as DisplayPreferences['shot_scope'] })
             }
           >
-            <option value="none">None</option>
-            <option value="last">Last shot</option>
-            <option value="series">Series</option>
-            <option value="session">All shots</option>
-            <option value="selected">Selected shot</option>
+            <option value="none">{t('target.none')}</option>
+            <option value="last">{t('target.lastShot')}</option>
+            <option value="series">{t('target.series')}</option>
+            <option value="session">{t('target.allShots')}</option>
+            <option value="selected">{t('target.selectedShot')}</option>
           </select>
         </label>
         {display.shot_scope === 'series' && (
           <select
-            aria-label="Series"
+            aria-label={t('target.series')}
             value={series}
             onChange={(event) => setSeries(Number(event.target.value))}
           >
-            <option value="0">Current series</option>
+            <option value="0">{t('target.currentSeries')}</option>
             {statistics.series.map((item) => (
               <option key={item.number} value={item.number}>
                 {seriesTitle(item)}
@@ -833,52 +839,52 @@ export default function TargetView({
         )}
         {display.shot_scope === 'selected' && (
           <select
-            aria-label="Selected shot"
+            aria-label={t('target.selectedShot')}
             value={selectedNumber}
             onChange={(event) => setPickedShot(Number(event.target.value))}
           >
             {shots.map((shot) => (
               <option key={shot.number} value={shot.number}>
-                Shot {shotLabel(shot, false)}
+                {t('target.shot', { shotLabel: shotLabel(shot, false) })}
               </option>
             ))}
           </select>
         )}
-        <label title="Previous trace at 30% opacity">
+        <label title={t('target.previousTrace30Opacity')}>
           <input
             type="checkbox"
             checked={showGhost}
             onChange={(event) => setShowGhost(event.target.checked)}
           />
-          Ghost trace
+          {t('target.ghostTrace')}
         </label>
-        <label title="Replay the trace after the follow-through and the configured pause">
+        <label title={t('target.replayTraceAfterFollow')}>
           <input
             type="checkbox"
             checked={autoReplay}
             onChange={(event) => setAutoReplay(event.target.checked)}
           />
-          Auto replay
+          {t('target.autoReplay')}
         </label>
-        <label title="Average aiming point of the control window (cyan ×)">
+        <label title={t('target.averageAimingPointControl')}>
           <input
             type="checkbox"
             checked={display.show_aap}
             onChange={(event) => setDisplay({ show_aap: event.target.checked })}
           />
-          AAP
+          {t('target.aap')}
         </label>
-        <label title="Session mean point of impact, the 10a0 centre (yellow +)">
+        <label title={t('target.sessionMeanPointImpact')}>
           <input
             type="checkbox"
             checked={display.show_mpi}
             onChange={(event) => setDisplay({ show_mpi: event.target.checked })}
           />
-          MPI
+          {t('target.mpi')}
         </label>
-        <label title="Group overlay of the shown shots (G)">
+        <label title={t('target.groupOverlayShownShots')}>
           <input type="checkbox" checked={groupOn} onChange={(event) => setGroupOn(event.target.checked)} />
-          Group
+          {t('target.group')}
         </label>
         <details
           className="display-options"
@@ -896,12 +902,12 @@ export default function TargetView({
             panel.style.maxHeight = `${Math.max(160, window.innerHeight - summary.bottom - 18)}px`;
           }}
         >
-          <summary>Display options</summary>
+          <summary>{t('target.displayOptions')}</summary>
           <div className="display-options-grid">
             <label>
-              Trace line width
+              {t('target.traceLineWidth')}
               <input
-                aria-label="Trace line width"
+                aria-label={t('target.traceLineWidth')}
                 type="range"
                 min={lineWidthBounds.min}
                 max={lineWidthBounds.max}
@@ -909,12 +915,12 @@ export default function TargetView({
                 value={display.line_width}
                 onChange={(event) => setDisplay({ line_width: Number(event.target.value) })}
               />
-              <output>{display.line_width.toFixed(1)} px</output>
+              <output>{t('unit.pxValue', { value: display.line_width.toFixed(1) })}</output>
             </label>
-            <label title="Older parts of the trace are dropped; 0 keeps the whole trace">
-              Max trace length (s)
+            <label title={t('target.olderPartsTraceDropped')}>
+              {t('target.maxTraceLengthS')}
               <input
-                aria-label="Max trace length (s)"
+                aria-label={t('target.maxTraceLengthS')}
                 type="number"
                 min="0"
                 max="120"
@@ -926,24 +932,28 @@ export default function TargetView({
                     setDisplay({ max_trace_s: value });
                 }}
               />
-              <output>{display.max_trace_s > 0 ? `last ${display.max_trace_s} s` : 'whole trace'}</output>
+              <output>
+                {display.max_trace_s > 0
+                  ? t('target.lastSeconds', { max_trace_s: display.max_trace_s })
+                  : t('target.wholeTrace')}
+              </output>
             </label>
-            <label title="Segments over missing samples (shorter than the gap break)">
-              Interpolated pieces
+            <label title={t('target.segmentsOverMissingSamples')}>
+              {t('target.interpolatedPieces')}
               <select
-                aria-label="Interpolated pieces"
+                aria-label={t('target.interpolatedPieces')}
                 value={interpolated}
                 onChange={(event) => setInterpolated(event.target.value as InterpolatedStyle)}
               >
-                <option value="dashed">Dashed</option>
-                <option value="solid">Solid</option>
-                <option value="hidden">Hidden</option>
+                <option value="dashed">{t('target.dashed')}</option>
+                <option value="solid">{t('target.solid')}</option>
+                <option value="hidden">{t('target.hidden')}</option>
               </select>
             </label>
             <label>
-              Auto replay pause (ms)
+              {t('target.autoReplayPauseMs')}
               <input
-                aria-label="Auto replay pause (ms)"
+                aria-label={t('target.autoReplayPauseMs')}
                 type="number"
                 min={pauseBounds.min}
                 max={pauseBounds.max}
@@ -957,9 +967,9 @@ export default function TargetView({
               />
             </label>
             <label>
-              Auto-replay rate (%)
+              {t('target.autoReplayRate')}
               <input
-                aria-label="Auto-replay rate (%)"
+                aria-label={t('target.autoReplayRate')}
                 type="number"
                 min={speedPctBounds.min}
                 max={speedPctBounds.max}
@@ -973,7 +983,7 @@ export default function TargetView({
               />
             </label>
             <fieldset className="overlay-choices">
-              <legend>Group overlay</legend>
+              <legend>{t('target.groupOverlay')}</legend>
               {OVERLAYS.map((overlay) => (
                 <label key={overlay}>
                   <input
@@ -997,7 +1007,7 @@ export default function TargetView({
                 checked={display.fade_colors}
                 onChange={(event) => setDisplay({ fade_colors: event.target.checked })}
               />
-              Fade between colors
+              {t('target.fadeBetweenColors')}
             </label>
             <label title={t('target.paletteTitle')}>
               {t('target.palette')}
@@ -1045,24 +1055,24 @@ export default function TargetView({
             </label>
             {display.color_mode === 'speed' && (
               <label>
-                Speed scale
+                {t('target.speedScale')}
                 <select
-                  aria-label="Speed scale"
+                  aria-label={t('target.speedScale')}
                   value={display.speed_scale}
                   onChange={(event) =>
                     setDisplay({ speed_scale: event.target.value as DisplayPreferences['speed_scale'] })
                   }
                 >
-                  <option value="auto">Auto: fastest in this trace</option>
-                  <option value="fixed">Fixed maximum</option>
+                  <option value="auto">{t('target.autoFastestTrace')}</option>
+                  <option value="fixed">{t('target.fixedMaximum')}</option>
                 </select>
               </label>
             )}
             {display.color_mode === 'speed' && display.speed_scale === 'fixed' && (
               <label>
-                Speed color maximum (rings/s)
+                {t('target.speedColorMaximumRings')}
                 <input
-                  aria-label="Speed color maximum (rings/s)"
+                  aria-label={t('target.speedColorMaximumRings')}
                   type="number"
                   min="0.5"
                   max="100"
@@ -1081,7 +1091,7 @@ export default function TargetView({
                 checked={display.show_scores}
                 onChange={(event) => setDisplay({ show_scores: event.target.checked })}
               />
-              Show scores on target
+              {t('target.showScoresTarget')}
             </label>
             <label>
               <input
@@ -1089,29 +1099,29 @@ export default function TargetView({
                 checked={display.show_rings}
                 onChange={(event) => setDisplay({ show_rings: event.target.checked })}
               />
-              Show scoring rings
+              {t('target.showScoringRings')}
             </label>
             <label>
-              Canvas paper color
+              {t('target.canvasPaperColor')}
               <input
-                aria-label="Canvas paper color"
+                aria-label={t('target.canvasPaperColor')}
                 type="color"
                 value={display.paper_color}
                 onChange={(event) => setDisplay({ paper_color: event.target.value })}
               />
             </label>
-            <div className="paper-swatches" role="group" aria-label="Paper color presets">
+            <div className="paper-swatches" role="group" aria-label={t('target.paperColorPresets')}>
               {[
-                ['Neutral', '#edece5'],
-                ['Warm card', '#f4e7b5'],
-                ['Yellow card', '#eed68c'],
-                ['White', '#ffffff'],
+                [t('target.neutral'), '#edece5'],
+                [t('target.warmCard'), '#f4e7b5'],
+                [t('target.yellowCard'), '#eed68c'],
+                [t('target.white'), '#ffffff'],
               ].map(([label, color]) => (
                 <button
                   key={color}
                   type="button"
                   title={label}
-                  aria-label={`${label} paper`}
+                  aria-label={t('target.paperLabel', { label })}
                   aria-pressed={display.paper_color === color}
                   style={{ backgroundColor: color }}
                   onClick={() => setDisplay({ paper_color: color })}
@@ -1121,7 +1131,7 @@ export default function TargetView({
           </div>
         </details>
       </div>
-      <div className="legend trace-legend" aria-label="Trace color legend">
+      <div className="legend trace-legend" aria-label={t('target.traceColorLegend')}>
         {displayTrace?.gradient ? (
           <GradientBar gradient={displayTrace.gradient} />
         ) : (
@@ -1132,27 +1142,30 @@ export default function TargetView({
             </span>
           ))
         )}
-        <span className="target-trace-status" role="status" aria-label="Trace state">
+        <span className="target-trace-status" role="status" aria-label={t('target.traceState')}>
           {recorded
             ? trace
-              ? 'RECORDED TRACE'
-              : 'SHOT GROUP'
+              ? t('target.recordedTrace')
+              : t('target.shotGroup')
             : trace?.phase === 'outside_dwell'
-              ? `OUTSIDE CANVAS ${(trace.outside_elapsed_us / 1_000_000).toFixed(1)} / ${(trace.outside_required_us / 1_000_000).toFixed(1)} s`
+              ? t('target.outsideCanvas', {
+                  elapsed: (trace.outside_elapsed_us / 1_000_000).toFixed(1),
+                  required: (trace.outside_required_us / 1_000_000).toFixed(1),
+                })
               : trace?.phase === 'waiting_for_exit'
-                ? 'WAITING FOR CANVAS EXIT'
+                ? t('target.waitingCanvasExit')
                 : trace?.phase === 'waiting_for_return'
-                  ? 'WAITING FOR RETURN'
+                  ? t('target.waitingReturn')
                   : trace?.finished
-                    ? 'TRACE HELD'
-                    : 'LIVE TRACE'}
+                    ? t('target.traceHeld')
+                    : t('target.liveTrace')}
         </span>
       </div>
-      <div className="target-stage" aria-label="Live target and aim trace">
+      <div className="target-stage" aria-label={t('target.liveTargetAimTrace')}>
         <canvas
           ref={canvasRef}
           className={correction ? 'target-canvas correcting' : 'target-canvas'}
-          aria-label="Target with live aiming trace and shot markers"
+          aria-label={t('target.targetLiveAimingTrace')}
           onDoubleClick={
             correction
               ? undefined
@@ -1337,10 +1350,10 @@ export default function TargetView({
             style={{ left: band.left, top: band.top, width: band.width, height: band.height }}
           />
         )}
-        <div className="target-axis target-axis-x">NOMINAL X / MM</div>
-        <div className="target-axis target-axis-y">NOMINAL Y / MM</div>
+        <div className="target-axis target-axis-x">{t('target.nominalXMm')}</div>
+        <div className="target-axis target-axis-y">{t('target.nominalYMm')}</div>
       </div>
-      <div className="target-tools target-tools-bottom" aria-label="Replay and zoom controls">
+      <div className="target-tools target-tools-bottom" aria-label={t('target.replayZoomControls')}>
         <ReplayTransport
           canReplay={canReplay}
           playing={playing}
@@ -1364,13 +1377,13 @@ export default function TargetView({
         {replayNavigation}
         <span className="tool-spacer" />
         <select
-          aria-label="Zoom mode"
+          aria-label={t('target.zoomMode')}
           value={manual ? 'manual' : fitMode}
           onChange={(event) => chooseFit(event.target.value as FitMode)}
         >
           {manual && (
             <option value="manual" disabled>
-              Manual {Math.round(zoom * 100)}%
+              {t('target.zoomManual', { percent: Math.round(zoom * 100) })}
             </option>
           )}
           {FIT_MODES.map((mode) => (
@@ -1381,15 +1394,15 @@ export default function TargetView({
         </select>
         <button
           className="button button-secondary icon-button"
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={t('target.zoomOut')}
+          aria-label={t('target.zoomOut')}
           disabled={zoom <= ZOOM_MIN}
           onClick={() => changeZoom(zoomRef.current / 1.25)}
         >
           <ZoomOut size={15} />
         </button>
         <input
-          aria-label="Target zoom"
+          aria-label={t('target.targetZoom')}
           className="target-zoom"
           type="range"
           min={ZOOM_MIN}
@@ -1401,8 +1414,8 @@ export default function TargetView({
         <output>{Math.round(zoom * 100)}%</output>
         <button
           className="button button-secondary icon-button"
-          title="Zoom in"
-          aria-label="Zoom in"
+          title={t('target.zoom')}
+          aria-label={t('target.zoom')}
           disabled={zoom >= ZOOM_MAX}
           onClick={() => changeZoom(zoomRef.current * 1.25)}
         >
@@ -1410,8 +1423,8 @@ export default function TargetView({
         </button>
         <button
           className="button button-secondary icon-button"
-          title="Fit target"
-          aria-label="Fit target"
+          title={t('target.fitTarget')}
+          aria-label={t('target.fitTarget')}
           onClick={fitTarget}
         >
           <Maximize size={15} />

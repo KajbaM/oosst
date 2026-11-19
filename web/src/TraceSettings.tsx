@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Save, SlidersHorizontal } from 'lucide-react';
 import { requestJson } from './api';
 import type { TraceSettingsConfig } from './types';
+import { t } from './i18n';
 
 export default function TraceSettings() {
   const [seconds, setSeconds] = useState('');
@@ -18,7 +19,7 @@ export default function TraceSettings() {
         }
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Trace settings unavailable');
+        if (active) setError(reason instanceof Error ? reason.message : t('trace.traceSettingsUnavailable'));
       });
     return () => {
       active = false;
@@ -36,7 +37,7 @@ export default function TraceSettings() {
       setSeconds(String(settings.outside_hold_ms / 1000));
       setSaved(settings.outside_hold_ms);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save trace settings');
+      setError(reason instanceof Error ? reason.message : t('trace.couldNotSaveTrace'));
     } finally {
       setBusy(false);
     }
@@ -48,12 +49,12 @@ export default function TraceSettings() {
           <SlidersHorizontal size={17} />
         </span>
         <div>
-          <span className="eyebrow">TRACE RESTART</span>
-          <h2>Trace behavior</h2>
+          <span className="eyebrow">{t('trace.traceRestart')}</span>
+          <h2>{t('trace.traceBehavior')}</h2>
         </div>
       </div>
       <form className="trace-settings-row" onSubmit={(event) => void save(event)}>
-        <label htmlFor="trace-outside-seconds">Outside canvas (seconds)</label>
+        <label htmlFor="trace-outside-seconds">{t('trace.outsideCanvasSeconds')}</label>
         <input
           id="trace-outside-seconds"
           type="number"
@@ -66,11 +67,11 @@ export default function TraceSettings() {
           onChange={(event) => setSeconds(event.target.value)}
         />
         <button className="button button-secondary" type="submit" disabled={busy || saved === null}>
-          <Save size={15} /> Apply trace settings
+          <Save size={15} /> {t('trace.applyTraceSettings')}
         </button>
         {saved !== null && (
-          <span role="status" aria-label="Saved trace settings">
-            Saved: {saved / 1000} s continuously outside
+          <span role="status" aria-label={t('trace.savedTraceSettings')}>
+            {t('trace.savedSContinuouslyOutside', { seconds: saved / 1000 })}
           </span>
         )}
       </form>
