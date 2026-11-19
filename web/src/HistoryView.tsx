@@ -185,7 +185,7 @@ export default function HistoryView({
         setSessionId((id) => id ?? sessions[0]?.id ?? null);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Could not load history');
+        if (active) setError(reason instanceof Error ? reason.message : t('history.couldNotLoadHistory'));
       });
     return () => {
       active = false;
@@ -246,7 +246,7 @@ export default function HistoryView({
         if (detail.snapshot.status === 'running' || detail.snapshot.status === 'paused')
           timer = window.setTimeout(() => void poll(), 1000);
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : 'Could not load session');
+        if (active) setError(reason instanceof Error ? reason.message : t('history.couldNotLoadSession'));
       }
     }
     void poll();
@@ -283,7 +283,8 @@ export default function HistoryView({
         if (active) setMetricRows(metrics);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Recorded metrics unavailable');
+        if (active)
+          setError(reason instanceof Error ? reason.message : t('history.recordedMetricsUnavailable'));
       });
     return () => {
       active = false;
@@ -406,11 +407,11 @@ export default function HistoryView({
     <main className="history-page">
       <header className="history-heading">
         <div>
-          <span className="eyebrow">TRAINING LIBRARY</span>
-          <h1>Session history</h1>
+          <span className="eyebrow">{t('history.trainingLibrary')}</span>
+          <h1>{t('history.sessionHistory')}</h1>
         </div>
         <button className="button button-secondary" onClick={() => setReload((value) => value + 1)}>
-          <RefreshCw size={15} /> Refresh history
+          <RefreshCw size={15} /> {t('history.refreshHistory')}
         </button>
       </header>
       {error && (
@@ -434,7 +435,7 @@ export default function HistoryView({
         />
       )}
       <div className="history-layout">
-        <aside className="history-library" aria-label="Saved sessions">
+        <aside className="history-library" aria-label={t('history.savedSessions')}>
           {lockable && (
             <div className="history-lock">
               {locked && (
@@ -508,12 +509,12 @@ export default function HistoryView({
             </small>
           </fieldset>
           <label className="history-filter">
-            Filter sessions
+            {t('history.filterSessions')}
             <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
           </label>
           {shown.length === 0 && (
             <p className="history-empty">
-              {sessions.length ? 'No matching sessions.' : 'No saved sessions yet.'}
+              {sessions.length ? t('history.noMatchingSessions') : t('history.noSavedSessionsYet')}
             </p>
           )}
           <ul>
@@ -534,8 +535,11 @@ export default function HistoryView({
                   <strong>{session.title}</strong>
                   <time>{new Date(session.started_utc).toLocaleString()}</time>
                   <span>
-                    {session.analysis.shots} shots · {formatScore(session.analysis.total_tenths)} ·{' '}
-                    {session.status}
+                    {t('history.sessionLine', {
+                      shots: session.analysis.shots,
+                      score: formatScore(session.analysis.total_tenths),
+                      status: session.status,
+                    })}
                   </span>
                   <small>
                     {session.target_id.split('_').join(' ')} · {session.input_mode}
@@ -549,7 +553,7 @@ export default function HistoryView({
             ))}
           </ul>
         </aside>
-        <section className="history-analysis" aria-label="Session analysis">
+        <section className="history-analysis" aria-label={t('history.sessionAnalysis')}>
           {detail && analysis ? (
             <>
               <header className="history-session-heading">
@@ -560,7 +564,8 @@ export default function HistoryView({
                   <h2>{detail.snapshot.title}</h2>
                   <p>
                     {new Date(detail.started_utc).toLocaleString()} ·{' '}
-                    {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} min · {detail.target.name}
+                    {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} {t('history.min')}{' '}
+                    {detail.target.name}
                     {detail.lane && <> · {laneLabel(detail.lane)}</>}
                   </p>
                   {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
@@ -574,7 +579,7 @@ export default function HistoryView({
                       setShotNumber(null);
                     }}
                   >
-                    <Crosshair size={15} /> Shot group
+                    <Crosshair size={15} /> {t('history.shotGroup')}
                   </button>
                   {controls.historyDelete && (
                     <button
@@ -589,59 +594,59 @@ export default function HistoryView({
               </header>
               <AnalysisOptions />
               {preferences.show_group_stats && (
-                <dl className="analysis-stats" aria-label="Session statistics">
+                <dl className="analysis-stats" aria-label={t('history.sessionStatistics')}>
                   <div>
-                    <dt>Shots</dt>
+                    <dt>{t('history.shotsHeading')}</dt>
                     <dd>{analysis.shots}</dd>
                   </div>
                   <div>
-                    <dt>Decimal total</dt>
+                    <dt>{t('history.decimalTotal')}</dt>
                     <dd>{formatScore(analysis.total_tenths)}</dd>
                   </div>
                   <div>
-                    <dt>Integer total</dt>
+                    <dt>{t('history.integerTotal')}</dt>
                     <dd>{analysis.total_int}</dd>
                   </div>
                   <div>
-                    <dt>Average</dt>
+                    <dt>{t('history.average')}</dt>
                     <dd>
                       {analysis.average_tenths === null ? '--' : (analysis.average_tenths / 10).toFixed(2)}
                     </dd>
                   </div>
                   <div>
-                    <dt>Inner tens</dt>
+                    <dt>{t('history.innerTens')}</dt>
                     <dd>{analysis.inner_tens}</dd>
                   </div>
                   <div>
-                    <dt>Group size, centers</dt>
+                    <dt>{t('history.groupSizeCenters')}</dt>
                     <dd>{metric(analysis.extreme_spread_mm)}</dd>
                   </div>
                   <div>
-                    <dt>Mean radius</dt>
+                    <dt>{t('history.meanRadius')}</dt>
                     <dd>{metric(analysis.mean_radius_mm)}</dd>
                   </div>
                   <div>
-                    <dt>MPI X / Y</dt>
+                    <dt>{t('history.mpiXY')}</dt>
                     <dd>
                       {metric(analysis.mpi_x_mm)} / {metric(analysis.mpi_y_mm)}
                     </dd>
                   </div>
                   <div>
-                    <dt>R50</dt>
+                    <dt>{t('history.r50')}</dt>
                     <dd>{metric(analysis.r50_mm)}</dd>
                   </div>
                   <div>
-                    <dt>SD X / Y</dt>
+                    <dt>{t('history.sdXY')}</dt>
                     <dd>
                       {metric(analysis.sd_x_mm)} / {metric(analysis.sd_y_mm)}
                     </dd>
                   </div>
                   <div>
-                    <dt>Radial SD</dt>
+                    <dt>{t('history.radialSd')}</dt>
                     <dd>{metric(analysis.sd_radial_mm)}</dd>
                   </div>
                   <div>
-                    <dt>Score SD</dt>
+                    <dt>{t('history.scoreSd')}</dt>
                     <dd>
                       {metric(analysis.score_sd_tenths === null ? null : analysis.score_sd_tenths / 10, '')}
                     </dd>
@@ -649,35 +654,37 @@ export default function HistoryView({
                 </dl>
               )}
               {preferences.show_timing_stats && (
-                <dl className="analysis-stats" aria-label="Session timing analysis">
+                <dl className="analysis-stats" aria-label={t('history.sessionTimingAnalysis')}>
                   <div>
-                    <dt>First to last shot</dt>
+                    <dt>{t('history.firstLastShot')}</dt>
                     <dd>{metric(detail.timing.duration_s, ' s')}</dd>
                   </div>
                   <div>
-                    <dt>Mean shot interval</dt>
+                    <dt>{t('history.meanShotInterval')}</dt>
                     <dd>{metric(detail.timing.average_interval_s, ' s')}</dd>
                   </div>
                   <div>
-                    <dt>Interval SD</dt>
+                    <dt>{t('history.intervalSd')}</dt>
                     <dd>{metric(detail.timing.interval_sd_s, ' s')}</dd>
                   </div>
                   <div>
-                    <dt>Interval stability</dt>
+                    <dt>{t('history.intervalStability')}</dt>
                     <dd>{metric(detail.timing.interval_stability_pct, ' %')}</dd>
                   </div>
                 </dl>
               )}
               <details className="history-statistics" open>
-                <summary>Statistics</summary>
+                <summary>{t('history.statistics')}</summary>
                 <SessionStats shots={statsShots} metrics={metricRows} onShot={selectShot} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
                   <h3>
                     {shotNumber
-                      ? `Shot ${recordLabel(detail.snapshot.shots, shotNumber, false)} replay`
-                      : 'Session shot group'}
+                      ? t('history.shotReplay', {
+                          recordLabel: recordLabel(detail.snapshot.shots, shotNumber, false),
+                        })
+                      : t('history.sessionShotGroup')}
                   </h3>
                   {correctable && !correctionPoint && (
                     <button
@@ -708,10 +715,10 @@ export default function HistoryView({
                   )}
                   <span>
                     {shot?.shot.timing_approx
-                      ? 'APPROXIMATE A/V TIMING'
+                      ? t('history.approximateVTiming')
                       : shot && !shot.complete
-                        ? 'RECORDING FOLLOW-THROUGH'
-                        : 'RECORDED DATA'}
+                        ? t('history.recordingFollowThrough')
+                        : t('history.recordedData')}
                   </span>
                 </div>
                 {recalibrated !== null && (
@@ -738,7 +745,7 @@ export default function HistoryView({
                   />
                 )}
                 {shot && shot.points.length === 0 && (
-                  <div className="history-empty">No recorded trace is available for this shot.</div>
+                  <div className="history-empty">{t('history.noRecordedTraceAvailable')}</div>
                 )}
                 {correctionPoint && selectedShot && (
                   <ShotCorrection
@@ -802,7 +809,7 @@ export default function HistoryView({
                 />
               </div>
               {shot && columns.length > 0 && (
-                <dl className="analysis-stats" aria-label="Selected shot metrics">
+                <dl className="analysis-stats" aria-label={t('history.selectedShotMetrics')}>
                   {columns.map((metric) => (
                     <div key={metric.key}>
                       <dt>{metric.label}</dt>
@@ -813,7 +820,9 @@ export default function HistoryView({
               )}
               {shot?.metrics.low_coverage === true && (
                 <div className="calibration-warning" role="status">
-                  Low metric coverage: {formatMetric(shot.metrics.coverage_pct, '%')}
+                  {t('history.lowMetricCoverage', {
+                    formatMetric: formatMetric(shot.metrics.coverage_pct, '%'),
+                  })}
                 </div>
               )}
               <AnalysisGraphs
@@ -824,42 +833,44 @@ export default function HistoryView({
                 onShot={selectShot}
               />
               {shot && preferences.show_raw_metrics && (
-                <dl className="analysis-stats" aria-label="Shot trace analysis">
+                <dl className="analysis-stats" aria-label={t('history.shotTraceAnalysis')}>
                   <div>
-                    <dt>Recorded samples</dt>
+                    <dt>{t('history.recordedSamples')}</dt>
                     <dd>{shot.analysis.samples}</dd>
                   </div>
                   <div>
-                    <dt>Distance to center</dt>
+                    <dt>{t('history.distanceCenter')}</dt>
                     <dd>{metric(shot.analysis.distance_mm)}</dd>
                   </div>
                   <div>
-                    <dt>Pre-shot coverage, 1 s</dt>
+                    <dt>{t('history.preShotCoverage1')}</dt>
                     <dd>{shot.analysis.pre_shot_coverage_pct.toFixed(1)}%</dd>
                   </div>
                   <div>
-                    <dt>Raw path, last 1 s</dt>
+                    <dt>{t('history.rawPathLast1')}</dt>
                     <dd>{metric(shot.analysis.raw_path_1s_mm)}</dd>
                   </div>
                   <div>
-                    <dt>Raw speed, last 1 s</dt>
+                    <dt>{t('history.rawSpeedLast1')}</dt>
                     <dd>{metric(shot.analysis.raw_speed_1s_mm_s, ' mm/s')}</dd>
                   </div>
                   <div>
-                    <dt>Time-weighted aim X / Y</dt>
+                    <dt>{t('history.timeWeightedAimX')}</dt>
                     <dd>
                       {metric(shot.analysis.average_aim_x_mm)} / {metric(shot.analysis.average_aim_y_mm)}
                     </dd>
                   </div>
                   <div>
-                    <dt>Release deviation</dt>
+                    <dt>{t('history.releaseDeviation')}</dt>
                     <dd>{metric(shot.analysis.release_deviation_mm)}</dd>
                   </div>
                 </dl>
               )}
               {shot && shot.analysis.pre_shot_coverage_pct < 80 && (
                 <div className="calibration-warning" role="status">
-                  Limited pre-shot coverage: {shot.analysis.pre_shot_coverage_pct.toFixed(1)}%
+                  {t('history.limitedPreShotCoverage', {
+                    pre_shot_coverage_pct: shot.analysis.pre_shot_coverage_pct.toFixed(1),
+                  })}
                 </div>
               )}
               <div className="history-shots" ref={shotList}>
@@ -881,7 +892,7 @@ export default function HistoryView({
             </>
           ) : (
             <p className="history-empty">
-              {sessionId ? 'Loading saved session...' : 'Select a saved session.'}
+              {sessionId ? t('history.loadingSavedSession') : t('history.selectSavedSession')}
             </p>
           )}
         </section>

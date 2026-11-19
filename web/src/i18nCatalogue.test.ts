@@ -101,19 +101,13 @@ const ALLOWED: Allowed[] = [
  * `live-ui-polish` moves their strings and empties this list.
  */
 const PENDING = new Set<string>([
-  'AnalysisGraphs.tsx',
-  'AnalysisOptions.tsx',
   'AudioDetectionPanel.tsx',
   'AudioSettings.tsx',
   'CameraControls.tsx',
   'CameraSettings.tsx',
   'DetectionSettings.tsx',
   'DiagnosticsView.tsx',
-  'HistoryView.tsx',
   'PreviewDebugOverlay.tsx',
-  'SessionStats.tsx',
-  'ShotSummary.tsx',
-  'ShotTable.tsx',
   'ThresholdEditor.tsx',
   'TrackingSettings.tsx',
 ]);

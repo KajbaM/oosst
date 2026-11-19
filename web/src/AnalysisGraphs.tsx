@@ -5,6 +5,7 @@ import { RotateCcw } from 'lucide-react';
 import type { Shot } from './types';
 import type { ShiftPoint, TimelinePoint } from './analysisPreferences';
 import { useAnalysisPreferences } from './analysisPreferences';
+import { t } from './i18n';
 
 interface PlotData {
   x: number[];
@@ -119,7 +120,11 @@ function Chart({
     };
   }, [data, label, xLabel, yLabel, scoreAxis]);
   return (
-    <section className="analysis-graph" aria-label={`${label} graph`} data-graph-points={data.x.length}>
+    <section
+      className="analysis-graph"
+      aria-label={t('analysis.graph', { label })}
+      data-graph-points={data.x.length}
+    >
       <header>
         <h3>{label}</h3>
         <span>
@@ -127,8 +132,8 @@ function Chart({
         </span>
         <button
           className="button button-secondary icon-button"
-          aria-label={`Reset ${label} graph zoom`}
-          title="Reset graph zoom"
+          aria-label={t('analysis.resetGraphZoom', { label })}
+          title={t('analysis.resetGraphZoomTitle')}
           onClick={() =>
             instance.current?.setData([data.x, ...data.series.map((series) => series.values)], true)
           }
@@ -137,9 +142,9 @@ function Chart({
         </button>
       </header>
       {data.x.length ? (
-        <div ref={host} className="plot-host" role="img" aria-label={`${label} plotted data`} />
+        <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />
       ) : (
-        <p className="history-empty">No recorded samples in this interval.</p>
+        <p className="history-empty">{t('analysis.noRecordedSamplesInterval')}</p>
       )}
     </section>
   );
@@ -163,14 +168,16 @@ export default function AnalysisGraphs({
   const graphs = useMemo(() => {
     const session: PlotData = {
       x: shots.map((shot) => shot.t_us / 1_000_000),
-      series: [{ label: 'Shot score', color: '#e4b54e', values: shots.map((shot) => shot.score_tenths) }],
+      series: [
+        { label: t('analysis.shotScore'), color: '#e4b54e', values: shots.map((shot) => shot.score_tenths) },
+      ],
       shotNumbers: shots.map((shot) => shot.number),
     };
     const interval: PlotData = {
       x: shots.slice(1).map((shot) => shot.t_us / 1_000_000),
       series: [
         {
-          label: 'Interval',
+          label: t('analysis.interval'),
           color: '#8bcbb3',
           values: shots.slice(1).map((shot, index) => (shot.t_us - shots[index].t_us) / 1_000_000),
         },
@@ -205,21 +212,21 @@ export default function AnalysisGraphs({
     return {
       score_time: session,
       intervals: interval,
-      distance: make([{ key: 'distance_mm', label: 'Distance', color: '#8bcbb3' }]),
+      distance: make([{ key: 'distance_mm', label: t('analysis.distance'), color: '#8bcbb3' }]),
       speed: make([
-        { key: 'speed_smooth_mm_s', label: 'Speed (smoothed)', color: '#64a9f5' },
-        { key: 'speed_mm_s', label: 'Raw sample speed', color: '#3f5f7f' },
+        { key: 'speed_smooth_mm_s', label: t('analysis.speedSmoothed'), color: '#64a9f5' },
+        { key: 'speed_mm_s', label: t('analysis.rawSampleSpeed'), color: '#3f5f7f' },
       ]),
       xy: make([
-        { key: 'x_mm', label: 'X', color: '#64a9f5' },
-        { key: 'y_mm', label: 'Y', color: '#e4b54e' },
+        { key: 'x_mm', label: t('analysis.x'), color: '#64a9f5' },
+        { key: 'y_mm', label: t('analysis.y'), color: '#e4b54e' },
       ]),
-      score: make([{ key: 'score_tenths', label: 'Aim score', color: '#a7cf75' }]),
+      score: make([{ key: 'score_tenths', label: t('analysis.aimScore'), color: '#a7cf75' }]),
       shift: {
         x: (shift ?? []).map((point) => point.offset_ms),
         series: [
           {
-            label: 'Score at shifted release',
+            label: t('analysis.scoreShiftedRelease'),
             color: '#d99bd8',
             values: (shift ?? []).map((point) => point.score_tenths),
           },
@@ -231,13 +238,13 @@ export default function AnalysisGraphs({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionSignature, timeline, shift]);
   const definitions = [
-    ['score_time', 'Score vs time', 'Session time (s)', 'Score', true],
-    ['intervals', 'Shot intervals', 'Session time (s)', 'Interval (s)', false],
-    ['distance', 'Distance from center', 'Time from shot (s)', 'Distance (mm)', false],
-    ['speed', 'Speed', 'Time from shot (s)', 'Speed (mm/s)', false],
-    ['xy', 'X / Y position', 'Time from shot (s)', 'Position (mm)', false],
-    ['score', 'Aim score', 'Time from shot (s)', 'Score', true],
-    ['shift', 'Shot timing shift', 'Release offset (ms)', 'Score', true],
+    ['score_time', t('analysis.scoreVsTime'), t('analysis.sessionTimeS'), t('analysis.score'), true],
+    ['intervals', t('analysis.shotIntervals'), t('analysis.sessionTimeS'), t('analysis.intervalS'), false],
+    ['distance', t('analysis.distanceCenter'), t('analysis.timeShotS'), t('analysis.distanceMm'), false],
+    ['speed', t('analysis.speed'), t('analysis.timeShotS'), t('analysis.speedMmS'), false],
+    ['xy', t('analysis.xYPosition'), t('analysis.timeShotS'), t('analysis.positionMm'), false],
+    ['score', t('analysis.aimScore'), t('analysis.timeShotS'), t('analysis.score'), true],
+    ['shift', t('analysis.shotTimingShift'), t('analysis.releaseOffsetMs'), t('analysis.score'), true],
   ] as const;
   return (
     <div className="analysis-graphs">

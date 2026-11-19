@@ -11,13 +11,13 @@ import './ShotTable.css';
 
 /** Built-in columns; metric columns use the metric registry keys. */
 const BUILT_IN = [
-  { key: 'no', label: 'No', unit: '', title: 'Shot number' },
-  { key: 'd', label: 'D', unit: '', title: 'Direction (8-way arrow)' },
-  { key: 'r', label: 'R', unit: '', title: 'Score' },
-  { key: 't', label: 'Time', unit: 's', title: 'Shot time' },
-  { key: 'x', label: 'X', unit: 'mm', title: 'Horizontal position' },
-  { key: 'y', label: 'Y', unit: 'mm', title: 'Vertical position' },
-  { key: 'ten', label: 'Inner ten', unit: '', title: 'Inner ten' },
+  { key: 'no', label: t('shotTable.no'), unit: '', title: t('shotTable.shotNumber') },
+  { key: 'd', label: t('shotTable.d'), unit: '', title: t('shotTable.direction8WayArrow') },
+  { key: 'r', label: t('shotTable.r'), unit: '', title: t('shotTable.score') },
+  { key: 't', label: t('shotTable.time'), unit: 's', title: t('shotTable.shotTime') },
+  { key: 'x', label: t('shotTable.x'), unit: 'mm', title: t('shotTable.horizontalPosition') },
+  { key: 'y', label: t('shotTable.y'), unit: 'mm', title: t('shotTable.verticalPosition') },
+  { key: 'ten', label: t('shotTable.innerTen'), unit: '', title: t('shotTable.innerTen') },
 ];
 /** The SCATT column set (docs/13 §5.3): the default of every browser. */
 export const SCATT_COLUMNS = [
@@ -155,12 +155,12 @@ const ShotTable = memo(function ShotTable({
         panel.style.maxHeight = `${Math.max(120, below ? window.innerHeight - summary.bottom - 12 : summary.top - 12)}px`;
       }}
     >
-      <summary aria-label="Shot table columns" title="Shot table columns">
+      <summary aria-label={t('shotTable.shotTableColumns')} title={t('shotTable.shotTableColumns')}>
         <Columns3 size={14} />
       </summary>
-      <div className="column-picker-panel" role="group" aria-label="Visible columns">
+      <div className="column-picker-panel" role="group" aria-label={t('shotTable.visibleColumns')}>
         <button type="button" className="text-action" onClick={() => setChosen(SCATT_COLUMNS)}>
-          SCATT columns
+          {t('shotTable.scattColumns')}
         </button>
         {all.map((column) => (
           <label key={column.key} title={column.title}>
@@ -187,7 +187,7 @@ const ShotTable = memo(function ShotTable({
         <span className="empty-icon">
           <Crosshair size={18} />
         </span>
-        <span>{running ? 'Your first shot will appear here.' : 'No shots recorded in this session.'}</span>
+        <span>{running ? t('shotTable.yourFirstShotWill') : t('shotTable.noShotsRecordedSession')}</span>
         {picker}
       </div>
     );
@@ -208,7 +208,7 @@ const ShotTable = memo(function ShotTable({
       return (
         <>
           <span className="score-pill">{formatShotScore(shot, mode)}</span>
-          {shot.inner_ten && <span className="x-mark">X</span>}
+          {shot.inner_ten && <span className="x-mark">{t('shotTable.x')}</span>}
         </>
       );
     if (key === 't') return (shot.t_us / 1_000_000).toFixed(2);
@@ -223,7 +223,7 @@ const ShotTable = memo(function ShotTable({
   };
   return (
     <div className="table-scroll">
-      <table aria-label="Shot list">
+      <table aria-label={t('shotTable.shotList')}>
         <thead>
           <tr>
             {columns.map((column) => (
@@ -306,7 +306,7 @@ const ShotTable = memo(function ShotTable({
                         <button
                           className="button button-secondary icon-button"
                           aria-label={t('shot.restore', { shot: shotName(shot) })}
-                          title="Restore shot"
+                          title={t('shotTable.restoreShot')}
                           onClick={() => onEdit('shot.restore', shot.id ?? shot.number - 1)}
                         >
                           <RotateCcw size={13} />
@@ -315,7 +315,7 @@ const ShotTable = memo(function ShotTable({
                         <button
                           className="button button-secondary icon-button"
                           aria-label={t('shot.delete', { shot: shotName(shot) })}
-                          title="Delete shot"
+                          title={t('shotTable.deleteShot')}
                           onClick={() => onEdit('shot.delete', shot.id ?? shot.number - 1)}
                         >
                           <Trash2 size={13} />

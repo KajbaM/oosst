@@ -72,30 +72,34 @@ const ShotSummary = memo(function ShotSummary({
   const direction = last ? shotDirection(last) : null;
   const row = last ? metrics?.rows.find((candidate) => candidate.number === last.number)?.metrics : undefined;
   const keyMetrics = [
-    { key: 'aiming_time_s', label: 'T', unit: 's' },
+    { key: 'aiming_time_s', label: t('shot.t'), unit: 's' },
     { key: 'p10_0', label: '10.0', unit: '%' },
-    { key: 's1_mm_s', label: 'S1', unit: 'mm/s' },
-    { key: 'da_mm', label: 'DA', unit: 'mm' },
+    { key: 's1_mm_s', label: t('shot.s1'), unit: 'mm/s' },
+    { key: 'da_mm', label: t('shot.da'), unit: 'mm' },
   ];
   return (
-    <section className="shot-summary" aria-label="Last shot and series">
-      <div className="last-shot-card" aria-label="Last shot">
+    <section className="shot-summary" aria-label={t('shot.lastShotSeries')}>
+      <div className="last-shot-card" aria-label={t('shot.lastShot')}>
         <span className="last-shot-score" data-score={last ? formatShotScore(last, mode) : ''}>
           {last ? formatShotScore(last, mode) : '--'}
         </span>
         <span className="last-shot-meta">
-          <span className="last-shot-number">{last ? `#${shotLabel(last)}` : 'No shot'}</span>
-          {last?.inner_ten && <span className="x-badge">X</span>}
+          <span className="last-shot-number">{last ? `#${shotLabel(last)}` : t('shot.noShot')}</span>
+          {last?.inner_ten && <span className="x-badge">{t('shot.x')}</span>}
           {direction && (
             <span
               className="last-shot-direction"
-              title={`Direction ${direction.direction_deg.toFixed(0)}°, ${direction.clock} o'clock`}
+              title={t('shot.directionOClock', {
+                direction_deg: direction.direction_deg.toFixed(0),
+                clock: direction.clock,
+              })}
               data-arrow-index={direction.arrow_index}
             >
               <span className="direction-arrow" aria-hidden="true">
                 {direction.arrow}
               </span>
-              {direction.clock}h
+              {direction.clock}
+              {t('unit.h')}
             </span>
           )}
         </span>
@@ -108,10 +112,10 @@ const ShotSummary = memo(function ShotSummary({
           ))}
         </dl>
       </div>
-      <div className="series-strip" aria-label="Series strip">
-        <span className="series-title">{series ? seriesTitle(series) : 'Series 1'}</span>
+      <div className="series-strip" aria-label={t('shot.seriesStrip')}>
+        <span className="series-title">{series ? seriesTitle(series) : t('shot.firstSeries')}</span>
         {/* One dot per shot of the core series; the planned size is not known here. */}
-        <span className="series-dots" aria-label={`${seriesShots.length} shots`}>
+        <span className="series-dots" aria-label={t('shot.seriesShots', { count: seriesShots.length })}>
           {seriesShots.map((shot) => (
             <Fragment key={shot.number}>
               <i
@@ -132,15 +136,15 @@ const ShotSummary = memo(function ShotSummary({
         <span className="series-count">{seriesShots.length}</span>
         <dl className="series-totals">
           <div>
-            <dt>Series</dt>
+            <dt>{t('shot.seriesHeading')}</dt>
             <dd data-total="series">{series ? formatTotal(series, mode) : '--'}</dd>
           </div>
           <div>
-            <dt>Total</dt>
+            <dt>{t('shot.total')}</dt>
             <dd data-total="session">{stats.shots ? formatTotal(stats, mode) : '--'}</dd>
           </div>
           <div>
-            <dt>Avg</dt>
+            <dt>{t('shot.avg')}</dt>
             <dd data-total="average">
               {stats.score
                 ? mode === 'integer'
@@ -150,7 +154,7 @@ const ShotSummary = memo(function ShotSummary({
             </dd>
           </div>
           <div>
-            <dt>X</dt>
+            <dt>{t('shot.x')}</dt>
             <dd data-total="inner">{stats.inner_tens}</dd>
           </div>
         </dl>
@@ -174,7 +178,7 @@ export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
   const direction = last ? shotDirection(last) : null;
   const seconds = Math.floor(elapsedUs / 1_000_000);
   return (
-    <section className="distance-panel" aria-label="Distance view">
+    <section className="distance-panel" aria-label={t('shot.distanceView')}>
       <div className="distance-score" data-score={last ? formatShotScore(last, mode) : ''}>
         {last ? formatShotScore(last, mode) : '--'}
         {direction && (
@@ -185,15 +189,15 @@ export function DistancePanel({ shots, mode, elapsedUs }: DistanceProps) {
       </div>
       <dl className="distance-figures">
         <div>
-          <dt>{series ? seriesTitle(series) : 'Series 1'}</dt>
+          <dt>{series ? seriesTitle(series) : t('shot.firstSeries')}</dt>
           <dd>{series ? formatTotal(series, mode) : '--'}</dd>
         </div>
         <div>
-          <dt>Total</dt>
+          <dt>{t('shot.total')}</dt>
           <dd>{stats.shots ? formatTotal(stats, mode) : '--'}</dd>
         </div>
         <div>
-          <dt>Time</dt>
+          <dt>{t('shot.time')}</dt>
           <dd>
             {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
           </dd>
