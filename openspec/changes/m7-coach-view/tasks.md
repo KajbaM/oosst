@@ -69,4 +69,5 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 - [x] 13.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass, including E2E-02, E2E-04, E2E-06 and E2E-14.
 - [x] 13.2 Run `openspec validate --all --strict`. Verify: it passes.
-- [ ] 13.3 Manual: pair a real Android tablet over the LAN as `coach`, and open the Coach view. Verify the touch zoom and the 44 px targets by hand.
+- [x] 13.3 Manual: pair a real Android tablet over the LAN as `coach`, and open the Coach view. Verify the touch zoom and the 44 px targets by hand.
+  - Result (2026-11-19): the user reports a pass. Device: an Android phone (not a tablet), Chrome browser, Wi-Fi.

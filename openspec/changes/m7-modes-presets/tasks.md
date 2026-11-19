@@ -56,4 +56,5 @@ Each numbered group is one pull request of at most about 800 changed lines. Writ
 
 - [x] 10.1 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
 - [x] 10.2 Run `openspec validate --all --strict`. Verify: it passes.
-- [ ] 10.3 Manual: on one laptop, run `issf_25m_pistol_rapid_stage` with sound on. Verify by ear and eye that the beeps, the voice cues and the light frames agree with the duel cycle.
+- [x] 10.3 Manual: on one laptop, run `issf_25m_pistol_rapid_stage` with sound on. Verify by ear and eye that the beeps, the voice cues and the light frames agree with the duel cycle.
+  - Result (2026-11-19): the user reports a pass.
