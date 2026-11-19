@@ -35,6 +35,8 @@ export interface DisplayPreferences {
   palette: 'default' | 'cvd_safe';
   /** `display.trace_colors`: the custom intervals; `null` until the user makes a custom preset. */
   trace_colors: TraceColors | null;
+  /** `display.smoothing` (FR-DET-011). */
+  smoothing: 'off' | 'one_euro';
 }
 // `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002). A stored
 // field that is not valid gives its schema default (docs/13 §1.1).

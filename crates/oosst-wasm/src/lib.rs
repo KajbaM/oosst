@@ -221,14 +221,15 @@ impl LiveTrace {
         let settings: oosst_core::display::DisplaySettings = serde_json::from_str(settings_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         settings.validate().map_err(JsValue::from_str)?;
-        // The custom colours and the palette come from the settings
-        // (FR-PAR-002); the core draws the segments.
+        // The custom colours, the palette and the smoothing come from the
+        // settings (FR-PAR-002, FR-DET-011); the core draws the segments.
         let colors = settings.time_colors(classic, self.inner.control_us());
-        let full = self.inner.render_with(&colors);
+        let full = self.inner.render_with(&colors, settings.smoothing);
         let (render, speed_max) = if playhead_us.is_finite() && playhead_us >= 0.0 {
             // Replay keeps the complete trace's speed scale.
             (
-                self.inner.render_at_with(&colors, playhead_us as i64),
+                self.inner
+                    .render_at_with(&colors, settings.smoothing, playhead_us as i64),
                 Some(oosst_core::display::trace_speed_max(&full)),
             )
         } else {

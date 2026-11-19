@@ -195,7 +195,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `display.zoom` | enum | `fit_black` | fit_card, fit_scoring, fit_black, fit_9, auto | Client | L |
 | `display.smooth_zoom` | bool | true | Animates zoom changes; off when the browser asks for reduced motion (FR-PAR-003) | Client | L |
 | `display.ghost_previous` | bool | true | | Client | L |
-| `display.smoothing` | enum | `off` | off, one_euro | Client | L |
+| `display.smoothing` | enum | `off` | off, one_euro (min_cutoff 8 Hz, β 0.02; core constants, `08` §6.5) | Client | L |
 | `display.spike_delay` | bool | true | | Client | L |
 | `display.show_interpolated` | enum | `dashed` | hidden, dashed, solid | Client | L |
 | `display.on_target_glow` | bool | true | | Client | L |

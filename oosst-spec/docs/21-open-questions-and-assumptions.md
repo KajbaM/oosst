@@ -106,6 +106,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | A-08 | In dry fire, the click marks the shot moment. |
 | A-09 | The reference rules are the ISSF Rule Book, Edition 2025 (effective 19 October 2026). Rule changes are handled by updating the data files (targets, presets), not code. |
 | A-10 | No internet connection is required for any function. |
+| A-DISP-1 | The One-Euro display smoothing (`08` §6.5) uses min_cutoff = 8 Hz, β = 0.02 Hz per mm/s and a 1 Hz speed cutoff. These values are core constants, not settings, because appendix A has no key for them. Add keys if users need to tune them. |
 
 ## 5. Detector implementation defaults (M2)
 

@@ -185,6 +185,13 @@ A 2D constant-velocity Kalman filter in **pixel space** predicts the next centre
 ### 6.5 Optional display smoothing
 `display.smoothing` ∈ {`off` (default), `one_euro`}. The One-Euro filter has min_cutoff = 8 Hz and β = 0.02 by default. It affects **only** rendering, never stored or scored data. This keeps metrics comparable across users.
 
+*Implementation (2026-11-18, FR-DET-011, FR-LIVE-002):* the filter is `oosst_core::smoothing::one_euro`. The web calls it through WASM when it styles the trace.
+- β is in Hz per mm/s. The speed estimate has a 1 Hz cutoff. The filter uses the speed magnitude for both axes.
+- The filter starts again at each path break. It is causal, so the live trace layer can append segments.
+- The colour edges are applied after the filter, so the colours do not change the drawn path.
+- The parameters are core constants. They have no settings key (`21` A-DISP-1).
+- The checkbox "Smooth the drawn trace" is in the display options of the target.
+
 ## 7. Aiming state machine
 
 States are evaluated per frame. **t** is the frame time.

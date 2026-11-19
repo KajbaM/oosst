@@ -832,6 +832,31 @@ const storedDisplay = (page: Page) =>
     () => JSON.parse(localStorage.getItem('oosst.v1.view.target.display') ?? '{}') as Record<string, unknown>,
   );
 
+test('FR-LIVE-002 FR-DET-011 trace smoothing redraws the trace from the core', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  // A hold with a fast tremor.
+  aims(mock, 0, 150, (index) => [
+    3 * Math.sin(index * 0.05) + 0.6 * Math.sin(index * 1.7),
+    0.6 * Math.cos(index * 2.3),
+  ]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '151');
+  await expect(canvas).toHaveAttribute('data-smoothing', 'off');
+  const [raw] = await pixelCount(page, ['#29a34a']);
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Smooth the drawn trace', { exact: true }).check();
+  await page.locator('.display-options > summary').click();
+  await expect(canvas).toHaveAttribute('data-smoothing', 'one_euro');
+  expect((await storedDisplay(page)).smoothing).toBe('one_euro');
+  // The smoothed path is shorter, so it covers fewer pixels. The samples stay raw.
+  const [smoothed] = await pixelCount(page, ['#29a34a']);
+  expect(smoothed).toBeGreaterThan(0);
+  expect(smoothed).toBeLessThan(raw);
+  await expect(canvas).toHaveAttribute('data-trace-points', '151');
+});
+
 test('E2E-17 custom colour-interval preset and the CVD palette recolour the trace', async ({ page }) => {
   // The mock sends on the socket of the current page, also after the reload.
   const mock = await mockLive(page);

@@ -1003,6 +1003,14 @@ export default function TargetView({
                 <option value="cvd_safe">{t('target.paletteCvd')}</option>
               </select>
             </label>
+            <label title={t('target.smoothingTitle')}>
+              <input
+                type="checkbox"
+                checked={display.smoothing === 'one_euro'}
+                onChange={(event) => setDisplay({ smoothing: event.target.checked ? 'one_euro' : 'off' })}
+              />
+              {t('target.smoothing')}
+            </label>
             {display.color_mode === 'time' && palette === 'custom' && display.trace_colors && (
               <TraceColorEditor
                 value={display.trace_colors}
@@ -1283,6 +1291,7 @@ export default function TargetView({
           data-aap-y={live?.aap_y_mm ?? ''}
           data-fade-colors={display.fade_colors}
           data-palette={display.palette}
+          data-smoothing={display.smoothing}
           data-shot-scope={display.shot_scope}
           data-outside-required-us={trace?.outside_required_us ?? 0}
           data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}

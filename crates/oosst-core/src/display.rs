@@ -1,4 +1,4 @@
-use crate::settings::{Palette, Settings, ShowShots, TraceColors};
+use crate::settings::{Palette, Settings, ShowShots, Smoothing, TraceColors};
 use crate::{
     live::{smoothed_speeds, SpeedVertex, DISPLAY_SPEED_HALF_WINDOW_US},
     score_shot,
@@ -44,6 +44,8 @@ pub struct DisplaySettings {
     /// `display.trace_colors`: the custom colour intervals. `null` uses the
     /// preset (FR-PAR-002).
     pub trace_colors: Option<TraceColors>,
+    /// `display.smoothing`: display smoothing of the drawn trace (FR-DET-011).
+    pub smoothing: Smoothing,
 }
 
 /// The `color_mode` name of this struct for a schema `display.color_mode`.
@@ -58,11 +60,11 @@ pub fn color_mode_name(mode: crate::settings::ColorMode) -> &'static str {
 }
 
 /// The line width, the colour mode, the speed colour range, the shot
-/// scope, the palette and the custom colours come from the settings schema
-/// (`display.trace_line_width_px`, `display.color_mode`,
+/// scope, the palette, the custom colours and the smoothing come from the
+/// settings schema (`display.trace_line_width_px`, `display.color_mode`,
 /// `display.speed_max_rings_per_s`, `display.show_shots`, `display.palette`,
-/// `display.trace_colors`; A3, NFR-MAIN-003). The other fields have no
-/// schema key yet.
+/// `display.trace_colors`, `display.smoothing`; A3, NFR-MAIN-003). The other
+/// fields have no schema key yet.
 impl Default for DisplaySettings {
     fn default() -> Self {
         let schema = crate::settings::DisplaySettings::default();
@@ -81,6 +83,7 @@ impl Default for DisplaySettings {
             show_mpi: false,
             palette: schema.palette,
             trace_colors: schema.trace_colors,
+            smoothing: schema.smoothing,
         }
     }
 }

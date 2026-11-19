@@ -19,6 +19,7 @@ pub mod session;
 pub mod session_stats;
 pub mod settings;
 pub mod simulator;
+pub mod smoothing;
 pub mod stream;
 pub mod targets;
 pub mod time_colors;

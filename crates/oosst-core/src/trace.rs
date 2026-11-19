@@ -1,3 +1,4 @@
+use crate::settings::Smoothing;
 use crate::time_colors::TimeColorModel;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -616,14 +617,23 @@ impl LiveTrace {
     }
 
     pub fn render(&self, classic: bool) -> TraceRender {
-        self.render_with(&TimeColorModel::preset(classic, self.control_us()))
+        self.render_with(
+            &TimeColorModel::preset(classic, self.control_us()),
+            Smoothing::Off,
+        )
     }
 
-    /// Renders the trace with a time colour model (FR-PAR-002).
-    pub fn render_with(&self, colors: &TimeColorModel) -> TraceRender {
+    /// Renders the trace with a time colour model (FR-PAR-002) and the
+    /// display smoothing (FR-DET-011). Smoothing changes only the drawn
+    /// points; the stored samples stay raw.
+    pub fn render_with(&self, colors: &TimeColorModel, smoothing: Smoothing) -> TraceRender {
         let control_us = self.control_us();
         let color_at = |t_us: i64| colors.color_at(t_us, self.shot_t_us).to_owned();
-        let points: Vec<TracePoint> = self.points.iter().copied().collect();
+        let raw: Vec<TracePoint> = self.points.iter().copied().collect();
+        let points = match smoothing {
+            Smoothing::Off => raw,
+            Smoothing::OneEuro => crate::smoothing::one_euro(&raw),
+        };
         let boundaries = colors.boundaries();
         let bridged = interpolated_span_us(points.iter().copied());
         let mut segments = Vec::new();
@@ -694,10 +704,9 @@ impl LiveTrace {
             } else {
                 "tracking"
             },
-            ghost_segments: self
-                .ghost
-                .as_ref()
-                .map_or_else(Vec::new, |ghost| ghost.render_with(colors).segments),
+            ghost_segments: self.ghost.as_ref().map_or_else(Vec::new, |ghost| {
+                ghost.render_with(colors, smoothing).segments
+            }),
             ghost_points: self.ghost.as_ref().map_or(0, |ghost| ghost.points.len()),
             segments,
             points: self.points.len(),
@@ -715,13 +724,19 @@ impl LiveTrace {
     pub fn render_at(&self, classic: bool, playhead_us: i64) -> TraceRender {
         self.render_at_with(
             &TimeColorModel::preset(classic, self.control_us()),
+            Smoothing::Off,
             playhead_us,
         )
     }
 
     /// [`Self::render_with`] up to the replay playhead.
-    pub fn render_at_with(&self, colors: &TimeColorModel, playhead_us: i64) -> TraceRender {
-        let mut render = self.render_with(colors);
+    pub fn render_at_with(
+        &self,
+        colors: &TimeColorModel,
+        smoothing: Smoothing,
+        playhead_us: i64,
+    ) -> TraceRender {
+        let mut render = self.render_with(colors, smoothing);
         render.segments.retain_mut(|segment| {
             if segment.from.t_us > playhead_us {
                 return false;

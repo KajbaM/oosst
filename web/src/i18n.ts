@@ -706,6 +706,9 @@ const en = {
   'target.paletteCvd': 'Color-vision safe',
   'target.paletteTitle':
     'The color-vision-safe palette gives colors that people with color-vision deficiency can tell apart.',
+  'target.smoothing': 'Smooth the drawn trace',
+  'target.smoothingTitle':
+    'Draw the trace through a One-Euro filter. The recorded samples, the scores and the metrics stay raw.',
   'traceColors.title': 'Custom trace colors',
   'traceColors.help':
     'Times are in ms relative to the shot. A later interval wins where two intervals overlap.',

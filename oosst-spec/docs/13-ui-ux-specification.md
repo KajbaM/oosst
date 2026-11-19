@@ -21,7 +21,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 
 | Key | Content | Default |
 |---|---|---|
-| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses, palette, custom colour intervals | core `display::DisplaySettings` |
+| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses, palette, custom colour intervals, smoothing | core `display::DisplaySettings` |
 | `live.trace_palette` | Time colours: `oosst`, `classic` or `custom` (the intervals of `target.display`) | `display.trace_color_preset` |
 | `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
 | `live.smooth_zoom` | Smooth zoom on/off | `display.smooth_zoom` (on) |

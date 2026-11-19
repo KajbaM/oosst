@@ -17,7 +17,7 @@ fn target() -> Target {
 fn styled(trace: &LiveTrace, settings: &DisplaySettings) -> TraceRender {
     let colors = settings.time_colors(false, trace.control_us());
     style_trace_with(
-        trace.render_with(&colors),
+        trace.render_with(&colors, settings.smoothing),
         settings,
         &target(),
         &colors,
@@ -59,13 +59,16 @@ fn nfr_main_003_new_display_fields_take_the_schema_defaults() {
     let defaults = DisplaySettings::default();
     assert_eq!(defaults.palette, schema.palette);
     assert_eq!(defaults.trace_colors, schema.trace_colors);
+    assert_eq!(defaults.smoothing, schema.smoothing);
     let stored = DisplaySettings::from_stored(&serde_json::json!({
         "palette": "cvd_safe",
+        "smoothing": "one_euro",
         "trace_colors": {"before": "#000000", "after": "#ffffff", "intervals": [
             {"begin_ms": 0, "end_ms": -10, "color": "#00ffff"}
         ]},
     }));
     assert_eq!(stored.palette, Palette::CvdSafe);
+    assert_eq!(stored.smoothing, Smoothing::OneEuro);
     // An interval that ends before it begins is not valid: the default stays.
     assert_eq!(stored.trace_colors, None);
 }
