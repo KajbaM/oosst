@@ -274,3 +274,98 @@ test('FR-SET-004 the Detection page debug view shows the overlay on the preview'
   await page.getByRole('button', { name: 'Stop preview' }).click();
   await expect(debugView).toBeDisabled();
 });
+
+test('FR-COACH-002 camera panel shows the overlay and stops the stream when hidden', async ({
+  page,
+  request,
+}) => {
+  // The 25 fps mode fits the simulated USB 1.1 link.
+  const mode = await request.put(`${base}/api/v1/devices/cameras/${camera}/mode`, {
+    data: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 4, interval_denominator: 100 },
+  });
+  expect(mode.ok()).toBe(true);
+  // The panel shows the camera of a camera session.
+  const current = (await (await request.get(`${base}/api/v1/session`)).json()) as {
+    status: string;
+    input_mode: string;
+  };
+  if (current.status !== 'running' || current.input_mode !== 'camera') {
+    const created = await request.post(`${base}/api/v1/session`, {
+      data: { title: 'Coach camera test', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+    });
+    expect(created.ok()).toBe(true);
+  }
+  // The preview counters of the selected camera in diagnostics (A10).
+  const counters = async () => {
+    const doc = (await (await request.get(`${base}/api/v1/diagnostics`)).json()) as {
+      camera: { performance: { preview_sent: number; debug: { frames: number } } | null };
+    };
+    return {
+      preview: doc.camera.performance?.preview_sent ?? -1,
+      debug: doc.camera.performance?.debug.frames ?? -1,
+    };
+  };
+  // The station counts no preview frames and no debug frames for the client.
+  const stopped = async () => {
+    const first = await counters();
+    await page.waitForTimeout(600);
+    const second = await counters();
+    return first.preview === second.preview && first.debug === second.debug;
+  };
+  const streams = async () => {
+    const first = await counters();
+    await expect.poll(async () => (await counters()).preview).toBeGreaterThan(first.preview);
+    await expect.poll(async () => (await counters()).debug).toBeGreaterThan(first.debug);
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}/coach`);
+  await expect(page.locator('[data-panel="session"]').getByText('RUNNING')).toBeVisible();
+  await page.getByText('Edit layout').click();
+  const show = page.getByRole('group', { name: 'Panels' }).getByLabel('Show Camera preview');
+  await show.uncheck();
+  await expect.poll(stopped, { timeout: 10_000 }).toBe(true);
+
+  // The visible panel shows the preview with the circle, the calibrated
+  // centre crosshair, the fps and the confidence.
+  await show.check();
+  const panel = page.locator('[data-panel="camera"]');
+  // The panel streams only while it is on the screen.
+  await panel.scrollIntoViewIfNeeded();
+  await expect(panel.locator('img.camera-preview-image')).toBeVisible();
+  // The image and the overlay turn with the calibration orientation and roll (docs/10 §3).
+  await expect(panel.locator('.camera-preview-oriented')).toHaveAttribute(
+    'style',
+    /transform: rotate\(-?[\d.]+deg\) scale\(-?[\d.]+, -?[\d.]+\)/,
+  );
+  const debugView = panel.getByLabel('Debug view');
+  for (const view of ['raw', 'roi', 'edges+fit', 'mask'])
+    await expect(debugView.locator(`option[value="${view}"]`)).toHaveCount(1);
+  await debugView.selectOption('roi');
+  const overlay = panel.getByRole('img', { name: 'Detection debug overlay' });
+  await expect(overlay).toHaveAttribute('data-view', 'roi');
+  await expect(overlay.locator('circle.debug-fit')).toBeAttached();
+  // p0 of the 160×120 frame, zero 0 (docs/08 §8.2).
+  const centre = overlay.locator('path.debug-centre');
+  await expect(centre).toHaveAttribute('data-u', '79.5');
+  await expect(centre).toHaveAttribute('data-v', '59.5');
+  const status = panel.getByRole('status', { name: 'Camera preview status' });
+  await expect(status).toContainText(/Camera \d+\.\d fps/);
+  await expect(status).toContainText(/Confidence \d+ %/);
+  await streams();
+
+  // Hide the panel: the client removes the image and closes the debug socket.
+  await show.uncheck();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(stopped, { timeout: 10_000 }).toBe(true);
+
+  // Leave the Coach view: the same applies.
+  await show.check();
+  await panel.scrollIntoViewIfNeeded();
+  await expect(panel.locator('img.camera-preview-image')).toBeVisible();
+  await panel.getByLabel('Debug view').selectOption('roi');
+  await streams();
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await expect(page.locator('img.camera-preview-image')).toHaveCount(0);
+  await expect.poll(stopped, { timeout: 10_000 }).toBe(true);
+});

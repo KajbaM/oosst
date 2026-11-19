@@ -117,6 +117,7 @@ export default function DetectorParameters() {
                 {field.kind === 'enum' ? (
                   <select
                     id={id}
+                    data-setting-key={field.path}
                     value={text}
                     aria-describedby={`${id}-help`}
                     onChange={(event) => setDraft({ ...draft, [field.path]: event.target.value })}
@@ -130,6 +131,7 @@ export default function DetectorParameters() {
                 ) : (
                   <input
                     id={id}
+                    data-setting-key={field.path}
                     className="numeric-control"
                     type="number"
                     min={field.min}

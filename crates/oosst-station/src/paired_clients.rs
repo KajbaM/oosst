@@ -1,0 +1,265 @@
+//! The paired clients in memory (FR-NET-003, FR-NET-006, docs/17 §2,
+//! ADR-012).
+//!
+//! The station checks a client token on each request. It does not read the
+//! library for this. The list here is loaded from `paired_client` at start
+//! and changed together with the library on pairing and revoke.
+//!
+//! - The list holds the SHA-256 of each token, never the token.
+//! - A lookup compares the digest with each entry in constant time and
+//!   does not stop at a match.
+//! - A stored role other than `coach` or `viewer` is refused, so a token
+//!   never gives `owner` (fail closed).
+//! - `last_seen_utc` changes in memory on each use. The library gets the
+//!   new value at most once per [`SEEN_WRITE_INTERVAL`] for each client.
+
+use crate::{
+    access::Role,
+    pairing::{same_digest, sha256, Clock, Digest32},
+};
+use serde_json::{json, Value};
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+/// The shortest time between two `last_seen_utc` writes of one client.
+pub const SEEN_WRITE_INTERVAL: Duration = Duration::from_secs(60);
+/// The longest token that the station hashes. A client token has 22
+/// characters.
+const MAX_TOKEN: usize = 128;
+
+/// A paired client as the library stores it.
+pub struct Stored {
+    pub client_id: String,
+    pub client_name: String,
+    pub role: String,
+    pub token_hash: Digest32,
+    pub created_utc: String,
+    pub last_seen_utc: String,
+}
+
+struct Known {
+    client_id: String,
+    client_name: String,
+    role: Role,
+    token_hash: Digest32,
+    created_utc: String,
+    last_seen_utc: String,
+    /// The monotonic time of the last `last_seen_utc` write. `None`: the
+    /// next use writes it.
+    written: Option<Duration>,
+}
+
+/// The client of a valid token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Paired {
+    pub client_id: String,
+    pub client_name: String,
+    pub role: Role,
+    /// The SHA-256 of the token. A new pairing of the same `client_id`
+    /// replaces it, so a socket of the old token can find out.
+    pub token_hash: Digest32,
+    /// The new `last_seen_utc` when the library must get it now.
+    pub write_seen: Option<String>,
+}
+
+/// The paired clients. Each method holds the lock for a short time and
+/// never across an `await`.
+pub struct PairedClients {
+    clock: Arc<dyn Clock>,
+    known: Mutex<Vec<Known>>,
+}
+
+fn role(name: &str) -> Option<Role> {
+    match name {
+        "coach" => Some(Role::Coach),
+        "viewer" => Some(Role::Viewer),
+        _ => None,
+    }
+}
+
+impl PairedClients {
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            known: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn known(&self) -> MutexGuard<'_, Vec<Known>> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn utc_now(&self) -> String {
+        crate::history::utc_from_unix_ms(u128::try_from(self.clock.unix_ms()).unwrap_or(0))
+    }
+
+    /// Replaces the list with the rows of the library.
+    pub fn load(&self, rows: Vec<Stored>) {
+        let mut known = Vec::with_capacity(rows.len());
+        for row in rows {
+            let Some(role) = role(&row.role) else {
+                tracing::warn!(client_id = %row.client_id, "paired client with an unknown role ignored");
+                continue;
+            };
+            known.push(Known {
+                client_id: row.client_id,
+                client_name: row.client_name,
+                role,
+                token_hash: row.token_hash,
+                created_utc: row.created_utc,
+                last_seen_utc: row.last_seen_utc,
+                written: None,
+            });
+        }
+        tracing::info!(clients = known.len(), "paired clients loaded");
+        *self.known() = known;
+    }
+
+    /// Adds a client that the library has stored. A known `client_id` is
+    /// replaced, so its old token stops working. Returns true when it
+    /// replaced a client.
+    pub fn insert(&self, row: Stored) -> bool {
+        let Some(role) = role(&row.role) else {
+            return false;
+        };
+        let mut known = self.known();
+        let before = known.len();
+        known.retain(|client| client.client_id != row.client_id);
+        let replaced = known.len() != before;
+        known.push(Known {
+            client_id: row.client_id,
+            client_name: row.client_name,
+            role,
+            token_hash: row.token_hash,
+            created_utc: row.created_utc,
+            last_seen_utc: row.last_seen_utc,
+            written: Some(self.clock.monotonic()),
+        });
+        replaced
+    }
+
+    /// True when `token_hash` is the valid token of `client_id`. False
+    /// after a revoke, and after a new pairing of the same `client_id`.
+    pub fn is_current(&self, client_id: &str, token_hash: &Digest32) -> bool {
+        self.known().iter().any(|client| {
+            client.client_id == client_id && same_digest(&client.token_hash, token_hash)
+        })
+    }
+
+    /// Removes a client, so its token stops working at once. Returns its
+    /// name and role.
+    pub fn remove(&self, client_id: &str) -> Option<(String, Role)> {
+        let mut known = self.known();
+        let index = known
+            .iter()
+            .position(|client| client.client_id == client_id)?;
+        let client = known.remove(index);
+        Some((client.client_name, client.role))
+    }
+
+    /// The clients for `GET /api/v1/pairing/clients`, ordered by
+    /// `created_utc` and `client_id`. A row has no token and no hash.
+    pub fn list(&self) -> Vec<Value> {
+        let known = self.known();
+        let mut rows: Vec<&Known> = known.iter().collect();
+        rows.sort_by(|a, b| (&a.created_utc, &a.client_id).cmp(&(&b.created_utc, &b.client_id)));
+        rows.into_iter()
+            .map(|client| {
+                json!({"client_id": client.client_id, "client_name": client.client_name,
+                    "role": client.role, "created_utc": client.created_utc,
+                    "last_seen_utc": client.last_seen_utc})
+            })
+            .collect()
+    }
+
+    /// Finds the client of `token` and records the use. `None` for an
+    /// unknown token.
+    pub fn authenticate(&self, token: &str) -> Option<Paired> {
+        if token.is_empty() || token.len() > MAX_TOKEN {
+            return None;
+        }
+        let digest = sha256(token);
+        let now = self.clock.monotonic();
+        let utc = self.utc_now();
+        let mut known = self.known();
+        // Compare with each entry; do not stop at the match.
+        let mut found = None;
+        for (index, client) in known.iter().enumerate() {
+            if same_digest(&digest, &client.token_hash) {
+                found = Some(index);
+            }
+        }
+        let client = known.get_mut(found?)?;
+        client.last_seen_utc.clone_from(&utc);
+        let due = client
+            .written
+            .is_none_or(|at| now.saturating_sub(at) >= SEEN_WRITE_INTERVAL);
+        if due {
+            client.written = Some(now);
+        }
+        Some(Paired {
+            client_id: client.client_id.clone(),
+            client_name: client.client_name.clone(),
+            role: client.role,
+            token_hash: client.token_hash,
+            write_seen: due.then_some(utc),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pairing::TestClock;
+
+    fn stored(id: &str, role: &str, token: &str) -> Stored {
+        Stored {
+            client_id: id.to_owned(),
+            client_name: format!("{id} name"),
+            role: role.to_owned(),
+            token_hash: sha256(token),
+            created_utc: "2026-01-01T00:00:00.000Z".to_owned(),
+            last_seen_utc: "2026-01-01T00:00:00.000Z".to_owned(),
+        }
+    }
+
+    #[test]
+    fn fr_net_003_last_seen_writes_are_throttled() {
+        let clock = Arc::new(TestClock::new(1_789_000_000_000));
+        let clients = PairedClients::new(Arc::clone(&clock) as _);
+        clients.load(vec![
+            stored("a", "coach", "token-a"),
+            stored("b", "viewer", "token-b"),
+            stored("c", "owner", "token-c"),
+        ]);
+        // The first use after the load writes, the next uses wait 60 s.
+        let first = clients.authenticate("token-a").expect("a");
+        assert_eq!(first.role, Role::Coach);
+        assert!(first.write_seen.is_some());
+        clock.advance(Duration::from_secs(59));
+        assert_eq!(clients.authenticate("token-a").expect("a").write_seen, None);
+        clock.advance(Duration::from_secs(1));
+        let due = clients.authenticate("token-a").expect("a");
+        assert_eq!(
+            due.write_seen.as_deref(),
+            Some("2026-09-10T00:27:40.000Z"),
+            "{due:?}"
+        );
+        assert_eq!(
+            clients.authenticate("token-b").expect("b").role,
+            Role::Viewer
+        );
+        // A stored owner role and an unknown token give nothing.
+        assert_eq!(clients.authenticate("token-c"), None);
+        assert_eq!(clients.authenticate("token-x"), None);
+        assert_eq!(clients.authenticate(""), None);
+        assert_eq!(clients.authenticate(&"t".repeat(200)), None);
+        // A new pairing of a known id replaces its token.
+        assert!(clients.insert(stored("a", "viewer", "token-a2")));
+        assert_eq!(clients.authenticate("token-a"), None);
+        let new = clients.authenticate("token-a2").expect("a2");
+        assert_eq!((new.role, new.write_seen), (Role::Viewer, None));
+    }
+}

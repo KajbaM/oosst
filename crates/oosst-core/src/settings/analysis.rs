@@ -307,11 +307,20 @@ pub enum ShotMarker {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+// Plain comments, not doc comments: the schema stays a plain string enum.
 pub enum ShowShots {
     None,
+    // The shots of one series.
     #[default]
     Series,
+    // All shots of the session. The old view-setting value `all` reads as
+    // `session`.
+    #[serde(alias = "all")]
     Session,
+    // Only the newest shot.
+    Last,
+    // Only the selected shot.
+    Selected,
 }
 
 #[derive(
@@ -400,6 +409,9 @@ pub struct DisplaySettings {
     pub group_overlay: BTreeSet<GroupOverlay>,
     pub scope: DisplayScope,
     pub zoom: ZoomMode,
+    /// Animate the change between two zoom levels (FR-PAR-003 "smooth zoom").
+    /// The browser setting "reduced motion" stops the animation.
+    pub smooth_zoom: bool,
     pub ghost_previous: bool,
     pub smoothing: Smoothing,
     pub spike_delay: bool,
@@ -428,7 +440,8 @@ impl Default for DisplaySettings {
             group_overlay: [GroupOverlay::Mpi, GroupOverlay::EnclosingCircle].into(),
             scope: DisplayScope::Series,
             zoom: ZoomMode::FitBlack,
-            ghost_previous: false,
+            smooth_zoom: true,
+            ghost_previous: true,
             smoothing: Smoothing::Off,
             spike_delay: true,
             show_interpolated: ShowInterpolated::Dashed,
@@ -494,6 +507,37 @@ impl Default for FooterSettings {
 #[schemars(extend("x-scope" = "app", "x-apply" = "live"))]
 pub struct UiSettings {
     pub footer: FooterSettings,
+}
+
+/// Coach view settings (FR-COACH-005, docs/13 §5.2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(extend("x-scope" = "app", "x-apply" = "live"))]
+pub struct CoachSettings {
+    /// The quick tags of the notes panel, in this order: up to 20 tags of
+    /// 1 to 40 characters.
+    #[schemars(
+        length(max = 20),
+        inner(length(min = 1, max = 40)),
+        extend("uniqueItems" = true)
+    )]
+    pub quick_tags: Vec<String>,
+}
+
+impl Default for CoachSettings {
+    fn default() -> Self {
+        Self {
+            quick_tags: [
+                "flinch",
+                "good follow-through",
+                "late",
+                "breathing",
+                "trigger",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

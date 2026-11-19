@@ -7,18 +7,30 @@
 //! - `aim`: the `aim.v1` stream chunks.
 //! - `recompute`: the FR-DATA-007 recompute job.
 //! - `correction`: the shot correction of a stored session (FR-CAL-011).
+//! - `exclusion`: exclude or include a shot of a stored session
+//!   (FR-SES-005).
 //! - `recalibration`: scale, roll and orientation changes of a stored
 //!   session from raw detections (FR-CAL-014).
 //! - `removal`: delete from History with an undo window (FR-REP-008).
+//! - `metadata`: title, notes, tags and conditions of a stored session
+//!   (FR-SES-008).
+//! - `annotations`: notes and quick tags of a session (FR-COACH-005).
 //! - `query`: the `/api/v1/sessions` reads.
 //! - `shooters`: shooter profiles (FR-PRO-001).
 //! - `equipment`: equipment profiles (FR-PRO-002).
 //! - `calibration`: calibration profiles and versions (FR-CAL-015).
+//! - `paired`: paired LAN clients (FR-NET-003).
 
 mod aim;
+pub mod annotations;
 pub mod calibration;
 pub mod correction;
 pub mod equipment;
+pub mod exclusion;
+pub mod kind;
+mod metadata;
+pub mod mode_presets;
+pub mod paired;
 pub mod query;
 pub mod recalibration;
 mod recompute;
@@ -26,6 +38,8 @@ mod removal;
 mod rows;
 mod schema;
 pub mod shooters;
+mod station;
+mod streams;
 #[cfg(test)]
 mod tests;
 
@@ -33,6 +47,7 @@ use crate::{ShotView, Snapshot};
 use oosst_core::{
     analysis::{group_analysis, shot_trace_analysis, AnalysisShot},
     settings::Settings,
+    stream::{AudioEnvRecord, SysPerfRecord, Timed},
     trace::TracePoint,
 };
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -48,7 +63,7 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot};
 
-pub use rows::{source_name, Extra, RunRow};
+pub use rows::{source_name, utc_from_unix_ms, Extra, RunRow};
 pub use schema::LATEST_VERSION;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -107,6 +122,14 @@ pub struct SnippetAttachment {
     pub pcm: Vec<i16>,
 }
 
+/// `audio.env.v1` and `sys.perf.v1` records of a commit, on the session
+/// clock (FR-DATA-003, docs/16 §5.3).
+#[derive(Clone, Debug, Default)]
+pub struct StreamRecords {
+    pub audio_env: Vec<Timed<AudioEnvRecord>>,
+    pub perf: Vec<Timed<SysPerfRecord>>,
+}
+
 /// One commit of the session actor (NFR-REL-001).
 pub struct SaveRequest {
     pub snapshot: Snapshot,
@@ -118,7 +141,13 @@ pub struct SaveRequest {
     pub calibration_events: Vec<calibration::CalibrationEvent>,
     /// The raw frame of the camera samples (FR-DATA-007).
     pub raw_frame: Option<RawFrame>,
+    /// Audio envelope and station performance records (FR-DATA-003).
+    pub streams: StreamRecords,
     pub settings: Arc<Settings>,
+    /// The `oosst.preset.v1` document that the session engine runs
+    /// (FR-MOD-005). The first save writes it to `mode_preset_json`.
+    /// `None` takes the built-in preset `snapshot.preset_id`.
+    pub preset_json: Option<String>,
 }
 
 impl SaveRequest {
@@ -132,13 +161,18 @@ impl SaveRequest {
             snippets: Vec::new(),
             calibration_events: Vec::new(),
             raw_frame: None,
+            streams: StreamRecords::default(),
             settings: Arc::new(Settings::default()),
+            preset_json: None,
         }
     }
 }
 
 enum Op {
     Save(Box<SaveRequest>),
+    /// Checkpoint the WAL, close the connection and stop the writer thread
+    /// (station shutdown, NFR-INST-002). The thread loop handles it.
+    Close,
     /// Delete this session and everything stored for it (cancel, committed
     /// discard: docs/12 §2).
     Delete(String),
@@ -160,12 +194,34 @@ enum Op {
         id: String,
         correction: correction::ShotCorrection,
     },
+    /// Exclude or include a shot of a stored session (FR-SES-005).
+    ExcludeShot {
+        id: String,
+        request: exclusion::ShotExclusion,
+    },
+    /// Change the kind of a shot of a stored session (FR-SES-011).
+    SetKind {
+        id: String,
+        request: kind::ShotKindChange,
+    },
+    /// Title, notes, tags and conditions of a stored session (FR-SES-008).
+    Meta {
+        id: String,
+        patch: oosst_core::session::SessionMetaPatch,
+    },
+    /// Add, edit or delete an annotation of a session (FR-COACH-005).
+    Annotation {
+        id: String,
+        change: annotations::AnnotationChange,
+    },
     /// Retroactive recalibration of a stored session (FR-CAL-014).
     Recalibrate {
         id: String,
         request: recalibration::Recalibration,
     },
-    Fingerprints(Value),
+    /// Store the shot fingerprints of an equipment profile (`None` = the
+    /// default profile).
+    Fingerprints(Option<String>, Value),
     /// Read the stored snapshot of a session.
     Snapshot(String),
     /// Create a shooter (`None`) or patch one (FR-PRO-001).
@@ -180,6 +236,21 @@ enum Op {
     },
     /// Append a calibration version (FR-CAL-015).
     CalibrationVersion(calibration::NewVersion),
+    /// Store a new custom or imported preset (FR-MOD-005).
+    PresetCreate(mode_presets::NewPreset),
+    /// Replace a stored preset: id, name, document (FR-MOD-005).
+    PresetUpdate(String, String, String),
+    /// Delete a stored preset (FR-MOD-005).
+    PresetDelete(String),
+    /// Store a paired client (FR-NET-003).
+    PairedClient(paired::NewClient),
+    /// Set `last_seen_utc` of a paired client: id, time.
+    PairedSeen(String, String),
+    /// Delete a paired client (FR-NET-006).
+    PairedDelete(String),
+    /// Read the station id; store the candidate first if none exists
+    /// (FR-NET-004).
+    StationId(String),
 }
 
 struct WriteRequest {
@@ -302,6 +373,12 @@ impl HistoryWriter {
         self.send(Op::Save(Box::new(request))).await.map(|_| ())
     }
 
+    /// Checkpoints the WAL into the database file, closes the connection
+    /// and stops the writer. Later writes fail.
+    pub async fn close(&self) -> Result<(), String> {
+        self.send(Op::Close).await.map(|_| ())
+    }
+
     /// Permanently deletes a session with all its rows.
     pub async fn delete(&self, id: String) -> Result<(), String> {
         self.send(Op::Delete(id)).await.map(|_| ())
@@ -344,6 +421,46 @@ impl HistoryWriter {
         self.send(Op::CorrectShot { id, correction }).await
     }
 
+    /// Excludes a shot of an ended or recovered session from statistics,
+    /// or includes it again (FR-SES-005).
+    pub async fn exclude_shot(
+        &self,
+        id: String,
+        request: exclusion::ShotExclusion,
+    ) -> Result<Value, String> {
+        self.send(Op::ExcludeShot { id, request }).await
+    }
+
+    /// Changes the kind of a shot of an ended or recovered session, with
+    /// the new numbers and summary (FR-SES-011).
+    pub async fn set_kind(
+        &self,
+        id: String,
+        request: kind::ShotKindChange,
+    ) -> Result<Value, String> {
+        self.send(Op::SetKind { id, request }).await
+    }
+
+    /// Changes the title, notes, tags and conditions of a stored session
+    /// (FR-SES-008).
+    pub async fn update_meta(
+        &self,
+        id: String,
+        patch: oosst_core::session::SessionMetaPatch,
+    ) -> Result<Value, String> {
+        self.send(Op::Meta { id, patch }).await
+    }
+
+    /// Adds, edits or deletes an annotation of session `id`
+    /// (FR-COACH-005).
+    pub async fn annotate(
+        &self,
+        id: String,
+        change: annotations::AnnotationChange,
+    ) -> Result<Value, String> {
+        self.send(Op::Annotation { id, change }).await
+    }
+
     /// Recalibrates an ended or recovered session from its raw detections
     /// (FR-CAL-014, FR-DATA-007).
     pub async fn recalibrate(
@@ -361,8 +478,23 @@ impl HistoryWriter {
     }
 
     /// Stores the shot fingerprints of the default equipment profile.
+    #[cfg(test)]
     pub async fn save_fingerprints(&self, fingerprints: Value) -> Result<(), String> {
-        self.send(Op::Fingerprints(fingerprints)).await.map(|_| ())
+        self.send(Op::Fingerprints(None, fingerprints))
+            .await
+            .map(|_| ())
+    }
+
+    /// Stores the shot fingerprints of the equipment profile `id`
+    /// (FR-SHOT-005). An unknown id is an error.
+    pub async fn save_equipment_fingerprints(
+        &self,
+        id: String,
+        fingerprints: Value,
+    ) -> Result<(), String> {
+        self.send(Op::Fingerprints(Some(id), fingerprints))
+            .await
+            .map(|_| ())
     }
 
     /// Stores a new shooter from a validated patch and returns its row.
@@ -420,6 +552,56 @@ impl HistoryWriter {
     ) -> Result<Value, String> {
         self.send(Op::CalibrationVersion(version)).await
     }
+
+    /// Stores a validated custom or imported preset and returns its row
+    /// (FR-MOD-005).
+    pub async fn preset_create(&self, preset: mode_presets::NewPreset) -> Result<Value, String> {
+        self.send(Op::PresetCreate(preset)).await
+    }
+
+    /// Replaces the name and the validated document of a stored preset.
+    /// Returns `Null` for an unknown id (FR-MOD-005).
+    pub async fn preset_update(
+        &self,
+        id: String,
+        name: String,
+        json: String,
+    ) -> Result<Value, String> {
+        self.send(Op::PresetUpdate(id, name, json)).await
+    }
+
+    /// Deletes a stored preset. Returns true when it existed (FR-MOD-005).
+    pub async fn preset_delete(&self, id: String) -> Result<bool, String> {
+        self.send(Op::PresetDelete(id))
+            .await
+            .map(|deleted| deleted == Value::Bool(true))
+    }
+
+    /// Stores a paired client with the hash of its token (FR-NET-003).
+    pub async fn paired_client(&self, client: paired::NewClient) -> Result<(), String> {
+        self.send(Op::PairedClient(client)).await.map(|_| ())
+    }
+
+    /// Sets `last_seen_utc` of a paired client (FR-NET-006).
+    pub async fn paired_seen(&self, client_id: String, utc: String) -> Result<(), String> {
+        self.send(Op::PairedSeen(client_id, utc)).await.map(|_| ())
+    }
+
+    /// Deletes a paired client. Returns true when it existed (FR-NET-006).
+    pub async fn paired_delete(&self, client_id: String) -> Result<bool, String> {
+        self.send(Op::PairedDelete(client_id))
+            .await
+            .map(|deleted| deleted == Value::Bool(true))
+    }
+
+    /// The persistent station id (FR-NET-004, docs/16 §4.5). The first
+    /// call stores `candidate`. Each later call gives the stored id.
+    pub async fn station_id(&self, candidate: String) -> Result<String, String> {
+        match self.send(Op::StationId(candidate)).await? {
+            Value::String(id) => Ok(id),
+            other => Err(format!("station id is not a string: {other}")),
+        }
+    }
 }
 
 pub struct HistoryStore {
@@ -432,6 +614,13 @@ pub fn default_path() -> PathBuf {
     if let Some(path) = std::env::var_os("OOSST_HISTORY_PATH") {
         return PathBuf::from(path);
     }
+    default_library_path()
+}
+
+/// The user's default library, without the `OOSST_HISTORY_PATH` override.
+/// Simulator mode stores calibration versions only in another library
+/// (docs/10 §8).
+pub fn default_library_path() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
@@ -448,18 +637,32 @@ struct Writer {
     connection: Connection,
     cache: rows::RowCache,
     aim: aim::AimStreams,
+    streams: streams::AuxStreams,
     stats: Arc<HistoryStats>,
 }
 
 impl Writer {
+    /// Checkpoints the WAL and closes the connection (`Op::Close`).
+    fn close(self) -> Result<Value, String> {
+        self.connection
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(error)?;
+        self.connection
+            .close()
+            .map(|()| Value::Null)
+            .map_err(|(_, failure)| error(failure))
+    }
+
     fn handle(&mut self, op: &Op) -> Result<Value, String> {
         match op {
+            // The writer thread closes the connection itself.
+            Op::Close => Err("history writer closed".to_owned()),
             Op::Save(request) => {
-                let backup = self.aim.clone();
+                let backup = (self.aim.clone(), self.streams.clone());
                 let result = save(self, request);
                 if result.is_err() {
                     // The transaction rolled back: forget what it wrote.
-                    self.aim = backup;
+                    (self.aim, self.streams) = backup;
                     self.cache.clear();
                 } else {
                     self.stats
@@ -471,6 +674,7 @@ impl Writer {
             Op::Delete(id) => {
                 self.cache.clear();
                 self.aim.forget(id);
+                self.streams.forget(id);
                 delete(&mut self.connection, id).map(|()| Value::Null)
             }
             Op::HistoryDelete { id, window } => {
@@ -482,6 +686,7 @@ impl Writer {
                 for id in &expired {
                     self.cache.clear();
                     self.aim.forget(id);
+                    self.streams.forget(id);
                     delete(&mut self.connection, id)?;
                 }
                 Ok(json!({ "deleted": expired }))
@@ -499,6 +704,16 @@ impl Writer {
                 self.aim.forget(id);
                 correction::run(&mut self.connection, id, correction)
             }
+            Op::ExcludeShot { id, request } => {
+                self.cache.clear();
+                exclusion::run(&mut self.connection, id, request)
+            }
+            Op::SetKind { id, request } => {
+                self.cache.clear();
+                kind::run(&mut self.connection, id, request)
+            }
+            Op::Meta { id, patch } => metadata::run(&mut self.connection, id, patch.clone()),
+            Op::Annotation { id, change } => annotations::run(&mut self.connection, id, change),
             Op::Recalibrate { id, request } => {
                 self.cache.clear();
                 self.aim.forget(id);
@@ -506,24 +721,34 @@ impl Writer {
             }
             Op::Snapshot(id) => self
                 .connection
-                .query_row("SELECT snapshot_json FROM session WHERE id=?1", [id], |row| {
-                    row.get::<_, String>(0)
-                })
+                .query_row(
+                    "SELECT snapshot_json FROM session WHERE id=?1",
+                    [id],
+                    |row| row.get::<_, String>(0),
+                )
                 .optional()
                 .map_err(error)?
-                .map_or(Ok(Value::Null), |text| serde_json::from_str(&text).map_err(error)),
-            Op::Fingerprints(value) => self
-                .connection
-                .execute(
-                    &format!(
-                        "UPDATE equipment_profile SET fingerprints_json=?1,updated_utc={}
-                        WHERE id=(SELECT id FROM equipment_profile ORDER BY created_utc,id LIMIT 1)",
-                        schema::NOW_UTC
-                    ),
-                    [value.to_string()],
-                )
-                .map(|_| Value::Null)
-                .map_err(error),
+                .map_or(Ok(Value::Null), |text| {
+                    serde_json::from_str(&text).map_err(error)
+                }),
+            Op::Fingerprints(id, value) => {
+                let changed = self
+                    .connection
+                    .execute(
+                        &format!(
+                            "UPDATE equipment_profile SET fingerprints_json=?1,updated_utc={}
+                            WHERE id=coalesce(?2,
+                            (SELECT id FROM equipment_profile ORDER BY created_utc,id LIMIT 1))",
+                            schema::NOW_UTC
+                        ),
+                        params![value.to_string(), id],
+                    )
+                    .map_err(error)?;
+                match id {
+                    Some(id) if changed == 0 => Err(format!("Equipment profile {id} not found")),
+                    _ => Ok(Value::Null),
+                }
+            }
             Op::Shooter(None, patch) => shooters::create(&self.connection, patch),
             Op::Shooter(Some(id), patch) => shooters::update(&self.connection, id, patch),
             Op::Equipment(None, patch) => equipment::create(&self.connection, patch),
@@ -535,11 +760,29 @@ impl Writer {
             Op::CalibrationVersion(version) => {
                 calibration::create_version(&mut self.connection, version)
             }
+            Op::PresetCreate(preset) => mode_presets::insert(&self.connection, preset),
+            Op::PresetUpdate(id, name, json) => {
+                mode_presets::update(&self.connection, id, name, json)
+            }
+            Op::PresetDelete(id) => mode_presets::delete(&self.connection, id),
+            Op::PairedClient(client) => paired::insert(&self.connection, client),
+            Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
+            Op::PairedDelete(id) => paired::delete(&self.connection, id),
+            Op::StationId(candidate) => station::station_id(&self.connection, candidate),
         }
     }
 }
 
 impl HistoryStore {
+    /// True when the library is the user's default library. A path that
+    /// cannot be resolved compares as written.
+    pub fn is_default_library(&self) -> bool {
+        let resolve = |path: &std::path::Path| {
+            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        };
+        resolve(&self.path) == resolve(&default_library_path())
+    }
+
     pub fn open(path: PathBuf) -> Result<(Arc<Self>, HistoryWriter), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(error)?;
@@ -587,6 +830,7 @@ impl HistoryStore {
             connection,
             cache: rows::RowCache::default(),
             aim: aim::AimStreams::default(),
+            streams: streams::AuxStreams::default(),
             stats: Arc::clone(&stats),
         };
         let thread_stats = Arc::clone(&stats);
@@ -611,6 +855,12 @@ impl HistoryStore {
                 }
                 Err(mpsc::error::TryRecvError::Disconnected) => break,
             };
+            if matches!(request.op, Op::Close) {
+                let result = writer.close();
+                thread_stats.record(&result);
+                let _ = request.reply.send(result);
+                break;
+            }
             let result = writer.handle(&request.op);
             thread_stats.record(&result);
             let _ = request.reply.send(result);
@@ -655,8 +905,16 @@ impl HistoryStore {
         Ok(connection)
     }
 
+    /// The paired clients (FR-NET-003). The station reads them once at
+    /// start.
+    pub fn paired_clients(&self) -> Result<Vec<crate::paired_clients::Stored>, String> {
+        paired::all(&self.reader()?)
+    }
+
     /// The stored shot fingerprints (`equipment_profile.fingerprints_json`
-    /// of the default profile).
+    /// of the default profile). The station reads the fingerprints of the
+    /// current profile from its row (FR-SHOT-005).
+    #[cfg(test)]
     pub fn fingerprints(&self) -> Result<Value, String> {
         let connection = self.reader()?;
         let text: Option<String> = connection
@@ -674,24 +932,28 @@ impl HistoryStore {
 
     pub fn sessions(&self) -> Result<Value, String> {
         let connection = self.reader()?;
-        let mut statement = connection.prepare("SELECT snapshot_json,started_utc,updated_utc FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500").map_err(error)?;
+        let mut statement = connection.prepare(&format!("SELECT snapshot_json,started_utc,updated_utc,{LANE_SQL} FROM session WHERE status!='discarded' ORDER BY started_utc DESC,id DESC LIMIT 500")).map_err(error)?;
         let rows = statement
             .query_map([], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
                 ))
             })
             .map_err(error)?;
         let mut sessions = Vec::new();
         for row in rows {
-            let (text, started, updated) = row.map_err(error)?;
+            let (text, started, updated, lane) = row.map_err(error)?;
             let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
             let analysis = group_analysis(&valid_shots(&snapshot));
             sessions.push(json!({"id":snapshot.session_id,"title":snapshot.title,"target_id":snapshot.target_id,
                 "input_mode":snapshot.input_mode,"status":snapshot.status,"elapsed_us":snapshot.elapsed_us,
-                "started_utc":started,"updated_utc":updated,"analysis":analysis}));
+                "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane),
+                "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions,
+                "discipline_id":snapshot.discipline_id,"preset_id":snapshot.preset_id,
+                "preset_name":snapshot.preset_name}));
         }
         Ok(json!(sessions))
     }
@@ -793,17 +1055,51 @@ impl HistoryStore {
     }
 }
 
+/// The settings snapshot of a new session (docs/16 §4.3). The lane name
+/// is the resolved lane name of the session start (FR-PAR-019): a null
+/// `station.lane_name` becomes the host name. The snapshot stays a valid
+/// settings document.
+fn session_settings_json(settings: &Settings) -> Result<String, String> {
+    let mut snapshot = settings.clone();
+    snapshot.station.lane_name = Some(crate::network::lane(&settings.station).name);
+    serde_json::to_string(&snapshot).map_err(error)
+}
+
+/// The SQL of the `lane` object of a session (FR-PAR-019): name and
+/// number from `settings_json`, or null when the session has no
+/// settings snapshot.
+const LANE_SQL: &str = "CASE WHEN settings_json IS NULL THEN NULL ELSE json_object(
+    'name',json_extract(settings_json,'$.station.lane_name'),
+    'number',json_extract(settings_json,'$.station.lane_number')) END";
+
+/// The `lane` value of a row: the JSON text of [`LANE_SQL`].
+fn lane_value(text: Option<String>) -> Value {
+    text.and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {
     // `raw_detections`: a recalibration can recompute the session from its
     // raw detections (a raw frame and calibration events, docs/10 §8).
     // Sessions without them allow only a zero correction (FR-CAL-014).
-    let row: Option<(String, String, String, String, Option<String>, bool)> = connection
+    type Row = (
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        bool,
+        Option<String>,
+    );
+    let row: Option<Row> = connection
         .query_row(
-            "SELECT snapshot_json,target_json,started_utc,updated_utc,calibration_profile_id,
+            &format!(
+                "SELECT snapshot_json,target_json,started_utc,updated_utc,calibration_profile_id,
             EXISTS(SELECT 1 FROM stream WHERE session_id=?1 AND kind='aim.v1'
                 AND json_extract(meta_json,'$.raw_frame') IS NOT NULL)
-            AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1)
-            FROM session WHERE id=?1",
+            AND EXISTS(SELECT 1 FROM calibration_event WHERE session_id=?1),{LANE_SQL}
+            FROM session WHERE id=?1"
+            ),
             [id],
             |row| {
                 Ok((
@@ -813,12 +1109,13 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
                     row.get(3)?,
                     row.get(4)?,
                     row.get(5)?,
+                    row.get(6)?,
                 ))
             },
         )
         .optional()
         .map_err(error)?;
-    let Some((text, target, started, updated, profile_id, raw_detections)) = row else {
+    let Some((text, target, started, updated, profile_id, raw_detections, lane)) = row else {
         return Ok(None);
     };
     let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
@@ -828,14 +1125,15 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
         &snapshot
             .shots
             .iter()
-            .filter(|shot| shot.counts_in_statistics())
+            .filter(|shot| shot.counts_in_results())
             .map(|shot| shot.t_us)
             .collect::<Vec<_>>(),
     );
     Ok(Some(
         json!({"snapshot":snapshot,"target":target,"analysis":analysis,
         "timing":timing,"started_utc":started,"updated_utc":updated,
-        "calibration_profile_id":profile_id,"raw_detections":raw_detections}),
+        "calibration_profile_id":profile_id,"raw_detections":raw_detections,
+        "lane":lane_value(lane)}),
     ))
 }
 
@@ -905,12 +1203,13 @@ fn read_points(
     Ok(points)
 }
 
-/// Shots that enter statistics (valid status, docs/12 §1).
+/// Shots that enter statistics (valid status, docs/12 §1). Calibration
+/// shots are not in the results (FR-CAL-010).
 fn valid_shots(snapshot: &Snapshot) -> Vec<AnalysisShot> {
     snapshot
         .shots
         .iter()
-        .filter(|shot| shot.counts_in_statistics())
+        .filter(|shot| shot.counts_in_results())
         .map(analysis_shot)
         .collect()
 }
@@ -968,11 +1267,15 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         .map_err(error)?
         .is_some();
     if !exists {
-        let preset = snapshot
-            .preset_id
-            .as_deref()
-            .and_then(crate::presets::document)
-            .map(|preset| preset.to_string());
+        // The preset that the engine runs (FR-MOD-005). A later change of
+        // a custom preset in `mode_preset` does not change the copy.
+        let preset = request.preset_json.clone().or_else(|| {
+            snapshot
+                .preset_id
+                .as_deref()
+                .and_then(crate::presets::document)
+                .map(|preset| preset.to_string())
+        });
         transaction
             .execute(
                 "INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,
@@ -989,7 +1292,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                     target,
                     env!("CARGO_PKG_VERSION"),
                     preset,
-                    serde_json::to_string(request.settings.as_ref()).map_err(error)?,
+                    session_settings_json(&request.settings)?,
                     snapshot.shooter_id,
                     snapshot.equipment_id,
                     snapshot.discipline_id,
@@ -1003,6 +1306,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
             &format!(
                 "UPDATE session SET title=?2,status=?3,duration_us=?4,snapshot_json=?5,
                 updated_utc={now},preview=?6,projectile_mm=?7,summary_json=?8,computed_with=?9,
+                notes=?11,tags_json=?12,conditions_json=?13,
                 ended_utc=CASE WHEN ?3 IN ('ended','recovered') THEN coalesce(ended_utc,{now}) END,
                 discard_after_utc=CASE WHEN ?10 IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now',?10) END
                 WHERE id=?1",
@@ -1018,7 +1322,10 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                 snapshot.projectile_mm,
                 summary,
                 oosst_core::VERSION,
-                discard_after
+                discard_after,
+                snapshot.notes,
+                serde_json::to_string(&snapshot.tags).map_err(error)?,
+                serde_json::to_string(&snapshot.conditions).map_err(error)?
             ],
         )
         .map_err(error)?;
@@ -1033,6 +1340,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     )?;
     calibration::resolve_shots(&transaction, id)?;
     writer.aim.write(&transaction, request)?;
+    writer.streams.write(&transaction, request)?;
     // A retroactive zero correction of the live session copies the
     // versions in its scope with Z + Δ, so a recompute from raw
     // detections gives the moved samples (docs/16 §4.7a).

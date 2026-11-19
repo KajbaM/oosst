@@ -1,52 +1,46 @@
 import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import CalibrationWizard from './CalibrationWizard';
 import { t } from './i18n';
-import type { PreviewOrientation } from './previewOrientation';
-import { boundsAt, defaultAt, enumAt } from './settingsSchema';
-
-interface CalibrationVersion {
-  id: string;
-  created_utc: string;
-  reason: string;
-  params: { orientation: Omit<PreviewOrientation, 'roll_deg'>; roll_deg: number; zero_mm: [number, number] };
-}
-interface CurrentCalibration {
-  profile: { id: string };
-  version: CalibrationVersion | null;
-}
+import {
+  DEFAULT_ORIENTATION as DEFAULT,
+  fetchCurrentCalibration,
+  orientationOf,
+  type CalibrationVersion,
+  type CurrentCalibration,
+  type PreviewOrientation,
+} from './previewOrientation';
+import { boundsAt, enumAt } from './settingsSchema';
 
 const ROLL = boundsAt('calibration.roll_deg');
 const ROTATIONS = enumAt<number>('orientation.rotate');
-/** The camera path without a version uses the default orientation and roll (docs/10 §8). */
-const DEFAULT: PreviewOrientation = {
-  rotate: defaultAt<number>('orientation.rotate'),
-  mirror_h: defaultAt<boolean>('orientation.mirror_h'),
-  mirror_v: defaultAt<boolean>('orientation.mirror_v'),
-  roll_deg: defaultAt<number>('calibration.roll_deg'),
-};
-
-function orientationOf(version: CalibrationVersion | null): PreviewOrientation {
-  return version ? { ...version.params.orientation, roll_deg: version.params.roll_deg } : DEFAULT;
-}
 
 /**
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
  * current equipment profile and the target, and the version history. Each
  * apply creates a calibration version (FR-CAL-002, FR-CAL-005, FR-CAL-015).
+ * The calibration wizard runs here too (FR-CAL-007).
  */
 export default function CalibrationSettings({
   targetId,
+  deviceId,
   onOrientation,
+  wizard = true,
 }: {
   targetId: string;
+  deviceId: string;
   onOrientation: (orientation: PreviewOrientation) => void;
+  /** False hides the wizard: only the owner runs it (FR-NET-003). */
+  wizard?: boolean;
 }) {
   const [draft, setDraft] = useState<PreviewOrientation>(DEFAULT);
   const [roll, setRoll] = useState(String(DEFAULT.roll_deg));
   const [versions, setVersions] = useState<CalibrationVersion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A stored wizard version loads the versions again.
+  const [generation, setGeneration] = useState(0);
 
   async function load(current: CurrentCalibration | null) {
     const orientation = orientationOf(current?.version ?? null);
@@ -62,16 +56,12 @@ export default function CalibrationSettings({
 
   useEffect(() => {
     setError('');
-    void fetch(`/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(targetId)}`)
-      .then(async (response) => {
-        if (response.status === 404) return load(null);
-        if (!response.ok) throw new Error(await response.text());
-        return load((await response.json()) as CurrentCalibration);
-      })
+    void fetchCurrentCalibration(targetId)
+      .then(load)
       .catch((reason: unknown) => setError(t('calibration.loadError', { message: errorMessage(reason) })));
     // `load` changes on each render; the target is the only input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetId]);
+  }, [targetId, generation]);
 
   const rollValue = Number(roll);
   const rollValid = roll.trim() !== '' && rollValue >= ROLL.min && rollValue <= ROLL.max;
@@ -114,6 +104,7 @@ export default function CalibrationSettings({
         <label>
           {t('calibration.rotate')}
           <select
+            data-setting-key="orientation.rotate"
             value={draft.rotate}
             onChange={(event) => setDraft({ ...draft, rotate: Number(event.target.value) })}
           >
@@ -127,6 +118,7 @@ export default function CalibrationSettings({
         <label>
           <input
             type="checkbox"
+            data-setting-key="orientation.mirror_h"
             checked={draft.mirror_h}
             onChange={(event) => setDraft({ ...draft, mirror_h: event.target.checked })}
           />
@@ -135,6 +127,7 @@ export default function CalibrationSettings({
         <label>
           <input
             type="checkbox"
+            data-setting-key="orientation.mirror_v"
             checked={draft.mirror_v}
             onChange={(event) => setDraft({ ...draft, mirror_v: event.target.checked })}
           />
@@ -143,6 +136,7 @@ export default function CalibrationSettings({
         <label>
           {t('calibration.roll')}
           <input
+            data-setting-key="calibration.roll_deg"
             type="number"
             min={ROLL.min}
             max={ROLL.max}
@@ -180,6 +174,13 @@ export default function CalibrationSettings({
         <div className="settings-warning" role="alert">
           {error}
         </div>
+      )}
+      {wizard && (
+        <CalibrationWizard
+          targetId={targetId}
+          deviceId={deviceId}
+          onVersion={() => setGeneration((value) => value + 1)}
+        />
       )}
     </section>
   );

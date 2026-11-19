@@ -30,6 +30,8 @@ interface Props {
   onPoint: (point: AimPoint) => void;
   onCancel: () => void;
   onApplied?: (snapshot: Snapshot) => void;
+  /** The first selected scope of the prompt (FR-COACH-008). The default is `from_shot`. */
+  initialScope?: CorrectionScope;
   /**
    * A stored session (History): the last of `shots` is the corrected shot,
    * `laterShots` shots follow it, and `submit` applies the correction.
@@ -54,21 +56,19 @@ const SCOPES: {
 }[] = [
   {
     value: 'from_shot',
-    label: 'Last shot and following shots',
-    describe: (_preview, last) =>
-      `Only shot ${last} moves. Earlier shots keep their positions; every following shot uses the corrected calibration.`,
+    label: t('correction.lastShotFollowingShots'),
+    describe: (_preview, last) => t('correction.onlyShotMovesEarlier', { last }),
   },
   {
     value: 'series',
-    label: 'Current series',
+    label: t('correction.currentSeries'),
     describe: (preview, last, first) =>
-      `Shots ${first}–${last} of this series move (${preview.moved_shots}), and following shots use the corrected calibration.`,
+      t('correction.shotsSeriesMoveFollowing', { first, last, moved_shots: preview.moved_shots }),
   },
   {
     value: 'session',
-    label: 'All shots in this session (reposition)',
-    describe: (preview) =>
-      `All ${preview.moved_shots} shots and their traces move by the same offset, as if the calibration had been right from the start.`,
+    label: t('correction.allShotsSessionReposition'),
+    describe: (preview) => t('correction.allShotsTheirTraces', { moved_shots: preview.moved_shots }),
   },
 ];
 
@@ -103,12 +103,13 @@ export default function ShotCorrection({
   onPoint,
   onCancel,
   onApplied,
+  initialScope = 'from_shot',
   stored,
 }: Props) {
   const last = shots.at(-1);
   const [step, setStep] = useState(NUDGE_DEFAULT);
   const [confirming, setConfirming] = useState(false);
-  const [scope, setScope] = useState<CorrectionScope>('from_shot');
+  const [scope, setScope] = useState<CorrectionScope>(initialScope);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const targetJson = useMemo(() => JSON.stringify(target), [target]);
@@ -164,7 +165,7 @@ export default function ShotCorrection({
         onApplied?.(result.session);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Correction failed');
+      setError(reason instanceof Error ? reason.message : t('correction.correctionFailed'));
     } finally {
       setBusy(false);
     }
@@ -173,70 +174,70 @@ export default function ShotCorrection({
   if (!last) return null;
   return (
     <>
-      <section className="correction-bar" aria-label="Shot correction">
+      <section className="correction-bar" aria-label={t('correction.shotCorrection')}>
         <div className="correction-heading">
-          <strong>Correct shot {shotLabel(last, false)}</strong>
-          <span>Click or drag on the target where the shot actually landed, or nudge it.</span>
+          <strong>{t('correction.correctShot', { shotLabel: shotLabel(last, false) })}</strong>
+          <span>{t('correction.clickDragTargetWhere')}</span>
         </div>
-        <div className="correction-readout" role="status" aria-label="Correction offset">
+        <div className="correction-readout" role="status" aria-label={t('correction.correctionOffset')}>
           <span>
-            Δx <b>{signed(current?.plan.dx_mm ?? 0)}</b>
+            {t('correction.x')} <b>{signed(current?.plan.dx_mm ?? 0)}</b>
           </span>
           <span>
-            Δy <b>{signed(current?.plan.dy_mm ?? 0)}</b> mm
+            {t('correction.y')} <b>{signed(current?.plan.dy_mm ?? 0)}</b> {t('unit.mm')}
           </span>
           <span>
             {formatScore(last.score_tenths)} →{' '}
             <b>{current ? formatScore(current.score.score_tenths) : '--'}</b>
           </span>
         </div>
-        <div className="correction-nudge" role="group" aria-label="Nudge corrected shot">
+        <div className="correction-nudge" role="group" aria-label={t('correction.nudgeCorrectedShot')}>
           <button
             className="button button-secondary icon-button"
-            aria-label="Nudge left"
+            aria-label={t('correction.nudgeLeft')}
             onClick={() => nudge(-1, 0)}
           >
             <ArrowLeft size={14} />
           </button>
           <button
             className="button button-secondary icon-button"
-            aria-label="Nudge up"
+            aria-label={t('correction.nudgeUp')}
             onClick={() => nudge(0, 1)}
           >
             <ArrowUp size={14} />
           </button>
           <button
             className="button button-secondary icon-button"
-            aria-label="Nudge down"
+            aria-label={t('correction.nudgeDown')}
             onClick={() => nudge(0, -1)}
           >
             <ArrowDown size={14} />
           </button>
           <button
             className="button button-secondary icon-button"
-            aria-label="Nudge right"
+            aria-label={t('correction.nudgeRight')}
             onClick={() => nudge(1, 0)}
           >
             <ArrowRight size={14} />
           </button>
           <select
-            aria-label="Nudge step"
+            aria-label={t('correction.nudgeStep')}
             value={step}
             onChange={(event) => setStep(Number(event.target.value))}
           >
             {NUDGE_STEPS.map((value) => (
               <option key={value} value={value}>
-                {value} mm
+                {t('unit.mmValue', { value: value })}
               </option>
             ))}
           </select>
         </div>
         <div className="correction-actions">
           <button className="button button-primary" disabled={!moved} onClick={() => setConfirming(true)}>
-            <Check size={15} /> Apply…
+            <Check size={15} /> {t('correction.apply')}
           </button>
           <button className="button button-secondary" onClick={onCancel}>
-            <X size={15} /> Cancel
+            <X size={15} /> {t('correction.cancel')}
           </button>
         </div>
       </section>
@@ -251,7 +252,7 @@ export default function ShotCorrection({
         >
           <form
             className="session-dialog correction-dialog"
-            aria-label="Apply shot correction"
+            aria-label={t('correction.applyShotCorrection')}
             onSubmit={(event) => {
               event.preventDefault();
               void apply();
@@ -259,18 +260,21 @@ export default function ShotCorrection({
           >
             <div className="dialog-heading">
               <div>
-                <span className="eyebrow">CALIBRATION</span>
-                <h2>Apply shot correction</h2>
+                <span className="eyebrow">{t('correction.calibration')}</span>
+                <h2>{t('correction.applyShotCorrection')}</h2>
               </div>
             </div>
             <p className="dialog-hint">
-              Shot {shotLabel(last, false)} moves by {signed(current.plan.dx_mm)},{' '}
-              {signed(current.plan.dy_mm)} mm ({Math.hypot(current.plan.dx_mm, current.plan.dy_mm).toFixed(2)}{' '}
-              mm) and scores {formatScore(current.score.score_tenths)}. Which shots should the new calibration
-              apply to?
+              {t('correction.shotMoves', {
+                shot: shotLabel(last, false),
+                dx: signed(current.plan.dx_mm),
+                dy: signed(current.plan.dy_mm),
+                distance: Math.hypot(current.plan.dx_mm, current.plan.dy_mm).toFixed(2),
+                score: formatScore(current.score.score_tenths),
+              })}
             </p>
             <fieldset className="correction-scopes">
-              <legend>Apply to</legend>
+              <legend>{t('correction.applyTo')}</legend>
               {SCOPES.map((option) => {
                 const optionPreview = preview(option.value);
                 return (
@@ -308,14 +312,13 @@ export default function ShotCorrection({
             </fieldset>
             {stored && <p className="dialog-hint">{t('correction.stored.note')}</p>}
             {!stored && inputMode === 'camera' && (
-              <p className="dialog-hint">
-                The camera zero offset for this target is updated, so later sessions use it too.
-              </p>
+              <p className="dialog-hint">{t('correction.cameraZeroOffsetTarget')}</p>
             )}
             {current.plan.large && (
               <div className="dialog-error" role="alert">
-                This correction is larger than the ring-8 radius ({current.large_limit_mm.toFixed(1)} mm). The
-                camera mount may have moved: consider finding the target and locking the scale again instead.
+                {t('correction.correctionLargerThanRing', {
+                  large_limit_mm: current.large_limit_mm.toFixed(1),
+                })}
               </div>
             )}
             {error && (
@@ -325,10 +328,10 @@ export default function ShotCorrection({
             )}
             <div className="dialog-actions">
               <button type="button" className="button button-secondary" onClick={() => setConfirming(false)}>
-                Back
+                {t('correction.back')}
               </button>
               <button className="button button-primary" type="submit" disabled={busy}>
-                <Check size={15} /> Apply correction
+                <Check size={15} /> {t('correction.applyCorrection')}
               </button>
             </div>
           </form>

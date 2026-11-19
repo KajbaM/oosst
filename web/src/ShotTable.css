@@ -48,8 +48,12 @@
   white-space: nowrap;
   background: var(--panel);
 }
-.table-scroll th.row-actions {
+/* The sticky header row stays above the sticky action cells when the list scrolls (FR-REP-002). */
+.table-scroll th {
   z-index: 2;
+}
+.table-scroll th.row-actions {
+  z-index: 3;
 }
 .table-scroll tr.selected td {
   background: var(--row-selected);

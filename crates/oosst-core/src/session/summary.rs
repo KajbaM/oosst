@@ -21,9 +21,9 @@ pub struct Totals {
 }
 
 impl Totals {
-    /// Adds `shot` when its status is `valid`.
+    /// Adds `shot` when it counts in statistics (`valid`).
     pub fn add(&mut self, shot: &Shot) {
-        if shot.status != ShotStatus::Valid {
+        if !shot.status.counts_in_statistics() {
             return;
         }
         self.shots += 1;
@@ -59,6 +59,10 @@ pub struct PhaseTotals {
     pub by_kind: BTreeMap<ShotKind, Totals>,
 }
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 /// Session summary data (docs/12 §7). Metric averages and episodes are
 /// computed by the metrics module, not here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +77,11 @@ pub struct SessionSummary {
     pub worst_match_series: Option<usize>,
     pub deleted_shots: u32,
     pub unscored_shots: u32,
+    /// Shots the user excluded from statistics (FR-SES-005). Summaries
+    /// stored before this field read 0. The field is left out when it is 0,
+    /// so stored summaries keep their form (A12).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub excluded_shots: u32,
     pub out_of_window_shots: u32,
     pub rejected: BTreeMap<RejectReason, u32>,
     pub active_us: i64,
@@ -90,7 +99,7 @@ pub fn totals_by_kind(state: &SessionState) -> BTreeMap<ShotKind, Totals> {
 pub fn totals_by_kind_of(shots: &[Shot]) -> BTreeMap<ShotKind, Totals> {
     let mut map: BTreeMap<ShotKind, Totals> = BTreeMap::new();
     for shot in shots {
-        if shot.status == ShotStatus::Valid {
+        if shot.status.counts_in_statistics() {
             map.entry(shot.kind).or_default().add(shot);
         }
     }
@@ -103,9 +112,11 @@ pub fn series_rows(state: &SessionState) -> Vec<SeriesRow> {
 }
 
 /// Derived series rows of a shot list (FR-SES-007, FR-DATA-007).
+/// Calibration shots are in no series (FR-CAL-010).
 pub fn series_rows_of(shots: &[Shot]) -> Vec<SeriesRow> {
     let mut map: BTreeMap<(usize, ShotKind, u32), SeriesRow> = BTreeMap::new();
-    for shot in shots.iter().filter(|s| s.status != ShotStatus::Deleted) {
+    let in_series = |s: &&Shot| s.status != ShotStatus::Deleted && s.kind != ShotKind::Calibration;
+    for shot in shots.iter().filter(in_series) {
         let row = map
             .entry((shot.run, shot.kind, shot.series_index))
             .or_insert_with(|| SeriesRow {
@@ -131,7 +142,7 @@ pub fn phase_totals(state: &SessionState) -> Vec<PhaseTotals> {
             let (phase_index, phase) = state.step_phase(r.step)?;
             let mut by_kind: BTreeMap<ShotKind, Totals> = BTreeMap::new();
             for shot in state.shots.iter().filter(|s| s.run == run) {
-                if shot.status == ShotStatus::Valid {
+                if shot.status.counts_in_statistics() {
                     by_kind.entry(shot.kind).or_default().add(shot);
                 }
             }
@@ -143,6 +154,12 @@ pub fn phase_totals(state: &SessionState) -> Vec<PhaseTotals> {
             })
         })
         .collect()
+}
+
+/// The informative final elimination points emitted so far (FR-MOD-006):
+/// match shot numbers in increasing order.
+pub fn elimination_points(state: &SessionState) -> Vec<u32> {
+    state.eliminations.iter().copied().collect()
 }
 
 /// Active session time (excluding pauses) and paused time up to engine time.
@@ -167,6 +184,7 @@ pub fn summary(state: &SessionState) -> SessionSummary {
         ring_counts: BTreeMap::new(),
         deleted_shots: 0,
         unscored_shots: 0,
+        excluded_shots: 0,
         out_of_window_shots: 0,
         rejected: state.rejections.clone(),
         active_us,
@@ -202,7 +220,7 @@ pub fn resummarize(previous: &SessionSummary, shots: &[Shot]) -> SessionSummary 
 fn derive_shot_parts(summary: &mut SessionSummary, shots: &[Shot]) {
     let series = series_rows_of(shots);
     let mut ring_counts: BTreeMap<ShotKind, BTreeMap<u32, u32>> = BTreeMap::new();
-    for shot in shots.iter().filter(|s| s.status == ShotStatus::Valid) {
+    for shot in shots.iter().filter(|s| s.status.counts_in_statistics()) {
         *ring_counts
             .entry(shot.kind)
             .or_default()
@@ -224,6 +242,7 @@ fn derive_shot_parts(summary: &mut SessionSummary, shots: &[Shot]) {
     summary.ring_counts = ring_counts;
     summary.deleted_shots = count(&|s| s.status == ShotStatus::Deleted);
     summary.unscored_shots = count(&|s| s.status == ShotStatus::Unscored);
+    summary.excluded_shots = count(&|s| s.status == ShotStatus::Excluded);
     summary.out_of_window_shots = count(&|s| s.out_of_window && s.status != ShotStatus::Deleted);
 }
 
@@ -247,6 +266,12 @@ pub struct TimerView {
     pub elapsed_us: Option<i64>,
     pub remaining_us: Option<i64>,
     pub window: Option<WindowView>,
+    /// Shots still needed to fill the phase quota (FR-LIVE-005); `None`
+    /// when the phase has no quota. Older stored views read `None`. The
+    /// field is left out when it is `None`, so stored views keep their form
+    /// (A12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shots_left: Option<u32>,
     pub timer_running: bool,
     pub active_us: i64,
     pub preview: bool,
@@ -264,6 +289,7 @@ pub fn timer_view(state: &SessionState) -> TimerView {
         elapsed_us: None,
         remaining_us: None,
         window: None,
+        shots_left: None,
         timer_running: false,
         active_us,
         preview: state.preview,
@@ -282,6 +308,10 @@ pub fn timer_view(state: &SessionState) -> TimerView {
         Some((_, phase)) => {
             view.kind = Some(StepKind::Phase(phase.kind));
             view.label = Some(phase.label.clone());
+            let run_index = state.runs.len().saturating_sub(1);
+            view.shots_left = phase
+                .quota()
+                .map(|quota| quota.saturating_sub(state.quota_count(run_index)));
         }
         None => {
             view.kind = Some(StepKind::TargetSwap);

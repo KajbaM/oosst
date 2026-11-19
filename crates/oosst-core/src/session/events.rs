@@ -36,7 +36,8 @@ pub enum RejectReason {
     OutOfWindow,
 }
 
-/// Shot status (docs/12 §1). `excluded` is not produced by this engine yet.
+/// Shot status (docs/12 §1, FR-SES-005). The user sets `excluded` with
+/// `shot.exclude` and clears it with `shot.include`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShotStatus {
@@ -44,6 +45,25 @@ pub enum ShotStatus {
     Deleted,
     Unscored,
     Excluded,
+}
+
+impl ShotStatus {
+    /// The one rule for totals, statistics, scores and metrics (docs/12
+    /// §1, docs/16 §4.6): only `valid` shots count. Deleted, unscored and
+    /// excluded shots stay in the shot list but do not count.
+    pub fn counts_in_statistics(self) -> bool {
+        self == Self::Valid
+    }
+
+    /// The status of a shot that is not deleted or excluded: `valid` with
+    /// a score, else `unscored`.
+    pub fn scored(score: Option<ShotScore>) -> Self {
+        if score.is_some() {
+            Self::Valid
+        } else {
+            Self::Unscored
+        }
+    }
 }
 
 /// Engine-assigned shot id (index in [`super::SessionState::shots`]).
@@ -107,20 +127,53 @@ pub struct Shot {
 }
 
 impl Shot {
+    /// Excludes the shot from statistics or includes it again (FR-SES-005,
+    /// docs/17 §3.7 `shot.exclude` / `shot.include`). It changes only the
+    /// status; the caller re-derives the counted values. Returns the audit
+    /// action of the change. A deleted shot cannot change: restore it first.
+    pub fn set_excluded(&mut self, excluded: bool) -> Result<AuditAction, SessionError> {
+        match (self.status, excluded) {
+            (ShotStatus::Deleted, _) => Err(SessionError::ShotAlreadyDeleted(self.id)),
+            (ShotStatus::Excluded, true) => Err(SessionError::ShotAlreadyExcluded(self.id)),
+            (ShotStatus::Excluded, false) => {
+                self.status = ShotStatus::scored(self.score);
+                Ok(AuditAction::Include)
+            }
+            (_, false) => Err(SessionError::ShotNotExcluded(self.id)),
+            (_, true) => {
+                self.status = ShotStatus::Excluded;
+                Ok(AuditAction::Exclude)
+            }
+        }
+    }
+
+    /// Values used for totals (docs/16 §4.3): the score of a shot that
+    /// counts in statistics, else 0. A shot outside its window counts 0
+    /// under the `zero` policy (docs/12 §3.1).
+    pub fn counted_values(&self, policy: crate::settings::OutOfWindowPolicy) -> (u32, u32) {
+        let zeroed = self.out_of_window && policy == crate::settings::OutOfWindowPolicy::Zero;
+        match self.score {
+            Some(s) if self.status.counts_in_statistics() && !zeroed => {
+                (u32::from(s.score_int), u32::from(s.score_tenths))
+            }
+            _ => (0, 0),
+        }
+    }
+
     /// Recompute (FR-DATA-007, docs/16 §6): sets a new score and keeps the
     /// stored counting decision. A valid out-of-window shot that counted 0
     /// with a non-zero score was zeroed by the phase policy and stays at 0;
     /// any other valid shot counts its new score. Shots that are not valid
     /// count 0.
     pub fn rescore(&mut self, score: ShotScore) {
-        let zeroed = self.status == ShotStatus::Valid
+        let zeroed = self.status.counts_in_statistics()
             && self.out_of_window
             && self.counted_int == 0
             && self.counted_tenths == 0
             && self
                 .score
                 .is_some_and(|s| s.score_int > 0 || s.score_tenths > 0);
-        let counts = self.status == ShotStatus::Valid && !zeroed;
+        let counts = self.status.counts_in_statistics() && !zeroed;
         self.score = Some(score);
         (self.counted_int, self.counted_tenths) = if counts {
             (u32::from(score.score_int), u32::from(score.score_tenths))
@@ -159,6 +212,10 @@ pub enum AuditAction {
     Delete,
     Restore,
     ChangeKind,
+    /// `shot.exclude`: the shot leaves the statistics (FR-SES-005).
+    Exclude,
+    /// `shot.include`: the excluded shot counts again (FR-SES-005).
+    Include,
     /// A recalibration or placement correction rescored the shot.
     Rescore,
 }
@@ -199,6 +256,10 @@ pub enum Command {
     },
     /// `session.phase.next`: ends a phase whose `end_when` lists `manual`.
     NextPhase,
+    /// The calibration wizard starts during a session (docs/12 §3.5,
+    /// FR-CAL-007): the free phase ends, a calibration phase runs, and then
+    /// a new run of the free phase follows.
+    EnterCalibration,
     /// `timer.skip`: skips a non-shooting wait.
     Skip,
     /// Shooter confirms the new target face (docs/12 §3.4).
@@ -226,6 +287,14 @@ pub enum Command {
     },
     /// `shot.delete`.
     Delete {
+        shot_id: ShotId,
+    },
+    /// `shot.exclude` (FR-SES-005).
+    Exclude {
+        shot_id: ShotId,
+    },
+    /// `shot.include` (FR-SES-005).
+    Include {
         shot_id: ShotId,
     },
     /// FR-SES-011.
@@ -390,10 +459,14 @@ pub enum SessionError {
     UnknownShot(ShotId),
     ShotNotDeleted(ShotId),
     ShotAlreadyDeleted(ShotId),
+    ShotNotExcluded(ShotId),
+    ShotAlreadyExcluded(ShotId),
     /// Restoring the shot would exceed its window under the `reject` policy.
     WindowFull(ShotId),
     DiscardNotConfirmed,
     DiscardWindowExpired,
+    /// Only a free phase can change to a calibration phase.
+    CalibrationNotAllowed,
 }
 
 impl fmt::Display for SessionError {
@@ -427,6 +500,8 @@ impl fmt::Display for SessionError {
             Self::UnknownShot(id) => write!(f, "unknown shot {}", id.0),
             Self::ShotNotDeleted(id) => write!(f, "shot {} is not deleted", id.0),
             Self::ShotAlreadyDeleted(id) => write!(f, "shot {} is already deleted", id.0),
+            Self::ShotNotExcluded(id) => write!(f, "shot {} is not excluded", id.0),
+            Self::ShotAlreadyExcluded(id) => write!(f, "shot {} is already excluded", id.0),
             Self::WindowFull(id) => write!(
                 f,
                 "restoring shot {} would exceed its window under the reject policy",
@@ -434,6 +509,9 @@ impl fmt::Display for SessionError {
             ),
             Self::DiscardNotConfirmed => f.write_str("discard needs confirm: true"),
             Self::DiscardWindowExpired => f.write_str("the discard undo window has expired"),
+            Self::CalibrationNotAllowed => {
+                f.write_str("a calibration phase can only start from a free phase")
+            }
         }
     }
 }

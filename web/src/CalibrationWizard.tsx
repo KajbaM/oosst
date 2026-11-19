@@ -1,0 +1,478 @@
+import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Wand2, XCircle } from 'lucide-react';
+import { errorMessage, requestJson } from './api';
+import { t, type MessageKey } from './i18n';
+import './CalibrationWizard.css';
+
+/** The wizard steps in chain order (FR-CAL-007, docs/13 §7.5). */
+const STEPS = ['orientation', 'image_quality', 'scale_lock', 'roll', 'tap_test', 'zeroing'] as const;
+type Step = (typeof STEPS)[number];
+type Status = 'pending' | 'active' | 'passed' | 'skipped';
+
+interface Orientation {
+  rotate: number;
+  mirror_h: boolean;
+  mirror_v: boolean;
+}
+/** The wizard view of the station (`oosst_core::wizard::WizardView`). */
+export interface WizardView {
+  single: boolean;
+  steps: { step: Step; status: Status }[];
+  current: Step | null;
+  orientation_phase: 'right' | 'up' | 'done' | null;
+  orientation: { right_ok: boolean; up_ok: boolean; proposal: Orientation | null } | null;
+  scale_lock: {
+    samples: number;
+    median_r_px: number;
+    iqr_r_px: number;
+    spread: number;
+    r_ref_mm: number;
+    s_locked: number;
+    stable: boolean;
+    duration_us: number;
+  } | null;
+  roll_phase: 'horizontal' | 'vertical' | 'done' | null;
+  roll: {
+    roll_deg: number;
+    horizontal_samples: number;
+    vertical_axis_deg: number | null;
+    vertical_ok: boolean | null;
+  } | null;
+  tap_test: {
+    taps: { audio_onset_us: number; delta_us: number | null }[];
+    ignored: number;
+    result: {
+      av_offset_us: number;
+      mad_us: number;
+      taps: number;
+      accepted: boolean;
+      max_mad_us: number;
+    } | null;
+  } | null;
+  zeroing: {
+    required: number;
+    shots: [number, number][];
+    result: {
+      mpi_mm: [number, number];
+      delta_mm: [number, number];
+      zero_mm: [number, number];
+      large: boolean;
+    } | null;
+  } | null;
+  samples_used: number;
+  finished: boolean;
+}
+/** `GET /api/v1/calibration/wizard` (docs/17 §4.3). */
+export interface WizardState {
+  active: boolean;
+  session_id: string | null;
+  target_id: string | null;
+  storage: { stored: boolean; message: string | null } | null;
+  wizard: WizardView | null;
+  version: { reason: string } | null;
+}
+
+const PATH = '/api/v1/calibration/wizard';
+/** Poll period of the wizard state while the wizard runs. */
+const POLL_MS = 400;
+const mm = (value: number) => value.toFixed(2);
+const ms = (us: number) => (us / 1000).toFixed(1);
+
+function Check({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <li className={ok ? 'wizard-check wizard-pass' : 'wizard-check wizard-fail'}>
+      {ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+      <span>{label}</span>
+      <strong>{t(ok ? 'wizard.pass' : 'wizard.fail')}</strong>
+    </li>
+  );
+}
+
+function Advice({ text }: { text: string }) {
+  return (
+    <div className="settings-warning" role="alert">
+      {text}
+    </div>
+  );
+}
+
+/** The screen of the active step: instruction, measurements and pass/fail indicators. */
+function StepScreen({ view }: { view: WizardView }) {
+  const waiting = <p className="wizard-waiting">{t('wizard.waiting', { samples: view.samples_used })}</p>;
+  switch (view.current) {
+    case 'orientation': {
+      const result = view.orientation;
+      if (!result)
+        return (
+          <p className="wizard-instruction">
+            {t(view.orientation_phase === 'up' ? 'wizard.orientation.up' : 'wizard.orientation.right')}
+          </p>
+        );
+      return (
+        <>
+          <ul className="wizard-checks">
+            <Check ok={result.right_ok} label={t('wizard.orientation.rightMove')} />
+            <Check ok={result.up_ok} label={t('wizard.orientation.upMove')} />
+          </ul>
+          {result.proposal ? (
+            <p className="wizard-result">
+              {t('wizard.orientation.proposal', {
+                rotate: result.proposal.rotate,
+                mirrorH: t(result.proposal.mirror_h ? 'wizard.yes' : 'wizard.no'),
+                mirrorV: t(result.proposal.mirror_v ? 'wizard.yes' : 'wizard.no'),
+              })}
+            </p>
+          ) : (
+            <Advice text={t('wizard.orientation.noProposal')} />
+          )}
+        </>
+      );
+    }
+    case 'image_quality':
+      return <p className="wizard-instruction">{t('wizard.imageQuality.placeholder')}</p>;
+    case 'scale_lock': {
+      const result = view.scale_lock;
+      if (!result)
+        return (
+          <>
+            <p className="wizard-instruction">{t('wizard.scale.instruction')}</p>
+            {waiting}
+          </>
+        );
+      return (
+        <>
+          <p className="wizard-result">
+            {t('wizard.scale.report', {
+              samples: result.samples,
+              seconds: (result.duration_us / 1e6).toFixed(1),
+              median: result.median_r_px.toFixed(2),
+              iqr: result.iqr_r_px.toFixed(2),
+              spread: (result.spread * 100).toFixed(2),
+            })}
+          </p>
+          <p className="wizard-result">
+            {t('wizard.scale.locked', { scale: result.s_locked.toFixed(4), rref: result.r_ref_mm })}
+          </p>
+          <ul className="wizard-checks">
+            <Check ok={result.stable} label={t('wizard.scale.stable')} />
+          </ul>
+          {!result.stable && <Advice text={t('wizard.scale.unstable')} />}
+        </>
+      );
+    }
+    case 'roll': {
+      const result = view.roll;
+      return (
+        <>
+          {view.roll_phase !== 'done' && (
+            <p className="wizard-instruction">
+              {t(view.roll_phase === 'vertical' ? 'wizard.roll.vertical' : 'wizard.roll.horizontal')}
+            </p>
+          )}
+          {result && (
+            <p className="wizard-result">
+              {t('wizard.roll.result', {
+                roll: result.roll_deg.toFixed(2),
+                samples: result.horizontal_samples,
+              })}
+            </p>
+          )}
+          {result?.vertical_axis_deg != null && result.vertical_ok !== null && (
+            <ul className="wizard-checks">
+              <Check
+                ok={result.vertical_ok}
+                label={t('wizard.roll.vertical.axis', { axis: result.vertical_axis_deg.toFixed(1) })}
+              />
+            </ul>
+          )}
+          {result?.vertical_ok === false && <Advice text={t('wizard.roll.repeat')} />}
+        </>
+      );
+    }
+    case 'tap_test': {
+      const taps = view.tap_test;
+      const result = taps?.result ?? null;
+      return (
+        <>
+          <p className="wizard-instruction">{t('wizard.tap.instruction')}</p>
+          <ol className="wizard-list" aria-label={t('wizard.tap.taps')}>
+            {(taps?.taps ?? []).map((tap, index) => (
+              <li key={tap.audio_onset_us}>
+                {t('wizard.tap.tap', { number: index + 1 })} ·{' '}
+                {tap.delta_us === null
+                  ? t('wizard.tap.noVideo')
+                  : t('wizard.tap.delta', { delta: ms(tap.delta_us) })}
+              </li>
+            ))}
+          </ol>
+          {taps && taps.ignored > 0 && (
+            <p className="wizard-waiting">{t('wizard.tap.ignored', { count: taps.ignored })}</p>
+          )}
+          {result && (
+            <>
+              <p className="wizard-result">
+                {t('wizard.tap.result', {
+                  offset: ms(result.av_offset_us),
+                  mad: ms(result.mad_us),
+                  taps: result.taps,
+                })}
+              </p>
+              <ul className="wizard-checks">
+                <Check ok={result.accepted} label={t('wizard.tap.rule', { max: ms(result.max_mad_us) })} />
+              </ul>
+              {!result.accepted && <Advice text={t('wizard.tap.repeat')} />}
+            </>
+          )}
+        </>
+      );
+    }
+    case 'zeroing': {
+      const zeroing = view.zeroing;
+      if (!zeroing) return null;
+      const result = zeroing.result;
+      return (
+        <>
+          <p className="wizard-instruction">{t('wizard.zero.instruction', { count: zeroing.required })}</p>
+          <p className="wizard-waiting">
+            {t('wizard.zero.shots', { count: zeroing.shots.length, required: zeroing.required })}
+          </p>
+          <ol className="wizard-list" aria-label={t('wizard.step.zeroing')}>
+            {zeroing.shots.map(([x, y], index) => (
+              <li key={index}>{t('wizard.zero.shot', { number: index + 1, x: mm(x), y: mm(y) })}</li>
+            ))}
+          </ol>
+          {result && (
+            <>
+              <p className="wizard-result">
+                {t('wizard.zero.result', {
+                  x: mm(result.mpi_mm[0]),
+                  y: mm(result.mpi_mm[1]),
+                  dx: mm(result.delta_mm[0]),
+                  dy: mm(result.delta_mm[1]),
+                })}
+              </p>
+              <p className="wizard-result">
+                {t('wizard.zero.newZero', { x: mm(result.zero_mm[0]), y: mm(result.zero_mm[1]) })}
+              </p>
+              {result.large && <Advice text={t('wizard.zero.large')} />}
+            </>
+          )}
+        </>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+/** True when the active step has a result that the user can accept. */
+function hasResult(view: WizardView): boolean {
+  switch (view.current) {
+    case 'orientation':
+      return view.orientation !== null;
+    case 'scale_lock':
+      return view.scale_lock !== null;
+    case 'roll':
+      return view.roll?.vertical_ok != null;
+    case 'tap_test':
+      return Boolean(view.tap_test?.result);
+    case 'zeroing':
+      return Boolean(view.zeroing?.result);
+    default:
+      return false;
+  }
+}
+
+/**
+ * Settings → Calibration → Calibration wizard (FR-CAL-007, docs/13 §7.5,
+ * docs/17 §4.3). The station owns the wizard. The panel starts the chain or
+ * one step, shows the live preview beside the active step, and polls the
+ * wizard state while the wizard runs.
+ */
+export default function CalibrationWizard({
+  targetId,
+  deviceId,
+  onVersion,
+}: {
+  targetId: string;
+  deviceId: string;
+  onVersion: () => void;
+}) {
+  const [state, setState] = useState<WizardState | null>(null);
+  const [choice, setChoice] = useState<'chain' | Step>('chain');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      setState(await requestJson<WizardState>(PATH));
+    } catch (reason) {
+      setError(t('wizard.error', { message: errorMessage(reason) }));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  const active = state?.active ?? false;
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => void refresh(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [active, refresh]);
+
+  async function send(path: string, method: string, body?: object) {
+    setBusy(true);
+    setError('');
+    try {
+      const next = await requestJson<WizardState>(path, {
+        method,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      setState(next);
+      if (next.version) {
+        setNotice(t('wizard.stored', { reason: next.version.reason }));
+        onVersion();
+      } else if (path.endsWith('/accept') && next.storage && !next.storage.stored) {
+        setNotice(t('wizard.notStored', { message: next.storage.message ?? '' }));
+      }
+    } catch (reason) {
+      setError(t('wizard.error', { message: errorMessage(reason) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const view = state?.active ? state.wizard : null;
+  const storage = state?.active ? state.storage : null;
+  return (
+    <section className="calibration-wizard" aria-label={t('wizard.title')}>
+      <h3>
+        <Wand2 size={15} /> {t('wizard.title')}
+      </h3>
+      {!view ? (
+        <div className="wizard-start">
+          <p>{t('wizard.intro')}</p>
+          <label>
+            {t('wizard.stepChoice')}
+            <select value={choice} onChange={(event) => setChoice(event.target.value as 'chain' | Step)}>
+              <option value="chain">{t('wizard.allSteps')}</option>
+              {STEPS.map((step) => (
+                <option key={step} value={step}>
+                  {t(`wizard.step.${step}` as MessageKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="button button-primary"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setNotice('');
+              void send(
+                PATH,
+                'POST',
+                choice === 'chain' ? { target_id: targetId } : { target_id: targetId, step: choice },
+              );
+            }}
+          >
+            {t('wizard.start')}
+          </button>
+        </div>
+      ) : (
+        <div className="wizard-layout">
+          <figure className="wizard-preview" aria-label={t('wizard.preview')}>
+            {deviceId ? (
+              <img
+                className="camera-preview-image"
+                src={`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview`}
+                alt={t('wizard.previewAlt')}
+              />
+            ) : (
+              <figcaption>{t('wizard.noCamera')}</figcaption>
+            )}
+          </figure>
+          <div className="wizard-panel">
+            <ol className="wizard-steps" aria-label={t('wizard.progress')}>
+              {view.steps.map(({ step, status }) => (
+                <li
+                  key={step}
+                  className={`wizard-step-${status}`}
+                  aria-current={step === view.current ? 'step' : undefined}
+                >
+                  {t(`wizard.step.${step}` as MessageKey)} · {t(`wizard.status.${status}` as MessageKey)}
+                </li>
+              ))}
+            </ol>
+            {view.current && (
+              <div
+                className="wizard-screen"
+                role="group"
+                aria-label={t(`wizard.step.${view.current}` as MessageKey)}
+              >
+                <h4>{t(`wizard.step.${view.current}` as MessageKey)}</h4>
+                <StepScreen view={view} />
+              </div>
+            )}
+            {view.finished && (
+              <p className="wizard-result" role="status">
+                {t('wizard.finished')}
+              </p>
+            )}
+            {storage && !storage.stored && (
+              <p className="wizard-waiting" role="status">
+                {t('wizard.notStored', { message: storage.message ?? '' })}
+              </p>
+            )}
+            <div className="wizard-actions">
+              {!view.finished && (
+                <>
+                  <button
+                    className="button button-primary"
+                    type="button"
+                    disabled={busy || !hasResult(view)}
+                    onClick={() => void send(`${PATH}/accept`, 'POST')}
+                  >
+                    {t('wizard.accept')}
+                  </button>
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    disabled={busy || view.current === 'image_quality'}
+                    onClick={() => void send(`${PATH}/retry`, 'POST')}
+                  >
+                    {t('wizard.retry')}
+                  </button>
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void send(`${PATH}/skip`, 'POST')}
+                  >
+                    {t('wizard.skip')}
+                  </button>
+                </>
+              )}
+              <button
+                className="button button-danger"
+                type="button"
+                disabled={busy}
+                onClick={() => void send(PATH, 'DELETE')}
+              >
+                {t(view.finished ? 'wizard.close' : 'wizard.stop')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {notice && (
+        <p className="wizard-result" role="status">
+          {notice}
+        </p>
+      )}
+      {error && <Advice text={error} />}
+    </section>
+  );
+}

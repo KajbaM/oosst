@@ -56,6 +56,8 @@ Here W', H' are the frame dimensions before rotation. The oriented frame size (W
 
 **Orientation wizard requirement (FR-CAL-002):** the wizard asks the user to move the muzzle to the right, then up. It checks that the computed aim point moves +x, then +y. If not, it proposes the matching mirror and rotate setting.
 
+*Refined 2026-11-11 (`oosst_core::wizard`):* a move is complete when the raw target centre has moved at least 30 px from the start of the move and then stays still for 300 ms. "Still" means that the samples of the last 300 ms are within 15 % of the move length of the newest sample. The step maps each raw move through the current orientation and roll. The right move must have a positive, dominant x component. The up move must have a positive, dominant y component. If a move fails, the step tries rotate 0, 90, 180 and 270 with and without `mirror_h` (with `mirror_v` false, because `mirror_v` equals `mirror_h` plus 180°) and proposes the first setting that passes both moves. If no setting passes, the step has no proposal and the user repeats the moves.
+
 ---
 
 ## 4. From detection to aim point
@@ -159,6 +161,13 @@ Because focal length and pixel pitch are optional inputs, the camera, lens and F
 
 All procedures are available in the **Calibration wizard** (`13-ui-ux-specification.md` §7.5). Each one can also be run individually. The results are stored in the active **calibration profile** (§9).
 
+**Wizard runtime (FR-CAL-007).** One state machine in the core (`oosst_core::wizard`) runs the steps. It is a pure function of the raw detections, the frame times and the user actions accept, retry and skip.
+- The wizard runs inside a camera session in a calibration phase (`12` §3.5). The session actor owns the wizard and gives it each valid camera sample of the session (raw pixels and frame time).
+- The wizard starts from the parameters that the camera path applies now: the current version, or the camera calibration without a version (§8). Each step starts from the results that the earlier steps accepted.
+- When the user accepts a result that changes the parameters, the station stores a version with reason `wizard`. The version applies from now: the camera path uses it from the next frame, and the session records the version-change event at the time of that frame. Earlier samples keep their version.
+- In simulator mode, the station stores wizard versions only in a library that is not the user's default library (for example, the temporary library of tests and E2E runs). With the default library, the wizard shows the result and states that it is not stored.
+- The REST endpoints are in `17` §4.3. The station sends the wizard state as the `calibration.wizard` message on the `state` channel.
+
 ### 6.1 Orientation (FR-CAL-002)
 See §3. The result is `orientation.*`.
 
@@ -174,10 +183,14 @@ The live preview shows:
 2. The system collects ≥ 100 valid detections in ≥ 1 s.
 3. It sets `s_locked = median(r) / R_ref`. It reports the spread (IQR of r). If IQR/median > 2 %, it warns about unstable detection and suggests improving lighting or focus.
 
+*Implementation status (2026-11-11):* the wizard step (`oosst_core::wizard`, `geometry::scale_lock`) uses the first window that has at least 100 valid detections and spans at least 1 s. The quartiles use linear interpolation between the closest ranks. R_ref is half the black diameter of the target. The warning does not block the result: the user can accept it or do the step again. Accept stores `scale` with `mode: locked`, `s_locked` and `r_ref_mm`. While the step runs, the tracker measures the radius and does not hold it at the expected radius of the camera calibration (`08` §4.2), so the step measures r.
+
 ### 6.4 Roll (FR-CAL-005)
 1. The user slowly sweeps the muzzle horizontally left and right across the target for 3–5 s. The shooter keeps the gun level.
 2. The system computes the principal axis of the a_cam samples (PCA): `φ = atan2(e_y, e_x)` of the major eigenvector, folded into (−45°, 45°].
 3. The system sets `φ`. Then it asks for a vertical sweep and verifies that its principal axis is within 90° ± 5°.
+
+*Implementation status (2026-11-11):* the wizard step finds each sweep as the motion between two still periods. The target centre moves by at least 30 px, and then it stays within 4.5 px for 0.5 s. A motion shorter than 3 s is not a sweep, so the step ignores the move from the end of one sweep to the start of the next sweep. The a_cam samples use the accepted orientation and lens, with no roll and no zero. The vertical sweep is checked after the roll correction (`21` Q-CAL-1). When the check fails, accept is refused, and the user must do the step again. Accept stores `roll_deg`.
 
 ### 6.5 A/V offset (FR-CAL-006)
 Defined in `09-shot-detection-and-av-sync.md` §6 (tap test).
@@ -250,8 +263,11 @@ h = h_eye + (H_target_real − h_eye) · D / D_nom
 - A recalibration of a stored session (§6.7) adds, for each version in force in the scope, a version with the change applied and reason `manual`, with the same event times as a correction. A restore records events of the earlier version at the same times and adds no version.
 - A retroactive zero correction in Live also adds a `last_shot` copy with Z + Δ of each version in force in its scope, for events before the time of the correction. Thus a recompute from raw detections gives the moved samples again.
 - A manual change of the orientation or the roll creates a version with reason `manual` (`17` §4.3). The station refuses it while a session is running or paused, because the samples of the session are not recomputed.
+- An accepted wizard result can change the orientation or the roll during a session, because it applies from now (§6). No sample is recomputed.
+- The first version event of a camera session is at t = 0, when no camera sample came before it. A first version after samples without a version (simulator mode with the wizard) has its event at the time of its first frame.
 - The preview debug channel sends the calibrated centre crosshair of the current version: the raw pixel that gives the aim point (0, 0), that is the inverse transform of (0, 0) (`08` §8.2).
 - Without a version (simulator mode, no library), the station uses the scale and zero of the camera calibration in the station settings file, with the default orientation, roll and reference pixel.
+- The current version is the source of truth for the scale and Z. A nudge, a numeric zero entry, a last-shot correction and a scale lock start from the current version and change only their own values. Thus a later change keeps a wizard MPI zero or scale lock. The station writes Z and the locked scale of each new version to the camera calibration in the settings file, so the import at startup (`16` §4.7a) adds no version with older values. In simulator mode, after the wizard stored a version of the target, a later change also stores a version.
 - Raw detections (u_r, v_r, r) are stored with each camera sample in `aim.v1`. The stream stores the raw frame size and the auto-scale estimate of the camera path (`16` §4.7a). Therefore:
   - a later correction can be applied retroactively (§6.7);
   - analysis tools can compare raw and calibrated values;

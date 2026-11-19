@@ -1,0 +1,432 @@
+/* Coach view panel grid (FR-COACH-001, docs/13 §5.2). */
+.coach-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+}
+.coach-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.coach-toolbar > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.coach-toolbar select {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--soft);
+  background: var(--panel);
+}
+.coach-layout-editor summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+.coach-layout-editor ol {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 8px;
+  list-style: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.coach-layout-editor li {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+}
+.coach-grid {
+  display: grid;
+  gap: 10px;
+  align-items: start;
+}
+.coach-grid.preset-tablet {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.coach-grid.preset-wide {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.coach-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.coach-panel.span-2 {
+  grid-column: span 2;
+}
+.coach-panel.span-3 {
+  grid-column: span 3;
+}
+.coach-panel-title {
+  margin: 0;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+.coach-panel-body {
+  min-width: 0;
+  padding: 8px 12px;
+  overflow: auto;
+}
+/* The target needs a fixed height: the canvas fills its parent. The panel fits the viewport height (FR-UI-007). */
+.coach-panel[data-panel='target'] .coach-panel-body {
+  height: min(760px, calc(100vh - 70px));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.coach-panel[data-panel='target'] .target-stage {
+  min-height: 240px;
+}
+.coach-panel[data-panel='shots'] .coach-panel-body {
+  max-height: 520px;
+}
+.coach-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.coach-session-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+/* A narrow screen has one column; each panel uses the full width. */
+@media (max-width: 720px) {
+  .coach-grid.preset-tablet,
+  .coach-grid.preset-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coach-panel.span-2,
+  .coach-panel.span-3 {
+    grid-column: auto;
+  }
+}
+/* Camera preview and live graphs panels (FR-COACH-002, FR-COACH-004). */
+.coach-camera,
+.coach-graphs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 180px;
+}
+.coach-camera .camera-preview-frame {
+  width: 100%;
+}
+.coach-camera-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.coach-camera-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.coach-camera-bar select {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--soft);
+  background: var(--panel);
+}
+.coach-camera-status {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.coach-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* Notes panel (FR-COACH-005). */
+.coach-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.coach-notes-selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  font-size: 13px;
+}
+.coach-quick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.coach-note-form,
+.coach-note-edit {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.coach-note-form textarea,
+.coach-note-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--soft);
+  background: var(--panel);
+  font: inherit;
+}
+.coach-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.coach-notes-list li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.coach-note-anchor {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.coach-note-text {
+  overflow-wrap: anywhere;
+}
+.coach-note-author {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 11px;
+}
+.coach-note-actions {
+  display: flex;
+  grid-row: 1;
+  grid-column: 3;
+  gap: 4px;
+}
+/* A selectable shot row of the Coach shot table. */
+.table-scroll tr[aria-selected] {
+  cursor: pointer;
+}
+/* Sound event log panel (FR-COACH-006). */
+.coach-sound {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.coach-sound table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.coach-sound th,
+.coach-sound td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.coach-sound .decision-accepted {
+  color: var(--lime);
+}
+.coach-sound .decision-rejected {
+  color: var(--orange);
+  font-weight: 600;
+}
+.coach-sound .promoted {
+  margin-right: 6px;
+  color: var(--lime);
+}
+.coach-sound-wave {
+  display: block;
+}
+.coach-sound-wave path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.coach-sound-wave .onset {
+  stroke: var(--muted);
+  stroke-dasharray: 2 2;
+}
+/* What-if panel (FR-SHOT-012). */
+.coach-whatif-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.coach-whatif-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.coach-whatif-form input {
+  width: 96px;
+}
+/* Calibration panel (FR-COACH-008). The target needs a fixed height: the canvas fills its parent. */
+.coach-calibration {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.coach-calibration-scope,
+.coach-calibration-mpi label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.coach-calibration-mpi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.coach-calibration-mpi input {
+  width: 64px;
+}
+.coach-calibration-result {
+  margin: 0;
+  color: var(--soft);
+  font-size: 12px;
+}
+.coach-calibration-target {
+  height: 480px;
+  display: flex;
+  flex-direction: column;
+}
+/* The grid and the shot drawer (FR-COACH-007). The drawer does not cover a panel. */
+.coach-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.coach-body > .coach-grid {
+  flex: 1;
+  min-width: 0;
+}
+.shot-drawer {
+  position: sticky;
+  top: 10px;
+  flex: 0 0 min(440px, 40%);
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.shot-drawer > * {
+  flex-shrink: 0;
+}
+.shot-drawer-target {
+  min-width: 0;
+}
+.shot-drawer-target .target-stage {
+  min-height: 300px;
+  aspect-ratio: 1;
+}
+.shot-drawer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shot-drawer-heading h2,
+.shot-drawer-notes h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+.shot-drawer-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.shot-drawer-facts dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+.shot-drawer-facts dd {
+  margin: 0;
+  color: var(--soft);
+}
+.shot-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.shot-drawer-notes ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+/* Below 1100 px the drawer is a sheet at the bottom of the screen (FR-UI-007). Space below the grid lets the user scroll each panel above it. */
+@media (max-width: 1100px) {
+  .coach-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .coach-body:has(> .shot-drawer) {
+    padding-bottom: 60vh;
+  }
+  .shot-drawer {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    max-height: 60vh;
+    border-width: 2px 0 0;
+    box-shadow: 0 -8px 24px #0009;
+  }
+  .shot-drawer-target .target-stage {
+    max-height: 40vh;
+  }
+}
+/* The nudge pad is a part of the calibration panel, not a layer above the page. */
+.coach-calibration .nudge-pad {
+  position: static;
+  width: auto;
+  max-width: 340px;
+}

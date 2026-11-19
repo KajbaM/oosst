@@ -196,11 +196,14 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 |---|---|---|
 | `name` | `""` | Informative name |
 | `format` | — | `MJPEG`, `GREY`, `Y16`, `YUYV`, `UYVY`, `NV12` or `I420` |
-| `orientation.rotate` | `0` | Only 0 is accepted (docs/21 Q-SIM-2) |
+| `orientation.rotate` | `0` | 0, 90, 180 or 270: the clockwise `orientation.rotate` setting that makes the frames upright (docs/10 §3, docs/21 Q-SIM-2) |
+| `orientation.mirror_h`, `orientation.mirror_v` | `false` | The mirror settings that make the frames upright |
 | `lighting.blur_sigma` | `1.0` | Optical blur, px |
 | `camera.drop_probability` | `0` | Probability of a driver frame drop (the sequence number jumps) |
 | `camera.jitter_us` | `0` | σ of the frame timestamp error, µs |
 | `camera.ring_lines`, `camera.ring_line_mm` | `true`, `0.2` | White ring lines inside the black area |
+| `camera.ring_numbers` | `true` | Draw the ring numbers when the target has `labels.numbers` (docs/07 §3): scores 1 to 8, in the middle of each ring band, on the four axes, with a height of half the band width. A number has the opposite colour of its background. |
+| `camera.roll_deg` | `0` | Camera roll φ, degrees, counter-clockwise positive, in [−45, 45] (docs/10 §4.5). The ground truth exports it. |
 | `camera.usb_speed_mbps` | `0` | USB link speed of the simulated camera, Mbit/s. 0: no bandwidth limit. With a speed, a mode above the USB budget does not start (FR-CAP-002, docs/21 Q-CAP-2) |
 | `shooter.off_target_s`, `shooter.approach_s` | `[3, 8]`, `[1, 2]` | Phase durations, s (§4.2) |
 | `shooter.follow_through_s` | `1.5` | Follow-through, s |
@@ -208,6 +211,7 @@ The §4.1 fields are required, except where a default is given. Unknown fields a
 | `shooter.corrections_per_s` | `0.3` | Mean rate of step corrections |
 | `shots.count`, `shots.fire_mode`, `shots.recoil` | `10`, `dry`, `false` | Planned shots. A shot after `duration_s` is not planned. |
 | `audio.drift_ppm` | `0` | Sample-clock error against the host clock |
+| `script` | none | A scripted path in place of the shooter model: `path` is a list of `{t_s, x_mm, y_mm}` waypoints of the true aim, with a raised-cosine ease between them. `shots` is a list of `{t_s, jolt_mm, jolt_delay_ms}`. A shot with `jolt_mm` is a tap: the aim moves by the offset at a constant speed in 10 ms and returns in 100 ms. The jolt starts `jolt_delay_ms` (default 0, range ±100) after the shot time; a tap scenario uses it for the jitter of the video delay. `shots.count` must equal the number of script shots. The aim is always in the hold phase. |
 
 Event types (`t_s` and the listed fields):
 - `neighbour_shot` (`db`): a neighbour shot with peak `db` dBFS.
@@ -217,14 +221,16 @@ Event types (`t_s` and the listed fields):
 - `microphone_disconnect` (`duration_s`): the open microphone input stops with an error, and the input cannot be opened until the window ends.
 - `clock_jump` (`jump_ms`): the host timestamps of the audio periods jump.
 
-The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY 160×120 on a simulated USB 1.1 link).
+The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 example), `accuracy_ap10.json` (ground-truth accuracy test), `e2e_disconnect.json` (E2E-13) and `e2e_devices.json` (E2E-08 and the device tests: 100 fps GREY 160×120 on a simulated USB 1.1 link). The calibration scenarios use a `script`: `cal_right_up.json` (orientation step: right, then up), `cal_scale_lock.json` (scale-lock step: steady aim at 2.0 px/mm), `cal_sweep_horizontal.json` and `cal_sweep_vertical.json` (roll step, 7° camera roll), `cal_taps.json` (tap test: 6 taps, sound 12 ms before the video) and `cal_shots.json` (MPI zero, AT-CAL-06 shots).
 
 ### 4.5 Simulator devices in the station
 - `oosst-station --simulate <scenario.json>` replaces the real camera and microphone with the simulated devices. Only these two devices are listed. The station selects the simulated camera, sets the scenario mode and installs the exact calibration of the scenario geometry (scale `px_per_mm`, zero 0). It starts the simulated microphone with the scenario fire mode. In this mode the camera settings are not saved (docs/21 Q-SIM-3).
 - The devices deliver data at the capture boundary (docs/18 §2): the simulated camera implements the camera `FrameSource`, and the simulated microphone gives PCM periods to the same capture sink as the native callback. Frame decode, the detection cascade, the tracker, the calibration transform, the audio DSP and onset, the gates, the shot decision, the session actor, storage and the stream hub run unchanged.
 - Clock: scenario time 0 is the instant when the station loads the scenario. A frame gets the instant of its mid-exposure time. An audio period gets the instant of its first sample.
+- A scripted path (`script`) runs on session time. When a session starts, script time 0 moves to session time 0. The scripted shots and their sounds move with it, and the ground truth gives them on scenario time. Before the first session, script time is scenario time. A wizard start without a session creates the session, so the script starts with the wizard, and a slow station start does not change a test.
 - A camera session with the simulated camera is a normal `camera` session. The `simulator` input mode (§4.2.1) stays available for UI work without the pipeline.
 - `GET /api/v1/simulator`, `GET /api/v1/simulator/truth` and `POST /api/v1/simulator/events` give the status, the ground truth (`oosst.sim.truth.v1`) and run-time event injection (`17` §4.1).
+- Dev-mode simulator controls (FR-SIM-003, 2026-11-19). Dev mode is a station with simulated devices (`--simulate`). The Diagnostics view then shows the section "Simulator controls" to a client that can send the `sim.*` commands (the `owner`, `17` §3.7). A viewer, a coach and a station with native devices see no controls. The section has one control for each event of §4.4: camera disconnect, microphone disconnect and audio dropout (duration in s), clock jump (jump in ms), neighbour shot and handling noise (peak in dBFS). Each control has a number field with a first value (3 s, 3 s, 0.5 s, 50 ms, −26 dBFS and −20 dBFS) and the button Inject. Inject posts the event with `t_s` 0.2 s to `POST /api/v1/simulator/events`. The section shows the scenario time of the stored event, or the station message of a refused event. The station validates the values with the core scenario rules; the UI does not repeat the ranges. The section also shows the state that the station reports: camera and microphone (connected, lost or dropout), the disconnect counts, the lost samples, the audio clock resyncs and the number of events. The banners of the live session show the device losses. The sound log and the rejected-trigger toast show the decision for a neighbour shot or handling noise. The trigger shot control is the Simulate shot button of the live view (`sim.shot`).
 - Simulated camera modes and controls (E2E-08, FR-CAP-002, FR-CAP-005…007, FR-CAP-012):
   - Modes: the scenario format and resolution at the scenario rate divided by 1, 2 and 4.
   - Controls, one of every V4L2 type: `Brightness` (int), `Power Line Frequency` (menu), `Auto Exposure` (menu: Manual Mode, Aperture Priority Mode), `Exposure Time, Absolute` (int, inactive while Auto Exposure is not Manual Mode), `Exposure, Dynamic Framerate` (bool), `Link Frequency` (int menu), `Pixel Rate` (64-bit int, read-only), `Restore Defaults` (button), `Test Pattern Flags` (bitmask) and `Sensor Temperature` (int, read-only).
@@ -242,6 +248,15 @@ Every key in the settings schema must have:
 3. For behavioural settings, a test showing the behaviour changes. Example: raising `audio.abs_threshold_db` above the click level makes the simulator's shots rejected.
 
 A generated test iterates over the schema to guarantee (1) and (2).
+
+*Implementation (2026-11-19, FR-SET-001):* the vitest `web/src/settingsCoverage.test.ts` guarantees (1).
+- Each control that changes a setting has the attribute `data-setting-key` with its dotted key. A template literal gives a pattern, for example `shot.gates.${mode}.${gate}`.
+- A control made from a field list gives its keys through the list (`DYNAMIC_CONTROLS` in the test).
+- The exemptions are one list in the test, `SETTING_EXEMPTIONS`, not a schema annotation. Each exemption has a kind (`flow`, `gap` or `fixed`) and a reason.
+- The test fails for a schema key without a control or an exemption. It also fails for an exemption of a key that has a control, and for an attribute that names no schema key.
+- The Playwright test `web/e2e/settings.spec.ts` checks that each `data-setting-key` of the Settings view names a key of the station settings.
+
+Part (2) has no generated test yet. Some controls have their own end-to-end tests.
 
 ## 7. Latency measurement
 - **Pipeline latency** (station-internal): `t_emitted − t_capture_us` (capture latency) and `t_emitted − t_arrival_us` (arrival latency) per sample. Both are shown as p50/p95 in `perf`.

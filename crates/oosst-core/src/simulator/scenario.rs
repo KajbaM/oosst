@@ -8,6 +8,7 @@
 //!
 //! Fields that docs/19 §4.1 does not show have defaults (docs/21 Q-SIM-1).
 
+use super::script::Script;
 use serde::{Deserialize, Serialize};
 
 /// Schema id of the ground-truth export (A12).
@@ -76,14 +77,33 @@ impl PixelFormat {
     }
 }
 
-/// Image orientation of the simulated camera (docs/10 §4.2).
+/// Mounting orientation of the simulated camera (docs/10 §3). The values
+/// are the `orientation.*` setting that makes the raw frames upright, so
+/// the renderer draws the upright frame and maps it to the raw frame with
+/// the inverse transform (docs/21 Q-SIM-2).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Orientation {
-    /// Only 0 is supported: the live station path has no orientation step
-    /// yet (docs/21 Q-SIM-2).
-    #[serde(default)]
+    /// Clockwise rotation: 0, 90, 180 or 270.
     pub rotate: u16,
+    pub mirror_h: bool,
+    pub mirror_v: bool,
+}
+
+impl Orientation {
+    /// The core transform of this orientation (FR-CAL-002).
+    pub fn transform(&self) -> Result<crate::geometry::Orientation, String> {
+        Ok(crate::geometry::Orientation {
+            rotate: crate::geometry::Rotation::from_degrees(self.rotate).map_err(|_| {
+                format!(
+                    "orientation.rotate = {} must be 0, 90, 180 or 270",
+                    self.rotate
+                )
+            })?,
+            mirror_h: self.mirror_h,
+            mirror_v: self.mirror_v,
+        })
+    }
 }
 
 /// Grey levels of the rendered target (docs/19 §4.3).
@@ -123,6 +143,10 @@ pub struct CameraModel {
     pub ring_lines: bool,
     /// Width of a ring line, nominal mm.
     pub ring_line_mm: f64,
+    /// Draw the ring numbers when the target has `labels.numbers`.
+    pub ring_numbers: bool,
+    /// Camera roll φ, degrees, counter-clockwise positive (docs/10 §4.5).
+    pub roll_deg: f64,
     /// USB link speed of the simulated camera, Mbit/s (480 = USB 2.0).
     /// 0: not on USB, no bandwidth limit. With a speed, a mode that needs
     /// more than the USB budget does not start (FR-CAP-002).
@@ -136,6 +160,8 @@ impl Default for CameraModel {
             jitter_us: 0.0,
             ring_lines: true,
             ring_line_mm: 0.2,
+            ring_numbers: true,
+            roll_deg: 0.0,
             usb_speed_mbps: 0,
         }
     }
@@ -360,6 +386,9 @@ pub struct Scenario {
     pub audio: AudioModel,
     #[serde(default)]
     pub events: Vec<Event>,
+    /// Scripted aim path and shots in place of the shooter model.
+    #[serde(default)]
+    pub script: Option<Script>,
 }
 
 fn default_exposure_us() -> u32 {
@@ -415,12 +444,7 @@ impl Scenario {
             return Err("target_id is empty".to_owned());
         }
         check_range("px_per_mm", self.px_per_mm, 0.05, 100.0)?;
-        if self.orientation.rotate != 0 {
-            return Err(format!(
-                "orientation.rotate = {} is not supported: the station has no orientation step yet",
-                self.orientation.rotate
-            ));
-        }
+        self.orientation.transform()?;
         let light = &self.lighting;
         check_range("lighting.paper", light.paper, 0.0, 255.0)?;
         check_range("lighting.black", light.black, 0.0, 255.0)?;
@@ -443,6 +467,7 @@ impl Scenario {
             period_us / 4.0,
         )?;
         check_range("camera.ring_line_mm", self.camera.ring_line_mm, 0.0, 5.0)?;
+        check_range("camera.roll_deg", self.camera.roll_deg, -45.0, 45.0)?;
         check_range(
             "camera.usb_speed_mbps",
             f64::from(self.camera.usb_speed_mbps),
@@ -479,6 +504,16 @@ impl Scenario {
         check_range("audio.noise_db", self.audio.noise_db, -140.0, -10.0)?;
         check_range("audio.av_offset_ms", self.audio.av_offset_ms, -100.0, 100.0)?;
         check_range("audio.drift_ppm", self.audio.drift_ppm, -1000.0, 1000.0)?;
+        if let Some(script) = &self.script {
+            script.validate(self.duration_s)?;
+            if script.shots.len() != self.shots.count as usize {
+                return Err(format!(
+                    "shots.count = {} must equal the {} script shots",
+                    self.shots.count,
+                    script.shots.len()
+                ));
+            }
+        }
         self.events.iter().try_for_each(Event::validate)
     }
 

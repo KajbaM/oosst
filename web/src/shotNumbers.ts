@@ -3,12 +3,35 @@
  * show the display number of the session actor and key rows, links and
  * commands by the stable record number. Series come from the core.
  */
-import { session_statistics_json } from '../pkg/oosst_wasm';
+import { session_statistics_json, shot_counts_in_statistics } from '../pkg/oosst_wasm';
 import { t } from './i18n';
 import type { SessionStatistics } from './SessionStats';
 import type { Shot } from './types';
 
 export type SeriesStatistics = SessionStatistics['series'][number];
+
+/**
+ * True for the match shot after which the core emitted an elimination
+ * point (FR-MOD-006). `points` holds the match shot numbers of the
+ * session snapshot.
+ */
+export function endsElimination(shot: Shot, points: readonly number[]): boolean {
+  return (
+    shot.kind === 'match' &&
+    shot.status !== 'deleted' &&
+    shot.display_number != null &&
+    points.includes(shot.display_number)
+  );
+}
+
+/**
+ * The shots that count in totals and statistics (FR-SES-005). The core
+ * rule decides: deleted, unscored and excluded shots do not count. They
+ * stay in the shot list.
+ */
+export function statisticsShots(shots: Shot[]): Shot[] {
+  return shots.filter((shot) => shot_counts_in_statistics(shot.status ?? 'valid'));
+}
 
 /**
  * The displayed shot number: renumbered by the station (docs/12 §4). The
@@ -19,7 +42,7 @@ export function shotLabel(shot: Shot, pad = true): string {
   if (shot.status === 'deleted') return '—';
   const number = String(shot.display_number ?? shot.number);
   const text = pad ? number.padStart(2, '0') : number;
-  return shot.kind === 'sighter' ? `S${text}` : text;
+  return shot.kind === 'sighter' ? t('shot.sighterNumber', { text }) : text;
 }
 
 /** The label of the shot with record number `number` in `shots`, else the number. */
@@ -72,7 +95,7 @@ export function seriesShots(shots: Shot[], statistics: SessionStatistics): Shot[
 /** The title of a series: "Series 2", or "Sighter series 1" for sighters. */
 export function seriesTitle(series: SeriesStatistics): string {
   const index = series.series_index ?? series.number;
-  return series.kind === 'sighter' ? `Sighter series ${index}` : `Series ${index}`;
+  return series.kind === 'sighter' ? t('shot.sighterSeries', { index }) : t('shot.series', { index });
 }
 
 /**

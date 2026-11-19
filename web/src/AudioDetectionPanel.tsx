@@ -15,6 +15,8 @@ import {
   type DetectionSettingsDoc,
   type NumericField,
 } from './audioDetection';
+import { EquipmentNote } from './EquipmentProfiles';
+import { t } from './i18n';
 
 interface Props {
   /** Fire mode of the running capture (or the one selected for the next start). */
@@ -54,7 +56,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
       })
       .catch((reason: unknown) => {
         if (active)
-          setError(reason instanceof Error ? reason.message : 'Could not load the detection settings.');
+          setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotLoadDetection'));
       });
     return () => {
       active = false;
@@ -71,7 +73,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
       setError('');
       onChanged();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The station did not accept the setting.');
+      setError(reason instanceof Error ? reason.message : t('audioDetection.stationDidNotAccept'));
     }
   }
 
@@ -85,7 +87,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
       setError('');
       onChanged();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not select the preset.');
+      setError(reason instanceof Error ? reason.message : t('audioDetection.couldNotSelectPreset'));
     }
   }
 
@@ -98,13 +100,13 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
       setError('');
       onChanged();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Fingerprint training failed.');
+      setError(reason instanceof Error ? reason.message : t('audioDetection.fingerprintTrainingFailed'));
     }
   }
 
   async function forget(mode: string) {
     const response = await fetch(`/api/v1/audio/fingerprint/${mode}`, { method: 'DELETE' });
-    if (!response.ok && response.status !== 404) setError('Could not delete the fingerprint.');
+    if (!response.ok && response.status !== 404) setError(t('audioDetection.couldNotDeleteFingerprint'));
     onChanged();
   }
 
@@ -126,12 +128,15 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
 
   return (
     <details className="audio-detection" open>
-      <summary>Shot detection</summary>
+      <summary>{t('audioDetection.shotDetection')}</summary>
+      {/* The audio settings and the fingerprints belong to the current equipment profile (FR-SHOT-005). */}
+      <EquipmentNote />
       <div className="audio-detection-row">
         <label>
-          Preset
+          {t('audioDetection.preset')}
           <select
-            aria-label="Audio preset"
+            data-setting-key="audio.preset"
+            aria-label={t('audioDetection.audioPreset')}
             value={preset}
             disabled={!settings}
             onChange={(event) => void selectPreset(event.target.value)}
@@ -144,9 +149,10 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
           </select>
         </label>
         <label>
-          Snippets
+          {t('audioDetection.snippets')}
           <select
-            aria-label="Save audio snippets"
+            data-setting-key="audio.save_snippets"
+            aria-label={t('audioDetection.saveAudioSnippets')}
             value={policy}
             disabled={!settings}
             onChange={(event) => void patch({ audio: { save_snippets: event.target.value } })}
@@ -168,8 +174,9 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
               {field.unit && ` (${field.unit})`}
               <input
                 className="numeric-control"
+                data-setting-key={id}
                 type="number"
-                aria-label={`${field.label} value`}
+                aria-label={t('audioDetection.value', { label: field.label })}
                 min={field.min}
                 max={field.max}
                 step={field.step}
@@ -189,21 +196,25 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                 }}
               />
               <span className="audio-detection-range">
-                {field.min} – {field.max} · default {field.defaultValue}
+                {t('audioDetection.default', {
+                  min: field.min,
+                  max: field.max,
+                  defaultValue: field.defaultValue,
+                })}
               </span>
             </label>
           );
         })}
       </div>
-      <table className="audio-gates" aria-label="Shot gates per fire mode">
+      <table className="audio-gates" aria-label={t('audioDetection.shotGatesPerFire')}>
         <thead>
           <tr>
-            <th>Fire mode</th>
+            <th>{t('audioDetection.fireMode')}</th>
             {gates.map((gate) => (
               <th key={gate}>{gate}</th>
             ))}
-            <th>Delay (µs)</th>
-            <th>Fingerprint</th>
+            <th>{t('audioDetection.delays')}</th>
+            <th>{t('audioDetection.fingerprint')}</th>
           </tr>
         </thead>
         <tbody>
@@ -222,8 +233,9 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                     <td key={gate}>
                       <input
                         type="checkbox"
+                        data-setting-key={`shot.gates.${mode}.${gate}`}
                         aria-label={`${mode} ${gate}`}
-                        title={isForced ? `The ${preset} preset forces ${gate} on` : undefined}
+                        title={isForced ? t('audioDetection.presetForces', { preset, gate }) : undefined}
                         checked={Boolean(set?.[gate]) || isForced}
                         disabled={!settings || isForced}
                         onChange={(event) => void patch(gatePatch(mode, gate, event.target.checked))}
@@ -235,7 +247,8 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                   <input
                     className="numeric-control"
                     type="number"
-                    aria-label={`${mode} shot delay (µs)`}
+                    data-setting-key={`shot.delay_us.${mode}`}
+                    aria-label={t('audioDetection.shotDelays', { mode })}
                     min={bounds.min}
                     max={bounds.max}
                     step={100}
@@ -256,19 +269,23 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                 <td className="audio-fingerprint">
                   {print ? (
                     <>
-                      <span>{print.shots} shots</span>
+                      <span>{t('audioDetection.shots', { shots: print.shots })}</span>
                       <button className="button button-secondary" onClick={() => void forget(mode)}>
-                        Forget
+                        {t('audioDetection.forget')}
                       </button>
                     </>
                   ) : (
                     <button
                       className="button button-secondary"
                       disabled={available < MIN_TRAINING}
-                      title={`Uses the last ${Math.min(available, MAX_TRAINING)} accepted ${mode} shots (needs ${MIN_TRAINING})`}
+                      title={t('audioDetection.usesLastAcceptedShots', {
+                        available: Math.min(available, MAX_TRAINING),
+                        mode,
+                        minimum: MIN_TRAINING,
+                      })}
                       onClick={() => void train(mode)}
                     >
-                      Learn my shot ({available})
+                      {t('audioDetection.learnMyShot', { available })}
                     </button>
                   )}
                 </td>

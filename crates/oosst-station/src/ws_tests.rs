@@ -8,7 +8,7 @@ use crate::{
     hub::{Hub, HubConfig},
     protocol::{decode_aim_batch, PROTOCOL},
     security,
-    session_actor::{run_actor, NewSessionSpec},
+    session_actor::{run_actor_with_history, NewSessionSpec},
     AppState, Command,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -34,6 +34,9 @@ struct Station {
     hub: Hub,
     stats: Arc<StationStats>,
     commands: mpsc::Sender<Command>,
+    state: AppState,
+    /// The Origin/Host policy of the guard (FR-NET-009).
+    policy: security::SharedPolicy,
 }
 
 async fn station(config: HubConfig, simulate: bool) -> Station {
@@ -47,12 +50,64 @@ async fn station_with(
     input_mode: Option<&str>,
     camera_settings: Arc<camera::CameraSettingsStore>,
 ) -> Station {
+    station_as(config, input_mode, camera_settings, None).await
+}
+
+/// A station whose clients all have `role` through the test-only seam
+/// (FR-NET-003). With `None`, the peer address decides the role.
+async fn station_as(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    role: Option<crate::access::Role>,
+) -> Station {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    station_on(config, input_mode, camera_settings, role, listener, None).await
+}
+
+/// A station served on `listener`. With `peer`, each request has this
+/// socket peer address in place of the real one (FR-NET-001, FR-NET-003).
+async fn station_on(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    role: Option<crate::access::Role>,
+    listener: TcpListener,
+    peer: Option<SocketAddr>,
+) -> Station {
+    station_build(
+        config,
+        input_mode,
+        camera_settings,
+        role,
+        listener,
+        peer,
+        None,
+    )
+    .await
+}
+
+/// A station as [`station_on`]. With `history`, the session actor and the
+/// REST API use this library.
+async fn station_build(
+    config: HubConfig,
+    input_mode: Option<&str>,
+    camera_settings: Arc<camera::CameraSettingsStore>,
+    role: Option<crate::access::Role>,
+    listener: TcpListener,
+    peer: Option<SocketAddr>,
+    history: Option<(
+        Arc<crate::history::HistoryStore>,
+        crate::history::HistoryWriter,
+    )>,
+) -> Station {
     let (commands, receiver) = mpsc::channel(128);
     let (events, _) = broadcast::channel(2048);
     let stats = Arc::new(StationStats::new());
     let hub = Hub::new(config, Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
-    tokio::spawn(run_actor(receiver, events.clone()));
+    let (store, writer) = history.unzip();
+    tokio::spawn(run_actor_with_history(receiver, events.clone(), writer));
     if let Some(input_mode) = input_mode {
         let (reply, result) = oneshot::channel();
         // Free training starts when it is created (preset `start: auto`).
@@ -69,7 +124,7 @@ async fn station_with(
         result.await.expect("reply").expect("session");
     }
     let state = AppState {
-        history: None,
+        history: store,
         commands: commands.clone(),
         events,
         camera_settings,
@@ -79,16 +134,35 @@ async fn station_with(
         audio: Arc::new(audio::AudioService::new()),
         stats: Arc::clone(&stats),
         hub: hub.clone(),
+        pairing: crate::pairing::Pairing::system(),
+        network: crate::network_api::NetworkState::local(),
     };
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
-    let app = crate::router(state, security::Policy::new(addr.port(), &[]));
+    let policy = security::shared(security::Policy::new(addr.port(), &[]));
+    let mut app = crate::router(state.clone(), Arc::clone(&policy));
+    if let Some(role) = role {
+        app = app.layer(axum::Extension(crate::access::TestRole(role)));
+    }
+    if let Some(peer) = peer {
+        // This layer runs after the connection layer of `serve`.
+        app = app.layer(axum::middleware::map_request(
+            move |mut request: axum::extract::Request| async move {
+                request
+                    .extensions_mut()
+                    .insert(axum::extract::ConnectInfo(peer));
+                request
+            },
+        ));
+    }
+    let app = app.into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await });
     Station {
         addr,
         hub,
         stats,
         commands,
+        state,
+        policy,
     }
 }
 
@@ -460,11 +534,6 @@ async fn fr_net_002_subscribe_unsubscribe_and_unknown_messages() {
     assert!(contiguous(&client.aims) && client.aims.keys().next() == Some(&(last + 1)));
     let error = client.request(json!({"type": "teleport", "id": 1})).await;
     assert_eq!(error["data"]["code"], "unknown_type");
-    let ack = client
-        .request(json!({"type": "cmd", "id": "r-1", "data": {"name": "session.pause"}}))
-        .await;
-    assert_eq!(ack["data"]["ok"], false);
-    assert_eq!(ack["data"]["error"]["code"], "not_implemented");
 }
 
 #[tokio::test]
@@ -498,6 +567,33 @@ mod spike;
 
 #[path = "ws_calibration_tests.rs"]
 mod calibration;
+
+#[path = "ws_command_tests.rs"]
+mod commands;
+
+#[path = "ws_role_tests.rs"]
+mod roles;
+
+#[path = "ws_notes_tests.rs"]
+mod notes;
+
+#[path = "ws_lan_tests.rs"]
+mod lan;
+
+#[path = "ws_lane_tests.rs"]
+mod lane;
+
+#[path = "pairing_tests.rs"]
+mod pairing;
+
+#[path = "presets_api_tests.rs"]
+mod presets_api;
+
+#[path = "what_if_tests.rs"]
+mod what_if;
+
+#[path = "fingerprint_tests.rs"]
+mod fingerprint;
 
 async fn http_status(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.expect("tcp");

@@ -18,6 +18,7 @@
 //! again every second ([`AudioService::supervise`]), with the same
 //! preference and fallback rules ([`input`]).
 
+mod envelope_tail;
 mod input;
 
 use crossbeam_queue::ArrayQueue;
@@ -129,6 +130,17 @@ struct AudioSample {
     index: u64,
 }
 
+/// One `audio.env.v1` record from the worker: the time of the first
+/// sample of its bin (µs after the station epoch) and the level.
+#[derive(Clone, Copy, Debug)]
+pub struct EnvelopeRecord {
+    pub at_us: i64,
+    pub record: oosst_core::stream::AudioEnvRecord,
+}
+
+/// Envelope records waiting for the session actor (5 s at 500 Hz).
+const ENVELOPE_QUEUE: usize = 2_500;
+
 /// A finished snippet from the worker (docs/09 §8).
 struct SnippetData {
     id: u64,
@@ -171,6 +183,8 @@ struct AudioRun {
     candidates: AtomicU64,
     event_overruns: AtomicU64,
     snippet_drops: AtomicU64,
+    /// Envelope records lost in a full queue (A10).
+    envelope_drops: AtomicU64,
     peak: AtomicU32,
     last_trigger: AtomicU32,
     /// Largest |sample| within `PEAK_HOLD_WINDOW_US` (f32 bits).
@@ -216,6 +230,7 @@ impl AudioRun {
             candidates: AtomicU64::new(0),
             event_overruns: AtomicU64::new(0),
             snippet_drops: AtomicU64::new(0),
+            envelope_drops: AtomicU64::new(0),
             peak: AtomicU32::new(0),
             last_trigger: AtomicU32::new(0),
             peak_hold: AtomicU32::new(0),
@@ -354,6 +369,11 @@ pub struct AudioService {
     worker: Mutex<Option<JoinHandle<()>>>,
     candidates: Arc<ArrayQueue<SoundCandidate>>,
     snippets_in: Arc<ArrayQueue<SnippetData>>,
+    /// `audio.env.v1` records for the session store (FR-DATA-003).
+    envelope: Arc<ArrayQueue<EnvelopeRecord>>,
+    /// The last 5 s of envelope records for the Microphone page
+    /// (FR-SHOT-013). Only the input loop writes it, never the worker.
+    envelope_tail: envelope_tail::EnvelopeTail,
     snippets: RwLock<VecDeque<StoredSnippet>>,
     decided: RwLock<VecDeque<(u64, bool)>>,
     snippets_evicted: AtomicU64,
@@ -391,7 +411,7 @@ impl AudioService {
         match &self.simulator {
             Some(_) => Ok(json!([{
                 "id": crate::sim::MICROPHONE_ID,
-                "name": "Simulated microphone",
+                "name": crate::sim::MICROPHONE_NAME,
             }])),
             None => input::devices_json(self.camera.load().as_deref()),
         }
@@ -406,6 +426,8 @@ impl AudioService {
             worker: Mutex::new(None),
             candidates: Arc::new(ArrayQueue::new(256)),
             snippets_in: Arc::new(ArrayQueue::new(SNIPPET_PENDING)),
+            envelope: Arc::new(ArrayQueue::new(ENVELOPE_QUEUE)),
+            envelope_tail: envelope_tail::EnvelopeTail::default(),
             snippets: RwLock::new(VecDeque::new()),
             decided: RwLock::new(VecDeque::new()),
             snippets_evicted: AtomicU64::new(0),
@@ -522,7 +544,9 @@ impl AudioService {
         let clock = **run.clock.load();
         let detector = **run.detector.load();
         let mut status = json!({
-            "running":run.running.load(Ordering::Acquire),
+            // A retry after a loss installs a new run before its open
+            // fails; it is not running until the input opened (FR-CAP-008).
+            "running":run.running.load(Ordering::Acquire) && run.opened.load(Ordering::Acquire),
             "config":AudioConfig::from_settings(&run.config.device_id, run.config.fire_mode, &settings),
             "fire_mode":run.config.fire_mode,
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
@@ -530,6 +554,7 @@ impl AudioService {
             "dropped_samples":run.dropped.load(Ordering::Relaxed),
             "candidates":run.candidates.load(Ordering::Relaxed),
             "event_overruns":run.event_overruns.load(Ordering::Relaxed),
+            "envelope_drops":run.envelope_drops.load(Ordering::Relaxed),
             "level_dbfs":peak_dbfs(f32::from_bits(run.peak.load(Ordering::Relaxed))),
             "last_trigger_dbfs":peak_dbfs(f32::from_bits(run.last_trigger.load(Ordering::Relaxed))),
             "peak_hold_dbfs":peak_dbfs(f32::from_bits(run.peak_hold.load(Ordering::Relaxed))),
@@ -550,6 +575,15 @@ impl AudioService {
             "input":*run.input.read().unwrap_or_else(std::sync::PoisonError::into_inner),
             "link": link,
         });
+        // While the link is lost, a retry run can exist that has no error of
+        // its own yet. Report the loss of the link so that `running`,
+        // `error` and `link` always agree (FR-CAP-008).
+        if status["link"]["status"] == "lost" {
+            status["running"] = Value::Bool(false);
+            if status["error"].is_null() {
+                status["error"] = status["link"]["last_error"].clone();
+            }
+        }
         merge(&mut status, common);
         status
     }
@@ -813,8 +847,22 @@ impl AudioService {
             .collect()
     }
 
-    /// All shot fingerprints by fire mode (stored in the default
-    /// equipment profile, docs/16 `fingerprints_json`).
+    /// The `audio.env.v1` records since the last call (FR-DATA-003). The
+    /// live envelope tail keeps a copy (FR-SHOT-013).
+    pub fn take_envelope(&self) -> Vec<EnvelopeRecord> {
+        let records: Vec<_> = std::iter::from_fn(|| self.envelope.pop()).collect();
+        self.envelope_tail.extend(&records);
+        records
+    }
+
+    /// The live envelope records after `since_us` as dBFS
+    /// (`GET /api/v1/audio/envelope`, FR-SHOT-013).
+    pub fn envelope_json(&self, since_us: Option<i64>) -> Value {
+        self.envelope_tail.json(since_us)
+    }
+
+    /// All shot fingerprints by fire mode. They belong to the current
+    /// equipment profile (docs/16 `fingerprints_json`, FR-SHOT-005).
     pub fn fingerprints_json(&self) -> Value {
         json!(*self
             .fingerprints
@@ -822,16 +870,27 @@ impl AudioService {
             .unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
-    /// Installs stored fingerprints. Unknown fire modes or invalid entries
-    /// are skipped and reported.
+    /// Installs the stored fingerprints of the current equipment profile in
+    /// place of all others. Invalid stored data gives no fingerprints and an
+    /// error: G6 never uses the fingerprints of another profile.
     pub fn load_fingerprints(&self, value: &Value) -> Result<(), String> {
-        let prints: BTreeMap<FireMode, Fingerprint> =
-            serde_json::from_value(value.clone()).map_err(|error| error.to_string())?;
+        let loaded: Result<BTreeMap<FireMode, Fingerprint>, _> =
+            serde_json::from_value(value.clone());
+        let prints = loaded.as_ref().cloned().unwrap_or_default();
         *self
             .fingerprints
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = prints;
-        Ok(())
+        loaded.map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    /// Forgets the accepted shots for fingerprint training. The shots of
+    /// one equipment profile must not train the fingerprint of another.
+    pub fn forget_training_shots(&self) {
+        self.accepted_features
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 
     #[cfg(test)]
@@ -877,6 +936,7 @@ impl AudioService {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop_worker(&mut worker);
+        self.envelope_tail.clear();
         self.link.idle();
     }
 
@@ -955,6 +1015,7 @@ impl AudioService {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop_worker(&mut worker);
+        self.envelope_tail.clear();
         if clear_events {
             *self
                 .last_event
@@ -977,6 +1038,7 @@ impl AudioService {
         let queues = WorkerQueues {
             candidates: Arc::clone(&self.candidates),
             snippets: Arc::clone(&self.snippets_in),
+            envelope: Arc::clone(&self.envelope),
         };
         let ids = Arc::new(AtomicU64::new(
             self.next_id.fetch_add(1 << 32, Ordering::Relaxed),
@@ -1063,11 +1125,13 @@ fn device_stopped(run: &AudioRun, reason: &str) {
 struct WorkerQueues {
     candidates: Arc<ArrayQueue<SoundCandidate>>,
     snippets: Arc<ArrayQueue<SnippetData>>,
+    envelope: Arc<ArrayQueue<EnvelopeRecord>>,
 }
 
 /// The DSP worker: drains the callback queues and runs the detector.
 struct Worker {
     processor: SampleProcessor,
+    envelope: oosst_core::audio::dsp::EnvelopeDecimator,
     pending_snippets: Vec<(u64, u64)>,
     ids: Arc<AtomicU64>,
 }
@@ -1079,7 +1143,21 @@ impl Worker {
         queues: &WorkerQueues,
         sample: &AudioSample,
     ) -> Result<(), String> {
-        let Some(candidate) = self.processor.process(run, sample.value, sample.index) else {
+        let found = self.processor.process(run, sample.value, sample.index);
+        // `audio.env.v1` (FR-DATA-003): a full queue drops the oldest
+        // record and counts it (A4, A10).
+        let envelope = self.processor.detector.envelope();
+        if let Some((first, record)) = self.envelope.push(sample.index, envelope) {
+            let at_us = self.processor.onset_us(first);
+            if queues
+                .envelope
+                .force_push(EnvelopeRecord { at_us, record })
+                .is_some()
+            {
+                run.envelope_drops.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let Some(candidate) = found else {
             return Ok(());
         };
         run.candidates.fetch_add(1, Ordering::Relaxed);
@@ -1267,6 +1345,7 @@ fn capture(
     run.sample_rate.store(rate, Ordering::Relaxed);
     let mut worker = Worker {
         processor: SampleProcessor::new(run, rate)?,
+        envelope: oosst_core::audio::dsp::EnvelopeDecimator::new(rate),
         pending_snippets: Vec::with_capacity(SNIPPET_PENDING),
         ids: Arc::clone(ids),
     };
@@ -1280,7 +1359,7 @@ fn capture(
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(json!({
                 "id": crate::sim::MICROPHONE_ID,
-                "name": "Simulated microphone",
+                "name": crate::sim::MICROPHONE_NAME,
                 "reason": "selected",
             }));
             let lost_run = Arc::clone(run);

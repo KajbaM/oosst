@@ -7,18 +7,29 @@
 //!   (FR-SES-001).
 //! - `POST /api/v1/session/action` `{name, args}`: any docs/17 §3.7 session
 //!   command (`session.*`, `shot.*`, `timer.*`, `target.confirm`, `sim.shot`).
+//! - [`command`]: the WebSocket `cmd` message (FR-NET-002). It uses the
+//!   same functions as the two REST endpoints above.
+//! - Each command first passes the permission table (`crate::access`,
+//!   FR-NET-003): `cmd` gets `not_allowed`, REST gets 403 `not_allowed`.
+//! - `session.update` and `session.new` check the title, notes, tags and
+//!   conditions with the core validator (FR-SES-008). REST gets 400
+//!   `invalid_args` with `details.field`.
 //! - `POST /api/v1/session/camera-shot`, `POST /api/v1/session/correct-shot`.
-//! - `GET /api/v1/presets`, `GET /api/v1/presets/{id}`.
+//! - The preset routes are in `crate::presets_api`.
 
-use crate::session_actor::{Command, NewSessionSpec, Snapshot};
+use crate::access::{self, Role};
+use crate::session_actor::{Command, CommandError, NewSessionSpec, Snapshot};
 use crate::{camera, presets, target_data, AppState};
 use axum::{
-    extract::{Path, State},
+    extract::State,
     http::StatusCode,
-    Json,
+    response::{IntoResponse, Response},
+    Extension, Json,
 };
+use oosst_core::session::{MetaError, SessionMetaPatch};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use tokio::sync::oneshot;
 
 pub(crate) type ApiError = (StatusCode, String);
@@ -64,6 +75,27 @@ pub struct NewSessionRequest {
     preset: Option<String>,
     #[serde(default)]
     overrides: SessionOverrides,
+    /// Session metadata (FR-SES-008).
+    #[serde(default)]
+    notes: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    conditions: BTreeMap<String, String>,
+}
+
+impl NewSessionRequest {
+    /// Checks the title, notes, tags and conditions with the core
+    /// validator (FR-SES-008, A2).
+    fn check_meta(&self) -> Result<(), MetaError> {
+        SessionMetaPatch {
+            title: Some(self.title.clone()),
+            notes: Some(self.notes.clone()),
+            tags: Some(self.tags.clone()),
+            conditions: Some(self.conditions.clone()),
+        }
+        .validate()
+    }
 }
 
 #[derive(Deserialize)]
@@ -115,16 +147,6 @@ pub async fn session(State(state): State<AppState>) -> Result<Json<Snapshot>, St
 
 pub(crate) async fn snapshot(state: &AppState) -> Result<Snapshot, ApiError> {
     ask(state, Command::Snapshot).await
-}
-
-pub async fn presets_list() -> Json<Value> {
-    Json(presets::list())
-}
-
-pub async fn preset(Path(id): Path<String>) -> Result<Json<Value>, StatusCode> {
-    presets::document(&id)
-        .map(Json)
-        .ok_or(StatusCode::NOT_FOUND)
 }
 
 fn bad_request(message: &str) -> ApiError {
@@ -197,8 +219,37 @@ async fn session_equipment(
 
 pub async fn new_session(
     State(state): State<AppState>,
+    Extension(role): Extension<Role>,
     Json(request): Json<NewSessionRequest>,
-) -> Result<Json<Snapshot>, ApiError> {
+) -> Response {
+    if let Some(refused) = refuse(&state, role, "session.new") {
+        return refused;
+    }
+    if let Err(error) = request.check_meta() {
+        return meta_refused(&CommandError::meta(error));
+    }
+    create_session(&state, request)
+        .await
+        .map(Json)
+        .into_response()
+}
+
+/// Checks the command row of the permission table (FR-NET-003). Returns
+/// the 403 answer when the role cannot run the command.
+fn refuse(state: &AppState, role: Role, name: &str) -> Option<Response> {
+    if access::command_allowed(role, name) {
+        return None;
+    }
+    state.stats.role_refused();
+    Some(access::not_allowed(role, name))
+}
+
+/// `session.new` (FR-SES-001) for the REST API and the WebSocket `cmd`.
+pub(crate) async fn create_session(
+    state: &AppState,
+    request: NewSessionRequest,
+) -> Result<Snapshot, ApiError> {
+    let state = state.clone();
     let discipline = match request.discipline_id.as_deref() {
         Some(id) => {
             Some(crate::disciplines::get(id).ok_or_else(|| bad_request("Unknown discipline id"))?)
@@ -213,9 +264,19 @@ pub async fn new_session(
     if target_data(&target_id).is_none() {
         return Err((StatusCode::BAD_REQUEST, "Unknown target id".to_owned()));
     }
-    if let Some(id) = request.preset.as_deref() {
-        presets::built_in(id).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    }
+    // A custom preset comes from the library (FR-MOD-005).
+    let preset = match request.preset.as_deref() {
+        Some(id) if presets::is_built_in(id) => {
+            presets::built_in(id).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+            None
+        }
+        Some(id) => Some(Box::new(
+            crate::presets_api::custom(&state, id)
+                .await
+                .map_err(|error| (StatusCode::BAD_REQUEST, error))?,
+        )),
+        None => None,
+    };
     if request
         .overrides
         .projectile_mm
@@ -276,28 +337,127 @@ pub async fn new_session(
         target_id,
         input_mode: request.input_mode,
         preset_id: request.preset,
+        preset,
         projectile_mm: request.overrides.projectile_mm,
         shooter_id: request.shooter_id,
         equipment_id,
         equipment_projectile_mm,
         discipline_id: request.discipline_id,
         fire_mode: Some(request.fire_mode.unwrap_or_else(|| state.audio.fire_mode())),
+        notes: request.notes,
+        tags: request.tags,
+        conditions: request.conditions,
     };
     ask(&state, |reply| Command::NewSession { spec, reply })
         .await?
         .map_err(|message| (StatusCode::CONFLICT, message))?;
-    snapshot(&state).await.map(Json)
+    snapshot(&state).await
 }
 
 pub async fn action(
     State(state): State<AppState>,
+    Extension(role): Extension<Role>,
     Json(request): Json<ActionRequest>,
-) -> Result<Json<Snapshot>, ApiError> {
+) -> Response {
     let ActionRequest { name, args } = request;
-    ask(&state, |reply| Command::Action { name, args, reply })
-        .await?
-        .map_err(|message| (StatusCode::CONFLICT, message))?;
-    snapshot(&state).await.map(Json)
+    if let Some(refused) = refuse(&state, role, &name) {
+        return refused;
+    }
+    if name == "calib.mpi_zero" {
+        // The MPI zero keeps the REST status of its error (docs/17 §3.9).
+        return match crate::zero::mpi_zero(&state, args).await {
+            Ok(_) => snapshot(&state).await.map(Json).into_response(),
+            Err(error) => error.into_response(),
+        };
+    }
+    match run_action(&state, name, args).await {
+        Ok(snapshot) => Json(snapshot).into_response(),
+        Err(error) if error.field.is_some() => meta_refused(&error),
+        Err(error) if error.code == "unavailable" => {
+            (StatusCode::SERVICE_UNAVAILABLE, error.message).into_response()
+        }
+        Err(error) => (StatusCode::CONFLICT, error.message).into_response(),
+    }
+}
+
+/// 400 `invalid_args` with the refused field in `details.field`
+/// (FR-SES-008, docs/17 §4).
+pub(crate) fn meta_refused(error: &CommandError) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(
+            json!({"error": {"code": "invalid_args", "message": error.message,
+            "details": {"field": error.field}}}),
+        ),
+    )
+        .into_response()
+}
+
+/// The rejection code of a REST error (docs/17 §3.7).
+fn command_error((status, message): ApiError) -> CommandError {
+    let code = match status {
+        StatusCode::BAD_REQUEST => "invalid_args",
+        StatusCode::CONFLICT => "invalid_state",
+        StatusCode::NOT_FOUND => "not_found",
+        StatusCode::SERVICE_UNAVAILABLE => "unavailable",
+        _ => "internal_error",
+    };
+    CommandError::new(code, message)
+}
+
+/// Runs one session command through the session actor (A5) and returns
+/// the new snapshot. The REST API and the WebSocket `cmd` use it.
+pub(crate) async fn run_action(
+    state: &AppState,
+    name: String,
+    args: Value,
+) -> Result<Snapshot, CommandError> {
+    ask(state, |reply| Command::Action { name, args, reply })
+        .await
+        .map_err(command_error)??;
+    snapshot(state).await.map_err(command_error)
+}
+
+/// A docs/17 §3.7 command from the WebSocket `cmd` message (FR-NET-002).
+/// `session.new` takes the `POST /api/v1/session` body as `args`. The
+/// `annotation.*` commands store `client_name` (FR-COACH-005).
+/// `calib.mpi_zero` gives the result of `crate::zero::mpi_zero`
+/// (FR-COACH-008). The other names are the `POST /api/v1/session/action`
+/// commands. The role check comes first, also for a name that the station does not know
+/// (FR-NET-003, fail closed).
+pub(crate) async fn command(
+    state: &AppState,
+    role: Role,
+    client_name: &str,
+    name: String,
+    args: Value,
+) -> Result<Value, CommandError> {
+    if !access::command_allowed(role, &name) {
+        state.stats.role_refused();
+        return Err(CommandError::new(
+            "not_allowed",
+            format!("the role {} cannot run {name}", role.name()),
+        ));
+    }
+    if let Some(verb) = name.strip_prefix("annotation.") {
+        return crate::notes_api::command(state, role, client_name, verb, args).await;
+    }
+    if name == "calib.mpi_zero" {
+        return crate::zero::mpi_zero(state, args)
+            .await
+            .map_err(command_error);
+    }
+    if name == "session.new" {
+        let args = if args.is_null() { json!({}) } else { args };
+        let request = serde_json::from_value::<NewSessionRequest>(args)
+            .map_err(|error| CommandError::args(error.to_string()))?;
+        request.check_meta().map_err(CommandError::meta)?;
+        let snapshot = create_session(state, request)
+            .await
+            .map_err(command_error)?;
+        return Ok(json!({"session_id": snapshot.session_id}));
+    }
+    run_action(state, name, args).await.map(|_| json!({}))
 }
 
 /// Shot placement correction (FR-CAL-011/014): moves the last shot to the
@@ -325,11 +485,15 @@ pub async fn correct_shot(
                 .calibrations
                 .get(&format!("{device}|{}", current.target_id))
             {
+                // The current version is the source of truth for Z.
+                let [x_mm, y_mm] =
+                    crate::calibration_sync::version_zero(&state, &current.target_id)
+                        .unwrap_or([calibration.zero_x_mm, calibration.zero_y_mm]);
                 let updated = camera::set_zero(
                     device,
                     &current.target_id,
-                    calibration.zero_x_mm + plan.dx_mm,
-                    calibration.zero_y_mm + plan.dy_mm,
+                    x_mm + plan.dx_mm,
+                    y_mm + plan.dy_mm,
                     &state.camera_settings,
                 )
                 .map_err(|error| (StatusCode::CONFLICT, error))?;
@@ -338,6 +502,7 @@ pub async fn correct_shot(
                     device,
                     &current.target_id,
                     crate::history::calibration::VersionReason::LastShot,
+                    crate::calibration_sync::CameraChange::Zero,
                 )
                 .await
                 .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;

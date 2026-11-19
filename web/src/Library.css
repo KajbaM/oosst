@@ -1,0 +1,256 @@
+/* Settings → Presets and Targets (FR-SET-007): list rows, tags, the copy
+   form, the import button and the preset editor. Selectors are qualified so they win over
+   styles.css regardless of bundle order. */
+.settings-band .library-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.settings-band .library-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-band .library-identity {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.settings-band .library-identity strong {
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 620;
+}
+.settings-band .library-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+.settings-band .library-tag {
+  color: var(--orange);
+  font:
+    8px/1 ui-monospace,
+    SFMono-Regular,
+    monospace;
+  letter-spacing: 0.7px;
+}
+.settings-band .library-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+.settings-band .library-confirm span {
+  color: var(--soft);
+  font-size: 11px;
+}
+.settings-band .library-preview {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+}
+.settings-band .library-import {
+  position: relative;
+  margin-left: auto;
+  cursor: pointer;
+}
+.settings-band .library-import.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.settings-band .library-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+.settings-band .library-form {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto;
+  align-items: end;
+  gap: 12px 15px;
+  margin-bottom: 17px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.settings-band .library-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 10px;
+}
+.settings-band .library-form input {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+}
+.settings-band .library-form-actions {
+  display: flex;
+  gap: 10px;
+}
+/* Preset editor (FR-MOD-005): tabs, phase groups, field grid, problems
+   and the timeline tables. */
+.settings-band .preset-editor {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 17px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.settings-band .preset-tabs {
+  display: flex;
+  gap: 6px;
+}
+.settings-band .preset-tabs button {
+  padding: 6px 12px;
+  color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.settings-band .preset-tabs button.active {
+  color: var(--paper);
+  border-color: var(--orange);
+}
+.settings-band .preset-phase {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+.settings-band .preset-phase legend,
+.settings-band .preset-list-title {
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 620;
+}
+.settings-band .preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 12px;
+}
+.settings-band .preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+.settings-band .preset-list {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.settings-band .preset-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.settings-band .preset-field label,
+.settings-band .preset-field [role='group'] {
+  display: grid;
+  gap: 5px;
+  color: var(--soft);
+  font-size: 10px;
+}
+.settings-band .preset-check label {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+.settings-band .preset-check label span {
+  order: 2;
+}
+.settings-band .preset-field input:not([type='checkbox']),
+.settings-band .preset-field select,
+.settings-band .preset-json {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+}
+.settings-band .preset-flags {
+  display: flex;
+  gap: 10px;
+}
+.settings-band .preset-flags label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.settings-band .preset-json {
+  min-height: 360px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+.settings-band .preset-remove {
+  justify-self: end;
+}
+.settings-band .preset-phase > .preset-remove {
+  position: absolute;
+  top: -6px;
+  right: 10px;
+  padding: 4px 8px;
+}
+.settings-band .preset-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--orange);
+  font-size: 11px;
+}
+.settings-band .preset-hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+.settings-band .preset-total {
+  margin: 0 0 8px;
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 620;
+}
+.settings-band .preset-timeline {
+  display: grid;
+  gap: 12px;
+  max-height: 480px;
+  overflow: auto;
+}
+.settings-band .preset-timeline table {
+  border-collapse: collapse;
+  color: var(--soft);
+  font-size: 11px;
+}
+.settings-band .preset-timeline th,
+.settings-band .preset-timeline td {
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+@media (max-width: 720px) {
+  .settings-band .library-row,
+  .settings-band .library-form {
+    flex-direction: column;
+    align-items: flex-start;
+    grid-template-columns: 1fr;
+  }
+}

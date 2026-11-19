@@ -32,6 +32,10 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Defaults defined once
+- **WHEN** the display, analysis or camera settings need a default value
+- **THEN** the value comes from the core settings schema, and no other struct defines the same default
+
 ### Requirement: NFR-MAIN-004 CI on Windows and Linux runs every gate on every pull request
 The system SHALL satisfy this requirement: CI on Windows and Linux runs every gate on every pull request.
 

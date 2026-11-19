@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
+import type { RingReference } from './coach/ringReference';
+import { t } from './i18n';
 import type { LiveGraphPoint } from './types';
 
 interface Props {
@@ -8,6 +10,8 @@ interface Props {
   /** The series is relative to a shot (0 = shot) rather than to now. */
   atShot: boolean;
   controlMs: number;
+  /** Ring reference lines of the distance graph (FR-COACH-004). */
+  references?: RingReference[];
 }
 
 const HEIGHT = 112;
@@ -34,6 +38,25 @@ function series(points: LiveGraphPoint[]): uPlot.AlignedData {
   return [x, distance, speed];
 }
 
+/** Draws each reference distance as a dashed horizontal line. */
+function drawReferences(plot: uPlot, references: RingReference[]) {
+  const context = plot.ctx;
+  context.save();
+  context.strokeStyle = '#d7dfd5';
+  context.globalAlpha = 0.55;
+  context.lineWidth = 1;
+  context.setLineDash([2, 4]);
+  for (const reference of references) {
+    const y = plot.valToPos(reference.distance_mm, 'y', true);
+    if (y < plot.bbox.top || y > plot.bbox.top + plot.bbox.height) continue;
+    context.beginPath();
+    context.moveTo(plot.bbox.left, y);
+    context.lineTo(plot.bbox.left + plot.bbox.width, y);
+    context.stroke();
+  }
+  context.restore();
+}
+
 function makePlot(
   host: HTMLDivElement,
   label: string,
@@ -42,12 +65,26 @@ function makePlot(
   index: 1 | 2,
   overlay: { current: Overlay },
   data: uPlot.AlignedData,
+  references: RingReference[] = [],
 ) {
+  const top = Math.max(0, ...references.map((reference) => reference.distance_mm));
+  // The distance scale holds the reference lines (FR-COACH-004).
+  const scales: uPlot.Scales = references.length
+    ? {
+        x: { time: false },
+        y: {
+          range: (_plot, min, max) => {
+            const [low, high] = uPlot.rangeNum(min ?? 0, max ?? 0, 0.1, true);
+            return [Math.min(low ?? 0, 0), Math.max(high ?? 0, top * 1.1)];
+          },
+        },
+      }
+    : { x: { time: false } };
   return new uPlot(
     {
       width: Math.max(200, host.clientWidth),
       height: HEIGHT,
-      scales: { x: { time: false } },
+      scales,
       legend: { show: false },
       cursor: { sync: { key: 'oosst-live-graphs' }, drag: { x: false, y: false } },
       padding: [6, 8, 0, 0],
@@ -109,6 +146,7 @@ function makePlot(
         ],
         draw: [
           (plot) => {
+            if (references.length) drawReferences(plot, references);
             if (!overlay.current.atShot) return;
             const x = plot.valToPos(0, 'x', true);
             if (x < plot.bbox.left || x > plot.bbox.left + plot.bbox.width) return;
@@ -136,19 +174,24 @@ function makePlot(
  * The plots are created once and fed with `setData`, so they can follow the
  * live trace every frame.
  */
-export default function LiveGraphs({ points, atShot, controlMs }: Props) {
+export default function LiveGraphs({ points, atShot, controlMs, references = [] }: Props) {
   const distanceHost = useRef<HTMLDivElement>(null);
   const speedHost = useRef<HTMLDivElement>(null);
   const plots = useRef<uPlot[]>([]);
   const overlay = useRef<Overlay>({ atShot, controlMs });
   overlay.current = { atShot, controlMs };
+  const latest = useRef(points);
+  latest.current = points;
+  // A change of the reference lines makes the plots again.
+  const referenceKey = JSON.stringify(references);
 
   useEffect(() => {
     if (!distanceHost.current || !speedHost.current) return;
-    const empty: uPlot.AlignedData = [[], [], []];
+    const lines = JSON.parse(referenceKey) as RingReference[];
+    const data = series(latest.current);
     plots.current = [
-      makePlot(distanceHost.current, 'Distance', 'mm', '#8bcbb3', 1, overlay, empty),
-      makePlot(speedHost.current, 'Speed', 'mm/s', '#64a9f5', 2, overlay, empty),
+      makePlot(distanceHost.current, t('live.distance'), 'mm', '#8bcbb3', 1, overlay, data, lines),
+      makePlot(speedHost.current, t('live.speed'), 'mm/s', '#64a9f5', 2, overlay, data),
     ];
     const hosts = [distanceHost.current, speedHost.current];
     const observer = new ResizeObserver(() => {
@@ -162,7 +205,7 @@ export default function LiveGraphs({ points, atShot, controlMs }: Props) {
       plots.current.forEach((plot) => plot.destroy());
       plots.current = [];
     };
-  }, []);
+  }, [referenceKey]);
 
   useEffect(() => {
     const data = series(points);
@@ -172,18 +215,35 @@ export default function LiveGraphs({ points, atShot, controlMs }: Props) {
   return (
     <section
       className="live-graphs"
-      aria-label="Live distance and speed graphs"
+      aria-label={t('live.liveDistanceSpeedGraphs')}
       data-graph-points={points.length}
     >
       <header>
-        <span className="eyebrow">{atShot ? 'LAST SHOT · 0 = SHOT' : 'CURRENT TRACE · 0 = NOW'}</span>
+        <span className="eyebrow">{atShot ? t('live.lastShot0Shot') : t('live.currentTrace0Now')}</span>
         <span className="live-graphs-key">
-          <i className="key-distance" /> Distance <i className="key-speed" /> Speed{' '}
-          <i className="key-window" /> Control time
+          <i className="key-distance" /> {t('live.distance')} <i className="key-speed" /> {t('live.speed')}{' '}
+          <i className="key-window" /> {t('live.controlTime')}
         </span>
+        {references.length > 0 && (
+          <ul className="live-graphs-references" aria-label={t('coach.graphs.references')}>
+            {references.map((reference) => (
+              <li key={reference.score} data-ring={reference.score} data-distance-mm={reference.distance_mm}>
+                {t('coach.graphs.reference', {
+                  score: reference.score,
+                  distance: reference.distance_mm.toFixed(1),
+                })}
+              </li>
+            ))}
+          </ul>
+        )}
       </header>
-      <div ref={distanceHost} className="live-plot" role="img" aria-label="Distance from center over time" />
-      <div ref={speedHost} className="live-plot" role="img" aria-label="Aim speed over time" />
+      <div
+        ref={distanceHost}
+        className="live-plot"
+        role="img"
+        aria-label={t('live.distanceCenterOverTime')}
+      />
+      <div ref={speedHost} className="live-plot" role="img" aria-label={t('live.aimSpeedOverTime')} />
     </section>
   );
 }

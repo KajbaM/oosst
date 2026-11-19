@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XOctagon } from 'lucide-react';
 import './Notifications.css';
+import { t } from './i18n';
 
 /**
  * Banners and toasts (FR-UI-004, docs/13 §2). Toasts report command
@@ -63,7 +64,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
     >
       <ToneIcon tone={toast.tone} />
       <span className="toast-text">{toast.text}</span>
-      <button type="button" onClick={() => onDismiss(toast.id)} aria-label="Dismiss message">
+      <button type="button" onClick={() => onDismiss(toast.id)} aria-label={t('notify.dismissMessage')}>
         <X size={14} />
       </button>
     </div>
@@ -80,7 +81,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const toast: Toast = {
       id,
       tone,
-      label: input.label ?? (tone === 'error' ? 'Error' : 'Notice'),
+      label: input.label ?? (tone === 'error' ? t('notify.error') : t('notify.notice')),
       text: input.text,
       key: input.key ?? `toast-${id}`,
       timeoutMs: input.timeoutMs ?? DEFAULT_TIMEOUT_MS[tone],
@@ -122,7 +123,7 @@ export function BannerStack({ banners }: { banners: Banner[] }) {
           key={banner.id}
           className={`banner banner-${banner.tone}`}
           role="alert"
-          aria-label="Station warning"
+          aria-label={t('notify.stationWarning')}
           data-banner={banner.id}
         >
           <ToneIcon tone={banner.tone} />
@@ -135,7 +136,7 @@ export function BannerStack({ banners }: { banners: Banner[] }) {
           <button
             type="button"
             className="banner-close"
-            aria-label="Hide warning"
+            aria-label={t('notify.hideWarning')}
             onClick={() => setDismissed((current) => ({ ...current, [banner.id]: banner.text }))}
           >
             <X size={14} />

@@ -13,6 +13,8 @@
 
 mod bench;
 mod crosscheck;
+#[cfg(test)]
+mod defaults_check;
 mod settings_check;
 
 use std::path::{Path, PathBuf};

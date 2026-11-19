@@ -12,21 +12,42 @@
 //! 4. Sends an accepted shot to the session actor. The actor can still
 //!    reject it (for example the trace re-arm rule).
 //! 5. Records the decision with its reason code and broadcasts it.
+//! 6. Keeps the gate input with the decision (FR-SHOT-012), and sends the
+//!    500 Hz envelope of 250 ms before to 250 ms after the onset when that
+//!    window is complete (FR-SHOT-010). The envelope comes from a copy of
+//!    the `audio.env.v1` records that go to the session store, so the
+//!    audio callback does not change (A4).
 
 use crate::{
-    audio::SoundCandidate, session_actor::AudioMeta, AppState, Command, ServerEvent, Snapshot,
+    audio::{EnvelopeRecord, SoundCandidate},
+    session_actor::AudioMeta,
+    AppState, Command, ServerEvent, Snapshot,
+};
+use oosst_core::audio::event_record::{
+    envelope_window, envelope_window_complete, ENVELOPE_HALF_WINDOW_US,
 };
 use oosst_core::audio::{
     evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, FireMode,
-    GateDecision, GateInputs, GateParams, RejectReason, SessionGate,
+    GateDecision, GateInputs, GateParams, RecordedGateInput, RejectReason, SessionGate,
 };
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Instant};
+use std::{collections::VecDeque, sync::Arc, time::Instant};
 use tokio::sync::oneshot;
 
 /// `trace.interp_max_ms` when no camera is selected (auto at 30 fps).
 const DEFAULT_INTERP_MAX_US: i64 = 83_333;
+/// `audio.env.v1` records kept for the envelope windows: 2 s at 500 Hz.
+const ENVELOPE_HISTORY: usize = 1_000;
+/// After this time from the onset, the decider sends the envelope window
+/// with the records that it has (for example after an audio stop).
+const ENVELOPE_WAIT_US: i64 = ENVELOPE_HALF_WINDOW_US + 500_000;
+
+/// A decision that waits for the end of its envelope window.
+struct EnvelopeWait {
+    candidate_id: u64,
+    onset_us: i64,
+}
 
 struct Pending {
     sound: SoundCandidate,
@@ -44,9 +65,51 @@ pub struct ShotDecider {
     session_id: Option<String>,
     trigger_seq: u64,
     synced: Option<Arc<Settings>>,
+    /// The newest `audio.env.v1` records, oldest first.
+    envelope: VecDeque<EnvelopeRecord>,
+    envelope_waits: Vec<EnvelopeWait>,
 }
 
 impl ShotDecider {
+    /// Copies the `audio.env.v1` records that the input loop takes for the
+    /// session store (FR-SHOT-010).
+    pub fn observe_envelope(&mut self, records: &[EnvelopeRecord]) {
+        self.envelope.extend(records.iter().copied());
+        let excess = self.envelope.len().saturating_sub(ENVELOPE_HISTORY);
+        self.envelope.drain(..excess);
+    }
+
+    /// Sends the envelope windows that are complete or that waited too
+    /// long. Returns `false` when the session actor stopped.
+    async fn send_envelopes(&mut self, state: &AppState, now_us: i64) -> bool {
+        let latest_us = self.envelope.back().map(|record| record.at_us);
+        let mut index = 0;
+        while index < self.envelope_waits.len() {
+            let wait = &self.envelope_waits[index];
+            let complete =
+                latest_us.is_some_and(|latest| envelope_window_complete(latest, wait.onset_us));
+            if !complete && now_us < wait.onset_us + ENVELOPE_WAIT_US {
+                index += 1;
+                continue;
+            }
+            let wait = self.envelope_waits.remove(index);
+            let values = envelope_window(
+                self.envelope
+                    .iter()
+                    .map(|record| (record.at_us, record.record.level)),
+                wait.onset_us,
+            );
+            let command = Command::SoundEnvelope {
+                candidate_id: wait.candidate_id,
+                values,
+            };
+            if state.commands.send(command).await.is_err() {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Decides the due candidates. Returns `false` when the session actor
     /// stopped.
     pub async fn poll(
@@ -71,11 +134,33 @@ impl ShotDecider {
         }
         let settings = state.audio.settings();
         while let Some(sound) = state.audio.pop_candidate() {
+            // A tap of the wizard tap test is not a shot (FR-CAL-006).
+            if active {
+                let (reply, tap) = oneshot::channel();
+                let onset_at = state.audio.instant_at(sound.onset_us);
+                if state
+                    .commands
+                    .send(Command::WizardTap { onset_at, reply })
+                    .await
+                    .is_err()
+                {
+                    return false;
+                }
+                if tap.await.unwrap_or(false) {
+                    continue;
+                }
+            }
             let fire_mode = snapshot.fire_mode.unwrap_or(sound.fire_mode);
             let params = GateParams::from_settings(&settings, fire_mode);
+            // The A/V offset of the current calibration version of the
+            // session target, else the app setting (docs/09 §6, FR-CAL-006).
+            let av_offset_us = state
+                .camera_settings
+                .calibration_version(&snapshot.target_id)
+                .map_or(settings.av_offset_us, |version| version.params.av_offset_us);
             let t_shot_us = oosst_core::geometry::shot_time_us(
                 sound.onset_us,
-                i64::from(settings.av_offset_us),
+                i64::from(av_offset_us),
                 fire_mode.delay_us(&settings),
             );
             let interp_max_us = camera_id.map_or(DEFAULT_INTERP_MAX_US, |id| {
@@ -119,7 +204,7 @@ impl ShotDecider {
                 return false;
             }
         }
-        true
+        self.send_envelopes(state, now_us).await
     }
 
     async fn decide(
@@ -183,18 +268,18 @@ impl ShotDecider {
             ),
         };
         let fingerprint = state.audio.fingerprint(pending.fire_mode);
-        let mut decision = evaluate(
-            &params,
-            &GateInputs {
-                session,
-                candidate: &sound.candidate,
-                onset_us: sound.onset_us,
-                history: &self.history,
-                fingerprint: fingerprint.as_ref(),
-                aiming,
-                motion,
-            },
-        );
+        let inputs = GateInputs {
+            session,
+            candidate: &sound.candidate,
+            onset_us: sound.onset_us,
+            history: &self.history,
+            fingerprint: fingerprint.as_ref(),
+            aiming,
+            motion,
+        };
+        let mut decision = evaluate(&params, &inputs);
+        let gate_input = RecordedGateInput::new(pending.fire_mode, &inputs);
+        let gate_reason = decision.reason;
         if matches!(
             decision.reason,
             Some(RejectReason::NotAiming | RejectReason::DeviceLost)
@@ -215,6 +300,9 @@ impl ShotDecider {
             onset_at: state.audio.instant_at(sound.onset_us),
             features: json!(sound.candidate.features),
             similarity: decision.similarity,
+            gate_input: Some(gate_input),
+            gate_reason,
+            aim: aim.as_ref().ok().copied(),
         };
         // The actor logs every decision it receives (A10).
         let mut logged_by_actor = false;
@@ -277,6 +365,12 @@ impl ShotDecider {
                 return false;
             }
         }
+        if logged_by_actor || in_session {
+            self.envelope_waits.push(EnvelopeWait {
+                candidate_id: sound.id,
+                onset_us: sound.onset_us,
+            });
+        }
         let event = decision_event(&pending, &decision, &settings, trigger, pos_approx);
         state.audio.record_event(event.clone());
         // Every decision reaches the clients, so a rejected shot and its
@@ -288,6 +382,7 @@ impl ShotDecider {
             seq: self.trigger_seq,
             t_us: snapshot.now_us,
             data: event,
+            audience: crate::access::Class::Public,
         });
         true
     }
@@ -318,6 +413,15 @@ fn actor_reason(message: &str, snapshot: &Snapshot) -> RejectReason {
     }
 }
 
+/// The status of each stage, by stage name (`G1` … `G7`).
+pub(crate) fn gate_statuses(decision: &GateDecision) -> serde_json::Map<String, Value> {
+    GateDecision::NAMES
+        .iter()
+        .zip(decision.statuses)
+        .map(|(name, status)| ((*name).to_owned(), json!(status)))
+        .collect()
+}
+
 /// The decision record kept in `/api/v1/audio` and sent as `trigger`.
 fn decision_event(
     pending: &Pending,
@@ -328,11 +432,7 @@ fn decision_event(
 ) -> Value {
     let sound = &pending.sound;
     let candidate = &sound.candidate;
-    let gates: serde_json::Map<String, Value> = GateDecision::NAMES
-        .iter()
-        .zip(decision.statuses)
-        .map(|(name, status)| ((*name).to_owned(), json!(status)))
-        .collect();
+    let gates = gate_statuses(decision);
     let accepted = decision.accepted();
     let snippet = match settings.audio.save_snippets {
         SaveSnippets::Off => false,
@@ -395,21 +495,48 @@ mod tests {
         (48.0, 48.0, true)
     }
 
+    /// The envelope windows that the decider sent: candidate id, values.
+    type Envelopes = Arc<std::sync::Mutex<Vec<(u64, Vec<Option<u16>>)>>>;
+
     struct Harness {
         state: AppState,
         shots: Arc<std::sync::Mutex<Vec<Instant>>>,
+        metas: Arc<std::sync::Mutex<Vec<AudioMeta>>>,
+        envelopes: Envelopes,
         snapshot: Snapshot,
     }
 
     fn harness(camera: camera::CameraSettingsStore, patch: Value) -> Harness {
         let (commands, mut receiver) = mpsc::channel(16);
         let shots = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let recorded = Arc::clone(&shots);
+        let metas = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let envelopes: Envelopes = Arc::default();
+        let (recorded, recorded_metas, recorded_envelopes) = (
+            Arc::clone(&shots),
+            Arc::clone(&metas),
+            Arc::clone(&envelopes),
+        );
         tokio::spawn(async move {
             while let Some(command) = receiver.recv().await {
-                if let Command::AudioShot { at, reply, .. } = command {
-                    recorded.lock().expect("shots").push(at);
-                    let _ = reply.send(Ok(()));
+                match command {
+                    Command::AudioShot {
+                        at, meta, reply, ..
+                    } => {
+                        recorded.lock().expect("shots").push(at);
+                        recorded_metas.lock().expect("metas").extend(meta);
+                        let _ = reply.send(Ok(()));
+                    }
+                    Command::AudioRejected { meta, .. } => {
+                        recorded_metas.lock().expect("metas").push(meta);
+                    }
+                    Command::SoundEnvelope {
+                        candidate_id,
+                        values,
+                    } => recorded_envelopes
+                        .lock()
+                        .expect("envelopes")
+                        .push((candidate_id, values)),
+                    _ => {}
                 }
             }
         });
@@ -421,6 +548,8 @@ mod tests {
         let stats = Arc::new(diagnostics::StationStats::new());
         let state = AppState {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
+            pairing: crate::pairing::Pairing::system(),
+            network: crate::network_api::NetworkState::local(),
             history: None,
             commands,
             events,
@@ -438,6 +567,8 @@ mod tests {
         Harness {
             state,
             shots,
+            metas,
+            envelopes,
             snapshot,
         }
     }
@@ -656,6 +787,101 @@ mod tests {
         );
         next.poll(&mut decider).await;
         assert_eq!(next.events()[6]["reason_code"], "paused");
+    }
+
+    /// docs/09 §6: the A/V offset of the current calibration version of
+    /// the session target applies (FR-CAL-006). The app setting applies
+    /// only when the target has no version.
+    #[tokio::test]
+    async fn fr_cal_006_shot_time_uses_the_av_offset_of_the_current_version() {
+        let at = Instant::now();
+        let mut h = harness(
+            store(at, -500, 2_500, steady),
+            json!({"av_offset_us": 14_000, "shot": {"delay_us": {"dry": 0}}}),
+        );
+        h.snapshot.target_id = "issf_10m_air_pistol".to_owned();
+        let mut decider = ShotDecider::default();
+        let t_shot = |shots: &[Instant], onset: Instant| {
+            shots
+                .last()
+                .expect("shot")
+                .duration_since(onset)
+                .as_micros() as i64
+        };
+        let onset = at - Duration::from_millis(30);
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.poll(&mut decider).await;
+        let shots = h.shots.lock().expect("shots").clone();
+        assert!((t_shot(&shots, onset) - 14_000).abs() <= 1, "app offset");
+        // An accepted tap test stores a version with a 9 ms offset.
+        let params = oosst_core::geometry::CalibrationParams {
+            av_offset_us: 9_000,
+            ..Default::default()
+        };
+        h.state.camera_settings.set_calibration_version(
+            "issf_10m_air_pistol",
+            camera::CalibrationVersion {
+                id: "tap-test".to_owned(),
+                params,
+            },
+        );
+        let onset = at + Duration::from_millis(700);
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.poll(&mut decider).await;
+        let shots = h.shots.lock().expect("shots").clone();
+        assert_eq!(shots.len(), 2, "{:?}", h.events());
+        assert!((t_shot(&shots, onset) - 9_000).abs() <= 1, "version offset");
+        assert_eq!(
+            h.events()[1]["t_shot_us"].as_i64(),
+            Some(h.events()[1]["onset_us"].as_i64().expect("onset") + 9_000)
+        );
+    }
+
+    /// FR-SHOT-010: the decision keeps its gate input, and the decider
+    /// sends the 500 Hz envelope of 250 ms before to 250 ms after the
+    /// onset when the window is complete.
+    #[tokio::test]
+    async fn fr_shot_010_decider_sends_the_envelope_window_and_the_gate_input() {
+        let at = Instant::now();
+        let h = harness(store(at, -500, 300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        let id = h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        let onset_us = h.state.audio.us_since_epoch(at);
+        // Records every 2 ms with level 1000 at the onset; one is lost.
+        let records = |from: i64, to: i64| -> Vec<audio::EnvelopeRecord> {
+            (from..to)
+                .filter(|k| *k != 5)
+                .map(|k| audio::EnvelopeRecord {
+                    at_us: onset_us + k * 2_000,
+                    record: oosst_core::stream::AudioEnvRecord {
+                        level: (1_000 + k) as u16,
+                    },
+                })
+                .collect()
+        };
+        decider.observe_envelope(&records(-500, 50));
+        h.poll(&mut decider).await;
+        assert_eq!(h.events()[0]["accepted"], true, "{}", h.events()[0]);
+        let metas = h.metas.lock().expect("metas").clone();
+        let input = metas[0].gate_input.expect("gate input");
+        assert_eq!(input.onset_us, onset_us);
+        assert_eq!(input.session, SessionGate::Accepting);
+        assert_eq!(input.aiming, AimingContext::Aiming);
+        assert_eq!(input.fire_mode, FireMode::Dry);
+        // The window after the onset is not complete yet.
+        assert!(h.envelopes.lock().expect("envelopes").is_empty());
+        decider.observe_envelope(&records(50, 200));
+        h.poll(&mut decider).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let envelopes = h.envelopes.lock().expect("envelopes").clone();
+        assert_eq!(envelopes.len(), 1);
+        let (candidate_id, values) = &envelopes[0];
+        assert_eq!(*candidate_id, id);
+        assert_eq!(values.len(), 250);
+        assert_eq!(values[0], Some(875));
+        assert_eq!(values[125], Some(1_000));
+        assert_eq!(values[130], None, "the lost record is a gap");
+        assert_eq!(values[249], Some(1_124));
     }
 
     #[tokio::test]

@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initSync } from '../pkg/oosst_wasm';
 import CompositeView from './CompositeView';
 import LivePanel from './LivePanel';
-import { recordLabel, shotName } from './shotNumbers';
+import { recordLabel, shotName, statisticsShots } from './shotNumbers';
 import ShotSummary from './ShotSummary';
 import type { LiveMetrics, Shot } from './types';
 
@@ -135,5 +135,15 @@ describe('FR-SES-006 FR-LIVE-003 display numbers in the live views', () => {
     // Button names: the shown number, or the time of a deleted row.
     expect(shotName(shots[3])).toBe('shot 3');
     expect(shotName(shots[2])).toBe('deleted shot at 00:15.0');
+  });
+
+  it('fr_ses_005_excluded_shots_leave_the_statistics', () => {
+    const shots = session();
+    shots[4] = { ...shots[4], status: 'excluded' };
+    shots[5] = { ...shots[5], status: 'unscored' };
+    // The core rule: only valid shots count. Excluded rows keep their number.
+    const counted = statisticsShots(shots).map((shot) => shot.number);
+    expect(counted).toEqual([1, 2, 4, 7, 8, 9, 10, 11]);
+    expect(recordLabel(shots, 5)).toBe('04');
   });
 });

@@ -1,4 +1,17 @@
+import { parseAccess, type Role } from './access';
+import { requestJson } from './api';
+import {
+  clientId,
+  isLoopbackHost,
+  browser,
+  routeToPairing,
+  storeClientToken,
+  storedClientName,
+  storedClientToken,
+} from './pairing';
+import { defaultAt } from './settingsSchema';
 import type { WireEvent } from './types';
+import { t } from './i18n';
 
 /**
  * WebSocket client of the station protocol `oosst.v1` (docs/17 §3).
@@ -26,12 +39,40 @@ const CLOCK_SAMPLES = 8;
 const PERF_INTERVAL_MS = 1000;
 /** Samples older than this on arrival are replays, not live latency. */
 const LIVE_LATENCY_LIMIT_MS = 2000;
-const CLIENT_ID_KEY = 'oosst.v1.client_id';
 
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
+/** `welcome.data.station` (docs/17 §3.2, FR-PAR-019). */
+export interface StationInfo {
+  id: string | null;
+  /** The lane name: `station.lane_name`, else the host name. */
+  name: string;
+  lane_number: number | null;
+}
+
+/** The station part of a `welcome`, or null when it has no name. */
+export function parseStation(data: unknown): StationInfo | null {
+  if (!isObject(data) || typeof data.name !== 'string' || !data.name.trim()) return null;
+  return {
+    id: typeof data.id === 'string' ? data.id : null,
+    name: data.name,
+    lane_number: typeof data.lane_number === 'number' ? data.lane_number : null,
+  };
+}
+
+/** The lane label of the top bar and History, for example "Lane A · 3". */
+export function laneLabel(lane: { name: string | null; number: number | null } | null | undefined): string {
+  if (!lane) return '';
+  return [lane.name, lane.number].filter((part) => part !== null && part !== '').join(' · ');
+}
+
 export interface StreamStatus {
   state: ConnectionState;
+  /** The station of the last `welcome` (FR-PAR-019). */
+  station: StationInfo | null;
+  /** `welcome.data.role` and `permissions` (FR-NET-003); null before the welcome. */
+  role: Role | null;
+  permissions: readonly string[] | null;
   /** `oosst.v1` after a welcome, `legacy` for a server without handshake. */
   protocol: 'oosst.v1' | 'legacy' | null;
   epoch: string | null;
@@ -94,6 +135,15 @@ export function clockSample(t0: number, t1: number, t2: number, t3: number): { o
   return { offset: (t1 - t0 + (t2 - t3)) / 2, rtt: t3 - t0 - (t2 - t1) };
 }
 
+/**
+ * Client time (ms) of session time `tUs` (docs/17 §3.9): `t_us +
+ * session_offset_us − offset`, where `offset` is the station clock minus
+ * the client clock (µs).
+ */
+export function sessionToClientMs(tUs: number, sessionOffsetUs: number, offsetUs: number): number {
+  return (tUs + sessionOffsetUs - offsetUs) / 1000;
+}
+
 /** Nearest-rank percentile of `values` (`p` in 0..100). */
 export function percentile(values: number[], p: number): number | null {
   if (values.length === 0) return null;
@@ -117,7 +167,9 @@ export interface StreamOptions {
   url: string;
   onEvent: (event: WireEvent) => void;
   onStatus?: (status: StreamStatus) => void;
-  /** Per-client `display.spike_delay` (schema default: true). */
+  /** Called after each clock sample, so signal cues can be scheduled again (FR-MOD-004). */
+  onClock?: () => void;
+  /** Per-client `display.spike_delay` (default from the settings schema). */
   spikeDelay?: boolean;
   clientName?: string;
   createSocket?: (url: string) => SocketLike;
@@ -125,21 +177,13 @@ export interface StreamOptions {
   now?: () => number;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+interface Pending {
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
 }
 
-function clientId(): string {
-  const fallback = `web-${Math.random().toString(16).slice(2)}`;
-  try {
-    const stored = window.localStorage.getItem(CLIENT_ID_KEY);
-    if (stored) return stored;
-    const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : fallback;
-    window.localStorage.setItem(CLIENT_ID_KEY, id);
-    return id;
-  } catch {
-    return fallback;
-  }
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
 /** Default WebSocket URL of the station that served the page. */
@@ -149,13 +193,15 @@ export function stationSocketUrl(): string {
 }
 
 export class StationStream {
-  private readonly options: StreamOptions;
+  private options: StreamOptions;
   private readonly now: () => number;
   private readonly id = clientId();
   private socket: SocketLike | null = null;
   private stopped = false;
   private attempt = 0;
   private greeted = false;
+  /** The client token of the current socket (FR-NET-003). */
+  private token: string | null = null;
   private resumeSent = false;
   private epoch: string | null = null;
   private readonly lastSeq = new Map<string, number>();
@@ -164,6 +210,8 @@ export class StationStream {
   private pingInterval: number | undefined;
   private clock: { offset: number; rtt: number }[] = [];
   private sessionOffsetUs: number | null = null;
+  /** `session_id` of the last `state` message; undefined before the first one. */
+  private sessionId: string | null | undefined = undefined;
   private latencies: number[] = [];
   private lastSnapshotRequest = -Infinity;
   private frames = 0;
@@ -171,8 +219,14 @@ export class StationStream {
   private lastFrame: number | null = null;
   private renderFps = 0;
   private animation = 0;
+  /** The commands that wait for their `ack` (docs/17 §3.7), by command id. */
+  private readonly pending = new Map<string, Pending>();
+  private commandCount = 0;
   private status: StreamStatus = {
     state: 'connecting',
+    station: null,
+    role: null,
+    permissions: null,
     protocol: null,
     epoch: null,
     rttMs: null,
@@ -189,6 +243,17 @@ export class StationStream {
   constructor(options: StreamOptions) {
     this.options = options;
     this.now = options.now ?? (() => performance.now());
+  }
+
+  /**
+   * Changes the spike delay of this client (FR-DET-009). The station reads
+   * it from `hello`, so an open socket closes and the client connects
+   * again with a resume: no message is lost.
+   */
+  setSpikeDelay(spikeDelay: boolean): void {
+    if (spikeDelay === (this.options.spikeDelay ?? defaultAt<boolean>('display.spike_delay'))) return;
+    this.options = { ...this.options, spikeDelay };
+    this.socket?.close();
   }
 
   start(): void {
@@ -208,6 +273,44 @@ export class StationStream {
       window.cancelAnimationFrame(this.animation);
     this.socket?.close();
     this.socket = null;
+    this.failPending();
+  }
+
+  /**
+   * Sends the command `name` on the socket (docs/17 §3.7). The promise
+   * gives the `ack` result, or an error with the rejection message. A
+   * command fails when the socket is not open or closes before the ack.
+   */
+  command(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    if (!this.socket || this.socket.readyState !== 1)
+      return Promise.reject(new Error(t('station.stationNotConnected')));
+    this.commandCount += 1;
+    const id = `c-${this.commandCount}`;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.send({ type: 'cmd', id, data: { name, args } });
+    });
+  }
+
+  /** Gives the result or the error of an `ack` to its command. */
+  private acknowledge(message: WireEvent & { id?: unknown }): void {
+    const command = typeof message.id === 'string' ? this.pending.get(message.id) : undefined;
+    if (!command || !isObject(message.data)) return;
+    this.pending.delete(message.id as string);
+    const data = message.data;
+    if (data.ok === true) command.resolve(data.result);
+    else {
+      const error = isObject(data.error) ? data.error : {};
+      command.reject(
+        new Error(typeof error.message === 'string' ? error.message : t('station.stationCommandFailed')),
+      );
+    }
+  }
+
+  private failPending(): void {
+    for (const command of this.pending.values())
+      command.reject(new Error(t('station.connectionStationClosed')));
+    this.pending.clear();
   }
 
   /** Asks the station for a fresh snapshot (after a gap). */
@@ -242,9 +345,13 @@ export class StationStream {
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
     this.greeted = false;
+    let opened = false;
     socket.onopen = () => {
+      opened = true;
       this.update({ state: 'connected' });
       this.resumeSent = this.epoch !== null && this.lastSeq.size > 0;
+      const token = storedClientToken();
+      this.token = token;
       const resume = this.resumeSent
         ? {
             epoch: this.epoch,
@@ -256,9 +363,11 @@ export class StationStream {
         data: {
           protocol: PROTOCOL,
           client_id: this.id,
-          client_name: this.options.clientName ?? 'Web client',
+          client_name: this.options.clientName ?? storedClientName(),
+          // A paired client sends its token; a loopback client has none (docs/17 §3.2).
+          ...(token ? { token } : {}),
           want: ['*'],
-          spike_delay: this.options.spikeDelay ?? true,
+          spike_delay: this.options.spikeDelay ?? defaultAt<boolean>('display.spike_delay'),
           resume,
         },
       });
@@ -267,7 +376,9 @@ export class StationStream {
       if (this.socket !== socket) return;
       this.socket = null;
       window.clearInterval(this.pingInterval);
+      this.failPending();
       if (this.stopped) return;
+      if (!opened) this.probeAccess();
       const delay = RECONNECT_BACKOFF_MS[Math.min(this.attempt, RECONNECT_BACKOFF_MS.length - 1)];
       this.attempt += 1;
       this.update({ state: 'reconnecting', reconnects: this.status.reconnects + 1 });
@@ -296,19 +407,74 @@ export class StationStream {
       case 'pong':
         return this.pong(message.data);
       case 'ack':
-        return;
+        return this.acknowledge(message);
       case 'snapshot':
         if (isObject(message.data)) this.dispatchSnapshot(message.data.snapshot);
         return;
       case 'gap':
         return this.gap(message);
+      case 'error':
+        this.refused(message.data);
+        break;
       default:
         break;
     }
     if (this.greeted && typeof message.ch === 'string' && typeof message.seq === 'number') {
       if (!this.accept(message.ch, message.seq)) return;
     }
+    this.emit(message);
+  }
+
+  /**
+   * The owner revoked this client (FR-NET-006), or the station refused its
+   * token: the client forgets the token and goes to `/pair`. A new pairing
+   * of this browser also revokes the old token, so this applies only when
+   * the socket used the token that is still stored.
+   */
+  private refused(data: unknown): void {
+    if (!isObject(data) || (data.code !== 'revoked' && data.code !== 'unauthorized')) return;
+    if (storedClientToken() !== this.token) return;
+    storeClientToken(null);
+    routeToPairing(data.code);
+  }
+
+  /**
+   * A browser hides the HTTP status of a refused upgrade. After a socket
+   * closes before it opens, a remote client asks a read route: a 401 there
+   * sends it to `/pair` (`requestJson`). A loopback client does not ask.
+   */
+  private probeAccess(): void {
+    if (isLoopbackHost(browser.hostname())) return;
+    requestJson('/api/v1/session').catch(() => {});
+  }
+
+  /** Passes a message to the app. A `station` message on the `state` channel changes the lane (FR-PAR-019). */
+  private emit(message: WireEvent): void {
+    if (message.type === 'state' && isObject(message.data)) this.observeSession(message.data.session_id);
+    if (message.type === 'station') {
+      const station = parseStation(message.data);
+      if (station) this.update({ station });
+    }
     this.options.onEvent(message);
+  }
+
+  /**
+   * A new session starts its clock at 0, so the session offset of the old
+   * session is not valid. The client forgets it and asks for a new clock
+   * sample at once, so it can schedule the first cues (FR-MOD-004).
+   */
+  private observeSession(sessionId: unknown): void {
+    const id = typeof sessionId === 'string' ? sessionId : null;
+    const changed = this.sessionId !== undefined && id !== this.sessionId;
+    this.sessionId = id;
+    if (!changed || !this.greeted) return;
+    this.sessionOffsetUs = null;
+    this.pingBurst();
+  }
+
+  private pingBurst(): void {
+    for (let index = 0; index < PING_BURST; index += 1)
+      this.after(index * PING_BURST_SPACING_MS, () => this.ping());
   }
 
   private welcome(data: unknown): void {
@@ -328,10 +494,9 @@ export class StationStream {
       this.dispatchSnapshot(data.snapshot);
     }
     this.epoch = epoch;
-    this.update({ protocol: PROTOCOL, epoch });
+    this.update({ protocol: PROTOCOL, epoch, station: parseStation(data.station), ...parseAccess(data) });
     this.clock = [];
-    for (let index = 0; index < PING_BURST; index += 1)
-      this.after(index * PING_BURST_SPACING_MS, () => this.ping());
+    this.pingBurst();
     window.clearInterval(this.pingInterval);
     this.pingInterval = window.setInterval(() => this.ping(), PING_INTERVAL_MS);
   }
@@ -340,8 +505,7 @@ export class StationStream {
   private dispatchSnapshot(snapshot: unknown): void {
     if (!isObject(snapshot) || !Array.isArray(snapshot.messages)) return;
     for (const message of snapshot.messages) {
-      if (isObject(message) && typeof message.type === 'string')
-        this.options.onEvent(message as unknown as WireEvent);
+      if (isObject(message) && typeof message.type === 'string') this.emit(message as unknown as WireEvent);
     }
   }
 
@@ -396,6 +560,19 @@ export class StationStream {
     });
   }
 
+  /** Client time (ms) of session time `tUs`; null before the first clock sample (FR-MOD-004). */
+  toClientMs(tUs: number): number | null {
+    const best = this.bestClock();
+    if (!best || this.sessionOffsetUs === null) return null;
+    return sessionToClientMs(tUs, this.sessionOffsetUs, best.offset);
+  }
+
+  /** Station clock (µs) of client time `clientMs`; null before the first clock sample. */
+  toStationUs(clientMs: number): number | null {
+    const best = this.bestClock();
+    return best ? clientMs * 1000 + best.offset : null;
+  }
+
   private bestClock(): { offset: number; rtt: number } | null {
     return this.clock.reduce<{ offset: number; rtt: number } | null>(
       (best, sample) => (best === null || sample.rtt < best.rtt ? sample : best),
@@ -406,8 +583,7 @@ export class StationStream {
   private observeLatency(tUs: number, nowMs: number): void {
     const best = this.bestClock();
     if (!best || this.sessionOffsetUs === null) return;
-    const clientUs = tUs + this.sessionOffsetUs - best.offset;
-    const latencyMs = (nowMs * 1000 - clientUs) / 1000;
+    const latencyMs = nowMs - sessionToClientMs(tUs, this.sessionOffsetUs, best.offset);
     if (latencyMs >= 0 && latencyMs <= LIVE_LATENCY_LIMIT_MS) this.latencies.push(latencyMs);
   }
 
@@ -423,6 +599,7 @@ export class StationStream {
     if (typeof sessionOffset === 'number') this.sessionOffsetUs = sessionOffset;
     const best = this.bestClock();
     if (best) this.update({ rttMs: best.rtt / 1000, offsetMs: best.offset / 1000 });
+    this.options.onClock?.();
   }
 
   private measureFrames(): void {

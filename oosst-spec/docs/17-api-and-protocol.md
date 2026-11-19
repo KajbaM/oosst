@@ -18,23 +18,67 @@ The protocol guarantees **ordered, loss-aware delivery** of live data to **each 
 | Binding | Default `127.0.0.1` (local only). **LAN access** is enabled in Settings → Network, which binds `0.0.0.0` and enables pairing. |
 | Discovery | Optional mDNS/DNS-SD `_oosst._tcp`, with the station name. The UI shows the LAN URL and a QR code for coach devices. |
 
+mDNS advertisement (station, 2026-11-15, FR-NET-004, ADR-013):
+- The station advertises only when `network.lan_enabled` and `network.mdns` are both true at start. Else it opens no mDNS socket and sends no mDNS packet. Both settings apply after a restart.
+- The instance name is the station name (§3.2), cut to 63 bytes. The host is `<first label of the host name>.local`. The port is the bound port.
+- The TXT record has `id` (the station id, when the library has one), `lane` (`station.lane_name`, only when set), `lane_number`, `path` (`/`), `protocol` (`oosst.v1`) and `version` (the station version). *Refined 2026-11-15 (FR-PAR-019):* The lane settings apply live. While the station advertises, it announces the new record after each change of the lane settings (§3.2). A new lane name is a new instance name, so the station first withdraws the old instance (goodbye packets).
+- The responder announces the IPv4 addresses of the interfaces, without loopback, because the station binds IPv4 only. It reads the interface list every 10 s and updates the addresses.
+- A host name that is not valid for mDNS, or a responder failure, does not stop the station. The station logs it, and `GET /api/v1/network` shows it (§4.8). The IP URLs still work.
+- At shutdown the station withdraws the record (goodbye packets) and stops the responder.
+
 ## 2. Clients, roles and pairing
 
 | Role | Who | Rights |
 |---|---|---|
-| `owner` | A client connecting from localhost **whose `Origin` and `Host` pass the checks in `14` §9**. Never granted to remote clients. | Everything |
+| `owner` | A client whose socket peer address is loopback **and whose `Origin` and `Host` pass the checks in `14` §9**. Never granted to remote clients. | Everything |
 | `coach` | Paired LAN client | Session control, calibration nudges, notes, undo, settings **except** Network and Data management |
 | `viewer` | Paired LAN client, read-only | Live and replay viewing only |
 
+Role of a connection (ADR-012). *Refined 2026-11-13.*
+- The station decides the role from the socket peer address. It never reads `X-Forwarded-For`, `Forwarded` or another header for this decision. An IPv4-mapped IPv6 loopback address (`::ffff:127.0.0.1`) is loopback.
+- A non-loopback peer needs a valid client token. Its role is the role stored with the token.
+- A non-loopback peer without a valid token gets only the UI files, `GET /api/v1/info` and the pairing endpoints (§4.8). Each other route gives 401 `{"error":{"code":"unauthorized",…}}`.
+
+Permission table (FR-NET-003). *Added 2026-11-13.*
+- One static table in the station gives the allowed roles of each command (§3.7) and of each REST route. The WebSocket `cmd`, `POST /api/v1/session` and `POST /api/v1/session/action` use the same command rows.
+- A REST route has one of these classes:
+  - `public`: no role is necessary. These are the UI files, `GET /api/v1/info` and the pairing endpoints.
+  - `read`: each role. These are the `GET` routes that only read, and the WebSocket upgrade.
+  - `coach`: `owner` and `coach`. These are the session, shot and calibration changes, the audio and camera-control changes, the settings changes, the shooter and equipment changes, and the preset changes (*added 2026-11-17*). The camera detection and control reads are also in this class, because they can open the camera or apply its controls.
+  - `owner`: `owner` only. These are the camera selection and mode, the calibration wizard, shot fingerprints, the history delete and restore, the session recompute, the simulator events and the pairing management.
+- A command or a route without a table entry is refused for `coach` and `viewer`. An `owner` gets the normal answer, for example `unknown_command`.
+- A refused `cmd` gets `ack` with `ok: false` and `error.code: "not_allowed"`. A refused REST request gets 403 `{"error":{"code":"not_allowed",…}}`.
+- A `coach` gets 403 `not_allowed` for `PATCH /api/v1/settings/app` when the patch has the key `network` or `station`. The Data endpoints (M8) will be `owner` routes.
+- The UI hides controls from `welcome.data.permissions` (§3.2). The UI is never the enforcement.
+- *Added 2026-11-15.* `GET /api/v1/diagnostics` is a `read` route. Only the owner sees who is connected. For a `coach` or a `viewer`, the station sets `client_id` and `client_name` of each socket in `stream.hub.clients` to `null`. The counters and the `client.perf` values stay.
+
 Pairing (FR-NET-003):
-1. The owner presses "Add device" and **chooses the role** (`coach` or `viewer`). The station shows a 6-digit PIN and a QR code containing the URL plus a one-time token. Both are valid for 5 minutes and bound to that role.
-2. The remote browser opens the URL and enters the PIN, or scans the QR code. The station issues a **client token** (random 128-bit, stored hashed) bound to the role chosen by the owner. **The remote client cannot choose its role.**
+1. The owner presses "Add device" and **chooses the role** (`coach` or `viewer`). The station shows a 6-digit PIN and a QR code containing the URL plus a one-time token. Both are valid for `network.pairing_ttl_s` (default 5 minutes) and bound to that role.
+2. The remote browser opens the URL and enters the PIN, or scans the QR code. The station issues a **client token** bound to the role chosen by the owner. **The remote client cannot choose its role.** A pairing request that names a role gets 400 `invalid_args`.
    - After 5 failed PIN attempts the pairing is invalidated.
-   - PIN attempts are rate-limited to 1 per second per IP address.
-3. The client stores the token in localStorage. It sends the token in the WebSocket `hello`, and for REST calls in the standard HTTP `Authorization` header using the `Bearer` scheme.
-4. The owner can list and revoke paired clients.
+   - PIN attempts are rate-limited to 1 per second per IP address. An attempt within 1 s of the last attempt from the same address gets 429 without a PIN check.
+3. The client stores the token in localStorage (`oosst.v1.client_token`). It sends the token in the WebSocket `hello` (`data.token`), and for REST calls in the standard HTTP `Authorization` header using the `Bearer` scheme.
+   - *Refined 2026-11-13 (ADR-012).* An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for `GET` requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check (`14` §9).
+   - *Refined 2026-11-15.* The cookie has `Max-Age=31536000` (1 year). Thus the browser keeps the cookie after a restart, and media requests continue to work. Revoke refuses the cookie at once, because the station deletes the token hash (§4.8).
+4. The owner can list and revoke paired clients. Revoke deletes the token hash and closes the open sockets of that client with `error` `revoked`. The next request with that token gets 401.
+
+Token storage (ADR-012). The client token is 128 random bits from the OS random source. The station stores only its SHA-256 hash in the table `paired_client` (`16` §4.5) and compares hashes in constant time. A slow password hash is not necessary, because the token has 128 random bits.
 
 Every client has a `client_id` (UUID, generated by the client, persisted in localStorage) and a user-editable `client_name` (for example "Coach iPad").
+
+Implementation state (2026-11-15). The station implements the owner rule for loopback peers, the 401 rule for non-loopback peers, and the permission table. It binds `0.0.0.0` when `network.lan_enabled` is true at start, else `127.0.0.1` (`14` §9). It implements pairing, the client tokens, the cookie, the list and the revoke (§4.8).
+
+Client token check (station, 2026-11-15, FR-NET-003, FR-NET-006):
+- A loopback peer is `owner`. The station does not read its token.
+- For another peer, the station reads the `Authorization` header first. Only the `Bearer` scheme is accepted (the scheme name is not case sensitive). A request with an `Authorization` header never uses the cookie, so a wrong header gets 401.
+- Without an `Authorization` header, a `GET` or `HEAD` request can use the cookie `oosst_token`. Each other method needs the `Bearer` header.
+- An unknown, revoked or malformed token gives no role. The public routes stay open; each other route gives 401 `unauthorized`.
+- A token never gives `owner`. A stored role other than `coach` or `viewer` is refused.
+- The WebSocket upgrade is a `GET` request. A remote upgrade needs the `Bearer` header or the cookie, else it gets 401. A browser sends the cookie with the upgrade. When `hello.data.token` is present, it must be the same token as the token of the upgrade, else the station sends `error` `unauthorized` and closes the socket. *(Refined 2026-11-15: the station compares the token hashes, not only the `client_id`.)*
+- The station keeps the paired clients in memory. It reads `paired_client` once at start and changes the memory together with the table on pairing and revoke. A request does not read the library.
+- Each use of a token sets `last_seen_utc` in memory. The station writes it to the library through the history writer at most once per minute for each client. The request does not wait for the write.
+- A new pairing of a known `client_id` replaces its token and closes the open sockets of the old token with `error` `revoked`.
+- After the station registers a socket in the hub, it checks again that the token hash of the upgrade is the current token hash of the client. If not, it sends `error` `revoked` and closes the socket. Thus a socket of an old token also closes when a revoke or a new pairing comes between the upgrade and the `hello`. *(Added 2026-11-15.)*
 
 ## 3. WebSocket protocol `oosst.v1`
 
@@ -52,13 +96,22 @@ Every client has a `client_id` (UUID, generated by the client, persisted in loca
 C→S  {"type":"hello","data":{"protocol":"oosst.v1","client_id":"…","client_name":"Coach iPad",
        "token":"…","want":["state","aim","shot","sound","timer","perf","notes"]}}
 S→C  {"type":"welcome","data":{"server_version":"1.4.0","core_version":"1.4.0","role":"coach",
-       "station":{"name":"Matjaz-laptop","id":"…"},
+       "permissions":["annotation.add","calib.nudge","session.pause", …],
+       "station":{"name":"Lane A","id":"…","lane_number":3},
        "epoch":"…",   // station run id; all seq counters restart when it changes
        "clock":{"session_id":"…|null","t_us":123456789},
        "channels":{"aim":{"last_seq":98765,"buffer_from_seq":92765}, "shot":{"last_seq":12}, ...},
        "snapshot":{ /* §3.4 */ }}}
 ```
 If the protocol is incompatible, the server sends `{"type":"error","data":{"code":"protocol_mismatch",…}}` and closes the connection.
+
+*Refined 2026-11-13 (FR-NET-003, FR-NET-004, FR-PAR-019).*
+- `role` is the role of the connection (§2): `owner`, `coach` or `viewer`.
+- `permissions` is the sorted list of the command names (§3.7) that this connection can send. A name that ends with `.*` covers all names with that prefix, for example `sim.*`. The UI hides the controls of the other commands. The station checks each command again (§2).
+- `station.id` is a UUID. The station makes it once and stores it in the library table `app_setting`. `station.name` is `station.lane_name`, else the host name. `station.lane_number` is `station.lane_number`. The mDNS TXT record has the same values (§1).
+- *Station (2026-11-15):* `station.id` is implemented (`16` §4.5). The station reads `station.lane_name` and `station.lane_number` at each `hello`, because they apply live. A null or empty lane name gives the host name, else `OOSST station`.
+- *Added 2026-11-15 (FR-PAR-019).* When a settings change changes `station.lane_name` or `station.lane_number`, the station sends `{"type":"station","ch":"state","seq":…,"t_us":…,"data":{"name","id","lane_number"}}` to each client. `data` has the same fields as `welcome.data.station`. Each role gets it. The client shows the new lane at once. The message is a `state` channel message, so the snapshot (§3.4) has the latest one.
+- `hello.data.token` is the client token of a paired client (§2). A loopback client sends no token. A remote client also sends its token with the upgrade (cookie or `Bearer`). The hello token must belong to the same client, else the station sends `error` `unauthorized` and closes (§2).
 
 ### 3.3 Subscriptions and replay
 - `{"type":"subscribe","data":{"ch":"aim","from_seq":12345,"spike_delay":true}}`.
@@ -88,7 +141,7 @@ Sent on `welcome` and on `{"type":"snapshot.get"}`:
 | `sound` | — | JSON | Event | Sound candidates with features summary, decision and reason |
 | `audio.level` | 0x02 | binary | 20 Hz | 32 B: `u8 0x02, u8 version=1, u16 reserved=0, u64 seq, i64 t_us, f32 peak_db, f32 noise_floor_db, f32 threshold_db` (little-endian) |
 | `preview` | 0x03 | binary | ≤ `preview.max_fps` | JPEG frame + overlay JSON (§3.5.2). **Only produced while at least one client subscribes.** JSON `preview.debug` debug vectors (§3.5.3) only while a client asks for a debug mode. |
-| `timer` | — | JSON | 4 Hz + events | Phase, remaining time, windows open/closed. **`signal.cue`** events `{type: voice\|beep\|light, value, t_us}` are sent ≥ 200 ms before `t_us`; clients play them at `t_us`, converted with the clock offset (§3.8). |
+| `timer` | — | JSON | 4 Hz + events | Phase, remaining time, windows open/closed, remaining shots of the quota (`shots_left`, FR-LIVE-005; left out without a quota). **`signal.cue`** events `{type: voice\|beep\|light, value, t_us}` are sent ≥ 200 ms before `t_us`; clients play them at `t_us`, converted with the clock offset (§3.8). |
 | `perf` | — | JSON | 1 Hz | cap_fps, proc_fps, drops, latency p50/p95, CPU, tracking quality |
 | `notes` | — | JSON | Event | Annotation created, edited or deleted |
 | `calibration` | — | JSON | Event | New calibration version, wizard progress |
@@ -158,6 +211,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - Commands are executed **in order** by the session actor.
 - State changes are broadcast to **all** clients through the channels; the `ack` only confirms execution.
 - Rejection codes: `not_allowed` (role), `invalid_state`, `invalid_args`, `not_found`, `device_error`.
+- §3.9 (Commands) gives the commands that the station implements now.
 
 | Command | Args | Role |
 |---|---|---|
@@ -189,9 +243,10 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 | `detector.set` | partial detection settings | owner, coach |
 | `audio.set` | partial audio settings | owner, coach |
 | `audio.fingerprint.train` | fire_mode, n_shots | owner |
-| `annotation.add` / `.edit` / `.delete` | shot_id?, t_us?, text | owner, coach |
+| `annotation.add` / `.edit` / `.delete` | shot_id?, t_us?, text (add); id, text (edit); id (delete) | owner, coach |
 | `timer.skip` | — (skips the remaining non-shooting wait: preparation, between-series pause, target swap) | owner, coach |
 | `timer.extend` | seconds (adds time to the current phase; marks the session not ISSF-conform) | owner, coach |
+| `target.confirm` | — (confirms the target swap and starts the next phase) | owner, coach |
 | `sim.*` | Simulator controls (`19-testing-and-quality.md` §4) | owner (dev mode) |
 
 ### 3.8 Clock synchronisation and client performance
@@ -210,6 +265,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - Each message in a channel takes the next `seq`, also non-sample messages such as `tracking_lost` on `aim`.
 - Rings: `aim` keeps 120 s by hub arrival time, and not more than 30 000 messages. Other channels keep 1000 messages and not more than 8 MiB. Reason: full `state` snapshots are large.
 - If the hub falls behind the broadcast channel, each channel reserves one `seq` for the loss. Each subscriber gets a `gap` with `reason: "hub_lagged"`.
+- *Added 2026-11-15 (FR-NET-003, FR-UI-004).* Each message has an audience: the roles that receive it. Most messages are for all roles. The pairing events (§4.8) are for `owner` only, because the client names are private. A connection of another role gets a `withheld` message in place of the message: `{"type":"withheld","ch":…,"seq":…,"t_us":…,"data":{}}`. It has no type and no data of the original message. Reason: each client sees each `seq` of the channel, so a jump in `seq` is always a real gap. The rule applies to live messages and to replays. The snapshot (§3.4) has only messages for all roles. A client ignores `withheld` as an unknown type (§5).
 
 **Handshake.**
 - `hello.data.want` accepts `"*"`: all channels except `preview`. The web client uses `"*"`, so it also receives channels that the station adds later.
@@ -217,7 +273,7 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 - `hello.data.aim_encoding`: `"binary"` (default) or `"json"`. JSON aim messages are for tools and tests.
 - `hello.data.resume`: `{"epoch": "…", "from_seq": {"aim": 1235, "shot": 13}}`. The station replays these channels from `from_seq`. Reason: one replay, merged in hub arrival order, keeps the order of `aim` and `shot` messages. Separate `subscribe` messages replay one channel after the other.
 - The first message must be `hello`, within 10 s. Else the station sends `error` (`hello_required`, `hello_timeout` or `protocol_mismatch`) and closes the socket.
-- `welcome.data` also has `want`, `spike_delay`, `aim_encoding`, `binary_codes` and `limits`. `role` is always `owner` until pairing (M7).
+- `welcome.data` also has `want`, `spike_delay`, `aim_encoding`, `binary_codes` and `limits`. *Changed 2026-11-13:* `role` and `permissions` come from the permission table (§2). Each loopback client is `owner`. `station` has `id`, `name` and `lane_number` (§3.2). A lane change sends the message `station` on the `state` channel (§3.2).
 - The queue order is: `welcome`, then the replay, then live messages. The station decides this order in one step.
 
 **Snapshot (§3.4).** `snapshot` is `{"session": <session state>, "messages": [...]}`. `messages` holds the latest message of each type on the `state` and `episode` channels, for example `state` and `trace_settings`, in hub order. The client applies them as live messages. The last shots are in the session state. The snapshot is taken in stream order, so it agrees with the messages before and after it. `snapshot.get` returns `{"type":"snapshot","id":…,"data":{"epoch","channels","snapshot"}}`.
@@ -252,7 +308,72 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 
 A valid announcement and a sensor frame get `error` `not_implemented`. Other client binary frames get `invalid_frame`. The station counts each refused frame in diagnostics.
 
-**Other client messages.** `cmd` gets `ack` with `ok: false` and `error.code: "not_implemented"`. An unknown type gets `error` `unknown_type`. The socket stays open.
+**Commands (§3.7).** *Added 2026-11-12 (FR-NET-002).*
+- The station sends each `cmd` to the session actor. The REST API uses the same functions (`POST /api/v1/session` and `POST /api/v1/session/action`, §4.4).
+- `session.new` takes the body of `POST /api/v1/session` as `args`. The ack result is `{"session_id": "…"}`.
+- These commands are implemented. Their ack result is `{}`:
+  - `session.start`, `session.cancel`, `session.pause`, `session.resume`, `session.end`.
+  - `session.preview {on}`, `session.sighter {on}`, `session.phase.next`.
+  - `session.discard {confirm}`, `session.discard.undo`.
+  - `timer.skip`, `timer.extend {seconds}`, `target.confirm`.
+  - `shot.undo`, `shot.delete {shot_id}`, `shot.restore {shot_id}`, `shot.set_kind {shot_id, kind}`, `shot.promote {sound_event_id}`.
+  - `shot.exclude {shot_id}`, `shot.include {shot_id}` (FR-SES-005).
+  - `session.update {title?, notes?, tags?, conditions?}` (FR-SES-008, *added 2026-11-18*). A field that the args do not give keeps its value. The core validator checks the limits of `16` §4.3. The session actor changes the snapshot, the station stores the session row, and every client gets the new `state`. The command also changes an ended or recovered session that the actor still holds. Without a session it gets `invalid_state`. A refused field gets `invalid_args`. Over REST (`POST /api/v1/session/action`), a refused field gets 400 with `details.field`.
+  - `sim.shot`.
+- *Added 2026-11-18 (FR-COACH-005).* The annotation commands change the session that the session actor holds, also an ended or recovered one:
+  - `annotation.add {shot_id?, t_us?, text}`. `shot_id` is the shot id of the session state (§3.6). Without `shot_id` and `t_us`, the station sets `t_us` to the current session time.
+  - `annotation.edit {id, text}` changes the text.
+  - `annotation.delete {id}` deletes the row.
+  - The session actor stores the change through the history writer, then sends it on the `notes` channel. The ack result is the row, or `{id, session_id}` after a delete.
+  - A row is `{id, session_id, shot_id, shot_number, t_us, author_role, client_name, text, created_utc}`. `shot_id` is the id of the stored shot row (`16` §4.3). `shot_number` is the number of that shot, or `null`.
+  - The `notes` messages are `annotation.created` and `annotation.updated` with the row, and `annotation.deleted` with `{id, session_id}`.
+  - `author_role` and `client_name` come from the connection (`16` §4.3). A text outside the limits of `16` §4.3 gets `invalid_args`. An unknown shot or annotation gets `not_found`. Without a session the command gets `invalid_state`.
+  - `POST /api/v1/session/action` does not run the annotation commands. Use the REST routes of §4.4.
+- *Added 2026-11-18 (FR-COACH-008).* `calib.mpi_zero {last_n | shot_ids, scope?}` moves the zero to the MPI of the selected shots (`10` §6.6):
+  - Give `last_n` or `shot_ids`, not both. `last_n` selects the last N valid shots of the session. `shot_ids` are shot ids of the session state (§3.6). The number of shots is in the range of `calibration.mpi_shots` (3–20).
+  - `scope` is `from_now`, `series` or `session` (`10` §6.7). Without `scope`, the station uses `calibration.default_scope`.
+  - The session actor uses the core function of the wizard zeroing step: `Z_new = Z_old + ((0, 0) − MPI)`. It applies the change through the path of a manual zero change, so the shots and samples in scope move and the audit log records the change.
+  - A camera session stores the new zero in the camera calibration and as a calibration version with the reason `mpi` (`16` §4.7a). The station stores the version as it stores the MPI zero of the wizard, also in simulator mode with a library that is not the default library. Later samples use the new zero.
+  - The ack result is `{correction, mpi_mm, shots, camera_zero}`. `correction` is the plan of the zero change, with `large` (FR-PAR-012).
+  - Too few valid shots for `last_n` give `invalid_state`. A shot id that is not a valid shot gives `not_found`. Other wrong args give `invalid_args`. Without a session the command gets `invalid_state`.
+  - `POST /api/v1/session/action` also runs the command. It returns the session state, or 400, 404 or 409 for the errors above.
+- Each other name, also the other names of the §3.7 table, gets `ack` with `ok: false` and `error.code: "unknown_command"`. The socket stays open.
+- `error.code` of a refused command:
+  - `unknown_command`: the station does not know the name.
+  - `invalid_args`: `name` or an argument is missing or not correct.
+  - `invalid_state`: the session state does not let the command run, for example `session.pause` when no session runs.
+  - `not_found`: the shot is not known.
+  - `storage_error`: the history write failed.
+  - `unavailable`: the session actor does not answer.
+  - `internal_error`: an other error.
+- The station reads the next message of a client only after the ack of its command. Thus the commands of one client run in the order that the client sent them.
+- `not_allowed`: the role of the client does not let it run the command (§2). *Added 2026-11-13.* The station checks the role before it checks the name. Thus a `coach` or a `viewer` gets `not_allowed` also for a name that the station does not know.
+
+**Sound events (`sound` channel).** *Added 2026-11-18 (FR-SHOT-010, FR-SHOT-011).*
+- Each logged decision goes out as `sound`. The data is the sound event of the session state (`id`, `t_us`, `source`, `accepted`, `reason`, `message`, `shot_id`, `x_mm`, `y_mm`, `promoted`, `t_onset_us`, `candidate_id`, `features`). These fields are added:
+  - `decision`: `accepted` or `rejected`, as in `sound_event.decision` (`16` §4.3).
+  - `level_dbfs`: `features.peak_db`, or `null` without audio features.
+  - `similarity`: the fingerprint similarity, or `null` without a fingerprint.
+  - `envelope`: `{rate_hz: 500, t0_us, values}` with 250 values from 250 ms before to 250 ms after the onset (`09` §5.3), or `null`.
+- The `sound` message of an audio decision waits for the envelope window, for not more than 1 s. Without the window it goes out with `envelope: null`. The shot messages do not wait.
+- A later change of a logged event goes out as `sound.updated` with the same data: a late envelope, `manual_reject` after a delete or an undo, `accepted` after a restore, and `promoted` after a promote.
+- The session state (§3.4) has the sound events without `envelope`. Reason: 200 windows make each `state` message about 300 kB larger. History reads the envelope from `sound_event.features_json` (§4.4).
+- A client gets the envelope of an event from before its connection from the stored rows of the live session (`GET /api/v1/sessions/{id}/sound-events`, §4.4). The stored row `number` is the live event `id`, and `detail.t_us` is the live `t_us` (`16` §4.3). The station stores the live session after each change, and at least every `storage.stream_flush_ms`. Thus the newest envelope can be missing from the stored rows for that time.
+- `shot.promote` of an event with reason `manual_reject` restores its shot (`shot.restore`). The ack result is `{}`.
+
+**Station `perf` channel (§3.5, §3.8).** *Added 2026-11-12 (FR-NET-005).*
+- The station sends one `perf` message each second. `t_us` is the session clock, or 0 when the station knows no session clock.
+- The values come from the counters of `GET /api/v1/diagnostics`. `data` has these fields:
+  - `cap_fps`, `proc_fps`: captured and processed frames per second of the selected camera over the last 5 s. The value is `null` without a camera and in the first message.
+  - `drops`: dropped frames over the last 60 s. These are driver gaps, pipeline drops, decode errors, backpressure drops, preview errors and frames that the tracker did not get. `drops_total` is the count since the camera pipeline started.
+  - `lat_capture_ms` `{p50, p95, samples}`: the time from the frame time to the `aim` message of the session actor, over the last 5 s of camera samples. The value is `null` without camera samples.
+  - `lat_arrival_ms`: always `null`. The station does not keep the arrival time of each frame yet.
+  - `cpu_pct`: the CPU time of the station process over the last second, in percent of one core. The value is `null` on platforms other than Linux and in the first message.
+  - `tracking` `{valid, expected, pct}`: tracking quality over the last 10 s (FR-TRK-005). It is valid tracker samples over processed tracker frames. The value is `null` without a camera.
+- When the camera pipeline starts again, its counters go back to zero. The windows then start again.
+- The web footer uses the newest `perf` message that is not older than 3 s (`13` §2).
+
+**Other client messages.** An unknown type gets `error` `unknown_type`. The socket stays open.
 
 **Clock (§3.8).**
 - `t1` and `t2` are on the station clock: µs since the station started. Reason: the session clock stops during a pause, and it does not exist between sessions.
@@ -260,6 +381,13 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
 - The client converts `t_us` to its clock as `t_us + session_offset_us − offset`.
 - The client measures end-to-end latency for live aim samples only (≤ 2 s old). It does not measure replayed samples.
 - `client.perf` also accepts `rtt_ms`, `offset_ms`, `gaps`, `aim_received` and `reconnects`. The station keeps the last report of each client. `GET /api/v1/diagnostics` shows it in `stream.hub.clients[].perf`.
+- *Added 2026-11-17 (FR-MOD-004).* A new session starts its clock at 0. When a `state` event has a `session_id` that is different from the last `state` event, the station clears the estimate. Until the next event with `t_us` > 0, `session_offset_us` is null. Reason: the minimum keeps the offset of the old session for 2 s, and the clients then schedule the first cues of the new session at a wrong time.
+- *Added 2026-11-17 (FR-MOD-004).* When a `state` message has a new `session_id`, the client forgets its session offset and sends 4 pings at 250 ms intervals. A signal cue waits until the client has a session offset.
+
+**Signal cues (§3.5).** *Added 2026-11-17 (FR-MOD-004).*
+- `signal.cue` is on the `timer` channel. Its data is `{"signal_type": "voice"|"beep"|"light", "value": …, "t_us": …}`. The field is `signal_type`, not `type`, because the message `type` is `signal.cue`. The message `t_us` is the cue time.
+- The station sends each cue 300 ms before `t_us`. A cue that is due at once goes out without a lead, for example a cue at the start of a phase. The client plays it when it arrives.
+- The station sends each cue one time. A replay after a reconnect can send it again. The client plays a cue only one time.
 
 ## 4. REST API (v1)
 
@@ -280,18 +408,27 @@ All endpoints require the bearer token for non-localhost clients. Errors use the
 - `PUT /api/v1/devices/cameras/{id}/controls/{key}` with `{value}`. The value is checked against the control type (range and step, menu index, bitmask bits; FR-CAP-006). Returns the read-back value. A button takes `null` and returns `null`; a button is never stored.
 - `GET /api/v1/devices/cameras/{id}/performance`: setup-pipeline diagnostic snapshot, or `null` before any pipeline has started. Includes `running`, `elapsed_s`, capture/processing/preview counts and average FPS, `processing_mean_us`, driver sequence gaps, pipeline/decode/preview/network drop counters, and the latest processed driver sequence and raw driver timestamp. `rate` (FR-CAP-012) has `requested_fps` (the opened mode), `delivered_fps` (last 2 s), `delivered_pct`, `warn_pct` (`ui.footer.fps_warn_pct`) and `low`. `error` is the reason when the capture stopped with an error. `detection` reports the vision worker's detector work since the detection settings (`detector.*`, `d1.*`–`d3.*`) last changed: the active `detector` settings, `calls`, `fused`, `mean_us` per call and, per method `D1`–`D4`, `available`, `runs`, `found` (runs with a candidate), `used` (fused results it contributed to), `mean_us` per run and `unavailable` (configured but not built). The worker owns the counters and publishes a copy per frame; reading never blocks it. Clients may derive interval FPS from successive counter snapshots. The raw timestamp is not yet a normalised session mid-exposure time. This diagnostic is not the normative `perf` stream or a scored-session acceptance result.
 - `GET /api/v1/devices/audio`: list of inputs. The first two entries are `auto` (the camera's microphone, else the system default) and `default` (the system default input). Each native input has a stable id `mic:<name>`, `name`, `usb_id` (the vendor:product of its USB sound card, when known) and `camera_microphone` (true for the input that belongs to the selected camera). Rules: docs/21 Q-AUD-1. In simulator mode the list has only the simulated microphone.
+- `GET /api/v1/devices/sources` (FR-EXT-002, `18` §2): the inputs, listed through the source-adapter interface. Each entry is one adapter with these fields:
+  - `kind`: `camera`, `audio` or `simulator`. Simulator mode lists only `simulator`. Native mode lists `camera` and `audio`.
+  - `devices`: the devices that the adapter finds, with `id`, `name`, `transport` (`v4l2`, `audio` or `simulator`), `available` and `capabilities` (the stream kinds, for example `aim.v1`). `devices_error` tells why the list failed, else null.
+  - `status`: `connected`, `battery_pct`, `signal_pct` (null for a wired device) and `errors`. `connected` is true when data arrives, or when the device watcher finds the selected device.
+  - `controls`: the controls of the selected devices, with the model of the camera controls: `device_id`, `key`, `name`, `kind` (the camera types and `float`), `unit`, `minimum`, `maximum`, `step`, `default`, `current`, `read_only`, `disabled_reason` and `menu`. The audio controls are `audio.abs_threshold_db` and `audio.refractory_ms`, with the ranges of the settings schema. The camera controls come from `GET …/controls`, so a read re-applies the stored values first. `controls_error` tells why the station could not read them, else null.
+  - `streams`: `device_id`, `kind` (the stream registry entry, `18` §1 X1) and `rate_hz` (the frame rate of the camera mode, or the nominal rate of the kind).
 - `GET /api/v1/audio`: native capture status, active config (with `fire_mode`), sample rate/count, level dBFS, dropped samples, candidate/overflow counters, `noise_floor_dbfs`, `trigger_dbfs` (effective level max(abs, nf + SNR)), `clock` (`residual_rms_us`, `drift_ppm`, `pairs`, `outliers`, `resyncs`, `period_drops`; FR-CAP-010), `detector` (triggers, candidates, gaps, restarts, aborted, stale, non-finite samples), `snippets` (policy, stored, evicted, capacity), `fingerprints` and `training_shots` per fire mode, `last_event`, `recent_events` (the last 20 decisions, newest first), error, `input` (`id`, `name` and `reason` = `selected`\|`camera_microphone`\|`no_camera_microphone`\|`system_default` of the opened input), `link` (see the device link above) and `timestamp_kind: clock_model`.
 - Each decision (in `recent_events` and in the `trigger` event of the `audio` channel) has: `id`, `accepted`, `reason` (English detail), `reason_code` (the normative enum of `09` §5.3, `null` when accepted), `level_dbfs` (= `features.peak_db`), `fire_mode`, `onset_us` and `t_shot_us` (µs on the station audio clock), `noise_floor_dbfs`, `threshold_dbfs`, `snr_db`, `features` (`09` §4), `gates` (`G1`…`G7`: `pass`, `fail`, `off` or `skipped`), `similarity`, `timing` (`aim_sample`, `timeout` or `immediate`; `09` §5.2), `pos_approx` and `snippet`.
 - `POST /api/v1/audio/start`: `{device_id, threshold_dbfs, refractory_ms, av_offset_ms, fire_mode}`. The station validates the values against the settings schema and writes them to the app settings (`audio.abs_threshold_db`, `audio.refractory_ms`, `av_offset_us`), then starts native station capture, independent of browser view. It also stores `device_id` in `audio.device_id` (`auto` as `null`; the simulated microphone is not stored). After a loss the station opens the input again every 1 s until `POST /api/v1/audio/stop`. `fire_mode` (`dry`, `air`, `cartridge`) selects the gate set until `session.new` carries it (Q-SHOT-5). `POST /api/v1/audio/stop` stops capture and invalidates pending candidates from that run.
 - All other detection settings (`audio.*`, `shot.*`) are changed with `PATCH /api/v1/settings/app` and apply live. `PUT /api/v1/audio/preset` `{preset}` writes the bundle of `09` §5.1a and returns the settings.
+- `POST /api/v1/audio/what-if` (FR-SHOT-012, `09` §5.3) takes a settings merge patch. Role class: `owner` and `coach`. The station checks the patch with the settings validator (400 with `{"errors": [...]}` when it is not valid). The session actor replays the recorded audio events of the session with the patched settings. The settings and the session do not change. The reply is `{events}`, oldest first. Each event has `id`, `t_us`, `t_onset_us`, `level_dbfs`, `promoted`, `reevaluated`, `old` (`decision` = `accepted`\|`rejected` and `reason`, the recorded decision) and `new` (`decision`, `reason`, `detail`, `similarity` and `gates`; `null` when `reevaluated` is false).
+- `GET /api/v1/audio/envelope?since_us=` (FR-SHOT-013, `09` §9): the live envelope of the last 5 s. Role class: `read`. The response is `{rate_hz: 500, window_us: 5000000, records}`. `records` is a list of `[t_us, dbfs]` pairs, oldest first. `t_us` is the time of the record on the station audio clock, the clock of `onset_us`. `dbfs` is the envelope level with 0.1 dB resolution; silence is −120. With `since_us`, the list has only the records after that time. The list is empty when no capture runs.
 - `GET /api/v1/audio/snippets/{id}`: the candidate's snippet (`09` §8) as 16-bit mono WAV, from a memory ring of the last 32 snippets (404 when not kept). During a camera session the station also stores snippets as attachments (`GET /api/v1/sessions/{id}/attachments/{aid}`), by `audio.save_snippets`, with at most 300 rejected-candidate snippets per session.
-- `POST /api/v1/audio/fingerprint` `{fire_mode, n_shots}` trains the fingerprint from the last `n_shots` (5–10) accepted shots of that fire mode (409 when there are not enough). `DELETE /api/v1/audio/fingerprint/{fire_mode}` deletes it (404 when none). The station stores the fingerprints in the default equipment profile (`16` §4.7a) and loads them at startup.
+- `POST /api/v1/audio/fingerprint` `{fire_mode, n_shots}` trains the fingerprint from the last `n_shots` (5–10) accepted shots of that fire mode (409 when there are not enough). `DELETE /api/v1/audio/fingerprint/{fire_mode}` deletes it (404 when none). The station stores the fingerprints in the current equipment profile (`16` §4.1, FR-SHOT-005). `fingerprints` and `training_shots` of `GET /api/v1/audio` are those of the current profile.
 - Calibration meter (FR-SHOT-013, docs/09 §9): `GET /api/v1/audio` also reports `peak_hold_dbfs` (largest sample magnitude of the last `peak_hold_window_ms` = 1500 ms, core `PEAK_HOLD_WINDOW_US`), `max_dbfs` (since capture start or the last reset) and `peak_resets`. `PUT /api/v1/audio/threshold` `{threshold_dbfs}` changes the trigger level of the running capture without restarting it (400 out of range, 409 when not capturing); `config.threshold_dbfs` then reports the live value. `POST /api/v1/audio/peak/reset` clears peak hold and max (409 when not capturing). Device, refractory and offset still require a restart.
 - The station decides each candidate with the core gates G1–G7 at the time of `09` §5.2 and sends accepted shots to the session at t_shot (`timing_approx: true` stays until the A/V offset is calibrated).
 
 ### 4.2 Settings
 - `GET /api/v1/settings` and `GET /api/v1/settings/schema` (JSON Schema).
-- Initial history APIs: `GET /api/v1/history/sessions` lists up to 500 latest saved sessions with dates/status/group summaries; `GET /api/v1/history/sessions/{id}` returns the saved snapshot, target definition and group analysis, `calibration_profile_id` (or `null`) and `raw_detections` (true when the session has a raw frame and calibration events, so `POST /api/v1/sessions/{id}/recalibrate` can recompute it; false allows only a zero correction); `GET /api/v1/history/sessions/{id}/shots/{number}` returns that shot, recorded episode points through follow-through, shared-core trace analysis and a `complete` flag. Missing IDs/shot numbers return 404. These reads do not alter the active session. Raw path/speed metrics are explicitly not the full smoothed SCATT metrics.
+- Initial history APIs: `GET /api/v1/history/sessions` lists up to 500 latest saved sessions with dates/status/group summaries, and `discipline_id`, `preset_id` and `preset_name` of each session (null when the session has none; FR-REP-001 scope filters); `GET /api/v1/history/sessions/{id}` returns the saved snapshot, target definition and group analysis, `calibration_profile_id` (or `null`), `lane` and `raw_detections` (true when the session has a raw frame and calibration events, so `POST /api/v1/sessions/{id}/recalibrate` can recompute it; false allows only a zero correction); `GET /api/v1/history/sessions/{id}/shots/{number}` returns that shot, recorded episode points through follow-through, shared-core trace analysis and a `complete` flag. Missing IDs/shot numbers return 404. These reads do not alter the active session. Raw path/speed metrics are explicitly not the full smoothed SCATT metrics.
+  - *Added 2026-11-15 (FR-PAR-019).* The list rows and the detail have `lane`: `{name, number}` from the session settings snapshot (`16` §4.3), or `null` for a session without a snapshot.
 - `GET /api/v1/history/sessions/{id}/metrics?control_ms=1000` returns the shared metric definitions and per-shot metrics. The shot endpoint accepts the same validated 250..5000 ms control window and additionally returns `metrics`, gap-aware `timeline` (integer score tenths, nominal distance/speed/X/Y, relative seconds) and a 10 ms sampled `shift` curve. Invalid windows return 400. Session detail includes interval timing statistics and group R50/sample-SD statistics. These measurements are computed on read without mutating recorded data. Raw diagnostics remain separate from the smoothed/forward-hold metric subset.
 - `GET /api/v1/settings/trace` and `PUT /api/v1/settings/trace` with `{outside_hold_ms}`: station-wide continuous full-canvas exit duration, default 1500 ms, validated 100-10000 ms. Saved with station settings (legacy files receive the core default), applied to the session actor, and published as `trace_settings` state-channel data to current/new clients. Invalid updates leave the stored/effective setting unchanged. A mid-countdown change restarts the required interval.
 - `PATCH /api/v1/settings` (partial; validated). Returns the effective settings.
@@ -324,11 +461,12 @@ Equipment profiles, implementation status (FR-PRO-002, FR-CAP-007):
 - `PATCH /api/v1/settings/app` stores the `equip` keys in the current profile and the other keys in the settings file. `GET /api/v1/settings/app` returns the effective settings (app layer, then equipment layer). A `null` resets the key in both layers.
 - `session.new` with `input_mode: camera` writes the control values of the current profile to the camera, in the defined order, before the capture opens.
 - Validation: as for shooters, plus `gun_type` of `16` §4.1, `projectile_mm` more than 0 and 20 or less, and `detection` and `audio` with only their `equip` settings. Errors: 400 `invalid_args` with `details.field`, 404 `not_found`.
-- Not implemented yet: `DELETE` and fingerprints per profile (they stay in the default profile).
+- `PUT /api/v1/equipment/current` also loads the shot fingerprints of the profile and forgets the accepted shots for training (`09` §5.1). G6 and the what-if replay then use only the fingerprints of this profile.
+- Not implemented yet: `DELETE`.
 
 Calibration profiles, implementation status (FR-CAL-015):
 - The endpoints are read-only, except `PATCH …/current`. Calibration changes create versions in the station.
-- These calls create a version of the current equipment profile and the target, when the selected camera changes: `POST /api/v1/devices/cameras/{id}/calibration/scale` (reason `wizard`), `PUT …/calibration/zero` (`manual`), `POST /api/v1/session/zero` (`nudge` or `manual`) and `POST /api/v1/session/correct-shot` (`last_shot`). A call that does not change the values creates no version. A failed version write returns 500. Simulator mode creates no versions.
+- These calls create a version of the current equipment profile and the target, when the selected camera changes: `POST /api/v1/devices/cameras/{id}/calibration/scale` (reason `wizard`), `PUT …/calibration/zero` (`manual`), `POST /api/v1/session/zero` (`nudge` or `manual`) and `POST /api/v1/session/correct-shot` (`last_shot`). A call that does not change the values creates no version. A failed version write returns 500. Simulator mode creates no versions, except the calibration wizard in a library that is not the default library (see below).
 - `session.new` creates the empty profile of the equipment and the target when none exists.
 - `GET /api/v1/calibration-profiles?equipment_id=&target_id=` returns `{profiles}`, ordered by equipment and target. Both filters are optional.
 - `GET /api/v1/calibration-profiles/{id}` returns one profile. `GET /api/v1/calibration-profiles/{id}/versions` returns `{versions}`, oldest first.
@@ -338,30 +476,78 @@ Calibration profiles, implementation status (FR-CAL-015):
 - Errors: 400 `invalid_args` when `target_id` is missing, 404 `not_found` for an unknown profile or when no profile exists.
 - Not implemented yet: `POST`, `PATCH /{id}` and `DELETE`.
 
+Calibration wizard, implementation status (FR-CAL-007, `10` §6, `12` §3.5):
+- The session actor owns the wizard. These REST endpoints replace the `calib.wizard.*` commands of §3.7 for now.
+- `GET /api/v1/calibration/wizard` returns the wizard state `{active, session_id, target_id, storage, wizard, version}`. `storage` is `{stored, message}`: `stored` is false when the station does not store the results, and `message` tells why. `wizard` is the core view: `single`, `steps` (`step`, `status`: `pending`, `active`, `passed` or `skipped`), `current`, `orientation_phase` (`right`, `up` or `done`), `orientation` (`right_px`, `up_px`, `right_ok`, `up_ok`, `proposal`), `scale_lock` (`samples`, `duration_us`, `median_r_px`, `q1_r_px`, `q3_r_px`, `iqr_r_px`, `spread`, `r_ref_mm`, `s_locked`, `stable`, `warning`), `roll_phase` (`horizontal`, `vertical` or `done`), `roll` (`roll_deg`, `horizontal_samples`, `vertical_axis_deg`, `vertical_samples`, `vertical_ok`, `warning`), `samples_used`, `samples_unused`, `finished`, `changed` and `params`. `version` is `null`, except after an accept that stored a version.
+- `POST /api/v1/calibration/wizard` `{target_id?, step?}` starts the chained wizard, or the one step `step` (`orientation`, `image_quality`, `scale_lock`, `roll`, `tap_test` or `zeroing`). Without an active session, it creates a camera session from the `quick_zero_then_free` preset with `target_id` (default: the last target). During a session, `target_id` must be the session target, and the session enters a calibration phase. In a `target_swap` break, only the single step `scale_lock` starts, for the new target, and the session stays in the break (FR-MOD-008, `12` §3.4).
+- `POST /api/v1/calibration/wizard/accept` applies the result of the active step and goes to the next step. When the result changes the parameters, the station stores a version with reason `wizard` and returns it in `version`. The version applies from now, also during a session. `PATCH …/current` stays refused during a session.
+- `POST …/retry` clears the measurement of the active step. `POST …/skip` skips the active step without a change.
+- `DELETE /api/v1/calibration/wizard` stops the wizard and ends its calibration phase. A session end also stops the wizard. In a `target_swap` break, the stop keeps the break, and the end of the break stops the wizard.
+- Each change of the wizard state sends a `calibration.wizard` message with the same state (without `version`) on the `state` channel. The snapshot (§3.4) keeps the latest one.
+- Errors: 400 `invalid_args` for an unknown field, step or target; 409 `conflict` when the wizard runs already or does not run, when the step has no result to accept or rejected its result (a failed vertical verification of the roll step), when the session is not a running camera session or its phase is not free (in a `target_swap` break, when the step is not `scale_lock`), and when the selected camera has no scale for the target. A failed version write returns 500.
+
 Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `GET /api/v1/disciplines` returns `{disciplines}`: the documents of `data/disciplines.json` in file order. They are read-only.
+
+Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
+- The 14 built-in presets of `12` §5 come from the application bundle. They are read-only. Custom and imported presets are in the library table `mode_preset` (`16` §4.2).
+- `GET /api/v1/presets` returns an array: the built-in presets in `12` §5 order, then the custom and imported presets ordered by name. Each item has `id`, `name`, `source` (`builtin`, `custom` or `imported`), `discipline`, `start` and `phases` (`kind`, `label`, `shot_kind`).
+- `GET /api/v1/presets/{id}` returns the preset document of a built-in or a stored preset.
+- `POST /api/v1/presets` takes a preset document and stores it as a new custom preset (201). The station gives it a new id `custom_<uuid>` and writes this id into the document. An `id` in the body has no effect.
+- `PATCH /api/v1/presets/{id}` applies a JSON merge patch (RFC 7386) to the stored document of a custom preset: an object merges key by key, `null` removes the key, and each other value replaces the stored value. The id does not change. It returns the row.
+- `DELETE /api/v1/presets/{id}` deletes a custom preset (204). A stored session keeps its copy in `mode_preset_json`.
+- `GET /api/v1/presets/{id}/export` returns the document with `Content-Disposition: attachment; filename="<id>.json"`.
+- `POST /api/v1/presets/import` takes an exported document and stores it with `source: imported` and a new id (201).
+- A row has `id`, `name`, `source`, `created_utc`, `updated_utc` and `preset` (the document).
+- Validation: the station parses and validates each written document with the core (`Preset::from_json`, which runs `Preset::validate`). Unknown fields are refused (Q-MOD-10). The stored JSON is the document as the core writes it again, so the defaults of the schema are present.
+- `session.new` takes a custom preset id in `preset`. The station reads the document from the library and validates it again. The first save of the session writes the preset that the session engine runs to `mode_preset_json`. A later change or delete of the custom preset does not change this copy.
+- Errors: 400 `invalid_args` with the core problem text in `message` and one text for each problem in `details.problems`; 404 `not_found` for an unknown id; 409 `conflict` for `PATCH` or `DELETE` of a built-in preset; 503 `unavailable` for a write without a library.
+- Roles: the `GET` routes are `read`. `POST`, `PATCH`, `DELETE` and the import are `coach` (§2).
 
 ### 4.4 Sessions
 - `POST /api/v1/session/correct-shot` `{x_mm, y_mm, scope: from_shot|series|session}` (FR-CAL-011/014, docs/10 §6.6–6.7): moves the current session's last shot to (x, y); Δ = (x, y) − last shot is applied to the shots and samples in `scope` and to Z for all later samples (camera sessions: the camera calibration zero). Returns `{correction, camera_zero, session}`; 409 when there is no shot or the coordinate is invalid. All clients receive a `correction` message on the `shot` channel with the plan (`dx_mm`, `dy_mm`, `from_us` — `null` for the whole session —, `first_shot`, `scope`, `large`) followed by `state`; they translate their live and ghost traces the same way.
 - Implemented session endpoints (M4, the session actor in `crates/oosst-station/src/session_actor/`):
-  - `GET /api/v1/session` returns the snapshot of the current session (§3.4). Important fields: `shooter_id`, `equipment_id`, `discipline_id`, `fire_mode`, `status`, `elapsed_us` (active time from the core, without pauses), `now_us` (the session clock of every `t_us`; it includes pauses and starts at 0 when the session is created), `preset_id`, `phases`, `timer` (core `timer_view`), `summary` (core totals per kind, phase and series, ring counts, counters), `actions` (the commands that the engine accepts now, found by a dry run), `audit`, `sound_events` (the last 200 shot decisions with reason), `rejections` (count per reason), `episodes`, `episodes_discarded`, `aiming_state`, `current_episode_id`, `projectile_mm`, `discard_at_us`. All new fields have defaults, so older stored snapshots stay readable.
-  - `POST /api/v1/session` `{title, target_id?, input_mode, shooter_id?, equipment_id?, discipline_id?, fire_mode?, preset?, overrides?: {projectile_mm?}}` is `session.new` (FR-SES-001). Without `preset` the station uses `session.default_preset` (`free_training`). A preset with `start: auto` is RUNNING when the call returns. 400 for an unknown preset, target, discipline, shooter or equipment profile, and for an archived shooter. 409 while a session is RUNNING or PAUSED.
+  - `GET /api/v1/session` returns the snapshot of the current session (§3.4). Important fields: `shooter_id`, `equipment_id`, `discipline_id`, `fire_mode`, `status`, `elapsed_us` (active time from the core, without pauses), `now_us` (the session clock of every `t_us`; it includes pauses and starts at 0 when the session is created), `preset_id`, `phases`, `timer` (core `timer_view`), `summary` (core totals per kind, phase and series, ring counts, counters, `issf_conform` and the conformity reasons `nonconformities`), `elimination_points` (the match shot numbers after which the core emitted an elimination point, FR-MOD-006; left out when it is empty), `actions` (the commands that the engine accepts now, found by a dry run), `audit`, `sound_events` (the last 200 shot decisions with reason), `rejections` (count per reason), `episodes`, `episodes_discarded`, `aiming_state`, `current_episode_id`, `projectile_mm`, `discard_at_us`, `target_swap` (`{from, to, profile_id, scale}` while a target-swap break runs, FR-MOD-008; else left out), `swap_skips_without_scale` (left out when 0), `swap_profile_failures` (calibration profiles of target-swap breaks that the library did not store; left out when 0) and `warnings` (`{code, target_id, t_us, message}`; left out when it is empty). All new fields have defaults, so older stored snapshots stay readable.
+  - `POST /api/v1/session` `{title, target_id?, input_mode, shooter_id?, equipment_id?, discipline_id?, fire_mode?, preset?, overrides?: {projectile_mm?}, notes?, tags?, conditions?}` is `session.new` (FR-SES-001, FR-SES-008). The snapshot and the session row keep `title`, `notes`, `tags` and `conditions`. A value outside the limits of `16` §4.3 gets 400 `invalid_args` with `details.field` (`title`, `notes`, `tags` or `conditions`). `preset` is a built-in or a custom preset id (§4.3). Without `preset` the station uses `session.default_preset` (`free_training`). A preset with `start: auto` is RUNNING when the call returns. 400 for an unknown preset, target, discipline, shooter or equipment profile, and for an archived shooter. 409 while a session is RUNNING or PAUSED.
   - Without `target_id`, the target of the discipline applies, else `issf_10m_air_pistol`. Without `equipment_id`, the current equipment profile applies. An `equipment_id` that is not current becomes current before the session opens, so its settings apply (`PUT /api/v1/equipment/current`). Without `fire_mode`, the fire mode of the microphone applies (Q-SHOT-5).
   - `projectile_mm` of the snapshot is the effective diameter: `overrides.projectile_mm` > equipment `projectile_mm` > discipline `projectile_diameter_mm` > target default (FR-SCO-006). A target swap between phases keeps these sources.
   - The snapshot and the session row keep `shooter_id`, `equipment_id`, `discipline_id` and `fire_mode`. The shot decision uses the gate set, `shot.delay_us` and the fingerprint of the session fire mode (FR-SHOT-004).
-  - `POST /api/v1/session/action` `{name, args}` runs one §3.7 command: `session.start`, `session.cancel`, `session.pause`, `session.resume`, `session.end`, `session.preview {on}`, `session.sighter {on}`, `session.phase.next`, `session.discard {confirm}`, `session.discard.undo`, `timer.skip`, `timer.extend {seconds}`, `target.confirm`, `shot.undo`, `shot.delete {shot_id}`, `shot.restore {shot_id}`, `shot.set_kind {shot_id, kind}`, `shot.promote {sound_event_id}` and `sim.shot`. It returns the snapshot, or 409 with the reason text when the engine or a gate refuses the command. A refused shot decision is still logged as a sound event.
-  - `GET /api/v1/presets` lists the bundled presets (`id`, `name`, `discipline`, `start`, `phases`). `GET /api/v1/presets/{id}` returns one preset document.
+  - `POST /api/v1/session/action` `{name, args}` runs one §3.7 command: `session.start`, `session.cancel`, `session.pause`, `session.resume`, `session.end`, `session.preview {on}`, `session.sighter {on}`, `session.phase.next`, `session.discard {confirm}`, `session.discard.undo`, `timer.skip`, `timer.extend {seconds}`, `target.confirm`, `shot.undo`, `shot.delete {shot_id}`, `shot.restore {shot_id}`, `shot.set_kind {shot_id, kind}`, `shot.exclude {shot_id}`, `shot.include {shot_id}`, `shot.promote {sound_event_id}` and `sim.shot`. It returns the snapshot, or 409 with the reason text when the engine or a gate refuses the command. A refused shot decision is still logged as a sound event.
+  - `GET /api/v1/presets` lists the bundled presets, then the custom presets (`id`, `name`, `source`, `discipline`, `start`, `phases`). `GET /api/v1/presets/{id}` returns one preset document. See §4.3 for the preset library.
   - Shot records: `id` is the engine shot id (`shot_id` in commands). `number` is the stable record number (`id + 1`), which is the history key and the replay URL. `display_number` is the renumbered number in the shot kind (null while deleted, docs/12 §4).
   - Messages of this implementation (JSON, `type` is the message kind): `shot.created`, `shot.updated`, `shot.metrics_patch` and `correction` on `shot`; `sound` (one shot decision with `reason`); `episode.start` and `episode.end` (with `stored`) on `episode`; `timer` (4 Hz), `signal.cue` (≥ 200 ms ahead) and `session.event` (phase, window, status and audit effects of the engine) on `timer`; `state` on `state`.
 - `GET /api/v1/sessions?shooter_id=&discipline_id=&target_id=&from=&to=&q=&limit=&cursor=`
 - `GET /api/v1/sessions/{id}` (metadata + summary). `PATCH` updates title, notes, tags and conditions. `DELETE` deletes permanently.
+- `PATCH /api/v1/sessions/{id}` `{title?, notes?, tags?, conditions?}` (FR-SES-008). *Added 2026-11-18.*
+  - A field that the body does not give keeps its value. An unknown field gets 400 `invalid_args`.
+  - The core validator checks the limits of `16` §4.3. A refused field gets 400 `invalid_args` with `details.field`.
+  - When the session actor holds the session, the actor makes the change, also for an active session (A5). Every client then gets the new `state`. Else the history writer changes the stored snapshot and the session columns in one transaction.
+  - It returns `{id, title, notes, tags, conditions}`. Errors: 404 `not_found` for an unknown session, 409 `invalid_state` for a discarded session.
+  - `GET /api/v1/sessions?q=` finds the session by a tag. `GET /api/v1/history/sessions` has `notes`, `tags` and `conditions` for each session.
 - `GET /api/v1/sessions/{id}/shots?include_deleted=` and `/series`, `/phases`, `/episodes`, `/sound-events`, `/annotations`, `/audit`
+- `/api/v1/sessions/{id}/annotations` (FR-COACH-005). *Added 2026-11-18.*
+  - `GET` lists the rows of §3.9 in the order of creation.
+  - `POST` `{shot_number?, t_us?, text}` adds a row and returns it with status 201. `shot_number` is the shot number in the session, as in `correct-shot`, `exclude-shot` and `recalibrate`. The history writer finds the shot row. The row keeps the row id in `shot_id` and the number in `shot_number` (§3.9).
+  - `PATCH …/annotations/{annotation_id}` `{text}` changes the text and returns the row.
+  - `DELETE …/annotations/{annotation_id}` deletes the row and returns `{id, session_id}`.
+  - The roles are owner and coach for the writes (§2). The session actor runs a change of the session that it holds (A5). The history writer runs the changes of the other stored sessions. Each change goes to every client on the `notes` channel (§3.9).
+  - Errors: 400 `invalid_args` with `details.field` (`text` or `t_us`) for a value outside the limits of `16` §4.3, 400 for an unknown field, 404 `not_found` for an unknown session, shot number or annotation, 409 `invalid_state` for a discarded session.
 - `POST /api/v1/sessions/{id}/recompute` with optional `{params:{control_time_ms:…, scoring:…}}`. Returns a job result.
 - `POST /api/v1/sessions/{id}/correct-shot` `{shot_number, x_mm, y_mm, scope: from_shot|series|session}` (FR-CAL-011, FR-CAL-014, docs/10 §6.7) corrects a shot of an ended or recovered session. The history writer runs it, not the session actor. The core plans the correction with the corrected shot as the last shot. The writer moves the stored shots and samples in scope by Δ, stores the `last_shot` versions and their events (`16` §4.7a), and runs the recompute job in the same transaction. It returns `{correction, versions, recompute}`. Errors: 404 for an unknown session or shot, 409 for a session that is created, running, paused or discarded (use `POST /api/v1/session/correct-shot`), 400 for an invalid correction. When the session actor still holds the ended session, the actor runs the job and loads the stored session again (A5).
+- `POST /api/v1/sessions/{id}/exclude-shot` `{shot_number, excluded}` (FR-SES-005, docs/12 §1) excludes a shot of an ended or recovered session from statistics (`excluded: true`), or includes it again (`excluded: false`). *Added 2026-11-12.*
+  - The core sets the status and the counted values. The station writes an `exclude` or `include` audit entry, the summary and the rows in one transaction.
+  - It returns `{session_id, shot_number, status}`.
+  - Errors: 404 for an unknown session or shot, 409 for a session that is created, running, paused or discarded (use `shot.exclude` and `shot.include`), 400 when the status refuses the change, for example a deleted shot or a shot that is already excluded.
+  - When the session actor still holds the ended session, the session engine makes the change, as for `shot.exclude` (A5).
+- `POST /api/v1/sessions/{id}/set-kind` `{shot_number, kind}` (FR-SES-011, docs/12 §4) changes the kind of a shot of an ended or recovered session. `kind` is `match`, `sighter`, `practice` or `calibration`. *Added 2026-11-18.*
+  - The core numbers the shots again, with the series sizes and the policies of the stored preset, and derives the summary. The station writes a `change_kind` audit entry, the summary and the rows in one transaction.
+  - It returns `{session_id, shot_number, kind}`.
+  - Errors: 404 for an unknown session or shot, 409 for a session that is created, running, paused or discarded (use `shot.set_kind`) and for a session without a stored preset, 400 for an invalid body.
+  - When the session actor still holds the ended session, the session engine makes the change, as for `shot.set_kind` (A5).
 - `POST /api/v1/sessions/{id}/recalibrate` `{shot_number?, scope: from_shot|series|session, change?: {orientation?, roll_deg?, s_locked?}, version_id?}` (FR-CAL-014, FR-DATA-007, docs/10 §6.7) applies a change, or the earlier version `version_id` of the session's calibration profile, to an ended or recovered session. Give `change` or `version_id`, not both. `shot_number` selects the series or the first shot (default: the last valid shot). The station adds the versions and events (`16` §4.7a), recomputes the samples and shots in scope from the raw detections, writes an audit entry and runs the recompute job in the same transaction. It returns `{scope, first_shot, from_us, versions, moved_shots, recompute}`. Errors: 404 for an unknown session or shot, 409 for a session that is created, running, paused or discarded, and for a session without raw detections (use `POST …/correct-shot`), 400 for an invalid request or a version of another profile.
 - `DELETE /api/v1/history/sessions/{id}` (FR-REP-008, `16` §4.6) deletes an ended or recovered session from History. The history writer sets `status='discarded'` and `discard_after_utc` = now + `session.discard_undo_s` (default 10 s). The stored snapshot keeps the earlier status. The session leaves the History lists at once. A writer timer deletes the session with its shots, streams and audit entries when the window expires. A restart in the window deletes it at startup. It returns `{id, discard_after_utc, undo_ms}`. Errors: 404 for an unknown or deleted session, 409 for a session that is created, running or paused. When the session actor still holds the ended session, the actor runs the job and closes the session, so its next save cannot write the session again (A5).
 - `POST /api/v1/history/sessions/{id}/restore` (FR-REP-008) undoes the delete while the window is open and puts the earlier status back. It returns `{id, status}`. Error: 404 when the session is not deleted from History or the window has expired.
-- Implementation status: `GET /api/v1/sessions` (all filters; `limit` 1–500, default 100; the response is `{sessions, next_cursor}`), `GET /api/v1/sessions/{id}` (columns of `16` §4.3 plus `counts` of stored rows), the row lists `/shots` (with `metrics` from `shot_metric`), `/series`, `/phases`, `/episodes`, `/sound-events`, `/audit` and `/streams`, `…/streams/{stream_id}/chunks` (uncompressed payloads, Q-DATA-10), `…/attachments/{aid}`, and `POST …/recompute` with `params.control_time_ms` (the job result has `session_id`, `computed_with`, `control_ms`, `shots`, `changed_shots`, and `from_raw`: true when the job recomputed the positions from raw detections; 404 unknown, 409 active, 400 invalid control time). Not implemented yet: `PATCH`, `DELETE`, `/annotations`, `params.scoring`, `GET …/aim`. JSON columns are returned without the `_json` suffix.
+- Implementation status: `GET /api/v1/sessions` (all filters; `limit` 1–500, default 100; the response is `{sessions, next_cursor}`), `GET /api/v1/sessions/{id}` (columns of `16` §4.3 plus `counts` of stored rows), the row lists `/shots` (with `metrics` from `shot_metric`), `/series`, `/phases`, `/episodes`, `/sound-events`, `/audit` and `/streams`, `…/streams/{stream_id}/chunks` (uncompressed payloads, Q-DATA-10), `…/attachments/{aid}`, and `POST …/recompute` with `params.control_time_ms` (the job result has `session_id`, `computed_with`, `control_ms`, `shots`, `changed_shots`, and `from_raw`: true when the job recomputed the positions from raw detections; 404 unknown, 409 active, 400 invalid control time). `PATCH` is implemented (see above). `/annotations` is implemented (see above). Not implemented yet: `DELETE`, `params.scoring`, `GET …/aim`. JSON columns are returned without the `_json` suffix.
 
 ### 4.5 Analytics
 - `GET /api/v1/sessions/{id}/stats?scope=session|series:<n>|phase:<id>&kinds=match,sighter`: group statistics and metric aggregates.
@@ -379,9 +565,34 @@ Disciplines, implementation status (FR-SES-001, FR-SCO-006):
 - `POST /api/v1/import`: multipart `.oosst` or settings JSON. Returns a conflict report.
 
 ### 4.8 Pairing
-- `POST /api/v1/pairing/start` (owner) with `{role: coach|viewer}`: returns pin, qr_payload and expires_at.
-- `POST /api/v1/pairing/complete` with `{pin|one_time_token, client_id, client_name}`: returns the client token with the role fixed by the owner. Attempts are limited (§2).
-- `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` (owner).
+- `POST /api/v1/pairing/start` (owner) with `{role: coach|viewer}`: returns `pin`, `qr_payload`, `qr_svg` and `expires_at`. `qr_payload` is `http://<host>:<port>/pair#t=<one-time token>`. The fragment does not go to the server or to a log. `qr_svg` is an SVG image of `qr_payload`, made on the station, so the UI needs no QR library.
+- `POST /api/v1/pairing/complete` (public) with `{pin|one_time_token, client_id, client_name}`: returns the client token with the role fixed by the owner, and sets the cookie `oosst_token` (§2). A body that names a role gets 400 `invalid_args`. Attempts are limited (§2).
+- `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` (owner). Each client has `client_id`, `client_name`, `role`, `created_utc`, `last_seen_utc` and `connected`.
+- `GET /api/v1/network` (owner): `lan_enabled`, `mdns`, `port`, `urls` (one `http://<address>:<port>/` for each interface address, then the mDNS URL `http://<host name>.local:<port>/`) and `qr_svg` (a QR code of the first LAN URL, or `null` while LAN access is off). *Added 2026-11-13 (FR-NET-004, FR-SET-008).*
+- *Station (2026-11-15):* `POST /api/v1/pairing/start`, `POST /api/v1/pairing/complete`, `GET /api/v1/pairing/clients` and `DELETE /api/v1/pairing/clients/{client_id}` are implemented. `GET /api/v1/network` is implemented (FR-NET-004).
+  - `GET /api/v1/pairing/clients` returns `{clients: [...]}`, ordered by `created_utc` and `client_id`. `connected` is true while the client has an open WebSocket. A row has no token and no hash. The response has `Cache-Control: no-store`.
+  - `DELETE /api/v1/pairing/clients/{client_id}` returns `{client_id, closed_sockets}`. The station first removes the token from memory, then closes the sockets of the client with `error` `revoked`, then deletes the row. So the token stops working before the answer. An unknown `client_id` gets 404 `not_found`. When the row delete fails, the answer is 500 `internal`; the token stays refused until the station stops.
+  - Pairing events go on the `log` channel (§3.5), so the owner clients can show a toast (FR-UI-004). *(Refined 2026-11-15.)* Only `owner` connections get them. A `coach` or `viewer` connection gets a `withheld` message in place of each event (§3.9). The types are `pairing.paired` (`client_id`, `client_name`, `role`, `replaced`), `pairing.ended` after the 5th wrong PIN or token (`reason: "failures"`, `failures`, `role`, `client_name` and `ip` of the last attempt) and `pairing.revoked` (`client_id`, `client_name`, `role`, `closed_sockets`). Each event has `level` (`info` or `warning`). An event has no PIN and no token.
+  - One pairing is open at a time. A new start ends the open pairing. A pairing ends after one success, after `network.pairing_ttl_s`, and after the 5th wrong PIN or one-time token.
+  - `start` also returns `role` and `ttl_s`. `expires_at` is ISO-8601 UTC. The PIN has 6 digits. The one-time token and the client token are 128 random bits in base64url without padding.
+  - The host of `qr_payload` is the first LAN IPv4 address of the station, else the first LAN host name (`14` §9), else the `Host` of the request.
+    - *Refined 2026-11-19 (FR-NET-003, ADR-016).* The host of `qr_payload` is `network.qr_host` when the station has that host now. Else it is the first LAN host name of the rank order (ADR-016), else the `Host` of the request. Thus a virtual interface such as `docker0` is not the default.
+  - `complete` returns `client_token`, `role` and `client_id`. Send `pin` or `one_time_token`, not both. `client_id` has 1 to 64 letters, digits, `-` or `_`. `client_name` has 1 to 64 characters. The body has at most 4 KiB.
+  - `complete` errors: 429 `rate_limited` with `Retry-After: 1` (checked first, for each request), 400 `invalid_args` with `details.field` (`role` when the body names a role), 404 `not_found` when no pairing is open, 401 `unauthorized` with `details.remaining` for a wrong PIN or token (`remaining` 0: the pairing ended), and 503 `unavailable` without a history library.
+  - The station keeps the last attempt time of at most 256 IP addresses. When the table is full of addresses of the last second, a new address gets 429.
+  - Both responses have `Cache-Control: no-store`. No log line has the PIN or a token.
+  - `GET /api/v1/network` (station, 2026-11-15) returns `{lan_enabled, mdns, mdns_state, port, station_id, urls, qr_svg, restart_required}` with `Cache-Control: no-store`:
+    - `lan_enabled` is the state of the running station: true when it bound `0.0.0.0` at start.
+    - `mdns` is true while the station advertises `_oosst._tcp`. `mdns_state` is `{state: "advertising", service_type, instance, host}`, `{state: "off", reason}` (`lan_off`, `mdns_off` or `not_started`) or `{state: "failed", error}`.
+    - `urls` has one `http://<IPv4 address>:<port>/` for each LAN address (`14` §9), then `http://<host>.local:<port>/` while `mdns` is true. It is empty while LAN access is off.
+    - `qr_svg` is an SVG QR code of the first URL, else `null`.
+    - *Added 2026-11-19 (FR-SET-008, ADR-016).* `urls` is in the rank order of ADR-016. The answer adds these fields:
+      - `addresses`: one entry for each URL of `urls`, in the same order: `{url, host, interface, kind}`. `host` has no port. `interface` is the interface name, or `null` for a host name. `kind` is `default_route`, `lan`, `virtual`, `mdns` or `host_name`.
+      - `qr_url`: the URL in the QR code. It is `http://<network.qr_host>:<port>/` when the station has that host now, else the first URL, else `null`. `qr_svg` is an SVG QR code of `qr_url`.
+      - `qr_host`: the stored `network.qr_host`, or `null`.
+      - `qr_host_available`: false when `qr_host` is set and the station does not have that host now, else true.
+    - `station_id` is the station id, else `null`.
+    - `restart_required` is true when the stored `network.lan_enabled` or `network.mdns` differs from the value at start.
 
 ## 5. Versioning and compatibility
 - The protocol and REST are versioned by **major** (`oosst.v1`, `/api/v1`). Within v1, changes are **additive only**: new fields, messages and channels. Clients must ignore unknown fields and message types.

@@ -7,18 +7,21 @@
 pub mod clock;
 pub mod context;
 pub mod dsp;
+pub mod event_record;
 pub mod features;
 pub mod fft;
 pub mod fingerprint;
 pub mod gates;
 pub mod onset;
 pub mod synth;
+pub mod what_if;
 
 #[cfg(test)]
 mod corpus_tests;
 
 pub use clock::{AudioClock, ClockStats};
 pub use context::{DecisionTiming, DecisionTrigger, MotionParams, MotionSample};
+pub use event_record::RecordedGateInput;
 pub use features::Features;
 pub use fingerprint::Fingerprint;
 pub use gates::{
@@ -29,6 +32,7 @@ pub use onset::{
     snippet_store, Candidate, OnsetConfig, OnsetDetector, SnippetStatus, SnippetStore,
     SNIPPET_REJECTED_CAP,
 };
+pub use what_if::what_if;
 
 use serde::{Deserialize, Serialize};
 

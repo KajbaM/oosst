@@ -208,6 +208,62 @@ fn fr_ses_006_undo_restore_delete_renumber_and_audit() {
 }
 
 #[test]
+fn fr_ses_005_excluded_status_is_produced() {
+    let mut sim = Sim::new("free_training");
+    sim.shot(S, score(10, 104));
+    sim.shot(2 * S, score(9, 95));
+    sim.shot(3 * S, score(8, 85));
+    let fx = sim.cmd(4 * S, Command::Exclude { shot_id: ShotId(1) });
+    assert!(fx.contains(&Effect::Audit {
+        action: AuditAction::Exclude,
+        shot_id: ShotId(1),
+        t_us: 4 * S
+    }));
+    // The shot stays in the list with its number but counts 0.
+    let excluded = &sim.state.shots[1];
+    assert_eq!(excluded.status, ShotStatus::Excluded);
+    assert_eq!(excluded.number, Some(2));
+    assert_eq!((excluded.counted_int, excluded.counted_tenths), (0, 0));
+    assert!(fx
+        .iter()
+        .any(|e| matches!(e, Effect::ShotUpdated { shot } if shot.status == ShotStatus::Excluded)));
+    let practice = totals_by_kind(&sim.state)[&ShotKind::Practice];
+    assert_eq!((practice.shots, practice.total_tenths), (2, 189));
+    let report = summary(&sim.state);
+    assert_eq!(report.excluded_shots, 1);
+    assert_eq!(report.series[0].totals.total_tenths, 189);
+    assert_eq!(report.ring_counts[&ShotKind::Practice].get(&9), None);
+    assert_eq!(
+        sim.try_cmd(5 * S, Command::Exclude { shot_id: ShotId(1) }),
+        Err(SessionError::ShotAlreadyExcluded(ShotId(1)))
+    );
+    assert_eq!(
+        sim.try_cmd(5 * S, Command::Include { shot_id: ShotId(0) }),
+        Err(SessionError::ShotNotExcluded(ShotId(0)))
+    );
+    // The user can include it again, with a second audit entry.
+    let fx = sim.cmd(6 * S, Command::Include { shot_id: ShotId(1) });
+    assert!(fx.contains(&Effect::Audit {
+        action: AuditAction::Include,
+        shot_id: ShotId(1),
+        t_us: 6 * S
+    }));
+    assert_eq!(sim.state.shots[1].status, ShotStatus::Valid);
+    assert_eq!(sim.state.shots[1].counted_tenths, 95);
+    let practice = totals_by_kind(&sim.state)[&ShotKind::Practice];
+    assert_eq!((practice.shots, practice.total_tenths), (3, 284));
+    // A deleted shot cannot be excluded; an ended session still accepts it.
+    sim.cmd(7 * S, Command::Delete { shot_id: ShotId(2) });
+    assert_eq!(
+        sim.try_cmd(8 * S, Command::Exclude { shot_id: ShotId(2) }),
+        Err(SessionError::ShotAlreadyDeleted(ShotId(2)))
+    );
+    sim.cmd(9 * S, Command::End);
+    sim.cmd(10 * S, Command::Exclude { shot_id: ShotId(0) });
+    assert_eq!(summary(&sim.state).by_kind[&ShotKind::Practice].shots, 1);
+}
+
+#[test]
 fn fr_cal_011_rescore_updates_counted_values_with_an_audit_entry() {
     let mut sim = Sim::new("free_training");
     sim.shot(S, score(0, 0));
@@ -555,4 +611,88 @@ fn fr_mod_005_validation_reports_semantic_problems() {
         SessionState::new(broken, &SessionSettings::default(), config),
         Err(SessionError::InvalidPreset(_))
     ));
+}
+
+#[test]
+fn fr_cal_010_calibration_shots_are_not_in_series() {
+    let mut sim = Sim::new("free_training");
+    if sim.state.status == SessionStatus::Created {
+        sim.cmd(0, Command::Start);
+    }
+    created(&sim.shot(S, score(9, 90))).expect("practice");
+    sim.cmd(2 * S, Command::EnterCalibration);
+    created(&sim.shot(3 * S, score(10, 100))).expect("calibration");
+    let summary = summary(&sim.state);
+    assert!(
+        summary
+            .series
+            .iter()
+            .all(|row| row.kind != ShotKind::Calibration),
+        "{:?}",
+        summary.series
+    );
+    assert_eq!(summary.series.len(), 1);
+    assert_eq!(summary.series[0].totals.total_int, 9);
+}
+
+#[test]
+fn fr_cal_007_wizard_enters_a_calibration_phase_and_resumes_free_training() {
+    let mut sim = Sim::new("free_training");
+    if sim.state.status == SessionStatus::Created {
+        sim.cmd(0, Command::Start);
+    }
+    let practice = created(&sim.shot(S, score(9, 90))).expect("practice");
+    assert_eq!(practice.kind, ShotKind::Practice);
+    let phases = sim.state.preset.phases.len();
+    sim.cmd(2 * S, Command::EnterCalibration);
+    // The free phase ends, a calibration phase runs and the free phase
+    // follows it.
+    assert_eq!(
+        phase_ends(&sim.log),
+        vec![(0, PhaseEndReason::Manual, 2 * S)]
+    );
+    assert_eq!(
+        phase_starts(&sim.log).last(),
+        Some(&(1, StepKind::Phase(PhaseKind::Calibration), 2 * S))
+    );
+    assert_eq!(sim.state.preset.phases.len(), phases + 1);
+    let calibration = created(&sim.shot(3 * S, score(10, 100))).expect("calibration");
+    assert_eq!(calibration.kind, ShotKind::Calibration);
+    // Calibration shots are not in the practice results.
+    let totals = summary(&sim.state).by_kind;
+    assert_eq!(totals[&ShotKind::Practice].total_int, 9);
+    assert_eq!(totals[&ShotKind::Calibration].shots, 1);
+    // A second entry while the calibration phase runs changes nothing.
+    assert!(sim.cmd(4 * S, Command::EnterCalibration).is_empty());
+    sim.cmd(5 * S, Command::NextPhase);
+    assert_eq!(
+        phase_starts(&sim.log).last(),
+        Some(&(2, StepKind::Phase(PhaseKind::Free), 5 * S))
+    );
+    let again = created(&sim.shot(6 * S, score(9, 90))).expect("practice");
+    assert_eq!(again.kind, ShotKind::Practice);
+    // Another calibration phase uses the same phase definition.
+    sim.cmd(7 * S, Command::EnterCalibration);
+    assert_eq!(sim.state.preset.phases.len(), phases + 1);
+
+    // Match phases do not allow a calibration phase (ISSF rules).
+    let mut matched = Sim::new("issf_10m_ap_qualification");
+    matched.cmd(0, Command::Start);
+    assert_eq!(
+        matched.try_cmd(S, Command::EnterCalibration),
+        Err(SessionError::CalibrationNotAllowed)
+    );
+}
+
+#[test]
+fn fr_live_005_timer_view_has_the_remaining_shots_of_the_quota() {
+    let mut sim = Sim::new("issf_10m_ap_qualification");
+    sim.cmd(0, Command::Start);
+    sim.shot(5 * S, score(10, 100));
+    assert_eq!(timer_view(&sim.state).shots_left, None, "no sighter quota");
+    sim.cmd(10 * S, Command::NextPhase);
+    assert_eq!(timer_view(&sim.state).shots_left, Some(60));
+    sim.shot(20 * S, score(10, 100));
+    sim.shot(30 * S, score(9, 90));
+    assert_eq!(timer_view(&sim.state).shots_left, Some(58));
 }

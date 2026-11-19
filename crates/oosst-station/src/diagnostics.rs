@@ -4,8 +4,8 @@
 //! session actor, the capture/vision threads or the audio callback (A4), and
 //! every drop/reject counter the station keeps is visible in one place (A10).
 
-use crate::{AppState, Command};
-use axum::{extract::State, Json};
+use crate::{access::Role, AppState, Command};
+use axum::{extract::State, Extension, Json};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -36,6 +36,7 @@ pub struct StationStats {
     ws_client_frames_rejected: AtomicU64,
     rejected_host: AtomicU64,
     rejected_origin: AtomicU64,
+    rejected_role: AtomicU64,
 }
 
 impl StationStats {
@@ -50,6 +51,7 @@ impl StationStats {
             ws_client_frames_rejected: AtomicU64::new(0),
             rejected_host: AtomicU64::new(0),
             rejected_origin: AtomicU64::new(0),
+            rejected_role: AtomicU64::new(0),
         }
     }
 
@@ -90,6 +92,12 @@ impl StationStats {
         }
         .fetch_add(1, Ordering::Relaxed);
     }
+
+    /// The permission table refused a request or a command (FR-NET-003,
+    /// A10).
+    pub fn role_refused(&self) {
+        self.rejected_role.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 pub struct ClientGuard(Arc<StationStats>);
@@ -123,6 +131,9 @@ pub struct ActorDiagnostics {
     pub events_broadcast: u64,
     /// Events lost inside the actor's own staging queue (should stay 0).
     pub internal_lagged_events: u64,
+    /// Frame time to `aim` emission over the last 5 s of camera samples
+    /// (`lat_capture_ms`, NFR-LAT-001); `None` without camera samples.
+    pub aim_latency_ms: Option<crate::perf::Latency>,
 }
 
 /// Camera sample counters of the session actor (FR-TRK-001, A10).
@@ -164,7 +175,9 @@ impl CameraSampleCounts {
     }
 }
 
-async fn actor_snapshot(commands: &mpsc::Sender<Command>) -> Result<ActorDiagnostics, String> {
+pub(crate) async fn actor_snapshot(
+    commands: &mpsc::Sender<Command>,
+) -> Result<ActorDiagnostics, String> {
     let (reply, result) = oneshot::channel();
     commands
         .try_send(Command::Diagnostics(reply))
@@ -175,9 +188,32 @@ async fn actor_snapshot(commands: &mpsc::Sender<Command>) -> Result<ActorDiagnos
         .map_err(|_| "session actor stopped".to_owned())
 }
 
-pub async fn diagnostics(State(state): State<AppState>) -> Json<Value> {
+pub async fn diagnostics(
+    State(state): State<AppState>,
+    role: Option<Extension<Role>>,
+) -> Json<Value> {
     let actor = actor_snapshot(&state.commands).await;
-    Json(build(&state, actor))
+    let mut doc = build(&state, actor);
+    if role.map(|Extension(role)| role) != Some(Role::Owner) {
+        hide_client_identity(&mut doc);
+    }
+    Json(doc)
+}
+
+/// Sets `client_id` and `client_name` of each socket to null (docs/17
+/// §2, FR-NET-003). Only the owner sees who is connected. A coach or a
+/// viewer still sees the counters and the `client.perf` values.
+fn hide_client_identity(doc: &mut Value) {
+    let Some(clients) = doc
+        .pointer_mut("/stream/hub/clients")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for client in clients {
+        client["client_id"] = Value::Null;
+        client["client_name"] = Value::Null;
+    }
 }
 
 fn unix_ms() -> u64 {
@@ -188,11 +224,12 @@ fn unix_ms() -> u64 {
         })
 }
 
-/// Origin/Host rejection counters (FR-NET-009, A10).
+/// Origin/Host (FR-NET-009) and role (FR-NET-003) rejection counters (A10).
 pub fn build_security(stats: &StationStats) -> Value {
     json!({
         "rejected_host": stats.rejected_host.load(Ordering::Relaxed),
         "rejected_origin": stats.rejected_origin.load(Ordering::Relaxed),
+        "rejected_role": stats.rejected_role.load(Ordering::Relaxed),
     })
 }
 
@@ -296,6 +333,8 @@ mod tests {
         let stats = Arc::new(StationStats::new());
         let state = AppState {
             hub: crate::hub::Hub::new(crate::hub::HubConfig::default(), Arc::clone(&stats)),
+            pairing: crate::pairing::Pairing::system(),
+            network: crate::network_api::NetworkState::local(),
             history: Some(Arc::clone(&store)),
             commands: commands.clone(),
             events,
@@ -312,7 +351,7 @@ mod tests {
         state.stats.event_sent();
         state.stats.lagged(7);
 
-        let Json(doc) = diagnostics(State(state.clone())).await;
+        let Json(doc) = diagnostics(State(state.clone()), Some(Extension(Role::Owner))).await;
         assert_eq!(doc["schema"], SCHEMA);
         assert_eq!(doc["station"]["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(doc["station"]["core_version"], oosst_core::VERSION);
@@ -339,6 +378,7 @@ mod tests {
         assert!(doc["stream"]["hub"]["clients"].is_array());
         assert_eq!(doc["security"]["rejected_host"], 0);
         assert_eq!(doc["security"]["rejected_origin"], 0);
+        assert_eq!(doc["security"]["rejected_role"], 0);
         assert_eq!(
             doc["camera"]["selected_device_id"],
             "synthetic-audio-camera"
@@ -359,7 +399,7 @@ mod tests {
         actor.abort();
         let _ = actor.await;
         // A stopped actor is reported, not waited for.
-        let Json(doc) = diagnostics(State(state.clone())).await;
+        let Json(doc) = diagnostics(State(state.clone()), Some(Extension(Role::Owner))).await;
         assert_eq!(doc["stream"]["clients_connected"], 0);
         assert_eq!(doc["stream"]["connections_total"], 1);
         assert_eq!(doc["session"]["available"], false);

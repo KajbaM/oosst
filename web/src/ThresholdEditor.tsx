@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { numericSetting } from './settingsSchema';
 import './detectionSettings.css';
+import { t } from './i18n';
 
 /** `d1.threshold` range and default from the generated schema (A3). */
 const BOUNDS = numericSetting('d1', 'threshold');
@@ -35,7 +36,8 @@ export default function ThresholdEditor({ value, onChange }: Props) {
     <span className="range-editor threshold-editor">
       <input
         type="range"
-        aria-label="Dark threshold"
+        data-setting-key="d1.threshold"
+        aria-label={t('detection.darkThreshold')}
         min={BOUNDS.min}
         max={BOUNDS.max}
         step={1}
@@ -48,7 +50,7 @@ export default function ThresholdEditor({ value, onChange }: Props) {
       <input
         className="numeric-control"
         type="number"
-        aria-label="Dark threshold value"
+        aria-label={t('detection.darkThresholdValue')}
         min={BOUNDS.min}
         max={BOUNDS.max}
         step={1}
@@ -74,15 +76,15 @@ export default function ThresholdEditor({ value, onChange }: Props) {
       <button
         type="button"
         className="reset-control"
-        title={`Reset to ${BOUNDS.default}`}
-        aria-label="Reset threshold to default"
+        title={t('detection.resetToDefault', { default: BOUNDS.default })}
+        aria-label={t('detection.resetThresholdDefault')}
         disabled={value === BOUNDS.default}
         onClick={() => {
           setText(null);
           onChange(BOUNDS.default);
         }}
       >
-        Reset
+        {t('detection.reset')}
       </button>
     </span>
   );

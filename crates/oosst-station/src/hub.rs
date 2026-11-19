@@ -13,7 +13,13 @@
 //!
 //! All operations take one short mutex section without I/O or awaiting;
 //! the pump never waits on a socket, so the session actor is never blocked.
+//!
+//! A message has an audience: the roles that receive it (FR-NET-003). A
+//! client of another role gets a `withheld` message with the same `ch`,
+//! `seq` and `t_us` and an empty `data`. Thus each client sees the same
+//! sequence numbers, and a jump in `seq` is always a real gap.
 
+use crate::access::{Class, Role};
 use crate::diagnostics::StationStats;
 use crate::protocol::AimRecord;
 use crate::ServerEvent;
@@ -35,6 +41,8 @@ pub const AIM_RETRACT: &str = "aim.retract";
 pub const PREVIEW: &str = "preview";
 /// Subscribes to every channel except `preview` (additive to docs/17 §3.2).
 pub const ALL: &str = "*";
+/// The type of a message in place of one that the role must not get.
+pub const WITHHELD: &str = "withheld";
 /// Channels whose latest message per type forms the snapshot (docs/17 §3.4).
 const SNAPSHOT_CHANNELS: [&str; 2] = ["state", "episode"];
 const SNAPSHOT_EXCLUDED_KINDS: [&str; 2] = ["error", "log"];
@@ -100,9 +108,18 @@ pub struct Entry {
     pub body: Body,
     /// Reclassified as a spike by a later `aim.retract`.
     pub retracted: AtomicBool,
+    /// The roles that receive the message.
+    pub audience: Class,
 }
 
 impl Entry {
+    /// The message that a client outside the audience gets in place of
+    /// this one: no type and no data of the original.
+    fn withheld(&self) -> Utf8Bytes {
+        json_text(&json!({"type": WITHHELD, "ch": self.ch, "seq": self.seq,
+            "t_us": self.t_us, "data": {}}))
+    }
+
     fn wire_bytes(&self) -> usize {
         match &self.body {
             Body::Aim { .. } => crate::protocol::AIM_RECORD_BYTES,
@@ -235,6 +252,12 @@ struct Slot {
     dropped: u64,
     gaps_sent: u64,
     perf: Option<(Value, Instant)>,
+    /// The paired client of the token of this socket (FR-NET-006).
+    paired: Option<String>,
+    /// True after a revoke: the socket sends what is queued and closes.
+    revoked: bool,
+    /// The role of the connection. It selects the messages (`audience`).
+    role: Role,
 }
 
 impl Slot {
@@ -293,6 +316,10 @@ pub struct Connect {
     pub resume: Option<(Option<String>, BTreeMap<String, u64>)>,
     /// Session snapshot to use when no `state` message was published yet.
     pub fallback_session: Option<Value>,
+    /// The paired client of the token of the socket; `None` for the owner.
+    pub paired: Option<String>,
+    /// The role of the connection (docs/17 §2).
+    pub role: Role,
 }
 
 #[derive(Default)]
@@ -315,6 +342,8 @@ struct Inner {
     held: Option<Arc<Entry>>,
     /// (station µs, station µs − session µs) of recent events.
     clock: VecDeque<(i64, i64)>,
+    /// `session_id` of the last `state` event: a new id restarts the session clock.
+    clock_session: Option<Value>,
     counters: Counters,
 }
 
@@ -365,6 +394,7 @@ impl Hub {
                 next_client: 0,
                 held: None,
                 clock: VecDeque::new(),
+                clock_session: None,
                 counters: Counters::default(),
             }),
             config,
@@ -425,6 +455,16 @@ impl Hub {
         // Only events stamped with the current session time estimate the
         // clock: `signal.cue` is sent ahead of its `t_us`, and shot,
         // episode and timer events can carry an earlier time.
+        // A new session starts its clock at 0: the offsets of the old session
+        // must not stay in the minimum (FR-MOD-004).
+        if event.ch == "state" {
+            if let Some(session) = event.data.get("session_id") {
+                if inner.clock_session.as_ref() != Some(session) {
+                    inner.clock.clear();
+                    inner.clock_session = Some(session.clone());
+                }
+            }
+        }
         if event.t_us > 0 && (event.ch == AIM || event.ch == "state") {
             inner.clock.push_back((station_us, station_us - event.t_us));
             while inner.clock.len() > 512
@@ -465,7 +505,16 @@ impl Hub {
                 event.t_us
             ))),
         };
-        self.append(&mut inner, ch, event.kind, seq, event.t_us, body, now);
+        self.append(
+            &mut inner,
+            ch,
+            event.kind,
+            seq,
+            event.t_us,
+            body,
+            event.audience,
+            now,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -477,6 +526,7 @@ impl Hub {
         seq: u64,
         t_us: i64,
         body: Body,
+        audience: Class,
         now: Instant,
     ) -> Arc<Entry> {
         inner.next_gseq += 1;
@@ -496,6 +546,7 @@ impl Hub {
             arrived: now,
             body,
             retracted: AtomicBool::new(false),
+            audience,
         });
         let config = &self.0.config;
         let ring = inner.rings.entry(ch).or_insert_with(Ring::new);
@@ -503,7 +554,11 @@ impl Hub {
         ring.bytes += entry.wire_bytes();
         ring.entries.push_back(Arc::clone(&entry));
         ring.prune(ch, config, now);
-        if SNAPSHOT_CHANNELS.contains(&ch) && !SNAPSHOT_EXCLUDED_KINDS.contains(&kind) {
+        // Each role gets the snapshot, so it has only messages for all.
+        if SNAPSHOT_CHANNELS.contains(&ch)
+            && !SNAPSHOT_EXCLUDED_KINDS.contains(&kind)
+            && audience == Class::Public
+        {
             inner.latest.insert((ch, kind), Arc::clone(&entry));
         }
         let Inner {
@@ -560,6 +615,7 @@ impl Hub {
             seq,
             target.t_us,
             Body::Json(text),
+            Class::Public,
             now,
         );
         if inner
@@ -686,6 +742,12 @@ impl Hub {
     /// fallback session snapshot).
     pub fn has_session_state(&self) -> bool {
         self.lock().latest.contains_key(&("state", "state"))
+    }
+
+    /// The latest `state` message, if any. The status tray reads the
+    /// session status from it (NFR-INST-002).
+    pub fn latest_session_state(&self) -> Option<Arc<Entry>> {
+        self.lock().latest.get(&("state", "state")).cloned()
     }
 
     /// The `snapshot` document (docs/17 §3.4): the latest message of every

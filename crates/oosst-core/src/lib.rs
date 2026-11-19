@@ -19,10 +19,13 @@ pub mod session;
 pub mod session_stats;
 pub mod settings;
 pub mod simulator;
+pub mod smoothing;
 pub mod stream;
 pub mod targets;
+pub mod time_colors;
 pub mod trace;
 pub mod vision;
+pub mod wizard;
 
 pub use geometry::{
     camera_to_aim, interpolate_aim, scale_from_black_diameter, AimPosition, CalibrationError,
@@ -47,6 +50,17 @@ pub struct Target {
     pub decimal: DecimalScoring,
     #[serde(default)]
     pub detection_reference: Option<DetectionReference>,
+    /// Printed labels (docs/07 §3 `labels`); absent = no labels.
+    #[serde(default)]
+    pub labels: TargetLabels,
+}
+
+/// The labels that the target card shows (docs/07 §3, docs/13 §10.1).
+#[derive(Debug, Default, Deserialize)]
+pub struct TargetLabels {
+    /// Ring numbers on the horizontal and vertical axes.
+    #[serde(default)]
+    pub numbers: bool,
 }
 
 /// The feature the vision pipeline locks scale on (docs/07 §3).
@@ -124,6 +138,34 @@ mod interpolation_tests {
     }
 }
 
+/// The largest centre distance (µm) that still scores the ring of radius
+/// `radius_um`: the gauging adds or removes the projectile radius
+/// (FR-SCO-003).
+fn ring_threshold_um(target: &Target, radius_um: i64, projectile_radius_um: i64) -> i64 {
+    if target.gauging == "outward" {
+        radius_um + projectile_radius_um
+    } else {
+        radius_um - projectile_radius_um
+    }
+}
+
+/// The largest distance from the centre (mm) at which a shot still scores
+/// `score`, with the thresholds of [`score_shot`]. The live graphs draw it
+/// as a ring reference line (FR-COACH-004). `None` when the target has no
+/// ring with that score or the projectile is not valid.
+pub fn ring_score_limit_mm(target: &Target, score: u8, projectile_diameter_mm: f64) -> Option<f64> {
+    if !projectile_diameter_mm.is_finite() || projectile_diameter_mm <= 0.0 {
+        return None;
+    }
+    let ring = target.rings.iter().find(|ring| ring.score == score)?;
+    if !ring.diameter_mm.is_finite() {
+        return None;
+    }
+    let radius_um = (ring.diameter_mm * 500.0).round() as i64;
+    let projectile_radius_um = (projectile_diameter_mm * 500.0).round() as i64;
+    Some(ring_threshold_um(target, radius_um, projectile_radius_um) as f64 / 1000.0)
+}
+
 /// Scores one shot using integer micrometres as specified by FR-SCO-003.
 pub fn score_shot(
     target: &Target,
@@ -153,16 +195,9 @@ pub fn score_shot(
         .iter()
         .map(|ring| (ring.diameter_mm * 500.0).round() as i64)
         .collect();
-    let outward = target.gauging == "outward";
     let thresholds_um: Vec<i64> = radii_um
         .iter()
-        .map(|radius| {
-            if outward {
-                radius + projectile_radius_um
-            } else {
-                radius - projectile_radius_um
-            }
-        })
+        .map(|radius| ring_threshold_um(target, *radius, projectile_radius_um))
         .collect();
 
     let integer_score = target
@@ -263,7 +298,9 @@ fn decimal_score(
 
 #[cfg(test)]
 mod tests {
-    use super::{camera_to_aim, scale_from_black_diameter, score_shot, Score, Target};
+    use super::{
+        camera_to_aim, ring_score_limit_mm, scale_from_black_diameter, score_shot, Score, Target,
+    };
     use serde::Deserialize;
 
     const AP: &str = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
@@ -322,6 +359,30 @@ mod tests {
                 vector.d_mm
             );
         }
+    }
+
+    #[test]
+    fn fr_coach_004_ring_limit_is_the_last_distance_of_the_score() {
+        for id in [
+            "issf_10m_air_pistol",
+            "issf_10m_air_rifle",
+            "issf_25m_precision_pistol",
+            "issf_50m_rifle",
+        ] {
+            let target = target(id);
+            let projectile = target.default_projectile_diameter_mm;
+            for score in [10, 9] {
+                let limit = ring_score_limit_mm(&target, score, projectile).expect("ring");
+                let at = score_shot(&target, limit, 0.0, projectile).expect("score");
+                let past = score_shot(&target, limit + 0.001, 0.0, projectile).expect("score");
+                assert_eq!(at.score_int, score, "{id} {score} at {limit} mm");
+                assert!(past.score_int < score, "{id} {score} past {limit} mm");
+            }
+        }
+        let target = target("issf_10m_air_pistol");
+        assert_eq!(ring_score_limit_mm(&target, 10, 4.5), Some(8.0));
+        assert_eq!(ring_score_limit_mm(&target, 11, 4.5), None);
+        assert_eq!(ring_score_limit_mm(&target, 10, 0.0), None);
     }
 
     #[test]

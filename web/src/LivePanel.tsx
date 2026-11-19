@@ -1,6 +1,7 @@
 import type { LiveMetrics, Shot } from './types';
 import { formatScore } from './score';
 import { shotLabel } from './shotNumbers';
+import { t } from './i18n';
 
 interface Props {
   live: LiveMetrics | null;
@@ -38,99 +39,105 @@ export default function LivePanel({ live, controlMs, onControlMs, lastShot }: Pr
     {
       key: 'p10_0',
       label: '10.0',
-      title: 'Share of the control time with the aim inside the 10.0 zone',
+      title: t('live.shareControlTimeAim'),
       text: value(live?.p10_0, 0),
       unit: '%',
     },
     {
       key: 'p10a0',
-      label: '10a0',
-      title: 'As 10.0, around the session mean point of impact (absolute ten)',
+      label: t('live.p10a0Label'),
+      title: t('live.n100AroundSession'),
       text: value(live?.p10a0, 0),
       unit: '%',
     },
     {
       key: 'p10_5',
       label: '10.5',
-      title: 'Share of the control time inside the 10.5 zone',
+      title: t('live.shareControlTimeInside'),
       text: value(live?.p10_5, 0),
       unit: '%',
     },
     {
       key: 'speed',
-      label: 'Speed',
-      title: 'Mean aim-point speed over the control time (path length / time)',
+      label: t('live.speed'),
+      title: t('live.meanAimPointSpeed'),
       text: value(live?.speed_mm_s, 1),
       unit: 'mm/s',
     },
     {
       key: 's2',
-      label: 'S2',
-      title: 'Mean speed over the last 250 ms',
+      label: t('live.s2Label'),
+      title: t('live.meanSpeedOverLast'),
       text: value(live?.s2_mm_s, 1),
       unit: 'mm/s',
     },
     {
       key: 'l',
-      label: 'L',
-      title: 'Trace length over the control time',
+      label: t('live.lLabel'),
+      title: t('live.traceLengthOverControl'),
       text: mm(live?.l_mm),
       unit: 'mm',
     },
     {
       key: 'hold',
-      label: 'Hold radius',
-      title: 'Mean distance of the aim from the AAP over the control time',
+      label: t('live.holdRadius'),
+      title: t('live.meanDistanceAimAap'),
       text: mm(live?.hold_mr_mm),
       unit: 'mm',
     },
     {
       key: 'aap_off',
-      label: 'AAP→center',
-      title: 'Distance of the average aiming point from the target center',
+      label: t('live.aapCenter'),
+      title: t('live.distanceAverageAimingPoint'),
       text: mm(live?.aap_off_mm),
       unit: 'mm',
     },
     {
       key: 'aap_dev',
-      label: 'AAP→shot',
-      title: 'Distance between the average aiming point and the shot (release quality)',
+      label: t('live.aapShot'),
+      title: t('live.distanceBetweenAverageAiming'),
       text: mm(live?.aap_dev_mm),
       unit: 'mm',
       accent: true,
     },
     {
       key: 'time',
-      label: 'Aiming T',
-      title: 'Time since the aim entered the target card',
+      label: t('live.aimingT'),
+      title: t('live.timeSinceAimEntered'),
       text: value(live?.aiming_time_s, 1),
       unit: 's',
     },
   ];
   const lowCoverage = live !== null && live.coverage_pct < 80;
   return (
-    <section className="live-panel" aria-label="Live control window metrics">
+    <section className="live-panel" aria-label={t('live.liveControlWindowMetrics')}>
       <header className="live-panel-heading">
         <span className={`live-state ${live?.at_shot ? 'at-shot' : live ? 'is-live' : ''}`}>
-          {live?.at_shot ? `AT SHOT${lastShot ? ` ${shotLabel(lastShot)}` : ''}` : live ? 'LIVE' : 'NO TRACE'}
+          {live?.at_shot
+            ? lastShot
+              ? t('live.atShotLabel', { shot: shotLabel(lastShot) })
+              : t('live.atShot')
+            : live
+              ? t('live.live')
+              : t('live.noTrace')}
         </span>
         <label>
-          Control time
+          {t('live.controlTime')}
           <select
-            aria-label="Control time"
+            aria-label={t('live.controlTime')}
             value={controlMs}
             onChange={(event) => onControlMs(Number(event.target.value))}
           >
             {CONTROL_CHOICES.map((choice) => (
               <option key={choice} value={choice}>
-                {choice / 1000} s
+                {t('unit.sValue', { value: choice / 1000 })}
               </option>
             ))}
           </select>
         </label>
         {lastShot && (
-          <span className="live-last-shot" title="Last shot score">
-            Last <strong>{formatScore(lastShot.score_tenths)}</strong>
+          <span className="live-last-shot" title={t('live.lastShotScore')}>
+            {t('live.last')} <strong>{formatScore(lastShot.score_tenths)}</strong>
           </span>
         )}
       </header>
@@ -147,7 +154,7 @@ export default function LivePanel({ live, controlMs, onControlMs, lastShot }: Pr
       </dl>
       {lowCoverage && (
         <p className="live-coverage" role="status">
-          Low coverage {value(live?.coverage_pct, 0)} % of the control time
+          {t('live.lowCoverageControlTime', { percent: value(live?.coverage_pct, 0) })}
         </p>
       )}
     </section>

@@ -11,7 +11,7 @@ This document defines the persistent data model, the storage layout, the binary 
 3. **Crash-safe.** Each shot is committed immediately. Stream data is flushed at least every 1 s. If the app crashes, a session loses at most 1 s of trace data and no accepted shots.
 4. **Portable files.** The library is a single SQLite database. A session can be exported as one self-contained SQLite file (`.oosst`). SQLite is readable from Rust, TypeScript (sqlite-wasm), Python and other tools.
 5. **Soft deletes plus audit.** Undo, delete, promote and retroactive calibration are recorded and reversible.
-6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a).
+6. **Versioned schema.** `PRAGMA user_version` holds the schema version, and migrations are forward-only scripts. `PRAGMA application_id` = `0x4F4F5354` ("OOST"). Each migration runs in one transaction with its `user_version` change and adds a `schema_migration` row. Before the station migrates an existing library, it writes a copy to `backups/pre-migration-v<old>.db`. A library with a newer `user_version` is refused without changes. Version history: 1 = the first station schema (`session` with the snapshot JSON, `shot`, `aim_sample`); 2 = the tables of §4 (see §4.7a); 3 = the `shooter` table (§4.1); 4 = `equipment_profile.projectile_mm` (§4.7a); 5 = the tables `calibration_profile`, `calibration_version` and `calibration_event` (§4.1, §4.7a); 6 = the interpolation record keys of `shot.interp_json` (§4.3); 7 = the `paired_client` table (§4.5); 8 = the `mode_preset` table (§4.2); 9 = the `annotation` table (§4.3). The migration to version 6 sets `seq_a`, `seq_b` and `weight` to `null` in the stored shots.
 
 ## 2. Storage locations
 
@@ -110,6 +110,18 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 Built-ins live in the application bundle and are mirrored into this table read-only.
 
 **mode_preset**: id, name, source, json (`12-sessions-modes-and-workflow.md` schema).
+*Station (2026-11-17, FR-MOD-005, schema version 8):* the table holds only custom and imported presets. The built-in presets stay in the application bundle and are not mirrored into the table.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT | Primary key. `custom_<uuid>` (32 lowercase hex digits), so a custom id never hides a built-in id. The `id` of the document has the same value. |
+| name | TEXT | The `name` of the document |
+| source | TEXT | `custom` (created in the station) or `imported` (`POST /api/v1/presets/import`) |
+| json | TEXT | The `oosst.preset.v1` document. The station writes it only after the core parser and validator accept it. |
+| created_utc | TEXT | |
+| updated_utc | TEXT | |
+
+A session keeps its own copy in `session.mode_preset_json`. A change or a delete of a custom preset does not change a stored session. A numbered migration adds the table. A downgrade keeps working, because older versions do not read the table.
 
 ### 4.3 Sessions
 
@@ -128,7 +140,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | projectile_mm | REAL | Effective projectile diameter. Precedence: session override > equipment override > discipline > target default (FR-SCO-006). |
 | fire_mode | TEXT | `dry`, `air`, `cartridge` |
 | mode_preset_json | TEXT | Snapshot of the preset |
-| settings_json | TEXT | Snapshot of the relevant settings |
+| settings_json | TEXT | Snapshot of the relevant settings. *Station (2026-11-15, FR-PAR-019):* the effective settings at `session.new`. `station.lane_name` holds the lane name of that time: the setting, else the host name. `station.lane_number` holds the lane number. A later lane change does not change them. History reads the lane from here, so no migration is necessary. |
 | started_utc | TEXT | |
 | mono_origin_ns | INT | Host monotonic time at t=0 |
 | ended_utc | TEXT? | |
@@ -136,12 +148,14 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | status | TEXT | `created`, `running`, `paused`, `ended`, `recovered` (`12` §2; RECOVERED is terminal), `discarded` (deferred delete, see `discard_after_utc`) |
 | preview | INT | Preview mode currently on (FR-PAR-008) |
 | discard_after_utc | TEXT? | Set when the user discards the current session or deletes a saved session from History (`status='discarded'`); the row is deleted after this time (undo window `session.discard_undo_s`, default 10 s). Expired rows are deleted at startup. |
-| title | TEXT | |
-| notes | TEXT | |
-| tags_json | TEXT | |
-| conditions_json | TEXT | Location, temperature, mood or sleep, free form |
-| summary_json | TEXT | Derived cache |
+| title | TEXT | 1 to 120 characters (FR-SES-008) |
+| notes | TEXT | Up to 2000 characters |
+| tags_json | TEXT | JSON array of up to 20 tags. Each tag has 1 to 40 characters. |
+| conditions_json | TEXT | Location, temperature, mood or sleep, free form. JSON object of up to 20 entries. Each name has 1 to 40 characters. Each value is a string of up to 200 characters. |
+| summary_json | TEXT | Derived cache: the core session summary (`12` §7). It keeps `issf_conform` and the conformity reasons `nonconformities` (FR-MOD-007). A recompute of the shot parts keeps them, because they come from the session timeline. |
 | computed_with | TEXT | Core library version that computed the cache |
+
+*Station (2026-11-18, FR-SES-008):* one core validator (`oosst_core::session::SessionMetaPatch`) checks the title, notes, tags and conditions for `session.new`, `session.update` and `PATCH /api/v1/sessions/{id}` (`17` §4.4). The limits count characters, not bytes. A title or a tag that has only white space is refused. The session snapshot holds the same values in `title`, `notes`, `tags` and `conditions`. Each save writes the columns from the snapshot.
 
 **phase**: id, session_id, kind (exactly the `12` §3.1 enum: `free`, `calibration`, `preparation`, `sighting`, `preparation_sighting`, `match`, `timed_series`, `duel`, `final_stage`, `break`; plus `target_swap` for automatic target-change breaks), index, target_id, t_start_us, t_end_us, params_json.
 
@@ -168,7 +182,7 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 | t_shot_us | INT | |
 | t_onset_us | INT | |
 | av_offset_us | INT | |
-| interp_json | TEXT | Bracketing sample seqs, weight, `pos_approx` |
+| interp_json | TEXT | Interpolation record (`09` §7 step 5): `{pos_approx, timing_approx, seq_a, seq_b, weight}`. `seq_a` and `seq_b` are the frame seqs of the bracketing samples. `weight` is (t_shot − t_a)/(t_b − t_a). A `pos_approx` position has one sample: `seq_a` = `seq_b` and `weight` = 0. A shot without camera samples has `null` for the three keys. A recompute keeps the high bits of the stored seqs, because `aim.v1` keeps only the low 16 bits. |
 | calib_version_id | TEXT | |
 | x_mm, y_mm | REAL | |
 | score_int | INT | |
@@ -184,11 +198,18 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 
 **episode**: id, session_id, t_start_us, t_end_us, shot_id?, kind (`shot`\|`nonshot`), stored INT, quality_json (valid fraction, gaps, rejected count).
 
-**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?.
+**sound_event**: id, session_id, t_onset_us, features_json, similarity REAL?, decision (`accepted`\|`rejected`), reason TEXT (enum in `09` §5.3; NULL when accepted), shot_id?, snippet_attachment_id?. *Added 2026-11-18 (FR-SHOT-010):* `features_json` of an audio decision also has `envelope: {rate_hz, t0_us, values}`, the envelope window of `09` §5.3.
 
 **annotation**: id, session_id, shot_id?, t_us?, author_role (`shooter`\|`coach`\|`viewer`), client_name, text, created_utc.
 
-**audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
+*Station (2026-11-18, FR-COACH-005, schema version 9):*
+- `annotation.session_id` refers to `session(id)` with `ON DELETE CASCADE`. `shot_id` refers to `shot(id)` with `ON DELETE SET NULL`.
+- `author_role` comes from the role of the client (`17` §2): `owner` gives `shooter`, `coach` gives `coach`. A `viewer` cannot write an annotation.
+- `client_name` is the `hello` client name of the WebSocket client. Over REST it is the name of the paired client, else the lane name of the station.
+- One core validator (`oosst_core::session::validate_annotation`) checks the text for the commands and the REST routes (`17` §3.9, §4.4). The text has 1–2000 characters and not only white space. The limit counts characters, not bytes. `t_us` is not negative.
+- An edit changes only `text`. The shot and the time do not change.
+
+**audit_entry**: id, session_id, created_utc, actor (client id and role), action (`undo`, `delete`, `restore`, `exclude`, `include`, `promote`, `recalibrate`, `rescore`, `edit_shot`, `change_mode`, …), payload_json.
 
 **calibration_event**: id, session_id, t_us, calib_version_id, scope (`from_now`\|`series`\|`session`), applied_utc.
 
@@ -214,6 +235,10 @@ Built-ins live in the application bundle and are mirrored into this table read-o
 ### 4.5 Settings and system
 - **app_setting**: key, value_json, updated_utc. This holds global settings (`appendix-a-configuration-reference.md`).
 - **client_profile** (optional): client_id, name, role, last_seen_utc. Per-client *view* settings live in the browser (localStorage), not here.
+- **paired_client** (FR-NET-003, FR-NET-006, ADR-012; added 2026-11-13, schema version 7): client_id TEXT PRIMARY KEY, client_name TEXT, role TEXT (`coach`\|`viewer`; never `owner`), token_hash BLOB (SHA-256 of the 128-bit client token; the token itself is never stored), created_utc, last_seen_utc. A numbered migration adds the table. A downgrade loses only the pairings. Revoke deletes the row.
+  - *Station (2026-11-13):* the table refuses a role other than `coach` and `viewer`, and a `token_hash` that is not 32 bytes. `token_hash` is unique. The hash is the SHA-256 of the token text (base64url without padding). Pairing completion writes the row through the history writer. A new pairing of a known `client_id` replaces its row, so the old token stops working. `last_seen_utc` gets the pairing time. *(2026-11-15)* The station reads the table once at start and checks tokens in memory. Each use of a token updates `last_seen_utc` through the history writer, at most once per minute for each client. Revoke deletes the row (`17` §4.8).
+- The station id (`17` §3.2) is the `app_setting` row with the key `station.id`. The station writes it once.
+  - *Station (2026-11-15, FR-NET-004):* at start the station makes a UUID and inserts it through the history writer only when the row does not exist. Then it reads the row. `value_json` is the JSON text of the UUID, for example `"01a1e0a4-…"`. A stored value that is not a UUID text is not replaced: the station logs a warning and runs without an id. No migration is necessary, because the table `app_setting` exists since schema version 2.
 - **schema_migration**: version, applied_utc.
 
 ### 4.6 Integrity rules
@@ -236,7 +261,7 @@ The station keeps these columns in addition to §4.3–§4.4. They are station k
 
 - `shot.source` also accepts `simulator` (Q-DATA-6).
 - Version-1 traces stay in the table `aim_sample`. They are read-only, except for the zero translation of a stored-session correction (`10` §6.7). Sessions recorded with version 2 store `aim.v1` chunks (Q-DATA-4).
-- Shot fingerprints are stored in `fingerprints_json` of the first `equipment_profile` row (the default profile) until equipment profiles exist (Q-DATA-8).
+- Shot fingerprints are stored in `fingerprints_json` of the current `equipment_profile` row (FR-SHOT-005, Q-DATA-8). Fingerprints stored before this change are in the default profile row and stay there.
 - `equipment_profile` (version 4): `projectile_mm` (REAL, NULL = no override) is the projectile override of the equipment (FR-PRO-002). `camera_json` has `device_id`, `identity`, `mode` and `controls` (§4.7). `detection_json` is a merge patch of the `equip` settings except `audio.*` and `shot.*`. `audio_json` is a merge patch of the `equip` settings in `audio.*` and `shot.*`. `gun_type` is `other` when not given.
 - The current equipment profile is saved as `selected_equipment_id` in the station settings file. At startup, an empty `camera_json` of the default profile gets the control values, mode and identity that the settings file holds for the selected camera. The settings file keeps these values.
 - `session` (version 2 columns, written since FR-SES-001): `shooter_id`, `equipment_id`, `discipline_id` and `fire_mode` come from `session.new` (`17` §4.4). `equipment_id` is the current profile when the request has none. `fire_mode` is the microphone fire mode when the request has none (Q-SHOT-5). NULL in sessions recorded before.
@@ -305,9 +330,11 @@ The chunk duration target is `storage.chunk_target_ms`. The writer closes a chun
 
 At 100 fps this is 2.8 kB/s, about 10 MB per hour before compression. zstd typically reduces it by 2–3×.
 
-**`audio.env.v1`** (uniform, 500 Hz, 2 bytes): u16 envelope level, linear in full scale × 65535 (after the high-pass filter). Used for timeline lanes.
+*Refined 2026-11-16 (FR-TRK-002, ADR-014).* The station records the samples of each live trace and also the samples of each held run (`08` §7). A held run is a segment of its own: its `episode_start_us` is the time of its first sample. History finds the samples of a shot from its `episode_start_us` through the end of its post-shot window, so a promoted shot of a held run gets the samples of that run. `stream.meta_json.recorded` keeps the value `accepted_trace`.
 
-**`sys.perf.v1`** (cbor, 1 Hz): `{t, cap_fps, proc_fps, drop, cpu, lat_ms_p50, lat_ms_p95, temp?}`. Diagnostics. Text keys; the writer emits them in this order. `t` and `drop` (dropped frames since session start, cumulative) are unsigned integers in shortest form. The other fields are float32: `cap_fps` and `proc_fps` in frames/s, `cpu` in percent of one core, latencies in ms, `temp` in °C (omitted or `null` when unknown). Readers accept any key order and float16/32/64 or integer numbers, and skip unknown keys. Indefinite lengths and duplicate keys are rejected. (Q-DATA-2)
+**`audio.env.v1`** (uniform, 500 Hz, 2 bytes): u16 envelope level, linear in full scale × 65535 (after the high-pass filter). Used for timeline lanes. The envelope is the peak follower of `09` §3 step 2. Bin k holds the samples with index · 500 / rate = k (integer division). A record holds the largest envelope value of its bin, rounded and limited to 65535. The time of a record is the time of the first sample of its bin, from the audio clock model (`09` §2). The audio worker thread makes the records, never the audio callback. It sends them through a bounded queue that drops the oldest record when full and counts it (`envelope_drops` in the audio status, A10). The session actor keeps the records while the session is `created` or `running`. The writer starts a new chunk at the measured time of a record that is more than half a period (1 ms) from its uniform time. A gap, a dropped record or clock drift causes this.
+
+**`sys.perf.v1`** (cbor, 1 Hz): `{t, cap_fps, proc_fps, drop, cpu, lat_ms_p50, lat_ms_p95, temp?}`. Diagnostics. Text keys; the writer emits them in this order. `t` and `drop` (dropped frames since session start, cumulative) are unsigned integers in shortest form. The other fields are float32: `cap_fps` and `proc_fps` in frames/s, `cpu` in percent of one core, latencies in ms, `temp` in °C (omitted or `null` when unknown). Readers accept any key order and float16/32/64 or integer numbers, and skip unknown keys. Indefinite lengths and duplicate keys are rejected. (Q-DATA-2) The station writes one record for each `perf` message (`17` §3.9) while the session is `created` or `running`. `cap_fps`, `proc_fps` and `cpu` come from `cap_fps`, `proc_fps` and `cpu_pct`. `lat_ms_p50` and `lat_ms_p95` come from `lat_capture_ms.p50` and `lat_capture_ms.p95`. An unknown value is NaN. `drop` adds the increments of the cumulative camera drop counter (`drops_total`) after the first record of the session. A counter that goes down (a restarted pipeline) adds its new value.
 
 **Reserved for future sensors** (`18-extensibility-and-future-sensors.md`). Defined now so the schema is proven:
 - `hr.bpm.v1` (irregular, 8 bytes): dt_us u32, bpm u16, flags u16 (contact, energy, etc.).

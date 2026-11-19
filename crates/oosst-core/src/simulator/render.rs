@@ -1,8 +1,11 @@
 //! Frame synthesis of the simulator camera (FR-SIM-001, docs/19 §4.3).
 //!
-//! The renderer draws the target's black area with white ring lines at the
-//! true aim position (the inverse of the camera-to-aim transform, docs/10
-//! §4.3). It uses the vision test renderer (`vision::synth`) for the
+//! The renderer draws the target's black area with white ring lines and
+//! the ring numbers at the true aim position (the inverse of the
+//! camera-to-aim transform, docs/10 §4.3). It draws the upright frame and
+//! maps it to the raw frame with the inverse of the scenario orientation
+//! (docs/10 §3), so a rotated or mirrored camera gives rotated or mirrored
+//! raw frames. The camera roll rotates the image of the target. It uses the vision test renderer (`vision::synth`) for the
 //! anti-aliased coverage and the optical blur. To render at the camera
 //! rate, it renders only the bounding box of the disk. The background is a
 //! precomputed lighting gradient, and the noise comes from a precomputed
@@ -11,6 +14,7 @@
 
 use super::scenario::Scenario;
 use super::trajectory::Trajectory;
+use crate::geometry::{rotate, Orientation};
 use crate::vision::synth::{gaussian_blur, standard_normal, RingLine, SynthParams};
 use crate::{AimPosition, Target};
 use rand_chacha::ChaCha8Rng;
@@ -24,12 +28,92 @@ const NOISE_STREAM: u64 = 2;
 const MAX_BLUR_STEPS: usize = 16;
 /// Largest disk displacement between two blur positions, px.
 const BLUR_STEP_PX: f64 = 0.25;
+/// The highest score that has a printed number (ISSF cards print 1 to 8).
+const MAX_NUMBERED_SCORE: u8 = 8;
+/// Glyph height as a fraction of the ring band width.
+const GLYPH_HEIGHT_BANDS: f64 = 0.5;
+/// Supersampling per axis of the pixels near a glyph.
+const GLYPH_SUPERSAMPLE: u32 = 4;
+/// 3 × 5 digit glyphs, rows from the top, bit 2 = left column.
+const DIGITS: [[u8; 5]; 10] = [
+    [7, 5, 5, 5, 7],
+    [2, 6, 2, 2, 7],
+    [7, 1, 7, 4, 7],
+    [7, 1, 7, 1, 7],
+    [5, 5, 7, 1, 1],
+    [7, 4, 7, 1, 7],
+    [7, 4, 7, 5, 7],
+    [7, 1, 1, 1, 1],
+    [7, 5, 7, 5, 7],
+    [7, 5, 7, 1, 7],
+];
+
+/// One printed ring number in target coordinates (docs/07 §3 `labels`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingNumber {
+    pub score: u8,
+    /// Glyph centre, nominal mm, y up.
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub height_mm: f64,
+}
+
+impl RingNumber {
+    /// True when the target point (x, y) mm is on a stroke of the glyph.
+    fn covers(&self, x_mm: f64, y_mm: f64) -> bool {
+        let cell = self.height_mm / 5.0;
+        let column = libm::floor((x_mm - self.x_mm) / cell + 1.5);
+        let row = libm::floor((self.y_mm - y_mm) / cell + 2.5);
+        if !(0.0..3.0).contains(&column) || !(0.0..5.0).contains(&row) {
+            return false;
+        }
+        let bits = DIGITS[usize::from(self.score % 10)][row as usize];
+        bits >> (2 - column as u8) & 1 == 1
+    }
+}
+
+/// The ring numbers of a target with `labels.numbers` (docs/07 §3,
+/// docs/13 §10.1): scores 1 to 8, in the middle of each ring band, on the
+/// four axes. The glyph height is half the band width.
+pub fn ring_numbers(target: &Target) -> Vec<RingNumber> {
+    if !target.labels.numbers {
+        return Vec::new();
+    }
+    let mut numbers = Vec::new();
+    for ring in target
+        .rings
+        .iter()
+        .filter(|r| r.score <= MAX_NUMBERED_SCORE)
+    {
+        let Some(inner) = target.rings.iter().find(|r| r.score == ring.score + 1) else {
+            continue;
+        };
+        let radius = (ring.diameter_mm + inner.diameter_mm) / 4.0;
+        let height_mm = GLYPH_HEIGHT_BANDS * (ring.diameter_mm - inner.diameter_mm) / 2.0;
+        for (x, y) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            numbers.push(RingNumber {
+                score: ring.score,
+                x_mm: radius * x,
+                y_mm: radius * y,
+                height_mm,
+            });
+        }
+    }
+    numbers
+}
 
 /// Renders luma frames of one scenario.
 #[derive(Clone, Debug)]
 pub struct FrameRenderer {
     width: u32,
     height: u32,
+    orientation: Orientation,
+    /// Upright (oriented) frame size (docs/10 §3).
+    upright: (u32, u32),
+    roll_deg: f64,
+    numbers: Vec<RingNumber>,
+    /// Largest distance of a glyph corner from the target centre, px.
+    numbers_extent_px: f64,
     px_per_mm: f64,
     radius_px: f64,
     ring_lines: Vec<RingLine>,
@@ -95,9 +179,25 @@ impl FrameRenderer {
         } else {
             Vec::new()
         };
+        // The scenario is validated, so the orientation is valid.
+        let orientation = scenario.orientation.transform().unwrap_or_default();
+        let numbers = if scenario.camera.ring_numbers {
+            ring_numbers(target)
+        } else {
+            Vec::new()
+        };
+        let numbers_extent_px = numbers
+            .iter()
+            .map(|n| (libm::hypot(n.x_mm, n.y_mm) + n.height_mm) * s)
+            .fold(0.0, f64::max);
         Self {
             width,
             height,
+            orientation,
+            upright: orientation.oriented_size(width, height),
+            roll_deg: scenario.camera.roll_deg,
+            numbers,
+            numbers_extent_px,
             px_per_mm: s,
             radius_px: black_mm / 2.0 * s,
             ring_lines,
@@ -111,15 +211,60 @@ impl FrameRenderer {
         }
     }
 
-    /// Image position of the target centre for an aim point: the inverse
-    /// of `camera_to_aim` with no zero (docs/10 §4.3).
+    /// Raw image position of the target centre for an aim point: the
+    /// inverse of the docs/10 §4.7 transform with no zero.
     pub fn disk_centre_px(&self, aim: &AimPosition) -> (f64, f64) {
-        let u0 = (f64::from(self.width) - 1.0) / 2.0;
-        let v0 = (f64::from(self.height) - 1.0) / 2.0;
+        let (u, v) = self.upright_centre_px(aim);
+        self.orientation.invert(u, v, self.width, self.height)
+    }
+
+    /// Target centre in the upright frame, with the camera roll.
+    fn upright_centre_px(&self, aim: &AimPosition) -> (f64, f64) {
+        let a_cam = rotate(*aim, self.roll_deg);
+        let u0 = (f64::from(self.upright.0) - 1.0) / 2.0;
+        let v0 = (f64::from(self.upright.1) - 1.0) / 2.0;
         (
-            u0 - aim.x_mm * self.px_per_mm,
-            v0 + aim.y_mm * self.px_per_mm,
+            u0 - a_cam.x_mm * self.px_per_mm,
+            v0 + a_cam.y_mm * self.px_per_mm,
         )
+    }
+
+    /// Fraction of the upright pixel at offset (du, dv) px from the target
+    /// centre that a ring number covers.
+    fn number_coverage(&self, du: f64, dv: f64) -> f64 {
+        let s = self.px_per_mm;
+        let to_target = |du: f64, dv: f64| {
+            rotate(
+                AimPosition {
+                    x_mm: du / s,
+                    y_mm: -dv / s,
+                },
+                -self.roll_deg,
+            )
+        };
+        let centre = to_target(du, dv);
+        let near: Vec<&RingNumber> = self
+            .numbers
+            .iter()
+            .filter(|n| {
+                let reach = n.height_mm / 2.0 + 1.5 / s;
+                libm::fabs(centre.x_mm - n.x_mm) <= reach
+                    && libm::fabs(centre.y_mm - n.y_mm) <= reach
+            })
+            .collect();
+        if near.is_empty() {
+            return 0.0;
+        }
+        let steps = GLYPH_SUPERSAMPLE;
+        let mut hits = 0u32;
+        for sy in 0..steps {
+            for sx in 0..steps {
+                let offset = |k: u32| (f64::from(k) + 0.5) / f64::from(steps) - 0.5;
+                let point = to_target(du + offset(sx), dv + offset(sy));
+                hits += u32::from(near.iter().any(|n| n.covers(point.x_mm, point.y_mm)));
+            }
+        }
+        f64::from(hits) / f64::from(steps * steps)
     }
 
     /// Radius of the black disk, px.
@@ -133,18 +278,18 @@ impl FrameRenderer {
     pub fn render(&self, trajectory: &Trajectory, t_mid_us: i64, index: u64) -> Vec<u8> {
         let (w, h) = (self.width as usize, self.height as usize);
         let half = self.exposure_us / 2;
-        let start = self.disk_centre_px(&trajectory.aim_at(t_mid_us - half));
-        let end = self.disk_centre_px(&trajectory.aim_at(t_mid_us + half));
+        let start = self.upright_centre_px(&trajectory.aim_at(t_mid_us - half));
+        let end = self.upright_centre_px(&trajectory.aim_at(t_mid_us + half));
         let travel = libm::hypot(end.0 - start.0, end.1 - start.1);
         let steps = (libm::ceil(travel / BLUR_STEP_PX) as usize).clamp(1, MAX_BLUR_STEPS);
         let centres: Vec<(f64, f64)> = if steps == 1 {
-            vec![self.disk_centre_px(&trajectory.aim_at(t_mid_us))]
+            vec![self.upright_centre_px(&trajectory.aim_at(t_mid_us))]
         } else {
             (0..steps)
                 .map(|k| {
                     let offset = (k as f64 + 0.5) / steps as f64 - 0.5;
                     let t = t_mid_us + libm::round(offset * self.exposure_us as f64) as i64;
-                    self.disk_centre_px(&trajectory.aim_at(t))
+                    self.upright_centre_px(&trajectory.aim_at(t))
                 })
                 .collect()
         };
@@ -157,10 +302,12 @@ impl FrameRenderer {
     }
 
     /// Composites the motion-blurred, optically blurred disk coverage into
-    /// the bounding box of the disk.
+    /// the bounding box of the disk and the numbers. `centres` are upright
+    /// positions; each upright pixel goes to its raw pixel.
     fn draw_disk(&self, plane: &mut [f64], centres: &[(f64, f64)]) {
-        let (w, h) = (i64::from(self.width), i64::from(self.height));
-        let margin = self.radius_px + libm::ceil(3.0 * self.blur_sigma) + 2.0;
+        let (w, h) = (i64::from(self.upright.0), i64::from(self.upright.1));
+        let margin =
+            self.radius_px.max(self.numbers_extent_px) + libm::ceil(3.0 * self.blur_sigma) + 2.0;
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for &(u, v) in centres {
             x0 = x0.min(u - margin);
@@ -179,8 +326,8 @@ impl FrameRenderer {
         let shapes: Vec<SynthParams> = centres
             .iter()
             .map(|&(u, v)| SynthParams {
-                width: self.width,
-                height: self.height,
+                width: self.upright.0,
+                height: self.upright.1,
                 u,
                 v,
                 r: self.radius_px,
@@ -194,7 +341,15 @@ impl FrameRenderer {
             for (column, x) in (x0..x1).enumerate() {
                 patch[row * pw + column] = shapes
                     .iter()
-                    .map(|shape| shape.coverage(x as u32, y as u32))
+                    .map(|shape| {
+                        let disk = shape.coverage(x as u32, y as u32);
+                        if self.numbers.is_empty() {
+                            return disk;
+                        }
+                        // A number has the opposite colour of its background.
+                        let glyph = self.number_coverage(x as f64 - shape.u, y as f64 - shape.v);
+                        disk * (1.0 - glyph) + (1.0 - disk) * glyph
+                    })
                     .sum::<f64>()
                     * share;
             }
@@ -205,9 +360,13 @@ impl FrameRenderer {
         let contrast = self.black - self.paper;
         let stride = self.width as usize;
         for (row, y) in (y0..y1).enumerate() {
-            let line = y as usize * stride;
             for (column, x) in (x0..x1).enumerate() {
-                plane[line + x as usize] += contrast * patch[row * pw + column];
+                // Quarter turns and mirrors map pixel centres to pixel centres.
+                let (u, v) = self
+                    .orientation
+                    .invert(x as f64, y as f64, self.width, self.height);
+                let index = libm::round(v) as usize * stride + libm::round(u) as usize;
+                plane[index] += contrast * patch[row * pw + column];
             }
         }
     }

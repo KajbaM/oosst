@@ -572,11 +572,15 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             x_mm: Some(1.0),
             y_mm: Some(0.0),
             pos_approx: false,
+            interp: None,
             promoted: false,
             t_onset_us: Some(990_000),
             candidate_id: Some(41),
             features: Some(json!({"peak_db": -12.0})),
             similarity: Some(0.8),
+            envelope: None,
+            gate_input: None,
+            gate_reason: None,
         },
         SoundEventView {
             id: 1,
@@ -589,11 +593,15 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             x_mm: None,
             y_mm: None,
             pos_approx: false,
+            interp: None,
             promoted: false,
             t_onset_us: Some(2_990_000),
             candidate_id: Some(42),
             features: None,
             similarity: None,
+            envelope: None,
+            gate_input: None,
+            gate_reason: None,
         },
     ];
     let request = SaveRequest {
@@ -745,6 +753,87 @@ async fn fr_data_007_recompute_rederives_scores_totals_and_metrics() {
     assert_eq!(again["changed_shots"], json!([]));
     let after = store.session("recompute").expect("read").expect("session");
     assert_eq!(after["snapshot"]["shots"], detail["snapshot"]["shots"]);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+#[tokio::test]
+async fn fr_ses_005_excluded_status_is_stored_with_audit_and_totals() {
+    let path = temp_path("exclude");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut state = snapshot(
+        "exclude",
+        "ended",
+        vec![
+            legacy_shot(1, 1_000_000, 0.0, 104),
+            legacy_shot(2, 2_000_000, 1.0, 95),
+        ],
+    );
+    state.summary = Some(serde_json::from_value(json!({
+        "by_kind": {"practice": {"shots": 2, "total_int": 19, "total_tenths": 199, "inner_tens": 1, "out_of_window": 0}},
+        "phases": [], "series": [], "ring_counts": {}, "best_match_series": null, "worst_match_series": null,
+        "deleted_shots": 0, "unscored_shots": 0, "out_of_window_shots": 0, "rejected": {},
+        "active_us": 2000000, "paused_us": 0, "issf_conform": true, "nonconformities": []
+    })).expect("summary"));
+    writer.save(state, Vec::new()).await.expect("saved");
+    let exclude = |excluded| exclusion::ShotExclusion {
+        shot_number: 2,
+        excluded,
+    };
+    let result = writer
+        .exclude_shot("exclude".into(), exclude(true))
+        .await
+        .expect("excluded");
+    assert_eq!(result["status"], "excluded");
+    let detail = store.session("exclude").expect("read").expect("session");
+    let snapshot = &detail["snapshot"];
+    assert_eq!(snapshot["shots"].as_array().map(Vec::len), Some(2));
+    assert_eq!(snapshot["shots"][1]["status"], "excluded");
+    assert_eq!(snapshot["shots"][1]["counted_tenths"], 0);
+    let practice = &snapshot["summary"]["by_kind"]["practice"];
+    assert_eq!(
+        (practice["shots"].clone(), practice["total_tenths"].clone()),
+        (json!(1), json!(104))
+    );
+    assert_eq!(snapshot["summary"]["excluded_shots"], 1);
+    let c = Connection::open(&path).expect("reader");
+    let row: (String, i64) = c
+        .query_row(
+            "SELECT status,counted_tenths FROM shot WHERE number=2",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("shot row");
+    assert_eq!(row, ("excluded".to_owned(), 0));
+    assert!(writer
+        .exclude_shot("exclude".into(), exclude(true))
+        .await
+        .expect_err("twice")
+        .starts_with("Invalid"));
+    writer
+        .exclude_shot("exclude".into(), exclude(false))
+        .await
+        .expect("included");
+    let detail = store.session("exclude").expect("read").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][1]["counted_tenths"], 95);
+    assert_eq!(
+        detail["snapshot"]["summary"]["by_kind"]["practice"]["total_tenths"],
+        199
+    );
+    let actions: Vec<String> = c
+        .prepare("SELECT action FROM audit_entry ORDER BY ref")
+        .expect("audit")
+        .query_map([], |r| r.get(0))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("actions");
+    assert_eq!(actions, vec!["exclude", "include"]);
+    assert!(writer
+        .exclude_shot("missing".into(), exclude(true))
+        .await
+        .expect_err("missing")
+        .contains("not found"));
     drop(writer);
     drop(store);
     cleanup(&path);
@@ -962,5 +1051,262 @@ fn fr_data_001_calibration_tables_migrate_from_previous_version() {
         .execute("UPDATE calibration_version SET reason='manual'", [])
         .is_err());
     drop((store, writer, c));
+    cleanup(&path);
+}
+
+/// FR-SHOT-008, A12: the migration to version 6 gives the stored shots the
+/// interpolation record keys, with `null` because no record exists.
+#[test]
+fn fr_shot_008_migration_adds_interpolation_record_keys() {
+    let path = temp_path("interp-migrate");
+    std::fs::write(&path, V2_FIXTURE).expect("fixture");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v6");
+    let shots = count(&c, "SELECT count(*) FROM shot");
+    assert!(shots > 0);
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM shot WHERE json_type(interp_json,'$.seq_a')='null'
+            AND json_type(interp_json,'$.seq_b')='null' AND json_type(interp_json,'$.weight')='null'
+            AND json_type(interp_json,'$.pos_approx') IN ('true','false')"
+        ),
+        shots
+    );
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=6"),
+        1
+    );
+    drop((store, writer, c));
+    cleanup(&path);
+}
+
+/// FR-NET-003, A12: the migration to version 7 adds `paired_client`
+/// (docs/16 §4.5). The table holds the SHA-256 of each client token and
+/// refuses the role `owner`.
+#[test]
+fn fr_net_003_paired_client_migration() {
+    let path = temp_path("paired-client-migrate");
+    let mut c = Connection::open(&path).expect("v6");
+    schema::migrate_to(&mut c, &path, 0, 6).expect("v6");
+    // Version 8 and later add other tables; this test checks step 7.
+    schema::migrate_to(&mut c, &path, 6, 7).expect("v7");
+    drop(c);
+    let c = Connection::open(&path).expect("v7");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 7);
+    const { assert!(LATEST_VERSION >= 7) };
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=7"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v6.db")
+        .exists());
+    let columns: Vec<String> = c
+        .prepare("SELECT name FROM pragma_table_info('paired_client') ORDER BY cid")
+        .expect("columns")
+        .query_map([], |row| row.get(0))
+        .expect("columns")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    assert_eq!(
+        columns,
+        [
+            "client_id",
+            "client_name",
+            "role",
+            "token_hash",
+            "created_utc",
+            "last_seen_utc"
+        ]
+    );
+    let insert = |id: &str, role: &str, hash: &[u8]| {
+        c.execute(
+            "INSERT INTO paired_client VALUES(?1,'Tablet',?2,?3,'2026-11-13T00:00:00.000Z','2026-11-13T00:00:00.000Z')",
+            params![id, role, hash],
+        )
+    };
+    assert!(insert("a", "coach", &[1; 32]).is_ok());
+    assert!(insert("b", "viewer", &[2; 32]).is_ok());
+    // Never `owner`, only a 32-byte hash, and one row for each hash.
+    assert!(insert("c", "owner", &[3; 32]).is_err());
+    assert!(insert("d", "coach", &[4; 16]).is_err());
+    assert!(insert("e", "viewer", &[1; 32]).is_err());
+    drop(c);
+    cleanup(&path);
+}
+
+/// FR-MOD-005, A12: the migration to version 8 adds `mode_preset`
+/// (docs/16 §4.2). The table holds only `custom` and `imported` presets;
+/// the built-in presets stay in the application bundle.
+#[test]
+fn fr_mod_005_mode_preset_migration() {
+    let path = temp_path("mode-preset-migrate");
+    let mut c = Connection::open(&path).expect("v7");
+    schema::migrate_to(&mut c, &path, 0, 7).expect("v7");
+    // Version 9 and later add other tables; this test checks step 8.
+    schema::migrate_to(&mut c, &path, 7, 8).expect("v8");
+    drop(c);
+    let c = Connection::open(&path).expect("v8");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 8);
+    const { assert!(LATEST_VERSION >= 8) };
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=8"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v7.db")
+        .exists());
+    let columns: Vec<(String, String, bool)> = c
+        .prepare("SELECT name,type,\"notnull\" FROM pragma_table_info('mode_preset') ORDER BY cid")
+        .expect("columns")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .expect("columns")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    let expected = [
+        ("id", "TEXT", false),
+        ("name", "TEXT", true),
+        ("source", "TEXT", true),
+        ("json", "TEXT", true),
+        ("created_utc", "TEXT", true),
+        ("updated_utc", "TEXT", true),
+    ];
+    assert_eq!(
+        columns,
+        expected
+            .iter()
+            .map(|(name, kind, required)| ((*name).to_owned(), (*kind).to_owned(), *required))
+            .collect::<Vec<_>>()
+    );
+    let insert = |id: &str, source: &str| {
+        c.execute(
+            "INSERT INTO mode_preset VALUES(?1,'Mine',?2,'{}','2026-11-17T00:00:00.000Z','2026-11-17T00:00:00.000Z')",
+            params![id, source],
+        )
+    };
+    assert!(insert("custom_a", "custom").is_ok());
+    assert!(insert("custom_b", "imported").is_ok());
+    assert!(insert("custom_c", "builtin").is_err());
+    assert!(insert("custom_a", "custom").is_err());
+    drop(c);
+    cleanup(&path);
+}
+
+/// FR-COACH-005, A12: the migration to version 9 adds `annotation`
+/// (docs/16 §4.3). The author role is `shooter`, `coach` or `viewer`. The
+/// annotations of a session go with the session.
+#[test]
+fn fr_coach_005_annotation_migration() {
+    let path = temp_path("annotation-migrate");
+    let mut c = Connection::open(&path).expect("v8");
+    schema::migrate_to(&mut c, &path, 0, 8).expect("v8");
+    drop(c);
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v9");
+    let version: u32 = c
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 9);
+    assert_eq!(LATEST_VERSION, 9);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=9"),
+        1
+    );
+    assert!(path
+        .parent()
+        .expect("folder")
+        .join("backups/pre-migration-v8.db")
+        .exists());
+    let columns: Vec<(String, String, bool)> = c
+        .prepare("SELECT name,type,\"notnull\" FROM pragma_table_info('annotation') ORDER BY cid")
+        .expect("columns")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .expect("columns")
+        .collect::<Result<_, _>>()
+        .expect("columns");
+    let expected = [
+        ("id", "TEXT", false),
+        ("session_id", "TEXT", true),
+        ("shot_id", "TEXT", false),
+        ("t_us", "INTEGER", false),
+        ("author_role", "TEXT", true),
+        ("client_name", "TEXT", true),
+        ("text", "TEXT", true),
+        ("created_utc", "TEXT", true),
+    ];
+    assert_eq!(
+        columns,
+        expected
+            .iter()
+            .map(|(name, kind, required)| ((*name).to_owned(), (*kind).to_owned(), *required))
+            .collect::<Vec<_>>()
+    );
+    c.execute_batch(
+        "PRAGMA foreign_keys=ON;
+        INSERT INTO session(id,title,target_id,input_mode,status,duration_us,snapshot_json,target_json,core_version)
+        VALUES('s1','Notes','issf_10m_air_rifle','simulator','ended',0,'{}','{}','test');",
+    )
+    .expect("session");
+    let insert = |id: &str, role: &str| {
+        c.execute(
+            "INSERT INTO annotation VALUES(?1,'s1',NULL,5,?2,'Coach iPad','flinch','2026-11-18T00:00:00.000Z')",
+            params![id, role],
+        )
+    };
+    assert!(insert("a1", "shooter").is_ok());
+    assert!(insert("a2", "coach").is_ok());
+    assert!(insert("a3", "viewer").is_ok());
+    assert!(insert("a4", "owner").is_err());
+    assert!(insert("a1", "coach").is_err());
+    c.execute("DELETE FROM session WHERE id='s1'", [])
+        .expect("delete");
+    assert_eq!(count(&c, "SELECT count(*) FROM annotation"), 0);
+    drop((store, writer, c));
+    cleanup(&path);
+}
+
+/// FR-REP-001: the History list has the discipline and the session mode
+/// (preset) of each session, so the scope filters can use them.
+#[tokio::test]
+async fn fr_rep_001_session_list_has_discipline_and_mode() {
+    let path = temp_path("rep-001-scope");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("open");
+    let mut match_session = snapshot("scope-match", "ended", Vec::new());
+    match_session.discipline_id = Some("issf_10m_air_pistol_men".into());
+    match_session.preset_id = Some("match_60".into());
+    match_session.preset_name = Some("Match 60".into());
+    writer.save(match_session, Vec::new()).await.expect("match");
+    writer
+        .save(snapshot("scope-free", "ended", Vec::new()), Vec::new())
+        .await
+        .expect("free");
+    let sessions = store.sessions().expect("list");
+    let rows: std::collections::BTreeMap<&str, &Value> = sessions
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|row| (row["id"].as_str().expect("id"), row))
+        .collect();
+    assert_eq!(
+        rows["scope-match"]["discipline_id"],
+        "issf_10m_air_pistol_men"
+    );
+    assert_eq!(rows["scope-match"]["preset_id"], "match_60");
+    assert_eq!(rows["scope-match"]["preset_name"], "Match 60");
+    assert_eq!(rows["scope-free"]["discipline_id"], Value::Null);
+    assert_eq!(rows["scope-free"]["preset_id"], Value::Null);
+    drop(writer);
+    drop(store);
     cleanup(&path);
 }

@@ -16,7 +16,7 @@
 //! near its time keeps its position.
 
 use super::{aim, analysis_shot, calibration, read_points, rows, schema::NOW_UTC, valid_shots};
-use crate::{ShotView, Snapshot};
+use crate::{session_actor::view::ShotInterp, ShotView, Snapshot};
 use oosst_core::{
     analysis::group_analysis,
     geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
@@ -32,7 +32,7 @@ fn error(error: impl std::fmt::Display) -> String {
 }
 
 /// The core session shot of a stored shot view.
-fn core_shot(view: &ShotView, run: usize) -> Shot {
+pub(super) fn core_shot(view: &ShotView, run: usize) -> Shot {
     Shot {
         id: ShotId(view.id),
         t_us: view.t_us,
@@ -166,7 +166,22 @@ pub(super) fn rederive_positions(
         .iter_mut()
         .filter(|shot| from_us.is_none_or(|from| shot.t_us >= from))
     {
-        let (u, v, approx) = match shot_position(&samples, shot.t_us, limits) {
+        let position = shot_position(&samples, shot.t_us, limits);
+        // `aim.v1` keeps the low 16 bits of the frame seq: keep the high
+        // bits of the stored record.
+        let interp = position
+            .as_ref()
+            .ok()
+            .and_then(ShotInterp::of)
+            .map(|new| match shot.interp {
+                Some(old) => ShotInterp {
+                    seq_a: unwrap_seq(old.seq_a, new.seq_a),
+                    seq_b: unwrap_seq(old.seq_b, new.seq_b),
+                    ..new
+                },
+                None => new,
+            });
+        let (u, v, approx) = match position {
             Ok(ShotPosition::Interpolated { x, y, .. }) => (x, y, false),
             Ok(ShotPosition::Approx { x, y, .. }) => (x, y, true),
             _ => continue,
@@ -180,6 +195,7 @@ pub(super) fn rederive_positions(
         shot.x_mm = position.x_mm;
         shot.y_mm = position.y_mm;
         shot.pos_approx = approx;
+        shot.interp = interp;
     }
     transaction
         .execute(
@@ -188,6 +204,12 @@ pub(super) fn rederive_positions(
         )
         .map_err(error)?;
     Ok(Some(moved))
+}
+
+/// The frame seq with the low 16 bits `low` that is nearest to `anchor`.
+fn unwrap_seq(anchor: u64, low: u64) -> u64 {
+    let delta = (low as u16).wrapping_sub(anchor as u16) as i16;
+    anchor.wrapping_add_signed(i64::from(delta))
 }
 
 /// Re-derives the session in `transaction` and adds the `rescore` audit

@@ -35,11 +35,13 @@ pub(super) async fn send_action(
         })
         .await
         .expect("action");
-    result.await.expect("reply")
+    result.await.expect("reply").map_err(|error| error.message)
 }
 
 pub(super) fn act(actor: &mut Actor, name: &str) -> Result<(), String> {
-    actor.action(name, &Value::Null)
+    actor
+        .action(name, &Value::Null)
+        .map_err(|error| error.message)
 }
 
 pub(super) fn camera_aim(x_mm: f64, y_mm: f64) -> Result<shots::DecisionAim, String> {
@@ -47,6 +49,7 @@ pub(super) fn camera_aim(x_mm: f64, y_mm: f64) -> Result<shots::DecisionAim, Str
         x_mm,
         y_mm,
         pos_approx: false,
+        interp: None,
     })
 }
 
@@ -207,6 +210,7 @@ fn fr_shot_001_audio_shots_require_running_camera_session_and_valid_aim() {
         Ok(camera::TriggerAim {
             aim: oosst_core::AimPosition { x_mm, y_mm },
             pos_approx: false,
+            interp: None,
         })
     };
     actor
@@ -484,6 +488,7 @@ fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
         followthrough_complete: true,
         run: Some(0),
         source: Some("simulator".to_owned()),
+        interp: None,
     }
 }
 

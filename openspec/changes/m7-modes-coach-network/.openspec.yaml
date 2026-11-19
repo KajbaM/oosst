@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-11-09
+# Milestone tracker: the requirements are in m7-modes-presets, m7-coach-view and m7-network-pairing.
+skip_specs: true

@@ -16,6 +16,9 @@ OPTIONS:
                      Also read from OOSST_PORT.
     --open           Open the default browser once the station is ready (default).
     --no-open        Do not open a browser.
+    --tray           Show the status tray icon on a Linux desktop (default).
+    --no-tray        Do not show the status tray icon. Also set by
+                     OOSST_NO_TRAY=1.
     --simulate <SCENARIO.json>
                      Use the simulated camera and microphone of a scenario
                      file instead of the real devices (docs/19 §4).
@@ -27,6 +30,8 @@ pub struct Options {
     /// Requested port. `None` means the default with automatic fallback.
     pub port: Option<u16>,
     pub open_browser: bool,
+    /// Show the status tray icon (NFR-INST-002).
+    pub tray: bool,
     /// Scenario file of the simulated devices (FR-CAP-011).
     pub simulate: Option<std::path::PathBuf>,
 }
@@ -38,8 +43,14 @@ pub enum Parsed {
 }
 
 /// Parses the arguments after the program name. `env_port` is the value of
-/// `OOSST_PORT`, if set; a CLI `--port` wins over it.
-pub fn parse<I>(args: I, env_port: Option<String>, default_open: bool) -> Result<Parsed, String>
+/// `OOSST_PORT`, if set; a CLI `--port` wins over it. `env_no_tray` is the
+/// value of `OOSST_NO_TRAY`, if set; a CLI `--tray` wins over it.
+pub fn parse<I>(
+    args: I,
+    env_port: Option<String>,
+    env_no_tray: Option<String>,
+    default_open: bool,
+) -> Result<Parsed, String>
 where
     I: IntoIterator<Item = OsString>,
 {
@@ -48,6 +59,8 @@ where
         None => None,
     };
     let mut open_browser = default_open;
+    // Any value other than empty or `0` disables the tray.
+    let mut tray = env_no_tray.is_none_or(|value| matches!(value.trim(), "" | "0"));
     let mut simulate = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -58,6 +71,8 @@ where
             "-h" | "--help" => return Ok(Parsed::Help),
             "--open" => open_browser = true,
             "--no-open" => open_browser = false,
+            "--tray" => tray = true,
+            "--no-tray" => tray = false,
             "--simulate" => {
                 let value = args
                     .next()
@@ -85,6 +100,7 @@ where
     Ok(Parsed::Run(Options {
         port,
         open_browser,
+        tray,
         simulate,
     }))
 }
@@ -143,6 +159,7 @@ mod tests {
         parse(
             args.iter().map(OsString::from),
             env.map(str::to_owned),
+            None,
             true,
         )
     }
@@ -154,6 +171,7 @@ mod tests {
             Ok(Parsed::Run(Options {
                 port: None,
                 open_browser: true,
+                tray: true,
                 simulate: None,
             }))
         );
@@ -164,6 +182,7 @@ mod tests {
         let expected = Ok(Parsed::Run(Options {
             port: None,
             open_browser: false,
+            tray: true,
             simulate: Some("testdata/scenarios/basic_ap10.json".into()),
         }));
         assert_eq!(
@@ -194,6 +213,7 @@ mod tests {
             Ok(Parsed::Run(Options {
                 port: Some(9000),
                 open_browser: false,
+                tray: true,
                 simulate: None,
             }))
         );
@@ -202,6 +222,7 @@ mod tests {
             Ok(Parsed::Run(Options {
                 port: Some(9001),
                 open_browser: true,
+                tray: true,
                 simulate: None,
             }))
         );
@@ -214,6 +235,27 @@ mod tests {
         assert!(run(&[], Some("nope")).is_err());
         assert!(run(&["--frobnicate"], None).is_err());
         assert_eq!(run(&["--help"], None), Ok(Parsed::Help));
+    }
+
+    #[test]
+    fn nfr_inst_002_no_tray_flag_and_environment() {
+        let tray = |args: &[&str], env: Option<&str>| match parse(
+            args.iter().map(OsString::from),
+            None,
+            env.map(str::to_owned),
+            true,
+        ) {
+            Ok(Parsed::Run(options)) => options.tray,
+            other => panic!("unexpected parse result {other:?}"),
+        };
+        assert!(tray(&[], None));
+        assert!(!tray(&["--no-tray"], None));
+        assert!(!tray(&[], Some("1")));
+        assert!(tray(&[], Some("0")));
+        assert!(tray(&[], Some("")));
+        // The CLI wins over the environment.
+        assert!(tray(&["--tray"], Some("1")));
+        assert!(!tray(&["--tray", "--no-tray"], None));
     }
 
     #[test]

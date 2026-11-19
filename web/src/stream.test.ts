@@ -5,6 +5,8 @@ import {
   StationStream,
   clockSample,
   decodeAimBatch,
+  laneLabel,
+  parseStation,
   percentile,
 } from './stream';
 import type { StreamStatus } from './stream';
@@ -169,6 +171,25 @@ describe('station stream client (FR-NET-002)', () => {
     stream.stop();
   });
 
+  it('fr_det_009_a_spike_delay_change_sends_hello_again_with_resume', () => {
+    const { sockets, stream } = setup();
+    sockets[0].open();
+    expect(sockets[0].sent[0]).toMatchObject({ type: 'hello', data: { spike_delay: true } });
+    sockets[0].receive(welcome('e1', 10));
+    // The same value keeps the socket open.
+    stream.setSpikeDelay(true);
+    expect(sockets[0].readyState).toBe(1);
+    stream.setSpikeDelay(false);
+    expect(sockets[0].readyState).toBe(3);
+    vi.advanceTimersByTime(250);
+    sockets[1].open();
+    expect(sockets[1].sent[0]).toMatchObject({
+      type: 'hello',
+      data: { spike_delay: false, resume: { epoch: 'e1' } },
+    });
+    stream.stop();
+  });
+
   it('reports gaps explicitly and asks for a snapshot', () => {
     const { sockets, events, stream } = setup();
     sockets[0].open();
@@ -211,6 +232,58 @@ describe('station stream client (FR-NET-002)', () => {
     expect(perf.data.e2e_p50_ms).toBeCloseTo(11, 0);
     expect(perf.data.rtt_ms).toBeCloseTo(1.9);
     expect(statuses.at(-1)?.e2eP50Ms).toBeCloseTo(11, 0);
+    stream.stop();
+  });
+
+  it('fr_coach_005_command_gets_its_ack', async () => {
+    const { sockets, stream } = setup();
+    await expect(stream.command('annotation.add', { text: 'late' })).rejects.toThrow('not connected');
+    sockets[0].open();
+    sockets[0].receive(welcome('e1'));
+    const added = stream.command('annotation.add', { text: 'late' });
+    const refused = stream.command('annotation.delete', { id: 'n-9' });
+    const [first, second] = sockets[0].sent.filter((message) => message.type === 'cmd');
+    expect(first).toEqual({
+      type: 'cmd',
+      id: 'c-1',
+      data: { name: 'annotation.add', args: { text: 'late' } },
+    });
+    sockets[0].receive({ type: 'ack', id: second.id, data: { ok: false, error: { message: 'Not found' } } });
+    sockets[0].receive({ type: 'ack', id: first.id, data: { ok: true, result: { id: 'n-1' } } });
+    await expect(added).resolves.toEqual({ id: 'n-1' });
+    await expect(refused).rejects.toThrow('Not found');
+    // A command without an ack fails when the socket closes.
+    const lost = stream.command('annotation.add', { text: 'trigger' });
+    sockets[0].close();
+    await expect(lost).rejects.toThrow('closed');
+    stream.stop();
+  });
+});
+
+describe('station lane (FR-PAR-019)', () => {
+  it('fr_par_019_welcome_station_gives_the_lane_label', () => {
+    const { sockets, statuses, stream } = setup();
+    sockets[0].open();
+    const greeting = welcome('e1');
+    sockets[0].receive({
+      ...greeting,
+      data: { ...greeting.data, station: { id: 'id-1', name: 'Lane A', lane_number: 3 } },
+    });
+    const station = statuses.at(-1)?.station ?? null;
+    expect(station).toEqual({ id: 'id-1', name: 'Lane A', lane_number: 3 });
+    expect(laneLabel(station && { name: station.name, number: station.lane_number })).toBe('Lane A · 3');
+    // A `station` message on the `state` channel changes the lane at once.
+    sockets[0].receive({
+      type: 'station',
+      ch: 'state',
+      seq: 4,
+      t_us: 6,
+      data: { id: 'id-1', name: 'Lane B', lane_number: 4 },
+    });
+    expect(statuses.at(-1)?.station).toEqual({ id: 'id-1', name: 'Lane B', lane_number: 4 });
+    expect(parseStation({ id: null, name: ' ' })).toBeNull();
+    expect(laneLabel({ name: 'range-pc', number: null })).toBe('range-pc');
+    expect(laneLabel(null)).toBe('');
     stream.stop();
   });
 });

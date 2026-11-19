@@ -76,6 +76,23 @@ test.afterEach(async ({ page }) => {
 
 const wiggle = (index: number): [number, number] => [Math.sin(index * 0.05) * 6, Math.cos(index * 0.07) * 5];
 
+/**
+ * Waits for a stable drawn frame: the smooth zoom (FR-PAR-003, 250 ms) has
+ * reached the target zoom, and the frame after it is drawn. A pixel count
+ * during the zoom animation uses a smaller scale.
+ */
+async function zoomSettled(page: Page) {
+  await expect
+    .poll(() =>
+      page.locator('canvas.target-canvas').evaluate(async (element: HTMLCanvasElement) => {
+        // Two animation frames let React run the draw effect of the last commit.
+        for (let frame = 0; frame < 2; frame++) await new Promise((done) => requestAnimationFrame(done));
+        return element.dataset.zoomShown === element.dataset.zoom;
+      }),
+    )
+    .toBe(true);
+}
+
 async function pixelCount(page: Page, colors: string[]) {
   return page.locator('canvas.target-canvas').evaluate((element: HTMLCanvasElement, wanted) => {
     const context = element.getContext('2d');
@@ -265,7 +282,7 @@ test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page
   await page.keyboard.press('c');
   await expect(page.getByLabel('Trace colors')).toHaveValue('classic');
   await page.keyboard.press('s');
-  await expect(canvas).toHaveAttribute('data-shot-scope', /series|all/);
+  await expect(canvas).toHaveAttribute('data-shot-scope', /series|session/);
   await page.keyboard.press('Shift+?');
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(help).toBeVisible();
@@ -288,6 +305,24 @@ test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page
   await page.locator('.display-options > summary').click();
   await page.getByLabel('Max trace length (s)').fill('2');
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'auto');
+});
+
+test('FR-UI-003 F11 toggles full screen and the help overlay lists it', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+  expect(await fullscreen()).toBe(false);
+  await page.keyboard.press('F11');
+  await expect.poll(fullscreen).toBe(true);
+  await page.keyboard.press('F11');
+  await expect.poll(fullscreen).toBe(false);
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  const row = help.locator('[data-action="fullscreen"]');
+  await expect(row).toContainText('Full screen');
+  await expect(row.locator('kbd')).toHaveText('F11');
+  // Ctrl+P stays free for the PDF report (M8).
+  await expect(help.locator('kbd', { hasText: 'Ctrl+P' })).toHaveCount(0);
 });
 
 test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', async ({ page }) => {
@@ -320,6 +355,106 @@ test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', 
   expect(await zoomOf()).toBeGreaterThan(10);
 });
 
+test('FR-LIVE-001 FR-PAR-003 rubber-band zoom and smooth zoom', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  const attribute = async (name: string) => Number(await canvas.getAttribute(name));
+  await page.getByLabel('Zoom mode').selectOption('fit_scoring');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
+  // Record each zoom that the canvas shows.
+  const record = () =>
+    canvas.evaluate((element) => {
+      const seen: number[] = [];
+      const holder = window as unknown as { zoomSeen: number[]; zoomObserver?: MutationObserver };
+      holder.zoomObserver?.disconnect();
+      holder.zoomSeen = seen;
+      holder.zoomObserver = new MutationObserver(() =>
+        seen.push(Number(element.getAttribute('data-zoom-shown'))),
+      );
+      holder.zoomObserver.observe(element, { attributes: true, attributeFilter: ['data-zoom-shown'] });
+    });
+  const seen = () => page.evaluate(() => (window as unknown as { zoomSeen: number[] }).zoomSeen);
+  const between = (values: number[], low: number, high: number) =>
+    values.filter((value) => value > Math.min(low, high) + 0.01 && value < Math.max(low, high) - 0.01);
+
+  // Shift + drag a rectangle of a quarter of the canvas width. Its centre is
+  // 200 logical units right of and below the canvas centre (800 units wide).
+  await record();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas');
+  const x0 = box.x + box.width * (5 / 8);
+  const y0 = box.y + box.height * (5 / 8);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x0 + box.width / 8, y0 + box.height / 8, { steps: 4 });
+  await expect(page.locator('.rubber-band')).toBeVisible();
+  await page.mouse.move(x0 + box.width / 4, y0 + box.height / 4, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.locator('.rubber-band')).toHaveCount(0);
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+  // The view zooms 4 times, and the rectangle centre moves to the canvas centre.
+  const zoomed = await attribute('data-zoom');
+  expect(zoomed).toBeCloseTo(4, 1);
+  for (const name of ['data-pan-x', 'data-pan-y']) {
+    expect(await attribute(name)).toBeGreaterThan(-816);
+    expect(await attribute(name)).toBeLessThan(-784);
+  }
+  // Smooth zoom: the canvas shows zooms between the old and the new zoom.
+  await expect(canvas).toHaveAttribute('data-zoom-shown', String(zoomed));
+  expect(between(await seen(), 1, zoomed).length).toBeGreaterThan(0);
+
+  // A drag without Shift pans and does not zoom.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 10);
+  await page.mouse.up();
+  await expect.poll(() => attribute('data-pan-x')).toBeGreaterThan(-784);
+  expect(await attribute('data-zoom')).toBe(zoomed);
+  await expect(page.locator('.rubber-band')).toHaveCount(0);
+
+  // A double-click on the background resets the zoom with a smooth zoom.
+  await record();
+  await canvas.dblclick({ position: { x: box.width - 4, y: box.height - 4 } });
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_scoring');
+  await expect(canvas).toHaveAttribute('data-pan-x', '0');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
+  expect(between(await seen(), 1, zoomed).length).toBeGreaterThan(0);
+
+  // With reduced motion, the zoom changes in one step.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await record();
+  await page.keyboard.press('0');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
+  const ring10 = await attribute('data-zoom');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', String(ring10));
+  expect(await seen()).toEqual([ring10]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // The smooth zoom option is a view setting of this browser.
+  await page.locator('.display-options > summary').click();
+  const smooth = page.getByLabel('Smooth zoom', { exact: true });
+  await expect(smooth).toBeChecked();
+  await smooth.uncheck();
+  await page.locator('.display-options > summary').click();
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.smooth_zoom'))).toBe('false');
+  await record();
+  await page.keyboard.press('Escape');
+  await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_scoring');
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
+  expect(await seen()).toEqual([1]);
+  await page.reload();
+  await page.locator('.display-options > summary').click();
+  await expect(page.getByLabel('Smooth zoom', { exact: true })).not.toBeChecked();
+  await page.locator('.display-options > summary').click();
+
+  // The help overlay lists the mouse gesture.
+  await page.keyboard.press('?');
+  await expect(page.getByRole('table', { name: 'Mouse and touch' })).toContainText('Shift + drag');
+});
+
 test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);
@@ -336,6 +471,7 @@ test('FR-LIVE-002 FR-DET-010 interpolated segments are dashed, solid or hidden',
   }
   await expect(canvas).toHaveAttribute('data-trace-points', '80');
   await expect(canvas).toHaveAttribute('data-interpolated-segments', '11');
+  await zoomSettled(page);
   const green = '#29a34a';
   const [dashed] = await pixelCount(page, [green]);
   await page.locator('.display-options > summary').click();
@@ -725,4 +861,131 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   expect(classic[1]).toBe(0);
   expect(classic[2]).toBeGreaterThan(0);
   await expect(page.getByLabel('Trace color legend')).toContainText('-0.2 to 0 s');
+});
+
+const storedDisplay = (page: Page) =>
+  page.evaluate(
+    () => JSON.parse(localStorage.getItem('oosst.v1.view.target.display') ?? '{}') as Record<string, unknown>,
+  );
+
+test('FR-LIVE-002 on-target glow shows while the aim point is in the 10.0 zone', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  const glow = '#8dffae';
+  // The AP 10 ring is 11.5 mm across: ±1 mm from the centre is inside the 10.0 zone.
+  aims(mock, 0, 60, (index) => [Math.sin(index * 0.1), Math.cos(index * 0.1) * 0.5]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '61');
+  await expect(canvas).toHaveAttribute('data-on-target', 'true');
+  expect((await pixelCount(page, [glow]))[0]).toBeGreaterThan(0);
+  // The glow stops when the aim point leaves the 10.0 zone.
+  aims(mock, 61, 120, () => [20, 5]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '121');
+  await expect(canvas).toHaveAttribute('data-on-target', 'false');
+  expect((await pixelCount(page, [glow]))[0]).toBe(0);
+  // The option is a saved view setting of this browser.
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('On-target glow', { exact: true }).uncheck();
+  await page.locator('.display-options > summary').click();
+  expect((await storedDisplay(page)).on_target_glow).toBe(false);
+  aims(mock, 121, 180, () => [0.2, 0.2]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '181');
+  await expect(canvas).toHaveAttribute('data-on-target', 'false');
+  expect((await pixelCount(page, [glow]))[0]).toBe(0);
+});
+
+test('FR-LIVE-002 FR-DET-011 trace smoothing redraws the trace from the core', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  // A hold with a fast tremor.
+  aims(mock, 0, 150, (index) => [
+    3 * Math.sin(index * 0.05) + 0.6 * Math.sin(index * 1.7),
+    0.6 * Math.cos(index * 2.3),
+  ]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '151');
+  await expect(canvas).toHaveAttribute('data-smoothing', 'off');
+  await zoomSettled(page);
+  const [raw] = await pixelCount(page, ['#29a34a']);
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Smooth the drawn trace', { exact: true }).check();
+  await page.locator('.display-options > summary').click();
+  await expect(canvas).toHaveAttribute('data-smoothing', 'one_euro');
+  expect((await storedDisplay(page)).smoothing).toBe('one_euro');
+  // The smoothed path is shorter, so it covers fewer pixels. The samples stay raw.
+  const [smoothed] = await pixelCount(page, ['#29a34a']);
+  expect(smoothed).toBeGreaterThan(0);
+  expect(smoothed).toBeLessThan(raw);
+  await expect(canvas).toHaveAttribute('data-trace-points', '151');
+});
+
+test('E2E-17 custom colour-interval preset and the CVD palette recolour the trace', async ({ page }) => {
+  // The mock sends on the socket of the current page, also after the reload.
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  const cyan = '#00ffff';
+  const cvd = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'];
+  // The custom preset starts from the OOSST default intervals.
+  await page.getByLabel('Trace colors', { exact: true }).selectOption('custom');
+  await page.locator('.display-options > summary').click();
+  const editor = page.getByRole('group', { name: 'Custom trace colors' });
+  await expect(editor.locator('[data-interval]')).toHaveCount(3);
+  await editor.getByRole('button', { name: 'Add interval' }).click();
+  await expect(editor.getByLabel('Interval 4 begin (ms)')).toHaveValue('-300');
+  await expect(editor.getByLabel('Interval 4 end (ms)')).toHaveValue('0');
+  await editor.getByLabel('Interval 4 color').fill(cyan);
+  await page.locator('.display-options > summary').click();
+  const stored = await storedDisplay(page);
+  expect((stored.trace_colors as { intervals: unknown[] }).intervals[3]).toEqual({
+    begin_ms: -300,
+    end_ms: 0,
+    color: cyan,
+  });
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.trace_palette'))).toBe('custom');
+
+  const shoot = async () => {
+    aims(mock, 0, 200, wiggle);
+    await expect(canvas).toHaveAttribute('data-trace-points', '201');
+    const [x_mm, y_mm] = wiggle(200);
+    mock.send({
+      type: 'shot',
+      seq: 1,
+      t_us: 2_000_000,
+      data: { number: 1, t_us: 2_000_000, x_mm, y_mm, score_int: 10, score_tenths: 102, inner_ten: false },
+    });
+    await expect(canvas).toHaveAttribute('data-trace-shot-us', '2000000');
+    aims(mock, 201, 340, wiggle);
+    await expect(canvas).toHaveAttribute('data-trace-points', '341');
+  };
+  await shoot();
+  // The interval [−300, 0) ms is cyan. It wins over the blue band [−250, 0) ms.
+  await expect(canvas).toHaveAttribute('data-trace-colors', /#00ffff/);
+  await expect(canvas).not.toHaveAttribute('data-trace-colors', /#2687ed/);
+  const [cyanPixels, yellow, blue] = await pixelCount(page, [cyan, '#f2c230', '#2687ed']);
+  expect(cyanPixels).toBeGreaterThan(0);
+  expect(yellow).toBeGreaterThan(0);
+  expect(blue).toBe(0);
+  await expect(page.getByLabel('Trace color legend')).toContainText('-0.3 to 0 s');
+
+  // The preset is saved per client: a reload keeps it.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'UI fixture', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Trace colors', { exact: true })).toHaveValue('custom');
+  // The CVD palette takes every interval colour from the safe palette.
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('Trace palette').selectOption('cvd_safe');
+  await expect(page.getByRole('group', { name: 'Custom trace colors' })).toContainText('nearest safe color');
+  await page.locator('.display-options > summary').click();
+  expect((await storedDisplay(page)).palette).toBe('cvd_safe');
+  await shoot();
+  const colors = ((await canvas.getAttribute('data-trace-colors')) ?? '').split(',');
+  expect(colors.length).toBeGreaterThan(2);
+  for (const color of colors) expect(cvd).toContain(color);
+  const [cyanAfter, safeBlue] = await pixelCount(page, [cyan, '#56b4e9']);
+  expect(cyanAfter).toBe(0);
+  expect(safeBlue).toBeGreaterThan(0);
 });

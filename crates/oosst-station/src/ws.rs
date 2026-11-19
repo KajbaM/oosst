@@ -1,22 +1,25 @@
 //! WebSocket endpoint `/api/v1/ws` speaking `oosst.v1` (docs/17 §3).
 //!
 //! Implements FR-NET-002 (handshake, subscriptions, resume and gaps on top
-//! of `crate::hub`), FR-NET-005 (`ping`/`pong` clock sync and `client.perf`
+//! of `crate::hub`, and `cmd` through `crate::session_api`), FR-NET-005 (`ping`/`pong` clock sync and `client.perf`
 //! reports, docs/17 §3.8), FR-EXT-005 (`sensor.announce` validation) and the
 //! protocol part of FR-DET-009 (`spike_delay`, `aim.retract`). One task per
 //! client: it sends what the hub queued for that client and handles the
-//! client's messages; it never touches session state (A5).
+//! client's messages; it never touches session state (A5). A `cmd` goes to
+//! the session actor as a message.
 
 use crate::{
+    access::{self, Paired, Role},
     camera::debug::{DebugClient, DebugMode},
     hub::{Body, ClientHandle, Connect, Hub, Outgoing, Subscribe, ALL},
+    pairing::same_digest,
     protocol::{self, PROTOCOL},
     AppState,
 };
 use axum::{
     extract::{
         ws::{Message, Utf8Bytes, WebSocket},
-        State, WebSocketUpgrade,
+        Extension, State, WebSocketUpgrade,
     },
     response::Response,
 };
@@ -40,8 +43,16 @@ const PERF_FIELDS: [&str; 9] = [
     "reconnects",
 ];
 
-pub async fn handler(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> Response {
-    upgrade.on_upgrade(move |socket| serve(socket, state))
+/// The route layer (`access::check`) puts the role of the peer in the
+/// request, and the paired client of a token (FR-NET-003).
+pub async fn handler(
+    State(state): State<AppState>,
+    Extension(role): Extension<Role>,
+    paired: Option<Extension<Paired>>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let paired = paired.map(|Extension(paired)| paired);
+    upgrade.on_upgrade(move |socket| serve(socket, state, role, paired))
 }
 
 /// A parsed `hello` (docs/17 §3.2).
@@ -53,6 +64,8 @@ struct Hello {
     spike_delay: bool,
     aim_json: bool,
     resume: Option<(Option<String>, BTreeMap<String, u64>)>,
+    /// The client token of a paired client (docs/17 §3.2).
+    token: Option<String>,
 }
 
 type Refusal = (&'static str, String);
@@ -141,6 +154,7 @@ fn parse_hello(message: &Value) -> Result<Hello, Refusal> {
         spike_delay,
         aim_json,
         resume,
+        token: short_string(data.get("token"), "token")?,
     })
 }
 
@@ -171,14 +185,7 @@ async fn refuse(mut socket: WebSocket, code: &str, message: &str) {
     let _ = socket.send(Message::Close(None)).await;
 }
 
-fn station_name() -> String {
-    std::env::var("HOSTNAME")
-        .ok()
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| "OOSST station".to_owned())
-}
-
-async fn serve(mut socket: WebSocket, state: AppState) {
+async fn serve(mut socket: WebSocket, state: AppState, role: Role, paired: Option<Paired>) {
     let _guard = state.stats.client();
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, next_text(&mut socket)).await {
         Ok(Some(text)) => serde_json::from_str::<Value>(&text)
@@ -199,6 +206,23 @@ async fn serve(mut socket: WebSocket, state: AppState) {
         Ok(hello) => hello,
         Err((code, message)) => return refuse(socket, code, &message).await,
     };
+    // One socket has one token: the hello token of a paired client must
+    // be the token of the upgrade request (FR-NET-003). A loopback owner
+    // has no paired client; its token is not read.
+    if let (Some(paired), Some(token)) = (&paired, &hello.token) {
+        let same = state
+            .pairing
+            .clients()
+            .authenticate(token)
+            .filter(|client| same_digest(&client.token_hash, &paired.token_hash));
+        match same {
+            Some(client) => access::record_seen(&state, &client),
+            None => {
+                let message = "the hello token is not the client token of this connection";
+                return refuse(socket, "unauthorized", message).await;
+            }
+        }
+    }
     let hub = state.hub.clone();
     let fallback = if hub.has_session_state() {
         None
@@ -207,7 +231,9 @@ async fn serve(mut socket: WebSocket, state: AppState) {
     };
     let now = hub.station_us(Instant::now());
     let session_t_us = hub.session_offset_us().map(|offset| now - offset);
-    let name = station_name();
+    // The lane settings apply live (FR-PAR-019): read them at each hello.
+    let lane = crate::network::lane(&state.app_settings.current().station);
+    let station_id = state.network.station_id().map(str::to_owned);
     let config = hub.config().clone();
     let (aim_json, spike_delay, want) = (hello.aim_json, hello.spike_delay, hello.want.clone());
     let client_id = hello.client_id.clone();
@@ -220,15 +246,18 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             spike_delay,
             resume: hello.resume,
             fallback_session: fallback,
+            paired: paired.as_ref().map(|client| client.client_id.clone()),
+            role,
         },
         |channels, snapshot| {
             json!({"type": "welcome", "data": {
                 "protocol": PROTOCOL,
                 "server_version": env!("CARGO_PKG_VERSION"),
                 "core_version": oosst_core::VERSION,
-                "role": "owner",
+                "role": role,
+                "permissions": access::permissions(role),
                 "client_id": client_id,
-                "station": {"name": name, "id": null},
+                "station": {"name": lane.name, "id": station_id, "lane_number": lane.number},
                 "epoch": epoch,
                 "clock": {"session_id": snapshot["session"]["session_id"], "t_us": session_t_us, "station_us": now},
                 "channels": channels,
@@ -243,16 +272,34 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             .to_string()
         },
     );
+    // A revoke or a new pairing of the same client between the token
+    // check and `connect` did not see this socket. Check that the token
+    // of the upgrade is still the token of the client (FR-NET-006).
+    if paired.as_ref().is_some_and(|client| {
+        !state
+            .pairing
+            .clients()
+            .is_current(&client.client_id, &client.token_hash)
+    }) {
+        drop(client);
+        return refuse(socket, "revoked", "the owner revoked this client").await;
+    }
     // The client's preview debug mode; dropping it disarms (FR-DET-012).
     let debug = state.camera_settings.tracking.debug.client();
     loop {
         tokio::select! {
             () = client.notified() => {
                 if flush(&mut socket, &hub, &client, aim_json, &state).await.is_err() { break; }
+                if hub.is_revoked(&client) {
+                    let _ = socket.send(Message::Close(None)).await;
+                    break;
+                }
             }
             incoming = socket.recv() => match incoming {
+                // A revoked socket runs no command.
+                Some(Ok(_)) if hub.is_revoked(&client) => {}
                 Some(Ok(Message::Text(text))) => {
-                    if handle_text(&mut socket, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
+                    if handle_text(&mut socket, &state, role, &hub, &client, &debug, text.as_str()).await.is_err() { break; }
                 }
                 Some(Ok(Message::Binary(bytes))) => {
                     let reply = match protocol::classify_client_frame(&bytes) {
@@ -380,6 +427,8 @@ fn ack(id: Option<&Value>, result: Result<Value, (&str, String)>) -> String {
 
 async fn handle_text(
     socket: &mut WebSocket,
+    state: &AppState,
+    role: Role,
     hub: &Hub,
     client: &ClientHandle,
     debug: &DebugClient<'_>,
@@ -471,16 +520,21 @@ async fn handle_text(
             };
             return socket.send(Message::Text(error)).await;
         }
-        "cmd" => hub.push_control(
-            client,
-            ack(
-                id,
-                Err((
-                    "not_implemented",
-                    "WebSocket commands are not implemented yet; use the REST API".into(),
-                )),
-            ),
-        ),
+        "cmd" => {
+            // The session actor runs the command (A5). This client waits
+            // for the reply, so its commands run in the order it sent them.
+            let result = match data.get("name").and_then(Value::as_str) {
+                Some(name) => {
+                    let args = data.get("args").cloned().unwrap_or(Value::Null);
+                    let client_name = hub.client_name(client);
+                    crate::session_api::command(state, role, &client_name, name.to_owned(), args)
+                        .await
+                        .map_err(|error| (error.code, error.message))
+                }
+                None => Err(("invalid_args", "name must be a command name".to_owned())),
+            };
+            hub.push_control(client, ack(id, result));
+        }
         "hello" => {
             return socket
                 .send(Message::Text(error_message(

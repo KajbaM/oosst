@@ -1,0 +1,108 @@
+//! The MPI zero of the session that the actor holds (FR-COACH-008,
+//! FR-CAL-010, docs/10 §6.6). The command `calib.mpi_zero` selects shots of
+//! the session. The core function of the wizard zeroing step
+//! (`mpi_zero_delta`) gives ΔZ = P_aim − MPI with P_aim = (0, 0). The actor
+//! applies `Z_new = Z_old + ΔZ` through the path of a manual zero change,
+//! with the calibration scope of the command (FR-CAL-014).
+
+use super::{Actor, CommandError};
+use oosst_core::correction::{CorrectionPlan, CorrectionScope};
+use oosst_core::geometry::{mean_point_of_impact, mpi_zero_delta};
+use oosst_core::AimPosition;
+use serde::Serialize;
+
+/// The shots of an MPI zero.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MpiSelection {
+    /// The last N valid shots of the session, in shot order.
+    LastN(usize),
+    /// The shots with these ids (`shot_id`, docs/17 §3.6).
+    ShotIds(Vec<u32>),
+}
+
+/// The result of an MPI zero.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct MpiZero {
+    pub correction: CorrectionPlan,
+    /// The MPI of the selected shots, nominal mm.
+    pub mpi_mm: [f64; 2],
+    /// The number of selected shots.
+    pub shots: usize,
+}
+
+impl Actor {
+    /// Runs an MPI zero from `zero_old` with `scope`. A deleted shot is not
+    /// part of the MPI, because it is not in the statistics.
+    pub(crate) fn mpi_zero(
+        &mut self,
+        selection: &MpiSelection,
+        zero_old: AimPosition,
+        scope: CorrectionScope,
+    ) -> Result<MpiZero, CommandError> {
+        if self.snapshot.session_id.is_none() {
+            return Err(CommandError::state("No session is active"));
+        }
+        let valid = self
+            .snapshot
+            .shots
+            .iter()
+            .filter(|shot| shot.counts_in_statistics());
+        let positions: Vec<AimPosition> = match selection {
+            MpiSelection::LastN(count) => {
+                let shots: Vec<_> = valid.collect();
+                if shots.len() < *count {
+                    return Err(CommandError::state(format!(
+                        "The MPI zero needs {count} valid shots. The session has {}.",
+                        shots.len()
+                    )));
+                }
+                shots[shots.len() - count..]
+                    .iter()
+                    .map(|shot| AimPosition {
+                        x_mm: shot.x_mm,
+                        y_mm: shot.y_mm,
+                    })
+                    .collect()
+            }
+            MpiSelection::ShotIds(ids) => {
+                let shots: Vec<_> = valid.collect();
+                ids.iter()
+                    .map(|id| {
+                        shots
+                            .iter()
+                            .find(|shot| shot.id == *id)
+                            .map(|shot| AimPosition {
+                                x_mm: shot.x_mm,
+                                y_mm: shot.y_mm,
+                            })
+                            .ok_or_else(|| {
+                                CommandError::new(
+                                    "not_found",
+                                    format!("The session has no valid shot with the id {id}"),
+                                )
+                            })
+                    })
+                    .collect::<Result<_, _>>()?
+            }
+        };
+        let centre = AimPosition {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        };
+        let (mpi, delta) = mean_point_of_impact(&positions)
+            .and_then(|mpi| Ok((mpi, mpi_zero_delta(&positions, centre)?)))
+            .map_err(|error| CommandError::args(format!("No MPI zero: {error:?}")))?;
+        let zero_new = AimPosition {
+            x_mm: zero_old.x_mm + delta.x_mm,
+            y_mm: zero_old.y_mm + delta.y_mm,
+        };
+        let correction = self
+            .change_zero(zero_old, zero_new, scope)
+            .map_err(CommandError::state)?;
+        Ok(MpiZero {
+            correction,
+            mpi_mm: [mpi.x_mm, mpi.y_mm],
+            shots: positions.len(),
+        })
+    }
+}

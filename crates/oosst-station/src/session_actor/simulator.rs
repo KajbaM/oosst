@@ -7,6 +7,7 @@ use crate::history;
 use oosst_core::session::SessionStatus;
 use oosst_core::vision::AimingState;
 use serde_json::{json, Value};
+use std::time::Instant;
 
 impl Actor {
     /// Aim is tracked while running, and in CREATED with preview on
@@ -21,6 +22,7 @@ impl Actor {
     /// One actor tick (30 Hz): session clock, engine timers, simulator,
     /// episode time-outs and follow-through completion.
     pub(crate) fn tick(&mut self) {
+        self.release_held_sounds(Instant::now());
         if self.engine.is_none() {
             return;
         }
@@ -63,6 +65,7 @@ impl Actor {
                     x_mm: aim.x_mm,
                     y_mm: aim.y_mm,
                     pos_approx: false,
+                    interp: None,
                 });
                 // The gate refuses when a manual shot already used this
                 // trace or the re-arm time exceeds the simulated exit; the
@@ -129,7 +132,25 @@ impl Actor {
         if let Some(data) = data {
             self.emit_aim_data(t_us, seq, data);
         }
+        self.note_episode_starts(&changes);
         self.emit_episode_changes(changes);
+    }
+
+    /// Gives a started episode to the run that contains its start
+    /// (FR-TRK-002). Only visible samples start an episode, so this run is
+    /// the run of the live trace.
+    fn note_episode_starts(&mut self, changes: &[super::episodes::EpisodeChange]) {
+        for change in changes {
+            if let super::episodes::EpisodeChange::Started { id, t_start_us, .. } = change {
+                if let Some(run) = self
+                    .runs
+                    .last_mut()
+                    .filter(|run| run.start_us <= *t_start_us && run.episode_id.is_none())
+                {
+                    run.episode_id = Some(*id);
+                }
+            }
+        }
     }
 
     pub(crate) fn emit_aim(&mut self, t_us: i64, seq: u64, x_mm: f64, y_mm: f64) {
@@ -143,6 +164,7 @@ impl Actor {
             seq,
             t_us,
             data,
+            audience: crate::access::Class::Public,
         });
     }
 
@@ -185,6 +207,7 @@ impl Actor {
         if camera.provisional {
             if let Some(data) = data {
                 self.camera_provisional = Some(sample.seq);
+                self.record_latency(camera.at);
                 self.emit_aim_data(t_us, sample.seq, data);
             }
             return;
@@ -202,12 +225,14 @@ impl Actor {
                     seq: sample.seq,
                     t_us,
                     data: json!({"seq": sample.seq, "t_us": t_us}),
+                    audience: crate::access::Class::Public,
                 });
             }
             self.camera_rejected(t_us);
             return;
         };
         self.camera_loss_reported = false;
+        self.feed_wizard(t_us, sample.u_px, sample.v_px, sample.r_px);
         // The raw detection is stored with the sample (FR-DATA-007).
         self.raw_pixels = Some(history::RawPixels {
             u_px: sample.u_px,
@@ -217,12 +242,25 @@ impl Actor {
         if camera.raw_frame.is_some() {
             self.raw_frame = camera.raw_frame;
         }
+        if !sent {
+            self.record_latency(camera.at);
+        }
         self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
+    }
+
+    /// Records the time from the frame time to the `aim` emission
+    /// (`lat_capture_ms`, FR-NET-005).
+    fn record_latency(&mut self, frame_at: Instant) {
+        let now = Instant::now();
+        self.aim_latency
+            .record(now, now.saturating_duration_since(frame_at));
     }
 
     /// A camera sample without an aim point: the aiming machine sees the
     /// frame as not visible. The first frame that ends TRACKING reports the
-    /// tracking loss.
+    /// tracking loss. While the trace is held, each such frame is a target
+    /// loss for the re-arm rule (FR-TRK-002, docs/08 §7): the held trace
+    /// already made the aiming state leave TRACKING.
     fn camera_rejected(&mut self, t_us: i64) {
         let trace_start = self.trace_gate.episode_start_us();
         let preview = self.engine.as_ref().is_some_and(|engine| engine.preview);
@@ -237,6 +275,8 @@ impl Actor {
         if lost {
             self.report_tracking_lost(t_us);
             self.camera_loss_reported = true;
+        } else if self.trace_gate.is_held() {
+            self.trace_gate.observe_absence(t_us);
         }
     }
 
@@ -259,29 +299,63 @@ impl Actor {
             seq,
             t_us,
             data: json!({}),
+            audience: crate::access::Class::Public,
         });
     }
 
+    /// Records the newest sample of the live trace or, while the trace is
+    /// held, of the last held run with the run start as `episode_start_us`
+    /// (FR-TRK-002, docs/16 §5.3). Only one of the two gets samples at a
+    /// time, so the samples stay in time order. The run spans and the point
+    /// ring get the sample also when the session is not recorded.
     pub(crate) fn record_trace_point(&mut self) {
-        if !self.recording {
+        let latest = if self.trace_gate.is_held() {
+            self.trace_gate
+                .held_runs()
+                .last()
+                .and_then(|run| Some((run.start_us, *run.points.back()?)))
+        } else {
+            self.trace_gate
+                .episode_start_us()
+                .zip(self.trace_gate.latest_point())
+        };
+        let Some((episode_start_us, point)) = latest else {
+            return;
+        };
+        if point.seq != self.aim_seq
+            || self
+                .run_points
+                .back()
+                .is_some_and(|last| last.point.seq == point.seq)
+        {
             return;
         }
-        if let (Some(point), Some(episode_start_us)) = (
-            self.trace_gate.latest_point(),
-            self.trace_gate.episode_start_us(),
-        ) {
-            if point.seq == self.aim_seq
-                && self
-                    .recorded_points
-                    .last()
-                    .is_none_or(|last| last.point.seq != point.seq)
-            {
-                self.recorded_points.push(history::RecordedPoint {
-                    episode_start_us,
-                    point,
-                    raw: self.raw_pixels,
-                });
+        let recorded = history::RecordedPoint {
+            episode_start_us,
+            point,
+            raw: self.raw_pixels,
+        };
+        match self.runs.last_mut() {
+            Some(run) if run.start_us == episode_start_us => {
+                run.last_us = run.last_us.max(point.t_us);
             }
+            _ => self.runs.push(super::RunSpan {
+                start_us: episode_start_us,
+                last_us: point.t_us,
+                episode_id: None,
+            }),
+        }
+        let oldest = point.t_us.saturating_sub(super::RUN_POINTS_US);
+        while self
+            .run_points
+            .front()
+            .is_some_and(|first| first.point.t_us < oldest)
+        {
+            self.run_points.pop_front();
+        }
+        self.run_points.push_back(recorded.clone());
+        if self.recording {
+            self.recorded_points.push(recorded);
         }
     }
 }

@@ -50,6 +50,7 @@ struct StreamSample { stream: StreamHandle, t_src: Option<i64 /*device time, ns*
   - ANT+ through a USB ANT stick (native only, optional).
   - File import (FIT, CSV).
   - A **browser bridge** (§6).
+- Implementation (v1): `oosst_station::sources::SourceAdapter` has `kind`, `discover`, `status`, `controls` and `streams` (the stream descriptors). `discover` and `controls` return an error instead of an empty list, so a failure is visible (A10). `CameraSource`, `AudioSource` and `SimulatorSource` implement it. They call the same device functions as the device endpoints. `GET /api/v1/devices/sources` (`17` §4.1) lists the inputs through the interface. `open`, `start` and `stop` are not in the trait yet: the camera pipeline and the audio service still start and stop the capture, so the real-time threads do not change.
 
 ## 3. Clock synchronisation for sensors
 

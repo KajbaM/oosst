@@ -145,6 +145,52 @@ impl EpisodeTracker {
         Some(open.id)
     }
 
+    /// A promoted shot at `t_us` in a run from `start_us` to `last_us`
+    /// whose episode is `episode` (FR-TRK-002, docs/09 §5.3). The shot goes
+    /// to the open or stored episode of the run. A run without an episode
+    /// (a held run, or a discarded non-shot episode) gets a new stored shot
+    /// episode to `min(last_us, t_us + post_shot_ms)`. Returns the episode
+    /// id and the `episode.end` change of a new episode.
+    pub fn attach_promoted(
+        &mut self,
+        shot_id: u32,
+        t_us: i64,
+        episode: Option<u64>,
+        (start_us, last_us): (i64, i64),
+        valid_samples: u64,
+    ) -> (Option<u64>, Vec<EpisodeChange>) {
+        if episode.is_some() && episode == self.current() {
+            return (self.shot(shot_id, t_us), Vec::new());
+        }
+        if let Some(stored) = self
+            .stored
+            .iter_mut()
+            .find(|stored| Some(stored.id) == episode)
+        {
+            stored.shot_ids.push(shot_id);
+            stored.kind = EpisodeKind::Shot;
+            return (Some(stored.id), Vec::new());
+        }
+        let episode = EpisodeView {
+            id: self.machine.allocate_index(),
+            t_start_us: start_us,
+            t_end_us: last_us.min(t_us + self.config.post_shot_us),
+            kind: EpisodeKind::Shot,
+            shot_ids: vec![shot_id],
+            valid_samples,
+            end_reason: EpisodeEndReason::PostShot,
+            preview: false,
+        };
+        self.stored.push(episode.clone());
+        (
+            Some(episode.id),
+            vec![EpisodeChange::Ended {
+                episode,
+                stored: true,
+            }],
+        )
+    }
+
     /// Time-driven ends: the post-shot window has been recorded (FR-TRK-004)
     /// or the sample stream stalled for longer than `trace_gap_ms`.
     pub fn advance(&mut self, now_us: i64, trace_start: Option<i64>) -> Vec<EpisodeChange> {

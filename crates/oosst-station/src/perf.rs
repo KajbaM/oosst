@@ -1,0 +1,403 @@
+//! Station `perf` channel (docs/17 §3.5, §3.8; FR-NET-005, FR-UI-001).
+//!
+//! One task sends one `perf` message per second. It reads the counters that
+//! `GET /api/v1/diagnostics` also reads: the camera pipeline counters, the
+//! aim latency window of the session actor (one bounded request, as the
+//! diagnostics endpoint does) and the process CPU time. It never blocks the
+//! capture, vision or audio threads or the session actor (A4, A5).
+//!
+//! The station counters are cumulative. This module keeps the counters of
+//! the last 60 s and sends window values, with the windows of docs/13 §2:
+//! rates over 5 s, drops over 60 s and tracking quality over 10 s.
+
+use crate::{AppState, ServerEvent};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+/// The channel name (docs/17 §3.5).
+pub const CHANNEL: &str = "perf";
+/// The channel rate (docs/17 §3.5: 1 Hz).
+pub const PERIOD: Duration = Duration::from_secs(1);
+const RATE_WINDOW: Duration = Duration::from_secs(5);
+const DROP_WINDOW: Duration = Duration::from_secs(60);
+const TRACKING_WINDOW: Duration = Duration::from_secs(10);
+/// The aim latency percentiles cover the last 5 s of samples.
+const LATENCY_WINDOW: Duration = Duration::from_secs(5);
+/// Upper limit of the latency window (5 s at 250 fps, and more).
+const LATENCY_MAX_SAMPLES: usize = 2048;
+
+/// Latency percentiles in ms.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Latency {
+    pub p50: f64,
+    pub p95: f64,
+    /// The number of samples in the window.
+    pub samples: usize,
+}
+
+/// The latency from the frame time to the `aim` emission of the session
+/// actor (`lat_capture_ms`, NFR-LAT-001). The session actor owns it.
+#[derive(Debug, Default)]
+pub struct LatencyWindow {
+    samples: VecDeque<(Instant, Duration)>,
+}
+
+impl LatencyWindow {
+    /// Records the latency of one sample that the actor sends at `at`.
+    pub fn record(&mut self, at: Instant, latency: Duration) {
+        self.samples.push_back((at, latency));
+        while self.samples.len() > LATENCY_MAX_SAMPLES
+            || self
+                .samples
+                .front()
+                .is_some_and(|(time, _)| at.saturating_duration_since(*time) > LATENCY_WINDOW)
+        {
+            self.samples.pop_front();
+        }
+    }
+
+    /// The nearest-rank p50 and p95 of the last 5 s, or `None` without
+    /// samples.
+    pub fn percentiles(&self, now: Instant) -> Option<Latency> {
+        let mut values: Vec<Duration> = self
+            .samples
+            .iter()
+            .filter(|(time, _)| now.saturating_duration_since(*time) <= LATENCY_WINDOW)
+            .map(|(_, latency)| *latency)
+            .collect();
+        if values.is_empty() {
+            return None;
+        }
+        values.sort_unstable();
+        let rank = |p: f64| {
+            let index = ((p * values.len() as f64).ceil() as usize).clamp(1, values.len()) - 1;
+            values[index].as_secs_f64() * 1000.0
+        };
+        Some(Latency {
+            p50: rank(0.5),
+            p95: rank(0.95),
+            samples: values.len(),
+        })
+    }
+}
+
+/// The cumulative camera counters of one tick.
+#[derive(Clone, Copy, Debug)]
+struct Counters {
+    at: Instant,
+    captured: u64,
+    processed: u64,
+    /// Frames lost in the driver, the pipeline or the tracker.
+    drops: u64,
+    /// Valid tracker samples and processed tracker frames.
+    valid: u64,
+    tracked: u64,
+}
+
+impl Counters {
+    /// Reads the counters of `CameraSettingsStore::performance_for`.
+    fn read(at: Instant, performance: &Value) -> Option<Self> {
+        let count = |value: &Value, key: &str| value.get(key).and_then(Value::as_u64).unwrap_or(0);
+        let tracker = &performance["tracker"];
+        Some(Self {
+            at,
+            captured: performance.get("captured")?.as_u64()?,
+            processed: performance.get("processed")?.as_u64()?,
+            drops: [
+                "pipeline_drops",
+                "decode_errors",
+                "driver_gaps",
+                "backpressure_drops",
+                "preview_errors",
+            ]
+            .iter()
+            .map(|key| count(performance, key))
+            .sum::<u64>()
+                + count(tracker, "dropped_frames"),
+            valid: count(tracker, "valid"),
+            tracked: count(tracker, "processed"),
+        })
+    }
+
+    /// A restarted pipeline sets its counters to zero.
+    fn follows(&self, earlier: &Self) -> bool {
+        earlier.captured <= self.captured
+            && earlier.processed <= self.processed
+            && earlier.drops <= self.drops
+            && earlier.valid <= self.valid
+            && earlier.tracked <= self.tracked
+    }
+}
+
+/// The state of the `perf` task between ticks.
+#[derive(Debug, Default)]
+pub struct PerfWindow {
+    counters: VecDeque<Counters>,
+    cpu: Option<(Instant, Duration)>,
+}
+
+impl PerfWindow {
+    /// The oldest counters in `window` before `newest`.
+    fn baseline(&self, newest: &Counters, window: Duration) -> Option<&Counters> {
+        self.counters.iter().find(|earlier| {
+            earlier.at < newest.at && newest.at.saturating_duration_since(earlier.at) <= window
+        })
+    }
+
+    /// The `perf` message data of one tick. `performance` is the camera
+    /// performance document, `cpu_time` the CPU time of the process.
+    pub fn message(
+        &mut self,
+        now: Instant,
+        performance: Option<&Value>,
+        cpu_time: Option<Duration>,
+        latency: Option<Latency>,
+    ) -> Value {
+        let newest = performance.and_then(|performance| Counters::read(now, performance));
+        match newest {
+            Some(newest) => {
+                if self
+                    .counters
+                    .back()
+                    .is_some_and(|last| !newest.follows(last))
+                {
+                    self.counters.clear();
+                }
+                self.counters.push_back(newest);
+                while self.counters.front().is_some_and(|oldest| {
+                    now.saturating_duration_since(oldest.at) > DROP_WINDOW + PERIOD
+                }) {
+                    self.counters.pop_front();
+                }
+            }
+            None => self.counters.clear(),
+        }
+        let cpu_pct = cpu_time.and_then(|cpu_time| {
+            let previous = self.cpu.replace((now, cpu_time));
+            let (at, before) = previous?;
+            let wall = now.saturating_duration_since(at).as_secs_f64();
+            (wall > 0.0).then(|| cpu_time.saturating_sub(before).as_secs_f64() / wall * 100.0)
+        });
+        let rate = |pick: fn(&Counters) -> u64| {
+            let newest = newest?;
+            let base = self.baseline(&newest, RATE_WINDOW)?;
+            let seconds = newest.at.saturating_duration_since(base.at).as_secs_f64();
+            (seconds > 0.0).then(|| (pick(&newest) - pick(base)) as f64 / seconds)
+        };
+        let drops = newest.map(|newest| match self.baseline(&newest, DROP_WINDOW) {
+            Some(base) => newest.drops - base.drops,
+            None => newest.drops,
+        });
+        let tracking = newest.and_then(|newest| {
+            let base = self.baseline(&newest, TRACKING_WINDOW)?;
+            oosst_core::live::tracking_quality(
+                newest.valid - base.valid,
+                newest.tracked - base.tracked,
+            )
+        });
+        json!({
+            "cap_fps": rate(|counters| counters.captured),
+            "proc_fps": rate(|counters| counters.processed),
+            "drops": drops,
+            "drops_total": newest.map(|newest| newest.drops),
+            "lat_capture_ms": latency,
+            // The station does not keep the frame arrival time per sample yet.
+            "lat_arrival_ms": null,
+            "cpu_pct": cpu_pct,
+            "tracking": tracking,
+        })
+    }
+}
+
+/// The `sys.perf.v1` record of one `perf` message (docs/16 §5.3,
+/// FR-DATA-003): `lat_capture_ms` gives `lat_ms_p50` and `lat_ms_p95`,
+/// `cpu_pct` gives `cpu`. An unknown value is NaN. The session actor sets
+/// `drop` from `drops_total`.
+pub fn stream_record(data: &Value) -> oosst_core::stream::SysPerfRecord {
+    let value = |value: &Value| value.as_f64().map_or(f32::NAN, |value| value as f32);
+    oosst_core::stream::SysPerfRecord {
+        cap_fps: value(&data["cap_fps"]),
+        proc_fps: value(&data["proc_fps"]),
+        drop: 0,
+        cpu: value(&data["cpu_pct"]),
+        lat_ms_p50: value(&data["lat_capture_ms"]["p50"]),
+        lat_ms_p95: value(&data["lat_capture_ms"]["p95"]),
+        temp: None,
+    }
+}
+
+/// The CPU time (user and system) of the station process.
+#[cfg(target_os = "linux")]
+pub fn process_cpu_time() -> Option<Duration> {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+    // SAFETY: `getrusage` writes one `rusage` struct to the pointer; the
+    // struct is only read after a successful call.
+    let result = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
+    if result != 0 {
+        return None;
+    }
+    // SAFETY: the call succeeded, so the struct is initialised.
+    let usage = unsafe { usage.assume_init() };
+    let time = |value: libc::timeval| {
+        Duration::from_secs(u64::try_from(value.tv_sec).ok()?)
+            .checked_add(Duration::from_micros(u64::try_from(value.tv_usec).ok()?))
+    };
+    time(usage.ru_utime)?.checked_add(time(usage.ru_stime)?)
+}
+
+/// The CPU time of the process is not measured on this platform.
+#[cfg(not(target_os = "linux"))]
+pub fn process_cpu_time() -> Option<Duration> {
+    None
+}
+
+/// Sends one `perf` message every `period` until the station stops.
+pub async fn run(state: AppState, period: Duration) {
+    let mut ticker = tokio::time::interval(period);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut window = PerfWindow::default();
+    loop {
+        ticker.tick().await;
+        let latency = crate::diagnostics::actor_snapshot(&state.commands)
+            .await
+            .ok()
+            .and_then(|actor| actor.aim_latency_ms);
+        let now = Instant::now();
+        let performance = state
+            .camera_settings
+            .snapshot()
+            .selected_device_id
+            .and_then(|id| state.camera_settings.performance_for(&id));
+        let data = window.message(now, performance.as_ref(), process_cpu_time(), latency);
+        // The session stores the record as `sys.perf.v1` (FR-DATA-003).
+        let record = crate::session_actor::Command::Perf {
+            at: now,
+            record: stream_record(&data),
+            drops_total: data["drops_total"].as_u64(),
+        };
+        if state.commands.send(record).await.is_err() {
+            return;
+        }
+        let t_us = state
+            .hub
+            .session_offset_us()
+            .map_or(0, |offset| state.hub.station_us(now) - offset);
+        // No receiver only means that no hub runs yet.
+        let _ = state.events.send(ServerEvent {
+            kind: CHANNEL,
+            ch: CHANNEL,
+            seq: 0,
+            t_us,
+            data,
+            audience: crate::access::Class::Public,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn performance(captured: u64, drops: u64, valid: u64, tracked: u64) -> Value {
+        json!({"captured": captured, "processed": captured, "pipeline_drops": drops,
+            "decode_errors": 0, "driver_gaps": 0, "backpressure_drops": 0, "preview_errors": 0,
+            "tracker": {"valid": valid, "processed": tracked, "dropped_frames": 0}})
+    }
+
+    #[test]
+    fn fr_net_005_perf_window_reports_rates_drops_tracking_and_cpu() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let mut window = PerfWindow::default();
+        let first = window.message(
+            at(0),
+            Some(&performance(0, 2, 0, 0)),
+            Some(Duration::from_millis(100)),
+            None,
+        );
+        assert!(first["cap_fps"].is_null(), "{first}");
+        assert_eq!(first["drops"], 2);
+        assert!(first["cpu_pct"].is_null());
+        assert!(first["tracking"].is_null());
+        let mut last = Value::Null;
+        for second in 1..=6 {
+            last = window.message(
+                at(second),
+                Some(&performance(
+                    100 * second,
+                    2 + second,
+                    90 * second,
+                    100 * second,
+                )),
+                Some(Duration::from_millis(100 + 250 * second)),
+                Some(Latency {
+                    p50: 12.0,
+                    p95: 20.0,
+                    samples: 10,
+                }),
+            );
+        }
+        // Rates over 5 s: 500 frames in 5 s.
+        assert_eq!(last["cap_fps"], 100.0);
+        assert_eq!(last["proc_fps"], 100.0);
+        // Drops over 60 s: 8 - 2 since the first tick.
+        assert_eq!(last["drops"], 6);
+        assert_eq!(last["drops_total"], 8);
+        assert_eq!(last["tracking"]["pct"], 90.0);
+        // 250 ms of CPU time in 1 s is 25 % of one core.
+        assert_eq!(last["cpu_pct"], 25.0);
+        assert_eq!(last["lat_capture_ms"]["p95"], 20.0);
+        // FR-DATA-003: the `sys.perf.v1` record takes the docs/16 names.
+        let record = stream_record(&last);
+        assert_eq!(
+            (
+                record.cap_fps,
+                record.cpu,
+                record.lat_ms_p50,
+                record.lat_ms_p95
+            ),
+            (100.0, 25.0, 12.0, 20.0)
+        );
+        assert!(stream_record(&first).cap_fps.is_nan());
+        // A restarted pipeline starts the windows again.
+        let restarted = window.message(at(7), Some(&performance(10, 0, 9, 10)), None, None);
+        assert!(restarted["cap_fps"].is_null(), "{restarted}");
+        assert_eq!(restarted["drops"], 0);
+        let none = window.message(at(8), None, None, None);
+        assert!(
+            none["cap_fps"].is_null() && none["drops"].is_null(),
+            "{none}"
+        );
+    }
+
+    #[test]
+    fn fr_net_005_latency_window_gives_nearest_rank_percentiles() {
+        let start = Instant::now();
+        let mut window = LatencyWindow::default();
+        assert_eq!(window.percentiles(start), None);
+        for ms in 1..=100 {
+            window.record(start, Duration::from_millis(ms));
+        }
+        let latency = window.percentiles(start).expect("latency");
+        assert_eq!(
+            (latency.p50, latency.p95, latency.samples),
+            (50.0, 95.0, 100)
+        );
+        // Samples older than 5 s leave the window.
+        let later = start + Duration::from_secs(6);
+        assert_eq!(window.percentiles(later), None);
+        window.record(later, Duration::from_millis(7));
+        assert_eq!(window.percentiles(later).expect("latency").samples, 1);
+    }
+
+    #[test]
+    fn fr_net_005_process_cpu_time_is_measured_on_linux() {
+        if cfg!(target_os = "linux") {
+            assert!(process_cpu_time().is_some());
+        }
+    }
+}

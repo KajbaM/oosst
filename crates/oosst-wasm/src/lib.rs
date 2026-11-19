@@ -221,27 +221,47 @@ impl LiveTrace {
         let settings: oosst_core::display::DisplaySettings = serde_json::from_str(settings_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         settings.validate().map_err(JsValue::from_str)?;
+        // The custom colours, the palette and the smoothing come from the
+        // settings (FR-PAR-002, FR-DET-011); the core draws the segments.
+        let colors = settings.time_colors(classic, self.inner.control_us());
+        let full = self.inner.render_with(&colors, settings.smoothing);
         let (render, speed_max) = if playhead_us.is_finite() && playhead_us >= 0.0 {
             // Replay keeps the complete trace's speed scale.
             (
-                self.inner.render_at(classic, playhead_us as i64),
-                Some(oosst_core::display::trace_speed_max(
-                    &self.inner.render(classic),
-                )),
+                self.inner
+                    .render_at_with(&colors, settings.smoothing, playhead_us as i64),
+                Some(oosst_core::display::trace_speed_max(&full)),
             )
         } else {
-            (self.inner.render(classic), None)
+            (full, None)
         };
-        serde_json::to_string(&oosst_core::display::style_trace(
+        serde_json::to_string(&oosst_core::display::style_trace_with(
             render,
             &settings,
             &target,
-            classic,
+            &colors,
             (center_x, center_y),
             speed_max,
         ))
         .map_err(|error| JsValue::from_str(&error.to_string()))
     }
+}
+
+/// The colour intervals of a preset as a `display.trace_colors` value: the
+/// start of a custom preset (FR-PAR-002). `classic` selects "SCATT
+/// classic"; `control_ms` is the control time C.
+#[wasm_bindgen]
+pub fn preset_trace_colors_json(classic: bool, control_ms: u32) -> Result<String, JsValue> {
+    let model =
+        oosst_core::time_colors::TimeColorModel::preset(classic, i64::from(control_ms) * 1000);
+    serde_json::to_string(&model.to_settings())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+/// The colours of the colour-vision-safe palette (`display.palette`).
+#[wasm_bindgen]
+pub fn cvd_palette_json() -> String {
+    serde_json::to_string(&oosst_core::time_colors::CVD_PALETTE).unwrap_or_default()
 }
 
 #[wasm_bindgen]
@@ -255,12 +275,31 @@ pub fn display_settings_json(input: &str) -> Result<String, JsValue> {
     serde_json::to_string(&settings).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Reads the stored `oosst.v1.view.target.display` object (docs/13 §1.1).
+/// A field that is not valid gives its schema default; the other fields
+/// stay. Text that is not JSON gives all defaults.
+#[wasm_bindgen]
+pub fn stored_display_settings_json(stored: &str) -> Result<String, JsValue> {
+    let value = serde_json::from_str(stored).unwrap_or(serde_json::Value::Null);
+    serde_json::to_string(&oosst_core::display::DisplaySettings::from_stored(&value))
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 #[wasm_bindgen]
 pub fn group_summary_json(shots_json: &str) -> Result<String, JsValue> {
     let shots: Vec<oosst_core::analysis::AnalysisShot> =
         serde_json::from_str(shots_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
     serde_json::to_string(&oosst_core::analysis::group_analysis(&shots))
         .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+/// The core rule for totals and statistics (FR-SES-005, docs/12 §1): only
+/// `valid` shots count. `status` is a docs/16 shot status, for example
+/// `excluded`. An unknown status does not count.
+#[wasm_bindgen]
+pub fn shot_counts_in_statistics(status: &str) -> bool {
+    serde_json::from_value::<oosst_core::session::ShotStatus>(serde_json::Value::from(status))
+        .is_ok_and(oosst_core::session::ShotStatus::counts_in_statistics)
 }
 
 /// Whole-session statistics (FR-MET-005, FR-MET-007): `shots_json` is the
@@ -371,6 +410,23 @@ pub fn shot_correction_preview_json(
     .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The 10-ring and 9-ring reference distances of the live graphs
+/// (FR-COACH-004): `[{score, distance_mm}]` with the scoring thresholds of
+/// the core. A ring that the target does not define gives no entry.
+#[wasm_bindgen]
+pub fn ring_reference_json(target_json: &str, projectile_mm: f64) -> Result<String, JsValue> {
+    let target: Target =
+        serde_json::from_str(target_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let lines: Vec<serde_json::Value> = [10, 9]
+        .into_iter()
+        .filter_map(|score| {
+            oosst_core::ring_score_limit_mm(&target, score, projectile_mm)
+                .map(|distance_mm| serde_json::json!({"score": score, "distance_mm": distance_mm}))
+        })
+        .collect();
+    serde_json::to_string(&lines).map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// Shot direction (docs/11 `dir`, docs/10 §2) of a position relative to the
 /// target centre: θ clockwise from 12 o'clock, the clock position and the
 /// 8-way arrow (index 0 = up, clockwise) for the last-shot card and the D
@@ -416,6 +472,73 @@ pub fn tracking_quality_json(valid: f64, expected: f64) -> String {
     }
 }
 
+/// Parses and validates a preset with the core rules (FR-MOD-005, docs/12
+/// §6). The result is the parsed preset, or the list of problems.
+fn checked_preset(
+    preset_json: &str,
+) -> Result<oosst_core::session::Preset, Vec<serde_json::Value>> {
+    use oosst_core::session::{Preset, PresetError};
+    let problem = |path: Option<String>, message: String| serde_json::json!({ "path": path, "message": message });
+    let preset: Preset = serde_json::from_str(preset_json).map_err(|error| {
+        vec![problem(
+            None,
+            PresetError::Parse(error.to_string()).to_string(),
+        )]
+    })?;
+    match preset.validate() {
+        Ok(()) => Ok(preset),
+        Err(PresetError::Invalid(problems)) => Err(problems
+            .iter()
+            .map(|p| problem(Some(p.path()), p.to_string()))
+            .collect()),
+        Err(error) => Err(vec![problem(None, error.to_string())]),
+    }
+}
+
+/// The core validator of one setting for the settings forms (FR-SET-001,
+/// A2). `key` is the dotted key, for example `kf.q`, and `value_json` is
+/// the value as JSON. Returns a JSON array of the error texts; the array
+/// is empty when the value is valid.
+#[wasm_bindgen]
+pub fn validate_setting_json(key: &str, value_json: &str) -> String {
+    let errors = match serde_json::from_str::<serde_json::Value>(value_json) {
+        Ok(value) => oosst_core::settings::Settings::validate_leaf(key, &value)
+            .err()
+            .map(|error| error.0)
+            .unwrap_or_default(),
+        Err(error) => vec![error.to_string()],
+    };
+    serde_json::to_string(&errors).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// The core preset validator for the preset editor (FR-MOD-005). Returns
+/// `{"ok": bool, "problems": [{"path", "message"}]}`. `path` is the JSON
+/// path of the field, for example `phases[0].windows.open_s`, or `null`
+/// when the JSON does not parse.
+#[wasm_bindgen]
+pub fn validate_preset_json(preset_json: &str) -> String {
+    let problems = checked_preset(preset_json).err().unwrap_or_default();
+    serde_json::json!({ "ok": problems.is_empty(), "problems": problems }).to_string()
+}
+
+/// The timeline preview of a preset, calculated by the core from the
+/// engine schedule builder (FR-MOD-005, docs/12 §6). Returns
+/// `{"ok": true, "problems": [], "timeline": {...}}`, or `ok` false with
+/// the problems of `validate_preset_json` and `timeline` null.
+/// `session_target_id` is the target of the New session dialog.
+#[wasm_bindgen]
+pub fn preset_timeline_json(preset_json: &str, session_target_id: &str) -> String {
+    match checked_preset(preset_json) {
+        Ok(preset) => serde_json::json!({
+            "ok": true,
+            "problems": [],
+            "timeline": oosst_core::session::preset_timeline(&preset, session_target_id),
+        }),
+        Err(problems) => serde_json::json!({ "ok": false, "problems": problems, "timeline": null }),
+    }
+    .to_string()
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -437,6 +560,21 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_set_001_validate_setting_uses_the_schema_rules() {
+        let errors = |key: &str, value: &str| -> Vec<String> {
+            serde_json::from_str(&super::validate_setting_json(key, value)).expect("JSON")
+        };
+        assert!(errors("kf.q", "50").is_empty());
+        assert!(errors("d1.k_close", "\"auto\"").is_empty());
+        assert!(errors("session.out_of_window_policy", "null").is_empty());
+        assert_eq!(errors("kf.q", "0").len(), 1);
+        // `x-odd`: a kernel size must be odd.
+        assert_eq!(errors("d1.k_open", "4").len(), 1);
+        assert_eq!(errors("coach.quick_tags", r#"["a","a"]"#).len(), 1);
+        assert_eq!(errors("no.such_key", "1").len(), 1);
+        assert_eq!(errors("kf.q", "not json").len(), 1);
+    }
     #[test]
     fn fr_rep_002_recorded_shot_uses_shared_time_colors_and_replay() {
         let mut trace = super::LiveTrace::new();
@@ -523,6 +661,14 @@ mod tests {
         assert_eq!(stats["metrics"][0]["key"], "aiming_time_s");
         assert_eq!(stats["timing"]["duration_s"], 5.0);
         assert!(super::session_statistics_json(shots, "", None).is_ok());
+    }
+
+    #[test]
+    fn fr_ses_005_wasm_status_rule_is_the_core_rule() {
+        assert!(super::shot_counts_in_statistics("valid"));
+        for status in ["excluded", "deleted", "unscored", "unknown"] {
+            assert!(!super::shot_counts_in_statistics(status), "{status}");
+        }
     }
 
     #[test]
@@ -641,6 +787,53 @@ mod tests {
     }
 
     use super::score_json;
+
+    #[test]
+    fn fr_mod_005_wasm_validator_and_timeline_preview() {
+        let preset = include_str!("../../../oosst-spec/data/presets/drill_shot_after_beep.json");
+        let valid: serde_json::Value =
+            serde_json::from_str(&super::validate_preset_json(preset)).expect("JSON");
+        assert_eq!(valid, serde_json::json!({ "ok": true, "problems": [] }));
+        let preview: serde_json::Value =
+            serde_json::from_str(&super::preset_timeline_json(preset, "")).expect("JSON");
+        assert_eq!(preview["ok"], true);
+        let timeline = &preview["timeline"];
+        assert_eq!(timeline["total"]["min_us"], 230_000_000);
+        assert_eq!(timeline["total"]["max_us"], 270_000_000);
+        assert_eq!(timeline["open_ended"], false);
+        assert_eq!(timeline["steps"][0]["kind"], "timed_series");
+        assert_eq!(
+            timeline["steps"][0]["windows"][0]["open"]["max_us"],
+            8_000_000
+        );
+        let beep = timeline["signals"]
+            .as_array()
+            .expect("signals")
+            .iter()
+            .find(|s| s["type"] == "beep")
+            .expect("beep");
+        assert_eq!(beep["value"], "short");
+        assert_eq!(beep["at"]["min_us"], 4_000_000);
+
+        // A window shorter than 1 s gives the core problem at its field.
+        let short = preset.replace("\"open_s\": 10", "\"open_s\": 0.5");
+        assert_ne!(short, preset);
+        for result in [
+            super::validate_preset_json(&short),
+            super::preset_timeline_json(&short, ""),
+        ] {
+            let value: serde_json::Value = serde_json::from_str(&result).expect("JSON");
+            assert_eq!(value["ok"], false);
+            assert_eq!(value["problems"][0]["path"], "phases[0].windows.open_s");
+            let message = value["problems"][0]["message"].as_str().expect("message");
+            assert!(message.contains("open_s must be at least 1 s"), "{message}");
+        }
+        let broken: serde_json::Value =
+            serde_json::from_str(&super::preset_timeline_json("{", "")).expect("JSON");
+        assert_eq!(broken["ok"], false);
+        assert_eq!(broken["problems"][0]["path"], serde_json::Value::Null);
+        assert_eq!(broken["timeline"], serde_json::Value::Null);
+    }
 
     #[test]
     fn fr_sco_003_wasm_wrapper_uses_core_scorer() {

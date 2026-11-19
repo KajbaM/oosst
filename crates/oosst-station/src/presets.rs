@@ -1,8 +1,9 @@
 //! Built-in session presets (`data/presets/*.json`, docs/12 §5, FR-SES-001,
 //! FR-MOD-001). The station embeds the bundled files and parses them with the
 //! core preset model; the rules themselves run in `oosst_core::session`.
+//! Custom presets (FR-MOD-005) are in the library; see `crate::presets_api`.
 
-use oosst_core::session::Preset;
+use oosst_core::session::{Preset, PresetError};
 use serde_json::{json, Value};
 
 /// `(id, JSON)` of every bundled preset, in docs/12 §5 order.
@@ -78,25 +79,57 @@ pub fn built_in(id: &str) -> Result<Preset, String> {
     Ok(preset)
 }
 
-/// Summary list for the New-session dialog (`GET /api/v1/presets`).
+/// The `source` of a bundled preset in the preset list (docs/16 §4.2).
+pub const BUILT_IN_SOURCE: &str = "builtin";
+
+/// True when `id` is the id of a bundled preset. Bundled presets are
+/// read-only (FR-MOD-005).
+pub fn is_built_in(id: &str) -> bool {
+    BUILT_IN.iter().any(|(known, _)| *known == id)
+}
+
+/// A new custom preset id, `custom_<uuid>` (FR-MOD-005). The prefix keeps
+/// it apart from each built-in id, and it matches `^[a-z0-9_]+$`.
+pub fn custom_id() -> String {
+    format!("custom_{}", uuid::Uuid::now_v7().simple())
+}
+
+/// Gives the document the id `id`, then parses and validates it with the
+/// core (A2, FR-MOD-005). Returns the preset and its stored JSON text.
+pub fn checked(mut document: Value, id: &str) -> Result<(Preset, String), PresetError> {
+    if let Some(object) = document.as_object_mut() {
+        object.insert("id".to_owned(), Value::String(id.to_owned()));
+    }
+    let preset = Preset::from_json(&document.to_string())?;
+    let text = serde_json::to_string(&preset).map_err(|e| PresetError::Parse(e.to_string()))?;
+    Ok((preset, text))
+}
+
+/// One item of the preset list (`GET /api/v1/presets`).
+pub fn summary(preset: &Preset, source: &str) -> Value {
+    let phases: Vec<Value> = preset
+        .phases
+        .iter()
+        .map(
+            |phase| json!({"kind": phase.kind, "label": phase.label, "shot_kind": phase.shot_kind}),
+        )
+        .collect();
+    json!({
+        "id": preset.id,
+        "name": preset.name,
+        "source": source,
+        "discipline": preset.discipline,
+        "start": preset.start,
+        "phases": phases,
+    })
+}
+
+/// Summary list of the bundled presets, in docs/12 §5 order.
 pub fn list() -> Value {
     let items: Vec<Value> = BUILT_IN
         .iter()
         .filter_map(|(id, _)| built_in(id).ok())
-        .map(|preset| {
-            let phases: Vec<Value> = preset
-                .phases
-                .iter()
-                .map(|phase| json!({"kind": phase.kind, "label": phase.label, "shot_kind": phase.shot_kind}))
-                .collect();
-            json!({
-                "id": preset.id,
-                "name": preset.name,
-                "discipline": preset.discipline,
-                "start": preset.start,
-                "phases": phases,
-            })
-        })
+        .map(|preset| summary(&preset, BUILT_IN_SOURCE))
         .collect();
     Value::Array(items)
 }
@@ -128,5 +161,10 @@ mod tests {
         }
         assert!(built_in("nope").is_err());
         assert!(document("issf_10m_ap_qualification").is_some());
+        assert!(list
+            .as_array()
+            .expect("array")
+            .iter()
+            .all(|item| item["source"] == BUILT_IN_SOURCE));
     }
 }

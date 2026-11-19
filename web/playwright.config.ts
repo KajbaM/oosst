@@ -5,6 +5,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
+// No test station shows a status tray icon (NFR-INST-002). The stations
+// that the specs start get this value from process.env.
+process.env.OOSST_NO_TRAY = '1';
 const fixtureId = randomUUID();
 // OOSST_E2E_PORT lets several checkouts run the suite at the same time.
 const port = process.env.OOSST_E2E_PORT ?? '18080';
@@ -20,15 +23,51 @@ export default defineConfig({
   // All tests share one station. The equipment test changes the current
   // equipment profile, which holds equipment-scoped settings that other
   // tests read. It runs only after all other tests are complete.
+  // The presets test opens the New session dialog. A session of a parallel
+  // test can hide the New session button or open the end summary, so it
+  // runs with the equipment test, after the shared-station tests. The
+  // session metadata test opens the dialog too, so it runs there as well.
+  // The wizard tests start their own simulator stations. Their shots pass
+  // the aiming gate only when the simulated camera gets enough CPU time, so
+  // they run last, one test at a time, when no other test runs.
+  // The mode tests (timer bar, elimination markers, conformity) run timed
+  // sessions and read the live view. A session of a parallel test replaces
+  // their session, so they run alone, after the equipment-switch tests.
+  // E2E-11 starts its own station with LAN access on. It runs after the
+  // wizard tests, so its station does not take CPU time from them.
+  // E2E-14, the sound event log test and the calibration panel test start
+  // their own simulator station with a camera session. Its shots pass the
+  // aiming gate only with enough CPU time, so they run last, one file at a
+  // time, when no other test runs.
   projects: [
-    { name: 'shared-station', testIgnore: /equipment\.spec\.ts/ },
-    { name: 'equipment-switch', testMatch: /equipment\.spec\.ts/, dependencies: ['shared-station'] },
+    {
+      name: 'shared-station',
+      testIgnore:
+        /(equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
+    },
+    {
+      name: 'equipment-switch',
+      testMatch: /(equipment|presets|sessionMeta)\.spec\.ts/,
+      dependencies: ['shared-station'],
+    },
+    // The signal test needs Web Audio without a user gesture (ADR-015).
+    {
+      name: 'session-modes',
+      testMatch: /modes\.spec\.ts/,
+      dependencies: ['equipment-switch'],
+      use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
+    },
+    { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
+    { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
+    { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
+    { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
   ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',
     url: `http://127.0.0.1:${port}/api/v1/info`,
     env: {
       OOSST_PORT: port,
+      OOSST_NO_TRAY: '1',
       OOSST_SETTINGS_PATH: fixtureSettings,
       OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}.db`),
       OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}-app.json`),

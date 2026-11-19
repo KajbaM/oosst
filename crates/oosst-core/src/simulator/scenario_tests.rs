@@ -48,7 +48,10 @@ fn fr_sim_001_bundled_scenarios_parse_and_bad_files_are_rejected() {
     let error = Scenario::from_json(&value.to_string()).expect_err("unknown field");
     assert!(error.contains("hold_sigma"), "{error}");
     let mut value: serde_json::Value = serde_json::from_str(BASIC).expect("json");
+    // Quarter turns are valid (docs/21 Q-SIM-2); other angles are not.
     value["orientation"]["rotate"] = 180.into();
+    assert!(Scenario::from_json(&value.to_string()).is_ok());
+    value["orientation"]["rotate"] = 100.into();
     assert!(Scenario::from_json(&value.to_string())
         .expect_err("rotation")
         .contains("orientation.rotate"));

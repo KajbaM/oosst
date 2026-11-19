@@ -300,6 +300,12 @@ impl OnsetDetector {
         amplitude_db(self.envelope.value())
     }
 
+    /// Current envelope after the high-pass, linear full scale
+    /// (`audio.env.v1`, docs/16 §5.3).
+    pub fn envelope(&self) -> f64 {
+        self.envelope.value()
+    }
+
     pub fn stats(&self) -> DetectorStats {
         self.stats
     }

@@ -14,6 +14,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Every setting is wired
+- **WHEN** the settings coverage test runs
+- **THEN** each key in the served settings schema has a UI control or a documented exemption, and the test fails for a key with neither
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The system SHALL satisfy this requirement: Camera page with dynamic controls (slider + number + min/max/default/current + reset).
 
@@ -41,6 +45,14 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `oosst-spec/docs
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: D2 and D3 parameters are editable
+- **WHEN** the user changes a D2 or D3 parameter in Settings, Detection
+- **THEN** the station validates it against the settings schema range, applies it on the next frame and the page shows the read-back value
+
+#### Scenario: Debug preview overlay
+- **WHEN** the user selects a debug view mode on the Detection page
+- **THEN** the preview shows the matching debug overlay from the station debug channel
+
 ### Requirement: FR-SET-005 Calibration page (profiles, versions, wizard, manual edit)
 The system SHALL satisfy this requirement: Calibration page (profiles, versions, wizard, manual edit).
 
@@ -49,3 +61,61 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `oosst-spec/docs
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-SET-008 Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS)
+The system SHALL satisfy this requirement: Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS).
+
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Page content for the owner
+- **WHEN** the owner opens Settings → Network
+- **THEN** the page shows the LAN access toggle, the mDNS toggle, the URLs with a QR code, the QR code address selection, "Add device" with a role choice, and the paired clients with role, last seen, latency and Revoke
+
+#### Scenario: URLs in rank order
+- **WHEN** LAN access is on and the station has the Wi-Fi address `192.168.100.9` with the default route and the `docker0` address `172.17.0.1`
+- **THEN** `GET /api/v1/network` lists `http://192.168.100.9:<port>/` before `http://172.17.0.1:<port>/`, and each entry of `addresses` names its interface and its kind
+
+#### Scenario: Owner selects the QR code address
+- **WHEN** the owner selects `http://192.168.100.9:<port>/` in "QR code address"
+- **THEN** the station stores `network.qr_host` `192.168.100.9` without a restart, and the URL QR code and the next pairing QR code use that address
+
+#### Scenario: Automatic QR code address
+- **WHEN** the owner selects "Automatic"
+- **THEN** the station stores `network.qr_host` `null`, and the QR codes use the first URL of the rank order
+
+#### Scenario: Selected address not available
+- **WHEN** `network.qr_host` names a host that the station does not have now
+- **THEN** `GET /api/v1/network` has `qr_host_available` false, the QR codes use the first URL of the rank order, and the page shows a note with the stored host
+
+#### Scenario: Invalid QR host value
+- **WHEN** a settings update sets `network.qr_host` to a value that is not an IPv4 address or a valid host name, or that has a port
+- **THEN** the station refuses the update with a validation error, and the stored value does not change
+
+#### Scenario: Pairing from the page
+- **WHEN** the owner presses "Add device" and chooses `viewer`
+- **THEN** the page shows the PIN, the QR code and the remaining time, and it closes the pairing panel when a client pairs or the time ends
+
+#### Scenario: Page for other roles
+- **WHEN** a `coach` or `viewer` client opens Settings
+- **THEN** the Network section is not shown
+
+#### Scenario: HTTPS control
+- **WHEN** FR-NET-007 is not implemented
+- **THEN** the page shows no HTTPS control, because no control may exist without a working backend (A11)
+
+### Requirement: FR-SET-007 Profiles, targets and presets management pages
+The system SHALL satisfy this requirement: Profiles, targets and presets management pages.
+
+Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Profiles pages
+- **WHEN** the user opens Settings → Profiles
+- **THEN** the user can create, edit and archive shooters, and create, edit and select equipment profiles
+
+#### Scenario: Presets page
+- **WHEN** the user opens Settings → Presets
+- **THEN** the page lists the built-in presets as read-only and the custom presets as editable, with copy, edit, delete, import and export
+
+#### Scenario: Targets page
+- **WHEN** the user opens Settings → Targets
+- **THEN** the page lists the built-in targets as read-only with a rendered preview, and it has no editor control until FR-SCO-008 exists

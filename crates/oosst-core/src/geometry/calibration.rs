@@ -67,6 +67,79 @@ pub fn scale_from_black_diameter(
     Ok(radius_px * 2.0 / black_diameter_mm)
 }
 
+/// Smallest number of valid detections of a scale lock (FR-CAL-004,
+/// docs/10 §6.3).
+pub const SCALE_LOCK_MIN_SAMPLES: usize = 100;
+/// Shortest time span of a scale lock, µs (FR-CAL-004, docs/10 §6.3).
+pub const SCALE_LOCK_MIN_US: i64 = 1_000_000;
+/// Largest stable spread IQR(r) / median(r) of a scale lock (FR-CAL-004,
+/// docs/10 §6.3).
+pub const SCALE_LOCK_MAX_SPREAD: f64 = 0.02;
+
+/// The scale lock and its stability report (FR-CAL-004, docs/10 §6.3).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct ScaleLockReport {
+    pub samples: usize,
+    pub median_r_px: f64,
+    /// First and third quartile of r, px.
+    pub q1_r_px: f64,
+    pub q3_r_px: f64,
+    pub iqr_r_px: f64,
+    /// IQR(r) / median(r).
+    pub spread: f64,
+    /// Nominal radius R_ref of the black area, mm.
+    pub r_ref_mm: f64,
+    /// `s_locked = median(r) / R_ref`, px per nominal mm.
+    pub s_locked: f64,
+    /// The spread is at most [`SCALE_LOCK_MAX_SPREAD`].
+    pub stable: bool,
+}
+
+/// Quantile `q` of sorted values with linear interpolation between the
+/// closest ranks.
+fn sorted_quantile(sorted: &[f64], q: f64) -> f64 {
+    let position = q * (sorted.len() - 1) as f64;
+    let below = libm::floor(position) as usize;
+    let above = (below + 1).min(sorted.len() - 1);
+    let fraction = position - below as f64;
+    sorted[below] + (sorted[above] - sorted[below]) * fraction
+}
+
+/// Scale lock from the black-disk radii of at least
+/// [`SCALE_LOCK_MIN_SAMPLES`] valid detections: `s_locked = median(r) /
+/// R_ref` and the spread IQR(r) / median(r) (FR-CAL-004, docs/10 §6.3).
+pub fn scale_lock(
+    radii_px: &[f64],
+    black_diameter_mm: f64,
+) -> Result<ScaleLockReport, CalibrationError> {
+    if radii_px.len() < SCALE_LOCK_MIN_SAMPLES {
+        return Err(CalibrationError::NotEnoughSamples);
+    }
+    if radii_px.iter().any(|r| !r.is_finite() || *r <= 0.0) {
+        return Err(CalibrationError::InvalidRadius);
+    }
+    let mut sorted = radii_px.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let median_r_px = sorted_quantile(&sorted, 0.5);
+    let (q1_r_px, q3_r_px) = (
+        sorted_quantile(&sorted, 0.25),
+        sorted_quantile(&sorted, 0.75),
+    );
+    let iqr_r_px = q3_r_px - q1_r_px;
+    let spread = iqr_r_px / median_r_px;
+    Ok(ScaleLockReport {
+        samples: radii_px.len(),
+        median_r_px,
+        q1_r_px,
+        q3_r_px,
+        iqr_r_px,
+        spread,
+        r_ref_mm: black_diameter_mm / 2.0,
+        s_locked: scale_from_black_diameter(median_r_px, black_diameter_mm)?,
+        stable: spread <= SCALE_LOCK_MAX_SPREAD,
+    })
+}
+
 /// Last-shot correction `Z_new = Z_old + (p_click − p_last)` (FR-CAL-011,
 /// docs/10 §6.6).
 pub fn last_shot_correction(

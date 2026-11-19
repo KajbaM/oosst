@@ -12,6 +12,7 @@
 //! (A10).
 
 use crate::diagnostics::StationStats;
+use arc_swap::ArcSwap;
 use axum::{
     extract::{Request, State},
     http::{header, HeaderMap, Method, StatusCode},
@@ -40,6 +41,18 @@ pub enum Rejection {
 pub struct Policy {
     hosts: BTreeSet<String>,
     origins: BTreeSet<String>,
+    /// The LAN host names only, in rank order (FR-NET-001, FR-NET-003).
+    /// The QR codes use them.
+    lan: Vec<crate::network::LanAddress>,
+    /// The bound port (FR-NET-004, `GET /api/v1/network`).
+    port: u16,
+}
+
+/// The policy of the guard. A writer replaces it in one atomic step.
+pub type SharedPolicy = Arc<ArcSwap<Policy>>;
+
+pub fn shared(policy: Policy) -> SharedPolicy {
+    Arc::new(ArcSwap::from_pointee(policy))
 }
 
 /// `scheme://authority` of an origin, lower-cased, or `None` if malformed.
@@ -75,7 +88,17 @@ impl Policy {
                 None => tracing::warn!(origin, "ignoring malformed allowed origin"),
             }
         }
-        Self { hosts, origins }
+        Self {
+            hosts,
+            origins,
+            lan: Vec::new(),
+            port,
+        }
+    }
+
+    /// The bound port.
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// The station policy: the dev-server origins plus `OOSST_ALLOWED_ORIGINS`.
@@ -94,6 +117,24 @@ impl Policy {
             );
         }
         Self::new(port, &extra)
+    }
+
+    /// This policy plus the LAN host names (`host:port`, lower case) and
+    /// their `http://` origins (FR-NET-001, docs/14 §9).
+    pub fn with_lan_hosts(&self, hosts: &[crate::network::LanAddress]) -> Self {
+        let mut policy = self.clone();
+        for address in hosts {
+            policy.hosts.insert(address.host.clone());
+            policy.origins.insert(format!("http://{}", address.host));
+        }
+        policy.lan = hosts.to_vec();
+        policy
+    }
+
+    /// The LAN host names (`host:port`) in rank order, empty while LAN
+    /// access is off.
+    pub fn lan_hosts(&self) -> &[crate::network::LanAddress] {
+        &self.lan
     }
 
     pub fn host_allowed(&self, host: Option<&str>) -> bool {
@@ -130,14 +171,19 @@ impl Policy {
 /// Middleware state.
 #[derive(Clone)]
 pub struct Guard {
-    pub policy: Arc<Policy>,
+    pub policy: SharedPolicy,
     pub stats: Arc<StationStats>,
 }
 
-/// Axum middleware applying [`Policy::check`] to every request.
-pub async fn guard(State(guard): State<Guard>, request: Request, next: Next) -> Response {
-    match guard.policy.check(request.method(), request.headers()) {
-        Ok(()) => next.run(request).await,
+/// Axum middleware applying [`Policy::check`] to every request. An
+/// accepted request has the policy in its extensions.
+pub async fn guard(State(guard): State<Guard>, mut request: Request, next: Next) -> Response {
+    let policy = guard.policy.load_full();
+    match policy.check(request.method(), request.headers()) {
+        Ok(()) => {
+            request.extensions_mut().insert(policy);
+            next.run(request).await
+        }
         Err(rejection) => {
             guard.stats.security_rejected(rejection);
             let (code, message) = match rejection {

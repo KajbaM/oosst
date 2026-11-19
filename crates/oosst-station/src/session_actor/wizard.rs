@@ -1,0 +1,320 @@
+//! The calibration wizard in the session actor (FR-CAL-007, docs/10 §6,
+//! docs/12 §3.5). The actor owns the wizard (A5). The wizard runs inside a
+//! camera session in a calibration phase, and the actor gives it the valid
+//! camera samples, the audio onsets of the taps and the calibration shots
+//! of the session. The REST handler stores an accepted result as a
+//! calibration version (`crate::calibration_sync`).
+//!
+//! In a target-swap break only the single step `scale_lock` runs. The
+//! break stays, and the step ends with the break (FR-MOD-008, docs/12
+//! §3.4).
+
+use super::view::PhaseInfo;
+use super::Actor;
+use crate::calibration_sync::WizardStorage;
+use oosst_core::geometry::CalibrationParams;
+use oosst_core::session::{Command as EngineCommand, PhaseKind, SessionStatus, ShotKind};
+use oosst_core::wizard::{OrientationPhase, Wizard, WizardSample, WizardStep, WizardView};
+use serde::Serialize;
+use serde_json::json;
+
+/// The start of the wizard.
+#[derive(Clone, Debug)]
+pub struct WizardStart {
+    /// One step alone; `None` = the chained wizard.
+    pub step: Option<WizardStep>,
+    pub target_id: String,
+    /// The parameters that the camera path applies now.
+    pub params: CalibrationParams,
+    /// The raw frame size.
+    pub width: u32,
+    pub height: u32,
+    /// Diameter of the black area of the target, mm.
+    pub black_diameter_mm: f64,
+    /// Calibration shots of the zeroing step (`calibration.mpi_shots`).
+    pub mpi_shots: u32,
+    /// Ring-8 scoring radius of the target, mm (FR-PAR-012).
+    pub large_limit_mm: f64,
+    pub storage: WizardStorage,
+}
+
+/// A wizard request to the actor.
+#[derive(Clone, Debug)]
+pub enum WizardRequest {
+    Start(Box<WizardStart>),
+    Accept,
+    Retry,
+    Skip,
+    /// Ends the wizard and its calibration phase.
+    Stop,
+    Get,
+}
+
+/// The wizard state for clients (`GET /api/v1/calibration/wizard`, the
+/// `calibration.wizard` message on the `state` channel).
+#[derive(Clone, Debug, Serialize)]
+pub struct WizardState {
+    pub active: bool,
+    pub session_id: Option<String>,
+    pub target_id: Option<String>,
+    pub storage: Option<WizardStorage>,
+    pub wizard: Option<WizardView>,
+}
+
+/// The reply to a wizard request.
+#[derive(Debug)]
+pub struct WizardReply {
+    pub state: WizardState,
+    /// The accepted parameters, when the request changed them.
+    pub changed: Option<CalibrationParams>,
+    /// The step that the request accepted.
+    pub accepted: Option<WizardStep>,
+}
+
+/// The running wizard.
+pub(crate) struct WizardRun {
+    wizard: Wizard,
+    target_id: String,
+    storage: WizardStorage,
+    /// The step runs in a target-swap break.
+    swap: bool,
+}
+
+impl Actor {
+    /// Runs one wizard request (FR-CAL-007).
+    pub(crate) fn wizard_request(&mut self, request: WizardRequest) -> Result<WizardReply, String> {
+        let mut changed = None;
+        let mut accepted = None;
+        match request {
+            WizardRequest::Get => {}
+            WizardRequest::Start(start) => self.start_wizard(*start)?,
+            WizardRequest::Stop => {
+                if self.wizard.take().is_none() {
+                    return Err("The calibration wizard does not run".to_owned());
+                }
+                self.end_calibration_phase();
+                self.publish_wizard();
+            }
+            action => {
+                let run = self
+                    .wizard
+                    .as_mut()
+                    .ok_or("The calibration wizard does not run")?;
+                let before = run.wizard.params().clone();
+                let step = run.wizard.current_step();
+                match action {
+                    WizardRequest::Accept => {
+                        accepted = step;
+                        run.wizard.accept()
+                    }
+                    WizardRequest::Retry => run.wizard.retry(),
+                    _ => run.wizard.skip(),
+                }
+                .map_err(|error| error.to_string())?;
+                let after = run.wizard.params();
+                changed = (*after != before).then(|| after.clone());
+                self.publish_wizard();
+            }
+        }
+        Ok(WizardReply {
+            state: self.wizard_state(),
+            changed,
+            accepted,
+        })
+    }
+
+    fn start_wizard(&mut self, start: WizardStart) -> Result<(), String> {
+        let WizardStart {
+            step,
+            target_id,
+            params,
+            width,
+            height,
+            black_diameter_mm,
+            mpi_shots,
+            large_limit_mm,
+            storage,
+        } = start;
+        if self.wizard.is_some() {
+            return Err("The calibration wizard runs already".to_owned());
+        }
+        if self.snapshot.input_mode != "camera" {
+            return Err("The calibration wizard needs a camera session".to_owned());
+        }
+        if self.snapshot.status != "running" {
+            return Err("Start or resume the session first".to_owned());
+        }
+        if self.snapshot.target_id != target_id {
+            return Err("The wizard target must be the session target".to_owned());
+        }
+        self.refresh_clock();
+        let swap = self.snapshot.target_swap.is_some();
+        if swap {
+            // The scale re-lock of a target-swap break (FR-MOD-008).
+            if step != Some(WizardStep::ScaleLock) {
+                return Err("Only the scale-lock step runs in a target-swap break".to_owned());
+            }
+        } else {
+            self.enter_calibration_phase()?;
+        }
+        let wizard = match step {
+            Some(step) => Wizard::single(step, params, width, height, black_diameter_mm),
+            None => Wizard::chain(params, width, height, black_diameter_mm),
+        }
+        .with_zeroing(mpi_shots, large_limit_mm);
+        self.wizard = Some(WizardRun {
+            wizard,
+            target_id,
+            storage,
+            swap,
+        });
+        self.publish_wizard();
+        Ok(())
+    }
+
+    /// A free phase changes to a calibration phase (docs/12 §3.5).
+    fn enter_calibration_phase(&mut self) -> Result<(), String> {
+        self.apply_command(EngineCommand::EnterCalibration)?;
+        if let Some(engine) = self.engine.as_ref() {
+            self.snapshot.phases = engine
+                .preset
+                .phases
+                .iter()
+                .map(|phase| PhaseInfo {
+                    label: phase.label.clone(),
+                    kind: Some(phase.kind),
+                    shot_kind: phase.shot_kind,
+                })
+                .collect();
+        }
+        Ok(())
+    }
+
+    /// Ends the calibration phase of the session after the wizard, so the
+    /// session continues with the next phase.
+    fn end_calibration_phase(&mut self) {
+        let calibrating = self.engine.as_ref().is_some_and(|engine| {
+            matches!(
+                engine.status,
+                SessionStatus::Running | SessionStatus::Paused
+            ) && engine
+                .current_step
+                .and_then(|step| engine.step_phase(step))
+                .is_some_and(|(_, phase)| phase.kind == PhaseKind::Calibration)
+        });
+        if calibrating {
+            self.refresh_clock();
+            if let Err(error) = self.apply_command(EngineCommand::NextPhase) {
+                tracing::warn!(%error, "calibration phase not ended after the wizard");
+            }
+        }
+    }
+
+    /// The target-swap break ends: its scale-lock step ends too.
+    pub(crate) fn drop_swap_wizard(&mut self) {
+        if self.wizard.as_ref().is_some_and(|run| run.swap) {
+            self.drop_wizard();
+        }
+    }
+
+    /// The session ends or closes: the wizard ends too.
+    pub(crate) fn drop_wizard(&mut self) {
+        if self.wizard.take().is_some() {
+            self.publish_wizard();
+        }
+    }
+
+    /// Gives one valid camera sample of the session to the wizard. Sends
+    /// the wizard state when the step state changes.
+    pub(crate) fn feed_wizard(&mut self, t_us: i64, u_px: f32, v_px: f32, r_px: f32) {
+        let Some(run) = self.wizard.as_mut() else {
+            return;
+        };
+        let before = feed_state(&run.wizard);
+        run.wizard.feed(WizardSample {
+            t_us,
+            raw_u_px: f64::from(u_px),
+            raw_v_px: f64::from(v_px),
+            r_px: f64::from(r_px),
+        });
+        let after = feed_state(&run.wizard);
+        if before != after {
+            self.publish_wizard();
+        }
+    }
+
+    /// The audio onset of a sound: the tap-test step takes it as a tap
+    /// (FR-CAL-006). Returns true when the wizard waits for taps, so the
+    /// sound is not a shot candidate.
+    pub(crate) fn wizard_tap(&mut self, onset_at: std::time::Instant) -> bool {
+        self.session_time(onset_at)
+            .is_some_and(|t_us| self.wizard_tap_at(t_us))
+    }
+
+    /// [`Self::wizard_tap`] with the onset on the session clock, µs.
+    pub(crate) fn wizard_tap_at(&mut self, t_us: i64) -> bool {
+        let Some(run) = self.wizard.as_mut().filter(|run| run.wizard.wants_taps()) else {
+            return false;
+        };
+        run.wizard.tap(t_us);
+        self.publish_wizard();
+        true
+    }
+
+    /// A shot of the session: a calibration shot goes to the zeroing step
+    /// (FR-CAL-010).
+    pub(crate) fn wizard_shot(&mut self, kind: ShotKind, x_mm: f64, y_mm: f64) {
+        if kind != ShotKind::Calibration {
+            return;
+        }
+        let used = self
+            .wizard
+            .as_mut()
+            .is_some_and(|run| run.wizard.wants_shots() && run.wizard.shot(x_mm, y_mm));
+        if used {
+            self.publish_wizard();
+        }
+    }
+
+    pub(crate) fn wizard_state(&self) -> WizardState {
+        match self.wizard.as_ref() {
+            Some(run) => WizardState {
+                active: true,
+                session_id: self.snapshot.session_id.clone(),
+                target_id: Some(run.target_id.clone()),
+                storage: Some(run.storage.clone()),
+                wizard: Some(run.wizard.view()),
+            },
+            None => WizardState {
+                active: false,
+                session_id: self.snapshot.session_id.clone(),
+                target_id: None,
+                storage: None,
+                wizard: None,
+            },
+        }
+    }
+
+    /// Sends the wizard state on the `state` channel (docs/17 §3.5). The
+    /// tracker measures the radius while the scale-lock step runs.
+    pub(crate) fn publish_wizard(&mut self) {
+        if let Some(flag) = &self.measure_radius {
+            let scale_lock = self
+                .wizard
+                .as_ref()
+                .is_some_and(|run| run.wizard.current_step() == Some(WizardStep::ScaleLock));
+            flag.store(scale_lock, std::sync::atomic::Ordering::Release);
+        }
+        let data = json!(self.wizard_state());
+        let t_us = self.clock_us;
+        self.emit("calibration.wizard", "state", t_us, data);
+    }
+}
+
+/// The wizard state that a camera sample can change: the step, the
+/// orientation phase and the number of evaluated taps.
+fn feed_state(wizard: &Wizard) -> (Option<WizardStep>, Option<OrientationPhase>, usize) {
+    let view = wizard.view();
+    let taps = view.tap_test.map_or(0, |taps| taps.taps.len());
+    (view.current, view.orientation_phase, taps)
+}

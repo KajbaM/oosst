@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { t } from './i18n';
 import { jsonCodec, useViewSetting } from './viewSettings';
 
 /**
@@ -48,6 +49,7 @@ export type ShortcutAction =
   | 'previous_shot'
   | 'next_shot'
   | 'escape'
+  | 'fullscreen'
   | 'help';
 
 export interface ShortcutDefinition {
@@ -62,53 +64,95 @@ export interface ShortcutDefinition {
 const ring = (score: number, key: string): ShortcutDefinition => ({
   action: `zoom_ring_${score}` as ShortcutAction,
   group: 'Target',
-  label: `Zoom to ring ${score}`,
+  label: t('shortcuts.zoomRing', { score }),
   keys: [key],
 });
 
 export const SHORTCUTS: ShortcutDefinition[] = [
-  { action: 'replay', group: 'Replay', label: 'Replay the last shot / pause', keys: ['Space'] },
-  { action: 'step_back', group: 'Replay', label: 'Step back one sample', keys: [','] },
-  { action: 'step_forward', group: 'Replay', label: 'Step forward one sample', keys: ['.'] },
-  { action: 'back_100', group: 'Replay', label: 'Back 100 ms', keys: ['['] },
-  { action: 'forward_100', group: 'Replay', label: 'Forward 100 ms', keys: [']'] },
-  { action: 'jump_shot', group: 'Replay', label: 'Jump to the shot', keys: ['J'] },
-  { action: 'loop_toggle', group: 'Replay', label: 'Loop around the shot', keys: ['L'] },
+  { action: 'replay', group: 'Replay', label: t('shortcuts.replayLastShotPause'), keys: ['Space'] },
+  { action: 'step_back', group: 'Replay', label: t('shortcuts.stepBackOneSample'), keys: [','] },
+  { action: 'step_forward', group: 'Replay', label: t('shortcuts.stepForwardOneSample'), keys: ['.'] },
+  { action: 'back_100', group: 'Replay', label: t('shortcuts.back100Ms'), keys: ['['] },
+  { action: 'forward_100', group: 'Replay', label: t('shortcuts.forward100Ms'), keys: [']'] },
+  { action: 'jump_shot', group: 'Replay', label: t('shortcuts.jumpShot'), keys: ['J'] },
+  { action: 'loop_toggle', group: 'Replay', label: t('shortcuts.loopAroundShot'), keys: ['L'] },
   {
     action: 'previous_shot',
     group: 'Replay',
-    label: 'Previous shot (History)',
+    label: t('shortcuts.previousShotHistory'),
     keys: ['PageUp'],
     view: 'history',
   },
-  { action: 'next_shot', group: 'Replay', label: 'Next shot (History)', keys: ['PageDown'], view: 'history' },
+  {
+    action: 'next_shot',
+    group: 'Replay',
+    label: t('shortcuts.nextShotHistory'),
+    keys: ['PageDown'],
+    view: 'history',
+  },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((score) => ring(score, String(score))),
   ring(10, '0'),
-  { action: 'zoom_cycle', group: 'Target', label: 'Cycle zoom modes', keys: ['Z'] },
-  { action: 'fit', group: 'Target', label: 'Reset zoom', keys: ['F'] },
-  { action: 'color_cycle', group: 'Target', label: 'Cycle colour mode', keys: ['C'] },
-  { action: 'group_toggle', group: 'Target', label: 'Toggle group overlay', keys: ['G'] },
-  { action: 'scope_toggle', group: 'Target', label: 'Shots: series ↔ session', keys: ['S'] },
-  { action: 'pause_resume', group: 'Session', label: 'Pause / resume', keys: ['P'] },
-  { action: 'shot', group: 'Session', label: 'Simulated or camera shot', keys: ['Enter'] },
-  { action: 'adjust_last_shot', group: 'Session', label: 'Adjust the last shot', keys: ['A'] },
-  { action: 'undo', group: 'Session', label: 'Undo the last shot', keys: ['U'] },
-  { action: 'next_phase', group: 'Session', label: 'Next phase', keys: ['N'] },
-  { action: 'preview', group: 'Session', label: 'Preview mode on / off', keys: ['V'] },
-  { action: 'new_session', group: 'Session', label: 'New session', keys: ['Alt+N'] },
-  { action: 'open_session', group: 'Session', label: 'Open a session (History)', keys: ['Ctrl+O'] },
-  { action: 'calibration_panel', group: 'Calibration', label: 'Calibration nudge pad', keys: ['K'] },
-  { action: 'nudge_up', group: 'Calibration', label: 'Nudge zero up', keys: ['Shift+ArrowUp'] },
-  { action: 'nudge_down', group: 'Calibration', label: 'Nudge zero down', keys: ['Shift+ArrowDown'] },
-  { action: 'nudge_left', group: 'Calibration', label: 'Nudge zero left', keys: ['Shift+ArrowLeft'] },
-  { action: 'nudge_right', group: 'Calibration', label: 'Nudge zero right', keys: ['Shift+ArrowRight'] },
-  { action: 'score_mode', group: 'View', label: 'Decimal ↔ integer scores', keys: ['D'] },
-  { action: 'distance_mode', group: 'View', label: 'Distance mode', keys: ['F2'] },
-  { action: 'escape', group: 'View', label: 'Close overlay / reset zoom', keys: ['Esc'] },
-  { action: 'help', group: 'View', label: 'Keyboard shortcuts', keys: ['?'] },
+  { action: 'zoom_cycle', group: 'Target', label: t('shortcuts.cycleZoomModes'), keys: ['Z'] },
+  { action: 'fit', group: 'Target', label: t('shortcuts.resetZoom'), keys: ['F'] },
+  { action: 'color_cycle', group: 'Target', label: t('shortcuts.cycleColourMode'), keys: ['C'] },
+  { action: 'group_toggle', group: 'Target', label: t('shortcuts.toggleGroupOverlay'), keys: ['G'] },
+  { action: 'scope_toggle', group: 'Target', label: t('shortcuts.shotsSeriesSession'), keys: ['S'] },
+  { action: 'pause_resume', group: 'Session', label: t('shortcuts.pauseResume'), keys: ['P'] },
+  { action: 'shot', group: 'Session', label: t('shortcuts.simulatedCameraShot'), keys: ['Enter'] },
+  { action: 'adjust_last_shot', group: 'Session', label: t('shortcuts.adjustLastShot'), keys: ['A'] },
+  { action: 'undo', group: 'Session', label: t('shortcuts.undoLastShot'), keys: ['U'] },
+  { action: 'next_phase', group: 'Session', label: t('shortcuts.nextPhase'), keys: ['N'] },
+  { action: 'preview', group: 'Session', label: t('shortcuts.previewModeOff'), keys: ['V'] },
+  { action: 'new_session', group: 'Session', label: t('shortcuts.newSession'), keys: ['Alt+N'] },
+  { action: 'open_session', group: 'Session', label: t('shortcuts.openSessionHistory'), keys: ['Ctrl+O'] },
+  {
+    action: 'calibration_panel',
+    group: 'Calibration',
+    label: t('shortcuts.calibrationNudgePad'),
+    keys: ['K'],
+  },
+  { action: 'nudge_up', group: 'Calibration', label: t('shortcuts.nudgeZeroUp'), keys: ['Shift+ArrowUp'] },
+  {
+    action: 'nudge_down',
+    group: 'Calibration',
+    label: t('shortcuts.nudgeZeroDown'),
+    keys: ['Shift+ArrowDown'],
+  },
+  {
+    action: 'nudge_left',
+    group: 'Calibration',
+    label: t('shortcuts.nudgeZeroLeft'),
+    keys: ['Shift+ArrowLeft'],
+  },
+  {
+    action: 'nudge_right',
+    group: 'Calibration',
+    label: t('shortcuts.nudgeZeroRight'),
+    keys: ['Shift+ArrowRight'],
+  },
+  { action: 'score_mode', group: 'View', label: t('shortcuts.decimalIntegerScores'), keys: ['D'] },
+  { action: 'distance_mode', group: 'View', label: t('shortcuts.distanceMode'), keys: ['F2'] },
+  { action: 'escape', group: 'View', label: t('shortcuts.closeOverlayResetZoom'), keys: ['Esc'] },
+  { action: 'fullscreen', group: 'View', label: t('shortcuts.fullscreen'), keys: ['F11'] },
+  { action: 'help', group: 'View', label: t('shortcuts.keyboardShortcuts'), keys: ['?'] },
 ];
 
 export type ShortcutBindings = Record<ShortcutAction, string[]>;
+
+/** The part of `document` that the full-screen toggle uses (Fullscreen API). */
+export interface FullscreenDocument {
+  fullscreenElement: Element | null;
+  documentElement: { requestFullscreen: () => Promise<void> };
+  exitFullscreen: () => Promise<void>;
+}
+
+/**
+ * Toggles full screen for the whole page (FR-UI-003, F11). The promise
+ * rejects when the browser refuses the change.
+ */
+export function toggleFullscreen(target: FullscreenDocument = document): Promise<void> {
+  return target.fullscreenElement ? target.exitFullscreen() : target.documentElement.requestFullscreen();
+}
 
 const isOverrides = (value: unknown): value is Partial<ShortcutBindings> =>
   typeof value === 'object' &&

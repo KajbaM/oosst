@@ -23,6 +23,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: One source adapter interface
+- **WHEN** the station lists inputs
+- **THEN** the camera, audio and simulator sources each answer discover, status, controls and stream descriptors through the same adapter interface
+
 ### Requirement: FR-EXT-003 Analyzer registry
 The system SHALL satisfy this requirement: Analyzer registry; all metrics implemented as analyzers.
 

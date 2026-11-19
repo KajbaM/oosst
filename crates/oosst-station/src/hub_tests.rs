@@ -16,6 +16,7 @@ fn event(kind: &'static str, ch: &'static str, t_us: i64, data: Value) -> Server
         seq: 999,
         t_us,
         data,
+        audience: crate::access::Class::Public,
     }
 }
 
@@ -41,6 +42,8 @@ fn connect_with(
             spike_delay,
             resume,
             fallback_session: None,
+            paired: None,
+            role: crate::access::Role::Owner,
         },
         |channels, snapshot| {
             json!({"type": "welcome", "data": {"channels": channels, "snapshot": snapshot}})
@@ -392,6 +395,8 @@ fn fr_net_002_fallback_session_is_used_before_any_state_message() {
             spike_delay: true,
             resume: None,
             fallback_session: Some(json!({"status": "idle", "elapsed_us": 7})),
+            paired: None,
+            role: crate::access::Role::Owner,
         },
         |_, snapshot| json!({"type": "welcome", "data": {"snapshot": snapshot}}).to_string(),
     );
@@ -508,4 +513,31 @@ fn fr_net_005_session_offset_is_the_minimum_recent_arrival_delay() {
         start + Duration::from_micros(1_502_000),
     );
     assert_eq!(hub.session_offset_us(), Some(492_000));
+}
+
+/// FR-MOD-004: a new session starts its clock at 0. The offsets of the old
+/// session do not stay in the estimate, so the clients schedule the cues of
+/// the new session at once with the new offset. This is true also when the
+/// old session was shorter than 1 s.
+#[test]
+fn fr_mod_004_new_session_clock_replaces_the_old_offset() {
+    let hub = hub(HubConfig::default());
+    let start = hub.0.started;
+    let at = |us: u64| start + Duration::from_micros(us);
+    let state =
+        |t_us: i64, session: &str| event("state", "state", t_us, json!({"session_id": session}));
+    hub.ingest(state(0, "a"), at(4_300_000));
+    hub.ingest(aim(200_000, 0.0), at(4_500_000));
+    // The old session ended: its state keeps the frozen session time.
+    hub.ingest(state(300_000, "a"), at(4_700_000));
+    assert_eq!(hub.session_offset_us(), Some(4_300_000));
+    // The new session starts at station 5 000 000 µs.
+    hub.ingest(state(0, "b"), at(5_001_000));
+    assert_eq!(hub.session_offset_us(), None);
+    hub.ingest(aim(10_000, 0.0), at(5_012_000));
+    assert_eq!(hub.session_offset_us(), Some(5_002_000));
+    // A state of the same session keeps the estimate.
+    hub.ingest(state(40_000, "b"), at(5_041_000));
+    hub.ingest(aim(30_000, 0.0), at(5_042_000));
+    assert_eq!(hub.session_offset_us(), Some(5_001_000));
 }

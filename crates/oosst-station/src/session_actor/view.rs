@@ -93,13 +93,59 @@ pub struct ShotView {
     /// `simulator`; `None` in sessions stored before it existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Bracketing samples and weight of the shot position (docs/09 §7
+    /// step 5); `None` without camera samples.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interp: Option<ShotInterp>,
+}
+
+/// The interpolation record of a shot position (FR-SHOT-008, docs/09 §7
+/// step 5): the frame seqs of the bracketing samples and the weight
+/// `(t_shot − t_a)/(t_b − t_a)`. A `pos_approx` position has one sample:
+/// `seq_a == seq_b` and weight 0.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct ShotInterp {
+    pub seq_a: u64,
+    pub seq_b: u64,
+    pub weight: f64,
+}
+
+impl ShotInterp {
+    /// The record of a core shot position; `None` for `Unscored`.
+    pub fn of(position: &oosst_core::geometry::ShotPosition) -> Option<Self> {
+        use oosst_core::geometry::ShotPosition;
+        match *position {
+            ShotPosition::Interpolated {
+                before_seq,
+                after_seq,
+                weight,
+                ..
+            } => Some(Self {
+                seq_a: before_seq,
+                seq_b: after_seq,
+                weight,
+            }),
+            ShotPosition::Approx { seq, .. } => Some(Self {
+                seq_a: seq,
+                seq_b: seq,
+                weight: 0.0,
+            }),
+            ShotPosition::Unscored => None,
+        }
+    }
 }
 
 impl ShotView {
     /// Valid shots enter statistics; deleted, unscored and excluded ones do
-    /// not (docs/12 §1).
+    /// not (docs/12 §1). The core status rule decides.
     pub fn counts_in_statistics(&self) -> bool {
-        self.status == ShotStatus::Valid
+        self.status.counts_in_statistics()
+    }
+
+    /// Valid shots that are not calibration shots: calibration shots are
+    /// not in totals, statistics or metrics (FR-CAL-010, docs/10 §6.6).
+    pub fn counts_in_results(&self) -> bool {
+        self.counts_in_statistics() && self.kind != ShotKind::Calibration
     }
 
     /// The shot as the core correction planner sees it, with the session
@@ -200,6 +246,9 @@ pub struct SoundEventView {
     pub y_mm: Option<f64>,
     #[serde(default)]
     pub pos_approx: bool,
+    /// The interpolation record of the aim (docs/09 §7 step 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interp: Option<ShotInterp>,
     #[serde(default)]
     pub promoted: bool,
     /// Audio onset on the session clock (docs/16 `sound_event.t_onset_us`).
@@ -214,6 +263,32 @@ pub struct SoundEventView {
     /// Fingerprint similarity (G6), when a fingerprint exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub similarity: Option<f64>,
+    /// The envelope window of an audio decision (FR-SHOT-010). The `sound`
+    /// message and `sound_event.features_json` carry it. The session state
+    /// does not, because 200 windows make each `state` message too large.
+    #[serde(skip_serializing, default)]
+    pub envelope: Option<SoundEnvelope>,
+    /// The gate input of an audio decision, for a what-if replay
+    /// (FR-SHOT-012). It stays in the memory of the session actor.
+    #[serde(skip)]
+    pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
+    /// The result of the gates for `gate_input` (`None` is accepted). The
+    /// what-if replays an event only when its recorded reason is this
+    /// reason (FR-SHOT-012).
+    #[serde(skip)]
+    pub gate_reason: Option<oosst_core::audio::RejectReason>,
+}
+
+/// The envelope window of an audio decision (FR-SHOT-010, docs/09 §5.3):
+/// the `audio.env.v1` levels at 500 Hz from 250 ms before to 250 ms after
+/// the onset.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SoundEnvelope {
+    pub rate_hz: u32,
+    /// Session time of the first value, µs.
+    pub t0_us: Option<i64>,
+    /// Linear full scale × 65535. A bin without a record is `null`.
+    pub values: Vec<Option<u16>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -273,6 +348,12 @@ pub struct Snapshot {
     /// (FR-SCO-005, FR-SES-007, docs/12 §7).
     #[serde(default)]
     pub summary: Option<SessionSummary>,
+    /// Informative final elimination points (FR-MOD-006): the match shot
+    /// numbers after which the core emitted an elimination point. A client
+    /// that connects late or reloads gets them here. The field is left out
+    /// when it is empty, so stored snapshots keep their form (A12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elimination_points: Vec<u32>,
     #[serde(default)]
     pub preview: bool,
     #[serde(default)]
@@ -328,6 +409,61 @@ pub struct Snapshot {
     /// Snippets dropped because their decision was not logged in time.
     #[serde(default)]
     pub snippets_dropped: u32,
+    /// The target-swap break that runs now (FR-MOD-008); left out when no
+    /// break runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_swap: Option<TargetSwapView>,
+    /// `timer.skip` ended a target-swap break without a scale for the new
+    /// target (FR-MOD-008, A10). Left out when it is 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub swap_skips_without_scale: u32,
+    /// The library did not store the calibration profile of the new target
+    /// at a target-swap break (FR-MOD-008, A10). Left out when it is 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub swap_profile_failures: u32,
+    /// The warnings of the session (A10). Left out when it is empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<SessionWarning>,
+    /// Session notes, tags and conditions (FR-SES-008, docs/16 §4.3).
+    /// Each one is left out when it is empty, so stored snapshots keep
+    /// their form (A12).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub conditions: BTreeMap<String, String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference.
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+/// A target-swap break (FR-MOD-008, docs/12 §3.4).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct TargetSwapView {
+    pub from: String,
+    pub to: String,
+    /// The calibration profile of the equipment and the new target; `None`
+    /// until it is stored, and in a session without equipment.
+    pub profile_id: Option<String>,
+    /// The new target has a scale: always in a simulator session, else
+    /// when the selected camera has a calibration for the target. Confirm
+    /// needs it.
+    pub scale: bool,
+}
+
+/// A warning of the session (A10).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SessionWarning {
+    /// `swap_without_scale`: `timer.skip` ended a target-swap break
+    /// without a scale for the new target. `swap_profile_failed`: the
+    /// library did not store the calibration profile of the new target.
+    pub code: String,
+    pub target_id: String,
+    pub t_us: i64,
+    pub message: String,
 }
 
 /// One applied shot placement correction (FR-CAL-011/014 audit entry).
@@ -365,6 +501,7 @@ impl Default for Snapshot {
             phases: Vec::new(),
             timer: None,
             summary: None,
+            elimination_points: Vec::new(),
             preview: false,
             sighter: false,
             actions: SessionActions::default(),
@@ -385,7 +522,39 @@ impl Default for Snapshot {
             snippets_stored: 0,
             snippets_capped: 0,
             snippets_dropped: 0,
+            target_swap: None,
+            swap_skips_without_scale: 0,
+            swap_profile_failures: 0,
+            warnings: Vec::new(),
+            notes: String::new(),
+            tags: Vec::new(),
+            conditions: BTreeMap::new(),
         }
+    }
+}
+
+impl Snapshot {
+    /// Applies a metadata change (FR-SES-008). A field that the patch
+    /// does not give keeps its value. The caller validates the patch.
+    pub fn apply_meta(&mut self, patch: oosst_core::session::SessionMetaPatch) {
+        if let Some(title) = patch.title {
+            self.title = title;
+        }
+        if let Some(notes) = patch.notes {
+            self.notes = notes;
+        }
+        if let Some(tags) = patch.tags {
+            self.tags = tags;
+        }
+        if let Some(conditions) = patch.conditions {
+            self.conditions = conditions;
+        }
+    }
+
+    /// The metadata fields as JSON (`PATCH /api/v1/sessions/{id}`).
+    pub fn meta_json(&self) -> Value {
+        serde_json::json!({"id": self.session_id, "title": self.title, "notes": self.notes,
+            "tags": self.tags, "conditions": self.conditions})
     }
 }
 

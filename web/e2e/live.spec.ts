@@ -258,15 +258,15 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await expect(canvas).toHaveAttribute('data-visible-shots', '2');
   await page.getByLabel('Series', { exact: true }).selectOption('1');
   await expect(canvas).toHaveAttribute('data-visible-shots', '10');
-  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('session');
   await expect(canvas).toHaveAttribute('data-visible-shots', '12');
   await page.getByLabel('Show shots', { exact: true }).selectOption('selected');
   await page.getByLabel('Selected shot', { exact: true }).selectOption('3');
   await expect(canvas).toHaveAttribute('data-shot-numbers', '3');
-  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('session');
   await page.getByLabel('Show shots', { exact: true }).selectOption('none');
   await expect(canvas).toHaveAttribute('data-visible-shots', '0');
-  await page.getByLabel('Show shots', { exact: true }).selectOption('all');
+  await page.getByLabel('Show shots', { exact: true }).selectOption('session');
   await page.getByLabel('Trace colors', { exact: true }).selectOption('score');
   await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('10');
   await page.getByLabel('Trace colors', { exact: true }).selectOption('speed');
@@ -1481,13 +1481,19 @@ type RuntimeShot = {
   display_number: number | null;
   score_int: number;
   score_tenths: number;
+  run?: number;
+  series_index?: number | null;
 };
 type RuntimeSnapshot = {
+  session_id: string;
   status: string;
   elapsed_us: number;
   preview: boolean;
   shots: RuntimeShot[];
-  summary: { by_kind: Record<string, { shots: number; total_int: number; total_tenths: number }> } | null;
+  summary: {
+    by_kind: Record<string, { shots: number; total_int: number; total_tenths: number }>;
+    excluded_shots?: number;
+  } | null;
   audit: { action: string; shot_id: number }[];
   rejections: Record<string, number>;
   sound_events: { id: number; accepted: boolean; reason: string | null }[];
@@ -1561,6 +1567,60 @@ test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core 
   expect((await runtimeSnapshot(request)).status).toBe('ended');
 });
 
+test('FR-SES-004 the end-of-session summary shows metric averages and group statistics', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await freeTraining(request, 'Summary statistics test');
+  await page.goto('/');
+  await shotsUntil(request, 3, 60_000);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'End session' }).click();
+  const summary = page.getByRole('dialog', { name: 'End of session summary' });
+  await expect(summary).toBeVisible();
+  const session = await runtimeSnapshot(request);
+  const shots = session.shots.filter((shot) => shot.status === 'valid');
+  // The station stores the core group analysis of the valid shots.
+  const detail = (await (await request.get(`/api/v1/history/sessions/${session.session_id}`)).json()) as {
+    analysis: {
+      extreme_spread_mm: number;
+      mean_radius_mm: number;
+      r50_mm: number;
+      mpi_x_mm: number;
+      mpi_y_mm: number;
+    };
+  };
+  const mm = (value: number) => value.toFixed(1);
+
+  // Group statistics: one row per series, then the session row (docs/12 §7).
+  const groups = summary.getByRole('table', { name: 'Group statistics' });
+  const seriesCount = new Set(shots.map((shot) => `${shot.kind}|${shot.run}|${shot.series_index}`)).size;
+  await expect(groups.locator('tbody tr[data-scope="series"]')).toHaveCount(seriesCount);
+  const sessionRow = groups.locator('tbody tr[data-scope="session"]');
+  await expect(sessionRow.locator('[data-col="shots"]')).toHaveText(String(shots.length));
+  await expect(sessionRow.locator('[data-col="es"]')).toHaveText(mm(detail.analysis.extreme_spread_mm));
+  await expect(sessionRow.locator('[data-col="mr"]')).toHaveText(mm(detail.analysis.mean_radius_mm));
+  await expect(sessionRow.locator('[data-col="r50"]')).toHaveText(mm(detail.analysis.r50_mm));
+  await expect(sessionRow.locator('[data-col="mpi"]')).toHaveText(
+    `${mm(detail.analysis.mpi_x_mm)} / ${mm(detail.analysis.mpi_y_mm)}`,
+  );
+  // With one series, the series row has the session values.
+  if (seriesCount === 1) {
+    const seriesRow = groups.locator('tbody tr[data-scope="series"]');
+    await expect(seriesRow.locator('[data-col="es"]')).toHaveText(mm(detail.analysis.extreme_spread_mm));
+    await expect(seriesRow.locator('[data-col="mr"]')).toHaveText(mm(detail.analysis.mean_radius_mm));
+  }
+
+  // Metric averages of the session, from the recorded metric rows.
+  const metrics = summary.getByRole('table', { name: 'Metric averages' });
+  await expect(metrics.locator('tr[data-metric="da_mm"] td').last()).toHaveText(String(shots.length));
+  await expect(metrics.locator('tr[data-metric="l_mm"] td').nth(1)).not.toHaveText('--');
+  await expect(summary.getByLabel('Trace group statistics')).toHaveAttribute('data-trace-shots', /^\d+$/);
+  await summary.getByRole('button', { name: 'Keep session' }).click();
+  await expect(summary).toBeHidden();
+});
+
 test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the audit log', async ({
   page,
   request,
@@ -1613,6 +1673,68 @@ test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the 
   expect(session.shots.filter((shot) => shot.status === 'valid')).toHaveLength(valid.length);
   expect(total()).toBeGreaterThanOrEqual(afterUndo);
   expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+});
+
+test('FR-SES-005 an excluded shot stays in the list, leaves the totals and can be included again', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const title = 'Exclude shot test';
+  await freeTraining(request, title);
+  await page.goto('/');
+  await shotsUntil(request, 2, 60_000);
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.pause' } })).ok()).toBe(true);
+  let session = await runtimeSnapshot(request);
+  const total = () => session.summary?.by_kind.practice?.total_tenths ?? 0;
+  const before = total();
+  const shot = session.shots.filter((item) => item.status === 'valid')[0];
+  const rows = page.locator('.shots-section .table-scroll tbody tr');
+  const count = await rows.count();
+  await page
+    .getByRole('button', { name: `Exclude shot ${shot.display_number} from statistics`, exact: true })
+    .click();
+  // The row stays with its number and a clear marker.
+  const excluded = page.locator('.shots-section .table-scroll tbody tr[data-status="excluded"]');
+  await expect(excluded).toHaveCount(1);
+  await expect(rows).toHaveCount(count);
+  await expect(excluded.locator('.excluded-mark')).toHaveText('Excluded');
+  await expect(excluded.locator('.shot-number')).toHaveText(String(shot.display_number).padStart(2, '0'));
+  session = await runtimeSnapshot(request);
+  expect(total()).toBe(before - shot.score_tenths);
+  expect(session.summary?.excluded_shots).toBe(1);
+  await expect(page.getByTestId('summary-total')).toHaveAttribute('data-total-tenths', String(total()));
+  await excluded
+    .getByRole('button', { name: `Include shot ${shot.display_number} in statistics`, exact: true })
+    .click();
+  await expect(excluded).toHaveCount(0);
+  session = await runtimeSnapshot(request);
+  expect(total()).toBe(before);
+  expect(session.audit.map((entry) => entry.action)).toEqual(['exclude', 'include']);
+
+  // History: the ended session has the same action and keeps the status.
+  expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  const stored = page.locator('.history-shots tbody tr[data-status="excluded"]');
+  await page
+    .locator('.history-shots')
+    .getByRole('button', { name: `Exclude shot ${shot.display_number} from statistics`, exact: true })
+    .click();
+  await expect(stored).toHaveCount(1);
+  await expect(stored.locator('.excluded-mark')).toHaveText('Excluded');
+  const detail = (await (await request.get(`/api/v1/history/sessions/${session.session_id}`)).json()) as {
+    snapshot: RuntimeSnapshot;
+  };
+  expect(detail.snapshot.shots.find((item) => item.id === shot.id)?.status).toBe('excluded');
+  expect(detail.snapshot.summary?.by_kind.practice?.total_tenths).toBe(before - shot.score_tenths);
+  expect(detail.snapshot.audit.map((entry) => entry.action)).toEqual(['exclude', 'include', 'exclude']);
+  await stored
+    .getByRole('button', { name: `Include shot ${shot.display_number} in statistics`, exact: true })
+    .click();
+  await expect(stored).toHaveCount(0);
 });
 
 test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, request }) => {
@@ -1910,7 +2032,8 @@ test('FR-DATA-003 a stored session exposes its rows, aim.v1 chunks and the recom
     counts: { shots: number; streams: number; phases: number; series: number };
   };
   expect(meta.counts.shots).toBe(live.shots.length);
-  expect(meta.counts.streams).toBe(1);
+  // A simulator session without audio stores aim.v1 and sys.perf.v1.
+  expect(meta.counts.streams).toBe(2);
   expect(meta.counts.phases).toBeGreaterThanOrEqual(1);
   expect(meta.counts.series).toBeGreaterThanOrEqual(1);
   const shots = (await (await request.get(`/api/v1/sessions/${live.session_id}/shots`)).json()) as {
@@ -1930,9 +2053,10 @@ test('FR-DATA-003 a stored session exposes its rows, aim.v1 chunks and the recom
     kind: string;
     chunks: number;
   }[];
-  expect(streams[0].kind).toBe('aim.v1');
-  expect(streams[0].chunks).toBeGreaterThanOrEqual(1);
-  const chunks = await request.get(`/api/v1/sessions/${live.session_id}/streams/${streams[0].id}/chunks`);
+  expect(streams.map((stream) => stream.kind).sort()).toEqual(['aim.v1', 'sys.perf.v1']);
+  const aim = streams.find((stream) => stream.kind === 'aim.v1')!;
+  expect(aim.chunks).toBeGreaterThanOrEqual(1);
+  const chunks = await request.get(`/api/v1/sessions/${live.session_id}/streams/${aim.id}/chunks`);
   expect(chunks.headers()['content-type']).toBe('application/vnd.oosst.chunks');
   const body = Buffer.from(await chunks.body());
   expect(body.readUInt32LE(0)).toBeGreaterThan(32);
@@ -2023,5 +2147,37 @@ test('E2E-13 FR-CAP-011 camera disconnect shows a banner, recovers and the sessi
     expect(simulator.camera.disconnects).toBeGreaterThanOrEqual(1);
   } finally {
     station.kill();
+  }
+});
+
+test('FR-PAR-019 top bar and History show the lane', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const setLane = (lane_name: string | null, lane_number: number) =>
+    request.patch('/api/v1/settings/app', { data: { station: { lane_name, lane_number } } });
+  try {
+    expect((await setLane('Lane A', 3)).ok()).toBe(true);
+    const title = `Lane session ${randomUUID().slice(0, 8)}`;
+    const created = await request.post('/api/v1/session', {
+      data: { title, target_id: 'issf_10m_air_pistol', input_mode: 'simulator' },
+    });
+    expect(created.ok()).toBe(true);
+    const id = ((await created.json()) as { session_id: string }).session_id;
+    expect((await request.post('/api/v1/session/action', { data: { name: 'session.end' } })).ok()).toBe(true);
+    await page.goto('/');
+    const lane = page.getByLabel('Lane', { exact: true });
+    await expect(lane).toHaveText('Lane A · 3');
+    // A connected client shows a lane change without a reload. A later
+    // lane change does not change the lane of the stored session.
+    expect((await setLane('Lane B', 4)).ok()).toBe(true);
+    await expect(lane).toHaveText('Lane B · 4');
+    const detail = (await (await request.get(`/api/v1/history/sessions/${id}`)).json()) as { lane: unknown };
+    expect(detail.lane).toEqual({ name: 'Lane A', number: 3 });
+    await page.getByRole('tab', { name: 'History' }).click();
+    const row = page.getByRole('button', { name: new RegExp(title) }).first();
+    await expect(row).toContainText('Lane A · 3');
+    await row.click();
+    await expect(page.locator('.history-session-heading')).toContainText('Lane A · 3');
+  } finally {
+    await setLane(null, 1);
   }
 });

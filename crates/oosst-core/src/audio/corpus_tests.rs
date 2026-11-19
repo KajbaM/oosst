@@ -382,3 +382,48 @@ fn fr_shot_005_corpus_fingerprint_rejects_a_different_sound() {
         assert_eq!(decisions[1].1.reason, Some(RejectReason::Fingerprint));
     }
 }
+
+/// FR-PAR-009: the `ultra_sensitive` bundle (docs/09 §5.1a) detects quiet
+/// dry-fire clicks at −45 dBFS while the shooter aims. With the `standard`
+/// preset no click is a candidate. The preset relies on G4 and G6.
+#[test]
+fn fr_par_009_ultra_sensitive_bundle_accepts_quiet_clicks() {
+    let standard = Settings::default();
+    let ultra = standard
+        .apply_patch(&super::gates::preset_patch(AudioPreset::UltraSensitive))
+        .expect("preset");
+    assert_eq!(ultra.audio.preset, AudioPreset::UltraSensitive);
+    assert_eq!(ultra.audio.abs_threshold_db, -50.0);
+    assert_eq!(ultra.audio.snr_margin_db, 12.0);
+    assert_eq!(ultra.audio.max_rise_ms, 5.0);
+    for mode in FireMode::ALL {
+        let params = GateParams::from_settings(&ultra, mode);
+        assert!(params.gates.g4 && params.gates.g6, "{mode:?}");
+    }
+    for rate in RATES {
+        let mut signal = synth::pink_noise(rate, 4.0, -75.0, 11);
+        for k in 0..3 {
+            synth::mix(
+                &mut signal,
+                &synth::click(rate, -45.0, 0.5),
+                seconds(rate, 0.5 + k as f64),
+            );
+        }
+        assert!(
+            candidates(&standard, rate, &signal).is_empty(),
+            "rate {rate}"
+        );
+        let decisions = decide(&ultra, rate, &signal, None, |_| AimingContext::Aiming);
+        assert_eq!(decisions.len(), 3, "rate {rate}: {decisions:?}");
+        assert!(decisions.iter().all(|(_, d)| d.accepted()), "{decisions:?}");
+        // G4 is on: the same clicks are rejected when the shooter does not aim.
+        let decisions = decide(&ultra, rate, &signal, None, |_| AimingContext::NotAiming);
+        assert_eq!(decisions.len(), 3, "rate {rate}: {decisions:?}");
+        assert!(
+            decisions
+                .iter()
+                .all(|(_, d)| d.reason == Some(RejectReason::NotAiming)),
+            "{decisions:?}"
+        );
+    }
+}

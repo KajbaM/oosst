@@ -66,6 +66,9 @@ struct PipelineCounters {
     exposure_unknown: AtomicU64,
     /// Latest tracker counters (gating, spikes, drops), for diagnostics.
     tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
+    /// The scale hints of the current tracker configuration: expected
+    /// radius and radius gate (docs/10 §4.2), for diagnostics.
+    tracker_scale: arc_swap::ArcSwapOption<oosst_core::vision::ScaleHints>,
     /// Latest per-method detector work counters (FR-SET-004), copied from
     /// the vision worker's detector after each frame.
     detection: arc_swap::ArcSwapOption<DetectionSnapshot>,
@@ -144,6 +147,7 @@ impl Default for PipelineCounters {
             session_capture: AtomicBool::new(false),
             history: (0..512).map(|_| arc_swap::ArcSwapOption::empty()).collect(),
             held: arc_swap::ArcSwapOption::empty(),
+            tracker_scale: arc_swap::ArcSwapOption::empty(),
             latest_frame: arc_swap::ArcSwapOption::empty(),
             started_at: Instant::now(),
             elapsed_us: AtomicU64::new(0),
@@ -242,6 +246,8 @@ pub struct TriggerAim {
     /// Nearest-sample position instead of bracketing interpolation
     /// (`pos_approx`).
     pub pos_approx: bool,
+    /// Bracketing frame seqs and weight (docs/09 §7 step 5).
+    pub interp: Option<crate::session_actor::view::ShotInterp>,
 }
 
 /// Camera context of one shot decision (docs/09 §5, §7).
@@ -334,6 +340,7 @@ impl PipelineCounters {
             "processing_mean_us": self.processing_us.load(Ordering::Relaxed) / processed.max(1),
             "detections": self.detected.load(Ordering::Relaxed),
             "tracker": self.tracker.load_full().map(|counters| *counters),
+            "tracker_scale": self.tracker_scale.load_full().map(|scale| *scale),
             "detection": self.detection.load_full().map(|snapshot| snapshot.to_json()),
             "driver_gaps": self.driver_gaps.load(Ordering::Relaxed),
             "pipeline_drops": self.pipeline_drops.load(Ordering::Relaxed),
@@ -458,6 +465,10 @@ pub struct TrackingInputs {
     pub target_id: arc_swap::ArcSwapOption<String>,
     /// Debug modes of the preview clients (FR-DET-012).
     pub debug: debug::DebugDemand,
+    /// True while the scale-lock step of the calibration wizard runs: the
+    /// tracker measures the radius and does not hold it at the expected
+    /// radius (FR-CAL-004, docs/10 §6.3). The session actor sets it.
+    pub measure_radius: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// One tracker sample of one camera frame for the session actor
@@ -947,20 +958,28 @@ impl CameraSettingsStore {
                 });
         let aim = oosst_core::geometry::shot_position(&valid, 0, limits)
             .map_err(|error| format!("Interpolation failed: {error:?}"))
-            .and_then(|position| match position {
-                oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => Ok((x, y, false)),
-                oosst_core::geometry::ShotPosition::Approx { x, y, .. } => Ok((x, y, true)),
-                oosst_core::geometry::ShotPosition::Unscored => {
-                    Err("Target not visible at trigger".to_owned())
+            .and_then(|position| {
+                let interp = crate::session_actor::view::ShotInterp::of(&position);
+                match position {
+                    oosst_core::geometry::ShotPosition::Interpolated { x, y, .. } => {
+                        Ok((x, y, false, interp))
+                    }
+                    oosst_core::geometry::ShotPosition::Approx { x, y, .. } => {
+                        Ok((x, y, true, interp))
+                    }
+                    oosst_core::geometry::ShotPosition::Unscored => {
+                        Err("Target not visible at trigger".to_owned())
+                    }
                 }
             })
-            .and_then(|(u, v, approx)| {
+            .and_then(|(u, v, approx, interp)| {
                 calibration
                     .transform
                     .raw_to_aim(u, v)
                     .map(|aim| TriggerAim {
                         aim,
                         pos_approx: approx,
+                        interp,
                     })
                     .map_err(|error| format!("Invalid aim: {error:?}"))
             });
@@ -1042,6 +1061,21 @@ impl CameraSettingsStore {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// True when the selected camera has a calibration, that is a scale,
+    /// for the target (FR-MOD-008, docs/12 §3.4). It does not copy the
+    /// settings.
+    pub fn has_scale(&self, target_id: &str) -> bool {
+        let settings = self
+            .settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        settings.selected_device_id.as_deref().is_some_and(|id| {
+            settings
+                .calibrations
+                .contains_key(&calibration_key(id, target_id))
+        })
     }
 
     pub fn save_trace_settings(

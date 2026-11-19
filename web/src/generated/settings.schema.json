@@ -363,6 +363,33 @@
       ],
       "type": "string"
     },
+    "CoachSettings": {
+      "additionalProperties": false,
+      "description": "Coach view settings (FR-COACH-005, docs/13 §5.2).",
+      "properties": {
+        "quick_tags": {
+          "default": [
+            "flinch",
+            "good follow-through",
+            "late",
+            "breathing",
+            "trigger"
+          ],
+          "description": "The quick tags of the notes panel, in this order: up to 20 tags of\n1 to 40 characters.",
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "type": "object",
+      "x-apply": "live",
+      "x-scope": "app"
+    },
     "ColorInterval": {
       "additionalProperties": false,
       "description": "One interval of the colour-interval model (docs/13 §10.2), relative to\nthe shot. Later intervals win where they overlap.",
@@ -655,7 +682,7 @@
           "type": "boolean"
         },
         "ghost_previous": {
-          "default": false,
+          "default": true,
           "type": "boolean"
         },
         "group_overlay": {
@@ -723,6 +750,11 @@
           ],
           "default": null,
           "description": "`null`: `play` on the shooter display, `visual` elsewhere."
+        },
+        "smooth_zoom": {
+          "default": true,
+          "description": "Animate the change between two zoom levels (FR-PAR-003 \"smooth zoom\").\nThe browser setting \"reduced motion\" stops the animation.",
+          "type": "boolean"
         },
         "smoothing": {
           "$ref": "#/$defs/Smoothing",
@@ -1228,6 +1260,16 @@
           "minimum": 60,
           "type": "integer",
           "x-apply": "live"
+        },
+        "qr_host": {
+          "default": null,
+          "description": "Host of the QR codes: an IPv4 address or a LAN host name, without\nthe port. `null` uses the first LAN address of the rank order\n(FR-SET-008, docs/17 §4.8).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-apply": "live",
+          "x-format": "lan-host"
         }
       },
       "type": "object",
@@ -1573,7 +1615,9 @@
       "enum": [
         "none",
         "series",
-        "session"
+        "session",
+        "last",
+        "selected"
       ],
       "type": "string"
     },
@@ -1963,6 +2007,18 @@
         "y16_bits": 10
       }
     },
+    "coach": {
+      "$ref": "#/$defs/CoachSettings",
+      "default": {
+        "quick_tags": [
+          "flinch",
+          "good follow-through",
+          "late",
+          "breathing",
+          "trigger"
+        ]
+      }
+    },
     "d1": {
       "$ref": "#/$defs/D1Settings",
       "default": {
@@ -2021,7 +2077,7 @@
       "default": {
         "color_mode": "time",
         "distance_mode": false,
-        "ghost_previous": false,
+        "ghost_previous": true,
         "group_overlay": [
           "mpi",
           "enclosing_circle"
@@ -2035,6 +2091,7 @@
         "show_interpolated": "dashed",
         "show_shots": "series",
         "signals": null,
+        "smooth_zoom": true,
         "smoothing": "off",
         "speed_max_rings_per_s": 6.0,
         "spike_delay": true,
@@ -2116,7 +2173,8 @@
         "https": false,
         "lan_enabled": false,
         "mdns": true,
-        "pairing_ttl_s": 300
+        "pairing_ttl_s": 300,
+        "qr_host": null
       }
     },
     "orientation": {

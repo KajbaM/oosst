@@ -131,7 +131,7 @@ fn decode(data: &[u8]) -> Result<Vec<Timed<AimRecord>>, String> {
     AimRecord::decode_chunk(&unpack(data)?).map_err(|e| format!("Corrupt aim.v1 chunk: {e:?}"))
 }
 
-fn write_chunk(
+pub(super) fn write_chunk(
     transaction: &Transaction<'_>,
     stream_id: &str,
     index: i64,

@@ -250,6 +250,64 @@ impl NoiseFloor {
     }
 }
 
+/// `audio.env.v1` record rate, Hz (docs/16 §5.3).
+pub const ENVELOPE_STREAM_HZ: u64 = 500;
+
+/// Reduces the per-sample envelope to `audio.env.v1` records (FR-DATA-003,
+/// docs/16 §5.3). Bin k holds the samples with `index · 500 / rate = k`.
+/// A record holds the largest envelope value of its bin, linear full scale
+/// × 65535, rounded and limited to 65535.
+#[derive(Clone, Debug)]
+pub struct EnvelopeDecimator {
+    rate: u64,
+    bin: Option<u64>,
+    peak: f64,
+}
+
+impl EnvelopeDecimator {
+    pub fn new(rate: u32) -> Self {
+        Self {
+            rate: u64::from(rate.max(1)),
+            bin: None,
+            peak: 0.0,
+        }
+    }
+
+    /// The first sample index of bin `bin`.
+    pub fn first_index(&self, bin: u64) -> u64 {
+        (bin.saturating_mul(self.rate)).div_ceil(ENVELOPE_STREAM_HZ)
+    }
+
+    /// Adds the envelope value of sample `index`. When the sample starts a
+    /// new bin, returns the first sample index and the record of the
+    /// previous bin. A bin with no samples (a gap) gives no record.
+    pub fn push(
+        &mut self,
+        index: u64,
+        envelope: f64,
+    ) -> Option<(u64, crate::stream::AudioEnvRecord)> {
+        let value = if envelope.is_finite() { envelope } else { 0.0 };
+        let bin = index.saturating_mul(ENVELOPE_STREAM_HZ) / self.rate;
+        match self.bin {
+            Some(current) if current == bin => {
+                self.peak = self.peak.max(value);
+                None
+            }
+            previous => {
+                let peak = core::mem::replace(&mut self.peak, value);
+                self.bin = Some(bin);
+                let level = libm::round(peak.clamp(0.0, 1.0) * 65535.0) as u16;
+                previous.map(|current| {
+                    (
+                        self.first_index(current),
+                        crate::stream::AudioEnvRecord { level },
+                    )
+                })
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,5 +399,33 @@ mod tests {
         assert!((db_to_amplitude(-20.0) - 0.1).abs() < 1e-12);
         assert_eq!(ms_to_samples(10.0, 44_100), 441);
         assert_eq!(ms_to_samples(0.0, 48_000), 1);
+    }
+
+    #[test]
+    fn fr_data_003_envelope_decimator_gives_500_hz_bin_maxima() {
+        let mut decimator = EnvelopeDecimator::new(48_000);
+        let mut records = Vec::new();
+        for index in 0..48_000_u64 {
+            let envelope = if index == 100 { 0.5 } else { 0.001 };
+            records.extend(decimator.push(index, envelope));
+        }
+        // 500 bins of 96 samples; the last bin is still open.
+        assert_eq!(records.len(), 499);
+        assert_eq!(
+            records[1],
+            (96, crate::stream::AudioEnvRecord { level: 32768 })
+        );
+        assert_eq!(records[2].1.level, 66);
+        // 44.1 kHz bins have 88 or 89 samples.
+        let decimator = EnvelopeDecimator::new(44_100);
+        assert_eq!(
+            (decimator.first_index(1), decimator.first_index(5)),
+            (89, 441)
+        );
+        // A gap closes the open bin; values above full scale are limited.
+        let mut decimator = EnvelopeDecimator::new(48_000);
+        assert_eq!(decimator.push(0, 2.0), None);
+        let closed = decimator.push(960, 0.0).expect("record");
+        assert_eq!(closed, (0, crate::stream::AudioEnvRecord { level: 65535 }));
     }
 }

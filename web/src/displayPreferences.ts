@@ -1,6 +1,21 @@
 import { useEffect, useState } from 'react';
-import { display_settings_json } from '../pkg/oosst_wasm';
+import { display_settings_json, stored_display_settings_json } from '../pkg/oosst_wasm';
+import { defaultAt } from './settingsSchema';
 import { readRaw, writeRaw } from './viewSettings';
+
+/** One interval of the colour-interval model, in ms relative to the shot (`display.trace_colors`). */
+export interface ColorInterval {
+  begin_ms: number;
+  end_ms: number;
+  color: string;
+}
+
+/** Custom time-mode colours (`display.trace_colors`, FR-PAR-002). */
+export interface TraceColors {
+  before: string;
+  after: string;
+  intervals: ColorInterval[];
+}
 
 export interface DisplayPreferences {
   line_width: number;
@@ -11,18 +26,24 @@ export interface DisplayPreferences {
   fade_colors: boolean;
   speed_scale: 'auto' | 'fixed';
   speed_max_rings_s: number;
-  shot_scope: 'none' | 'all' | 'series' | 'last' | 'selected';
+  /** `display.show_shots`. */
+  shot_scope: 'none' | 'series' | 'session' | 'last' | 'selected';
   max_trace_s: number;
   show_aap: boolean;
   show_mpi: boolean;
+  /** `display.palette`. */
+  palette: 'default' | 'cvd_safe';
+  /** `display.trace_colors`: the custom intervals; `null` until the user makes a custom preset. */
+  trace_colors: TraceColors | null;
+  /** `display.smoothing` (FR-DET-011). */
+  smoothing: 'off' | 'one_euro';
+  /** `display.on_target_glow` (FR-LIVE-002). */
+  on_target_glow: boolean;
 }
-// `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002).
+// `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002). A stored
+// field that is not valid gives its schema default (docs/13 §1.1).
 function read(): DisplayPreferences {
-  try {
-    return JSON.parse(display_settings_json(readRaw('target', 'display') ?? '')) as DisplayPreferences;
-  } catch {
-    return JSON.parse(display_settings_json('')) as DisplayPreferences;
-  }
+  return JSON.parse(stored_display_settings_json(readRaw('target', 'display') ?? '')) as DisplayPreferences;
 }
 export function useDisplayPreferences() {
   const [settings, setSettings] = useState(read);
@@ -46,11 +67,22 @@ export function useDisplayPreferences() {
   return [settings, update] as const;
 }
 
-export type TracePalette = 'oosst' | 'classic';
+/** Time-colour preset: OOSST default, SCATT classic or the custom intervals of `display.trace_colors`. */
+export type TracePalette = 'oosst' | 'classic' | 'custom';
+const PRESETS: Record<string, TracePalette> = {
+  oosst_default: 'oosst',
+  scatt_classic: 'classic',
+  custom: 'custom',
+};
+// The default comes from `display.trace_color_preset` (A3). PRESETS maps
+// each value of that schema enum.
+const DEFAULT_PALETTE: TracePalette = PRESETS[defaultAt<string>('display.trace_color_preset')];
 // `oosst.v1.view.live.trace_palette`.
-const readPalette = (): TracePalette =>
-  readRaw('live', 'trace_palette') === 'classic' ? 'classic' : 'oosst';
-/** Time-colour palette (OOSST default or SCATT classic), shared by Live and History. */
+const readPalette = (): TracePalette => {
+  const stored = readRaw('live', 'trace_palette');
+  return stored === 'classic' || stored === 'oosst' || stored === 'custom' ? stored : DEFAULT_PALETTE;
+};
+/** Time-colour preset, shared by Live and History. */
 export function useTracePalette() {
   const [palette, setPalette] = useState(readPalette);
   useEffect(() => {
@@ -68,4 +100,18 @@ export function useTracePalette() {
     window.dispatchEvent(new Event('oosst-trace-palette'));
   };
   return [palette, update] as const;
+}
+
+/** A choice of the "Trace colors" list: a time preset or a colour mode. */
+export type ColorChoice = TracePalette | Exclude<DisplayPreferences['color_mode'], 'time'>;
+
+/**
+ * The next choice of the C shortcut (`color_cycle`, docs/13 §5.1). The
+ * custom preset is in the cycle only when custom intervals exist.
+ */
+export function nextColorChoice(current: ColorChoice, hasCustom: boolean): ColorChoice {
+  const cycle: ColorChoice[] = hasCustom
+    ? ['oosst', 'classic', 'custom', 'speed', 'score', 'group']
+    : ['oosst', 'classic', 'speed', 'score', 'group'];
+  return cycle[(cycle.indexOf(current) + 1) % cycle.length];
 }

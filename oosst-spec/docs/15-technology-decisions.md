@@ -167,3 +167,212 @@ The adapter requests mono float samples at 48 kHz and a 256-frame period. The ca
 The first implementation stores version-1 `session`, `shot` and `aim_sample` rows, with version-stamped JSON metadata and target snapshots, rather than claiming the full normative schema in doc 16 is implemented. Incompatible/unrelated databases are rejected before migration. Future schema expansion must migrate this library, not recreate it. The library uses doc 16's path, with `OOSST_HISTORY_PATH` for tests/isolated use.
 
 Shared-core group analysis and explicitly raw/time-weighted per-shot measurements feed a read-only History UI. The existing WASM trace renderer loads recorded samples for progressive replay, colors, ghost and zoom. This does not complete profiles, audit, rejected raw streams, binary stream chunks, backups, export/import, the complete SCATT metric registry or historical comparison tools. Older memory-only sessions cannot be retroactively recovered.
+
+## ADR-011 - Status tray indicator: `ksni` (StatusNotifierItem over D-Bus)
+
+**Decision (2026-11-12):** the station shows its tray icon (NFR-INST-002) with the `ksni` 0.3 crate on Linux. `ksni` is a pure-Rust StatusNotifierItem and `com.canonical.dbusmenu` service over D-Bus (`zbus` 5). It needs no GTK and no C library. It runs as a task on the station's tokio runtime. The dependency is Linux-only (`[target.'cfg(target_os = "linux")'.dependencies]`).
+
+**Options that we examined:**
+
+| Option | Linux mechanism | System libraries | Licence | Result |
+|---|---|---|---|---|
+| `ksni` 0.3.7 | StatusNotifierItem over D-Bus (`zbus`) | none | Unlicense | **Selected** |
+| `tray-icon` 0.26 | libappindicator or libayatana-appindicator through GTK 3 | GTK 3 and an appindicator library at build and run time; a GTK main loop thread | MIT OR Apache-2.0 | Rejected: GTK build and run dependency (not installed on the reference machine), larger package, own event loop |
+| `tray-item` 0.10 | `ksni` or libappindicator | depends on the backend | MIT | Rejected: an extra layer over `ksni` with fewer controls |
+| Own StatusNotifierItem service on `zbus` 6 | D-Bus | none | MIT | Rejected for now: about 400 more lines to write and test |
+
+**Reason:**
+- KDE Plasma, COSMIC, GNOME (with the AppIndicator extension), Xfce and most other Linux desktops show StatusNotifierItem icons. The legacy XEmbed tray is not supported.
+- No GTK: the AppImage and `.deb` packages (ADR-007) need no extra system libraries. The build needs no `-dev` packages.
+- The tray runs on the existing tokio runtime, so no new thread or event loop is necessary.
+
+**Licence and `cargo deny`:**
+- `ksni` uses the Unlicense, a public-domain dedication. The FSF lists it as compatible with the GPL, so it is compatible with AGPL-3.0-or-later (ADR-008). `deny.toml` allows the Unlicense only for the `ksni` crate.
+- The tray adds 27 crates to `Cargo.lock` (`zbus`, `zvariant` and helpers; `uds_windows` is for Windows only and is not built). All of them, except `ksni`, use MIT or Apache-2.0.
+- RustSec marks `zvariant`, `zvariant_derive` and `zbus_names` 5.x as unmaintained (RUSTSEC-2026-0370, -0371, -0372), because `zbus` 6 merged them. No security advisory applies. `deny.toml` ignores these three IDs with a reason. Remove the entries when `ksni` uses `zbus` 6. If that does not occur, replace `ksni` with an own service on `zbus` 6.
+
+**Binary size:** the release station binary increases from 18.7 MB to 23.7 MB (text segment +3.5 MB, without LTO). Most of this is `zbus` generic code.
+
+**Behaviour:**
+- The icon shows one of four states: Ready (no session runs), Session runs, Session paused, and Camera lost (the selected camera is lost; this state has priority and asks for attention). The tray task reads the session status from the latest `state` message of the stream hub and the camera link status once per second. It never sends to the session actor (A4, A5).
+- The menu shows the state, Open UI and Quit. A click on the icon also opens the UI. Open UI uses the same browser call as the start (ADR-007).
+- Quit and Ctrl-C stop the station in the same way: the session actor commits the open session data, checkpoints the WAL, closes the history library and stops. A session that was open shows as `recovered` at the next start (docs/12 §2).
+- `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Tests and the Playwright stations use this. When no D-Bus session bus or no StatusNotifierWatcher is available, the station logs one warning and continues without a tray.
+
+**Consequences:**
+- Windows and macOS have no tray yet (docs/21 Q-PLAT-2). `tray-icon` (native Win32 tray, no GTK on Windows) is the first candidate for Windows. The pure tray model in `oosst-station/src/tray.rs` stays the same for each platform.
+- Tray texts are English only. They are not in the UI i18n catalogue.
+
+## ADR-012 - LAN access, roles and pairing
+
+**Decision (2026-11-13):** the station grants roles from the socket peer address and from client tokens. It checks each command and each REST route against one permission table. Pairing uses a PIN or a QR code that the owner starts. HTTPS stays optional (docs/21 Q-NET-1). Change `m7-network-pairing` implements this ADR in steps. `docs/17` §2 tells what the station does now.
+
+**Roles:**
+- A client is `owner` only when its socket peer address is loopback and the `Origin` and `Host` checks pass (docs/14 §9). The station does not read `X-Forwarded-For`, `Forwarded` or other headers for this decision. A reverse proxy on the same host therefore makes each client `owner`. Do not put the station behind a proxy.
+- A non-loopback peer needs a valid client token. Its role is the role stored with the token: `coach` or `viewer`. A remote client never gets `owner`.
+- A non-loopback peer without a token gets only the UI files, `GET /api/v1/info` and the pairing endpoints. Each other route gives 401 `unauthorized`.
+
+**Permission table:**
+- One static table in the station gives the allowed roles of each command name (docs/17 §3.7) and of each REST route.
+- A REST route has one of four classes: `public` (no role necessary), `read` (each role), `coach` (owner and coach) and `owner` (owner only).
+- The station refuses a command or a route that has no table entry, unless the client is `owner`. Thus a new route or command is owner-only until somebody adds it to the table.
+- The WebSocket `cmd` and `POST /api/v1/session/action` use the same check in `session_api::command`. A refused `cmd` gets `ack` with `error.code` `not_allowed`. A refused REST request gets 403 `not_allowed`.
+- A coach can change settings, except the keys `network.*` and `station.*`, and except the Data endpoints (M8).
+- `welcome.data.permissions` lists the command names that the client can send. The UI uses the list to hide controls. The UI is never the enforcement.
+
+**Pairing:**
+- The owner starts a pairing and chooses the role. The station makes a 6-digit PIN and a one-time token. Both are valid for `network.pairing_ttl_s` (default 300 s).
+- The remote client cannot choose its role. A pairing request that names a role gets 400 `invalid_args`.
+- 5 wrong PINs end the pairing. The station accepts 1 PIN attempt per second per IP address. An attempt within 1 s of the last attempt from the same address gets 429 without a PIN check.
+- The station keeps the open pairings in memory, in a module with an injected clock and random source. PINs and tokens come from the OS random source.
+
+**Client tokens:**
+- A client token is a 128-bit random value. The station stores only its SHA-256 hash in the table `paired_client` (docs/16 §4.5). A slow password hash is not necessary, because the token has 128 random bits. The comparison is constant time.
+- The client keeps the token in localStorage (`oosst.v1.client_token`). It sends the token in `hello.data.token` and in the `Authorization: Bearer` header.
+- An `<img>` or `<audio>` element cannot send an `Authorization` header. Pairing completion therefore also sets the cookie `oosst_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). The station accepts the cookie for GET requests only. A state-changing request needs the `Bearer` header and must pass the `Origin` check. *Refined 2026-11-15:* the cookie has `Max-Age` 1 year, so it stays after a browser restart. Revoke refuses it at once.
+- The owner can revoke a client. Revoke deletes the row and closes the open sockets of that client with `error` `revoked`.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Owner from the peer address plus the `Origin`/`Host` checks | **Selected.** A remote client cannot make a loopback socket. |
+| Owner from a header (`X-Forwarded-For`) or from a client claim | Rejected: a remote client can send each header. |
+| A test flag that treats loopback as remote | Rejected: a flag like this can weaken the owner rule in a release build. Tests that need another role use a test-only seam that exists only in the test build. |
+| User accounts with passwords | Rejected: out of scope for v1 (docs/00). |
+| Tokens stored in clear text | Rejected: a copy of the library would give access. |
+| Mandatory HTTPS | Rejected for v1 (Q-NET-1). FR-NET-007 adds optional HTTPS in M9. |
+
+**Consequences:**
+- The UI hides controls from `welcome.data.permissions`. The station refuses the command also when a client sends it without the UI.
+- A downgrade of the library loses only the pairings.
+- Existing installations keep `network.lan_enabled` false. Nothing changes until the owner turns LAN access on.
+
+## ADR-013 - mDNS, QR code and network-interface libraries
+
+**Decision (2026-11-13):** for LAN access (ADR-012, FR-NET-001, FR-NET-003, FR-NET-004) the station uses these crates. The station adds each crate with the task that first uses it. `cargo deny check` must pass at that time.
+
+| Crate | Use | Licence (crates.io, 2026-11-13) |
+|---|---|---|
+| `mdns-sd` 0.21 | Pure-Rust mDNS/DNS-SD responder for `_oosst._tcp` | Apache-2.0 OR MIT |
+| `qrcode` 0.14 | QR code as SVG, made on the station (`qr_svg`, docs/17 §4.8) | MIT OR Apache-2.0 |
+| `if-addrs` 0.15 | List of the network interfaces and their addresses | MIT OR BSD-3-Clause |
+| `sha2` | SHA-256 of the client tokens | MIT OR Apache-2.0 |
+
+**Reason:**
+- All four licences are on the `deny.toml` allow list and are compatible with AGPL-3.0-or-later (ADR-008).
+- All four are pure Rust. They need no system library and no `-dev` package.
+- The station makes the QR SVG, so the web UI needs no QR library.
+- `sha2` is already in `Cargo.lock` as a dependency of other crates.
+
+**mDNS and A14:**
+- The station sends mDNS packets only while `network.lan_enabled` and `network.mdns` are both true.
+- mDNS sends link-local multicast to `224.0.0.251` and `ff02::fb`, port 5353. A router does not forward these packets. The station does not connect to a remote host.
+- Thus mDNS is not an outbound network connection in the sense of A14 and NFR-SEC-002. The owner turns LAN access on explicitly.
+
+**Interface list:**
+- A background task reads the interface list every 10 s and replaces the `Host` and `Origin` allow-lists atomically. A DHCP change thus works without a restart.
+
+**Station (2026-11-15):**
+- `mdns-sd` 0.21.7 is used without its default features, with the feature `logging` only. The station uses the blocking API, so the `async` feature is not necessary. The crate adds `flume`, `socket-pktinfo`, `spin`, `lock_api` and `scopeguard` (MIT, or MIT OR Apache-2.0). `cargo deny check` passes.
+- The responder announces IPv4 addresses only, without loopback. It updates the addresses itself (`enable_addr_auto`) and checks the interfaces every 10 s.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| `mdns-sd` | **Selected**: pure Rust, responder and browser, maintained |
+| Avahi over D-Bus | Rejected: Linux only, needs the Avahi daemon |
+| QR code drawn in the web UI | Rejected: a second library in the web bundle, and the QR payload must leave the station anyway |
+| `local-ip-address` | Not selected: `if-addrs` gives each interface with its addresses and netmask, which is sufficient |
+
+## ADR-014 - Held runs in the core trace and in the aim stream
+
+**Decision (2026-11-16):** after the post-shot window, the trace is held until the re-arm rule of docs/08 §7 releases it. While the trace is held, the core `LiveTrace` keeps the aim samples inside the canvas as **held runs**. The station records them in the `aim.v1` stream. Each aim sample of a camera session is thus in the stream, also while the trace is held.
+
+**Reason:**
+- The run boundaries are domain logic (A1, A2). A gap longer than `trace.trace_gap_ms` starts a new held run. The WASM trace of the client gets the same rule.
+- A shot that the user promotes while the trace is held needs its own samples (FR-TRK-002, docs/09 §5.3). Before this decision, the station dropped these samples, and the promoted shot showed the trace of the shot before it.
+- The session actor stays the single writer (A5). It keeps the time span of each run and the recorded samples of the last 120 s in memory. A promote does not read the database.
+
+**Consequences:**
+- The `aim.v1` stream has more samples. At 100 fps a sample is 28 bytes, about 2.8 KB/s while the trace is held.
+- The live display does not change. The held runs are not drawn.
+- There is no schema change. A held run is a stream segment with its own `episode_start_us`.
+- Sessions recorded before this decision have no held runs. Their promoted shots are not repaired.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Held runs in the core trace | **Selected**: one rule for the station and the client (A1) |
+| The station keeps the dropped samples | Rejected: the run boundaries are domain logic |
+| Read the samples of a promoted shot from the database | Rejected: the actor must not wait for storage (A5) |
+
+## ADR-015 - Browser signal output
+
+**Status:** accepted (2026-11-19). Proposed on 2026-11-17 (FR-MOD-004, change `m7-modes-presets`). The manual test of task 10.3 passed on 2026-11-19.
+
+**Decision:** each client plays the signals of a session itself. The station never plays a signal. The client schedules each `signal.cue` at its cue time, converted to the client clock with the ping/pong offset (`17` §3.8). Beeps use the Web Audio API. Voice cues use the Web Speech API (speech synthesis). The light frame is a frame on the live view. The product ships no recorded voice clips in M7.
+
+**Rules:**
+- The client converts `t_us` to its clock as `t_us + session_offset_us − offset` (`17` §3.9). When a new clock sample changes this time by more than 2 ms before the cue time, the client schedules the cue again.
+- A beep starts on the Web Audio clock. The client maps its clock to the audio clock with `AudioContext.getOutputTimestamp()`, so the output latency of the audio device is included. The beep patterns are in `12` §3.3.
+- The ±20 ms rule of FR-MOD-004 applies to the scheduled start of a beep and of a light frame. Speech synthesis has a start delay that the client cannot control. Voice cues therefore have a lower accuracy.
+- **Autoplay rule.** A browser starts audio only after a user gesture on the page. Until the first gesture, the client shows the button "Turn on sound". The first click, touch or key press on the page turns the sound on.
+- The client counts each cue that it cannot play, with a reason, and shows the count (A10). Examples: the sound is not on yet, the browser has no Web Audio, the cue came too late.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| The client schedules the cue with the clock offset | **Selected**: the network delay does not go into the ±20 ms budget |
+| The station sends the cue at its time, and the client plays it at once | Rejected: the network jitter goes straight into the ±20 ms budget |
+| The station plays the signals on the station computer | Rejected: the station has no audio output, and a remote client needs its own signals |
+| `<audio>` elements with recorded beep files | Rejected: an `<audio>` element has no exact start time |
+| Recorded voice clips | Not in M7: speech synthesis is the documented fallback (`12` §3.3). A later change can add clips |
+
+**Consequences:**
+- Two clients on one station play a cue within the clock-offset error of each client.
+- A client that has no gesture yet plays no beep. It shows the light frame and counts the beep.
+- E2E tests do not listen to audio. They compare the scheduled times of two clients.
+
+## ADR-016 - Rank order of the LAN addresses and the QR code host
+
+**Decision (2026-11-19, FR-NET-003, FR-SET-008, change `qr-address-selection`):** the station puts its LAN addresses in a rank order. The QR codes use the address that the owner selects in `network.qr_host`, else the first address of the rank order.
+
+**Problem:** the station sorted the LAN host names as text. On a laptop with Docker, the QR code used `172.17.0.1` (`docker0`). A phone on Wi-Fi could not open that address.
+
+**Rank order:** the sort key is the kind, the route metric, the interface name and the address.
+
+| Rank | Kind | Rule |
+|---|---|---|
+| 0 | `default_route` | The interface has an IPv4 default route in `/proc/net/route` (destination and mask `00000000`, flag `RTF_UP`). A lower metric comes first. |
+| 1 | `lan` | Another IPv4 address that is not loopback. |
+| 2 | `virtual` | The interface name starts with `docker`, `br-`, `veth`, `virbr`, `vmnet`, `vboxnet`, `lxcbr`, `lxdbr`, `podman`, `cni`, `flannel` or `cali`, or the address is link-local (`169.254.0.0/16`). |
+| 3 | `mdns` | `<first label of the host name>.local`. |
+| 4 | `host_name` | The host name. |
+
+- The refresh task of ADR-013 reads the route table with the interface list, every 10 s. The request path does no system call.
+- One address on two interfaces is listed once, with its best rank.
+- When the station cannot read `/proc/net/route`, no address gets rank 0, and the station logs a warning. Only Linux has this file (Q-PLAT-2).
+
+**QR code host:**
+- `network.qr_host` holds an IPv4 address or a host name, without the port. `null` is "Automatic". It applies live.
+- When the station has the selected host now, both QR codes use it. Else they use the first address of the rank order. A missing host does not stop a pairing.
+- The station does not refuse a host that it does not have now, because DHCP can change the addresses.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Default route first, then a prefix list, plus an owner choice | **Selected**: correct for unknown interface names, and the owner can correct it |
+| A prefix list only | Rejected: an unknown virtual interface name still sorts as text |
+| A test connection from a remote device to each address | Rejected: the station has no remote peer, and A14 forbids outbound connections |
+| A `host` field on `POST /api/v1/pairing/start` only | Rejected: the URL QR code also needs it, and the owner must select it again after each reload |
+| Store the interface name | Rejected: the owner sees URLs, and `<host>.local` has no interface |
+
+**Consequences:**
+- The order of `urls` in `GET /api/v1/network` changes. Clients must not depend on the order (`17` §5).
+- A VPN interface such as `wg0` gets rank 1. The owner can select another address.
+- A station build before this change refuses a settings file with `network.qr_host` (appendix A).

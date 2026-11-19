@@ -77,7 +77,8 @@ fn name(value: &impl serde::Serialize) -> String {
     json!(value).as_str().unwrap_or_default().to_owned()
 }
 
-fn utc_from_unix_ms(ms: u128) -> String {
+/// ISO-8601 UTC text with milliseconds (docs/16 §4).
+pub fn utc_from_unix_ms(ms: u128) -> String {
     let ms = i64::try_from(ms).unwrap_or(i64::MAX);
     let seconds = ms.div_euclid(1000);
     let days = seconds.div_euclid(86_400);
@@ -406,8 +407,14 @@ fn upsert_shot(
     } else {
         0
     };
-    let interp =
-        text(&json!({"pos_approx": shot.pos_approx, "timing_approx": shot.timing_approx}))?;
+    // docs/16 §4.3 `interp_json` (FR-SHOT-008, docs/09 §7 step 5).
+    let interp = text(&json!({
+        "pos_approx": shot.pos_approx,
+        "timing_approx": shot.timing_approx,
+        "seq_a": shot.interp.map(|interp| interp.seq_a),
+        "seq_b": shot.interp.map(|interp| interp.seq_b),
+        "weight": shot.interp.map(|interp| interp.weight),
+    }))?;
     let kind = name(&shot.kind);
     let shot_id: String = transaction
         .query_row(
@@ -504,7 +511,14 @@ fn upsert_sound_event(
         "shot_number": event.shot_id.map(|shot| shot + 1),
     });
     let detail = text(&detail)?;
-    let features = text(event.features.as_ref().unwrap_or(&json!({})))?;
+    // FR-SHOT-010: `features_json` also keeps the envelope window. The
+    // session state has no envelopes, so a recovered session has none in
+    // memory: the update then keeps the stored envelope.
+    let mut features = event.features.clone().unwrap_or_else(|| json!({}));
+    if let (Some(envelope), Some(map)) = (&event.envelope, features.as_object_mut()) {
+        map.insert("envelope".to_owned(), json!(envelope));
+    }
+    let features = text(&features)?;
     let row = format!(
         "{detail}|{features}|{:?}|{:?}",
         event.similarity, event.reason
@@ -517,7 +531,12 @@ fn upsert_sound_event(
             "INSERT INTO sound_event(id,session_id,number,t_onset_us,features_json,similarity,decision,reason,
                 shot_id,snippet_attachment_id,detail_json)
             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,(SELECT id FROM shot WHERE session_id=?2 AND number=?9),NULL,?10)
-            ON CONFLICT(session_id,number) DO UPDATE SET features_json=excluded.features_json,
+            ON CONFLICT(session_id,number) DO UPDATE SET features_json=CASE
+                    WHEN json_type(excluded.features_json,'$.envelope') IS NULL
+                        AND json_type(sound_event.features_json,'$.envelope') IS NOT NULL
+                    THEN json_set(excluded.features_json,'$.envelope',
+                        json(json_extract(sound_event.features_json,'$.envelope')))
+                    ELSE excluded.features_json END,
                 similarity=excluded.similarity,decision=excluded.decision,reason=excluded.reason,
                 shot_id=excluded.shot_id,
                 detail_json=excluded.detail_json",

@@ -142,6 +142,14 @@ impl AimingMachine {
         self.state
     }
 
+    /// Takes the next episode index for an episode that the station
+    /// stores outside the machine: the run of a promoted shot (FR-TRK-002).
+    pub fn allocate_index(&mut self) -> u64 {
+        let index = self.next_index;
+        self.next_index += 1;
+        index
+    }
+
     /// True while an episode is open (TRACKING or HOLD_LOST).
     pub fn in_episode(&self) -> bool {
         self.episode.is_some()

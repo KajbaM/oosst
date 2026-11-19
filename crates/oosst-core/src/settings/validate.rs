@@ -7,7 +7,7 @@
 //! `enum`, `type`, `minimum`, `maximum`, `exclusiveMinimum`,
 //! `exclusiveMaximum`, `minItems`, `maxItems`, `items`, `uniqueItems`,
 //! `properties`, `additionalProperties`, `required`, plus the OOSST
-//! extensions `x-odd` and `x-format: "color-hex"`.
+//! extensions `x-odd`, `x-format: "color-hex"` and `x-format: "lan-host"`.
 
 use super::resolve;
 use serde_json::Value;
@@ -101,10 +101,18 @@ fn check(root: &Value, node: &Value, value: &Value, path: &str, errors: &mut Vec
             check_number(node, number.as_f64().unwrap_or(f64::NAN), path, errors)
         }
         Value::String(text) => {
+            check_length(node, text, path, errors);
             if node.get("x-format").and_then(Value::as_str) == Some("color-hex")
                 && !is_hex_color(text)
             {
                 errors.push(format!("{path}: `{text}` is not a #rrggbb colour"));
+            }
+            if node.get("x-format").and_then(Value::as_str) == Some("lan-host")
+                && !is_lan_host(text)
+            {
+                errors.push(format!(
+                    "{path}: `{text}` is not an IPv4 address or host name without a port"
+                ));
             }
         }
         Value::Array(items) => check_array(root, node, items, path, errors),
@@ -139,6 +147,21 @@ fn check_number(node: &Value, number: f64, path: &str, errors: &mut Vec<String>)
         && (number.fract() != 0.0 || number % 2.0 == 0.0)
     {
         errors.push(format!("{path}: {number} must be an odd integer"));
+    }
+}
+
+/// `minLength` and `maxLength` count characters, not bytes.
+fn check_length(node: &Value, text: &str, path: &str, errors: &mut Vec<String>) {
+    let len = text.chars().count() as u64;
+    if let Some(min) = node.get("minLength").and_then(Value::as_u64) {
+        if len < min {
+            errors.push(format!("{path}: needs at least {min} characters"));
+        }
+    }
+    if let Some(max) = node.get("maxLength").and_then(Value::as_u64) {
+        if len > max {
+            errors.push(format!("{path}: allows at most {max} characters"));
+        }
     }
 }
 
@@ -219,6 +242,26 @@ fn same(a: &Value, b: &Value) -> bool {
 
 fn is_hex_color(text: &str) -> bool {
     text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// An IPv4 address in dotted form, or a host name: 1 to 253 characters,
+/// labels of `a-z`, `A-Z`, `0-9` and `-` that do not start or end with
+/// `-`. A port, a scheme or a path is refused.
+fn is_lan_host(text: &str) -> bool {
+    if text.parse::<std::net::Ipv4Addr>().is_ok() {
+        return true;
+    }
+    !text.is_empty()
+        && text.len() <= 253
+        && text.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
 }
 
 fn short(value: &Value) -> String {

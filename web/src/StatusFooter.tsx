@@ -1,7 +1,8 @@
-import { footerItems, type StationStatus } from './stationStatus';
+import { footerItems, type StationPerf, type StationStatus } from './stationStatus';
 import type { StreamStatus } from './stream';
 import type { Snapshot } from './types';
 import './StatusFooter.css';
+import { t } from './i18n';
 
 interface Props {
   connected: boolean;
@@ -11,13 +12,16 @@ interface Props {
   /** Tracking quality of the live trace (simulator sessions), percent. */
   traceTrackingPct: number | null;
   tracePoints: number;
+  /** The newest station `perf` message (FR-NET-005). */
+  perf?: StationPerf | null;
 }
 
 /**
  * Footer on every view (FR-UI-001, docs/13 §2): capture/processing rate,
- * drops over 60 s, tracking quality (FR-TRK-005), vision latency,
- * calibration, microphone, storage and clients. Each item turns amber or
- * red past its `ui.footer.*` threshold.
+ * drops over 60 s, tracking quality (FR-TRK-005), pipeline latency, CPU,
+ * calibration, microphone, storage and clients. The station `perf` channel
+ * (FR-NET-005) gives the rates, drops, tracking, latency and CPU. Each item
+ * turns amber or red past its `ui.footer.*` threshold.
  */
 export default function StatusFooter({
   connected,
@@ -26,6 +30,7 @@ export default function StatusFooter({
   status,
   traceTrackingPct,
   tracePoints,
+  perf = null,
 }: Props) {
   const items = footerItems({
     samples: status.samples,
@@ -35,15 +40,20 @@ export default function StatusFooter({
     connected,
     traceTrackingPct,
     now_ms: Date.now(),
+    perf,
   });
   const level = status.doc?.audio.level_dbfs;
   const meter =
     typeof level === 'number' && status.doc?.audio.running ? Math.max(0, Math.min(1, (level + 60) / 60)) : 0;
   return (
-    <footer className="status-footer" aria-label="Station status">
+    <footer className="status-footer" aria-label={t('status.stationStatus')}>
       <span>
         <i className={`footer-indicator ${connected ? 'active' : ''}`} />{' '}
-        {connected ? 'STREAMING' : streamStatus?.state === 'reconnecting' ? 'RECONNECTING' : 'DISCONNECTED'}
+        {connected
+          ? t('status.streaming')
+          : streamStatus?.state === 'reconnecting'
+            ? t('status.reconnecting')
+            : t('status.disconnected')}
       </span>
       {connected && streamStatus?.e2eP50Ms != null && (
         <span
@@ -53,17 +63,19 @@ export default function StatusFooter({
               : 'ok'
           }`}
           data-footer="latency"
-          title="Live latency from sample time to this screen (p50 / p95), docs/17 §3.8"
+          title={t('status.liveLatencySampleTime')}
         >
-          LATENCY{' '}
+          {t('status.latency')}{' '}
           <strong>
-            {Math.round(streamStatus.e2eP50Ms)} / {Math.round(streamStatus.e2eP95Ms ?? streamStatus.e2eP50Ms)}{' '}
-            ms
+            {t('status.latencyValue', {
+              p50: Math.round(streamStatus.e2eP50Ms),
+              p95: Math.round(streamStatus.e2eP95Ms ?? streamStatus.e2eP50Ms),
+            })}
           </strong>
         </span>
       )}
       <span>
-        TRACE SAMPLES <strong>{tracePoints}</strong>
+        {t('status.traceSamples')} <strong>{tracePoints}</strong>
       </span>
       {items.map((item) => (
         <span
@@ -82,7 +94,7 @@ export default function StatusFooter({
         </span>
       ))}
       <span className="footer-right">
-        {snapshot.input_mode === 'camera' ? 'CAMERA · LIVE AIM' : 'SIMULATED AIM TRACE · 30 FPS'}
+        {snapshot.input_mode === 'camera' ? t('status.cameraLiveAim') : t('status.simulatedAimTrace30')}
       </span>
     </footer>
   );

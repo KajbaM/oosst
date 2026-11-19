@@ -1,0 +1,120 @@
+/* Calibration wizard (FR-CAL-007, docs/13 §7.5). */
+.calibration-wizard {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 11px;
+}
+.calibration-wizard h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.wizard-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.wizard-start p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+.wizard-start label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wizard-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.wizard-preview {
+  flex: 1 1 320px;
+  max-width: 640px;
+  margin: 0;
+}
+.wizard-preview figcaption {
+  padding: 24px 12px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.wizard-panel {
+  flex: 1 1 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wizard-steps li {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+}
+.wizard-steps .wizard-step-active {
+  color: var(--paper);
+  border-color: var(--lime);
+}
+.wizard-steps .wizard-step-passed {
+  color: var(--lime);
+}
+.wizard-screen {
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.wizard-screen h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--paper);
+}
+.wizard-screen p {
+  margin: 4px 0;
+}
+.wizard-instruction {
+  color: var(--paper);
+  font-size: 12px;
+}
+.wizard-waiting {
+  color: var(--muted);
+}
+.wizard-result {
+  font-variant-numeric: tabular-nums;
+}
+.wizard-checks,
+.wizard-list {
+  margin: 6px 0;
+  padding-left: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.wizard-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wizard-pass {
+  color: var(--lime);
+}
+.wizard-fail {
+  color: var(--orange);
+}
+.wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

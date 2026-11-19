@@ -105,6 +105,47 @@ pub struct SessionState {
     pub(crate) eliminations: BTreeSet<u32>,
 }
 
+/// Builds the run plan of `preset` (docs/12 §3.1, §3.4). The initial target
+/// is the first phase's `target_id`, else `session_target_id`. A phase whose
+/// target differs from the previous target gets a target swap before it.
+/// Returns the initial target and the plan.
+pub(crate) fn build_plan(preset: &Preset, session_target_id: &str) -> (String, Vec<PlanStep>) {
+    let initial_target = preset
+        .phases
+        .first()
+        .and_then(|p| p.target_id.clone())
+        .unwrap_or_else(|| session_target_id.to_owned());
+    let mut plan = Vec::new();
+    let mut target = initial_target.clone();
+    for (phase_index, phase) in preset.phases.iter().enumerate() {
+        let phase_target = phase
+            .target_id
+            .clone()
+            .unwrap_or_else(|| initial_target.clone());
+        if phase_target != target {
+            plan.push(PlanStep::TargetSwap {
+                from: target.clone(),
+                to: phase_target.clone(),
+            });
+            target = phase_target.clone();
+        }
+        plan.push(PlanStep::Phase {
+            phase_index,
+            target_id: phase_target,
+        });
+    }
+    (initial_target, plan)
+}
+
+/// The `duration_s` limit of a phase without windows, in µs: only when
+/// `end_when` has `time` (docs/12 §3.1).
+pub(crate) fn duration_limit(phase: &Phase) -> Option<i64> {
+    phase
+        .duration_s
+        .filter(|_| phase.ends_on(EndCondition::Time))
+        .map(secs_to_us)
+}
+
 /// Applies one event to a state: `(state', effects)` or an error with the
 /// input state untouched (FR-MOD-001, docs/16 §4.3 event sourcing).
 pub fn apply(
@@ -142,30 +183,7 @@ impl SessionState {
             out_of_window_override: settings.out_of_window_policy,
             discard_undo_us: i64::from(settings.discard_undo_s) * 1_000_000,
         };
-        let initial_target = preset
-            .phases
-            .first()
-            .and_then(|p| p.target_id.clone())
-            .unwrap_or_else(|| config.target_id.clone());
-        let mut plan = Vec::new();
-        let mut target = initial_target.clone();
-        for (phase_index, phase) in preset.phases.iter().enumerate() {
-            let phase_target = phase
-                .target_id
-                .clone()
-                .unwrap_or_else(|| initial_target.clone());
-            if phase_target != target {
-                plan.push(PlanStep::TargetSwap {
-                    from: target.clone(),
-                    to: phase_target.clone(),
-                });
-                target = phase_target.clone();
-            }
-            plan.push(PlanStep::Phase {
-                phase_index,
-                target_id: phase_target,
-            });
-        }
+        let (initial_target, plan) = build_plan(&preset, &config.target_id);
         let mut state = Self {
             rules,
             status: SessionStatus::Created,
@@ -275,10 +293,7 @@ impl SessionState {
             return Some(schedule.end_us);
         }
         let (_, phase) = self.step_phase(run.step)?;
-        phase
-            .duration_s
-            .filter(|_| phase.ends_on(EndCondition::Time))
-            .map(|d| secs_to_us(d) + run.extended_us)
+        duration_limit(phase).map(|d| d + run.extended_us)
     }
 
     pub(crate) fn set_status(&mut self, to: SessionStatus, t: i64, fx: &mut Vec<Effect>) {
@@ -373,15 +388,7 @@ impl SessionState {
                     to: to.clone(),
                     t_us: t,
                 });
-                run.timeline.push(TimelineItem {
-                    anchor: schedule::Anchor::At(0),
-                    event: TimelineEvent::Cue {
-                        signal_type: super::SignalType::Voice,
-                        value: "change_target".into(),
-                        implicit: true,
-                    },
-                    done: false,
-                });
+                run.timeline = schedule::target_swap_timeline();
                 self.current_target_id = to;
             }
         }

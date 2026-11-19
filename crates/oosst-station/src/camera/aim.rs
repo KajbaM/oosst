@@ -10,6 +10,7 @@
 use super::{CameraCalibration, CameraSettingsStore};
 use oosst_core::geometry::{AimPosition, AimTransform, CalibrationParams, ScaleParams};
 use oosst_core::settings::ScaleMode;
+use oosst_core::vision::ScaleHints;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -62,9 +63,95 @@ impl CameraSettingsStore {
         });
     }
 
+    /// Writes the zero and a locked scale of a new current version to the
+    /// camera calibration of the selected camera and the target, so the
+    /// settings file agrees with the version (docs/10 §8). Does nothing
+    /// without such a camera calibration.
+    pub fn mirror_version(
+        &self,
+        target_id: &str,
+        params: &CalibrationParams,
+    ) -> Result<(), String> {
+        let Some(device_id) = self.snapshot().selected_device_id else {
+            return Ok(());
+        };
+        let key = super::calibration_key(&device_id, target_id);
+        if !self.snapshot().calibrations.contains_key(&key) {
+            return Ok(());
+        }
+        self.update(|settings| {
+            let Some(camera) = settings.calibrations.get_mut(&key) else {
+                return;
+            };
+            [camera.zero_x_mm, camera.zero_y_mm] = params.zero_mm;
+            if let ScaleParams {
+                mode: ScaleMode::Locked,
+                s_locked: Some(s),
+                r_ref_mm,
+                ..
+            } = params.scale
+            {
+                camera.px_per_nominal_mm = s;
+                if let Some(r_ref) = r_ref_mm {
+                    camera.radius_px = Some(s * r_ref);
+                }
+            }
+        })
+    }
+
     /// The current calibration version of the target, if one is loaded.
     pub fn calibration_version(&self, target_id: &str) -> Option<Arc<CalibrationVersion>> {
         self.versions.load().get(target_id).cloned()
+    }
+
+    /// All current versions. The vision thread compares the `Arc` to see a
+    /// new version; it never reads the library (A4).
+    pub(crate) fn calibration_versions(&self) -> Arc<CalibrationVersions> {
+        self.versions.load_full()
+    }
+
+    /// The scale hints of the tracker for the camera and the target in a
+    /// W×H frame (docs/10 §4.2, FR-CAL-004). A locked scale of the current
+    /// version gives the expected radius s_locked × R_ref. Else the camera
+    /// calibration gives it. A camera calibration of another frame size
+    /// gives no hints. While the scale lock measures the radius, the
+    /// tracker does not hold it.
+    pub(crate) fn tracker_scale(
+        &self,
+        device_id: &str,
+        target_id: Option<&str>,
+        (width, height): (u32, u32),
+        measure_radius: bool,
+    ) -> ScaleHints {
+        let Some(target_id) = target_id else {
+            return ScaleHints::default();
+        };
+        let Some(camera) = self
+            .calibration_for(device_id, target_id)
+            .filter(|c| c.image_width == width && c.image_height == height)
+        else {
+            return ScaleHints::default();
+        };
+        let locked =
+            self.calibration_version(target_id)
+                .and_then(|version| match version.params.scale {
+                    ScaleParams {
+                        mode: ScaleMode::Locked,
+                        s_locked: Some(s),
+                        r_ref_mm: Some(r_ref),
+                        ..
+                    } if s > 0.0 && r_ref > 0.0 => Some((s, s * r_ref)),
+                    _ => None,
+                });
+        let (px_per_mm, radius_px) = match locked {
+            Some((s, radius)) => (s, Some(radius)),
+            None => (camera.px_per_nominal_mm, camera.radius_px),
+        };
+        ScaleHints {
+            r_expected: radius_px.filter(|_| !measure_radius),
+            radius_locked: radius_px.is_some() && !measure_radius,
+            px_per_mm: Some(px_per_mm),
+        }
     }
 
     /// The transform of the current version for the camera and the target
@@ -169,5 +256,55 @@ mod tests {
         // A frame of another size has no calibrated centre.
         assert_eq!(store.calibrated_centres(camera, 640, 480), json!([]));
         assert_eq!(store.calibrated_centres("other", 96, 96), json!([]));
+    }
+
+    /// docs/10 §4.2: the locked scale of the current version gives the
+    /// expected radius s_locked × R_ref and the radius gate (FR-CAL-004).
+    #[test]
+    fn fr_cal_004_tracker_radius_comes_from_the_locked_scale_of_the_version() {
+        let store = CameraSettingsStore::with_test_frames(&[]);
+        let camera = "synthetic-audio-camera";
+        let target = Some("issf_10m_air_pistol");
+        // The settings-file calibration has no radius: no gate.
+        let scale = store.tracker_scale(camera, target, (96, 96), false);
+        assert_eq!(scale.r_expected, None);
+        assert!(!scale.radius_locked);
+        assert_eq!(scale.px_per_mm, Some(1.0));
+        let version = |mode| CalibrationVersion {
+            id: "v".to_owned(),
+            params: CalibrationParams {
+                scale: ScaleParams {
+                    mode,
+                    s_locked: Some(2.0),
+                    r_ref_mm: Some(29.75),
+                    ..ScaleParams::default()
+                },
+                ..CalibrationParams::default()
+            },
+        };
+        let before = store.calibration_versions();
+        store.set_calibration_version("issf_10m_air_pistol", version(ScaleMode::Locked));
+        assert!(!Arc::ptr_eq(&before, &store.calibration_versions()));
+        let scale = store.tracker_scale(camera, target, (96, 96), false);
+        assert_eq!(scale.r_expected, Some(59.5));
+        assert!(scale.radius_locked);
+        assert_eq!(scale.px_per_mm, Some(2.0));
+        // The scale lock measures the radius: no gate.
+        let scale = store.tracker_scale(camera, target, (96, 96), true);
+        assert_eq!(scale.r_expected, None);
+        assert!(!scale.radius_locked);
+        // Another frame size, or no target: no hints.
+        assert_eq!(
+            store.tracker_scale(camera, target, (640, 480), false),
+            ScaleHints::default()
+        );
+        assert_eq!(
+            store.tracker_scale(camera, None, (96, 96), false),
+            ScaleHints::default()
+        );
+        // An auto scale keeps the camera calibration.
+        store.set_calibration_version("issf_10m_air_pistol", version(ScaleMode::Auto));
+        let scale = store.tracker_scale(camera, target, (96, 96), false);
+        assert_eq!((scale.r_expected, scale.px_per_mm), (None, Some(1.0)));
     }
 }

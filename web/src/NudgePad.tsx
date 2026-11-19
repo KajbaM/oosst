@@ -7,9 +7,11 @@ import { useShortcutAction } from './shortcuts';
 import type { CameraSettingsSnapshot, Snapshot } from './types';
 import { numberCodec, useViewSetting } from './viewSettings';
 import './NudgePad.css';
+import { t } from './i18n';
 
 type Arrow = 'up' | 'down' | 'left' | 'right';
-type Scope = 'from_now' | 'series' | 'session';
+export type ZeroScope = 'from_now' | 'series' | 'session';
+type Scope = ZeroScope;
 
 const STEPS = enumAt<number>('calibration.nudge_step_mm');
 const stepCodec = numberCodec(Math.min(...STEPS), Math.max(...STEPS), STEPS);
@@ -24,8 +26,14 @@ interface ZeroResponse {
 
 interface Props {
   snapshot: Snapshot;
-  onClose: () => void;
+  /** Absent: the pad has no close button (the Coach calibration panel). */
+  onClose?: () => void;
   onApplied: (session: Snapshot) => void;
+  /**
+   * The scope of a parent scope selector (FR-COACH-008). When it is set,
+   * the pad uses it and does not show its own scope selector.
+   */
+  scope?: ZeroScope;
 }
 
 /**
@@ -34,7 +42,7 @@ interface Props {
  * The station applies the change through the correction path with the
  * chosen scope (default "from now", FR-CAL-014).
  */
-export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
+export default function NudgePad({ snapshot, onClose, onApplied, scope: parentScope }: Props) {
   const notify = useNotify();
   const [step, setStep] = useViewSetting(
     'calibration',
@@ -42,24 +50,38 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
     stepCodec,
     defaultAt<number>('calibration.nudge_step_mm'),
   );
-  const [scope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
+  const [ownScope, setScope] = useState<Scope>(defaultAt<Scope>('calibration.default_scope'));
+  const scope = parentScope ?? ownScope;
   const [zero, setZero] = useState<{ x: number; y: number } | null>(null);
   const [entry, setEntry] = useState({ x: '', y: '' });
   const [busy, setBusy] = useState(false);
   const camera = snapshot.input_mode === 'camera';
 
-  // Current zero: the camera calibration or the session zero.
+  // Current zero: the current calibration version (docs/10 §8), else the
+  // camera calibration, or the session zero.
   useEffect(() => {
     let active = true;
     if (!camera) {
       setZero({ x: snapshot.zero_x_mm ?? 0, y: snapshot.zero_y_mm ?? 0 });
       return;
     }
-    void requestJson<CameraSettingsSnapshot>('/api/v1/settings').then((settings) => {
+    void (async () => {
+      const response = await fetch(
+        `/api/v1/calibration-profiles/current?target_id=${encodeURIComponent(snapshot.target_id)}`,
+      );
+      const current = response.ok
+        ? ((await response.json()) as { version: { params: { zero_mm: [number, number] } } | null })
+        : null;
+      if (current?.version) {
+        const [x, y] = current.version.params.zero_mm;
+        if (active) setZero({ x, y });
+        return;
+      }
+      const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
       const id = settings.selected_device_id;
       const calibration = id ? settings.calibrations[`${id}|${snapshot.target_id}`] : undefined;
       if (active) setZero(calibration ? { x: calibration.zero_x_mm, y: calibration.zero_y_mm } : null);
-    });
+    })();
     return () => {
       active = false;
     };
@@ -80,17 +102,22 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
       onApplied(result.session);
       notify({
         tone: correction.large ? 'warn' : 'success',
-        label: 'Zero changed',
+        label: t('nudge.zeroChanged'),
         key: 'zero',
         text: correction.large
-          ? `Large zero change (${Math.hypot(correction.dx_mm, correction.dy_mm).toFixed(1)} mm). The mount can have moved: do the calibration again.`
-          : `Zero now ${correction.zero_x_mm.toFixed(2)} / ${correction.zero_y_mm.toFixed(2)} mm.`,
+          ? t('nudge.largeZeroChangeMm', {
+              distance: Math.hypot(correction.dx_mm, correction.dy_mm).toFixed(1),
+            })
+          : t('nudge.zeroNowMm', {
+              zero_x_mm: correction.zero_x_mm.toFixed(2),
+              zero_y_mm: correction.zero_y_mm.toFixed(2),
+            }),
       });
     } catch (reason) {
       notify({
         tone: 'error',
-        label: 'Zero change failed',
-        text: reason instanceof Error ? reason.message : 'Zero change failed',
+        label: t('nudge.zeroChangeFailed'),
+        text: reason instanceof Error ? reason.message : t('nudge.zeroChangeFailed'),
       });
     } finally {
       setBusy(false);
@@ -110,7 +137,7 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
       type="button"
       className={`button button-secondary icon-button nudge-${direction}`}
       aria-label={label}
-      title={`${label} (Shift+Arrow)`}
+      title={t('nudge.shiftArrow', { label })}
       disabled={disabled}
       onClick={() => nudge(direction)}
     >
@@ -118,50 +145,64 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
     </button>
   );
   return (
-    <section className="nudge-pad" aria-label="Calibration nudge pad">
+    <section className="nudge-pad" aria-label={t('nudge.calibrationNudgePad')}>
       <header>
-        <strong>Zero</strong>
-        <output aria-label="Current zero" data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
-          {zero ? `${zero.x.toFixed(2)} / ${zero.y.toFixed(2)} mm` : camera ? 'No calibration' : '--'}
+        <strong>{t('nudge.zero')}</strong>
+        <output aria-label={t('nudge.currentZero')} data-zero-x={zero?.x ?? ''} data-zero-y={zero?.y ?? ''}>
+          {zero
+            ? t('nudge.offsetMm', { x: zero.x.toFixed(2), y: zero.y.toFixed(2) })
+            : camera
+              ? t('nudge.noCalibration')
+              : '--'}
         </output>
-        <button type="button" className="close-button" aria-label="Close nudge pad" onClick={onClose}>
-          <X size={15} />
-        </button>
+        {onClose && (
+          <button
+            type="button"
+            className="close-button"
+            aria-label={t('nudge.closeNudgePad')}
+            onClick={onClose}
+          >
+            <X size={15} />
+          </button>
+        )}
       </header>
       <div className="nudge-body">
         <div className="nudge-arrows">
-          {arrow('up', 'Nudge up', <ArrowUp size={15} />)}
-          {arrow('left', 'Nudge left', <ArrowLeft size={15} />)}
-          {arrow('right', 'Nudge right', <ArrowRight size={15} />)}
-          {arrow('down', 'Nudge down', <ArrowDown size={15} />)}
+          {arrow('up', t('nudge.nudgeUp'), <ArrowUp size={15} />)}
+          {arrow('left', t('nudge.nudgeLeft'), <ArrowLeft size={15} />)}
+          {arrow('right', t('nudge.nudgeRight'), <ArrowRight size={15} />)}
+          {arrow('down', t('nudge.nudgeDown'), <ArrowDown size={15} />)}
         </div>
         <div className="nudge-fields">
           <label>
-            Step
+            {t('nudge.step')}
             <select
-              aria-label="Nudge step"
+              data-setting-key="calibration.nudge_step_mm"
+              aria-label={t('nudge.nudgeStep')}
               value={step}
               onChange={(event) => setStep(Number(event.target.value))}
             >
               {STEPS.map((value) => (
                 <option key={value} value={value}>
-                  {value} mm
+                  {t('unit.mmValue', { value: value })}
                 </option>
               ))}
             </select>
           </label>
-          <label>
-            Scope
-            <select
-              aria-label="Zero change scope"
-              value={scope}
-              onChange={(event) => setScope(event.target.value as Scope)}
-            >
-              <option value="from_now">From now</option>
-              <option value="series">Current series</option>
-              <option value="session">Whole session</option>
-            </select>
-          </label>
+          {parentScope === undefined && (
+            <label>
+              {t('nudge.scope')}
+              <select
+                aria-label={t('nudge.zeroChangeScope')}
+                value={scope}
+                onChange={(event) => setScope(event.target.value as Scope)}
+              >
+                <option value="from_now">{t('nudge.now')}</option>
+                <option value="series">{t('nudge.currentSeries')}</option>
+                <option value="session">{t('nudge.wholeSession')}</option>
+              </select>
+            </label>
+          )}
           <form
             className="nudge-entry"
             onSubmit={(event) => {
@@ -173,9 +214,10 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
             }}
           >
             <label>
-              Zx
+              {t('nudge.zx')}
               <input
-                aria-label="Zero X (mm)"
+                data-setting-key="calibration.zero_mm"
+                aria-label={t('nudge.zeroXMm')}
                 type="number"
                 step="0.01"
                 min={zeroBounds.min}
@@ -185,9 +227,10 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
               />
             </label>
             <label>
-              Zy
+              {t('nudge.zy')}
               <input
-                aria-label="Zero Y (mm)"
+                data-setting-key="calibration.zero_mm"
+                aria-label={t('nudge.zeroYMm')}
                 type="number"
                 step="0.01"
                 min={zeroBounds.min}
@@ -197,7 +240,7 @@ export default function NudgePad({ snapshot, onClose, onApplied }: Props) {
               />
             </label>
             <button type="submit" className="button button-secondary" disabled={disabled}>
-              Set zero
+              {t('nudge.setZero')}
             </button>
           </form>
         </div>

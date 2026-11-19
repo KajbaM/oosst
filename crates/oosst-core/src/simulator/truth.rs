@@ -4,7 +4,7 @@
 //! and position of every planned shot, the true sound onsets, the events
 //! and faults, and the true aim path sampled at a fixed step.
 
-use super::scenario::{Event, Scenario, TRUTH_SCHEMA};
+use super::scenario::{Event, Orientation, Scenario, TRUTH_SCHEMA};
 use super::sound::SoundEvent;
 use super::trajectory::{Phase, Trajectory};
 use crate::{score_shot, Target};
@@ -44,6 +44,10 @@ pub struct GroundTruth {
     pub seed: u64,
     pub target_id: String,
     pub px_per_mm: f64,
+    /// Camera mounting orientation (docs/10 §3).
+    pub orientation: Orientation,
+    /// Camera roll φ, degrees (docs/10 §4.5).
+    pub roll_deg: f64,
     pub av_offset_us: i64,
     pub shots: Vec<TruthShot>,
     pub sounds: Vec<SoundEvent>,
@@ -113,6 +117,8 @@ pub fn ground_truth(
         seed: scenario.seed,
         target_id: scenario.target_id.clone(),
         px_per_mm: scenario.px_per_mm,
+        orientation: scenario.orientation.clone(),
+        roll_deg: scenario.camera.roll_deg,
         av_offset_us,
         shots,
         sounds: sounds.to_vec(),

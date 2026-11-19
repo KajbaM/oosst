@@ -5,14 +5,15 @@
 
 use super::episodes::{EpisodeChange, EpisodeConfig, EpisodeTracker};
 use super::view::{unix_ms, AuditRecord, PhaseInfo, SessionActions, Snapshot};
-use super::{Actor, NewSessionSpec};
+use super::{Actor, CommandError, NewSessionSpec};
 use crate::presets;
 use oosst_core::geometry::InterpolationLimits;
 use oosst_core::session::{
-    self, Command as EngineCommand, Effect, SessionConfig, SessionEvent, SessionState,
-    SessionStatus, ShotId, ShotKind,
+    self, Command as EngineCommand, Effect, SessionConfig, SessionEvent, SessionMetaPatch,
+    SessionState, SessionStatus, ShotId, ShotKind,
 };
 use oosst_core::vision::{AimingConfig, EpisodeEndReason};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Instant;
 
@@ -64,7 +65,10 @@ impl Actor {
             .preset_id
             .clone()
             .unwrap_or_else(|| self.settings.session.default_preset.clone());
-        let preset = presets::built_in(&preset_id)?;
+        let preset = match spec.preset.clone() {
+            Some(preset) => *preset,
+            None => presets::built_in(&preset_id)?,
+        };
         crate::target_data(&spec.target_id).ok_or_else(|| "Unknown target id".to_owned())?;
         let discipline = match spec.discipline_id.as_deref() {
             Some(id) => Some(
@@ -103,6 +107,8 @@ impl Actor {
         self.trace_gate = oosst_core::trace::LiveTrace::default();
         self.trace_gate.set_gap_break_us(self.gap_break_us);
         self.trace_gate.set_settings(self.trace_settings)?;
+        self.trace_gate
+            .set_trace_gap_us(Some(i64::from(self.settings.trace.trace_gap_ms) * 1_000));
         self.trace_gate.configure_target(&target);
         self.target = Some(target);
         self.episodes = Some(EpisodeTracker::new(self.episode_config(&spec.input_mode)));
@@ -129,10 +135,18 @@ impl Actor {
             equipment_id: spec.equipment_id,
             discipline_id: spec.discipline_id,
             fire_mode: spec.fire_mode,
+            notes: spec.notes,
+            tags: spec.tags,
+            conditions: spec.conditions,
             ..Snapshot::default()
         };
         self.engine = Some(engine);
-        self.clock_origin = Some(Instant::now());
+        let origin = Instant::now();
+        self.clock_origin = Some(origin);
+        // A scripted scenario runs on session time (docs/19 §4.5).
+        if let Some(simulator) = &self.simulator {
+            simulator.set_script_origin(origin);
+        }
         self.clock_us = 0;
         self.last_aim_us = 0;
         self.pending_shifts.clear();
@@ -149,12 +163,15 @@ impl Actor {
         self.simulator_last_us = 0;
         self.simulator_skipped_shots = 0;
         self.recorded_points.clear();
+        self.runs.clear();
+        self.run_points.clear();
         self.unmatched_snippets.clear();
         self.rejected_snippets = 0;
         self.calibration_version = None;
         self.calibration_event_us = None;
         self.pending_calibration_events.clear();
         self.raw_frame = None;
+        self.drop_wizard();
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())
@@ -182,8 +199,8 @@ impl Actor {
     }
 
     /// A session command (docs/17 §3.7 names) applied to the engine at the
-    /// current session time.
-    pub fn action(&mut self, name: &str, args: &Value) -> Result<(), String> {
+    /// current session time. The error has the docs/17 §3.7 rejection code.
+    pub fn action(&mut self, name: &str, args: &Value) -> Result<(), CommandError> {
         self.refresh_clock();
         let command = match name {
             "session.start" => EngineCommand::Start,
@@ -192,14 +209,14 @@ impl Actor {
             "session.resume" => EngineCommand::Resume,
             "session.end" => EngineCommand::End,
             "session.preview" => EngineCommand::SetPreview {
-                on: bool_arg(args, "on")?,
+                on: bool_arg(args, "on").map_err(CommandError::args)?,
             },
             "session.sighter" => EngineCommand::SetSighter {
-                on: bool_arg(args, "on")?,
+                on: bool_arg(args, "on").map_err(CommandError::args)?,
             },
             "session.phase.next" => EngineCommand::NextPhase,
             "session.discard" => EngineCommand::Discard {
-                confirm: bool_arg(args, "confirm")?,
+                confirm: bool_arg(args, "confirm").map_err(CommandError::args)?,
             },
             "session.discard.undo" => EngineCommand::UndoDiscard,
             "timer.skip" => EngineCommand::Skip,
@@ -208,7 +225,9 @@ impl Actor {
                     .get("seconds")
                     .and_then(Value::as_f64)
                     .filter(|s| s.is_finite() && *s > 0.0)
-                    .ok_or("Argument seconds must be a positive number")?;
+                    .ok_or_else(|| {
+                        CommandError::args("Argument seconds must be a positive number")
+                    })?;
                 EngineCommand::Extend {
                     added_us: (seconds * 1e6) as i64,
                 }
@@ -216,37 +235,108 @@ impl Actor {
             "target.confirm" => EngineCommand::ConfirmTargetSwap,
             "shot.undo" => EngineCommand::Undo,
             "shot.delete" => EngineCommand::Delete {
-                shot_id: shot_arg(args)?,
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
             },
             "shot.restore" => EngineCommand::Restore {
-                shot_id: shot_arg(args)?,
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
+            },
+            "shot.exclude" => EngineCommand::Exclude {
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
+            },
+            "shot.include" => EngineCommand::Include {
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
             },
             "shot.set_kind" => EngineCommand::ChangeKind {
-                shot_id: shot_arg(args)?,
+                shot_id: shot_arg(args).map_err(CommandError::args)?,
                 kind: serde_json::from_value::<ShotKind>(
                     args.get("kind").cloned().unwrap_or_default(),
                 )
-                .map_err(|_| "Argument kind must be match, sighter, practice or calibration")?,
+                .map_err(|_| {
+                    CommandError::args(
+                        "Argument kind must be match, sighter, practice or calibration",
+                    )
+                })?,
             },
             "shot.promote" => {
                 let id = args
                     .get("sound_event_id")
                     .and_then(Value::as_u64)
-                    .ok_or("Argument sound_event_id must be an event id")?;
-                return self.promote(id);
+                    .ok_or_else(|| {
+                        CommandError::args("Argument sound_event_id must be an event id")
+                    })?;
+                return self.promote(id).map_err(CommandError::state);
             }
-            "sim.shot" => return self.simulated_shot(),
-            _ => return Err(format!("Unknown session command {name}")),
+            "sim.shot" => return self.simulated_shot().map_err(CommandError::state),
+            "session.update" => return self.update_meta(args),
+            _ => {
+                return Err(CommandError::new(
+                    "unknown_command",
+                    format!("Unknown session command {name}"),
+                ))
+            }
         };
-        self.apply_command(command)
+        // FR-MOD-008: Confirm needs a scale for the new target. Skip always
+        // continues, with a counted warning.
+        let unscaled = self.swap_without_scale();
+        if matches!(command, EngineCommand::ConfirmTargetSwap) && unscaled.is_some() {
+            return Err(CommandError::state(
+                "The new target has no scale. Lock the camera scale for it, or skip the break",
+            ));
+        }
+        let skip = matches!(command, EngineCommand::Skip);
+        self.try_command(command)?;
+        if let Some(target_id) = unscaled.filter(|_| skip) {
+            self.warn_swap_skip(target_id);
+        }
+        Ok(())
+    }
+
+    /// `session.update` (FR-SES-008): changes the title, notes, tags and
+    /// conditions of the session that the actor holds. A field that the
+    /// args do not give keeps its value.
+    pub(crate) fn update_meta(&mut self, args: &Value) -> Result<(), CommandError> {
+        let args = if args.is_null() { &json!({}) } else { args };
+        let patch = SessionMetaPatch::deserialize(args)
+            .map_err(|error| CommandError::args(error.to_string()))?;
+        self.set_meta(patch)
+    }
+
+    /// Applies a metadata change that the core validator accepts.
+    pub(crate) fn set_meta(&mut self, patch: SessionMetaPatch) -> Result<(), CommandError> {
+        if self.snapshot.session_id.is_none() || self.snapshot.status == "discarded" {
+            return Err(CommandError::state("No session is active"));
+        }
+        patch.validate().map_err(CommandError::meta)?;
+        self.snapshot.apply_meta(patch);
+        self.mark_changed();
+        Ok(())
     }
 
     pub(crate) fn apply_command(&mut self, command: EngineCommand) -> Result<(), String> {
+        self.try_command(command).map_err(|error| error.message)
+    }
+
+    /// Applies an engine command. The error code comes from the engine
+    /// error (docs/17 §3.7).
+    fn try_command(&mut self, command: EngineCommand) -> Result<(), CommandError> {
+        use oosst_core::session::SessionError;
         let t_us = self.clock_us;
-        let engine = self.engine.as_mut().ok_or("No session is active")?;
+        let engine = self
+            .engine
+            .as_mut()
+            .ok_or_else(|| CommandError::state("No session is active"))?;
         let effects = engine
             .apply_mut(&SessionEvent::new(t_us, command))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                let code = match error {
+                    SessionError::UnknownShot(_) => "not_found",
+                    SessionError::DiscardNotConfirmed | SessionError::InvalidExtension => {
+                        "invalid_args"
+                    }
+                    _ => "invalid_state",
+                };
+                CommandError::new(code, error.to_string())
+            })?;
         self.apply_effects(effects);
         self.mark_changed();
         Ok(())
@@ -313,17 +403,26 @@ impl Actor {
                     action,
                     shot_id,
                     t_us,
-                } => self.snapshot.audit.push(AuditRecord {
-                    action: *action,
-                    shot_id: shot_id.0,
-                    t_us: *t_us,
-                    applied_unix_ms: unix_ms(),
-                }),
-                Effect::PhaseStarted { target_id, .. } => {
+                } => {
+                    self.snapshot.audit.push(AuditRecord {
+                        action: *action,
+                        shot_id: shot_id.0,
+                        t_us: *t_us,
+                        applied_unix_ms: unix_ms(),
+                    });
+                    self.on_shot_audit(*action, shot_id.0);
+                }
+                Effect::PhaseStarted {
+                    target_id, kind, ..
+                } => {
                     if *target_id != self.snapshot.target_id {
                         self.switch_target(target_id.clone());
                     }
+                    if *kind != session::StepKind::TargetSwap {
+                        self.end_swap();
+                    }
                 }
+                Effect::TargetSwapRequired { from, to, .. } => self.start_swap(from, to),
                 Effect::Cue {
                     signal_type,
                     value,
@@ -360,6 +459,8 @@ impl Actor {
                 self.end_episode(t_us, EpisodeEndReason::Pause);
             }
             SessionStatus::Ended | SessionStatus::Recovered => {
+                self.end_swap();
+                self.drop_wizard();
                 self.trace_gate.end_episode();
                 self.end_episode(t_us, EpisodeEndReason::SessionEnd);
             }
@@ -413,6 +514,7 @@ impl Actor {
     /// The session is gone (cancelled or discard committed): back to idle,
     /// keeping the last target and input mode for the next dialog.
     pub(crate) fn close_session(&mut self) {
+        self.drop_wizard();
         self.engine = None;
         self.episodes = None;
         self.trace_gate.reset();
@@ -423,6 +525,8 @@ impl Actor {
         };
         self.clock_origin = None;
         self.recorded_points.clear();
+        self.runs.clear();
+        self.run_points.clear();
         self.pending_shifts.clear();
         self.shot_points.clear();
     }
@@ -521,12 +625,14 @@ impl Actor {
             self.snapshot.rejections.insert(key, *count);
         }
         self.snapshot.summary = Some(summary);
+        self.snapshot.elimination_points = session::elimination_points(engine);
         self.snapshot.actions = available_actions(engine);
         self.snapshot.phase_accepts_shots = Some(engine.current_step.is_some_and(|step| {
             engine
                 .step_phase(step)
                 .is_some_and(|(_, phase)| phase.accept_shots && phase.shot_kind.is_some())
         }));
+        self.sync_swap();
     }
 }
 

@@ -93,7 +93,7 @@ pub fn preview_jpeg(simulator: &Arc<SimDevices>) -> Result<Vec<u8>, String> {
     let index = frame_index_at(simulator.scenario.fps, t_us);
     let luma = simulator
         .renderer
-        .render(&simulator.trajectory, t_us, index);
+        .render(&simulator.trajectory(), t_us, index);
     let [width, height] = simulator.scenario.resolution;
     encode_jpeg(&luma, width, height, simulator.scenario.mjpeg_quality)
 }
@@ -175,7 +175,7 @@ impl FrameSource for SimCamera {
             };
             let luma = simulator
                 .renderer
-                .render(&simulator.trajectory, t_us, index);
+                .render(&simulator.trajectory(), t_us, index);
             let bytes = match scenario.format {
                 PixelFormat::Mjpeg => encode_jpeg(
                     &luma,

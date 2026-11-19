@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { boundsAt } from './settingsSchema';
 import './ReplayTransport.css';
+import { t } from './i18n';
 
 /** Replay speeds (docs/13 §6.1). */
 export const REPLAY_SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
@@ -53,11 +54,11 @@ export default function ReplayTransport(props: Props) {
   const { canReplay, playing, playhead, first, last, shotUs, loopWindow } = props;
   const position = (playhead ?? last) - first;
   return (
-    <div className="replay-transport" role="group" aria-label="Replay transport">
+    <div className="replay-transport" role="group" aria-label={t('replay.replayTransport')}>
       <button
         className="button button-secondary icon-button"
-        title={playing ? 'Pause replay' : 'Replay trace'}
-        aria-label={playing ? 'Pause replay' : 'Replay trace'}
+        title={playing ? t('replay.pauseReplay') : t('replay.replayTrace')}
+        aria-label={playing ? t('replay.pauseReplay') : t('replay.replayTrace')}
         disabled={!canReplay}
         onClick={props.onPlayPause}
       >
@@ -65,8 +66,8 @@ export default function ReplayTransport(props: Props) {
       </button>
       <button
         className="button button-secondary icon-button"
-        title="Show complete trace"
-        aria-label="Show complete trace"
+        title={t('replay.showCompleteTrace')}
+        aria-label={t('replay.showCompleteTrace')}
         disabled={playhead === null}
         onClick={props.onShowComplete}
       >
@@ -75,8 +76,8 @@ export default function ReplayTransport(props: Props) {
       <span className="transport-steps">
         <button
           className="button button-secondary icon-button"
-          title="Step back one sample"
-          aria-label="Step back one sample"
+          title={t('replay.stepBackOneSample')}
+          aria-label={t('replay.stepBackOneSample')}
           disabled={!canReplay}
           onClick={() => props.onStepSample(-1)}
         >
@@ -84,8 +85,8 @@ export default function ReplayTransport(props: Props) {
         </button>
         <button
           className="button button-secondary icon-button"
-          title="Back 100 ms"
-          aria-label="Back 100 ms"
+          title={t('replay.back100Ms')}
+          aria-label={t('replay.back100Ms')}
           disabled={!canReplay}
           onClick={() => props.onStepTime(-100_000)}
         >
@@ -93,8 +94,8 @@ export default function ReplayTransport(props: Props) {
         </button>
         <button
           className="button button-secondary icon-button"
-          title="Forward 100 ms"
-          aria-label="Forward 100 ms"
+          title={t('replay.forward100Ms')}
+          aria-label={t('replay.forward100Ms')}
           disabled={!canReplay}
           onClick={() => props.onStepTime(100_000)}
         >
@@ -102,8 +103,8 @@ export default function ReplayTransport(props: Props) {
         </button>
         <button
           className="button button-secondary icon-button"
-          title="Step forward one sample"
-          aria-label="Step forward one sample"
+          title={t('replay.stepForwardOneSample')}
+          aria-label={t('replay.stepForwardOneSample')}
           disabled={!canReplay}
           onClick={() => props.onStepSample(1)}
         >
@@ -111,8 +112,8 @@ export default function ReplayTransport(props: Props) {
         </button>
         <button
           className="button button-secondary icon-button"
-          title="Jump to the shot"
-          aria-label="Jump to shot"
+          title={t('replay.jumpShot')}
+          aria-label={t('replay.jumpShotLabel')}
           disabled={!canReplay || shotUs === null}
           onClick={props.onJumpShot}
         >
@@ -122,8 +123,8 @@ export default function ReplayTransport(props: Props) {
       <details className="transport-loop">
         <summary
           className={props.loop ? 'active' : ''}
-          title="Loop the replay around the shot"
-          aria-label="Loop window"
+          title={t('replay.loopReplayAroundShot')}
+          aria-label={t('replay.loopWindow')}
         >
           <Repeat size={14} />
         </summary>
@@ -135,12 +136,13 @@ export default function ReplayTransport(props: Props) {
               disabled={shotUs === null}
               onChange={(event) => props.onLoop(event.target.checked)}
             />
-            Loop around the shot
+            {t('replay.loopAroundShot')}
           </label>
           <label>
-            Start before shot (ms)
+            {t('replay.startBeforeShotMs')}
             <input
-              aria-label="Loop start before shot (ms)"
+              aria-label={t('replay.loopStartBeforeShot')}
+              data-setting-key="live.replay_loop.before_ms"
               type="number"
               min={beforeBounds.min}
               max={beforeBounds.max}
@@ -154,9 +156,10 @@ export default function ReplayTransport(props: Props) {
             />
           </label>
           <label>
-            End after shot (ms)
+            {t('replay.endAfterShotMs')}
             <input
-              aria-label="Loop end after shot (ms)"
+              aria-label={t('replay.loopEndAfterShot')}
+              data-setting-key="live.replay_loop.after_ms"
               type="number"
               min={afterBounds.min}
               max={afterBounds.max}
@@ -172,19 +175,19 @@ export default function ReplayTransport(props: Props) {
         </div>
       </details>
       <select
-        aria-label="Replay speed"
+        aria-label={t('replay.replaySpeed')}
         value={props.speed}
         onChange={(event) => props.onSpeed(Number(event.target.value))}
       >
         {REPLAY_SPEEDS.map((speed) => (
           <option key={speed} value={speed}>
-            {speed}x
+            {t('replay.speedValue', { speed })}
           </option>
         ))}
       </select>
       <input
         className="replay-position"
-        aria-label="Replay position"
+        aria-label={t('replay.replayPosition')}
         type="range"
         min="0"
         max={Math.max(1, last - first)}
@@ -193,10 +196,14 @@ export default function ReplayTransport(props: Props) {
         disabled={!canReplay}
         onChange={(event) => props.onSeek(first + Number(event.target.value))}
       />
-      <output aria-label="Replay time">
-        {(Math.max(0, position) / 1_000_000).toFixed(1)} / {((last - first) / 1_000_000).toFixed(1)} s
+      <output aria-label={t('replay.replayTime')}>
+        {(Math.max(0, position) / 1_000_000).toFixed(1)} / {((last - first) / 1_000_000).toFixed(1)}{' '}
+        {t('unit.s')}
         {shotUs !== null && playhead !== null && (
-          <small> ({((playhead - shotUs) / 1_000_000).toFixed(2)} s)</small>
+          <small>
+            {' '}
+            {t('replay.offsetFromShot', { seconds: ((playhead - shotUs) / 1_000_000).toFixed(2) })}
+          </small>
         )}
       </output>
     </div>

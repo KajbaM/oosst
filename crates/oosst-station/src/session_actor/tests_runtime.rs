@@ -32,7 +32,7 @@ fn manual_actor(preset: &str, input_mode: &str) -> (Actor, broadcast::Receiver<S
 }
 
 /// A camera decision at `t_us` after a fresh on-target trace (re-armed).
-fn camera_shot(actor: &mut Actor, t_us: i64, x_mm: f64) -> Result<u32, String> {
+pub(super) fn camera_shot(actor: &mut Actor, t_us: i64, x_mm: f64) -> Result<u32, String> {
     actor.set_manual_clock(t_us);
     actor.trace_gate.end_episode();
     actor
@@ -272,6 +272,54 @@ fn e2e_04_fr_ses_006_undo_restore_delete_and_promote_with_totals_and_audit() {
         .action("shot.promote", &json!({"sound_event_id": event.id}))
         .is_err());
     assert_eq!(total(&mut actor).0, 3);
+}
+
+#[test]
+fn fr_ses_005_excluded_shot_leaves_totals_and_stays_in_the_list() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    for (k, x) in [1.0, 2.0, 3.0].into_iter().enumerate() {
+        camera_shot(&mut actor, (k as i64 + 1) * 4_000_000, x).expect("shot");
+    }
+    let total = |actor: &mut Actor| {
+        actor.sync_snapshot();
+        let summary = actor.snapshot.summary.clone().expect("summary");
+        let practice = summary.by_kind.get(&ShotKind::Practice).copied();
+        (
+            practice.map_or((0, 0), |t| (t.shots, t.total_tenths)),
+            summary.excluded_shots,
+        )
+    };
+    let tenths: Vec<u32> = actor
+        .snapshot
+        .shots
+        .iter()
+        .map(|s| u32::from(s.score_tenths))
+        .collect();
+    actor
+        .action("shot.exclude", &json!({"shot_id": 1}))
+        .expect("exclude");
+    assert_eq!(
+        total(&mut actor),
+        ((2, tenths[0] + tenths[2]), 1),
+        "excluded shot leaves the totals"
+    );
+    let shot = &actor.snapshot.shots[1];
+    assert_eq!(shot.status, ShotStatus::Excluded);
+    assert_eq!(shot.display_number, Some(2), "the shot keeps its number");
+    assert!(!shot.counts_in_statistics());
+    assert_eq!(actor.snapshot.shots.len(), 3, "the shot stays in the list");
+    assert!(events(&mut rx)
+        .iter()
+        .any(|e| e.kind == "shot.updated" && e.data["status"] == "excluded"));
+    actor
+        .action("shot.include", &json!({"shot_id": 1}))
+        .expect("include");
+    assert_eq!(total(&mut actor), ((3, tenths.iter().sum()), 0));
+    assert!(actor
+        .action("shot.include", &json!({"shot_id": 1}))
+        .is_err());
+    let actions: Vec<_> = actor.snapshot.audit.iter().map(|a| a.action).collect();
+    assert_eq!(actions, vec![AuditAction::Exclude, AuditAction::Include]);
 }
 
 #[test]
@@ -578,4 +626,28 @@ fn fr_det_009_only_classified_camera_samples_feed_the_session() {
     let aim = sent.iter().find(|e| e.kind == "aim").expect("aim");
     assert!(aim.data.get("provisional").is_none());
     assert_eq!(actor.diagnostics(0, 0).camera_samples, 3);
+}
+
+/// FR-NET-005: each camera sample that the actor sends on `aim` adds its
+/// frame-to-emission latency to the window of the `perf` channel. A
+/// rejected sample is not sent, so it adds no latency.
+#[test]
+fn fr_net_005_camera_samples_feed_the_aim_latency_window() {
+    let (sender, _rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    assert_eq!(actor.aim_latency.percentiles(Instant::now()), None);
+    let origin = actor.clock_origin.expect("session clock");
+    for index in 0..10 {
+        actor.camera_sample(camera_frame(origin, index, true));
+    }
+    actor.camera_sample(camera_frame(origin, 10, false));
+    let latency = actor
+        .aim_latency
+        .percentiles(Instant::now())
+        .expect("latency");
+    assert_eq!(latency.samples, 10);
+    assert!(actor.diagnostics(0, 0).aim_latency_ms.is_some());
 }

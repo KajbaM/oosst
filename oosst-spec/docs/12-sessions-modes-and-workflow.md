@@ -87,6 +87,7 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
 - **Voice:** prerecorded clips ("Load", "Start", "Stop", "Ready", "Attention", "Preparation time begins", "Sighting time", "Match begins", "Thirty seconds") are shipped with the UI. Speech synthesis is the fallback.
 - **Light:** a full-window frame in green or red, plus a large text label.
 - Signals play on the **shooter display client** by default. Each client can choose: play, mute, or visual only.
+  - *Refined 2026-11-15 (FR-NET-003, FR-MOD-004).* The default choice of a client comes from `display.signals`. A value other than null applies to each client. The value null (the schema default) gives `play` on the station computer (the `owner` client) and `visual` on a paired `coach` or `viewer` client. The client takes its role from `welcome.data.role` (`17` §3.2). Each client can change its choice in the view setting `live.signals` (`13` §1.1). The web client derives the default in `web/src/signalChoice.ts` from the schema, so the default is defined once (A3).
 - **Voice clip ids** (English text). The repository ships the clips, or generates them with text-to-speech at build time. If a clip is missing, speech synthesis is used at runtime:
 
   | Clip id | Text |
@@ -109,6 +110,18 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
   | `end_of_hold` | "End of hold" |
 
 - **Beep pattern ids:** `short` (100 ms at 1 kHz), `long` (500 ms at 1 kHz), `double` (2 × 100 ms, 100 ms gap), `triple`.
+  - *Refined 2026-11-17 (Q-MOD-13).* `triple` is 3 × 100 ms at 1 kHz with 100 ms gaps.
+- *Refined 2026-11-17 (FR-MOD-004, ADR-015): client output.*
+  - The client converts `signal.cue.t_us` to its clock with the ping/pong offset (`17` §3.9) and starts the output at that time. When a new clock sample moves the time by more than 2 ms before the cue time, the client schedules the cue again.
+  - Beeps use Web Audio. The ±20 ms rule applies to the scheduled start of a beep and of a light frame. Speech synthesis has a start delay that the client cannot control, so voice cues have a lower accuracy.
+  - A light cue shows a frame in green or red around the window for 1 s.
+  - A cue that comes before the first clock sample of the session waits for the sample. A cue that comes more than 500 ms after its time is not played, for example a replay after a reconnect.
+  - The browser starts audio only after a user gesture. Until then, the live view shows "Turn on sound", and the client does not play beeps.
+  - The client counts each cue that it does not play, with a reason, and the live view shows the count (A10).
+  - *Implementation state (2026-11-17):* the web client plays beeps and light frames (`web/src/cueScheduler.ts`, `web/src/signalAudio.ts`). It speaks voice cues with speech synthesis at the cue time (`web/src/signalVoice.ts`). The text of a clip id comes from the message catalogue under `signals.voice.<clip id>` (FR-UI-005).
+  - The live view shows the text of a voice cue as a large label for 2 s. Without speech synthesis, the client shows the label and counts the cue as not played (`no_voice`). A speech error is counted as `voice_failed`.
+  - A light cue shows the frame and a label with its colour ("Green light" or "Red light").
+  - The client applies its signal choice play, visual or mute (`13` §1.1).
 
 ### 3.4 Target-swap break
 When a phase's `target_id` differs from the current target (for example the 25 m Pistol precision → rapid stage), the station does the following before the phase starts:
@@ -118,6 +131,26 @@ When a phase's `target_id` differs from the current target (for example the 25 m
 4. Continues when the shooter confirms (or with `timer.skip`).
 
 Every shot stores its own `target_id`.
+
+*Implementation state (2026-11-17, FR-MOD-008):*
+- At the break, the session actor loads the calibration profile for (equipment, new target). It creates an empty profile when none exists, as `session.new` does. The profile has no distance yet (`distance_m` is null).
+- The camera path follows the session target. From the first frame of the break, it uses the current version of the new profile.
+- The snapshot has `target_swap {from, to, profile_id, scale}` while the break runs (`17` §3.4).
+- `scale` is true in a simulator session, because the scale of the simulator applies. In a camera session, `scale` is true when the selected camera has a calibration for the new target.
+- In a camera session, the swap dialog offers the wizard single step `scale_lock` inside the break (§3.5). The accepted result is a version with reason `wizard` that applies from now.
+- Confirm (`target.confirm`) needs `scale`. Without it, the station refuses `target.confirm`, and `actions.target_confirm` is false.
+- `timer.skip` always continues. Without `scale`, the station writes a warning `swap_without_scale` to the log and to the snapshot `warnings`, and it counts it in `swap_skips_without_scale` (A10).
+- When the library does not store the profile of the new target, the break continues without `profile_id`. The station writes a warning `swap_profile_failed` to the log and to the snapshot `warnings`, and it counts it in `swap_profile_failures` (A10).
+- The end-of-session summary names the target of a warning with the name of `GET /api/v1/targets`, as the New session dialog does.
+
+### 3.5 Calibration phase of the calibration wizard
+The calibration wizard (`10` §6, `13` §7.5) runs inside a camera session. The session actor owns the wizard and gives it the camera samples of the session.
+- Without an active session, the wizard start creates a camera session from the `quick_zero_then_free` preset. The first phase of this preset is a calibration phase.
+- During a session, the wizard start puts the session into a calibration phase. The engine ends the active free phase. Then it runs a calibration phase (`kind: calibration`, `shot_kind: calibration`, `end_when: [manual]`), and then a new run of the free phase. The engine adds this calibration phase to the phases of the session once.
+- Only a free phase can change to a calibration phase. Match, sighting, timed and break phases refuse it (ISSF rules). The session must run: a paused or created session refuses the wizard.
+- Exception (FR-MOD-008): in a `target_swap` break (§3.4), the wizard single step `scale_lock` runs without a calibration phase. The break stays. Other steps and the chained wizard are refused in the break. The step ends when the break ends.
+- Shots in a calibration phase have kind `calibration`. They are not in the match or practice results.
+- When the wizard stops, the calibration phase ends and the session continues with the next phase.
 - The station sends a `signal.cue {type, value, t_us}` message on the `timer` channel ≥ 200 ms in advance (`17` §3.5). Each client schedules it on its own clock, using the ping/pong offset (`17` §3.8), so cues are synchronised within ±20 ms.
 
 ## 4. Shots, series and numbering
@@ -130,6 +163,7 @@ Every shot stores its own `target_id`.
   - A new phase starts a new series. Series rows (`16` §4.3) are derived by the session actor.
 - **Sighter toggle** in free training: a button or shortcut marks subsequent shots as sighters until it is switched off. This mirrors the electronic-target "sighting" switch.
 - **Undo** soft-deletes the last valid shot (any kind). **Restore** reverses it. **Delete** works on any shot.
+- **Exclude** (`shot.exclude`) sets the status `excluded` on a valid or unscored shot, with an audit entry. The shot keeps its row, its number and its series. It does not count in totals, scores or statistics. **Include** (`shot.include`) sets the status back to `valid` (or `unscored` without a position), with an audit entry. A deleted shot cannot be excluded. A restore after a delete gives `valid` or `unscored`. *Added 2026-11-12 (FR-SES-005).*
 - **Kind changes** after the fact are allowed, with an audit entry, for example a sighter recorded as a match shot.
 - **Per-shot rescoring** happens automatically on recalibration, scoring-model change or target change (target change only with an explicit confirmation; rarely needed).
 
@@ -159,7 +193,15 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 ## 6. Custom presets and drills
 - The **preset editor** (Settings → Presets) edits every field of §3: phases, windows and signals.
 - A timeline preview shows the total duration and the signal times.
+  - *Refined 2026-11-17 (FR-MOD-005).* The core calculates the preview with `oosst_core::session::preset_timeline`. It uses the run plan and the schedule builder of the engine, so the preview and the engine agree. The function is pure (A1).
+  - `oosst-wasm` exports it as `preset_timeline_json(preset_json, session_target_id)`. The output is `{ok, problems, timeline}`. `timeline` is null when the preset is not valid.
+  - Each time is a range `{min_us, max_us}` in µs. The two values are equal for fixed durations. For a random duration, `min_us` uses the minimum of each range and `max_us` uses the maximum.
+  - `timeline.steps[]` is the run plan: `step`, `kind` (phase kind or `target_swap`), `phase_index`, `label`, `target_id`, `end_when`, `start` (from the session start), `duration` and `windows[]`. Each window has `series_index`, `cycle`, `capacity`, `open` and `close`, from the step start.
+  - `duration` is null when the step has no time limit: a target swap, or a phase that ends only on shots or manually. A phase with `shots` or `manual` in `end_when` can end before its limit.
+  - `timeline.signals[]` has every cue of the engine, also the implicit window cues and `change_target`. Each cue has `step`, `type`, `value`, `implicit`, `offset` (from the step start) and `at` (from the session start). `offset` and `at` are null for a `phase_end` cue of a step without a time limit: the cue comes when the step ends.
+  - `timeline.total` is the sum of the step limits. A step without a time limit counts as 0. Then `timeline.open_ended` is true, and the session can take longer.
 - Validation catches problems such as a window shorter than 1 s or missing shot limits.
+  - *Refined 2026-11-17 (FR-MOD-005).* `oosst-wasm` exports the core validator as `validate_preset_json(preset_json)`. The output is `{ok, problems}`. Each problem has `path` and `message`. `path` is the JSON path of the field, for example `phases[0].windows.open_s`. `path` is null when the JSON does not parse. The station validates again on save.
 - Presets are exported and imported as JSON.
 
 ## 7. Session summary (at end, and in Replay)
@@ -169,6 +211,13 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
 - Metric averages: T, 10.0, 10a0, S1, S2, DA, …
 - Counts: non-shot episodes, deleted shots, rejected sounds by reason, out-of-window shots.
 - Active time, pause time, and an ISSF-conformity flag (paused or modified timing).
+
+*Implementation (2026-11-19, FR-SES-004):* the end-of-session dialog shows the summary statistics below the totals:
+- A group statistics table. It has one row for each core series and one row for the session, with the shots, MPI x/y, ES, MR, R50 and SD x/y in mm.
+- The trace group values `ef_trace`, `aim_stability` and `aim_accuracy` (`11` §4).
+- The metric averages of the session: the mean, SD, range and n of each registered metric.
+
+The scope is the shots that count in the statistics (FR-SES-005). The core computes all values through WASM (A2). The session values come from `session_statistics_json` with the recorded metric rows. Each series row comes from `group_summary_json` over the shots of that core series.
 
 ## 8. Station runtime rules (M4)
 

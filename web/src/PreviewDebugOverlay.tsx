@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PROTOCOL, stationSocketUrl } from './stream';
+import { t } from './i18n';
 
 /** Debug view modes of the camera preview (docs/08 §8.2, FR-DET-012). */
 export const DEBUG_VIEWS = [
-  { value: 'raw', label: 'Image only' },
-  { value: 'roi', label: 'ROI and candidates' },
-  { value: 'edges+fit', label: 'Edges and fit' },
-  { value: 'mask', label: 'Threshold mask' },
-  { value: 'all', label: 'All' },
+  { value: 'raw', label: t('preview.imageOnly') },
+  { value: 'roi', label: t('preview.roiCandidates') },
+  { value: 'edges+fit', label: t('preview.edgesFit') },
+  { value: 'mask', label: t('preview.thresholdMask') },
+  { value: 'all', label: t('preview.all') },
 ] as const;
 export type DebugView = (typeof DEBUG_VIEWS)[number]['value'];
 
@@ -22,6 +23,10 @@ interface Circle {
   v: number;
   r: number;
 }
+/** The fused circle has the detection confidence in [0, 1] (docs/17 §3.5.3). */
+interface FusedCircle extends Circle {
+  confidence?: number;
+}
 interface Mask {
   roi: Roi;
   scale: number;
@@ -32,7 +37,7 @@ interface Mask {
 interface DebugCall {
   roi: Roi;
   predicted: [number, number] | null;
-  fused: Circle | null;
+  fused: FusedCircle | null;
   per_method: {
     method: string;
     candidates: Circle[];
@@ -53,7 +58,9 @@ interface PreviewDebug {
  * connection (`preview.config`, docs/17 §3.5.3). It returns the newest
  * `preview.debug` data and the newest mask, which comes at most 5 fps.
  */
-function usePreviewDebug(view: DebugView) {
+function usePreviewDebug(view: DebugView, onConfidence?: (confidence: number | null) => void) {
+  const confidence = useRef(onConfidence);
+  confidence.current = onConfidence;
   const [debug, setDebug] = useState<PreviewDebug | null>(null);
   const [mask, setMask] = useState<Mask | null>(null);
   useEffect(() => {
@@ -74,10 +81,21 @@ function usePreviewDebug(view: DebugView) {
       if (message.type !== 'preview.debug' || !message.data) return;
       const data = message.data;
       setDebug(data);
+      // A frame without a fused circle keeps the last confidence.
+      const fused = data.calls.map((call) => call.fused).filter((circle) => circle !== null);
+      const newest = fused[fused.length - 1]?.confidence;
+      if (newest !== undefined) confidence.current?.(newest);
       const found = data.calls.flatMap((call) => call.per_method).find((method) => method.mask);
       if (found?.mask) setMask(found.mask);
     };
-    return () => socket.close();
+    return () => {
+      // Set the debug mode of this client to `raw` before the close, so
+      // the station stops the debug collection at once (FR-COACH-002).
+      if (socket.readyState === WebSocket.OPEN)
+        socket.send(JSON.stringify({ type: 'preview.config', data: { debug: 'raw' } }));
+      socket.close();
+      confidence.current?.(null);
+    };
   }, [view]);
   return { debug, mask };
 }
@@ -85,9 +103,18 @@ function usePreviewDebug(view: DebugView) {
 /**
  * Draws the debug vectors over the preview image; the image itself is not
  * changed. The calibrated centre crosshair is the one of `targetId`.
+ * `onConfidence` gets the confidence of the newest fused circle.
  */
-export default function PreviewDebugOverlay({ view, targetId }: { view: DebugView; targetId: string }) {
-  const { debug, mask } = usePreviewDebug(view);
+export default function PreviewDebugOverlay({
+  view,
+  targetId,
+  onConfidence,
+}: {
+  view: DebugView;
+  targetId: string;
+  onConfidence?: (confidence: number | null) => void;
+}) {
+  const { debug, mask } = usePreviewDebug(view, onConfidence);
   if (!debug) return null;
   const centre = debug.centres?.find((item) => item.target_id === targetId);
   const show = (...views: DebugView[]) => view === 'all' || views.includes(view);
@@ -97,7 +124,7 @@ export default function PreviewDebugOverlay({ view, targetId }: { view: DebugVie
       className="preview-debug-overlay"
       viewBox={`0 0 ${debug.w} ${debug.h}`}
       data-view={view}
-      aria-label="Detection debug overlay"
+      aria-label={t('preview.detectionDebugOverlay')}
       role="img"
     >
       {show('mask') && mask && (

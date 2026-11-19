@@ -1,5 +1,6 @@
 import { enumValues, numericSetting, resolveSchema, settingSchema } from './settingsSchema';
 import { formatDbfs, meterPercent } from './audioMeter';
+import { hasMessage, t } from './i18n';
 
 /**
  * Shot-detection settings and candidate markers (docs/09 §5, §9,
@@ -33,15 +34,45 @@ export interface NumericField {
 }
 
 const FIELDS: Omit<NumericField, 'min' | 'max' | 'defaultValue'>[] = [
-  { group: 'audio', key: 'hp_hz', label: 'High-pass', unit: 'Hz', step: 50 },
-  { group: 'audio', key: 'snr_margin_db', label: 'SNR margin', unit: 'dB', step: 1 },
-  { group: 'audio', key: 'onset_fraction', label: 'Onset fraction', unit: '', step: 0.05 },
-  { group: 'audio', key: 'max_rise_ms', label: 'Max rise (G2)', unit: 'ms', step: 0.1 },
-  { group: 'audio', key: 'rel_margin_db', label: 'Relative margin (G5)', unit: 'dB', step: 1 },
-  { group: 'audio', key: 'fingerprint_min', label: 'Fingerprint min (G6)', unit: '', step: 0.05 },
-  { group: 'shot', key: 'min_tracking_before_ms', label: 'Tracking before shot (G4)', unit: 'ms', step: 50 },
-  { group: 'shot', key: 'confirm_window_ms', label: 'Confirm window (G7)', unit: 'ms', step: 5 },
-  { group: 'shot', key: 'confirm_speed_mm_s', label: 'Confirm speed (G7)', unit: 'mm/s', step: 10 },
+  { group: 'audio', key: 'hp_hz', label: t('audioDetection.highPass'), unit: t('unit.hz'), step: 50 },
+  { group: 'audio', key: 'snr_margin_db', label: t('audioDetection.snrMargin'), unit: t('unit.db'), step: 1 },
+  { group: 'audio', key: 'onset_fraction', label: t('audioDetection.onsetFraction'), unit: '', step: 0.05 },
+  { group: 'audio', key: 'max_rise_ms', label: t('audioDetection.maxRiseG2'), unit: t('unit.ms'), step: 0.1 },
+  {
+    group: 'audio',
+    key: 'rel_margin_db',
+    label: t('audioDetection.relativeMarginG5'),
+    unit: t('unit.db'),
+    step: 1,
+  },
+  {
+    group: 'audio',
+    key: 'fingerprint_min',
+    label: t('audioDetection.fingerprintMinG6'),
+    unit: '',
+    step: 0.05,
+  },
+  {
+    group: 'shot',
+    key: 'min_tracking_before_ms',
+    label: t('audioDetection.trackingBeforeShotG4'),
+    unit: t('unit.ms'),
+    step: 50,
+  },
+  {
+    group: 'shot',
+    key: 'confirm_window_ms',
+    label: t('audioDetection.confirmWindowG7'),
+    unit: t('unit.ms'),
+    step: 5,
+  },
+  {
+    group: 'shot',
+    key: 'confirm_speed_mm_s',
+    label: t('audioDetection.confirmSpeedG7'),
+    unit: t('unit.mmPerS'),
+    step: 10,
+  },
 ];
 
 /** Numeric detection settings with their schema bounds. */
@@ -120,29 +151,18 @@ export interface SoundEvent {
   similarity?: number | null;
   snr_db?: number;
   gates?: Record<string, string>;
+  /** Onset on the station audio clock, µs (docs/17 §4). */
+  onset_us?: number;
 }
 
-const REASON_LABELS: Record<string, string> = {
-  no_session: 'No session',
-  paused: 'Paused',
-  preview: 'Preview mode',
-  phase_closed: 'Phase closed',
-  level: 'Level',
-  rise: 'Not impulsive',
-  refractory: 'Refractory',
-  not_aiming: 'Not aiming',
-  relative_level: 'Too quiet (neighbour)',
-  fingerprint: 'Not my shot',
-  no_recoil: 'No recoil',
-  out_of_window: 'Out of window',
-  device_lost: 'Device lost',
-  manual_reject: 'Rejected by user',
-};
-
-/** Short label of a normative reason code (docs/09 §5.3). */
+/**
+ * Short label of a normative reason code (docs/09 §5.3), from the message
+ * catalogue. An unknown code shows as it is.
+ */
 export function reasonLabel(code: string | null | undefined): string {
-  if (!code) return 'Accepted';
-  return REASON_LABELS[code] ?? code;
+  if (!code) return t('sound.reason.accepted');
+  const key = `sound.reason.${code}`;
+  return hasMessage(key) ? t(key) : code;
 }
 
 export interface CandidateDot {
@@ -158,19 +178,26 @@ export function candidateDots(events: SoundEvent[] | undefined, min: number, max
     .filter((event) => typeof event.level_dbfs === 'number')
     .slice()
     .reverse()
-    .map((event, index) => {
-      const parts = [
-        event.accepted ? 'ACCEPTED' : `REJECTED: ${reasonLabel(event.reason_code)}`,
-        `${formatDbfs(event.level_dbfs)} dBFS`,
-      ];
-      if (typeof event.snr_db === 'number') parts.push(`SNR ${event.snr_db.toFixed(1)} dB`);
-      if (typeof event.similarity === 'number') parts.push(`similarity ${event.similarity.toFixed(2)}`);
-      if (!event.accepted) parts.push(event.reason);
-      return {
-        key: `${event.id ?? 'event'}-${index}`,
-        left: meterPercent(event.level_dbfs, min, max),
-        accepted: event.accepted,
-        title: parts.join(' · '),
-      };
-    });
+    .map((event, index) => ({
+      key: `${event.id ?? 'event'}-${index}`,
+      left: meterPercent(event.level_dbfs, min, max),
+      accepted: event.accepted,
+      title: candidateTitle(event),
+    }));
+}
+
+/** The tooltip of a candidate: decision, reason, level, SNR and similarity. */
+export function candidateTitle(event: SoundEvent): string {
+  const parts = [
+    event.accepted
+      ? t('audioDetection.accepted')
+      : t('audioDetection.rejected', { reason: reasonLabel(event.reason_code) }),
+    t('unit.dbfsValue', { value: formatDbfs(event.level_dbfs) }),
+  ];
+  if (typeof event.snr_db === 'number')
+    parts.push(t('audioDetection.snrDb', { snr_db: event.snr_db.toFixed(1) }));
+  if (typeof event.similarity === 'number')
+    parts.push(t('audioDetection.similarity', { similarity: event.similarity.toFixed(2) }));
+  if (!event.accepted) parts.push(event.reason);
+  return parts.join(' · ');
 }

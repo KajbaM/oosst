@@ -16,6 +16,7 @@ import type { Shot, Target } from './types';
 import { enumCodec, jsonCodec, useViewSetting } from './viewSettings';
 import { fitZoom } from './zoom';
 import './CompositeView.css';
+import { t } from './i18n';
 
 type Scope = 'series' | 'session' | 'custom';
 const scopeCodec = enumCodec<Scope>(['series', 'session', 'custom']);
@@ -25,10 +26,10 @@ const overlayCodec = jsonCodec(
     Array.isArray(value) && value.every((item) => OVERLAYS.includes(item as GroupOverlayKind)),
 );
 const LABELS: Record<GroupOverlayKind, string> = {
-  mpi: 'MPI',
-  enclosing_circle: 'Enclosing circle',
-  extreme_spread: 'Extreme spread',
-  r50: 'R50',
+  mpi: t('composite.mpi'),
+  enclosing_circle: t('composite.enclosingCircle'),
+  extreme_spread: t('composite.extremeSpread'),
+  r50: t('composite.r50'),
 };
 
 interface Props {
@@ -93,24 +94,25 @@ export default function CompositeView({ shots, target }: Props) {
     drawCentre(context, view);
   }, [target, scoped, group, overlaySet]);
   return (
-    <section className="composite-view" aria-label="Composite">
+    <section className="composite-view" aria-label={t('composite.composite')}>
       <div className="composite-controls">
         <select
-          aria-label="Composite scope"
+          aria-label={t('composite.compositeScope')}
+          data-setting-key="display.scope"
           value={scope}
           onChange={(event) => setScope(event.target.value as Scope)}
         >
-          <option value="series">Series</option>
-          <option value="session">Session</option>
-          <option value="custom">Custom selection</option>
+          <option value="series">{t('composite.series')}</option>
+          <option value="session">{t('composite.session')}</option>
+          <option value="custom">{t('composite.customSelection')}</option>
         </select>
         {scope === 'series' && (
           <select
-            aria-label="Composite series"
+            aria-label={t('composite.compositeSeries')}
             value={series}
             onChange={(event) => setSeries(Number(event.target.value))}
           >
-            <option value={0}>Current series</option>
+            <option value={0}>{t('composite.currentSeries')}</option>
             {statistics.series.map((item) => (
               <option key={item.number} value={item.number}>
                 {seriesTitle(item)}
@@ -135,7 +137,7 @@ export default function CompositeView({ shots, target }: Props) {
         ))}
       </div>
       {scope === 'custom' && (
-        <div className="composite-picks" role="group" aria-label="Selected shots">
+        <div className="composite-picks" role="group" aria-label={t('composite.selectedShots')}>
           {shots.map((shot) => (
             <button
               key={shot.number}
@@ -158,7 +160,7 @@ export default function CompositeView({ shots, target }: Props) {
         <canvas
           ref={canvasRef}
           className="composite-canvas"
-          aria-label="Composite target with group overlays"
+          aria-label={t('composite.compositeTargetGroupOverlays')}
           data-shots={scoped.length}
           data-overlays={[...overlays].sort().join(',')}
           data-mpi-x={group.mpi_x_mm ?? ''}
@@ -167,31 +169,31 @@ export default function CompositeView({ shots, target }: Props) {
         />
         <dl className="composite-stats">
           <div>
-            <dt>Shots</dt>
+            <dt>{t('composite.shots')}</dt>
             <dd>{group.shots}</dd>
           </div>
           <div>
-            <dt>MPI x/y</dt>
+            <dt>{t('composite.mpiXY')}</dt>
             <dd>
               {mm(group.mpi_x_mm)} / {mm(group.mpi_y_mm)}
             </dd>
           </div>
           <div>
-            <dt>Extreme spread</dt>
+            <dt>{t('composite.extremeSpread')}</dt>
             <dd data-stat="es">{mm(group.extreme_spread_mm)}</dd>
           </div>
           <div>
-            <dt>Enclosing Ø</dt>
+            <dt>{t('composite.enclosing')}</dt>
             <dd data-stat="mec">
               {group.enclosing_circle ? (group.enclosing_circle.r_mm * 2).toFixed(1) : '--'}
             </dd>
           </div>
           <div>
-            <dt>Mean radius</dt>
+            <dt>{t('composite.meanRadius')}</dt>
             <dd>{mm(group.mean_radius_mm)}</dd>
           </div>
           <div>
-            <dt>R50</dt>
+            <dt>{t('composite.r50')}</dt>
             <dd data-stat="r50">{mm(group.r50_mm)}</dd>
           </div>
         </dl>

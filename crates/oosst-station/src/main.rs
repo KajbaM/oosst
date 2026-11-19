@@ -15,11 +15,11 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    net::TcpListener,
     sync::{broadcast, mpsc, oneshot},
     time::{self, MissedTickBehavior},
 };
 
+mod access;
 mod app_settings;
 mod audio;
 mod calibration_api;
@@ -33,7 +33,16 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod mdns;
+mod network;
+mod network_api;
+mod notes_api;
+mod paired_clients;
+mod pairing;
+mod pairing_api;
+mod perf;
 mod presets;
+mod presets_api;
 mod protocol;
 mod security;
 mod session_actor;
@@ -42,6 +51,9 @@ mod sessions_api;
 mod shooters_api;
 mod shot_decision;
 mod sim;
+mod sources;
+mod tray;
+mod wizard_api;
 mod ws;
 mod zero;
 
@@ -62,6 +74,10 @@ struct AppState {
     stats: Arc<diagnostics::StationStats>,
     /// Live stream hub fed by `events` (FR-NET-002, `ws`).
     hub: hub::Hub,
+    /// Open pairings and the attempt limits (FR-NET-003).
+    pairing: Arc<pairing::Pairing>,
+    /// The network values of the start and the mDNS state (FR-NET-004).
+    network: Arc<network_api::NetworkState>,
 }
 
 #[derive(Clone, Serialize)]
@@ -72,6 +88,10 @@ struct ServerEvent {
     seq: u64,
     t_us: i64,
     data: Value,
+    /// The roles that receive the message (docs/17 §3.5). The hub sends a
+    /// `withheld` message in its place to each other connection.
+    #[serde(skip_serializing)]
+    audience: access::Class,
 }
 
 #[derive(Deserialize)]
@@ -120,6 +140,7 @@ async fn main() -> anyhow::Result<()> {
     let options = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),
+        std::env::var("OOSST_NO_TRAY").ok(),
         defaults.station.open_browser,
     ) {
         Ok(cli::Parsed::Run(options)) => options,
@@ -150,16 +171,32 @@ async fn main() -> anyhow::Result<()> {
             println!(
                 "OOSST simulator: scenario {} ({} shots)",
                 path.display(),
-                simulator.trajectory.cycles().len()
+                simulator.trajectory().cycles().len()
             );
             Some(simulator)
         }
         None => None,
     };
+    if let Some(simulator) = &simulator {
+        commands
+            .send(Command::Simulator(Arc::clone(simulator)))
+            .await
+            .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
+    }
     let camera_settings = Arc::new(match &simulator {
         Some(simulator) => camera::CameraSettingsStore::simulated(Arc::clone(simulator)),
         None => camera::CameraSettingsStore::load(),
     });
+    commands
+        .send(Command::MeasureRadius(Arc::clone(
+            &camera_settings.tracking.measure_radius,
+        )))
+        .await
+        .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
+    commands
+        .send(Command::CameraSettings(Arc::clone(&camera_settings)))
+        .await
+        .map_err(|_| anyhow::anyhow!("The session actor stopped"))?;
     let (reply, result) = oneshot::channel();
     commands
         .send(Command::TraceSettings {
@@ -191,13 +228,26 @@ async fn main() -> anyhow::Result<()> {
     if let Some(simulator) = &simulator {
         start_simulated_microphone(&audio, simulator, app_settings.current()).await?;
     }
-    match history_store
-        .fingerprints()
-        .and_then(|prints| audio.load_fingerprints(&prints))
+    // The persistent station id (FR-NET-004, docs/16 §4.5).
+    let station_id = match history_store
+        .writer()
+        .station_id(uuid::Uuid::now_v7().to_string())
+        .await
     {
-        Ok(()) => {}
-        Err(error) => tracing::warn!(%error, "stored shot fingerprints not loaded"),
-    }
+        Ok(id) => Some(id),
+        Err(error) => {
+            tracing::warn!(%error, "station id not read; welcome and mDNS have no id");
+            None
+        }
+    };
+    // `network.*` applies at start (`x-apply: restart`, FR-NET-001).
+    let start_settings = app_settings.current();
+    let network = Arc::new(network_api::NetworkState::new(
+        start_settings.network.lan_enabled,
+        start_settings.network.mdns,
+        station_id,
+    ));
+    network.set_lane(&start_settings.station);
     let state = AppState {
         history: Some(history_store),
         commands,
@@ -207,7 +257,18 @@ async fn main() -> anyhow::Result<()> {
         audio,
         stats,
         hub,
+        pairing: pairing::Pairing::system(),
+        network,
     };
+    // Tokens are checked in memory; the library is read once (FR-NET-003).
+    if let Some(history) = &state.history {
+        match history.paired_clients() {
+            Ok(rows) => state.pairing.clients().load(rows),
+            Err(error) => {
+                tracing::warn!(%error, "paired clients not loaded; each client must pair again");
+            }
+        }
+    }
     let debug_events = state.events.clone();
     state
         .camera_settings
@@ -221,6 +282,7 @@ async fn main() -> anyhow::Result<()> {
                 seq: 0,
                 t_us,
                 data,
+                audience: crate::access::Class::Public,
             });
         }));
     if let Err(error) = equipment_api::start(&state).await {
@@ -232,47 +294,258 @@ async fn main() -> anyhow::Result<()> {
     }
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
+    tokio::spawn(perf::run(state.clone(), perf::PERIOD));
 
-    let mut bound = None;
-    let mut last_error = None;
-    for port in cli::candidate_ports(options.port, defaults.station.port) {
-        match TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
-            Ok(listener) => {
-                bound = Some(listener);
-                break;
-            }
-            Err(error) => {
-                tracing::warn!(port, %error, "station port unavailable");
-                last_error = Some(error);
-            }
-        }
-    }
-    let listener = match (bound, last_error) {
-        (Some(listener), _) => listener,
-        (None, Some(error)) => {
-            return Err(error).context("binding OOSST to the local station port")
-        }
-        (None, None) => anyhow::bail!("no station port to bind"),
-    };
+    let lan_enabled = start_settings.network.lan_enabled;
+    let listener = network::bind(
+        lan_enabled,
+        cli::candidate_ports(options.port, defaults.station.port),
+    )
+    .await
+    .context("binding the OOSST station port")?;
     let address = listener.local_addr()?;
-    let app = router(state, security::Policy::from_env(address.port()));
-    println!("OOSST station ready at http://{address}");
+    let port = address.port();
+    let url = format!("http://127.0.0.1:{port}/");
+    let policy = security::shared(security::Policy::from_env(port));
+    println!("OOSST station ready at {url} (listening on {address})");
+    tracing::info!(%address, lan_enabled, "station bound");
+    if lan_enabled {
+        let hosts = tokio::task::spawn_blocking(move || network::current_hosts(port))
+            .await
+            .context("reading the network interfaces")?;
+        let lan =
+            network::LanHosts::new(security::Policy::from_env(port), Arc::clone(&policy), hosts);
+        println!("OOSST LAN access is on. Other devices can open the station at:");
+        for address in lan.hosts() {
+            println!("  http://{}/", address.host);
+        }
+        if lan.hosts().is_empty() {
+            println!("  (no LAN address found; the list refreshes every 10 s)");
+        }
+        tracing::info!(hosts = ?lan.hosts(), "LAN access on");
+        lan.spawn_refresh(port);
+    }
+    let advertisement = Arc::new(std::sync::Mutex::new(
+        advertise(&state, &start_settings, port).await,
+    ));
+    watch_lane(&state, Arc::clone(&advertisement), port);
+    if !lan_enabled {
+        println!(
+            "OOSST LAN access is off: only this computer can connect. \
+             Turn it on in Settings > Network, then restart."
+        );
+    }
+    let quit = Arc::new(tokio::sync::Notify::new());
+    let commands = state.commands.clone();
+    let tray_inputs = tray::Inputs {
+        hub: state.hub.clone(),
+        camera: Arc::clone(&state.camera_settings),
+        url: url.clone(),
+        quit: Arc::clone(&quit),
+    };
+    let app = router(state, policy);
     if options.open_browser {
-        if let Err(error) = cli::open_browser(&format!("http://{address}/")) {
+        if let Err(error) = cli::open_browser(&url) {
             tracing::warn!(%error, "could not open the browser; open the URL manually");
         }
     }
-    axum::serve(listener, app).await.context("serving station")
+    tray::start(options.tray, tray_inputs);
+    let reason = tokio::select! {
+        // The peer address decides the role (FR-NET-003, docs/17 §2).
+        result = std::future::IntoFuture::into_future(axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )) => {
+            stop_advertisement(&advertisement).await;
+            return result.context("serving station");
+        }
+        reason = stop_request(&quit) => reason,
+    };
+    println!("OOSST station stops ({reason})");
+    stop_advertisement(&advertisement).await;
+    shut_down(&commands).await;
+    Ok(())
 }
 
-/// The station HTTP router behind the Origin/Host guard (FR-NET-009).
-fn router(state: AppState, policy: security::Policy) -> Router {
+/// Starts the mDNS advertisement when LAN access and `network.mdns` were
+/// on at start (FR-NET-004, ADR-013). A failure is logged and shown in
+/// `GET /api/v1/network`; the station runs without it (A10).
+async fn advertise(
+    state: &AppState,
+    settings: &oosst_core::settings::Settings,
+    port: u16,
+) -> Option<mdns::Advertisement> {
+    let (lan_enabled, mdns_on) = (settings.network.lan_enabled, settings.network.mdns);
+    let id = state.network.station_id().map(str::to_owned);
+    let lane_name = settings.station.lane_name.clone();
+    let lane_number = settings.station.lane_number;
+    let started = tokio::task::spawn_blocking(move || {
+        let host_name = network::host_name();
+        let record = || {
+            let station = mdns::Station {
+                id: id.as_deref(),
+                lane_name: lane_name.as_deref(),
+                lane_number,
+                host_name: host_name.as_deref(),
+            };
+            mdns::service_record(&station, port)
+        };
+        mdns::start(lan_enabled, mdns_on, record, mdns::open_daemon)
+    })
+    .await;
+    let advertisement = match started {
+        Ok(advertisement) => advertisement,
+        Err(error) => {
+            tracing::warn!(%error, "mDNS advertisement not started");
+            state
+                .network
+                .set_mdns(mdns::State::Failed(format!("start failed: {error}")));
+            return None;
+        }
+    };
+    match advertisement.state() {
+        mdns::State::Advertising { instance, host } => {
+            println!(
+                "OOSST mDNS: {instance} on http://{}:{port}/",
+                host.trim_end_matches('.')
+            );
+        }
+        mdns::State::Failed(error) => {
+            println!("OOSST mDNS advertisement failed: {error}. The IP addresses still work.");
+        }
+        mdns::State::Off(_) => {}
+    }
+    state.network.set_mdns(advertisement.state().clone());
+    Some(advertisement)
+}
+
+/// The mDNS advertisement. The lane watch and the shutdown share it.
+type SharedAdvertisement = Arc<std::sync::Mutex<Option<mdns::Advertisement>>>;
+
+/// Updates the mDNS record when `station.lane_name` or
+/// `station.lane_number` changes (FR-PAR-019). These settings apply
+/// live. The settings publish step gives each change
+/// (`NetworkState::set_lane`). The task runs only while the station
+/// advertises.
+fn watch_lane(state: &AppState, advertisement: SharedAdvertisement, port: u16) {
+    let advertising = matches!(
+        lock(&advertisement)
+            .as_ref()
+            .map(mdns::Advertisement::state),
+        Some(mdns::State::Advertising { .. })
+    );
+    if !advertising {
+        return;
+    }
+    let network = Arc::clone(&state.network);
+    let mut changes = network.lane_changes();
+    changes.mark_unchanged();
+    tokio::spawn(async move {
+        while changes.changed().await.is_ok() {
+            let (lane_name, lane_number) = changes.borrow_and_update().clone();
+            let (advertisement, network_state) = (Arc::clone(&advertisement), Arc::clone(&network));
+            let updated = tokio::task::spawn_blocking(move || {
+                let host_name = network::host_name();
+                let station = mdns::Station {
+                    id: network_state.station_id(),
+                    lane_name: lane_name.as_deref(),
+                    lane_number,
+                    host_name: host_name.as_deref(),
+                };
+                let record = mdns::service_record(&station, port)?;
+                let mut advertisement = lock(&advertisement);
+                let Some(advertisement) = advertisement.as_mut() else {
+                    return Ok(None);
+                };
+                advertisement.update(&record)?;
+                Ok::<_, String>(Some(advertisement.state().clone()))
+            })
+            .await;
+            match updated {
+                Ok(Ok(Some(state))) => network.set_mdns(state),
+                // The station stopped the advertisement.
+                Ok(Ok(None)) => return,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "mDNS lane update failed; the old record stays")
+                }
+                Err(error) => tracing::warn!(%error, "mDNS lane update failed"),
+            }
+        }
+    });
+}
+
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Withdraws the mDNS record (goodbye packets) and stops the responder.
+async fn stop_advertisement(advertisement: &SharedAdvertisement) {
+    let advertisement = lock(advertisement).take();
+    if let Some(advertisement) = advertisement {
+        if let Err(error) = tokio::task::spawn_blocking(move || advertisement.stop()).await {
+            tracing::warn!(%error, "mDNS advertisement not stopped");
+        }
+    }
+}
+
+/// The longest wait for the session actor to commit and close the history
+/// library at shutdown.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Waits for Ctrl-C or the tray Quit action (NFR-INST-002). Both stop the
+/// station in the same way.
+async fn stop_request(quit: &tokio::sync::Notify) -> &'static str {
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => match result {
+            Ok(()) => "Ctrl-C",
+            Err(error) => {
+                tracing::warn!(%error, "no Ctrl-C handler; use the tray Quit action to stop");
+                quit.notified().await;
+                "tray Quit"
+            }
+        },
+        () = quit.notified() => "tray Quit",
+    }
+}
+
+/// Stops the station: the session actor commits the open session data and
+/// closes the history library (NFR-REL-001). A session that was open shows
+/// as `recovered` at the next start (docs/12 §2).
+async fn shut_down(commands: &mpsc::Sender<Command>) {
+    let (reply, result) = oneshot::channel();
+    let closed = async {
+        commands
+            .send(Command::Shutdown(reply))
+            .await
+            .map_err(|_| "the session actor stopped".to_owned())?;
+        result
+            .await
+            .map_err(|_| "the session actor stopped".to_owned())?
+    };
+    match time::timeout(SHUTDOWN_TIMEOUT, closed).await {
+        Ok(Ok(())) => tracing::info!("history library closed"),
+        Ok(Err(error)) => tracing::warn!(%error, "history library not closed correctly"),
+        Err(_) => tracing::warn!(
+            timeout_s = SHUTDOWN_TIMEOUT.as_secs(),
+            "history library not closed in time"
+        ),
+    }
+}
+
+/// The station HTTP router behind the Origin/Host guard (FR-NET-009) and
+/// the permission table (FR-NET-003). Serve it with the peer address
+/// (`into_make_service_with_connect_info`); without it each request has
+/// no role.
+fn router(state: AppState, policy: security::SharedPolicy) -> Router {
     let guard = security::Guard {
-        policy: Arc::new(policy),
+        policy,
         stats: Arc::clone(&state.stats),
     };
     Router::new()
         .route("/api/v1/info", get(info))
+        .route("/api/v1/network", get(network_api::info))
         .route("/api/v1/devices/audio", get(audio_devices))
         .route("/api/v1/audio", get(audio_status))
         .route("/api/v1/audio/start", post(audio_start))
@@ -280,6 +553,8 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route("/api/v1/audio/threshold", put(audio_set_threshold))
         .route("/api/v1/audio/peak/reset", post(audio_reset_peak))
         .route("/api/v1/audio/preset", put(audio_set_preset))
+        .route("/api/v1/audio/what-if", post(audio_what_if))
+        .route("/api/v1/audio/envelope", get(audio_envelope))
         .route("/api/v1/audio/snippets/{id}", get(audio_snippet))
         .route("/api/v1/audio/fingerprint", post(audio_train_fingerprint))
         .route(
@@ -298,6 +573,7 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/settings/trace",
             get(trace_settings).put(update_trace_settings),
         )
+        .route("/api/v1/devices/sources", get(sources::list))
         .route("/api/v1/devices/cameras", get(cameras))
         .route("/api/v1/devices/cameras/{id}/modes", get(camera_modes))
         .route("/api/v1/devices/cameras/{id}/mode", put(camera_set_mode))
@@ -333,8 +609,18 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             get(session_api::session).post(session_api::new_session),
         )
         .route("/api/v1/disciplines", get(disciplines::list))
-        .route("/api/v1/presets", get(session_api::presets_list))
-        .route("/api/v1/presets/{id}", get(session_api::preset))
+        .route(
+            "/api/v1/presets",
+            get(presets_api::list).post(presets_api::create),
+        )
+        .route("/api/v1/presets/import", post(presets_api::import))
+        .route(
+            "/api/v1/presets/{id}",
+            get(presets_api::get)
+                .patch(presets_api::update)
+                .delete(presets_api::delete),
+        )
+        .route("/api/v1/presets/{id}/export", get(presets_api::export))
         .route("/api/v1/history/sessions", get(history_sessions))
         .route(
             "/api/v1/history/sessions/{id}",
@@ -353,7 +639,18 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             get(history_shot),
         )
         .route("/api/v1/sessions", get(sessions_api::list))
-        .route("/api/v1/sessions/{id}", get(sessions_api::get))
+        .route(
+            "/api/v1/sessions/{id}",
+            get(sessions_api::get).patch(sessions_api::update),
+        )
+        .route(
+            "/api/v1/sessions/{id}/annotations",
+            get(notes_api::list).post(notes_api::add),
+        )
+        .route(
+            "/api/v1/sessions/{id}/annotations/{annotation_id}",
+            axum::routing::patch(notes_api::edit).delete(notes_api::delete),
+        )
         .route("/api/v1/sessions/{id}/shots", get(sessions_api::shots))
         .route("/api/v1/sessions/{id}/series", get(sessions_api::series))
         .route("/api/v1/sessions/{id}/phases", get(sessions_api::phases))
@@ -382,6 +679,14 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route(
             "/api/v1/sessions/{id}/correct-shot",
             post(sessions_api::correct_shot),
+        )
+        .route(
+            "/api/v1/sessions/{id}/exclude-shot",
+            post(sessions_api::exclude_shot),
+        )
+        .route(
+            "/api/v1/sessions/{id}/set-kind",
+            post(sessions_api::set_kind),
         )
         .route(
             "/api/v1/sessions/{id}/recalibrate",
@@ -417,6 +722,18 @@ fn router(state: AppState, policy: security::Policy) -> Router {
             "/api/v1/calibration-profiles/{id}/versions",
             get(calibration_api::versions),
         )
+        .route(
+            "/api/v1/calibration/wizard",
+            get(wizard_api::get)
+                .post(wizard_api::start)
+                .delete(wizard_api::stop),
+        )
+        .route(
+            "/api/v1/calibration/wizard/accept",
+            post(wizard_api::accept),
+        )
+        .route("/api/v1/calibration/wizard/retry", post(wizard_api::retry))
+        .route("/api/v1/calibration/wizard/skip", post(wizard_api::skip))
         .route("/api/v1/session/action", post(session_api::action))
         .route(
             "/api/v1/session/camera-shot",
@@ -430,9 +747,20 @@ fn router(state: AppState, policy: security::Policy) -> Router {
         .route("/api/v1/simulator", get(sim::api::status))
         .route("/api/v1/simulator/truth", get(sim::api::truth))
         .route("/api/v1/simulator/events", post(sim::api::inject))
+        .route("/api/v1/pairing/start", post(pairing_api::start))
+        .route("/api/v1/pairing/complete", post(pairing_api::complete))
+        .route("/api/v1/pairing/clients", get(pairing_api::clients))
+        .route(
+            "/api/v1/pairing/clients/{client_id}",
+            axum::routing::delete(pairing_api::revoke),
+        )
         .route("/api/v1/ws", get(ws::handler))
         .route("/", get(index))
         .route("/{*path}", get(static_asset))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            access::check,
+        ))
         .layer(axum::middleware::from_fn_with_state(guard, security::guard))
         .with_state(state)
 }
@@ -552,7 +880,49 @@ async fn audio_set_preset(
     Ok(Json(json!({"settings": *settings})))
 }
 
+/// What-if replay of the recent audio events (FR-SHOT-012, docs/09 §5.3).
+/// The settings validator checks the patch (A2). The session actor
+/// replays the events with the patched settings (A5). Nothing is stored.
+async fn audio_what_if(State(state): State<AppState>, Json(patch): Json<Value>) -> Response {
+    let settings = match state.app_settings.current().apply_patch(&patch) {
+        Ok(settings) => Arc::new(settings),
+        Err(error) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({"errors": error.0}))).into_response();
+        }
+    };
+    let fingerprints = oosst_core::audio::FireMode::ALL
+        .into_iter()
+        .filter_map(|mode| Some((mode, state.audio.fingerprint(mode)?)))
+        .collect();
+    let (reply, result) = oneshot::channel();
+    let command = Command::WhatIf {
+        settings,
+        fingerprints,
+        reply,
+    };
+    if state.commands.send(command).await.is_err() {
+        return (StatusCode::SERVICE_UNAVAILABLE, "The session actor stopped").into_response();
+    }
+    match result.await {
+        Ok(body) => Json(body).into_response(),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "The session actor stopped").into_response(),
+    }
+}
+
 /// The candidate's audio snippet as WAV (docs/09 §8, FR-SHOT-009).
+#[derive(Deserialize)]
+struct EnvelopeQuery {
+    since_us: Option<i64>,
+}
+
+/// The live envelope of the last 5 s (FR-SHOT-013, docs/17 §4).
+async fn audio_envelope(
+    State(state): State<AppState>,
+    Query(query): Query<EnvelopeQuery>,
+) -> Json<Value> {
+    Json(state.audio.envelope_json(query.since_us))
+}
+
 async fn audio_snippet(State(state): State<AppState>, Path(id): Path<u64>) -> Response {
     match state.audio.snippet_wav(id) {
         Some(bytes) => ([(header::CONTENT_TYPE, "audio/wav")], bytes).into_response(),
@@ -566,43 +936,42 @@ struct FingerprintRequest {
     n_shots: usize,
 }
 
-/// "Learn my shot" from the last accepted shots (docs/09 §5.1).
+/// "Learn my shot" from the last accepted shots (docs/09 §5.1). The
+/// fingerprint goes to the current equipment profile (FR-SHOT-005).
 async fn audio_train_fingerprint(
     State(state): State<AppState>,
     Json(request): Json<FingerprintRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let print = state
-        .audio
-        .train_fingerprint(request.fire_mode, request.n_shots)
-        .map_err(|error| (StatusCode::CONFLICT, error))?;
-    store_fingerprints(&state).await?;
+    let print = equipment_api::change_fingerprints(&state, |audio| {
+        audio.train_fingerprint(request.fire_mode, request.n_shots)
+    })
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+    .map_err(|error| (StatusCode::CONFLICT, error))?;
     Ok(Json(json!(print)))
 }
 
+/// Deletes the fingerprint of the fire mode from the current equipment
+/// profile (FR-SHOT-005).
 async fn audio_delete_fingerprint(
     State(state): State<AppState>,
     Path(fire_mode): Path<oosst_core::audio::FireMode>,
 ) -> StatusCode {
-    if !state.audio.delete_fingerprint(fire_mode) {
-        return StatusCode::NOT_FOUND;
+    let change = equipment_api::change_fingerprints(&state, |audio| {
+        if audio.delete_fingerprint(fire_mode) {
+            Ok(())
+        } else {
+            Err("No fingerprint".to_owned())
+        }
+    });
+    match change.await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT,
+        Ok(Err(_)) => StatusCode::NOT_FOUND,
+        Err(error) => {
+            tracing::warn!(%error, "shot fingerprints not stored");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
     }
-    match store_fingerprints(&state).await {
-        Ok(()) => StatusCode::NO_CONTENT,
-        Err((status, _)) => status,
-    }
-}
-
-/// Writes the fingerprints to the default equipment profile (docs/16
-/// `equipment_profile.fingerprints_json`), so they survive a restart.
-async fn store_fingerprints(state: &AppState) -> Result<(), (StatusCode, String)> {
-    let Some(store) = state.history.as_ref() else {
-        return Ok(());
-    };
-    store
-        .writer()
-        .save_fingerprints(state.audio.fingerprints_json())
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn audio_reset_peak(
@@ -659,12 +1028,18 @@ async fn app_settings_get(State(state): State<AppState>) -> Json<Value> {
 /// nothing and return every violation.
 async fn app_settings_patch(
     State(state): State<AppState>,
+    axum::Extension(role): axum::Extension<access::Role>,
     Json(patch): Json<Value>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+) -> Response {
+    // A coach cannot change `network.*` and `station.*` (FR-NET-003).
+    if !access::settings_patch_allowed(role, &patch) {
+        state.stats.role_refused();
+        return access::not_allowed(role, "the network and station settings");
+    }
     // Live settings reach the vision worker on its next frame.
     match equipment_api::patch_settings(&state, patch).await {
-        Ok(settings) => Ok(Json(json!({"settings": *settings}))),
-        Err(error) => Err((StatusCode::BAD_REQUEST, Json(json!({"errors": error.0})))),
+        Ok(settings) => Json(json!({"settings": *settings})).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(json!({"errors": error.0}))).into_response(),
     }
 }
 
@@ -843,6 +1218,7 @@ async fn camera_lock_scale(
         &id,
         &request.target_id,
         history::calibration::VersionReason::Wizard,
+        calibration_sync::CameraChange::Scale,
     )
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
@@ -869,6 +1245,7 @@ async fn camera_set_zero(
         &id,
         &request.target_id,
         history::calibration::VersionReason::Manual,
+        calibration_sync::CameraChange::Zero,
     )
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
@@ -995,11 +1372,19 @@ async fn static_asset(Path(path): Path<String>) -> Response {
     asset_response(&path)
 }
 
-fn asset_response(path: &str) -> Response {
+/// The UI file of a request path and the file name that gives its type. A
+/// client route such as `/pair` has no file, so it gets `index.html` with
+/// the type of `index.html` (FR-NET-003). Else the browser downloads it.
+fn resolve_asset<T>(path: &str, get: impl Fn(&str) -> Option<T>) -> Option<(&str, T)> {
     let path = if path.is_empty() { "index.html" } else { path };
-    let content = WebAssets::get(path).or_else(|| WebAssets::get("index.html"));
-    match content {
-        Some(file) => {
+    get(path)
+        .map(|file| (path, file))
+        .or_else(|| get("index.html").map(|file| ("index.html", file)))
+}
+
+fn asset_response(path: &str) -> Response {
+    match resolve_asset(path, WebAssets::get) {
+        Some((path, file)) => {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
             let mut response = Response::new(Body::from(file.data));
             *response.status_mut() = StatusCode::OK;
@@ -1174,6 +1559,10 @@ async fn run_inputs(state: AppState) {
                 state.camera_settings.link.idle();
             }
         }
+        // Envelope records go to the session store (FR-DATA-003). The
+        // decider keeps a copy for the envelope windows (FR-SHOT-010).
+        let envelope = state.audio.take_envelope();
+        decider.observe_envelope(&envelope);
         if !decider
             .poll(&state, &snapshot, active, selected.as_deref())
             .await
@@ -1195,6 +1584,19 @@ async fn run_inputs(state: AppState) {
                 return;
             }
         }
+        let envelope: Vec<_> = envelope
+            .into_iter()
+            .map(|entry| (state.audio.instant_at(entry.at_us), entry.record))
+            .collect();
+        if !envelope.is_empty()
+            && state
+                .commands
+                .send(Command::AudioEnvelope(envelope))
+                .await
+                .is_err()
+        {
+            return;
+        }
     }
 }
 
@@ -1202,6 +1604,33 @@ async fn run_inputs(state: AppState) {
 mod tests {
     use super::*;
     use session_actor::{run_actor, NewSessionSpec};
+
+    /// A client route gets `index.html` as HTML, not as a download.
+    #[test]
+    fn fr_net_003_client_route_is_served_as_html() {
+        let files = |name: &str| {
+            ["index.html", "assets/app.js"]
+                .contains(&name)
+                .then_some(name.len())
+        };
+        for (request, served, mime) in [
+            ("", "index.html", "text/html"),
+            ("pair", "index.html", "text/html"),
+            ("live", "index.html", "text/html"),
+            // The Coach view deep link (FR-COACH-001, docs/17 §1).
+            ("coach", "index.html", "text/html"),
+            ("assets/app.js", "assets/app.js", "text/javascript"),
+        ] {
+            let (name, _) = resolve_asset(request, files).expect("file");
+            assert_eq!(name, served, "{request}");
+            assert_eq!(
+                mime_guess::from_path(name).first_or_octet_stream().as_ref(),
+                mime,
+                "{request}"
+            );
+        }
+        assert!(resolve_asset("pair", |_: &str| None::<()>).is_none());
+    }
 
     #[tokio::test]
     async fn fr_shot_001_threshold_candidate_scores_bracketed_camera_aim() {
@@ -1241,6 +1670,8 @@ mod tests {
                 hub::HubConfig::default(),
                 Arc::new(diagnostics::StationStats::new()),
             ),
+            pairing: crate::pairing::Pairing::system(),
+            network: network_api::NetworkState::local(),
         };
         let inputs = tokio::spawn(run_inputs(state));
         let snapshot = time::timeout(Duration::from_secs(1), async {

@@ -21,22 +21,33 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 
 | Key | Content | Default |
 |---|---|---|
-| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses | core `display::DisplaySettings` |
-| `live.trace_palette` | Time colours: `oosst` or `classic` | `oosst` |
+| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses, palette, custom colour intervals, smoothing, on-target glow | core `display::DisplaySettings` |
+| `live.trace_palette` | Time colours: `oosst`, `classic` or `custom` (the intervals of `target.display`) | `display.trace_color_preset` |
 | `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
+| `live.smooth_zoom` | Smooth zoom on/off | `display.smooth_zoom` (on) |
 | `live.show_interpolated` | `dashed`, `solid` or `hidden` | `display.show_interpolated` |
 | `live.group_overlay_on`, `live.group_overlay` | Group overlay on the live target and the overlay set | off, `display.group_overlay` |
-| `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | on, `live.auto_replay.*` |
+| `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | `display.ghost_previous` (on), `live.auto_replay.*` |
 | `live.replay_speed`, `live.replay_loop_on`, `live.replay_loop` | Replay speed and loop window | 1×, off, `live.replay_loop.*` |
 | `live.columns` | Shot table columns | SCATT set (§5.3) |
-| `live.score_mode` | `decimal` or `integer` | `decimal` |
+| `live.score_mode` | `decimal` or `integer` (shortcut D, and the "Integer scores" button of the live view) | `decimal` |
+| `live.spike_delay` | Spike delay of this client: the station sends a new aim point one frame late, so a spike can be removed (FR-DET-009). Settings → Trace has the control. A change connects the stream again with a resume. | `display.spike_delay` (on) |
 | `live.distance_mode` | Distance mode | off |
 | `composite.scope` | `series`, `session` or `custom` | `display.scope` |
 | `calibration.nudge_step_mm` | Nudge step | `calibration.nudge_step_mm` |
 | `analysis.preferences` | Control time, metric columns and graphs of History | core `AnalysisPreferences` |
 | `ui.shortcuts` | Changed shortcut keys (action → keys) | §5.1 table |
+| `history.scope` | Scope filters of the History session list: `discipline`, `mode` (preset id), `from` and `to` (local days, `YYYY-MM-DD`; empty = no filter) (§6) | all empty |
+| `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
+| `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 
-The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not a view setting.
+The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
+
+*Implementation state (2026-11-17):* `live.signals` has its default rule (`web/src/signalChoice.ts`). The live view shows the control "Signals" next to the timer bar, with the values Play, Visual only and Mute (FR-MOD-004).
+- Play gives the beeps, the speech synthesis of voice cues, the light frame and the label.
+- Visual only gives the light frame and the label. The label shows the text of a voice cue for 2 s, or the colour of a light cue for 1 s.
+- Mute gives no output. The client does not count a cue that its choice does not play.
+- A change of the choice applies to each cue that is not due yet.
 
 ## 2. Global layout
 
@@ -58,6 +69,7 @@ The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not
   - Mode phase and timer.
   - Shot counter.
   - Connection status and role badge (owner / coach / viewer).
+  - Lane name and number, for example "Lane A · 3" (FR-PAR-019). The name is `station.lane_name`, else the host name. *Station (2026-11-15):* the UI reads them from `welcome.data.station` and from the `station` message of the `state` channel (`17` §3.2). Thus each connected client shows a lane change at once. History shows the lane of the session start in the session list and in the session heading.
 - **Footer (on every view):**
   - Capture fps and processing fps.
   - Dropped frames over the last 60 s.
@@ -69,17 +81,23 @@ The stream client id (`oosst.v1.client_id`, docs/17) is a protocol identity, not
 
   Each item turns amber or red when it crosses its threshold (`appendix-a-configuration-reference.md`, `ui.footer.*`).
 
-  Implementation (FR-UI-001): the UI reads `GET /api/v1/diagnostics` every 2 s. The station counters are cumulative, so the UI calculates rates from the difference between polls:
+  Implementation (FR-UI-001): the UI reads `GET /api/v1/diagnostics` every 2 s. The station `perf` channel (`17` §3.9, FR-NET-005) gives the capture and processing fps, the drops, the tracking quality, the pipeline latency and the CPU. When the newest `perf` message is older than 3 s, the UI calculates these values from the polls. The station counters are cumulative, so the UI calculates rates from the difference between polls:
   - Capture and processing fps over the newest 5 s. Amber below `fps_warn_pct` of the mode fps, red below 50 %.
   - Drops over 60 s. Amber above 0, red above 1 % of the frames.
   - Tracking quality over 10 s (FR-TRK-005), from the core. Camera: valid tracker samples / processed samples. Simulator: received samples / expected samples of the live trace. Amber below `tracking_warn_pct`, red more than 10 points below it.
-  - Latency p50/p95 from the stream client, and the vision time per frame. Amber or red above `latency_warn_ms`.
+  - Latency p50/p95 from the stream client. The pipeline latency p50/p95 from `perf`, else the vision time per frame. Amber or red above `latency_warn_ms`.
   - Calibration age. Red when there is no calibration, amber after `calibration_age_warn_days`.
   - Microphone level, storage state and connected clients.
-
-  CPU % is not shown: the station does not measure it yet.
+  - CPU % of one core, only from `perf`. Amber above `cpu_warn_pct`.
 - **Banners:** camera lost, microphone lost, calibration missing or expired, storage error, version mismatch.
 - **Toasts:** command results, rejected sounds (optional), pairing events.
+- *Implementation (2026-11-15, FR-UI-001, FR-UI-004, FR-NET-003):*
+  - The top bar shows the role badge `OWNER`, `COACH` or `VIEWER` from `welcome.data.role`.
+  - The UI hides each control whose command is not in `welcome.data.permissions`. A camera shot uses the class of `session.end`. The UI never is the enforcement; the station checks each command and route.
+  - A control that calls a REST route uses a command of the same role class (`web/src/access.ts`). The History delete and restore use `session.discard` and `session.discard.undo` (owner). The History recalibrate, shot correction and shot exclusion use `calib.set_zero`, `calib.last_shot` and `shot.exclude` (coach). The calibration wizard uses `calib.wizard.start` (owner). A camera shot uses `session.end` (coach).
+  - A remote browser without a valid client token goes to `/pair`. This occurs on a REST answer 401 `unauthorized`, on `error` `revoked` or `unauthorized` of the stream, and on a 401 of a read route after the WebSocket upgrade fails. The client deletes the stored token first. The `/pair` page tells the reason. A client that opened the station on a loopback address (`localhost`, `127.x`, `::1`) is the owner and never goes to `/pair`.
+  - The Settings tab needs `detector.set`, so a `viewer` has no Settings view. The camera device and capture mode need `camera.set_mode`. Only an `owner` sees Settings → Network (§7.4).
+  - An owner client shows a toast for each pairing event of the `log` channel (`pairing.paired`, `pairing.ended`, `pairing.revoked`, `17` §4.8). The toast has the client name and the event.
 
 ## 3. Home / start
 - Shooter cards (name, discipline, last session date and score), plus a "+ New shooter" button.
@@ -125,14 +143,25 @@ Actions: **Start**, Cancel.
 - The target is rendered from its definition (§10.1). Zoom levels: *fit card*, *fit scoring area*, *fit black*, *fit 9-ring*, *auto* (follows the current trace extent with hysteresis), plus pinch and wheel zoom with pan. Double-click resets.
 - The **current episode trace** is drawn live. Its colour mode is per client (§10.2). The legend is always visible.
 - **Persistence:** when the target is lost, the trace stays until the next episode starts. The previous shot's trace can optionally be shown as a faded ghost.
-- Shot markers: the last shot is highlighted. Previous shots of the series or session are shown per the "show shots" option (none / series / session).
+- Shot markers: the last shot is highlighted. Previous shots of the series or session are shown per the "show shots" option `display.show_shots` (none / series / session / last / selected; default series).
 - An **on-target glow** appears while the aim point is inside the 10.0 zone (option).
+  *Implementation (2026-11-18, FR-LIVE-002):* the core sets `on_target` in the styled trace when `display.on_target_glow` is on, the trace is live (not finished), and the drawn aim point scores 10 (the score-zone rule). The canvas then draws a light ring with a soft halo on the 10 ring, under the trace. The checkbox "On-target glow" is in the display options.
 - A **running aiming-time** counter (T) appears while aiming (option).
 - A tracking-quality ring indicator is drawn around the canvas corner: green / amber / red.
 
 **Timer and signals** (modes): the phase name, a countdown in mm:ss with tenths under 10 s, and remaining shots. Signals use:
 - Sound: beeps or voice ("Start", "Stop", "Load") with configurable volume.
 - An optional full-window coloured frame: green = window open, red = stop. This is used for duel/rapid drills.
+
+*Refined 2026-11-17 (FR-LIVE-005, FR-MOD-006, FR-MOD-007).* Implementation of the timer bar, the elimination markers and the conformity flag:
+- The timer bar is in the session bar, after the session status. It shows the phase label, the countdown, the remaining shots and the window state. A target swap break shows the label "Target change".
+- The values come from the core timer view (`timer_view`, `17` §3.5): `remaining_us`, `shots_left` and `window`. The station sends the view 4 times per second on the `timer` channel. Between two views the client counts down with its own clock. It does not go below 0, and it does not change the window state. A stopped timer (pause) does not move.
+- The countdown shows `mm:ss` at 10 s or more and `ss.t` under 10 s. The value is truncated, so the countdown never shows more time than is left.
+- `shots_left` is the phase quota minus the shots that fill the quota (`12` §3.2). A phase without a quota shows no remaining shots.
+- The window state shows "Window closed" and the time until the window opens, or "Window open" and the time until it closes. Only windowed phases show it.
+- Distance mode keeps the timer bar, with a larger text.
+- Elimination markers (FR-MOD-006): the snapshot field `elimination_points` holds the match shot numbers after which the core emitted an elimination point. The series strip shows a marker after the dot of that shot. The live shot list shows a marker row between that shot and the next shot. A client that connects late or reloads gets the markers from the snapshot.
+- Conformity flag (FR-MOD-007): the end-of-session summary and the History session heading show "ISSF-conform" or "Not ISSF-conform", from the stored summary (`issf_conform`). Below "Not ISSF-conform", a list shows one label per core reason in `nonconformities`: `paused_timed_match`, `time_extended` and `wait_skipped`. The labels are in the i18n catalogue.
 
 **Keyboard shortcuts** (configurable; shown with `?`). Shortcuts familiar from SCATT are kept where browsers allow:
 
@@ -164,8 +193,12 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 - The help overlay (`?` or the keyboard button) lists the shortcuts and lets the user change or clear a key. A key that another action uses moves to the new action.
 - Further keys: Enter = simulated or camera shot, A = adjust the last shot, F = reset zoom, `,` / `.` = step one sample, `[` / `]` = 100 ms, J = jump to the shot, L = loop, PageUp / PageDown = previous / next shot in History (§6.1).
 - Shortcuts do not operate while a text field has the focus. Esc and function keys always operate.
+- *Implementation (2026-11-19, FR-UI-003):* F11 toggles full screen for the whole page with the Fullscreen API (`document.documentElement.requestFullscreen()`, `document.exitFullscreen()`). The page uses the key, so the browser does not also toggle its own full screen. The help overlay lists "Full screen" in the View group, and the user can change or clear the key. When the browser refuses the change, a toast shows the reason. Ctrl+P has no binding until the PDF report exists (M8).
 - A zoom factor of 1 frames the scoring area with a margin. A fit mode frames its circle with the same margin. Auto zoom frames the newest 2 s of the trace. It zooms out at once when the trace leaves the view. It zooms in only when the needed zoom is 1.35 times the current zoom or more.
 - Double-click on a ring zooms to that ring. Double-click outside the rings or Esc returns to the fit mode.
+- Rubber-band zoom (FR-PAR-003): hold Shift and drag a rectangle with the mouse. The view zooms so that the longer side of the rectangle fills the canvas. The rectangle centre moves to the canvas centre. A rectangle shorter than 12 logical units (of 800) does not zoom. A drag without Shift pans. In the shot correction mode, a drag moves the shot and does not zoom.
+- Smooth zoom (FR-PAR-003, `display.smooth_zoom`, on by default): a zoom button, a fit mode, a ring zoom, auto zoom, a rubber band or a reset changes the view in 250 ms. The zoom changes by the same ratio in equal times. The wheel, the zoom slider, the pinch and the pan change the view at once. When the browser asks for reduced motion (`prefers-reduced-motion: reduce`), each change occurs at once. The checkbox "Smooth zoom" is in the display options.
+- The help overlay lists the mouse and touch gestures of the target in the table "Mouse and touch". These gestures are not configurable.
 - Distance mode hides the toolbars, the legend and the session figures. The side column shows the last score, the series total, the total and the session time.
 
 **Auto-replay after the shot** (FR-PAR-001, SCATT behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
@@ -181,13 +214,66 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - **Composite.** Series n / session / custom selection. Overlays: MPI cross, enclosing circle, extreme-spread line, R50 circle (each a toggle).
 - **Shot table.** All columns (§5.3), sortable. Each row opens the shot detail drawer.
 - **Statistics.** Series and session aggregates (`11-metrics-and-analytics.md` §4).
+  *Implementation (2026-11-19, FR-MET-004):* the statistics show the trace group values of the core for the shots in scope: `ef_trace`, `aim_stability` and `aim_accuracy` (`11` §4). The core computes them from the metric rows in `session_statistics_json`. The UI only formats them. History shows the same statistics.
 - **Live graphs.** Distance from centre vs time and speed vs time for the current episode, scrolling, with the shot marker and 10/9 ring reference lines.
 - **Notes.** Quick tags (configurable: "flinch", "good follow-through", "late", "breathing", "trigger") and free text. A note attaches to the selected shot or to the current time.
 - **Sound event log.** Candidates with their decision and reason, a mini waveform, and promote/reject buttons.
 - **Session controls.** Same as Live, plus phase management.
 - **Calibration panel.** Nudge, last-shot correction (click on the target), MPI zero, scope selection.
 
+*Implementation (2026-11-18, FR-COACH-001):* the Coach view is at `/coach` (`17` §1). The top bar has the tab "Coach".
+- `web/src/coach/layout.ts` has the panel registry, the two presets and the layout operations. A registry entry has the panel id, the title and the minimum column span.
+- The "Tablet" preset has 2 columns: session controls, live target, shot table and statistics. The composite is hidden.
+- The "Wide" preset has 3 columns: session controls, live target, composite, statistics and shot table.
+- The user selects a preset, and shows, hides or moves a panel up or down in "Edit layout". The user cannot resize a panel. A preset sets each span.
+- Each change goes to `oosst.v1.view.coach.layout` (§1.1). A stored layout that is not valid gives its preset, else the `tablet` preset. A panel that is not in a stored layout is added at the end, hidden.
+- The panels use the components of the Live view with the same props: `TargetView`, `CompositeView`, `ShotTable`, `SessionStats` and `SessionControls`. The station checks each command, and the panels hide the controls that the role cannot use.
+- "New session" opens the New session dialog of the Live view.
+- Below 720 px width, the grid has one column.
+
+*Implementation (2026-11-18, FR-COACH-002, FR-COACH-004):* the camera preview panel and the live graphs panel are in `web/src/coach/mediaPanels.tsx`.
+- `web/src/CameraPreview.tsx` has the MJPEG preview and its debug overlay. Camera settings and the camera panel use it.
+- The preview turns the image and the overlay with the mounting orientation and roll of the current calibration version (docs/10 §3). Camera settings gives the orientation of Settings → Calibration. The camera panel reads `GET /api/v1/calibration-profiles/current` with the same function. The frame size of a quarter turn comes from the camera mode, else from the camera calibration.
+- The camera panel shows the preview of the selected camera during a camera session only. It shows the debug view selector, the capture fps of the `perf` channel and the confidence of the newest fused circle. The default debug view is `roi`: it shows the detected circle and the calibrated centre crosshair. The view `raw` has no confidence.
+- The camera panel streams only while it is visible. A hidden panel is not mounted. A panel off the screen (`IntersectionObserver`) or a hidden page has no image element. Leaving the Coach view unmounts the panel. At unmount, the client removes the image source, sends `preview.config {debug: "raw"}` and closes the debug socket.
+- The station counts each frame to a preview client in `preview_sent`, also for a client that shares the session capture. Diagnostics show the counter in `camera.performance`, with `debug.frames`.
+- Both presets have the camera preview panel and the live graphs panel, hidden. The user shows them in "Edit layout". In "Wide", they come below the session controls.
+- The live graphs panel uses `LiveGraphs` with the props of the Live view. It adds the 10-ring and 9-ring reference lines. The core function `ring_score_limit_mm` gives each distance with the scoring thresholds of the shot score: the gauging and the session projectile. The panel draws only while it is on the screen.
+
+*Implementation (2026-11-18, FR-COACH-005):* the notes panel is in `web/src/coach/NotesPanel.tsx`.
+- A click or Enter on a row of the Coach shot table selects the shot. A second click clears the selection. The notes panel shows the selected shot and a button that clears the selection.
+- The quick tags come from the app setting `coach.quick_tags`. Without a station value, the panel uses the schema default.
+- A quick tag or a saved free-text note sends `annotation.add` on the WebSocket (`17` §3.7). With a selected shot, the command has its `shot_id`. Without one, the command has no `shot_id` and no `t_us`, and the station sets the current session time.
+- Each note row has Edit and Delete. They send `annotation.edit` and `annotation.delete`.
+- The client reads the notes of the session with `GET /api/v1/sessions/{id}/annotations` at the start, for a new session and after each new connection. Each `notes` message then changes the list.
+- The shot table row of a shot with notes has the note texts as its tooltip, in the Live view and in the Coach view.
+- Both presets have the notes panel, hidden. A `viewer` sees the notes but has no quick tags, no note form and no Edit or Delete.
+
+*Implementation (2026-11-18, FR-SHOT-012):* the what-if panel is in `web/src/coach/WhatIfPanel.tsx`.
+- The panel has the fields `audio.max_rise_ms`, `audio.rel_margin_db` and `audio.fingerprint_min`, with the labels and the bounds of the detection settings.
+- Run sends the changed values to `POST /api/v1/audio/what-if` (`17` §4.1). The table shows the recorded and the new decision of each audio event of the session, newest first. An event that the replay cannot evaluate again shows "Not re-evaluated" (`09` §5.3).
+- Apply sends the tested patch to `PATCH /api/v1/settings/app`. Apply is available only after a Run with the same values.
+- The panel states that only detected candidates are re-evaluated.
+- Both presets have the what-if panel, hidden. A `viewer` sees the limit text and no field or button.
+
 **Shot detail drawer:** a zoomed target with the shot's trace, timeline lanes (§6.2), all metrics, notes, Replay and Delete/Restore.
+
+*Implementation (2026-11-18, FR-COACH-007, FR-SES-011):* the shot drawer is in `web/src/coach/ShotDrawer.tsx`.
+- A selected row of the Coach shot table opens the drawer. A second click on the row or the close button clears the selection.
+- The drawer is a sticky column beside the panel grid, so it does not cover a panel. Below 1100 px width, it is a sheet at the bottom of the screen (§11).
+- The drawer reads the stored shot of the live session with the History replay components. It shows the zoomed target with the trace, the timeline lanes, all metrics of the registry and the notes of the shot.
+- Replay plays the recorded trace of the shot again.
+- Delete or Restore sends `shot.delete` or `shot.restore`. The kind selector sends `shot.set_kind` (`17` §3.9).
+- A change of the shot in the session state reads the stored shot again. A role without a command sees no control for it.
+
+*Implementation (2026-11-18, FR-COACH-008):* the calibration panel is in `web/src/coach/CalibrationPanel.tsx`.
+- One scope selector has "From now", "Current series" and "Whole session". Its first value comes from `calibration.default_scope`.
+- The panel has the nudge pad of the Live view. A nudge moves the zero by `calibration.nudge_step_mm` with the selected scope (`POST /api/v1/session/zero`).
+- "Adjust last shot" starts the last-shot correction of the Live view on the target of the panel. The selected scope is the first choice of the scope prompt. "From now" gives "Last shot and following shots" (`10` §6.7).
+- MPI zero sends `calib.mpi_zero {last_n, scope}` on the WebSocket (`17` §3.9). The number of shots has the default and the range of `calibration.mpi_shots`. The panel shows the zero change, and a warning for a large change (FR-PAR-012).
+- The station sends the moved shots to every client in the `state` message.
+- Both presets have the calibration panel, hidden. In "Wide", it comes in a full row above the target.
+- A `viewer` sees the target and no calibration control.
 
 ### 5.3 Shot table columns
 Default visible columns, in SCATT style (definitions in `11-metrics-and-analytics.md` and `03-scatt-feature-parity.md`):
@@ -219,6 +305,8 @@ Implementation notes (FR-REP-009):
 - While a session is running, the view is **locked to the current session** by default. The rows update live.
 - An explicit "Browse other sessions" switch unlocks it for coaches.
 - When no session is running, the most recent session is opened, and any saved session can be chosen.
+- *Implementation (2026-11-19, FR-REP-001):* the History view gets the running or paused session from the live snapshot. When the session list has that session, the library shows "Locked to the running session." and the switch "Browse other sessions" (off). While the view is locked, it shows the running session. A new running session locks the view again, with Browse off. When the user opened another session before, Browse stays on, so the view does not move. Browse on unlocks the view, and the user can open any session; the running session continues. Browse off opens the running session again. A click on another session in the list also turns Browse on. Without a running session, the switch is not shown. All roles can use the switch.
+- *Scope filters (FR-REP-001, FR-HIST-001):* the library has a Scope group above the text filter. "Discipline" and "Session mode" list the disciplines and the session modes (presets) of the listed sessions, with "All disciplines" and "All modes". "From date" and "To date" limit the start day of the session; the range includes both days. The list shows only the sessions that match all filters and the text filter, and the group shows "<shown> of <total> sessions". The filters are the view setting `history.scope` (§1.1). The session list of `GET /api/v1/history/sessions` has `discipline_id`, `preset_id` and `preset_name` for the filters (`17` §4.4). A session without a discipline or a preset matches only an empty filter.
 - **Delete session** (FR-REP-008): the session header has a Delete session button. A dialog asks for confirmation; Cancel changes nothing. After the confirmation, the session leaves the list at once and its detail closes. A toast offers Undo for the undo window (`session.discard_undo_s`, default 10 s) and counts down. Undo puts the session back in the list with all shots and traces. After the window, the station deletes the session with its shots, streams and audit entries (`DELETE /api/v1/history/sessions/{id}`, `17` §4.4). The station refuses to delete the running or paused session, and the view shows the reason.
 
 ### 6.1 Shot replay
@@ -226,7 +314,7 @@ Implementation notes (FR-REP-009):
 - **Transport:** play/pause, step ±1 sample, ±100 ms, jump to shot, loop window (default −3 s … +1.5 s around the shot, editable), speeds 0.1×, 0.25×, 0.5×, 1×, 2× and 4×. The live target and History use the same transport. The loop window is `live.replay_loop.before_ms` / `after_ms`. Auto-replay plays the whole trace at `live.auto_replay.speed_pct` and ignores the loop.
 - **Overlay compare:** select up to 10 shots and overlay their traces aligned at the shot time (each offset to its own shot point, or absolute). This is useful for comparing hold patterns.
 - **Non-shot episodes** ("aimed, not fired") have their own list and can be replayed the same way.
-- **Previous shot / Next shot** (History, FR-REP-002): two buttons next to the transport load the previous or next valid shot in time order. They skip deleted shots. Previous shot is disabled at the first valid shot, and Next shot at the last. With no shot selected, Next shot opens the first shot. The shot list selects the row and scrolls it into view. A playing replay keeps playing on the new shot; a paused replay stays paused.
+- **Previous shot / Next shot** (History, FR-REP-002): two buttons next to the transport load the previous or next valid shot in time order. They skip deleted shots. Previous shot is disabled at the first valid shot, and Next shot at the last. With no shot selected, Next shot opens the first shot. The shot list selects the row. *(Refined 2026-11-16.)* The History shot list has its own scroll area. If the row is not fully visible in that area, only the area scrolls to show it. The page does not scroll. A playing replay keeps playing on the new shot; a paused replay stays paused.
 - **Keys:** PageUp = previous shot, PageDown = next shot. They operate only in History and only when no text field has the focus. The help overlay lists them, and the user can change them.
 
 ### 6.2 Timeline lanes (synchronised with the playhead)
@@ -296,6 +384,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 ### 7.2 Devices → Microphone
 - Device picker; live level meter with noise floor and threshold lines; 5 s scrolling envelope.
+  *Implementation (2026-11-19, FR-SHOT-013):* the 5 s envelope plot is below the level meter. It has the noise floor, threshold, trigger and peak-hold lines and a marker at each candidate onset (`09` §9).
 - Thresholds and the gates G1–G7 per fire mode (`09-shot-detection-and-av-sync.md` §5).
 - **Learn my shot** fingerprint wizard.
 - Event log with **what-if** re-evaluation.
@@ -314,11 +403,18 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 | Scoring and metrics | Defaults for decimal/integer, control time, aiming-zone rule, metric parameters |
 | Trace and display | Colour-mode thresholds, palette (default or CVD-safe), line width, shot marker (true calibre or fixed px), default zooms, smoothing, spike delay, theme (dark/light), language, shortcut editor |
 | Profiles | Shooters, equipment profiles |
-| Targets | Built-in list (read-only), **custom target editor** (rings, black area, inner ten, calibre, card size, preview, validation), import/export JSON |
-| Presets | Session mode presets editor |
-| Network | LAN access toggle, URLs and QR code, pairing (PIN), connected clients and their roles, revoke, HTTPS option |
+| Targets | Built-in list (read-only), **custom target editor** (rings, black area, inner ten, calibre, card size, preview, validation), import/export JSON *Implementation status (2026-11-17, FR-SET-007):* the section lists the built-in targets of `GET /api/v1/targets` with a rendered preview of the target face, the ring count, the black diameter and the card size. Each row shows that it is read-only. The section has no editor, import or export control, because the custom target editor (FR-SCO-008, M8) does not exist (A11). |
+| Presets | Session mode presets editor. *Implementation status (2026-11-17, FR-SET-007, FR-MOD-005):* the section lists the presets of `GET /api/v1/presets` with their source (built-in, custom or imported), the number of phases and the start mode. Each row has Copy and Export. Copy asks for a name (default "<name> (copy)") and stores the document with that name as a new custom preset. Export downloads `<id>.json`. Custom and imported rows have Delete, with a confirmation. Built-in rows have no Delete. Import preset file sends the file to `POST /api/v1/presets/import`. The section shows the station message and each text of `details.problems` for a refused write (400 `invalid_args`, 409 `conflict`). The New session dialog reads the preset list again each time it opens, so it lists a new custom preset. Custom and imported rows also have Edit. *Implementation status (2026-11-17, FR-MOD-005):* Edit opens the preset editor (`web/src/PresetEditor.tsx`). The editor has three tabs. Form has a control for each field of `12` §3: the preset fields, each phase, its windows, the final stages and the signals. Add and Remove change the lists of phases, stages and signals. A duration field takes a number of seconds, or `min-max` for `{"random": [min, max]}`. JSON shows the document as text, and a change to the text changes the document. Timeline shows the total, the start and limit of each step, and the time of each signal, with `min–max` for random durations. The core validator in WASM (`validate_preset_json`) checks the document after each change. Each problem shows its core text at the field of its `path`. A problem of a signal or a final stage has no item index, so it shows at the signal list or the stage list of the phase. A problem without a path shows at the top of the editor. The timeline comes from `preset_timeline_json` (`12` §6). Save sends the edited document as a JSON merge patch (`PATCH /api/v1/presets/{id}`), with null for each removed top-level field. The station validates it again. A refusal shows the station message and each text of `details.problems`. Built-in rows have no Edit: the user copies a built-in preset, then edits the copy. |
+| Network | LAN access toggle, URLs and QR code, pairing (PIN), connected clients and their roles, revoke, HTTPS option. *Implementation (2026-11-15, FR-SET-008):* only the `owner` sees this section. The LAN access and mDNS toggles change `network.lan_enabled` and `network.mdns`. When `restart_required` of `GET /api/v1/network` is true, the section shows that the change applies after a restart. The section lists the URLs of `GET /api/v1/network` and shows a QR code of the first URL. *Refined 2026-11-19 (FR-SET-008, ADR-016):* the section shows the QR code of `qr_url`. Under the URLs, the selection "QR code address" sets `network.qr_host`. Its first option is "Automatic" with the first URL. Each other option is a URL of `addresses`, with the interface name. When `qr_host_available` is false, the section shows a note with the stored host and the URL that the QR code uses. While LAN access is off, it says that only this computer can open the station. "Add device" has a role choice (`viewer` or `coach`, default `viewer`). It shows the PIN, the QR code of `qr_payload` and the remaining time of `ttl_s`. The pairing panel closes when the `pairing.paired` event comes, or when the time ends. The paired devices table shows the name, the role, the last-seen time, the connection state and the latency p50 / p95. The latency comes from the last `client.perf` of each open socket (`stream.hub.clients[].perf` of `GET /api/v1/diagnostics`). Each row has Revoke. The section has no HTTPS control, because FR-NET-007 is not implemented (A11). A remote browser opens `/pair` (`17` §4.8). It enters the PIN, or it opens the QR URL; the page reads the one-time token from the fragment `#t=` and removes the fragment from the address bar. The page sends `client_id` and the device name, never a role. It keeps the client token in localStorage (`oosst.v1.client_token`) and the device name in `oosst.v1.client_name` (`17` §2). The REST client sends the token as `Authorization: Bearer`, and the stream client sends it in `hello.data.token`. When the station closes the socket with `error` `revoked`, the client deletes the stored token. |
 | Data | Location, backups (now/restore), export/import (settings, sessions), delete data |
 | About and diagnostics | Versions, licences, log level, diagnostics bundle, latency test |
+
+*Implementation (2026-11-19, FR-SET-001):* generic settings forms show the keys that have no dedicated control. Each form takes its fields, ranges and defaults from the settings schema. The core validator in WASM (`validate_setting_json`) checks each input, and the form shows the core text of a problem. Apply sends the changed values to `PATCH /api/v1/settings/app`, and Reset sends `null` for each key of the form. The forms then show the values that the station holds.
+- Detection: "D1 · threshold blob" (`d1.*` except the threshold and its mode, which are on the camera preview) and "Tracking filter and camera format" (`kf.q`, `tracking.acquire_downscale`, `trace.interp_max_ms`, `camera.y16_bits`).
+- Trace: "Trace recording" (`trace.post_shot_ms`, `trace.trace_gap_ms`, `trace.trace_min_duration_ms`, `trace.store_nonshot`) and the spike delay of this browser (`live.spike_delay`, §1.1).
+- Station: "Session defaults" (`session.*`, `calibration.default_scope`, `calibration.mpi_shots`), "Lane and coaching" (`station.lane_name`, `station.lane_number`, `network.pairing_ttl_s`, `coach.quick_tags`), "Data storage" (`storage.compress`, `storage.chunk_target_ms`, `storage.stream_flush_ms`) and "Status bar warnings" (`ui.footer.*`). The default preset is a choice of the presets of `GET /api/v1/presets`.
+
+The keys without a control are in the exemption list of `19` §6, each with its reason.
 
 ### 7.5 Calibration wizard and setup assistant
 This is a step-by-step flow, opened from Home, Settings → Calibration or the readiness checklist. Every step shows the live preview, pass/fail indicators and a short instruction. Every step can be run alone or skipped. Results become a new **calibration version**, with a diff against the previous version (`10-coordinates-and-calibration.md` §6, §8).
@@ -377,6 +473,14 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 - **Shot markers:** none, last shot, current/selected series, all session shots, or one selected shot.
 - **Crosses:** the live **average aiming point** (AAP, cyan ×) of the control window, with a dashed AAP→shot line once the shot is known, and optionally the session **MPI** (yellow +, the 10a0 centre).
 - A **CVD-safe palette** variant exists for every mode.
+- *Implementation (2026-11-18, FR-PAR-002):* the core time colour model (`time_colors::TimeColorModel`) holds both presets and the custom intervals. The trace colour list has the choice "Time · Custom intervals". The first choice copies the intervals of "OOSST default" into `display.trace_colors`. The display options then show the interval editor:
+  - The before-shot colour and the after-shot colour.
+  - One row per interval: begin (ms), end (ms), colour and Remove.
+  - Add interval adds [−300, 0) ms with the after-shot colour.
+  - Each change saves the intervals at once. The core refuses an interval that does not begin before it ends, and the editor shows the message.
+  - The legend shows "Before", one entry per interval ("−0.3 to 0 s") and "After".
+  - The shortcut C cycles OOSST, SCATT classic, Custom intervals, speed, score zone and group distance. Custom intervals are in the cycle only when they exist.
+- *Implementation (2026-11-18):* the palette choice is in the display options. The CVD-safe palette is the Okabe–Ito set without black. In time mode, each colour changes to the nearest palette colour (RGB distance). Score zones use their own safe set (10 bluish green, 9 sky blue, 8 yellow, 7 orange, ≤ 6 vermillion). Speed uses blue → sky blue → yellow → orange → vermillion. With the CVD palette, the colour inputs of the interval editor offer the palette colours.
 - **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed. The core marks a connected segment as interpolated when at least one sample is missing (span > 1.5 × median sample interval) and the span is not more than `trace.interp_max_ms` (`InterpolationLimits`, the same limit as the tracker's `interpolated_join`).
 - **Layers (implementation):** the target face is a cached bitmap per view geometry. The trace layer appends the new segments. It is drawn again only when the drawn trace is not a prefix of the new trace (recolouring at the shot, history clipping, a new episode). Shots, crosses and overlays are drawn on each frame. `window.__oosstRender` records the draw time per frame for NFR-PERF-005.
 
@@ -393,6 +497,17 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 | Desktop 1920×1080 | Full support |
 | Tablet 1024×768 / 1180×820, landscape and portrait | Coach and Live views fully usable with touch: pinch-zoom, larger hit targets ≥ 44 px |
 | Phone | Viewer-level support: live target, last shot, shot list |
+
+*Implementation (2026-11-18, FR-UI-007):*
+- The design token `--hit-min` in `web/src/styles.css` is the minimum size of a hit target. It is 44 px under `(pointer: coarse)` and 0 px for a mouse.
+- On a touch screen, each button, select, input, text area, summary, link and tab in the app is at least `--hit-min` high and wide. A checkbox or a radio button uses its label as the hit target. A selectable table row is at least `--hit-min` high.
+- `TargetView` zooms with two pointers about their midpoint, and pans with the midpoint. One pointer pans. A double tap of a touch pointer resets the zoom and the pan to the fit mode. A double click with a mouse keeps the ring zoom (FR-PAR-003). The pinch uses the zoom view settings of the Live target. The pure functions are in `web/src/zoom.ts`.
+- The top bar puts its items on a second row when they need more width. Below 760 px width, the view tabs use one full row.
+- The Coach target panel has the viewport height less 70 px, at most 760 px. The canvas uses the space that the target tools leave.
+- Below 1100 px width, the shot drawer is a sheet at the bottom of the screen, at most 60 % of the viewport height. Space below the grid lets the user scroll each panel above the sheet.
+- On a laptop screen of 768 px height, the shot log of the Live view has a minimum height of 160 px. Then the target, the control metrics, the graphs, the shot log and the session controls fit the viewport.
+- The phone layout of the Live view is one column: the target, the last shot, the control metrics, the graphs and the shot list.
+- The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
 
 ## 12. Visual design guidelines
 - **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. Semantic green, amber and red appear **only** for status.

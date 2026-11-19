@@ -12,7 +12,8 @@
 //!
 //! The current profile holds the camera control values and mode, and the
 //! equipment layer of the settings (docs/14 §6). A settings patch stores
-//! its `equip` keys in the current profile.
+//! its `equip` keys in the current profile. The current profile also holds
+//! the shot fingerprints of G6 (FR-SHOT-005, docs/09 §5.1).
 
 use crate::camera::EquipmentCamera;
 use crate::history::equipment::{EquipmentPatch, AUDIO_GROUPS};
@@ -27,7 +28,7 @@ use axum::{
 use oosst_core::settings::{merge_patch, Settings, SettingsError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 /// Serialises the changes of the settings layers. A patch reads the
 /// equipment layer, stores the profile and then sets the layer, so two
@@ -151,15 +152,43 @@ async fn publish(state: &AppState, settings: Arc<Settings>) {
         .commands
         .send(Command::GapBreak(crate::gap_break_override(&settings)))
         .await;
+    if state.network.set_lane(&settings.station) {
+        send_lane(state, &settings);
+    }
     let _ = state.commands.send(Command::AppSettings(settings)).await;
+}
+
+/// Sends the new lane to each client: the message `station` on the
+/// `state` channel, with the data of `welcome.data.station` (docs/17
+/// §3.2, FR-PAR-019).
+fn send_lane(state: &AppState, settings: &Settings) {
+    let lane = crate::network::lane(&settings.station);
+    let t_us = state
+        .hub
+        .session_offset_us()
+        .map_or(0, |offset| state.hub.station_us(Instant::now()) - offset);
+    // No receiver only means that no hub runs yet.
+    let _ = state.events.send(crate::ServerEvent {
+        kind: "station",
+        ch: "state",
+        seq: 0,
+        t_us,
+        data: json!({"name": lane.name, "id": state.network.station_id(),
+            "lane_number": lane.number}),
+        audience: crate::access::Class::Read,
+    });
 }
 
 /// Makes the profile `row` current (FR-PRO-002). Its detection and audio
 /// settings become the equipment layer at once. Its camera control values
-/// and mode apply at the next camera (re)open (FR-CAP-007).
+/// and mode apply at the next camera (re)open (FR-CAP-007). A change to
+/// another profile loads its shot fingerprints and forgets the accepted
+/// shots for training (FR-SHOT-005). A change of the current profile keeps
+/// the fingerprints in memory, because they are the stored values.
 pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
     let _layers = LAYERS.lock().await;
     let id = row["id"].as_str().unwrap_or_default();
+    let changed = current_id(state).as_deref() != Some(id);
     let camera: EquipmentCamera =
         serde_json::from_value(row["camera"].clone()).map_err(|error| error.to_string())?;
     let mut layer = row["detection"].clone();
@@ -169,8 +198,41 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
         .set_equipment_layer(layer)
         .map_err(|error| format!("Equipment profile {id}: {error}"))?;
     publish(state, settings).await;
-    state.camera_settings.set_equipment(id, camera)?;
+    // The profile is current in memory also when the settings file save
+    // fails, so its fingerprints apply in both cases.
+    let selected = state.camera_settings.set_equipment(id, camera);
+    if changed {
+        state.audio.forget_training_shots();
+        if let Err(error) = state.audio.load_fingerprints(&row["fingerprints"]) {
+            tracing::warn!(%error, "shot fingerprints of equipment profile {id} not loaded");
+        }
+    }
+    selected?;
     crate::calibration_sync::load(state).await
+}
+
+/// Changes the shot fingerprints with `change` and stores them in the
+/// current equipment profile (FR-SHOT-005, docs/16 `fingerprints_json`).
+/// A change of the current profile cannot occur between the two steps.
+/// The inner error is a refused change, which stores nothing. The outer
+/// error is a failed store. Without a library or a current profile, the
+/// change stays in memory.
+pub async fn change_fingerprints<T>(
+    state: &AppState,
+    change: impl FnOnce(&crate::audio::AudioService) -> Result<T, String>,
+) -> Result<Result<T, String>, String> {
+    let _layers = LAYERS.lock().await;
+    let result = match change(&state.audio) {
+        Ok(result) => result,
+        Err(refused) => return Ok(Err(refused)),
+    };
+    if let (Some(id), Some(history)) = (current_id(state), state.history.as_ref()) {
+        history
+            .writer()
+            .save_equipment_fingerprints(id, state.audio.fingerprints_json())
+            .await?;
+    }
+    Ok(Ok(result))
 }
 
 /// Writes the camera control values of the current profile to the

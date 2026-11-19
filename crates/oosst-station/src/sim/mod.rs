@@ -12,6 +12,11 @@
 //! mid-exposure time. The simulated microphone gives each audio period the
 //! instant of its first sample. So the ground truth maps exactly to station
 //! instants, and through the session clock origin to session time.
+//!
+//! A scripted path (`script`) runs on session time: when a session starts,
+//! script time 0 moves to session time 0. The scripted shots and their
+//! sounds move with it. Before the first session, script time is scenario
+//! time.
 
 pub mod api;
 pub mod camera;
@@ -38,6 +43,8 @@ use std::{
 pub const CAMERA_ID: &str = "oosst-sim-camera";
 /// Device id of the simulated microphone.
 pub const MICROPHONE_ID: &str = "oosst-sim-microphone";
+/// Display name of the simulated microphone.
+pub const MICROPHONE_NAME: &str = "Simulated microphone";
 
 /// The frame-rate dividers of the simulated camera modes.
 const MODE_DIVIDERS: [u64; 3] = [1, 2, 4];
@@ -63,7 +70,10 @@ pub struct SimDevices {
     pub path: PathBuf,
     pub scenario: Scenario,
     pub target: oosst_core::Target,
-    pub trajectory: Trajectory,
+    /// The trajectory with the current script origin.
+    trajectory: arc_swap::ArcSwap<Trajectory>,
+    /// Counts the changes of the script origin.
+    script_changes: AtomicU64,
     pub renderer: FrameRenderer,
     pub stats: SimStats,
     /// The camera controls (E2E-08).
@@ -99,7 +109,8 @@ impl SimDevices {
             path,
             scenario,
             target,
-            trajectory,
+            trajectory: arc_swap::ArcSwap::from_pointee(trajectory),
+            script_changes: AtomicU64::new(0),
             renderer,
             stats: SimStats::default(),
             controls,
@@ -132,6 +143,29 @@ impl SimDevices {
                 .checked_sub(Duration::from_micros(t_us.unsigned_abs()))
                 .unwrap_or(self.origin)
         }
+    }
+
+    /// The trajectory with the current script origin.
+    pub fn trajectory(&self) -> Arc<Trajectory> {
+        self.trajectory.load_full()
+    }
+
+    /// Moves script time 0 to the station instant `at`, the session time 0
+    /// of a new session (docs/19 §4.5). A scenario without a script does
+    /// not change.
+    pub fn set_script_origin(&self, at: Instant) {
+        if self.scenario.script.is_none() {
+            return;
+        }
+        let moved = self.trajectory().with_script_origin(self.scenario_us(at));
+        self.trajectory.store(Arc::new(moved));
+        self.script_changes.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The number of script origin changes. The microphone renders its
+    /// sounds again when the number changes.
+    pub fn script_changes(&self) -> u64 {
+        self.script_changes.load(Ordering::Acquire)
     }
 
     /// Scenario events and injected events.
@@ -309,14 +343,14 @@ impl SimDevices {
     pub fn sounds(&self) -> Vec<SoundEvent> {
         let mut scenario = self.scenario.clone();
         scenario.events = self.events().as_ref().clone();
-        scheduled_sounds(&scenario, &self.trajectory)
+        scheduled_sounds(&scenario, &self.trajectory())
     }
 
     /// The ground truth (FR-SIM-002) with an optional sampled path.
     pub fn truth(&self, path: Option<(i64, i64, i64)>) -> GroundTruth {
         ground_truth(
             &self.scenario,
-            &self.trajectory,
+            &self.trajectory(),
             &self.target,
             &self.sounds(),
             &self.events(),
@@ -329,6 +363,7 @@ impl SimDevices {
         let now_us = self.now_us();
         let events = self.events();
         let stats = &self.stats;
+        let trajectory = self.trajectory();
         json!({
             "active": true,
             "scenario": {
@@ -338,10 +373,10 @@ impl SimDevices {
                 "duration_s": self.scenario.duration_s,
                 "target_id": self.scenario.target_id,
                 "fire_mode": self.scenario.shots.fire_mode,
-                "shots": self.trajectory.cycles().len(),
+                "shots": trajectory.cycles().len(),
             },
             "now_us": now_us,
-            "phase": self.trajectory.phase_at(now_us),
+            "phase": trajectory.phase_at(now_us),
             "events": events.len(),
             "camera": {
                 "id": CAMERA_ID,

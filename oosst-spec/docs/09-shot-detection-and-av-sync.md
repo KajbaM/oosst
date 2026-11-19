@@ -86,14 +86,16 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 | G3 | **Refractory** | t_onset − t_last_accepted ≥ `audio.refractory_ms` (default 500 ms). Repeated echoes of one shot are merged. | on / on / on |
 | G4 | **Aiming context** | The aiming state was TRACKING with valid samples for ≥ `shot.min_tracking_before_ms` (default 300 ms) before t_shot, and the target is still visible at t_shot (± `interp_max_ms`). **This rejects handling noise** (reloading while the gun points away from the target). | on / on / on |
 | G5 | **Relative level** | After ≥ 3 accepted shots in the session: `peak_db` ≥ median(peak_db of the last 5 accepted shots) − `audio.rel_margin_db` (default 12 dB). **This rejects quieter neighbour shots.** | on / on / on |
-| G6 | **Fingerprint** | If a shot fingerprint exists for the active equipment profile and fire mode: similarity ≥ `audio.fingerprint_min` (default 0.6) (§5.1). **This rejects sounds that are not your shot.** | on when trained |
+| G6 | **Fingerprint** | If a shot fingerprint exists for the current equipment profile and fire mode: similarity ≥ `audio.fingerprint_min` (default 0.6) (§5.1). **This rejects sounds that are not your shot.** | on when trained |
 | G7 | **Motion confirmation** | Within [t_shot, t_shot + `shot.confirm_window_ms` (default 60 ms)] **either** (a) the maximum **raw** detection speed exceeds `shot.confirm_speed_mm_s` (default 300 mm/s), **or** (b) ≥ 2 consecutive frames are rejected or lost after ≥ 100 ms of continuous tracking. Raw means pre-gate: the jump gate of `08` §6.1 rejects samples moving faster than 2000 mm/s, and recoil can reach 10–30 m/s. Both are recoil signatures (the target jumps or leaves the frame). **This strongly rejects neighbour shots in live fire.** | off / optional / on |
 
 ### 5.1 Shot fingerprint ("Learn my shot")
 - **Wizard:** the user fires 5–10 shots in the chosen fire mode. The features of the accepted candidates are recorded.
 - **Template:** the per-feature mean μ and standard deviation σ, using `peak_db` (optional), `rise_ms`, `decay_ms`, `crest`, `bands_db[*]` and `centroid_hz`. σ floor: max(σ, 1 dB) for dB features (`peak_db`, `bands_db`); max(σ, 0.1·|μ|) for all others. For `rise_ms` and `decay_ms` the floor is at least 0.5 ms (Q-SHOT-4). A band that is missing in a training shot is not in the template.
 - **Similarity** = exp(−0.5 · mean_i(((f_i − μ_i)/σ_i)²)), which falls in (0, 1]. It is shown on every event in the event log.
-- Fingerprints are stored per **equipment profile × fire mode**. They can be retrained or deleted.
+- Fingerprints are stored per **equipment profile × fire mode**, in `fingerprints_json` of the profile (`16` §4.1). They can be retrained or deleted.
+- Training writes to the current equipment profile. G6 reads the fingerprints of the current profile only. It does not use the fingerprint of another profile or of the default profile.
+- A change to another equipment profile loads its fingerprints and forgets the accepted shots for training. The shots of one profile do not train the fingerprint of another profile.
 
 ### 5.1a Audio presets
 `audio.preset` selects a bundle of threshold defaults:
@@ -134,8 +136,24 @@ When no camera session runs, no aim sample can arrive. The decision is then imme
 
 Every candidate is stored as a `SoundEvent` with its features, similarity, decision and reason, plus an optional audio snippet (§8). During a camera session, the station stores each decision as a `sound_event` row (`16` §4.3) and the snippet as an `audio_snippet` attachment. `GET /api/v1/audio` `recent_events` keeps the last 20 decisions (`17` §4). The UI event log shows the recent events. In it the user can:
 - **Promote** a rejected event to a shot. The position is computed as in §7 if aim samples exist; otherwise the shot is marked `unscored` and the user can place it by clicking.
+  *Refined 2026-11-16 (FR-TRK-002).* A promoted shot gets the aiming run (a live trace or a held run, `08` §7) that contains its time. If no run contains it, the shot gets the latest earlier run that ended not more than `trace.trace_gap_ms` before it. If no run is found, the trace start is the shot time. The shot takes the run start as `episode_start_us`. It goes to the open or stored episode of the run. A run without a stored episode gets a new stored shot episode from the run start to the end of the run or of the post-shot window, whichever comes first. The station computes the metrics from the recorded samples of the run that it keeps in memory (the last 120 s). For an older run, the metric values are `null` and the shot has `low_coverage`. A promoted shot does not latch the live trace.
 - **Reject** an accepted shot. This is the same as delete/undo: a soft delete with an audit entry.
 - **Tune** the thresholds. A "what-if" replay of the session's recent events shows which would be accepted with the new settings.
+
+*Refined 2026-11-18 (FR-SHOT-010, FR-SHOT-011).*
+- **Envelope.** Each audio decision has an envelope window: 250 values of `audio.env.v1` (`16` §5.3, 500 Hz) from 250 ms before to 250 ms after the onset. The decision thread copies the values from the envelope records that go to the session store, so the audio callback does not change. Value k is the record whose bin time is nearest to the window start + k · 2 ms. A bin without a record is `null`. The station stores the window in `sound_event.features_json` as `envelope: {rate_hz, t0_us, values}`. `t0_us` is the session time of the first value.
+- **Timing of the window.** The decision does not wait for the window, because the shot must reach the UI in time (NFR-LAT-004). The decision thread sends the window when the record of its last bin exists, or 750 ms after the onset with the records that it has.
+- **Gate input.** The session actor keeps the gate inputs of each of the last 200 decisions of the session in memory: fire mode, G1 session state, candidate features, onset, G4 aiming context and G7 motion evidence. A what-if replay gives them to the core gate function again. The accepted-shot history and the fingerprint are not part of the record.
+- **Reject is delete.** When `shot.delete` or `shot.undo` deletes the shot of an accepted sound event, the event gets decision `rejected` with reason `manual_reject`. `shot.restore` gives the event decision `accepted` again. Promote of a `manual_reject` event restores its shot, so one sound never gives two shots. The event of a promoted shot keeps its gate reason.
+- **Aim of a rejected event.** A gate-rejected audio event keeps the aim at its shot time (§7) when the camera has samples. Thus Promote scores the event at that aim. Without samples the event has no aim, and Promote refuses it (Q-SHOT-6).
+- **Below the trigger level.** A sound below the trigger level (§3 step 4) is not a candidate and has no sound event. For example, a neighbour shot at −30 dBFS is below the default trigger level of −30 dBFS after the high-pass filter, while the own shots peak at −12 dBFS.
+
+*Refined 2026-11-18 (FR-SHOT-012).*
+- **What-if.** `POST /api/v1/audio/what-if` (`17` §4.1) takes a settings patch. The settings validator checks the patch. The session actor replays the recorded gate inputs of the audio events of the session with the patched settings, through the core function `audio::what_if`. The settings and the session do not change.
+- **Replay order.** The replay evaluates the records in onset order with a fresh accepted-shot history, because G3 and G5 depend on the earlier accepted shots. A record that the replay accepts goes into this history. Each record keeps its G1 session state, its G4 aiming context and its G7 motion evidence. G6 uses the current fingerprint of the fire mode.
+- **Events that are not re-evaluated.** The replay evaluates an event again only when its recorded reason is the result of the gates. An event that the decider or the session actor rejected after the gates passed (for example the re-arm rule, an engine refusal or a stopped capture) is not re-evaluated. A `manual_reject` event is not re-evaluated. These events keep their recorded decision and do not go into the history of the replay. A promoted event keeps its gate reason as the recorded decision, and the replay evaluates it again.
+- **Limit.** Only detected candidates are re-evaluated. A sound below the trigger level was never a candidate, so it has no record. The replay cannot test `hp_hz`, `snr_margin_db`, `onset_fraction` or the trigger level, and the what-if panel states this limit.
+- **Apply.** The panel sends the tested patch to `PATCH /api/v1/settings/app`. A changed value switches the preset to `custom` (§5.1a), in the what-if and in Apply, so that a preset that forces a gate on has the same effect in both. The later decisions use the new values.
 
 ## 6. A/V synchronisation
 
@@ -188,6 +206,12 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 - Noise-floor marker, threshold line and peak-hold marker. A reset button clears the peak-hold.
 - A dot for each candidate, coloured by decision (green accepted, grey rejected, with a tooltip giving the reason).
 - In the Settings view, a 5 s scrolling envelope plot with markers at candidate onsets.
+
+*Refined 2026-11-19 (FR-SHOT-013).*
+- **Source.** The plot shows the `audio.env.v1` records (`16` §5.3) of the last 5 s. The input loop of the station copies each record into a 5 s tail when it takes the records for the session store. The audio callback and the worker thread do not change. `GET /api/v1/audio/envelope` (`17` §4) gives the tail as dBFS. The core function `amplitude_db` converts each level. A stop or a new capture clears the tail.
+- **Plot.** The x axis is the 5 s before the newest record. The y axis is the range of `audio.abs_threshold_db` in the settings schema. The plot has horizontal lines for the noise floor, the threshold, the effective trigger level and the peak hold. A line is not drawn when its value is not known.
+- **Candidate markers.** Each decision in `recent_events` whose `onset_us` is in the window has a vertical line and a dot at its onset. The colour shows the decision (accepted or rejected). The tooltip gives the reason.
+- **Cost.** The page reads the envelope every 100 ms and draws it only while capture runs and the plot is visible.
 
 ## 10. Configuration summary
 

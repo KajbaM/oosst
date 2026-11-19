@@ -154,9 +154,9 @@ async fn fr_cal_001_station_applies_roll_at_cal_04() {
     );
 }
 
-async fn ask(
+async fn ask<E: std::fmt::Debug>(
     commands: &mpsc::Sender<Command>,
-    command: impl FnOnce(oneshot::Sender<Result<(), String>>) -> Command,
+    command: impl FnOnce(oneshot::Sender<Result<(), E>>) -> Command,
 ) {
     let (reply, result) = oneshot::channel();
     commands.send(command(reply)).await.expect("command");
@@ -340,7 +340,7 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
     camera.set_test_equipment(&equipment);
     let (commands, receiver) = mpsc::channel(16);
     let (events, _) = broadcast::channel(256);
-    tokio::spawn(run_actor(receiver, events.clone()));
+    tokio::spawn(crate::session_actor::run_actor(receiver, events.clone()));
     let stats = Arc::new(StationStats::new());
     let state = AppState {
         history: Some(Arc::clone(&store)),
@@ -352,6 +352,8 @@ async fn fr_cal_015_manual_rotate_90_and_roll_5_create_a_version() {
         )),
         audio: Arc::new(audio::AudioService::new()),
         hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
+        pairing: crate::pairing::Pairing::system(),
+        network: crate::network_api::NetworkState::local(),
         stats,
     };
     let patch = |body: Value| update_current(State(state.clone()), Bytes::from(body.to_string()));
@@ -481,6 +483,8 @@ async fn fr_cal_012_nudge_creates_a_version() {
         )),
         audio: Arc::new(audio::AudioService::new()),
         hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
+        pairing: crate::pairing::Pairing::system(),
+        network: crate::network_api::NetworkState::local(),
         stats,
     };
     crate::calibration_sync::import(&state)
@@ -651,4 +655,175 @@ async fn fr_cal_012_nudge_creates_a_version() {
     );
     drop((c, state, store, writer));
     let _ = std::fs::remove_dir_all(folder);
+}
+
+/// FR-CAL-015, docs/10 §8: the current version is the source of truth for
+/// Z and the scale. After a wizard MPI zero and scale lock, a nudge, a
+/// numeric zero and a last-shot correction start from the zero of the
+/// version and keep its scale. The camera calibration in the settings file
+/// has another zero and scale.
+#[tokio::test]
+async fn fr_cal_015_changes_after_the_wizard_keep_its_zero_and_scale() {
+    use crate::history::calibration::VersionReason;
+    use crate::zero::{change_zero, ZeroRequest};
+    use axum::{extract::State, Json};
+    use oosst_core::correction::{CorrectionScope, NudgeArrow, ZeroChange};
+    let folder = std::env::temp_dir().join(format!("oosst-calib-truth-{}", uuid::Uuid::now_v7()));
+    let (store, writer) =
+        crate::history::HistoryStore::open(folder.join("oosst.db")).expect("database");
+    let equipment = store
+        .default_equipment_id()
+        .expect("read")
+        .expect("default");
+    let camera = Arc::new(camera::CameraSettingsStore::with_test_frames(&[]));
+    camera.set_test_equipment(&equipment);
+    let (commands, receiver) = mpsc::channel(128);
+    let (events, _) = broadcast::channel(4096);
+    tokio::spawn(crate::session_actor::run_actor_with_history(
+        receiver,
+        events.clone(),
+        Some(writer),
+    ));
+    let stats = Arc::new(StationStats::new());
+    let state = AppState {
+        history: Some(Arc::clone(&store)),
+        commands: commands.clone(),
+        events,
+        camera_settings: Arc::clone(&camera),
+        app_settings: Arc::new(app_settings::AppSettingsStore::load_from(
+            folder.join("app-settings.json"),
+        )),
+        audio: Arc::new(audio::AudioService::new()),
+        hub: Hub::new(HubConfig::default(), Arc::clone(&stats)),
+        pairing: crate::pairing::Pairing::system(),
+        network: crate::network_api::NetworkState::local(),
+        stats,
+    };
+    crate::calibration_sync::import(&state)
+        .await
+        .expect("import");
+    // The wizard locks 2.5 px/mm and the MPI zero moves Z to (−2, −2) mm.
+    let mut wizard = camera
+        .calibration_version(TARGET)
+        .expect("import")
+        .params
+        .clone();
+    wizard.scale = ScaleParams {
+        mode: ScaleMode::Locked,
+        s_locked: Some(2.5),
+        r_ref_mm: Some(29.75),
+        ..ScaleParams::default()
+    };
+    wizard.zero_mm = [-2.0, -2.0];
+    crate::calibration_sync::store_wizard(&state, TARGET, wizard, VersionReason::Mpi)
+        .await
+        .expect("wizard version");
+    let current = || {
+        let version = camera.calibration_version(TARGET).expect("version");
+        (version.params.zero_mm, version.params.scale.clone())
+    };
+    let wizard_scale = current().1;
+    ask(&commands, |reply| Command::NewSession {
+        spec: NewSessionSpec {
+            title: "Changes after the wizard".into(),
+            target_id: TARGET.into(),
+            input_mode: "camera".into(),
+            equipment_id: Some(equipment.clone()),
+            ..NewSessionSpec::default()
+        },
+        reply,
+    })
+    .await;
+    let config = TrackerConfig::from_settings(
+        &oosst_core::settings::Settings::default(),
+        10_000,
+        ScaleHints::default(),
+    )
+    .expect("tracker configuration");
+    let mut tracker = Tracker::new(config);
+    let mut cursor = crate::CameraCursor::default();
+    let started = Instant::now();
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        0..10,
+    )
+    .await;
+    let zero = |change| {
+        change_zero(
+            State(state.clone()),
+            Json(ZeroRequest {
+                change,
+                scope: Some(CorrectionScope::FromNow),
+            }),
+        )
+    };
+
+    // A nudge: Z = MPI zero + one step.
+    let Json(nudged) = zero(ZeroChange::Nudge {
+        direction: NudgeArrow::Right,
+        step_mm: 0.5,
+    })
+    .await
+    .expect("nudge");
+    assert_eq!(current(), ([-1.5, -2.0], wizard_scale.clone()), "{nudged}");
+    assert_eq!(nudged["correction"]["zero_x_mm"], -1.5);
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        10..20,
+    )
+    .await;
+
+    // A numeric zero keeps the scale.
+    let _ = zero(ZeroChange::Set {
+        x_mm: 1.0,
+        y_mm: -1.0,
+    })
+    .await
+    .expect("numeric zero");
+    assert_eq!(current(), ([1.0, -1.0], wizard_scale.clone()));
+    feed(
+        &camera,
+        &commands,
+        &mut tracker,
+        &mut cursor,
+        started,
+        20..30,
+    )
+    .await;
+
+    // A last-shot correction: Z_new = Z_old + (p_click − p_last).
+    ask(&commands, |reply| Command::CameraShot {
+        x_mm: 2.0,
+        y_mm: 0.0,
+        reply,
+    })
+    .await;
+    let body = serde_json::from_value(json!({"x_mm": 0.0, "y_mm": 0.5})).expect("request");
+    let _ = crate::session_api::correct_shot(State(state.clone()), Json(body))
+        .await
+        .expect("correction");
+    assert_eq!(current(), ([-1.0, -0.5], wizard_scale.clone()));
+    // The settings file agrees with the version: the import at the next
+    // start adds no version (docs/16 §4.7a).
+    let before = camera
+        .calibration_version(TARGET)
+        .expect("version")
+        .id
+        .clone();
+    crate::calibration_sync::import(&state)
+        .await
+        .expect("import");
+    assert_eq!(
+        camera.calibration_version(TARGET).expect("version").id,
+        before
+    );
+    assert_eq!(current(), ([-1.0, -0.5], wizard_scale));
 }

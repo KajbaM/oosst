@@ -19,6 +19,18 @@
 //! - Version 5: `calibration_profile`, `calibration_version` and
 //!   `calibration_event` (docs/16 §4.1, §4.7a; FR-CAL-015). Each equipment ×
 //!   target pair of the stored sessions gets version zero.
+//! - Version 6: `shot.interp_json` holds the interpolation record (docs/09
+//!   §7 step 5; FR-SHOT-008): `seq_a`, `seq_b` and `weight`. Shots stored
+//!   before it get `null` for the three keys.
+//! - Version 7: `paired_client`, the paired LAN clients (docs/16 §4.5;
+//!   FR-NET-003, ADR-012). It holds the SHA-256 of each client token,
+//!   never the token. A downgrade loses only the pairings.
+//! - Version 8: `mode_preset`, the custom and imported session presets
+//!   (docs/16 §4.2; FR-MOD-005). The built-in presets stay in the
+//!   application bundle. A downgrade does not read the table.
+//! - Version 9: `annotation`, the notes and quick tags on a shot or at a
+//!   session time (docs/16 §4.3; FR-COACH-005). A downgrade does not read
+//!   the table.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -27,7 +39,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 5;
+pub const LATEST_VERSION: u32 = 9;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -243,6 +255,10 @@ pub(super) fn migrate_to(
             3 => transaction.execute_batch(V3_SHOOTER).map_err(error)?,
             4 => transaction.execute_batch(V4_EQUIPMENT).map_err(error)?,
             5 => to_v5(&transaction)?,
+            6 => transaction.execute_batch(V6_INTERP).map_err(error)?,
+            7 => transaction.execute_batch(V7_PAIRED_CLIENT).map_err(error)?,
+            8 => transaction.execute_batch(V8_MODE_PRESET).map_err(error)?,
+            9 => transaction.execute_batch(V9_ANNOTATION).map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -260,6 +276,43 @@ pub(super) fn migrate_to(
     }
     Ok(())
 }
+
+/// Version 6: the interpolation record keys of `shot.interp_json`
+/// (FR-SHOT-008). Earlier shots have no record: the keys are `null`.
+const V6_INTERP: &str = "
+    UPDATE shot SET interp_json=json_set(coalesce(interp_json,'{}'),
+        '$.seq_a',NULL,'$.seq_b',NULL,'$.weight',NULL)
+    WHERE json_type(coalesce(interp_json,'{}'),'$.weight') IS NULL;";
+
+/// Version 7: the paired LAN clients (docs/16 §4.5, FR-NET-003). The
+/// role is never `owner`. `token_hash` is the SHA-256 of the client token.
+const V7_PAIRED_CLIENT: &str = "
+    CREATE TABLE paired_client (
+        client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('coach','viewer')),
+        token_hash BLOB NOT NULL UNIQUE CHECK(typeof(token_hash)='blob' AND length(token_hash)=32),
+        created_utc TEXT NOT NULL, last_seen_utc TEXT NOT NULL);";
+
+/// Version 8: the custom and imported session presets (docs/16 §4.2,
+/// FR-MOD-005). `json` is the `oosst.preset.v1` document; its `id` is the
+/// row id (`custom_<uuid>`).
+const V8_MODE_PRESET: &str = "
+    CREATE TABLE mode_preset (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('custom','imported')),
+        json TEXT NOT NULL, created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL);";
+
+/// Version 9: the annotations of a session (docs/16 §4.3, FR-COACH-005).
+/// `author_role` comes from the role of the client. A shot row that goes
+/// away keeps its annotations without the shot link.
+const V9_ANNOTATION: &str = "
+    CREATE TABLE annotation (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+        shot_id TEXT REFERENCES shot(id) ON DELETE SET NULL, t_us INTEGER,
+        author_role TEXT NOT NULL CHECK(author_role IN ('shooter','coach','viewer')),
+        client_name TEXT NOT NULL, text TEXT NOT NULL, created_utc TEXT NOT NULL);
+    CREATE INDEX annotation_session ON annotation(session_id, created_utc);";
 
 /// Writes a consistent copy of the library before it is migrated.
 fn backup(connection: &Connection, path: &Path, from: u32) -> Result<(), String> {

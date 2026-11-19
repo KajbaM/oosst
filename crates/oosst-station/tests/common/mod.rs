@@ -36,11 +36,26 @@ pub fn free_port() -> u16 {
 /// Starts the station binary with a temporary library in `folder` and
 /// the extra command-line `args`.
 pub async fn start(folder: &Path, args: &[&str]) -> Station {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
+    command.env("OOSST_HISTORY_PATH", folder.join("oosst.db"));
+    spawn(command, folder, args).await
+}
+
+/// Starts the station binary with the default library of a data folder in
+/// `folder` (`XDG_DATA_HOME`), without `OOSST_HISTORY_PATH`.
+pub async fn start_with_default_library(folder: &Path, args: &[&str]) -> Station {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
+    command
+        .env_remove("OOSST_HISTORY_PATH")
+        .env("XDG_DATA_HOME", folder);
+    spawn(command, folder, args).await
+}
+
+async fn spawn(mut command: Command, folder: &Path, args: &[&str]) -> Station {
     let port = free_port();
-    let child = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
-        .args(["--no-open", "--port", &port.to_string()])
+    let child = command
+        .args(["--no-open", "--no-tray", "--port", &port.to_string()])
         .args(args)
-        .env("OOSST_HISTORY_PATH", folder.join("oosst.db"))
         .env("OOSST_SETTINGS_PATH", folder.join("station-settings.json"))
         .env("OOSST_APP_SETTINGS_PATH", folder.join("app-settings.json"))
         .stdout(Stdio::null())

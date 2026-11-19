@@ -27,13 +27,17 @@ pub struct SessionFilter {
 /// Row sets of `GET /api/v1/sessions/{id}/<rows>`.
 #[derive(Clone, Copy, Debug)]
 pub enum Rows {
-    Shots { include_deleted: bool },
+    Shots {
+        include_deleted: bool,
+    },
     Series,
     Phases,
     Episodes,
     SoundEvents,
     Audit,
     Streams,
+    /// Notes and quick tags (FR-COACH-005).
+    Annotations,
 }
 
 const SESSION_COLUMNS: &str = "id,title,status,target_id,input_mode,shooter_id,equipment_id,
@@ -42,7 +46,7 @@ const SESSION_COLUMNS: &str = "id,title,status,target_id,input_mode,shooter_id,e
     summary_json,computed_with,core_version";
 
 /// One row as a JSON object. Columns named `*_json` are parsed.
-fn object(row: &Row<'_>) -> rusqlite::Result<Value> {
+pub(super) fn object(row: &Row<'_>) -> rusqlite::Result<Value> {
     let statement = row.as_ref();
     let mut map = Map::new();
     for index in 0..statement.column_count() {
@@ -213,6 +217,7 @@ impl HistoryStore {
                 WHERE session_id=?1 AND ?2 IS NOT NULL ORDER BY created_utc,ref",
                 true,
             ),
+            Rows::Annotations => (super::annotations::LIST, true),
             Rows::Streams => (
                 "SELECT id,kind,source_json,layout,rate_hz,meta_json,clock_json,created_utc,
                     (SELECT count(*) FROM stream_chunk c WHERE c.stream_id=stream.id) AS chunks,

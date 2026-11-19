@@ -1,4 +1,5 @@
 import schema from './generated/settings.schema.json';
+import { t } from './i18n';
 
 /** Level the station reports for silence (`peak_dbfs` floor). */
 export const SILENCE_DBFS = -120;
@@ -46,15 +47,15 @@ export function formatDbfs(dbfs: number | undefined): string {
 /** Calibration hint comparing the held peak with the trigger threshold. */
 export function thresholdHint(peakDbfs: number | undefined, thresholdDbfs: number): string {
   if (peakDbfs === undefined || peakDbfs <= SILENCE_DBFS + 1) {
-    return 'No signal in the peak-hold window.';
+    return t('audio.meter.noSignalPeakHold');
   }
   const margin = peakDbfs - thresholdDbfs;
-  const peak = `Peak ${formatDbfs(peakDbfs)} dBFS`;
-  if (Math.abs(margin) < 0.05) return `${peak} is at the threshold.`;
+  const peak = t('audio.meter.peakDbfs', { formatDbfs: formatDbfs(peakDbfs) });
+  if (Math.abs(margin) < 0.05) return t('audio.meter.threshold', { peak });
   const amount = Math.abs(margin).toFixed(1);
   return margin > 0
-    ? `${peak} is ${amount} dB above threshold.`
-    : `${peak} is ${amount} dB below threshold; it would not trigger.`;
+    ? t('audio.meter.dbAboveThreshold', { peak, amount })
+    : t('audio.meter.dbBelowThresholdWould', { peak, amount });
 }
 
 /** Parses a typed threshold; `null` while the text is not a value in range. */

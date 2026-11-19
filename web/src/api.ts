@@ -1,13 +1,37 @@
+import { routeToPairing, storedClientToken } from './pairing';
+import { t } from './i18n';
+
+/** The `Authorization` header of a paired client (docs/17 §2); none on loopback. */
+export function authHeaders(): Record<string, string> {
+  const token = storedClientToken();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init?.headers },
+    headers: { 'content-type': 'application/json', ...authHeaders(), ...init?.headers },
   });
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(body || `Request failed (${response.status})`);
+    // No valid client token: a remote browser pairs first (docs/17 §2).
+    if (response.status === 401 && errorCode(body) === 'unauthorized') routeToPairing('unauthorized');
+    throw new Error(body || t('station.requestFailed', { status: response.status }));
   }
   return response.json() as Promise<T>;
+}
+
+/** The `error.code` of a docs/17 §4 error body, else null. */
+function errorCode(text: string): string | null {
+  try {
+    const body: unknown = JSON.parse(text);
+    const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
+    return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The message of a docs/17 §4 error body, or the plain error text. */
@@ -23,4 +47,27 @@ export function errorMessage(reason: unknown): string {
     // The body is not JSON: show it as it is.
   }
   return text;
+}
+
+/**
+ * The message of a docs/17 §4 error body with each text of
+ * `details.problems` (a refused preset, FR-MOD-005), else `errorMessage`.
+ */
+export function errorProblems(reason: unknown): string {
+  const message = errorMessage(reason);
+  const text = reason instanceof Error ? reason.message : String(reason);
+  try {
+    const body: unknown = JSON.parse(text);
+    const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
+    const details = typeof error === 'object' && error !== null && 'details' in error ? error.details : null;
+    const problems =
+      typeof details === 'object' && details !== null && 'problems' in details ? details.problems : null;
+    if (Array.isArray(problems)) {
+      const texts = problems.filter((item): item is string => typeof item === 'string' && item !== message);
+      if (texts.length) return `${message}: ${texts.join('; ')}`;
+    }
+  } catch {
+    // The body is not JSON: errorMessage gave the plain text.
+  }
+  return message;
 }

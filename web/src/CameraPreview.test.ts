@@ -1,0 +1,82 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import CameraPreview from './CameraPreview';
+import { frameSizeOf } from './previewOrientation';
+import type { CameraSettingsSnapshot } from './types';
+
+const current = {
+  profile: { id: 'profile-1' },
+  version: {
+    id: 'version-3',
+    created_utc: '2026-11-18T08:00:00Z',
+    reason: 'manual',
+    params: { orientation: { rotate: 90, mirror_h: true, mirror_v: false }, roll_deg: 1.5, zero_mm: [0, 0] },
+  },
+};
+
+describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const oriented = () => host.querySelector<HTMLElement>('.camera-preview-oriented')?.style.transform;
+
+  it('fr_coach_002_preview_applies_the_calibration_orientation', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(current), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const props = {
+      deviceId: 'cam',
+      debugView: 'raw' as const,
+      targetId: 'issf_10m_air_pistol',
+      alt: 'frame',
+    };
+    // Without an orientation, the preview reads the current calibration version.
+    await act(async () => {
+      root.render(createElement(CameraPreview, { ...props, frameSize: { width: 160, height: 120 } }));
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/calibration-profiles/current?target_id=issf_10m_air_pistol',
+    );
+    // Mirror first, then the quarter turn and the roll; the quarter turn fits 120 / 160.
+    expect(oriented()).toBe('rotate(91.5deg) scale(-0.75, 0.75)');
+    // Camera settings gives its orientation: the preview uses it and reads nothing.
+    fetchMock.mockClear();
+    await act(async () => {
+      root.render(
+        createElement(CameraPreview, {
+          ...props,
+          orientation: { rotate: 180, mirror_h: false, mirror_v: false, roll_deg: 0 },
+          frameSize: { width: 160, height: 120 },
+        }),
+      );
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(oriented()).toBe('rotate(180deg) scale(1, 1)');
+  });
+
+  it('fr_coach_002_frame_size_comes_from_the_mode_or_the_calibration', () => {
+    const settings = {
+      modes: {
+        cam: { fourcc: 'GREY', width: 160, height: 120, interval_numerator: 1, interval_denominator: 25 },
+      },
+      calibrations: { 'other|issf_10m_air_pistol': { image_width: 640, image_height: 480 } },
+    } as unknown as CameraSettingsSnapshot;
+    expect(frameSizeOf(settings, 'cam', 'issf_10m_air_pistol')).toEqual({ width: 160, height: 120 });
+    expect(frameSizeOf(settings, 'other', 'issf_10m_air_pistol')).toEqual({ width: 640, height: 480 });
+    expect(frameSizeOf(settings, 'none', 'issf_10m_air_pistol')).toBeNull();
+    expect(frameSizeOf(null, 'cam', 'issf_10m_air_pistol')).toBeNull();
+  });
+});

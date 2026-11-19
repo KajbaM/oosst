@@ -4,6 +4,7 @@ import { requestJson } from './api';
 import type { CameraControl } from './types';
 import './CameraControls.css';
 import { EquipmentNote } from './EquipmentProfiles';
+import { t } from './i18n';
 
 /**
  * The camera controls panel, generated from the device's control list
@@ -54,7 +55,7 @@ export default function CameraControls({
     try {
       setControls(await requestJson<CameraControl[]>(`/api/v1/devices/cameras/${encodedId}/controls`));
     } catch (reason) {
-      onError(reason instanceof Error ? reason.message : 'Could not read the camera controls.');
+      onError(reason instanceof Error ? reason.message : t('camera.couldNotReadControls'));
     } finally {
       setLoading(false);
     }
@@ -79,7 +80,10 @@ export default function CameraControls({
       setMismatch((current) => {
         const next = { ...current };
         if (control.kind !== 'button' && readBack !== value) {
-          next[control.id] = `The camera kept ${display(readBack)} instead of ${display(value)}`;
+          next[control.id] = t('camera.cameraKeptInstead', {
+            actual: display(readBack),
+            requested: display(value),
+          });
         } else {
           delete next[control.id];
         }
@@ -93,7 +97,7 @@ export default function CameraControls({
         );
       }
     } catch (reason) {
-      onError(reason instanceof Error ? reason.message : 'The camera did not apply that value.');
+      onError(reason instanceof Error ? reason.message : t('camera.cameraDidNotApply'));
       await reload();
     }
   }
@@ -126,7 +130,7 @@ export default function CameraControls({
               disabled={disabled}
               onChange={(event) => change(control, event.target.checked)}
             />
-            <span>{control.current === true ? 'On' : 'Off'}</span>
+            <span>{control.current === true ? t('camera.on') : t('camera.off')}</span>
           </label>
         );
       case 'menu':
@@ -166,7 +170,7 @@ export default function CameraControls({
               <label key={bit}>
                 <input
                   type="checkbox"
-                  aria-label={`${control.name} bit ${bit}`}
+                  aria-label={t('camera.bit', { name: control.name, bit })}
                   checked={(numeric & (1 << bit)) !== 0}
                   disabled={disabled}
                   onChange={(event) =>
@@ -183,7 +187,7 @@ export default function CameraControls({
           <div className="range-editor">
             <input
               type="range"
-              aria-label={`${control.name} slider`}
+              aria-label={t('camera.slider', { name: control.name })}
               min={control.minimum}
               max={control.maximum}
               step={Math.max(control.step, 1)}
@@ -204,25 +208,31 @@ export default function CameraControls({
             />
             <button
               className="reset-control"
-              title={`Reset to ${control.default}`}
-              aria-label={`Reset ${control.name}`}
+              title={t('camera.resetToDefault', { default: control.default })}
+              aria-label={t('camera.resetName', { name: control.name })}
               disabled={disabled}
               onClick={() => change(control, control.default)}
             >
-              Reset
+              {t('camera.reset')}
             </button>
           </div>
         );
       default:
-        return <span className="unsupported-control">Not editable with this driver</span>;
+        return <span className="unsupported-control">{t('camera.notEditableDriver')}</span>;
     }
   }
 
   function rangeText(control: CameraControl): string {
     if (control.kind === 'int') {
-      return `${control.minimum} – ${control.maximum} · default ${control.default} · current ${display(control.current)}`;
+      return t('camera.defaultCurrent', {
+        minimum: control.minimum,
+        maximum: control.maximum,
+        default: control.default,
+        display: display(control.current),
+      });
     }
-    if (control.kind === 'bitmask') return `mask ${control.maximum} · current ${display(control.current)}`;
+    if (control.kind === 'bitmask')
+      return t('camera.maskCurrent', { maximum: control.maximum, display: display(control.current) });
     return '';
   }
 
@@ -233,17 +243,17 @@ export default function CameraControls({
           <SlidersHorizontal size={17} />
         </span>
         <div>
-          <span className="eyebrow">LIVE READ-BACK</span>
-          <h2>Camera controls</h2>
+          <span className="eyebrow">{t('camera.liveReadBack')}</span>
+          <h2>{t('camera.cameraControls')}</h2>
           <EquipmentNote />
         </div>
-        <span className="settings-count">{controls.length} CONTROLS</span>
+        <span className="settings-count">{t('camera.controlCount', { count: controls.length })}</span>
         <button className="button button-secondary" onClick={() => void reload()} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'spinning' : ''} /> Re-read from device
+          <RefreshCw size={14} className={loading ? 'spinning' : ''} /> {t('camera.reReadDevice')}
         </button>
       </div>
       {controls.length === 0 ? (
-        <div className="settings-empty">This camera exposes no adjustable controls.</div>
+        <div className="settings-empty">{t('camera.cameraExposesNoAdjustable')}</div>
       ) : (
         <div className="controls-list">
           {controls.map((control) => {
@@ -259,7 +269,9 @@ export default function CameraControls({
                   </span>
                   {reason && <span className="control-reason">{reason}</span>}
                   {control.reapply_error && (
-                    <span className="control-error">Saved value not applied: {control.reapply_error}</span>
+                    <span className="control-error">
+                      {t('camera.savedValueNotApplied', { reapply_error: control.reapply_error })}
+                    </span>
                   )}
                 </div>
                 <div className="control-editor">

@@ -247,6 +247,32 @@ export function drawGroupOverlay(
   }
 }
 
+/** Colour of the on-target glow (FR-LIVE-002). */
+export const GLOW_COLOR = '#8dffae';
+
+/**
+ * On-target glow (FR-LIVE-002, docs/13 §5.1): a light ring with a soft
+ * halo on the 10 ring. The core decides when the aim point is in the 10.0 zone.
+ */
+export function drawTenGlow(context: CanvasRenderingContext2D, geometry: ViewGeometry, target: Target) {
+  const ten = target.rings.find((ring) => ring.score === 10);
+  if (!ten) return;
+  const radius = (ten.diameter_mm * geometry.scale) / 2;
+  context.save();
+  context.beginPath();
+  context.arc(geometry.centerX, geometry.centerY, radius, 0, Math.PI * 2);
+  context.globalAlpha = 0.18;
+  context.fillStyle = GLOW_COLOR;
+  context.fill();
+  context.globalAlpha = 1;
+  context.shadowColor = GLOW_COLOR;
+  context.shadowBlur = 14;
+  context.strokeStyle = GLOW_COLOR;
+  context.lineWidth = 5;
+  context.stroke();
+  context.restore();
+}
+
 /** Centre cross of the target. */
 export function drawCentre(context: CanvasRenderingContext2D, geometry: ViewGeometry) {
   context.beginPath();

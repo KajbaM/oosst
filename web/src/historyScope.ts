@@ -1,0 +1,88 @@
+import { jsonCodec } from './viewSettings';
+
+/**
+ * Scope filters of the History session list (FR-REP-001, FR-HIST-001,
+ * docs/13 §6). The values are a view setting of this browser
+ * (`oosst.v1.view.history.scope`, docs/13 §1.1). An empty value does not
+ * filter. The dates are local calendar days, `YYYY-MM-DD`; both ends of
+ * the range are included.
+ */
+export interface HistoryScope {
+  discipline: string;
+  mode: string;
+  from: string;
+  to: string;
+}
+
+export const EMPTY_SCOPE: HistoryScope = { discipline: '', mode: '', from: '', to: '' };
+
+/** The session fields that the scope filters use. */
+export interface ScopedSession {
+  discipline_id?: string | null;
+  preset_id?: string | null;
+  preset_name?: string | null;
+  started_utc: string;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isHistoryScope(value: unknown): value is HistoryScope {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const scope = value as Record<string, unknown>;
+  return (
+    typeof scope.discipline === 'string' &&
+    typeof scope.mode === 'string' &&
+    typeof scope.from === 'string' &&
+    typeof scope.to === 'string' &&
+    (scope.from === '' || DAY.test(scope.from)) &&
+    (scope.to === '' || DAY.test(scope.to))
+  );
+}
+
+export const scopeCodec = jsonCodec(isHistoryScope);
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** The local calendar day of a UTC time, `YYYY-MM-DD`. */
+export function localDay(utc: string): string {
+  const date = new Date(utc);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function matchesScope(session: ScopedSession, scope: HistoryScope): boolean {
+  if (scope.discipline && session.discipline_id !== scope.discipline) return false;
+  if (scope.mode && session.preset_id !== scope.mode) return false;
+  if (scope.from || scope.to) {
+    const day = localDay(session.started_utc);
+    if (scope.from && day < scope.from) return false;
+    if (scope.to && day > scope.to) return false;
+  }
+  return true;
+}
+
+export interface ScopeOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * The discipline and mode choices: the values of the listed sessions,
+ * sorted by label. A discipline label comes from `names`, a mode label
+ * from the stored preset name; else the label is the id.
+ */
+export function scopeOptions(
+  sessions: readonly ScopedSession[],
+  names: ReadonlyMap<string, string>,
+): { disciplines: ScopeOption[]; modes: ScopeOption[] } {
+  const disciplines = new Map<string, string>();
+  const modes = new Map<string, string>();
+  for (const session of sessions) {
+    if (session.discipline_id)
+      disciplines.set(session.discipline_id, names.get(session.discipline_id) ?? session.discipline_id);
+    if (session.preset_id && !modes.has(session.preset_id))
+      modes.set(session.preset_id, session.preset_name || session.preset_id);
+  }
+  const sorted = (values: Map<string, string>) =>
+    [...values].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+  return { disciplines: sorted(disciplines), modes: sorted(modes) };
+}

@@ -35,8 +35,16 @@ Do these items on real devices or on the reference laptop. The simulator cannot 
 These items have no change yet.
 
 - FR-CAP-002: the fallback camera mode is MJPG 640x480 at 30 fps. A camera without a 30 fps mode (the WN Camera VGA has only 100 fps) fails to open. Pick a supported mode instead.
-- FR-CAP-003: the station does not report the difference between arrival time and frame time. Add its mean and maximum to diagnostics, so the hardware check can measure it.
+- FR-CAP-003: the station does not report the difference between arrival time and frame time. Add its mean and maximum to diagnostics, so the hardware check can measure it. The station `perf` channel sends `lat_arrival_ms` as `null` until then.
 - A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags (docs/16 §5). Raw pixels of the stored samples are kept since `calibration-versions` group 4.
+- FR-REP-002: in History, a selected shot can show the replay slider at the start with the shot not visible. The owner saw it with the "series" shot scope on 2026-11-16, with auto-replay off. The cause is not known; the owner investigates. Related: a promoted shot of a session before `fix-trace-rearm-and-history-scroll` loads the previous shot's trace, which ends before the shot time.
+- FR-EXT-002, docs/18 §2: the `SourceAdapter` trait has discover, status, controls and stream descriptors only. Capture open, start and stop stay in the camera pipeline and `AudioService`. Move them behind the trait with a non-blocking stream sink, so adapters are the only way data enters the station.
+- FR-EXT-002: audio `connected` is true only while capture delivers data. Add a presence watcher for the microphone, as the camera has.
+- FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `analysis.*`, `audio.channel_mode`, `calibration.hole_detection.*`, `calibration.reference_px`, `calibration.scale_ema_alpha`, `camera.buffer_count`, `camera.reapply_on_open`, `d4.enabled`, `display.shot_marker`, `display.theme`, `display.trace_heading_ms`, `lens.*`, `metrics.*`, `network.aim_replay_buffer_s`, `network.client_queue_max_mb`, `network.https`, `preview.*`, `shot.velocity_lead_ms`, `station.data_dir`, `station.log_level`, `station.open_browser`, `station.port`, `station.portable` and `storage.backups_keep`. Make the station use each key, then add its control.
+- A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
+- A3: the schema range of `display.speed_max_rings_per_s` is 1–30. The core `display::DisplaySettings::validate` and the live view input use 0.5–100.
+- FR-SET-001, docs/19 §6 part 2: no generated end-to-end test checks for each key that a UI change changes the effective value.
+- A3, NFR-MAIN-003: `display::DisplaySettings` fields `paper_color`, `show_rings`, `show_scores`, `fade_colors`, `speed_scale`, `max_trace_s` and `show_aap` have no settings schema key. Add them to the schema and appendix A.
 
 - AGPL §13 (ADR-008): the About page must show the licence and a link to the source of the running version. FR-SET-010 is M9; do it before the first release.
 
@@ -46,8 +54,15 @@ These items have no change yet.
 - FR-PAR-001: session timeline transport for persisted replay (M8, FR-REP-003).
 - FR-REP-001: compare tools (M8, FR-HIST-005).
 - FR-UI-003: Ctrl+P for the PDF report (M8).
-- FR-UI-001, FR-UI-004, FR-COACH-003: role badge, pairing toasts, coach grid (M7).
-- FR-MOD-001, FR-MET-001: mode UI and metric options (M7, M8).
+- FR-MET-001: metric options (M8).
+
+## Gaps closed in M7
+
+The archived M7 changes close these items (2026-11-19).
+
+- FR-UI-001, FR-UI-004: role badge and pairing toasts (`2026-11-18-m7-network-pairing`).
+- FR-COACH-003: the composite is a panel of the coach grid (`2026-11-19-m7-coach-view`).
+- FR-MOD-001: mode UI through FR-LIVE-005 (`2026-11-19-m7-modes-presets`).
 
 ## Gaps closed before migration
 
@@ -64,4 +79,4 @@ The code closes these items. Their traceability rows are out of date.
 
 ## Flaky tests
 
-- `nfr_rel_003_camera_and_microphone_disconnects_are_detected_and_recovered` (`crates/oosst-station/tests/device_recovery.rs:166`) fails at random under `cargo xtask ci`: `audio.running` is still true when `audio.link.status` is already `lost`. It passed 10 of 10 runs alone. The two fields are not updated in one step.
+- E2E-16 (`web/e2e/ui.spec.ts:657`, auto-replay after the configured pause) failed once in a full e2e run on 2026-11-11 and passed 10 of 10 alone. Watch it.

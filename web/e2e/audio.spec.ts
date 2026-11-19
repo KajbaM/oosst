@@ -110,3 +110,126 @@ test('FR-SHOT-009 snippet and fingerprint endpoints report missing data', async 
   expect(status).toHaveProperty('snippets.policy');
   expect(status).toHaveProperty('fingerprints');
 });
+
+test('FR-SHOT-013 the 5 s envelope plot shows the level lines and the candidate markers', async ({
+  page,
+  request,
+}, testInfo) => {
+  // The station endpoint: the last 5 s of `audio.env.v1` in dBFS (docs/17 §4).
+  const live = await request.get('/api/v1/audio/envelope?since_us=0');
+  expect(live.ok()).toBe(true);
+  expect(await live.json()).toMatchObject({ rate_hz: 500, window_us: 5_000_000, records: expect.any(Array) });
+  const status = {
+    running: true,
+    config: {
+      device_id: 'default',
+      threshold_dbfs: -30,
+      refractory_ms: 500,
+      av_offset_ms: 0,
+      fire_mode: 'air',
+    },
+    sample_rate: 48000,
+    level_dbfs: -60,
+    peak_hold_dbfs: -12,
+    max_dbfs: -12,
+    noise_floor_dbfs: -55,
+    trigger_dbfs: -28,
+    recent_events: [
+      {
+        id: 2,
+        accepted: false,
+        reason: 'The aim was not on the target',
+        reason_code: 'not_aiming',
+        level_dbfs: -14,
+        onset_us: 9_000_000,
+      },
+      {
+        id: 3,
+        accepted: true,
+        reason: 'Shot recorded',
+        reason_code: null,
+        level_dbfs: -12,
+        onset_us: 8_000_000,
+      },
+      // Older than the 5 s window: no marker.
+      {
+        id: 1,
+        accepted: true,
+        reason: 'Shot recorded',
+        reason_code: null,
+        level_dbfs: -12,
+        onset_us: 2_000_000,
+      },
+    ],
+  };
+  // 5 s of 500 Hz records that end at 10 s, with a click at 8 s.
+  const records: [number, number][] = [];
+  for (let t = 5_000_000; t <= 10_000_000; t += 2_000) {
+    records.push([t, t >= 8_000_000 && t < 8_040_000 ? -12 : -58]);
+  }
+  let envelopeReads = 0;
+  await page.route('**/api/v1/devices/audio', (route) =>
+    route.fulfill({ json: [{ id: 'default', name: 'Test station microphone' }] }),
+  );
+  await page.route('**/api/v1/audio', (route) => route.fulfill({ json: status }));
+  await page.route('**/api/v1/audio/envelope*', (route) => {
+    envelopeReads += 1;
+    return route.fulfill({ json: { rate_hz: 500, window_us: 5_000_000, records } });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+
+  const plot = page.getByRole('figure', { name: 'Envelope, last 5 s' });
+  await plot.scrollIntoViewIfNeeded();
+  const canvas = plot.getByTestId('audio-envelope-canvas');
+  await expect(canvas).toHaveAttribute(
+    'data-drawn',
+    'envelope noise_floor threshold trigger peak_hold candidates',
+  );
+  await expect(canvas).toHaveAttribute('data-points', String(records.length));
+  // One marker for each candidate onset in the window, coloured by decision.
+  const markers = plot.getByTestId('audio-envelope-candidate');
+  await expect(markers).toHaveCount(2);
+  await expect(markers.nth(0)).toHaveClass(/accepted/);
+  await expect(markers.nth(0)).toHaveAttribute('data-left', '60');
+  await expect(markers.nth(1)).toHaveClass(/rejected/);
+  await expect(markers.nth(1)).toHaveAttribute('data-left', '80');
+  await expect(markers.nth(1)).toHaveAttribute('title', /REJECTED: Not aiming/);
+  // Pixel probe: the envelope colour and the candidate colour are on the canvas.
+  const counts = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const style = getComputedStyle(element);
+    const probe = document.createElement('canvas').getContext('2d')!;
+    const rgb = (name: string) => {
+      probe.fillStyle = style.getPropertyValue(name).trim();
+      probe.fillRect(0, 0, 1, 1);
+      return Array.from(probe.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    };
+    const pixels = element.getContext('2d')!.getImageData(0, 0, element.width, element.height).data;
+    const count = (color: number[]) => {
+      let total = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (color.every((value, channel) => Math.abs(pixels[index + channel] - value) < 24)) total += 1;
+      }
+      return total;
+    };
+    // The candidate line at 80 % of the width: the rejected colour.
+    const x = Math.round(element.width * 0.8);
+    const column = element.getContext('2d')!.getImageData(x - 1, 0, 3, element.height).data;
+    const rejected = rgb('--envelope-rejected');
+    let line = 0;
+    for (let index = 0; index < column.length; index += 4) {
+      if (rejected.every((value, channel) => Math.abs(column[index + channel] - value) < 24)) line += 1;
+    }
+    return { envelope: count(rgb('--envelope-line')), line, height: element.height };
+  });
+  expect(counts.envelope).toBeGreaterThan(100);
+  expect(counts.line).toBeGreaterThan(counts.height / 2);
+  await plot.screenshot({ path: testInfo.outputPath('envelope-plot.png') });
+
+  // Draw only while visible: another view stops the envelope reads.
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await page.waitForTimeout(300);
+  const reads = envelopeReads;
+  await page.waitForTimeout(600);
+  expect(envelopeReads).toBe(reads);
+});

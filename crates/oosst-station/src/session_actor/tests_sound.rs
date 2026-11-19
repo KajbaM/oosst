@@ -1,0 +1,275 @@
+//! Sound event record tests: the `sound` message with the envelope and the
+//! decision features (FR-SHOT-010), the stored envelope, and reject as
+//! delete with `manual_reject` (FR-SHOT-011, docs/09 §5.3).
+
+use super::tests::spec;
+use super::tests_runtime::camera_shot;
+use super::*;
+use crate::session_api::default_target;
+use oosst_core::audio::{
+    AimingContext, Candidate, Features, FireMode, RecordedGateInput, SessionGate,
+};
+use oosst_core::session::{AuditAction, ShotStatus};
+
+fn sent(receiver: &mut broadcast::Receiver<ServerEvent>) -> Vec<ServerEvent> {
+    std::iter::from_fn(|| receiver.try_recv().ok()).collect()
+}
+
+fn gate_input(onset_us: i64) -> RecordedGateInput {
+    RecordedGateInput {
+        fire_mode: FireMode::Dry,
+        session: SessionGate::Accepting,
+        candidate: Candidate {
+            trigger_index: 0,
+            onset_index: 0,
+            peak_index: 0,
+            noise_floor_db: Some(-70.0),
+            threshold_db: -30.0,
+            features: Features {
+                peak_db: -25.5,
+                ..Features::default()
+            },
+        },
+        onset_us,
+        aiming: AimingContext::Aiming,
+        motion: None,
+    }
+}
+
+fn meta(candidate_id: u64) -> AudioMeta {
+    AudioMeta {
+        candidate_id,
+        onset_at: Instant::now(),
+        features: json!({"peak_db": -25.5, "rise_ms": 0.4}),
+        similarity: Some(0.42),
+        gate_input: Some(gate_input(candidate_id as i64)),
+        gate_reason: None,
+        aim: None,
+    }
+}
+
+fn ramp() -> Vec<Option<u16>> {
+    (0..250).map(|k| Some(k as u16 * 10)).collect()
+}
+
+fn camera_actor() -> (Actor, broadcast::Receiver<ServerEvent>) {
+    let (events, receiver) = broadcast::channel(4096);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(spec("sound", &default_target(), "camera"))
+        .expect("session");
+    (actor, receiver)
+}
+
+#[test]
+fn fr_shot_010_sound_message_has_the_envelope_and_features() {
+    let (mut actor, mut rx) = camera_actor();
+    sent(&mut rx);
+    actor.record_audio_rejection(
+        Instant::now(),
+        meta(7),
+        "relative_level".into(),
+        "Peak 13 dB below the median".into(),
+    );
+    // The `sound` message waits for the envelope after the onset.
+    assert!(!sent(&mut rx).iter().any(|event| event.kind == "sound"));
+    let event = actor.snapshot.sound_events.last().cloned().expect("logged");
+    assert_eq!(event.gate_input, Some(gate_input(7)), "gate input kept");
+    actor.sound_envelope(7, ramp());
+    let messages = sent(&mut rx);
+    let sound = messages
+        .iter()
+        .find(|message| message.kind == "sound")
+        .expect("sound message");
+    assert_eq!(sound.ch, "sound");
+    let data = &sound.data;
+    assert_eq!(data["decision"], "rejected");
+    assert_eq!(data["accepted"], false);
+    assert_eq!(data["reason"], "relative_level");
+    assert_eq!(data["level_dbfs"], -25.5);
+    assert_eq!(data["similarity"], 0.42);
+    assert_eq!(data["features"]["rise_ms"], 0.4);
+    assert_eq!(data["envelope"]["rate_hz"], 500);
+    assert_eq!(
+        data["envelope"]["t0_us"].as_i64(),
+        event.t_onset_us.map(|onset| onset - 250_000)
+    );
+    assert_eq!(data["envelope"]["values"], json!(ramp()));
+    // The `state` snapshot does not carry the envelopes (size).
+    actor.sync_snapshot();
+    let state = serde_json::to_value(&actor.snapshot).expect("snapshot");
+    assert!(state["sound_events"][0].get("envelope").is_none());
+
+    // Without an envelope the message goes out after the hold time, and a
+    // late envelope then gives `sound.updated`.
+    actor.record_audio_rejection(Instant::now(), meta(8), "level".into(), "quiet".into());
+    actor.release_held_sounds(Instant::now() + Duration::from_secs(2));
+    let messages = sent(&mut rx);
+    let sound = messages
+        .iter()
+        .find(|message| message.kind == "sound")
+        .expect("sound after the hold time");
+    assert_eq!(sound.data["reason"], "level");
+    assert!(sound.data["envelope"].is_null());
+    actor.sound_envelope(8, ramp());
+    let messages = sent(&mut rx);
+    let updated = messages
+        .iter()
+        .find(|message| message.kind == "sound.updated")
+        .expect("sound.updated");
+    assert_eq!(updated.ch, "sound");
+    assert_eq!(updated.data["envelope"]["values"], json!(ramp()));
+}
+
+#[tokio::test]
+async fn fr_shot_010_stored_sound_event_keeps_the_envelope() {
+    let path = std::env::temp_dir().join(format!("oosst-sound-{}.db", uuid::Uuid::now_v7()));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (commands, receiver) = mpsc::channel(64);
+    let (events, _) = broadcast::channel(4096);
+    let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
+    let (reply, result) = oneshot::channel();
+    let spec = spec("Envelope", &default_target(), "camera");
+    commands
+        .send(Command::NewSession { spec, reply })
+        .await
+        .expect("new session");
+    result.await.expect("reply").expect("created");
+    commands
+        .send(Command::AudioRejected {
+            at: Instant::now(),
+            meta: meta(3),
+            reason: "level".into(),
+            message: "quiet".into(),
+        })
+        .await
+        .expect("rejected");
+    commands
+        .send(Command::SoundEnvelope {
+            candidate_id: 3,
+            values: ramp(),
+        })
+        .await
+        .expect("envelope");
+    super::tests::send_action(&commands, "session.end")
+        .await
+        .expect("ended");
+    let (reply, snapshot) = oneshot::channel();
+    commands.send(Command::Snapshot(reply)).await.expect("snap");
+    let id = snapshot.await.expect("reply").session_id.expect("id");
+    drop(commands);
+    actor.await.expect("actor stops");
+
+    let rows = store
+        .session_rows(&id, history::query::Rows::SoundEvents)
+        .expect("rows")
+        .expect("session");
+    let event = &rows[0];
+    assert_eq!(event["decision"], "rejected");
+    assert_eq!(event["features"]["peak_db"], -25.5);
+    let envelope = &event["features"]["envelope"];
+    assert_eq!(envelope["rate_hz"], 500);
+    assert_eq!(
+        envelope["t0_us"].as_i64(),
+        event["t_onset_us"].as_i64().map(|onset| onset - 250_000)
+    );
+    assert_eq!(envelope["values"], json!(ramp()));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn fr_shot_011_delete_sets_manual_reject_and_restore_clears_it() {
+    let (mut actor, mut rx) = super::tests::simulator_actor(&default_target());
+    for (k, x) in [1.0, 2.0, 3.0].into_iter().enumerate() {
+        camera_shot(&mut actor, (k as i64 + 1) * 4_000_000, x).expect("shot");
+    }
+    let event_of = |actor: &Actor, shot: usize| {
+        let id = actor.snapshot.shots[shot].sound_event_id.expect("event id");
+        actor
+            .snapshot
+            .sound_events
+            .iter()
+            .find(|event| event.id == id)
+            .cloned()
+            .expect("event")
+    };
+    assert!(event_of(&actor, 0).accepted);
+    sent(&mut rx);
+    actor
+        .action("shot.delete", &json!({"shot_id": 0}))
+        .expect("delete");
+    let event = event_of(&actor, 0);
+    assert_eq!(
+        (event.accepted, event.reason.as_deref(), event.shot_id),
+        (false, Some("manual_reject"), Some(0))
+    );
+    let updated = sent(&mut rx)
+        .into_iter()
+        .find(|message| message.kind == "sound.updated")
+        .expect("sound.updated");
+    assert_eq!(updated.data["reason"], "manual_reject");
+    assert_eq!(updated.data["decision"], "rejected");
+    actor
+        .action("shot.restore", &json!({"shot_id": 0}))
+        .expect("restore");
+    let event = event_of(&actor, 0);
+    assert_eq!((event.accepted, event.reason.as_deref()), (true, None));
+    // Undo is a delete too.
+    super::tests::act(&mut actor, "shot.undo").expect("undo");
+    assert_eq!(event_of(&actor, 2).reason.as_deref(), Some("manual_reject"));
+    // Promote of a `manual_reject` event restores its shot: no second shot.
+    let id = event_of(&actor, 2).id;
+    actor
+        .action("shot.promote", &json!({"sound_event_id": id}))
+        .expect("promote restores");
+    assert_eq!(actor.snapshot.shots.len(), 3);
+    assert_eq!(actor.snapshot.shots[2].status, ShotStatus::Valid);
+    assert!(event_of(&actor, 2).accepted);
+    let actions: Vec<_> = actor.snapshot.audit.iter().map(|a| a.action).collect();
+    assert_eq!(
+        actions,
+        vec![
+            AuditAction::Delete,
+            AuditAction::Restore,
+            AuditAction::Undo,
+            AuditAction::Restore
+        ]
+    );
+}
+
+#[test]
+fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
+    // docs/09 §5.3: a gate-rejected audio event keeps the aim at its time,
+    // so Promote scores it there.
+    let (mut actor, _rx) = camera_actor();
+    let mut aimed = meta(9);
+    aimed.aim = Some(crate::camera::TriggerAim {
+        aim: oosst_core::AimPosition {
+            x_mm: 3.0,
+            y_mm: -1.0,
+        },
+        pos_approx: false,
+        interp: None,
+    });
+    actor.record_audio_rejection(
+        Instant::now(),
+        aimed,
+        "relative_level".into(),
+        "quiet".into(),
+    );
+    let event = actor.snapshot.sound_events.last().cloned().expect("logged");
+    assert_eq!((event.x_mm, event.y_mm), (Some(3.0), Some(-1.0)));
+    actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .expect("promote");
+    let shot = actor.snapshot.shots.last().expect("promoted shot");
+    assert_eq!((shot.x_mm, shot.y_mm), (3.0, -1.0));
+    assert_eq!(shot.source.as_deref(), Some("promoted"));
+    // Without camera samples the event has no aim and Promote refuses it.
+    actor.record_audio_rejection(Instant::now(), meta(10), "level".into(), "quiet".into());
+    let event = actor.snapshot.sound_events.last().cloned().expect("logged");
+    assert_eq!(event.x_mm, None);
+    assert!(actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .is_err());
+}

@@ -116,6 +116,24 @@ fn fr_mod_002_every_bundled_preset_loads_and_validates() {
     }
 }
 
+/// FR-MOD-005, Q-MOD-10: a random duration refuses an unknown field, as
+/// `additionalProperties: false` in `preset.v1.schema.json` does.
+#[test]
+fn fr_mod_005_random_duration_refuses_an_unknown_field() {
+    let json = PRESETS
+        .iter()
+        .find(|(id, _)| *id == "drill_shot_after_beep")
+        .map(|(_, json)| *json)
+        .expect("bundled preset");
+    let mut document: serde_json::Value = serde_json::from_str(json).expect("json");
+    let delay = &mut document["phases"][0]["windows"]["attention_delay_s"];
+    assert_eq!(delay["random"], serde_json::json!([4, 8]));
+    delay["random_typo"] = serde_json::json!(true);
+    let result = Preset::from_json(&document.to_string());
+    assert!(matches!(result, Err(PresetError::Parse(_))), "{result:?}");
+    Preset::from_json(json).expect("the bundled preset still loads");
+}
+
 #[test]
 fn fr_mod_001_every_bundled_preset_simulates_through_all_phases() {
     for (id, _) in PRESETS {
@@ -580,4 +598,107 @@ fn fr_mod_003_issf_25m_standard_and_rapid_fire_window_lengths() {
     let rf = preset("issf_25m_rapid_fire_single_target");
     let quota: u32 = rf.phases.iter().filter_map(Phase::quota).sum();
     assert_eq!(quota, 2 * (5 + 30));
+}
+
+/// `(type, value, implicit, t_us)` of each cue of `step` in the log.
+fn step_cues(log: &[Effect], wanted: usize) -> Vec<(SignalType, String, bool, i64)> {
+    log.iter()
+        .filter_map(|e| match e {
+            Effect::Cue {
+                step,
+                signal_type,
+                value,
+                implicit,
+                t_us,
+            } if *step == wanted => Some((*signal_type, value.clone(), *implicit, *t_us)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn fr_mod_009_series_window_emits_the_implicit_cues() {
+    // The windowed phases list no signals: the window type gives the cues.
+    let bundled = preset("issf_25m_pistol_precision_stage");
+    assert!(bundled
+        .phases
+        .iter()
+        .filter(|p| p.windows.is_some())
+        .all(|p| p.signals.is_empty()));
+    let mut sim = Sim::with_settings(
+        "issf_25m_pistol_precision_stage",
+        &SessionSettings::default(),
+        "p25",
+    );
+    sim.cmd(0, Command::Start);
+    sim.tick(780 * S);
+    let cue = |t: SignalType, v: &str, at: i64| (t, v.to_owned(), true, at * S);
+    // Sighting series (step 1), no shots: start 180 s, ready_s 20,
+    // attention_delay_s 7, open_s 240 (docs/12 §3.2).
+    assert_eq!(
+        step_cues(&sim.log, 1),
+        vec![
+            cue(SignalType::Voice, "ready", 180),
+            cue(SignalType::Voice, "attention", 200),
+            cue(SignalType::Light, "green", 207),
+            cue(SignalType::Beep, "short", 207),
+            cue(SignalType::Light, "red", 447),
+        ]
+    );
+    // The window schedule ends the sighting phase. The first precision
+    // series (step 2) starts at once, and the second series 60 s after the
+    // close of the first.
+    assert_eq!(
+        phase_ends(&sim.log)[1],
+        (1, PhaseEndReason::ScheduleComplete, 447 * S)
+    );
+    assert_eq!(
+        step_cues(&sim.log, 2),
+        vec![
+            cue(SignalType::Voice, "ready", 447),
+            cue(SignalType::Voice, "attention", 467),
+            cue(SignalType::Light, "green", 474),
+            cue(SignalType::Beep, "short", 474),
+            cue(SignalType::Light, "red", 714),
+            cue(SignalType::Voice, "ready", 774),
+        ]
+    );
+}
+
+#[test]
+fn fr_mod_009_extra_shot_does_not_fill_the_phase_quota() {
+    let mut sim = precision_stage(&SessionSettings::default());
+    let run = sim.state.runs.len() - 1;
+    // Six shots in the first five-shot window (open 241 s to 481 s).
+    for i in 0..6 {
+        sim.shot((250 + i) * S, score(9, 90));
+    }
+    let extra = sim.state.shots.last().expect("extra shot");
+    assert_eq!(
+        (extra.out_of_window, extra.status),
+        (true, ShotStatus::Valid)
+    );
+    assert_eq!(sim.state.quota_count(run), 5);
+    assert_eq!(timer_view(&sim.state).shots_left, Some(25));
+    // Series k opens 327 s after series k − 1 (240 s open, 60 s between,
+    // ready_s 20, attention_delay_s 7). If the extra shot counted, the
+    // 29th window shot would fill the 30-shot quota.
+    let mut last = 0;
+    for k in 1..6 {
+        let open = (241 + 327 * k) * S;
+        for i in 0..5 {
+            assert_eq!(sim.state.current_step, Some(2), "series {k} shot {i}");
+            last = open + (i + 1) * S;
+            assert!(
+                !created(&sim.shot(last, score(10, 100)))
+                    .expect("window shot")
+                    .out_of_window
+            );
+        }
+    }
+    assert_eq!(sim.state.quota_count(run), 30);
+    assert_eq!(
+        phase_ends(&sim.log).last(),
+        Some(&(2, PhaseEndReason::Shots, last))
+    );
 }

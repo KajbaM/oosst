@@ -9,16 +9,30 @@
 
 mod episodes;
 mod lifecycle;
+pub mod mpi;
+pub mod notes;
 mod shots;
 mod simulator;
+mod sound;
 mod storage;
+mod swap;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_meta;
+#[cfg(test)]
+mod tests_modes;
+#[cfg(test)]
+mod tests_rearm;
+#[cfg(test)]
 mod tests_runtime;
+#[cfg(test)]
+mod tests_sound;
 #[cfg(test)]
 mod tests_storage;
 pub mod view;
+mod what_if;
+pub mod wizard;
 
 use crate::{camera, diagnostics, history, ServerEvent};
 use episodes::EpisodeTracker;
@@ -34,6 +48,55 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 pub use view::{ShotView, Snapshot};
+pub use wizard::{WizardReply, WizardRequest, WizardStart};
+
+/// A refused session command with its docs/17 §3.7 rejection code. The
+/// WebSocket `ack` sends the code; the REST API sends the message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CommandError {
+    /// `unknown_command`, `invalid_args`, `invalid_state`, `not_found`,
+    /// `storage_error`, `unavailable`, `internal_error` or `not_allowed`
+    /// (the role, FR-NET-003).
+    pub code: &'static str,
+    pub message: String,
+    /// The refused argument, for `details.field` of a REST error
+    /// (FR-SES-008). `None` when the error has no single argument.
+    pub field: Option<&'static str>,
+}
+
+impl CommandError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            field: None,
+        }
+    }
+
+    /// A metadata field that the core validator refused (FR-SES-008).
+    pub fn meta(error: oosst_core::session::MetaError) -> Self {
+        Self {
+            field: Some(error.field),
+            ..Self::args(error.message)
+        }
+    }
+
+    /// The command does not agree with the session state.
+    pub fn state(message: impl Into<String>) -> Self {
+        Self::new("invalid_state", message)
+    }
+
+    /// An argument of the command is missing or not valid.
+    pub fn args(message: impl Into<String>) -> Self {
+        Self::new("invalid_args", message)
+    }
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
 
 /// Time before the flush deadline at which the actor commits trace
 /// samples (one 33 ms tick plus the write; NFR-REL-001).
@@ -51,6 +114,9 @@ pub struct NewSessionSpec {
     pub input_mode: String,
     /// Preset id; `None` uses `session.default_preset` (free training).
     pub preset_id: Option<String>,
+    /// The validated document of a custom preset (FR-MOD-005). `None`
+    /// takes the built-in preset `preset_id`.
+    pub preset: Option<Box<oosst_core::session::Preset>>,
     /// Projectile diameter override of the session, mm (FR-SCO-006).
     pub projectile_mm: Option<f64>,
     pub shooter_id: Option<String>,
@@ -61,6 +127,11 @@ pub struct NewSessionSpec {
     pub discipline_id: Option<String>,
     /// `None` keeps the fire mode of the microphone (Q-SHOT-5).
     pub fire_mode: Option<oosst_core::audio::FireMode>,
+    /// Session metadata (FR-SES-008). The caller validates it with the
+    /// core validator.
+    pub notes: String,
+    pub tags: Vec<String>,
+    pub conditions: BTreeMap<String, String>,
 }
 
 pub enum Command {
@@ -97,17 +168,61 @@ pub enum Command {
         reason: String,
         message: String,
     },
+    /// The envelope window of an audio decision (FR-SHOT-010). The
+    /// decider sends it when the window after the onset is complete.
+    SoundEnvelope {
+        candidate_id: u64,
+        values: Vec<Option<u16>>,
+    },
+    /// The audio onset of a sound candidate. The tap-test step of the
+    /// wizard takes it as a tap (FR-CAL-006). The reply is true when the
+    /// sound is a tap: it is then not a shot candidate.
+    WizardTap {
+        onset_at: Instant,
+        reply: oneshot::Sender<bool>,
+    },
     /// A finished audio snippet (docs/09 §8, FR-SHOT-009).
     AudioSnippet {
         candidate_id: u64,
         rate: u32,
         pcm: Arc<Vec<i16>>,
     },
+    /// `audio.env.v1` records with the instant of their first sample
+    /// (FR-DATA-003).
+    AudioEnvelope(Vec<(Instant, oosst_core::stream::AudioEnvRecord)>),
+    /// One `sys.perf.v1` record of the `perf` task (FR-DATA-003). `drop`
+    /// is not set: the actor counts drops from `drops_total`, the
+    /// cumulative camera drop counter.
+    Perf {
+        at: Instant,
+        record: oosst_core::stream::SysPerfRecord,
+        drops_total: Option<u64>,
+    },
     Snapshot(oneshot::Sender<Snapshot>),
+    /// Stop the actor (Ctrl-C or the tray Quit, NFR-INST-002): commit the
+    /// open session data, close the history library, reply and exit.
+    Shutdown(oneshot::Sender<Result<(), String>>),
     Diagnostics(oneshot::Sender<diagnostics::ActorDiagnostics>),
+    /// A what-if replay of the recorded audio events with `settings`
+    /// (FR-SHOT-012). The session and the settings do not change.
+    WhatIf {
+        settings: Arc<Settings>,
+        fingerprints:
+            std::collections::BTreeMap<oosst_core::audio::FireMode, oosst_core::audio::Fingerprint>,
+        reply: oneshot::Sender<Value>,
+    },
     /// Instant of session time 0, so the simulator can map its ground truth
     /// to session time (FR-SIM-002). `None` without a running clock.
     ClockOrigin(oneshot::Sender<Option<Instant>>),
+    /// The simulated devices: a new session moves the script origin of the
+    /// scenario to its session time 0 (docs/19 §4.5).
+    Simulator(Arc<crate::sim::SimDevices>),
+    /// The flag that makes the tracker measure the radius during the
+    /// scale-lock step of the wizard (FR-CAL-004).
+    MeasureRadius(Arc<std::sync::atomic::AtomicBool>),
+    /// The camera settings: a target-swap break reads whether the selected
+    /// camera has a scale for the new target (FR-MOD-008).
+    CameraSettings(Arc<camera::CameraSettingsStore>),
     NewSession {
         spec: NewSessionSpec,
         reply: oneshot::Sender<Result<(), String>>,
@@ -116,7 +231,7 @@ pub enum Command {
     Action {
         name: String,
         args: Value,
-        reply: oneshot::Sender<Result<(), String>>,
+        reply: oneshot::Sender<Result<(), CommandError>>,
     },
     CameraShot {
         x_mm: f64,
@@ -140,6 +255,15 @@ pub enum Command {
         job: StoredJob,
         reply: oneshot::Sender<Option<Result<Value, String>>>,
     },
+    /// An annotation change (FR-COACH-005). `session_id: None` is the
+    /// session that the actor holds (the `annotation.*` commands). The
+    /// reply is `None` when the actor does not hold `session_id`: the
+    /// caller then runs the change on the history writer.
+    Annotation {
+        session_id: Option<String>,
+        change: history::annotations::AnnotationChange,
+        reply: oneshot::Sender<Option<Result<Value, CommandError>>>,
+    },
     /// Manual zero change (FR-CAL-012) from `zero_old` to `zero_new`,
     /// applied through the correction path (`crate::zero`).
     ChangeZero {
@@ -147,6 +271,19 @@ pub enum Command {
         zero_new: oosst_core::AimPosition,
         scope: oosst_core::correction::CorrectionScope,
         reply: oneshot::Sender<Result<oosst_core::correction::CorrectionPlan, String>>,
+    },
+    /// MPI zero of the selected shots from `zero_old` (FR-COACH-008,
+    /// FR-CAL-010), applied through the path of `ChangeZero`.
+    MpiZero {
+        selection: mpi::MpiSelection,
+        zero_old: oosst_core::AimPosition,
+        scope: oosst_core::correction::CorrectionScope,
+        reply: oneshot::Sender<Result<mpi::MpiZero, CommandError>>,
+    },
+    /// A calibration wizard request (FR-CAL-007).
+    Wizard {
+        request: WizardRequest,
+        reply: oneshot::Sender<Result<WizardReply, String>>,
     },
 }
 
@@ -159,10 +296,17 @@ pub enum StoredJob {
         control_ms: u32,
     },
     Recalibrate(history::recalibration::Recalibration),
+    /// Exclude or include a shot (FR-SES-005).
+    ExcludeShot(history::exclusion::ShotExclusion),
+    /// Change the kind of a shot (FR-SES-011).
+    SetKind(history::kind::ShotKindChange),
     /// Delete from History with an undo window (FR-REP-008).
     Delete {
         window: Duration,
     },
+    /// Change the title, notes, tags and conditions (FR-SES-008). The
+    /// actor runs it on each session that it holds, also an active one.
+    Meta(oosst_core::session::SessionMetaPatch),
 }
 
 impl StoredJob {
@@ -172,7 +316,10 @@ impl StoredJob {
             Self::Correct(correction) => writer.correct_shot(id, correction).await,
             Self::Recompute { control_ms } => writer.recompute(id, control_ms).await,
             Self::Recalibrate(request) => writer.recalibrate(id, request).await,
+            Self::ExcludeShot(request) => writer.exclude_shot(id, request).await,
+            Self::SetKind(request) => writer.set_kind(id, request).await,
             Self::Delete { window } => writer.delete_from_history(id, window).await,
+            Self::Meta(patch) => writer.update_meta(id, patch).await,
         }
     }
 }
@@ -184,6 +331,14 @@ pub struct AudioMeta {
     pub onset_at: Instant,
     pub features: Value,
     pub similarity: Option<f64>,
+    /// The inputs of the gate evaluation (FR-SHOT-012).
+    pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
+    /// The result of the gates for `gate_input`, before a later rejection
+    /// by the decider or the session actor. `None` is accepted.
+    pub gate_reason: Option<oosst_core::audio::RejectReason>,
+    /// The aim at the shot time, when the camera has samples (docs/09 §7).
+    /// A gate-rejected event keeps it, so Promote can score the event.
+    pub aim: Option<camera::TriggerAim>,
 }
 
 /// Station-side context of the shot the engine is about to create.
@@ -192,6 +347,7 @@ struct PendingShot {
     y_mm: f64,
     score: oosst_core::Score,
     pos_approx: bool,
+    interp: Option<view::ShotInterp>,
     timing_approx: bool,
     episode_start_us: i64,
     episode_id: Option<u64>,
@@ -199,6 +355,20 @@ struct PendingShot {
     metrics: Option<Value>,
     source: &'static str,
 }
+
+/// The time span of one aiming run: a live trace or a held run
+/// (FR-TRK-002). A promoted shot finds its run by its time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RunSpan {
+    pub start_us: i64,
+    pub last_us: i64,
+    /// The episode that the aiming machine started in this run.
+    pub episode_id: Option<u64>,
+}
+
+/// The recorded samples that the actor keeps for the metrics of a
+/// promoted shot: the `display.max_trace_s` maximum, 120 s.
+pub(crate) const RUN_POINTS_US: i64 = 120_000_000;
 
 pub struct Actor {
     pub(crate) recording: bool,
@@ -225,6 +395,8 @@ pub struct Actor {
     /// Camera samples received and rejected ones by reason (FR-TRK-001,
     /// A10).
     pub(crate) camera_counts: diagnostics::CameraSampleCounts,
+    /// Frame time to `aim` emission of camera samples (FR-NET-005).
+    pub(crate) aim_latency: crate::perf::LatencyWindow,
     /// The actor already reported the current tracking loss from rejected
     /// samples, so a stall report of the input loop does not repeat it.
     pub(crate) camera_loss_reported: bool,
@@ -246,6 +418,10 @@ pub struct Actor {
     /// with the next commit (FR-CAL-014).
     pub(crate) pending_shifts: Vec<history::SampleShift>,
     pending_shot: Option<PendingShot>,
+    /// The aiming runs of the session, in time order (FR-TRK-002).
+    pub(crate) runs: Vec<RunSpan>,
+    /// The recorded samples of the last `RUN_POINTS_US`.
+    pub(crate) run_points: VecDeque<history::RecordedPoint>,
     /// Pre- and post-shot samples per shot id, kept in memory to recompute
     /// MPI-relative metrics (`shot.metrics_patch`).
     shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
@@ -258,13 +434,31 @@ pub struct Actor {
     pub(crate) pending_deletes: Vec<String>,
     /// The audio candidate of the decision being logged.
     pub(crate) pending_audio: Option<AudioMeta>,
+    /// Audio sound events whose `sound` message waits for the envelope
+    /// window (FR-SHOT-010): event id and the time of the decision.
+    held_sounds: Vec<(u64, Instant)>,
     /// Snippets to store with the next commit (FR-SHOT-009).
     pub(crate) pending_snippets: Vec<history::SnippetAttachment>,
+    /// Stream records to store with the next commit (FR-DATA-003).
+    pub(crate) pending_streams: history::StreamRecords,
+    /// The `sys.perf.v1` drop counter of the session.
+    pub(crate) perf_drops: storage::PerfDrops,
     /// The calibration version of the camera samples (FR-CAL-015), the
     /// time of its event and the events to store with the next commit.
     calibration_version: Option<String>,
     calibration_event_us: Option<i64>,
     pending_calibration_events: Vec<history::calibration::CalibrationEvent>,
+    /// The calibration wizard of the session (FR-CAL-007).
+    wizard: Option<wizard::WizardRun>,
+    /// The simulated devices in simulator mode (docs/19 §4.5).
+    simulator: Option<Arc<crate::sim::SimDevices>>,
+    /// Set while the scale-lock step runs (FR-CAL-004).
+    measure_radius: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// The camera settings (FR-MOD-008); `None` in unit tests.
+    camera: Option<Arc<camera::CameraSettingsStore>>,
+    /// Calibration profiles (equipment, target) to create with the next
+    /// commit: the profile of a target-swap break (FR-MOD-008).
+    pending_profiles: Vec<(String, String)>,
     /// The raw detection of the camera sample being recorded, and the raw
     /// frame of the camera samples of the session (FR-DATA-007).
     pub(crate) raw_pixels: Option<history::RawPixels>,
@@ -302,6 +496,7 @@ impl Actor {
             last_aim_us: 0,
             aim_seq: 0,
             camera_counts: diagnostics::CameraSampleCounts::default(),
+            aim_latency: crate::perf::LatencyWindow::default(),
             camera_loss_reported: false,
             camera_provisional: None,
             shot_seq: 0,
@@ -315,16 +510,26 @@ impl Actor {
             simulator_skipped_shots: 0,
             pending_shifts: Vec::new(),
             pending_shot: None,
+            runs: Vec::new(),
+            run_points: VecDeque::new(),
             shot_points: BTreeMap::new(),
             announced_cues: BTreeSet::new(),
             projectile_sources: oosst_core::targets::ProjectileSources::default(),
             last_timer_us: i64::MIN,
             pending_deletes: Vec::new(),
             pending_audio: None,
+            held_sounds: Vec::new(),
             pending_snippets: Vec::new(),
+            pending_streams: history::StreamRecords::default(),
+            perf_drops: storage::PerfDrops::default(),
             calibration_version: None,
             calibration_event_us: None,
             pending_calibration_events: Vec::new(),
+            wizard: None,
+            simulator: None,
+            measure_radius: None,
+            camera: None,
+            pending_profiles: Vec::new(),
             raw_pixels: None,
             raw_frame: None,
             unmatched_snippets: VecDeque::new(),
@@ -356,6 +561,7 @@ impl Actor {
             state_events: self.state_seq,
             events_broadcast,
             internal_lagged_events,
+            aim_latency_ms: self.aim_latency.percentiles(Instant::now()),
         }
     }
 
@@ -414,6 +620,7 @@ impl Actor {
             seq,
             t_us,
             data,
+            audience: crate::access::Class::Public,
         });
     }
 
@@ -451,8 +658,10 @@ async fn commit_history(
     let Some(writer) = writer else {
         actor.dirty = false;
         actor.pending_deletes.clear();
+        actor.pending_profiles.clear();
         return Ok(());
     };
+    swap::create_profiles(actor, writer).await;
     for id in std::mem::take(&mut actor.pending_deletes) {
         // Cancel and committed discard delete what was saved (docs/12 §2).
         if let Err(error) = writer.delete(id.clone()).await {
@@ -465,6 +674,7 @@ async fn commit_history(
     let shifts = std::mem::take(&mut actor.pending_shifts);
     let snippets = std::mem::take(&mut actor.pending_snippets);
     let calibration_events = std::mem::take(&mut actor.pending_calibration_events);
+    let streams = std::mem::take(&mut actor.pending_streams);
     let request = history::SaveRequest {
         snapshot: actor.snapshot.clone(),
         points: points.clone(),
@@ -473,13 +683,16 @@ async fn commit_history(
         snippets: snippets.clone(),
         calibration_events: calibration_events.clone(),
         raw_frame: actor.raw_frame,
+        streams: streams.clone(),
         settings: Arc::clone(&actor.settings),
+        preset_json: actor.preset_json(),
     };
     if let Err(error) = writer.commit(request).await {
         actor.recorded_points = points;
         actor.pending_shifts = shifts;
         actor.pending_snippets = snippets;
         actor.pending_calibration_events = calibration_events;
+        actor.pending_streams = streams;
         actor.rollback(saved.snapshot.clone(), saved.engine.clone());
         return Err(format!("History write failed; session stopped: {error}"));
     }
@@ -501,6 +714,57 @@ async fn run_stored_job(
     job: StoredJob,
 ) -> Result<Value, String> {
     commit_history(actor, Some(writer), saved).await?;
+    // The engine of the held session makes a shot change (A5), as in Live.
+    let shot_change = match &job {
+        StoredJob::ExcludeShot(request) => Some((
+            request.shot_number,
+            if request.excluded {
+                "shot.exclude"
+            } else {
+                "shot.include"
+            },
+            serde_json::json!({}),
+        )),
+        StoredJob::SetKind(request) => Some((
+            request.shot_number,
+            "shot.set_kind",
+            serde_json::json!({ "kind": request.kind }),
+        )),
+        _ => None,
+    };
+    if let Some((number, name, mut args)) = shot_change {
+        let shot = |actor: &Actor| {
+            actor
+                .snapshot
+                .shots
+                .iter()
+                .find(|shot| shot.number == number)
+                .map(|shot| (shot.id, shot.status, shot.kind))
+        };
+        let Some((shot_id, _, _)) = shot(actor) else {
+            return Err(format!("Shot {number} not found"));
+        };
+        args["shot_id"] = serde_json::json!(shot_id);
+        actor
+            .action(name, &args)
+            .map_err(|e| format!("Invalid shot change: {}", e.message))?;
+        commit_history(actor, Some(writer), saved).await?;
+        let after = shot(actor);
+        let mut result = serde_json::json!({ "session_id": id, "shot_number": number });
+        if matches!(job, StoredJob::SetKind(_)) {
+            result["kind"] = serde_json::json!(after.map(|(_, _, kind)| kind));
+        } else {
+            result["status"] = serde_json::json!(after.map(|(_, status, _)| status));
+        }
+        return Ok(result);
+    }
+    if let StoredJob::Meta(patch) = job {
+        actor
+            .set_meta(patch)
+            .map_err(|error| format!("Invalid metadata: {}", error.message))?;
+        commit_history(actor, Some(writer), saved).await?;
+        return Ok(actor.snapshot.meta_json());
+    }
     let delete = matches!(job, StoredJob::Delete { .. });
     let result = job.run(writer, id.clone()).await?;
     if delete {
@@ -572,8 +836,15 @@ pub async fn run_actor_with_history(
                 Some(Command::AudioRejected { at, meta, reason, message }) => {
                     actor.record_audio_rejection(at, meta, reason, message);
                 }
+                Some(Command::SoundEnvelope { candidate_id, values }) => {
+                    actor.sound_envelope(candidate_id, values);
+                }
                 Some(Command::AudioSnippet { candidate_id, rate, pcm }) => {
                     actor.audio_snippet(candidate_id, rate, pcm);
+                }
+                Some(Command::AudioEnvelope(records)) => actor.audio_envelope(records),
+                Some(Command::Perf { at, record, drops_total }) => {
+                    actor.perf_record(at, record, drops_total);
                 }
                 Some(Command::Snapshot(reply)) => {
                     actor.refresh_clock();
@@ -588,9 +859,15 @@ pub async fn run_actor_with_history(
                     actor.refresh_clock();
                     let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
                 }
+                Some(Command::WhatIf { settings, fingerprints, reply }) => {
+                    let _ = reply.send(actor.what_if(&settings, &fingerprints));
+                }
                 Some(Command::ClockOrigin(reply)) => {
                     let _ = reply.send(actor.clock_origin);
                 }
+                Some(Command::Simulator(simulator)) => actor.simulator = Some(simulator),
+                Some(Command::MeasureRadius(flag)) => actor.measure_radius = Some(flag),
+                Some(Command::CameraSettings(camera)) => actor.camera = Some(camera),
                 Some(Command::NewSession { spec, reply }) => {
                     let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
                     if result.is_ok() {
@@ -605,13 +882,17 @@ pub async fn run_actor_with_history(
                 Some(Command::Action { name, args, reply }) => {
                     let mut result = actor.action(&name, &args);
                     if result.is_ok() {
-                        result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                        result = commit_history(&mut actor, writer.as_ref(), &mut saved)
+                            .await
+                            .map_err(|message| CommandError::new("storage_error", message));
                     } else if actor.dirty {
                         // Rejected decisions are logged (A10) even when the
                         // command itself fails.
                         let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
                     }
-                    failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
+                    failed = result
+                        .as_ref()
+                        .is_err_and(|e| e.message.starts_with("History write failed"));
                     let _ = reply.send(result);
                 }
                 Some(Command::CorrectShot { x_mm, y_mm, scope, reply }) => {
@@ -634,15 +915,42 @@ pub async fn run_actor_with_history(
                     }
                     let _ = reply.send(result);
                 }
+                Some(Command::MpiZero { selection, zero_old, scope, reply }) => {
+                    let mut result = actor.mpi_zero(&selection, zero_old, scope);
+                    if result.is_ok() {
+                        if let Err(error) = commit_history(&mut actor, writer.as_ref(), &mut saved).await {
+                            result = Err(CommandError::new("storage_error", error));
+                            failed = true;
+                        }
+                    }
+                    let _ = reply.send(result);
+                }
+                Some(Command::Wizard { request, reply }) => {
+                    let _ = reply.send(actor.wizard_request(request));
+                }
+                Some(Command::WizardTap { onset_at, reply }) => {
+                    let _ = reply.send(actor.wizard_tap(onset_at));
+                }
                 Some(Command::StoredJob { id, job, reply }) => {
+                    let status = actor.snapshot.status.as_str();
                     let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())
-                        && matches!(actor.snapshot.status.as_str(), "ended" | "recovered");
+                        && (matches!(status, "ended" | "recovered")
+                            || (matches!(job, StoredJob::Meta(_)) && status != "discarded"));
                     let result = match writer.as_ref().filter(|_| held) {
                         Some(writer) => {
                             Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
                         }
                         None => None,
                     };
+                    let _ = reply.send(result);
+                }
+                Some(Command::Annotation { session_id, change, reply }) => {
+                    let result = notes::annotate(
+                        &mut actor, writer.as_ref(), &mut saved, session_id, change,
+                    )
+                    .await;
+                    failed = matches!(&result, Some(Err(error))
+                        if error.message.starts_with("History write failed"));
                     let _ = reply.send(result);
                 }
                 Some(Command::CameraShot { x_mm, y_mm, reply }) => {
@@ -652,6 +960,15 @@ pub async fn run_actor_with_history(
                     }
                     failed = result.as_ref().is_err_and(|e| e.starts_with("History write failed"));
                     let _ = reply.send(result);
+                }
+                Some(Command::Shutdown(reply)) => {
+                    let mut result = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
+                    if let Some(writer) = writer.as_ref() {
+                        let closed = writer.close().await;
+                        result = result.and(closed);
+                    }
+                    let _ = reply.send(result);
+                    break;
                 }
                 None => {
                     let _ = commit_history(&mut actor, writer.as_ref(), &mut saved).await;
@@ -669,6 +986,7 @@ pub async fn run_actor_with_history(
                 seq: actor.state_seq,
                 t_us: actor.clock_us,
                 data: json!({"message": "History write failed; session stopped"}),
+                audience: crate::access::Class::Public,
             });
             actor.publish_state();
         } else if actor.publish_pending {
@@ -700,6 +1018,7 @@ pub async fn run_actor_with_history(
                         seq: actor.state_seq,
                         t_us: actor.clock_us,
                         data: json!({"message": error}),
+                        audience: crate::access::Class::Public,
                     });
                     actor.publish_state();
                     while let Ok(event) = pending.try_recv() {

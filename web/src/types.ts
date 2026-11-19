@@ -55,18 +55,41 @@ export interface SessionSummary {
   series: { run: number; kind: ShotKind; series_index: number; totals: Totals }[];
   deleted_shots: number;
   unscored_shots: number;
+  /** Shots excluded from statistics (FR-SES-005); absent in older summaries. */
+  excluded_shots?: number;
   out_of_window_shots: number;
   rejected: Record<string, number>;
   active_us: number;
   paused_us: number;
   issf_conform: boolean;
+  /** Why the session is not ISSF-conform (FR-MOD-007); absent in older summaries. */
+  nonconformities?: NonConformity[];
+}
+
+/** A core conformity reason (docs/12 §7): `{"<reason>": {"step": n}}`. */
+export type NonConformity = Partial<Record<NonConformityReason, { step: number }>>;
+export type NonConformityReason = 'paused_timed_match' | 'time_extended' | 'wait_skipped';
+
+/** The window of a windowed phase (core `WindowView`). */
+export interface WindowView {
+  series_index: number;
+  cycle: number;
+  open: boolean;
+  /** Time until the window opens (closed) or closes (open). */
+  remaining_us: number;
 }
 
 export interface TimerView {
   status: string;
+  /** A preset phase, or the target swap break (core `StepKind`). */
+  kind?: 'target_swap' | { phase: string } | null;
   label: string | null;
   elapsed_us: number | null;
   remaining_us: number | null;
+  /** The open window, or the next window (FR-LIVE-005). */
+  window?: WindowView | null;
+  /** Shots still needed to fill the phase quota; null without a quota. */
+  shots_left?: number | null;
   timer_running: boolean;
   active_us: number;
   preview: boolean;
@@ -102,6 +125,13 @@ export interface SoundEvent {
   x_mm: number | null;
   y_mm: number | null;
   promoted?: boolean;
+  /** Audio onset on the session clock (docs/16 `sound_event.t_onset_us`). */
+  t_onset_us?: number;
+  candidate_id?: number;
+  /** docs/09 §4 features of an audio candidate, for example `peak_db`. */
+  features?: Record<string, unknown>;
+  /** Fingerprint similarity (G6), when a fingerprint exists. */
+  similarity?: number;
 }
 
 export interface AuditRecord {
@@ -113,6 +143,8 @@ export interface AuditRecord {
 export interface PresetSummary {
   id: string;
   name: string;
+  /** `builtin` presets are read-only (FR-MOD-005, docs/17 §4.3). */
+  source: 'builtin' | 'custom' | 'imported';
   start: 'auto' | 'manual';
   phases: { kind: string; label: string; shot_kind: ShotKind | null }[];
 }
@@ -135,6 +167,8 @@ export interface Snapshot {
   preset_name?: string | null;
   timer?: TimerView | null;
   summary?: SessionSummary | null;
+  /** Match shot numbers with an elimination point after them (FR-MOD-006). */
+  elimination_points?: number[];
   preview?: boolean;
   sighter?: boolean;
   actions?: SessionActions;
@@ -149,6 +183,35 @@ export interface Snapshot {
   equipment_id?: string | null;
   discipline_id?: string | null;
   fire_mode?: 'dry' | 'air' | 'cartridge' | null;
+  /** The target-swap break that runs now (FR-MOD-008). */
+  target_swap?: TargetSwapView | null;
+  /** Target-swap breaks that `timer.skip` ended without a scale (A10). */
+  swap_skips_without_scale?: number;
+  /** Target-swap breaks whose calibration profile the library did not store (A10). */
+  swap_profile_failures?: number;
+  warnings?: SessionWarning[];
+  /** Session metadata (FR-SES-008). The station leaves out an empty value. */
+  notes?: string;
+  tags?: string[];
+  conditions?: Record<string, string>;
+}
+
+/** A target-swap break (FR-MOD-008, docs/12 §3.4). */
+export interface TargetSwapView {
+  from: string;
+  to: string;
+  /** The calibration profile of the equipment and the new target. */
+  profile_id: string | null;
+  /** The new target has a scale. Confirm needs it. */
+  scale: boolean;
+}
+
+/** A warning of the session (A10). */
+export interface SessionWarning {
+  code: string;
+  target_id: string;
+  t_us: number;
+  message: string;
 }
 
 /** A built-in discipline (`GET /api/v1/disciplines`, `data/disciplines.json`). */
@@ -209,6 +272,8 @@ export interface TraceRender {
   legend: { label: string; color: string }[];
   gradient: GradientLegend | null;
   control_us: number;
+  /** The drawn aim point is in the 10.0 zone and `display.on_target_glow` is on (FR-LIVE-002). */
+  on_target: boolean;
 }
 
 export interface GradientLegend {

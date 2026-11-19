@@ -14,6 +14,8 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 
 **Apply:** **L** = live, **R** = re-open device or restart component (the UI says so).
 
+**UI coverage (FR-SET-001, `19` §6):** each key has a UI control or an exemption with a reason in `web/src/settingsCoverage.test.ts`. The generic forms of Settings (`web/src/SettingsForm.tsx`) show many keys. They take the range and the default from the schema, and the core validator checks each value.
+
 ## Station and network
 
 | Key | Type | Default | Range / values | Scope | Apply |
@@ -27,8 +29,11 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `network.https` | bool | false | | App | R |
 | `network.mdns` | bool | true (when LAN is enabled) | | App | R |
 | `network.pairing_ttl_s` | int | 300 | 60–1800 | App | L |
+| `network.qr_host` | string | null (first LAN address of the rank order) | IPv4 address or LAN host name, without a port | App | L |
 | `network.client_queue_max_mb` | int | 4 | 1–64 | App | L |
 | `network.aim_replay_buffer_s` | int | 120 | 30–600 | App | R |
+
+*Added 2026-11-19 (FR-SET-008).* `network.qr_host` selects the host of the URL QR code and the pairing QR code (`17` §4.8). A station build before this key refuses a settings file that has it. That station then uses the defaults and shows the load error. Before a downgrade, remove `network.qr_host` from `settings.json`.
 
 ## Camera
 
@@ -184,17 +189,18 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `display.color_mode` | enum | `time` | time, speed, score_zone, group_distance | Client | L |
 | `display.palette` | enum | `default` | default, cvd_safe | Client | L |
 | `display.trace_color_preset` | enum | `oosst_default` | oosst_default, scatt_classic, custom | Client | L |
-| `display.trace_colors` | object | Preset: before / after colours + intervals [{begin_ms, end_ms, colour}] (`13` §10.2) | begin/end −10000…+10000 ms | Client | L |
+| `display.trace_colors` | object | Preset: before / after colours + intervals [{begin_ms, end_ms, colour}] (`13` §10.2) | begin/end −10000…+10000 ms; each interval begins before it ends; at most 16 intervals | Client | L |
 | `display.trace_heading_ms` | int | 0 (off; SCATT style = 100) | 0–500 | Client | L |
 | `display.speed_max_rings_per_s` | number | 6 | 1–30 | Client | L |
 | `display.trace_line_width_px` | number | 2 | 1–6 | Client | L |
 | `display.shot_marker` | enum | `true_calibre` | true_calibre, fixed_px | Client | L |
-| `display.show_shots` | enum | `series` | none, series, session | Client | L |
+| `display.show_shots` | enum | `series` | none, series, session, last, selected. The old view value `all` reads as `session` | Client | L |
 | `display.group_overlay` | set | {mpi, enclosing_circle} | mpi, enclosing_circle, extreme_spread, r50 | Client | L |
 | `display.scope` | enum | `series` | series, session | Client | L |
 | `display.zoom` | enum | `fit_black` | fit_card, fit_scoring, fit_black, fit_9, auto | Client | L |
-| `display.ghost_previous` | bool | false | | Client | L |
-| `display.smoothing` | enum | `off` | off, one_euro | Client | L |
+| `display.smooth_zoom` | bool | true | Animates zoom changes; off when the browser asks for reduced motion (FR-PAR-003) | Client | L |
+| `display.ghost_previous` | bool | true | | Client | L |
+| `display.smoothing` | enum | `off` | off, one_euro (min_cutoff 8 Hz, β 0.02; core constants, `08` §6.5) | Client | L |
 | `display.spike_delay` | bool | true | | Client | L |
 | `display.show_interpolated` | enum | `dashed` | hidden, dashed, solid | Client | L |
 | `display.on_target_glow` | bool | true | | Client | L |
@@ -213,6 +219,12 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `ui.footer.tracking_warn_pct` | number | 98 | 50–100 | App | L |
 | `ui.footer.cpu_warn_pct` | int | 80 | 10–100 | App | L |
 | `ui.footer.calibration_age_warn_days` | int | 14 | 1–365 | App | L |
+
+## Coach
+
+| Key | Type | Default | Range / values | Scope | Apply |
+|---|---|---|---|---|---|
+| `coach.quick_tags` | list | flinch, good follow-through, late, breathing, trigger | Up to 20 different tags of 1–40 characters, in display order (FR-COACH-005) | App | L |
 
 ## Storage
 
