@@ -2,6 +2,7 @@ import { footerItems, type StationPerf, type StationStatus } from './stationStat
 import type { StreamStatus } from './stream';
 import type { Snapshot } from './types';
 import './StatusFooter.css';
+import { t } from './i18n';
 
 interface Props {
   connected: boolean;
@@ -45,10 +46,14 @@ export default function StatusFooter({
   const meter =
     typeof level === 'number' && status.doc?.audio.running ? Math.max(0, Math.min(1, (level + 60) / 60)) : 0;
   return (
-    <footer className="status-footer" aria-label="Station status">
+    <footer className="status-footer" aria-label={t('status.stationStatus')}>
       <span>
         <i className={`footer-indicator ${connected ? 'active' : ''}`} />{' '}
-        {connected ? 'STREAMING' : streamStatus?.state === 'reconnecting' ? 'RECONNECTING' : 'DISCONNECTED'}
+        {connected
+          ? t('status.streaming')
+          : streamStatus?.state === 'reconnecting'
+            ? t('status.reconnecting')
+            : t('status.disconnected')}
       </span>
       {connected && streamStatus?.e2eP50Ms != null && (
         <span
@@ -58,17 +63,19 @@ export default function StatusFooter({
               : 'ok'
           }`}
           data-footer="latency"
-          title="Live latency from sample time to this screen (p50 / p95), docs/17 §3.8"
+          title={t('status.liveLatencySampleTime')}
         >
-          LATENCY{' '}
+          {t('status.latency')}{' '}
           <strong>
-            {Math.round(streamStatus.e2eP50Ms)} / {Math.round(streamStatus.e2eP95Ms ?? streamStatus.e2eP50Ms)}{' '}
-            ms
+            {t('status.latencyValue', {
+              p50: Math.round(streamStatus.e2eP50Ms),
+              p95: Math.round(streamStatus.e2eP95Ms ?? streamStatus.e2eP50Ms),
+            })}
           </strong>
         </span>
       )}
       <span>
-        TRACE SAMPLES <strong>{tracePoints}</strong>
+        {t('status.traceSamples')} <strong>{tracePoints}</strong>
       </span>
       {items.map((item) => (
         <span
@@ -87,7 +94,7 @@ export default function StatusFooter({
         </span>
       ))}
       <span className="footer-right">
-        {snapshot.input_mode === 'camera' ? 'CAMERA · LIVE AIM' : 'SIMULATED AIM TRACE · 30 FPS'}
+        {snapshot.input_mode === 'camera' ? t('status.cameraLiveAim') : t('status.simulatedAimTrace30')}
       </span>
     </footer>
   );

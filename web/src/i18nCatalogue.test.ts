@@ -102,30 +102,25 @@ const ALLOWED: Allowed[] = [
 const PENDING = new Set<string>([
   'AnalysisGraphs.tsx',
   'AnalysisOptions.tsx',
-  'App.tsx',
   'AudioDetectionPanel.tsx',
   'AudioSettings.tsx',
   'CameraControls.tsx',
   'CameraSettings.tsx',
   'CompositeView.tsx',
   'DetectionSettings.tsx',
-  'DetectorParametersForm.tsx',
   'DiagnosticsView.tsx',
   'HistoryView.tsx',
   'LiveGraphs.tsx',
   'LivePanel.tsx',
-  'Notifications.tsx',
   'NudgePad.tsx',
   'PreviewDebugOverlay.tsx',
   'ReplayTransport.tsx',
   'SessionControls.tsx',
   'SessionRuntime.tsx',
   'SessionStats.tsx',
-  'ShortcutHelp.tsx',
   'ShotCorrection.tsx',
   'ShotSummary.tsx',
   'ShotTable.tsx',
-  'StatusFooter.tsx',
   'TargetView.tsx',
   'ThresholdEditor.tsx',
   'TraceSettings.tsx',
@@ -168,41 +163,74 @@ function literalText(node: ts.Node): string | null {
 type Context = 'ignore' | 'visible' | 'other';
 
 /** Where a literal sits: in a position that is never text, a visible one, or another one. */
+/**
+ * Whether `parent` gives the value of `child` on as its own value: a
+ * parenthesis, a type assertion, a branch of `?:`, an operand of `&&`, `||`,
+ * `??` or `+`, or a template substitution.
+ */
+function passesValue(parent: ts.Node, child: ts.Node): boolean {
+  if (
+    ts.isParenthesizedExpression(parent) ||
+    ts.isAsExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isNonNullExpression(parent) ||
+    ts.isTemplateSpan(parent) ||
+    ts.isTemplateExpression(parent)
+  ) {
+    return true;
+  }
+  if (ts.isConditionalExpression(parent)) return parent.condition !== child;
+  if (ts.isBinaryExpression(parent)) {
+    const kind = parent.operatorToken.kind;
+    return (
+      kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      kind === ts.SyntaxKind.BarBarToken ||
+      kind === ts.SyntaxKind.QuestionQuestionToken ||
+      kind === ts.SyntaxKind.PlusToken
+    );
+  }
+  return false;
+}
+
+function isComparison(kind: ts.SyntaxKind): boolean {
+  return (
+    kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+    kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+    kind === ts.SyntaxKind.EqualsEqualsToken ||
+    kind === ts.SyntaxKind.ExclamationEqualsToken ||
+    kind === ts.SyntaxKind.InKeyword
+  );
+}
+
 function contextOf(node: ts.Node): Context {
   let child: ts.Node = node;
   for (let parent = child.parent; parent; child = parent, parent = parent.parent) {
+    if (passesValue(parent, child)) continue;
     if (
       ts.isImportDeclaration(parent) ||
       ts.isExportDeclaration(parent) ||
-      ts.isExternalModuleReference(parent)
+      ts.isExternalModuleReference(parent) ||
+      ts.isLiteralTypeNode(parent) ||
+      ts.isCaseClause(parent) ||
+      (ts.isBinaryExpression(parent) && isComparison(parent.operatorToken.kind)) ||
+      (ts.isElementAccessExpression(parent) && parent.argumentExpression === child) ||
+      (ts.isPropertyAssignment(parent) && parent.name === child)
     ) {
       return 'ignore';
     }
-    if (ts.isLiteralTypeNode(parent) || (ts.isCaseClause(parent) && parent.expression === child))
-      return 'ignore';
-    if (ts.isElementAccessExpression(parent) && parent.argumentExpression === child) return 'ignore';
-    if (ts.isPropertyAssignment(parent) && parent.name === child) return 'ignore';
-    if (ts.isBinaryExpression(parent)) {
-      const kind = parent.operatorToken.kind;
-      if (
-        kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-        kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-        kind === ts.SyntaxKind.EqualsEqualsToken ||
-        kind === ts.SyntaxKind.ExclamationEqualsToken
-      ) {
-        return 'ignore';
-      }
+    if (ts.isJsxAttribute(parent)) return VISIBLE_ATTRIBUTES.has(nameOf(parent.name)) ? 'visible' : 'ignore';
+    if (ts.isJsxExpression(parent)) {
+      if (parent.parent && ts.isJsxAttribute(parent.parent)) continue;
+      return 'visible';
+    }
+    if (ts.isPropertyAssignment(parent)) {
+      return VISIBLE_PROPERTIES.has(nameOf(parent.name)) ? 'visible' : 'other';
     }
     if (ts.isCallExpression(parent) && parent.expression !== child) {
       const callee = calleeName(parent);
       if (callee === 't' || callee === 'hasMessage' || callee.startsWith('console.')) return 'ignore';
-      return 'other';
     }
-    if (ts.isJsxAttribute(parent)) return VISIBLE_ATTRIBUTES.has(nameOf(parent.name)) ? 'visible' : 'ignore';
-    if (ts.isJsxExpression(parent) && parent.parent && !ts.isJsxAttribute(parent.parent)) return 'visible';
-    if (ts.isPropertyAssignment(parent))
-      return VISIBLE_PROPERTIES.has(nameOf(parent.name)) ? 'visible' : 'other';
-    if (ts.isStatement(parent) || ts.isFunctionLike(parent)) return 'other';
+    return 'other';
   }
   return 'other';
 }

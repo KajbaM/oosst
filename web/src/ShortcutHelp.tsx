@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { t, type MessageKey } from './i18n';
-import { SHORTCUTS, comboFromEvent, type ShortcutAction, type ShortcutBindings } from './shortcuts';
+import {
+  SHORTCUTS,
+  comboFromEvent,
+  type ShortcutAction,
+  type ShortcutBindings,
+  type ShortcutDefinition,
+} from './shortcuts';
 import './ShortcutHelp.css';
 
 interface Props {
@@ -13,7 +19,15 @@ interface Props {
   onCapture: (capturing: boolean) => void;
 }
 
-const GROUPS = ['Target', 'Replay', 'Session', 'Calibration', 'View'] as const;
+/** The heading message of each shortcut group, in display order. */
+const GROUP_TITLES = {
+  Target: 'shortcuts.target',
+  Replay: 'shortcuts.replay',
+  Session: 'shortcuts.session',
+  Calibration: 'shortcuts.calibration',
+  View: 'shortcuts.view',
+} as const satisfies Record<ShortcutDefinition['group'], MessageKey>;
+const GROUPS = Object.keys(GROUP_TITLES) as (keyof typeof GROUP_TITLES)[];
 
 /** Target gestures (docs/13 §5.1, FR-PAR-003, FR-UI-007). They are not configurable. */
 const GESTURES: [MessageKey, MessageKey][] = [
@@ -54,49 +68,63 @@ export default function ShortcutHelp({ bindings, onBind, onReset, onClose, onCap
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section className="shortcut-help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <section
+        className="shortcut-help"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('shortcuts.keyboardShortcuts')}
+      >
         <header>
-          <h2>Keyboard shortcuts</h2>
+          <h2>{t('shortcuts.keyboardShortcuts')}</h2>
           <button type="button" className="text-action" onClick={onReset}>
-            Reset defaults
+            {t('shortcuts.resetDefaults')}
           </button>
-          <button type="button" className="close-button" aria-label="Close shortcuts" onClick={onClose}>
+          <button
+            type="button"
+            className="close-button"
+            aria-label={t('shortcuts.closeShortcuts')}
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>
         <div className="shortcut-groups">
           {GROUPS.map((group) => (
-            <table key={group} className="shortcut-table" aria-label={`${group} shortcuts`}>
-              <caption>{group}</caption>
+            <table
+              key={group}
+              className="shortcut-table"
+              aria-label={t('shortcuts.groupLabel', { group: t(GROUP_TITLES[group]) })}
+            >
+              <caption>{t(GROUP_TITLES[group])}</caption>
               <tbody>
                 {SHORTCUTS.filter((shortcut) => shortcut.group === group).map((shortcut) => (
                   <tr key={shortcut.action} data-action={shortcut.action}>
                     <td>{shortcut.label}</td>
                     <td className="shortcut-keys">
                       {capturing === shortcut.action ? (
-                        <em>Press a key…</em>
+                        <em>{t('shortcuts.pressKey')}</em>
                       ) : bindings[shortcut.action].length ? (
                         bindings[shortcut.action].map((key) => <kbd key={key}>{key}</kbd>)
                       ) : (
-                        <span className="unbound">none</span>
+                        <span className="unbound">{t('shortcuts.none')}</span>
                       )}
                     </td>
                     <td>
                       <button
                         type="button"
                         className="text-action"
-                        aria-label={`Change shortcut: ${shortcut.label}`}
+                        aria-label={t('shortcuts.changeShortcut', { label: shortcut.label })}
                         onClick={() => setCapturing(shortcut.action)}
                       >
-                        Change
+                        {t('shortcuts.change')}
                       </button>
                       <button
                         type="button"
                         className="text-action"
-                        aria-label={`Clear shortcut: ${shortcut.label}`}
+                        aria-label={t('shortcuts.clearShortcut', { label: shortcut.label })}
                         onClick={() => onBind(shortcut.action, null)}
                       >
-                        Clear
+                        {t('shortcuts.clear')}
                       </button>
                     </td>
                   </tr>
@@ -119,7 +147,7 @@ export default function ShortcutHelp({ bindings, onBind, onReset, onClose, onCap
             </tbody>
           </table>
         </div>
-        <p className="shortcut-note">Key presenters and foot pedals that send these keys work too.</p>
+        <p className="shortcut-note">{t('shortcuts.keyPresentersFootPedals')}</p>
       </section>
     </div>
   );

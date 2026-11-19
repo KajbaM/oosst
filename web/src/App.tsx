@@ -224,7 +224,7 @@ export default function App() {
   const [setup, setSetup] = useState<SessionSetup>(emptySetup);
   const [showDeleted, setShowDeleted] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [title, setTitle] = useState('Practice session');
+  const [title, setTitle] = useState(t('app.practiceSession'));
   const [metaText, setMetaText] = useState<SessionMetaText>(emptyMetaText);
   const [inputMode, setInputMode] = useState<'simulator' | 'camera'>('simulator');
   const [selectedTarget, setSelectedTarget] = useState(defaultSnapshot.target_id);
@@ -319,7 +319,7 @@ export default function App() {
         setTargets(targetData);
         if (!receivedTraceSettings) acceptTraceSettings(traceSettings);
       })
-      .catch(() => setError('Station unavailable. Start the OOSST station to connect.'));
+      .catch(() => setError(t('app.stationUnavailableStartOosst')));
 
     // oosst.v1 client (FR-NET-002, FR-NET-005): handshake, resume after a
     // reconnect, explicit gaps, clock sync and 1 Hz client.perf.
@@ -398,11 +398,11 @@ export default function App() {
           announcePairingEvent(pairing);
           notifyRef.current(pairingToast(pairing, event.seq));
         } else if (event.type === 'error') {
-          setError((event.data as { message?: string })?.message ?? 'Station error');
+          setError((event.data as { message?: string })?.message ?? t('app.stationError'));
         } else if (event.type === 'gap') {
           liveTrace.break_path();
           refreshTrace();
-          setError('A live stream gap was reported by the station.');
+          setError(t('app.liveStreamGapWas'));
         }
       },
     });
@@ -480,9 +480,9 @@ export default function App() {
       if (inputMode === 'camera') {
         const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
         const cameraId = settings.selected_device_id;
-        if (!cameraId) throw new Error('Select a camera in Settings first.');
+        if (!cameraId) throw new Error(t('app.selectCameraSettingsFirst'));
         if (!settings.calibrations[`${cameraId}|${selectedTarget}`]) {
-          throw new Error('Lock the camera scale for this target in Settings first.');
+          throw new Error(t('app.lockCameraScaleTarget'));
         }
       }
       const meta = metaRequest(metaText);
@@ -501,7 +501,7 @@ export default function App() {
       snapshotHandler.current?.(sessionData);
       setCreating(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not create session.');
+      setError(reason instanceof Error ? reason.message : t('app.couldNotCreateSession'));
     }
   }
 
@@ -514,7 +514,7 @@ export default function App() {
       });
       snapshotHandler.current?.(sessionData);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Station command failed.');
+      setError(reason instanceof Error ? reason.message : t('app.stationCommandFailed'));
     }
   }
 
@@ -539,9 +539,9 @@ export default function App() {
     try {
       const settings = await requestJson<CameraSettingsSnapshot>('/api/v1/settings');
       const cameraId = settings.selected_device_id;
-      if (!cameraId) throw new Error('Select a camera in Settings first.');
+      if (!cameraId) throw new Error(t('app.selectCameraSettingsFirst'));
       if (!settings.calibrations[`${cameraId}|${snapshot.target_id}`]) {
-        throw new Error(`Lock the camera scale for ${targetName} in Settings first.`);
+        throw new Error(t('app.lockCameraScaleSettings', { targetName }));
       }
       const sessionData = await requestJson<Snapshot>('/api/v1/session/camera-shot', {
         method: 'POST',
@@ -549,7 +549,7 @@ export default function App() {
       });
       snapshotHandler.current?.(sessionData);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Camera shot capture failed.');
+      setError(reason instanceof Error ? reason.message : t('app.cameraShotCaptureFailed'));
     }
   }
 
@@ -563,17 +563,21 @@ export default function App() {
     if (!triggerNotice) return;
     notify({
       tone: 'warn',
-      label: 'Rejected shot trigger',
+      label: t('app.rejectedShotTrigger'),
       key: 'trigger',
       timeoutMs: 6000,
-      text: `Shot trigger rejected${
-        typeof triggerNotice.level === 'number' ? ` (${triggerNotice.level.toFixed(1)} dBFS)` : ''
-      }: ${triggerNotice.reason}`,
+      text:
+        typeof triggerNotice.level === 'number'
+          ? t('app.shotTriggerRejectedLevel', {
+              level: triggerNotice.level.toFixed(1),
+              reason: triggerNotice.reason,
+            })
+          : t('app.shotTriggerRejected', { reason: triggerNotice.reason }),
     });
   }, [triggerNotice, notify]);
   useEffect(() => {
     if (error && !creating)
-      notify({ tone: 'error', label: 'Station message', key: 'station-error', text: error });
+      notify({ tone: 'error', label: t('app.stationMessage'), key: 'station-error', text: error });
   }, [error, creating, notify]);
   // Tracking quality of the live trace (FR-TRK-005) for simulator sessions.
   useEffect(() => {
@@ -606,7 +610,7 @@ export default function App() {
       .catch((reason: unknown) => {
         if (active) {
           setLiveMetrics(null);
-          setLiveMetricsError(reason instanceof Error ? reason.message : 'Recorded metrics unavailable');
+          setLiveMetricsError(reason instanceof Error ? reason.message : t('app.recordedMetricsUnavailable'));
         }
       });
     return () => {
@@ -625,7 +629,8 @@ export default function App() {
   const totalTenths = totals?.total_tenths ?? 0;
   const average = totals?.shots ? (totalTenths / totals.shots / 10).toFixed(1) : '—';
   const actions = snapshot.actions;
-  const targetName = targets.find((item) => item.id === snapshot.target_id)?.name ?? '10 m Air Pistol';
+  const targetName =
+    targets.find((item) => item.id === snapshot.target_id)?.name ?? t('app.defaultTargetName');
   const sampleTimes = useCallback(
     () => (traceRef.current ? (JSON.parse(traceRef.current.sample_times_json()) as number[]) : []),
     [],
@@ -700,7 +705,7 @@ export default function App() {
     now_ms: Date.now(),
   }).map((banner) =>
     banner.id === 'calibration' || banner.id === 'camera'
-      ? { ...banner, action: { label: 'Open settings', onClick: () => setView('settings') } }
+      ? { ...banner, action: { label: t('app.openSettings'), onClick: () => setView('settings') } }
       : banner,
   );
 
@@ -793,7 +798,7 @@ export default function App() {
           onDiscard={
             can('session.discard')
               ? () => {
-                  if (window.confirm('Delete this session permanently? You can undo for 10 seconds.')) {
+                  if (window.confirm(t('app.deleteSessionPermanentlyYou'))) {
                     setSummaryOpen(false);
                     void command('session.discard', { confirm: true });
                   }
@@ -810,23 +815,24 @@ export default function App() {
       className={`app-shell${view === 'live' ? ' live-mode' : ''}${view === 'live' && distanceMode ? ' distance-mode' : ''}`}
     >
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="OOSST live training">
+        <a className="wordmark" href="/" aria-label={t('app.oosstLiveTraining')}>
           <span className="wordmark-mark">
             <Crosshair size={19} strokeWidth={2.2} />
           </span>
           <span>
-            OOSST<span className="wordmark-sub">RANGE STATION</span>
+            {t('app.oosst')}
+            <span className="wordmark-sub">{t('app.rangeStation')}</span>
           </span>
         </a>
         <div className="topbar-right">
-          <div className="view-switch" role="tablist" aria-label="Station views">
+          <div className="view-switch" role="tablist" aria-label={t('app.stationViews')}>
             <button
               role="tab"
               aria-selected={view === 'live'}
               className={view === 'live' ? 'view-tab active' : 'view-tab'}
               onClick={() => setView('live')}
             >
-              <Crosshair size={14} /> Live
+              <Crosshair size={14} /> {t('app.live')}
             </button>
             <button
               role="tab"
@@ -843,7 +849,7 @@ export default function App() {
                 className={view === 'settings' ? 'view-tab active' : 'view-tab'}
                 onClick={() => setView('settings')}
               >
-                <Settings2 size={14} /> Settings
+                <Settings2 size={14} /> {t('app.settings')}
               </button>
             )}
             <button
@@ -852,7 +858,7 @@ export default function App() {
               className={view === 'history' ? 'view-tab active' : 'view-tab'}
               onClick={() => setView('history')}
             >
-              <History size={14} /> History
+              <History size={14} /> {t('app.history')}
             </button>
             <button
               role="tab"
@@ -860,12 +866,12 @@ export default function App() {
               className={view === 'diagnostics' ? 'view-tab active' : 'view-tab'}
               onClick={() => setView('diagnostics')}
             >
-              <Activity size={14} /> Diagnostics
+              <Activity size={14} /> {t('app.diagnostics')}
             </button>
           </div>
           <span className="topbar-divider" />
           {streamStatus?.station && (
-            <span className="lane-badge" aria-label="Lane" title="Lane name and number">
+            <span className="lane-badge" aria-label={t('app.lane')} title={t('app.laneNameNumber')}>
               {laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}
             </span>
           )}
@@ -885,27 +891,31 @@ export default function App() {
             data-aim-received={streamStatus?.aimReceived ?? 0}
           >
             {connected ? <Wifi size={15} /> : <WifiOff size={15} />}
-            {connected ? 'STATION CONNECTED' : 'WAITING FOR STATION'}
+            {connected ? t('app.stationConnected') : t('app.waitingStation')}
           </span>
           <span className="topbar-divider" />
           <span className="local-badge">
             <Radio size={14} />{' '}
             {snapshot.status === 'idle' || snapshot.status === 'ended'
-              ? 'READY'
+              ? t('app.ready')
               : snapshot.input_mode === 'camera'
-                ? 'CAMERA INPUT'
-                : 'SIMULATOR'}
+                ? t('app.cameraInput')
+                : t('app.simulatorCaps')}
           </span>
           {view !== 'live' && snapshot.session_id && (
-            <span className={`topbar-session status-${snapshot.status}`} aria-label="Session status">
-              {snapshot.status} · {clock(snapshot.elapsed_us)} · {activeShots.length} sh
+            <span className={`topbar-session status-${snapshot.status}`} aria-label={t('app.sessionStatus')}>
+              {t('app.sessionStatusLine', {
+                status: snapshot.status,
+                clock: clock(snapshot.elapsed_us),
+                shots: activeShots.length,
+              })}
             </span>
           )}
           <button
             type="button"
             className="topbar-help"
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
+            aria-label={t('app.keyboardShortcuts')}
+            title={t('app.keyboardShortcutsTitle')}
             onClick={() => setHelpOpen(true)}
           >
             <Keyboard size={15} />
@@ -959,7 +969,7 @@ export default function App() {
               onNoteCommand: (name, args) =>
                 streamRef.current
                   ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error('The station is not connected.')),
+                  : Promise.reject(new Error(t('app.stationNotConnected'))),
               soundEvents: soundLog.log.events,
               soundAccess: {
                 promote: can('shot.promote'),
@@ -969,7 +979,7 @@ export default function App() {
               onSoundCommand: (name, args) =>
                 streamRef.current
                   ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error('The station is not connected.')),
+                  : Promise.reject(new Error(t('app.stationNotConnected'))),
               shotAccess: {
                 delete: can('shot.delete'),
                 restore: can('shot.restore'),
@@ -978,7 +988,7 @@ export default function App() {
               onShotCommand: (name, args) =>
                 streamRef.current
                   ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error('The station is not connected.')),
+                  : Promise.reject(new Error(t('app.stationNotConnected'))),
               // The nudge and the last-shot correction use the REST routes of the
               // Live view. These routes have the role class of their commands.
               calibrationAccess: {
@@ -989,7 +999,7 @@ export default function App() {
               onCalibrationCommand: (name, args) =>
                 streamRef.current
                   ? streamRef.current.command(name, args)
-                  : Promise.reject(new Error('The station is not connected.')),
+                  : Promise.reject(new Error(t('app.stationNotConnected'))),
               onSnapshot: (next) => snapshotHandler.current?.(next),
               // `POST /api/v1/audio/what-if` and `PATCH /api/v1/settings/app` are
               // `coach` routes, like `audio.set` (docs/17 §2).
@@ -1011,7 +1021,7 @@ export default function App() {
         <>
           <section className="session-bar">
             <div className="session-identity">
-              <h1>{snapshot.session_id ? snapshot.title : 'Ready when you are'}</h1>
+              <h1>{snapshot.session_id ? snapshot.title : t('app.readyWhenYou')}</h1>
               <div className="session-meta">
                 <span>
                   <CircleDot size={13} /> {targetName}
@@ -1027,28 +1037,28 @@ export default function App() {
                     Boolean(snapshot.session_id) && ['created', 'running', 'paused'].includes(snapshot.status)
                   }
                 />
-                {snapshot.preview && <span className="mode-flag">PREVIEW</span>}
-                {snapshot.sighter && <span className="mode-flag">SIGHTERS</span>}
+                {snapshot.preview && <span className="mode-flag">{t('app.preview')}</span>}
+                {snapshot.sighter && <span className="mode-flag">{t('app.sighters')}</span>}
               </div>
             </div>
-            <dl className="session-summary" aria-label="Session summary">
+            <dl className="session-summary" aria-label={t('app.sessionSummary')}>
               <div>
-                <dt>Time</dt>
+                <dt>{t('app.time')}</dt>
                 <dd className="summary-clock">{clock(snapshot.elapsed_us)}</dd>
               </div>
               <div>
-                <dt>Shots</dt>
+                <dt>{t('app.shots')}</dt>
                 <dd data-testid="summary-shots">{totals?.shots ?? 0}</dd>
               </div>
               <div>
-                <dt>Total</dt>
+                <dt>{t('app.total')}</dt>
                 <dd data-testid="summary-total" data-total-tenths={totalTenths}>
                   {totals?.total_int ?? 0}
                   <small> / {formatScore(totalTenths)}</small>
                 </dd>
               </div>
               <div>
-                <dt>Average</dt>
+                <dt>{t('app.average')}</dt>
                 <dd className="summary-average">{average}</dd>
               </div>
             </dl>
@@ -1062,16 +1072,16 @@ export default function App() {
                     setCreating(true);
                   }}
                 >
-                  <Plus size={16} /> New session
+                  <Plus size={16} /> {t('app.newSession')}
                 </button>
               ) : null}
               {snapshot.session_id && lastShot && !correctionPoint && can('calib.last_shot') && (
                 <button
                   className="button button-secondary"
-                  title="Move the last shot to where it really landed and correct the calibration"
+                  title={t('app.moveLastShotWhere')}
                   onClick={() => setCorrectionPoint({ x_mm: lastShot.x_mm, y_mm: lastShot.y_mm })}
                 >
-                  <MousePointerClick size={16} /> Adjust last shot
+                  <MousePointerClick size={16} /> {t('app.adjustLastShot')}
                 </button>
               )}
               {snapshot.session_id &&
@@ -1084,9 +1094,9 @@ export default function App() {
                         ? 'button button-secondary icon-button active'
                         : 'button button-secondary icon-button'
                     }
-                    aria-label="Calibration nudge pad"
+                    aria-label={t('app.calibrationNudgePad')}
                     aria-pressed={nudgeOpen}
-                    title="Nudge the zero (K)"
+                    title={t('app.nudgeZeroK')}
                     onClick={() => setNudgeOpen(!nudgeOpen)}
                   >
                     <Move size={16} />
@@ -1098,9 +1108,9 @@ export default function App() {
                     ? 'button button-secondary icon-button active'
                     : 'button button-secondary icon-button'
                 }
-                aria-label="Distance mode"
+                aria-label={t('app.distanceMode')}
                 aria-pressed={distanceMode}
-                title="Distance mode: large print for the shooting position (F2)"
+                title={t('app.distanceModeLargePrint')}
                 onClick={() => setDistanceMode(!distanceMode)}
               >
                 <Monitor size={16} />
@@ -1162,14 +1172,14 @@ export default function App() {
                   />
                   <LiveGraphs {...liveGraphsProps} />
                   <section className="shots-section">
-                    <div className="side-tabs" role="tablist" aria-label="Session panels">
+                    <div className="side-tabs" role="tablist" aria-label={t('app.sessionPanels')}>
                       <button
                         role="tab"
                         aria-selected={sideTab === 'shots'}
                         className={sideTab === 'shots' ? 'side-tab active' : 'side-tab'}
                         onClick={() => setSideTab('shots')}
                       >
-                        Shots <span>{activeShots.length}</span>
+                        {t('app.shots')} <span>{activeShots.length}</span>
                       </button>
                       <button
                         role="tab"
@@ -1177,7 +1187,7 @@ export default function App() {
                         className={sideTab === 'stats' ? 'side-tab active' : 'side-tab'}
                         onClick={() => setSideTab('stats')}
                       >
-                        Statistics
+                        {t('app.statistics')}
                       </button>
                       <button
                         role="tab"
@@ -1185,7 +1195,7 @@ export default function App() {
                         className={sideTab === 'graphs' ? 'side-tab active' : 'side-tab'}
                         onClick={() => setSideTab('graphs')}
                       >
-                        Session graphs
+                        {t('app.sessionGraphs')}
                       </button>
                       <button
                         role="tab"
@@ -1193,12 +1203,12 @@ export default function App() {
                         className={sideTab === 'composite' ? 'side-tab active' : 'side-tab'}
                         onClick={() => setSideTab('composite')}
                       >
-                        Composite
+                        {t('app.composite')}
                       </button>
                     </div>
                     {liveMetricsError && (
                       <div className="calibration-warning" role="status">
-                        Metrics unavailable: {liveMetricsError}
+                        {t('app.metricsUnavailable', { liveMetricsError })}
                       </div>
                     )}
                     <div className="side-tab-body">
@@ -1210,7 +1220,7 @@ export default function App() {
                               checked={showDeleted}
                               onChange={(event) => setShowDeleted(event.target.checked)}
                             />{' '}
-                            Show deleted
+                            {t('app.showDeleted')}
                           </label>
                           <RejectedShots
                             events={snapshot.sound_events ?? []}
@@ -1253,24 +1263,24 @@ export default function App() {
               <form
                 className="session-dialog"
                 onSubmit={(event) => void createSession(event)}
-                aria-label="New session"
+                aria-label={t('app.newSession')}
               >
                 <div className="dialog-heading">
                   <div>
-                    <span className="eyebrow">SESSION SETUP</span>
-                    <h2>New session</h2>
+                    <span className="eyebrow">{t('app.sessionSetup')}</span>
+                    <h2>{t('app.newSession')}</h2>
                   </div>
                   <button
                     type="button"
                     className="close-button"
                     onClick={() => setCreating(false)}
-                    aria-label="Close dialog"
+                    aria-label={t('app.closeDialog')}
                   >
                     ×
                   </button>
                 </div>
                 <label>
-                  Session name
+                  {t('app.sessionName')}
                   <input
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
@@ -1305,13 +1315,13 @@ export default function App() {
                   />
                 </label>
                 <label>
-                  Mode
+                  {t('app.mode')}
                   <select
-                    aria-label="Session preset"
+                    aria-label={t('app.sessionPreset')}
                     value={presetId}
                     onChange={(event) => setPresetId(event.target.value)}
                   >
-                    {(presets.length ? presets : [{ id: 'free_training', name: 'Free training' }]).map(
+                    {(presets.length ? presets : [{ id: 'free_training', name: t('app.freeTraining') }]).map(
                       (item) => (
                         <option key={item.id} value={item.id}>
                           {item.name}
@@ -1321,7 +1331,7 @@ export default function App() {
                   </select>
                 </label>
                 <label>
-                  Target
+                  {t('app.target')}
                   <select value={selectedTarget} onChange={(event) => setSelectedTarget(event.target.value)}>
                     {targets.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -1330,15 +1340,15 @@ export default function App() {
                     ))}
                   </select>
                 </label>
-                <label>Input source</label>
-                <div className="input-mode-switch" role="group" aria-label="Session input source">
+                <label>{t('app.inputSource')}</label>
+                <div className="input-mode-switch" role="group" aria-label={t('app.sessionInputSource')}>
                   <button
                     type="button"
                     className={inputMode === 'simulator' ? 'input-mode-option active' : 'input-mode-option'}
                     aria-pressed={inputMode === 'simulator'}
                     onClick={() => setInputMode('simulator')}
                   >
-                    <Radio size={15} /> Simulator
+                    <Radio size={15} /> {t('app.inputSimulator')}
                   </button>
                   <button
                     type="button"
@@ -1346,7 +1356,7 @@ export default function App() {
                     aria-pressed={inputMode === 'camera'}
                     onClick={() => setInputMode('camera')}
                   >
-                    <Camera size={15} /> Camera
+                    <Camera size={15} /> {t('app.camera')}
                   </button>
                 </div>
                 {error && (
@@ -1356,8 +1366,8 @@ export default function App() {
                 )}
                 <p className="dialog-hint">
                   {inputMode === 'simulator'
-                    ? 'Synthetic trace and shots for practice and evaluation.'
-                    : 'Camera tracking with native threshold audio. Audio capture must be enabled; timing is approximate until A/V calibration.'}
+                    ? t('app.syntheticTraceShotsPractice')
+                    : t('app.cameraTrackingNativeThreshold')}
                 </p>
                 <div className="dialog-actions">
                   <button
@@ -1365,10 +1375,10 @@ export default function App() {
                     className="button button-secondary"
                     onClick={() => setCreating(false)}
                   >
-                    Cancel
+                    {t('app.cancel')}
                   </button>
                   <button className="button button-primary" type="submit">
-                    <Plus size={16} /> Create session
+                    <Plus size={16} /> {t('app.createSession')}
                   </button>
                 </div>
               </form>
