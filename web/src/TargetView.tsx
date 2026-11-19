@@ -18,6 +18,7 @@ import {
   drawSegments,
   drawShots,
   drawTargetFace,
+  drawTenGlow,
   prepareCanvas,
   recordFrame,
   toCanvas,
@@ -644,6 +645,12 @@ export default function TargetView({
     if (!context) return;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.drawImage(faceLayer.current.canvas, 0, 0);
+    // The glow goes under the trace, so that it does not hide the trace.
+    if (displayTrace?.on_target) {
+      context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
+      drawTenGlow(context, view, target);
+      context.setTransform(1, 0, 0, 1, 0, 0);
+    }
     context.drawImage(layer.canvas, 0, 0);
     context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
 
@@ -1011,6 +1018,14 @@ export default function TargetView({
               />
               {t('target.smoothing')}
             </label>
+            <label title={t('target.glowTitle')}>
+              <input
+                type="checkbox"
+                checked={display.on_target_glow}
+                onChange={(event) => setDisplay({ on_target_glow: event.target.checked })}
+              />
+              {t('target.glow')}
+            </label>
             {display.color_mode === 'time' && palette === 'custom' && display.trace_colors && (
               <TraceColorEditor
                 value={display.trace_colors}
@@ -1292,6 +1307,7 @@ export default function TargetView({
           data-fade-colors={display.fade_colors}
           data-palette={display.palette}
           data-smoothing={display.smoothing}
+          data-on-target={displayTrace?.on_target ?? false}
           data-shot-scope={display.shot_scope}
           data-outside-required-us={trace?.outside_required_us ?? 0}
           data-outside-elapsed-us={trace?.outside_elapsed_us ?? 0}

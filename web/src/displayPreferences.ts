@@ -37,6 +37,8 @@ export interface DisplayPreferences {
   trace_colors: TraceColors | null;
   /** `display.smoothing` (FR-DET-011). */
   smoothing: 'off' | 'one_euro';
+  /** `display.on_target_glow` (FR-LIVE-002). */
+  on_target_glow: boolean;
 }
 // `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002). A stored
 // field that is not valid gives its schema default (docs/13 §1.1).

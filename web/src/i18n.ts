@@ -709,6 +709,8 @@ const en = {
   'target.smoothing': 'Smooth the drawn trace',
   'target.smoothingTitle':
     'Draw the trace through a One-Euro filter. The recorded samples, the scores and the metrics stay raw.',
+  'target.glow': 'On-target glow',
+  'target.glowTitle': 'Show a glow on the 10 ring while the aim point is in the 10.0 zone.',
   'traceColors.title': 'Custom trace colors',
   'traceColors.help':
     'Times are in ms relative to the shot. A later interval wins where two intervals overlap.',

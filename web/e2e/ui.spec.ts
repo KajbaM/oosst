@@ -832,6 +832,33 @@ const storedDisplay = (page: Page) =>
     () => JSON.parse(localStorage.getItem('oosst.v1.view.target.display') ?? '{}') as Record<string, unknown>,
   );
 
+test('FR-LIVE-002 on-target glow shows while the aim point is in the 10.0 zone', async ({ page }) => {
+  const mock = await mockLive(page);
+  await openLive(page);
+  await page.getByLabel('Zoom mode').selectOption('fit_black');
+  const canvas = page.locator('canvas.target-canvas');
+  const glow = '#8dffae';
+  // The AP 10 ring is 11.5 mm across: ±1 mm from the centre is inside the 10.0 zone.
+  aims(mock, 0, 60, (index) => [Math.sin(index * 0.1), Math.cos(index * 0.1) * 0.5]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '61');
+  await expect(canvas).toHaveAttribute('data-on-target', 'true');
+  expect((await pixelCount(page, [glow]))[0]).toBeGreaterThan(0);
+  // The glow stops when the aim point leaves the 10.0 zone.
+  aims(mock, 61, 120, () => [20, 5]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '121');
+  await expect(canvas).toHaveAttribute('data-on-target', 'false');
+  expect((await pixelCount(page, [glow]))[0]).toBe(0);
+  // The option is a saved view setting of this browser.
+  await page.locator('.display-options > summary').click();
+  await page.getByLabel('On-target glow', { exact: true }).uncheck();
+  await page.locator('.display-options > summary').click();
+  expect((await storedDisplay(page)).on_target_glow).toBe(false);
+  aims(mock, 121, 180, () => [0.2, 0.2]);
+  await expect(canvas).toHaveAttribute('data-trace-points', '181');
+  await expect(canvas).toHaveAttribute('data-on-target', 'false');
+  expect((await pixelCount(page, [glow]))[0]).toBe(0);
+});
+
 test('FR-LIVE-002 FR-DET-011 trace smoothing redraws the trace from the core', async ({ page }) => {
   const mock = await mockLive(page);
   await openLive(page);

@@ -1,5 +1,5 @@
-//! Tests of the palette and the custom colour intervals of the styled
-//! trace (FR-PAR-002).
+//! Tests of the palette, the custom colour intervals and the on-target
+//! glow of the styled trace (FR-PAR-002, FR-LIVE-002).
 
 use super::*;
 use crate::settings::ColorInterval;
@@ -60,6 +60,7 @@ fn nfr_main_003_new_display_fields_take_the_schema_defaults() {
     assert_eq!(defaults.palette, schema.palette);
     assert_eq!(defaults.trace_colors, schema.trace_colors);
     assert_eq!(defaults.smoothing, schema.smoothing);
+    assert_eq!(defaults.on_target_glow, schema.on_target_glow);
     let stored = DisplaySettings::from_stored(&serde_json::json!({
         "palette": "cvd_safe",
         "smoothing": "one_euro",
@@ -150,4 +151,29 @@ fn fr_par_002_cvd_palette_colours_every_mode_from_the_safe_palette() {
         .map(|stop| stop.color.as_str())
         .collect();
     assert!(stops.iter().all(|color| CVD_PALETTE.contains(color)));
+}
+
+#[test]
+fn fr_live_002_on_target_glow_only_inside_the_ten_zone() {
+    let mut trace = LiveTrace::default();
+    trace.push(0.0, 0.0, 0, 1);
+    trace.push(0.5, 0.0, 10_000, 2);
+    let on = DisplaySettings::default();
+    assert!(on.on_target_glow);
+    assert!(styled(&trace, &on).on_target);
+    let off = DisplaySettings {
+        on_target_glow: false,
+        ..Default::default()
+    };
+    assert!(!styled(&trace, &off).on_target);
+    // The AP ten ring is 11.5 mm across: 20 mm from the centre is outside.
+    trace.push(20.0, 0.0, 20_000, 3);
+    assert!(!styled(&trace, &on).on_target);
+    trace.push(1.0, 1.0, 30_000, 4);
+    assert!(styled(&trace, &on).on_target);
+    // A finished trace (the episode ended) does not glow.
+    trace.end_episode();
+    let render = styled(&trace, &on);
+    assert!(render.finished);
+    assert!(!render.on_target);
 }

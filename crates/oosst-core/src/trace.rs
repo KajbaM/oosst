@@ -122,6 +122,10 @@ pub struct TraceRender {
     pub gradient: Option<GradientLegend>,
     /// Control interval C (µs): the start of the yellow time band.
     pub control_us: i64,
+    /// The drawn aim point is inside the 10.0 zone while the trace is
+    /// live and `display.on_target_glow` is on (FR-LIVE-002, docs/13 §5.1).
+    /// Only [`crate::display::style_trace_with`] sets it.
+    pub on_target: bool,
 }
 
 /// Aim samples inside the canvas while the trace is held after the
@@ -718,6 +722,7 @@ impl LiveTrace {
             legend,
             gradient: None,
             control_us,
+            on_target: false,
         }
     }
 

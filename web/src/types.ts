@@ -272,6 +272,8 @@ export interface TraceRender {
   legend: { label: string; color: string }[];
   gradient: GradientLegend | null;
   control_us: number;
+  /** The drawn aim point is in the 10.0 zone and `display.on_target_glow` is on (FR-LIVE-002). */
+  on_target: boolean;
 }
 
 export interface GradientLegend {

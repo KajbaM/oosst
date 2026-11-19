@@ -27,5 +27,5 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/doc
 - **THEN** the live trace draws the smoothed polyline from the core and the raw samples stay unchanged
 
 #### Scenario: On-target glow
-- **WHEN** the aim point is inside the scoring area and on_target_glow is on
-- **THEN** the target shows the glow, and the glow stops when the aim point leaves
+- **WHEN** the aim point is inside the 10.0 zone and on_target_glow is on
+- **THEN** the target shows the glow, and the glow stops when the aim point leaves the 10.0 zone

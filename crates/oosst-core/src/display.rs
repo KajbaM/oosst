@@ -46,6 +46,8 @@ pub struct DisplaySettings {
     pub trace_colors: Option<TraceColors>,
     /// `display.smoothing`: display smoothing of the drawn trace (FR-DET-011).
     pub smoothing: Smoothing,
+    /// `display.on_target_glow` (FR-LIVE-002, docs/13 §5.1).
+    pub on_target_glow: bool,
 }
 
 /// The `color_mode` name of this struct for a schema `display.color_mode`.
@@ -60,11 +62,12 @@ pub fn color_mode_name(mode: crate::settings::ColorMode) -> &'static str {
 }
 
 /// The line width, the colour mode, the speed colour range, the shot
-/// scope, the palette, the custom colours and the smoothing come from the
-/// settings schema (`display.trace_line_width_px`, `display.color_mode`,
-/// `display.speed_max_rings_per_s`, `display.show_shots`, `display.palette`,
-/// `display.trace_colors`, `display.smoothing`; A3, NFR-MAIN-003). The other
-/// fields have no schema key yet.
+/// scope, the palette, the custom colours, the smoothing and the glow come
+/// from the settings schema (`display.trace_line_width_px`,
+/// `display.color_mode`, `display.speed_max_rings_per_s`,
+/// `display.show_shots`, `display.palette`, `display.trace_colors`,
+/// `display.smoothing`, `display.on_target_glow`; A3, NFR-MAIN-003). The
+/// other fields have no schema key yet.
 impl Default for DisplaySettings {
     fn default() -> Self {
         let schema = crate::settings::DisplaySettings::default();
@@ -84,6 +87,7 @@ impl Default for DisplaySettings {
             palette: schema.palette,
             trace_colors: schema.trace_colors,
             smoothing: schema.smoothing,
+            on_target_glow: schema.on_target_glow,
         }
     }
 }
@@ -324,6 +328,11 @@ fn zone(target: &Target, point: TracePoint, center: (f64, f64), palette: Palette
     zone_colors(palette)[index].to_owned()
 }
 
+/// The aim point is inside the 10.0 zone (the on-target glow, FR-LIVE-002).
+pub fn in_ten_zone(target: &Target, point: TracePoint) -> bool {
+    zone_score(target, point, (0.0, 0.0)) >= 10
+}
+
 /// Ring width w (10 to 9 ring radius difference) in mm.
 fn ring_width(target: &Target) -> f64 {
     let ten = target
@@ -485,7 +494,8 @@ pub fn style_trace(
 
 /// [`style_trace`] with a time colour model. Render the trace with the same
 /// model ([`crate::trace::LiveTrace::render_with`]), so that the segments
-/// break at the edges of its intervals.
+/// break at the edges of its intervals. Sets the on-target glow
+/// (FR-LIVE-002): the drawn aim point of a live trace is inside the 10.0 zone.
 pub fn style_trace_with(
     mut render: TraceRender,
     settings: &DisplaySettings,
@@ -538,6 +548,9 @@ pub fn style_trace_with(
             .map_or(0.0, |speeds| speeds.1);
         render.head_color = color_with(head, speed, &context, colors);
     }
+    render.on_target = settings.on_target_glow
+        && !render.finished
+        && render.head.is_some_and(|head| in_ten_zone(target, head));
     if settings.max_trace_s > 0.0 {
         let window_us = (settings.max_trace_s * 1_000_000.0) as i64;
         if let Some(head) = render.head {

@@ -9,7 +9,7 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 ## 2. Trace display (FR-LIVE-002, FR-PAR-002)
 
 - [x] 2.1 Use the core trace smoothing through WASM when the setting is on. Verify: vitest compares with the core output.
-- [ ] 2.2 Add the on-target glow. Verify: Playwright pixel probe.
+- [x] 2.2 Add the on-target glow. Verify: Playwright pixel probe.
 - [x] 2.3 Add the custom colour-interval editor and the CVD palette. Verify: E2E-17 passes with a custom preset.
 
 ## 3. Audio and statistics (FR-SHOT-013, FR-SES-004, FR-MET-004)

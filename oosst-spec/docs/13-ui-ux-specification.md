@@ -21,7 +21,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 
 | Key | Content | Default |
 |---|---|---|
-| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses, palette, custom colour intervals, smoothing | core `display::DisplaySettings` |
+| `target.display` | Trace line width, rings, scores, paper, colour mode, speed scale, shot markers, max trace length, AAP and MPI crosses, palette, custom colour intervals, smoothing, on-target glow | core `display::DisplaySettings` |
 | `live.trace_palette` | Time colours: `oosst`, `classic` or `custom` (the intervals of `target.display`) | `display.trace_color_preset` |
 | `live.zoom_mode`, `live.zoom_manual`, `live.zoom` | Fit mode, manual zoom on/off, manual zoom factor | `display.zoom` |
 | `live.smooth_zoom` | Smooth zoom on/off | `display.smooth_zoom` (on) |
@@ -143,6 +143,7 @@ Actions: **Start**, Cancel.
 - **Persistence:** when the target is lost, the trace stays until the next episode starts. The previous shot's trace can optionally be shown as a faded ghost.
 - Shot markers: the last shot is highlighted. Previous shots of the series or session are shown per the "show shots" option `display.show_shots` (none / series / session / last / selected; default series).
 - An **on-target glow** appears while the aim point is inside the 10.0 zone (option).
+  *Implementation (2026-11-18, FR-LIVE-002):* the core sets `on_target` in the styled trace when `display.on_target_glow` is on, the trace is live (not finished), and the drawn aim point scores 10 (the score-zone rule). The canvas then draws a light ring with a soft halo on the 10 ring, under the trace. The checkbox "On-target glow" is in the display options.
 - A **running aiming-time** counter (T) appears while aiming (option).
 - A tracking-quality ring indicator is drawn around the canvas corner: green / amber / red.
 
