@@ -14,6 +14,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Every setting is wired
+- **WHEN** the settings coverage test runs
+- **THEN** each key in the served settings schema has a UI control or a documented exemption, and the test fails for a key with neither
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The system SHALL satisfy this requirement: Camera page with dynamic controls (slider + number + min/max/default/current + reset).
 

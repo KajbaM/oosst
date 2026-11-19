@@ -93,3 +93,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `oosst-spec/docs/0
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
+
+#### Scenario: Scrolling envelope plot
+- **WHEN** the Microphone page is open
+- **THEN** the meter shows a 5 s scrolling envelope with the noise floor, the threshold, peak-hold and candidate markers

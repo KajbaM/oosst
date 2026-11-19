@@ -23,6 +23,10 @@ Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Trace group values in the UI
+- **WHEN** the user opens session statistics
+- **THEN** the UI shows the trace group values from the core for the selected scope
+
 ### Requirement: FR-MET-009 Metric registry (key, name, unit, format, help) driving UI columns…
 The system SHALL satisfy this requirement: Metric registry (key, name, unit, format, help) driving UI columns and charts without code changes.
 

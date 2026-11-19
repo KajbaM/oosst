@@ -49,6 +49,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
+#### Scenario: Summary shows metrics and group statistics
+- **WHEN** the user ends a session
+- **THEN** the summary shows metric averages and group statistics per series and for the session
+
 ### Requirement: FR-SES-005 Shot kinds and statuses, the out_of_window flag with the phase policy…
 The system SHALL satisfy this requirement: Shot kinds and statuses, the `out_of_window` flag with the phase policy (flag/zero/reject), and the sighter toggle in free training.
 
