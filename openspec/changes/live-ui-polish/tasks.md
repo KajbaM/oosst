@@ -26,8 +26,8 @@ Each numbered group is one pull request of at most about 800 changed lines. Grou
 
 ## 5. English catalogue (FR-UI-005)
 
-- [ ] 5.1 Add a check that fails on a user-visible string literal outside the catalogue, and a test for missing keys. Verify: the check fails on the current code.
-- [ ] 5.2 Move the strings of every component to the `en` catalogue. Verify: the check from 5.1 passes.
+- [x] 5.1 Add a check that fails on a user-visible string literal outside the catalogue, and a test for missing keys. Verify: the check fails on the current code.
+- [x] 5.2 Move the strings of every component to the `en` catalogue. Verify: the check from 5.1 passes.
 
 ## 6. Settings coverage (FR-SET-001)
 
