@@ -12,3 +12,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `oosst-spec/do
 #### Scenario: Fault injection controls
 - **WHEN** the station runs in simulator mode
 - **THEN** the UI offers camera disconnect, microphone disconnect, audio dropout, clock jump, neighbour shot and handling noise, and each control posts the matching simulator event
+
+#### Scenario: No controls outside dev mode
+- **WHEN** the station runs with native devices, or the client cannot send the `sim.*` commands
+- **THEN** the UI shows no simulator fault or noise controls

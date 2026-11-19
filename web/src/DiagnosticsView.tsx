@@ -15,6 +15,7 @@ import {
   type Assessment,
   type StationDiagnostics,
 } from './diagnostics';
+import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
 
 const POLL_MS = 1000;
@@ -78,8 +79,12 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
 const fixed = (value: number | undefined, digits = 1) =>
   value === undefined || !Number.isFinite(value) ? '--' : value.toFixed(digits);
 
-/** Station health overview (docs/14 §11, FR-SET-010 partial). */
-export default function DiagnosticsView() {
+/**
+ * Station health overview (docs/14 §11, FR-SET-010 partial). With
+ * `simulatorControls`, a station with simulated devices also shows the
+ * dev-mode simulator controls (FR-SIM-003).
+ */
+export default function DiagnosticsView({ simulatorControls = false }: { simulatorControls?: boolean }) {
   const [doc, setDoc] = useState<StationDiagnostics | null>(null);
   const [error, setError] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -149,6 +154,7 @@ export default function DiagnosticsView() {
       )}
       {doc && (
         <div className="diag-grid">
+          {simulatorControls && <SimulatorControls doc={doc} />}
           <Section title="Station" assessment={stationHealth(doc, browser.wasm_core_version)}>
             <Row label="Version" value={doc.station.version} />
             <Row label="Core" value={doc.station.core_version} />

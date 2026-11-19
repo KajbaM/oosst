@@ -83,3 +83,41 @@
     flex-wrap: wrap;
   }
 }
+
+/* Dev-mode simulator controls (FR-SIM-003). */
+.sim-controls {
+  grid-column: 1 / -1;
+}
+.sim-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+.sim-event {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sim-event label {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  font-size: 11px;
+}
+.sim-event input {
+  width: 100%;
+  min-width: 0;
+}
+.sim-event small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.sim-result {
+  margin: 0 0 10px;
+  color: var(--soft);
+  font-size: 11px;
+}
+.sim-result.sim-error {
+  color: var(--orange);
+}

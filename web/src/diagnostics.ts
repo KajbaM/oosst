@@ -80,14 +80,24 @@ export interface SimulatorStatus {
   };
   now_us: number;
   phase: string;
+  /** The number of scenario and injected events. */
+  events?: number;
   camera: {
     id: string;
     connected: boolean;
     frames_delivered: number;
     frames_dropped: number;
     frames_late: number;
+    disconnects?: number;
   };
-  microphone: { id: string; dropout: boolean; periods: number; samples_lost: number };
+  microphone: {
+    id: string;
+    connected?: boolean;
+    disconnects?: number;
+    dropout: boolean;
+    periods: number;
+    samples_lost: number;
+  };
 }
 
 /** One connected WebSocket client with its last `client.perf` (FR-NET-005). */
@@ -155,6 +165,8 @@ export interface AudioDiagnostics {
   link?: DeviceLinkState;
   /** The opened input and why it was chosen (FR-CAP-009). */
   input?: { id: string; name: string; reason: string } | null;
+  /** The audio clock model (FR-CAP-010). */
+  clock?: { resyncs: number; outliers: number; pairs: number } | null;
 }
 
 export type Health = 'ok' | 'warn' | 'error' | 'idle';

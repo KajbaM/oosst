@@ -917,7 +917,7 @@ export default function App() {
       {view === 'settings' ? (
         <CameraSettings sections={{ ...sections, wizard: controlAccess.calibrationWizard }} />
       ) : view === 'diagnostics' ? (
-        <DiagnosticsView />
+        <DiagnosticsView simulatorControls={can('sim.shot')} />
       ) : view === 'history' ? (
         <HistoryView
           initialSessionId={historySelection.id}
