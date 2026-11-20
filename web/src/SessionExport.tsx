@@ -1,0 +1,104 @@
+import { requestJson } from './api';
+import type { MetricValues } from './analysisPreferences';
+import {
+  EXPORT_FORMATS,
+  download,
+  exportFileName,
+  shotsCsv,
+  shotsExportInput,
+  summaryJson,
+  targetSvg,
+  traceCsv,
+  traceExportInput,
+  type ExportFormat,
+  type ExportSessionInput,
+  type TraceAnswer,
+} from './exports';
+import { t } from './i18n';
+import { defaultAt } from './settingsSchema';
+import { statisticsShots } from './shotNumbers';
+import type { Target } from './types';
+
+/** Shots per traces request; the station allows at most 200. */
+const PAGE = 100;
+
+/**
+ * Export menu of the History session header (FR-REP-007, FR-DATA-004). The
+ * trace export uses the selected shot, or every valid shot without a selection.
+ */
+export default function SessionExport({
+  session,
+  target,
+  rows,
+  shotNumber,
+  controlMs,
+  canvas,
+  onError,
+}: {
+  session: ExportSessionInput;
+  target: Target;
+  rows: { number: number; metrics: MetricValues }[];
+  shotNumber: number | null;
+  controlMs: number;
+  canvas: () => HTMLCanvasElement | null;
+  onError: (message: string) => void;
+}) {
+  const { snapshot } = session;
+  async function traces(): Promise<TraceAnswer[]> {
+    const numbers =
+      shotNumber !== null ? [shotNumber] : statisticsShots(snapshot.shots).map((shot) => shot.number);
+    const after = defaultAt<number>('metrics.followthrough_ms');
+    const id = encodeURIComponent(snapshot.session_id ?? '');
+    const out: TraceAnswer[] = [];
+    for (let start = 0; start < numbers.length; start += PAGE) {
+      const page = numbers.slice(start, start + PAGE).join(',');
+      const answer = await requestJson<{ traces: TraceAnswer[] }>(
+        `/api/v1/history/sessions/${id}/traces?shots=${page}&before_ms=${controlMs}&after_ms=${after}`,
+      );
+      if (Array.isArray(answer.traces)) out.push(...answer.traces);
+    }
+    return out;
+  }
+  async function run(format: ExportFormat) {
+    const name = exportFileName(snapshot.title, format);
+    switch (format) {
+      case 'shots_csv':
+        return download(name, shotsCsv(shotsExportInput(session, rows)), 'text/csv');
+      case 'summary_json':
+        return download(name, summaryJson(shotsExportInput(session, rows)), 'application/json');
+      case 'trace_csv':
+        return download(name, traceCsv(traceExportInput(await traces(), snapshot.shots)), 'text/csv');
+      case 'target_svg':
+        return download(name, targetSvg(target, snapshot.shots), 'image/svg+xml');
+      case 'target_png': {
+        const element = canvas();
+        if (!element) throw new Error(t('export.noTarget'));
+        const blob = await new Promise<Blob | null>((resolve) => element.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error(t('export.noTarget'));
+        return download(name, blob, 'image/png');
+      }
+    }
+  }
+  return (
+    <label className="session-export">
+      {t('export.label')}
+      <select
+        value=""
+        onChange={(event) => {
+          const format = event.target.value as ExportFormat;
+          if (!EXPORT_FORMATS.includes(format)) return;
+          run(format).catch((reason: unknown) =>
+            onError(reason instanceof Error ? reason.message : String(reason)),
+          );
+        }}
+      >
+        <option value="">{t('export.choose')}</option>
+        {EXPORT_FORMATS.map((format) => (
+          <option key={format} value={format}>
+            {t(`export.${format}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

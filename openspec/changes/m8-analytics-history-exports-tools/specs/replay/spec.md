@@ -5,6 +5,14 @@ The system SHALL satisfy this requirement: Exports from Replay (CSV, PNG/SVG, PD
 
 Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+#### Scenario: Export menu in the History session view
+- **WHEN** the user opens a saved session in History
+- **THEN** the session header has an Export menu with Shots (CSV), Trace (CSV), Summary (JSON), Target (PNG) and Target (SVG), and each entry downloads the file of FR-DATA-004
+
+#### Scenario: Trace export follows the selection
+- **WHEN** a shot is selected and the user exports the trace CSV
+- **THEN** the file has the trace of that shot only; with no shot selected, it has the traces of all valid shots
+
+#### Scenario: PDF and session file from Replay
+- **WHEN** the user exports the PDF report or the `.oosst` file from History
+- **THEN** the export follows FR-PAR-015 or FR-DATA-004 (open: `m8-pdf-report`, `m8-oosst-archive`)

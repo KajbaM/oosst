@@ -47,6 +47,7 @@ import AnalysisCharts from './AnalysisCharts';
 import ScopeGraphs from './ScopeGraphs';
 import ProgressPanel from './ProgressPanel';
 import SessionCompare from './SessionCompare';
+import SessionExport from './SessionExport';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
@@ -234,6 +235,7 @@ export default function HistoryView({
   // The user opened another session than the running one: a new running
   // session then keeps Browse on, so the view does not move.
   const picked = useRef(false);
+  const analysisRef = useRef<HTMLElement>(null);
   const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
   const [disciplineNames, setDisciplineNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [shooterNames, setShooterNames] = useState<ReadonlyMap<string, string>>(new Map());
@@ -737,7 +739,7 @@ export default function HistoryView({
           </ul>
           <ProgressPanel allowed={shownIds} disciplineNames={disciplineNames} />
         </aside>
-        <section className="history-analysis" aria-label={t('history.sessionAnalysis')}>
+        <section className="history-analysis" aria-label={t('history.sessionAnalysis')} ref={analysisRef}>
           {detail && analysis ? (
             <>
               <header className="history-session-heading">
@@ -772,6 +774,26 @@ export default function HistoryView({
                       onApply={(value) => void applyShotDelay(value)}
                     />
                   )}
+                  <SessionExport
+                    session={{
+                      snapshot: detail.snapshot,
+                      started_utc: detail.started_utc,
+                      shooterName: detail.snapshot.shooter_id
+                        ? shooterNames.get(detail.snapshot.shooter_id)
+                        : undefined,
+                      disciplineName: detail.snapshot.discipline_id
+                        ? disciplineNames.get(detail.snapshot.discipline_id)
+                        : undefined,
+                    }}
+                    target={detail.target}
+                    rows={metricRows?.rows ?? []}
+                    shotNumber={shotNumber}
+                    controlMs={preferences.control_ms}
+                    canvas={() =>
+                      analysisRef.current?.querySelector<HTMLCanvasElement>('canvas.target-canvas') ?? null
+                    }
+                    onError={setError}
+                  />
                   {controls.historyDelete && (
                     <button
                       className="button button-secondary"

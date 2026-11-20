@@ -1,0 +1,160 @@
+//! Tests of the export files (FR-DATA-004, docs/16 §7).
+
+use super::*;
+
+fn shot(number: u32, tenths: i32) -> ExportShot {
+    ExportShot {
+        number,
+        display_number: Some(number),
+        run: Some(0),
+        series_index: Some(1),
+        kind: Some("match".into()),
+        status: Some("valid".into()),
+        t_us: i64::from(number) * 5_000_000 + 250,
+        x_mm: 3.0,
+        y_mm: -4.0,
+        score_int: tenths / 10,
+        score_tenths: tenths,
+        inner_ten: false,
+        out_of_window: false,
+        metrics: BTreeMap::from([("aiming_time_s".to_owned(), Some(1.5))]),
+    }
+}
+
+fn input() -> ShotsExport {
+    let mut deleted = shot(3, 90);
+    deleted.status = Some("deleted".into());
+    deleted.display_number = None;
+    ShotsExport {
+        session: ExportSession {
+            id: "s-1".into(),
+            title: "Evening".into(),
+            started_utc: "2026-11-20T18:00:00Z".into(),
+            shooter: Some("Ana \"A\", Novak".into()),
+            discipline: Some("10m_air_pistol".into()),
+            ..ExportSession::default()
+        },
+        shots: vec![
+            shot(1, 106),
+            shot(2, 100),
+            deleted,
+            shot(4, 95),
+            shot(5, 101),
+        ],
+    }
+}
+
+#[test]
+fn fr_data_004_score_is_formatted_from_tenths() {
+    assert_eq!(format_tenths(106), "10.6");
+    assert_eq!(format_tenths(100), "10.0");
+    assert_eq!(format_tenths(5), "0.5");
+    assert_eq!(format_tenths(0), "0.0");
+    assert_eq!(format_tenths(-12), "-1.2");
+}
+
+#[test]
+fn fr_data_004_shots_csv_has_the_docs_16_columns_and_one_row_per_shot() {
+    let csv = shots_csv(&input());
+    let lines: Vec<&str> = csv.split("\r\n").collect();
+    // Header, 5 shots and the empty part after the last CRLF.
+    assert_eq!(lines.len(), 7);
+    assert_eq!(lines[6], "");
+    let header: Vec<&str> = lines[0].split(',').collect();
+    assert_eq!(&header[..18], &SHOT_COLUMNS);
+    assert_eq!(header.len(), 18 + metric_keys().len());
+    assert!(header.contains(&"aiming_time_s"));
+    assert!(!csv.replace("\r\n", "").contains('\n'));
+}
+
+#[test]
+fn fr_data_004_shots_csv_fields() {
+    let csv = shots_csv(&input());
+    let row = csv.split("\r\n").nth(1).unwrap();
+    assert!(row.starts_with(
+        "s-1,2026-11-20T18:00:00Z,\"Ana \"\"A\"\", Novak\",10m_air_pistol,1,1,1,match,valid,5.000250,3.000,-4.000,5.000,143.1,10,10.6,false,false,"
+    ));
+    let header: Vec<&str> = csv.split("\r\n").next().unwrap().split(',').collect();
+    let column = header
+        .iter()
+        .position(|key| *key == "aiming_time_s")
+        .unwrap();
+    // The shooter field holds one comma inside its quotes.
+    let fields: Vec<&str> = row.split(',').collect();
+    assert_eq!(fields[column + 1], "1.5");
+    // The deleted shot keeps its row with an empty number.
+    let deleted = csv.split("\r\n").nth(3).unwrap();
+    assert!(deleted.contains(",1,1,,match,deleted,"));
+}
+
+#[test]
+fn fr_data_004_fields_without_special_characters_are_not_quoted() {
+    assert_eq!(field("plain"), "plain");
+    assert_eq!(field("a,b"), "\"a,b\"");
+    assert_eq!(field("line\nbreak"), "\"line\nbreak\"");
+    assert_eq!(fixed(-0.0001, 3), "0.000");
+    assert_eq!(fixed(f64::NAN, 3), "");
+    assert_eq!(seconds(-1_500_000), "-1.500000");
+}
+
+#[test]
+fn fr_data_004_trace_csv_marks_the_first_sample_after_a_gap() {
+    let point = |t_us: i64, break_before: bool| ExportTracePoint {
+        t_us,
+        x_mm: 1.0,
+        y_mm: 2.0,
+        break_before,
+    };
+    let traces = vec![ExportTrace {
+        shot: 7,
+        t_us: 10_000_000,
+        points: vec![
+            point(9_000_000, true),
+            point(9_010_000, false),
+            point(9_500_000, true),
+        ],
+    }];
+    let csv = trace_csv(&traces);
+    assert_eq!(
+        csv,
+        "shot,t_s,rel_s,x_mm,y_mm,flags\r\n\
+         7,9.000000,-1.000000,1.000,2.000,\r\n\
+         7,9.010000,-0.990000,1.000,2.000,\r\n\
+         7,9.500000,-0.500000,1.000,2.000,break\r\n"
+    );
+}
+
+#[test]
+fn fr_data_004_summary_is_versioned_and_has_no_raw_streams() {
+    let value = summary(&input());
+    assert_eq!(value["schema"], SUMMARY_SCHEMA);
+    assert_eq!(value["core_version"], crate::VERSION);
+    assert_eq!(value["session"]["id"], "s-1");
+    assert_eq!(value["shots"].as_array().unwrap().len(), 5);
+    assert_eq!(value["shots"][0]["score_tenths"], 106);
+    assert_eq!(value["shots"][0]["metrics"]["aiming_time_s"], 1.5);
+    // One series of the 4 valid match shots: 106 + 100 + 95 + 101.
+    assert_eq!(
+        value["series"],
+        json!([{ "phase": 1, "kind": "match", "series": 1, "shots": 4, "total_tenths": 402 }])
+    );
+    let text = value.to_string();
+    assert!(!text.contains("points"));
+    assert!(!text.contains("audio"));
+}
+
+#[test]
+fn fr_data_004_centred_shot_has_no_direction() {
+    let mut centred = shot(1, 109);
+    centred.x_mm = 0.0;
+    centred.y_mm = 0.0;
+    let csv = shots_csv(&ShotsExport {
+        session: ExportSession::default(),
+        shots: vec![centred],
+    });
+    assert!(csv
+        .split("\r\n")
+        .nth(1)
+        .unwrap()
+        .contains(",0.000,0.000,0.000,,10,10.9,"));
+}

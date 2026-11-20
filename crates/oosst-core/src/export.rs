@@ -1,0 +1,358 @@
+//! Session export files (FR-DATA-004, FR-REP-007; `oosst-spec/docs/16` §7).
+//!
+//! The functions take plain input structs and return text or JSON values.
+//! They do no I/O (A1). The browser calls them through WASM, so the station
+//! UI and a browser-only mode write the same files (A2).
+//!
+//! CSV follows RFC 4180: a comma separator, CRLF line ends, a header row,
+//! and double quotes around a field with a comma, a quote, CR or LF.
+//! Scores stay integer tenths; only `score_dec` formats them (A16).
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::geometry::direction_deg;
+use crate::metrics::definitions;
+
+/// Schema id of the JSON summary (A12).
+pub const SUMMARY_SCHEMA: &str = "oosst.summary.v1";
+
+/// Fixed columns of the shots CSV (docs/16 §7), before the metric keys.
+pub const SHOT_COLUMNS: [&str; 18] = [
+    "session_id",
+    "date",
+    "shooter",
+    "discipline",
+    "phase",
+    "series",
+    "number",
+    "kind",
+    "status",
+    "t_s",
+    "x_mm",
+    "y_mm",
+    "dist_mm",
+    "direction_deg",
+    "score_int",
+    "score_dec",
+    "inner_ten",
+    "out_of_window",
+];
+
+/// Columns of the trace CSV.
+pub const TRACE_COLUMNS: [&str; 6] = ["shot", "t_s", "rel_s", "x_mm", "y_mm", "flags"];
+
+/// Session metadata of an export.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ExportSession {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    /// Session start, RFC 3339 UTC.
+    #[serde(default)]
+    pub started_utc: String,
+    #[serde(default)]
+    pub shooter: Option<String>,
+    #[serde(default)]
+    pub discipline: Option<String>,
+    #[serde(default)]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub target_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub elapsed_us: Option<i64>,
+}
+
+/// One stored shot with its metric values.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportShot {
+    /// Stable record number.
+    pub number: u32,
+    /// Number within the kind; `None` while the shot is deleted.
+    #[serde(default)]
+    pub display_number: Option<u32>,
+    /// Engine run (phase occurrence), from 0.
+    #[serde(default)]
+    pub run: Option<u32>,
+    #[serde(default)]
+    pub series_index: Option<u32>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    pub t_us: i64,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub score_int: i32,
+    pub score_tenths: i32,
+    #[serde(default)]
+    pub inner_ten: bool,
+    #[serde(default)]
+    pub out_of_window: bool,
+    #[serde(default)]
+    pub metrics: BTreeMap<String, Option<f64>>,
+}
+
+/// Input of the shots CSV and the summary.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ShotsExport {
+    pub session: ExportSession,
+    #[serde(default)]
+    pub shots: Vec<ExportShot>,
+}
+
+/// One trace sample.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportTracePoint {
+    pub t_us: i64,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    #[serde(default)]
+    pub break_before: bool,
+}
+
+/// The trace of one shot.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportTrace {
+    /// The shot number that the user sees.
+    pub shot: u32,
+    /// Shot time on the session clock (A7).
+    pub t_us: i64,
+    #[serde(default)]
+    pub points: Vec<ExportTracePoint>,
+}
+
+/// Formats integer tenths with one decimal ("10.6"). Implements A16.
+#[must_use]
+pub fn format_tenths(tenths: i32) -> String {
+    let sign = if tenths < 0 { "-" } else { "" };
+    let abs = tenths.unsigned_abs();
+    format!("{sign}{}.{}", abs / 10, abs % 10)
+}
+
+/// A field of a CSV line, quoted when necessary (RFC 4180).
+fn field(text: &str) -> String {
+    if text.contains([',', '"', '\r', '\n']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_owned()
+    }
+}
+
+fn line(fields: &[String]) -> String {
+    let mut out = fields
+        .iter()
+        .map(|item| field(item))
+        .collect::<Vec<_>>()
+        .join(",");
+    out.push_str("\r\n");
+    out
+}
+
+/// A fixed-point number; empty when not finite; no negative zero.
+fn fixed(value: f64, decimals: usize) -> String {
+    if !value.is_finite() {
+        return String::new();
+    }
+    let text = format!("{value:.decimals$}");
+    if text.starts_with('-') && text[1..].chars().all(|c| c == '0' || c == '.') {
+        text[1..].to_owned()
+    } else {
+        text
+    }
+}
+
+/// A metric value in the shortest form that reads back exactly.
+fn metric(value: Option<f64>) -> String {
+    match value {
+        Some(value) if value.is_finite() => format!("{value}"),
+        _ => String::new(),
+    }
+}
+
+fn seconds(t_us: i64) -> String {
+    // Integer µs to seconds without accumulated rounding (A7).
+    let sign = if t_us < 0 { "-" } else { "" };
+    let abs = t_us.unsigned_abs();
+    format!("{sign}{}.{:06}", abs / 1_000_000, abs % 1_000_000)
+}
+
+fn optional<T: ToString>(value: Option<T>) -> String {
+    value.map(|item| item.to_string()).unwrap_or_default()
+}
+
+/// The metric keys of the registry, in registry order.
+#[must_use]
+pub fn metric_keys() -> Vec<String> {
+    definitions()
+        .into_iter()
+        .map(|item| item.key.to_owned())
+        .collect()
+}
+
+struct Derived {
+    phase: Option<u32>,
+    dist_mm: f64,
+    direction: Option<f64>,
+}
+
+fn derived(shot: &ExportShot) -> Derived {
+    let dist_mm = libm::hypot(shot.x_mm, shot.y_mm);
+    let centred = shot.x_mm == 0.0 && shot.y_mm == 0.0;
+    let finite = shot.x_mm.is_finite() && shot.y_mm.is_finite();
+    Derived {
+        phase: shot.run.map(|run| run + 1),
+        dist_mm,
+        direction: (finite && !centred).then(|| direction_deg(shot.x_mm, shot.y_mm)),
+    }
+}
+
+/// The shots CSV of a session (FR-DATA-004, docs/16 §7).
+#[must_use]
+pub fn shots_csv(input: &ShotsExport) -> String {
+    let keys = metric_keys();
+    let mut header: Vec<String> = SHOT_COLUMNS.iter().map(|item| (*item).to_owned()).collect();
+    header.extend(keys.iter().cloned());
+    let mut out = line(&header);
+    let session = &input.session;
+    for shot in &input.shots {
+        let extra = derived(shot);
+        let mut row = vec![
+            session.id.clone(),
+            session.started_utc.clone(),
+            session.shooter.clone().unwrap_or_default(),
+            session.discipline.clone().unwrap_or_default(),
+            optional(extra.phase),
+            optional(shot.series_index),
+            optional(shot.display_number),
+            shot.kind.clone().unwrap_or_default(),
+            shot.status.clone().unwrap_or_default(),
+            seconds(shot.t_us),
+            fixed(shot.x_mm, 3),
+            fixed(shot.y_mm, 3),
+            fixed(extra.dist_mm, 3),
+            extra.direction.map(|v| fixed(v, 1)).unwrap_or_default(),
+            shot.score_int.to_string(),
+            format_tenths(shot.score_tenths),
+            shot.inner_ten.to_string(),
+            shot.out_of_window.to_string(),
+        ];
+        row.extend(
+            keys.iter()
+                .map(|key| metric(shot.metrics.get(key).copied().flatten())),
+        );
+        out.push_str(&line(&row));
+    }
+    out
+}
+
+/// The trace CSV of one or more shots (FR-DATA-004, docs/16 §7).
+#[must_use]
+pub fn trace_csv(traces: &[ExportTrace]) -> String {
+    let header: Vec<String> = TRACE_COLUMNS
+        .iter()
+        .map(|item| (*item).to_owned())
+        .collect();
+    let mut out = line(&header);
+    for trace in traces {
+        for (index, point) in trace.points.iter().enumerate() {
+            let flag = if point.break_before && index > 0 {
+                "break"
+            } else {
+                ""
+            };
+            out.push_str(&line(&[
+                trace.shot.to_string(),
+                seconds(point.t_us),
+                seconds(point.t_us - trace.t_us),
+                fixed(point.x_mm, 3),
+                fixed(point.y_mm, 3),
+                flag.to_owned(),
+            ]));
+        }
+    }
+    out
+}
+
+/// Phase, kind and series of a summary series.
+type SeriesKey = (Option<u32>, String, Option<u32>);
+
+fn is_valid(shot: &ExportShot) -> bool {
+    shot.status.as_deref() != Some("deleted")
+}
+
+/// The JSON summary of a session: metadata, series, shots and metrics, and
+/// no raw streams (FR-DATA-004, docs/16 §7). Stamped with the core version (A9).
+#[must_use]
+pub fn summary(input: &ShotsExport) -> Value {
+    let session = &input.session;
+    let mut series: BTreeMap<SeriesKey, (u32, i64)> = BTreeMap::new();
+    let shots: Vec<Value> = input
+        .shots
+        .iter()
+        .map(|shot| {
+            let extra = derived(shot);
+            if is_valid(shot) {
+                let entry = series
+                    .entry((
+                        extra.phase,
+                        shot.kind.clone().unwrap_or_default(),
+                        shot.series_index,
+                    ))
+                    .or_insert((0, 0));
+                entry.0 += 1;
+                entry.1 += i64::from(shot.score_tenths);
+            }
+            json!({
+                "record": shot.number,
+                "number": shot.display_number,
+                "phase": extra.phase,
+                "series": shot.series_index,
+                "kind": shot.kind,
+                "status": shot.status,
+                "t_us": shot.t_us,
+                "x_mm": shot.x_mm,
+                "y_mm": shot.y_mm,
+                "dist_mm": extra.dist_mm,
+                "direction_deg": extra.direction,
+                "score_int": shot.score_int,
+                "score_tenths": shot.score_tenths,
+                "inner_ten": shot.inner_ten,
+                "out_of_window": shot.out_of_window,
+                "metrics": shot.metrics,
+            })
+        })
+        .collect();
+    let series: Vec<Value> = series
+        .into_iter()
+        .map(|((phase, kind, index), (count, total))| {
+            json!({ "phase": phase, "kind": kind, "series": index, "shots": count, "total_tenths": total })
+        })
+        .collect();
+    json!({
+        "schema": SUMMARY_SCHEMA,
+        "core_version": crate::VERSION,
+        "session": {
+            "id": session.id,
+            "title": session.title,
+            "started_utc": session.started_utc,
+            "shooter": session.shooter,
+            "discipline": session.discipline,
+            "preset": session.preset,
+            "target_id": session.target_id,
+            "status": session.status,
+            "elapsed_us": session.elapsed_us,
+        },
+        "series": series,
+        "metric_keys": metric_keys(),
+        "shots": shots,
+    })
+}
+
+#[cfg(test)]
+#[path = "export_tests.rs"]
+mod tests;

@@ -11,6 +11,7 @@ pub mod audio;
 pub mod correction;
 pub mod devices;
 pub mod display;
+pub mod export;
 pub mod geometry;
 pub mod group;
 pub mod live;

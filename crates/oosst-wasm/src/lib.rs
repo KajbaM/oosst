@@ -524,6 +524,38 @@ pub fn progress_json(points_json: &str, grouping: &str) -> String {
     })())
 }
 
+/// Shots CSV of a session (FR-DATA-004, docs/16 §7). `input_json` is
+/// `{session, shots}` of `oosst_core::export::ShotsExport`.
+#[wasm_bindgen]
+pub fn shots_csv_json(input_json: &str) -> String {
+    progress_answer(
+        serde_json::from_str::<oosst_core::export::ShotsExport>(input_json)
+            .map(|input| serde_json::json!(oosst_core::export::shots_csv(&input)))
+            .map_err(|e| e.to_string()),
+    )
+}
+
+/// Trace CSV of one or more shots (FR-DATA-004). `traces_json` is
+/// `[{shot, t_us, points}]`.
+#[wasm_bindgen]
+pub fn trace_csv_json(traces_json: &str) -> String {
+    progress_answer(
+        serde_json::from_str::<Vec<oosst_core::export::ExportTrace>>(traces_json)
+            .map(|traces| serde_json::json!(oosst_core::export::trace_csv(&traces)))
+            .map_err(|e| e.to_string()),
+    )
+}
+
+/// JSON summary of a session (FR-DATA-004): `oosst.summary.v1`.
+#[wasm_bindgen]
+pub fn summary_json(input_json: &str) -> String {
+    progress_answer(
+        serde_json::from_str::<oosst_core::export::ShotsExport>(input_json)
+            .map(|input| oosst_core::export::summary(&input))
+            .map_err(|e| e.to_string()),
+    )
+}
+
 /// Personal bests per discipline and preset (FR-HIST-003). `entries_json`
 /// is the answer of `GET /api/v1/history/progress`.
 #[wasm_bindgen]
