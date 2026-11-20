@@ -103,8 +103,9 @@ const CAMERA_STORE =
   'The Camera page sets the device, the mode and the driver controls in the camera store of the ' +
   'equipment profile (docs/13 §7.1). The station does not read this schema key yet.';
 const METRICS =
-  'The station calculates the metrics with the schema defaults only (`MetricParams::default`). ' +
-  'History sets its control time in the view setting `analysis.preferences`.';
+  'The station calculates the shot metrics with the session value of this key (FR-MET-002). ' +
+  'The Settings page has no control for it yet (FR-SET-006). History sets its control time in the ' +
+  'view setting `analysis.preferences`.';
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Camera preview, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';

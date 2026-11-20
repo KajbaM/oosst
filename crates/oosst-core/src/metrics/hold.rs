@@ -250,15 +250,25 @@ pub(super) fn window_hold(
     end: i64,
     out: &mut MetricValues,
 ) {
-    let (mut sx, mut sy) = (0.0, 0.0);
-    let covered = for_each_weighted(points, start, end, |p, d| {
-        sx += p.x_mm * d as f64;
-        sy += p.y_mm * d as f64;
-    });
-    let center = (covered > 0).then(|| (sx / covered as f64, sy / covered as f64));
+    let center = weighted_mean_position(points, start, end);
     out.number(
         "hold_mr_mm",
         center.and_then(|c| mean_radius(points, start, end, c)),
     );
     extended_hold(points, target, start, end, center, out);
+}
+
+/// The time-weighted mean position over W[start, end] (the AAP rule of
+/// docs/11 §2.4).
+pub(super) fn weighted_mean_position(
+    points: &[TracePoint],
+    start: i64,
+    end: i64,
+) -> Option<(f64, f64)> {
+    let (mut sx, mut sy) = (0.0, 0.0);
+    let covered = for_each_weighted(points, start, end, |p, d| {
+        sx += p.x_mm * d as f64;
+        sy += p.y_mm * d as f64;
+    });
+    (covered > 0).then(|| (sx / covered as f64, sy / covered as f64))
 }

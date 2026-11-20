@@ -96,10 +96,11 @@ fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Res
         .map_err(error)?;
     let snapshot: super::Snapshot = serde_json::from_str(&snapshot_json).map_err(error)?;
     let target: oosst_core::Target = serde_json::from_str(&target_json).map_err(error)?;
-    let params = oosst_core::metrics::MetricParams {
-        control_ms: super::correction::stored_control_ms(&snapshot),
-        ..oosst_core::metrics::MetricParams::default()
-    };
+    let params = super::stored_metric_params(
+        connection,
+        id,
+        super::correction::stored_control_ms(&snapshot),
+    )?;
     for row in rows.iter_mut() {
         let stored = row["stored"].as_i64() == Some(1) || row["stored"] == json!(true);
         let span = row["t_start_us"].as_i64().zip(row["t_end_us"].as_i64());

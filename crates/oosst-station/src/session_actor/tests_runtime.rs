@@ -651,3 +651,28 @@ fn fr_net_005_camera_samples_feed_the_aim_latency_window() {
     assert_eq!(latency.samples, 10);
     assert!(actor.diagnostics(0, 0).aim_latency_ms.is_some());
 }
+
+/// FR-MET-002: the session actor computes shot metrics with the
+/// `metrics.*` values of the session settings.
+#[test]
+fn fr_met_002_live_session_uses_session_metric_settings() {
+    let first = oosst_core::simulator_cycle(0).shot_us;
+    let metrics_with = |settings: Option<Settings>| {
+        let (mut actor, _rx) = simulator_actor(&default_target());
+        if let Some(settings) = settings {
+            actor.settings = std::sync::Arc::new(settings);
+        }
+        run_simulator(&mut actor, first + 1_600_000);
+        actor.sync_snapshot();
+        actor.snapshot.shots[0].metrics.clone().expect("metrics")
+    };
+    let default = metrics_with(None);
+    let mut settings = Settings::default();
+    settings.metrics.s2_window_ms = 500;
+    settings.metrics.da_mode = oosst_core::settings::DaMode::AapToShot;
+    let custom = metrics_with(Some(settings));
+    assert_eq!(custom["da_mm"], custom["aap_dev_mm"], "{custom}");
+    assert_ne!(default["da_mm"], default["aap_dev_mm"], "{default}");
+    assert_ne!(custom["s2_mm_s"], default["s2_mm_s"]);
+    assert_eq!(custom["s2_coverage_pct"].as_f64().map(|_| ()), Some(()));
+}

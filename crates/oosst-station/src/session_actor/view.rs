@@ -563,3 +563,23 @@ pub fn unix_ms() -> u128 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis())
 }
+
+/// The shots as the core centre computation sees them (FR-MET-002, docs/11
+/// §2.2): the series key is the (run, kind, series index) of the shot.
+pub fn center_shots(shots: &[ShotView]) -> Vec<oosst_core::metrics::CenterShot> {
+    let mut series_keys: std::collections::BTreeMap<String, u32> = Default::default();
+    shots
+        .iter()
+        .map(|shot| {
+            let key = format!("{:?}|{:?}|{}", shot.run, shot.kind, shot.series_index);
+            let next = series_keys.len() as u32;
+            oosst_core::metrics::CenterShot {
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+                kind: shot.kind,
+                series: *series_keys.entry(key).or_insert(next),
+                valid: shot.counts_in_statistics(),
+            }
+        })
+        .collect()
+}

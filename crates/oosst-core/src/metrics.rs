@@ -3,20 +3,24 @@
 //! (FR-MET-009). Also the timeline, shift curve and timing analysis.
 
 mod analyzers;
+mod centers;
 mod hold;
 mod registry;
 mod release;
+mod stats;
 mod window;
 
 pub use analyzers::{
     run_analyzers, AnalysisWindow, FollowThrough, Hold, HoldZone, Position, ShotAnalyzer,
     ShotContext, Speed, Timing, ANALYZERS,
 };
+pub use centers::{shot_centers, CenterShot, ShotCenters};
 pub use registry::{
     analyzer_ids, default_visible_keys, definition, definitions, MetricDefinition, MetricValue,
     MetricValues, ShotMetrics, DEFINITIONS, FLAGS,
 };
 pub use release::Release;
+pub use stats::{correlation, Correlation};
 
 use crate::settings::{self, MetricsSettings, Settings};
 use crate::stream::StreamKind;
@@ -49,6 +53,12 @@ pub struct MetricParams {
     /// trace metrics turn this off: the live view shows none of them, and
     /// they double the time per call.
     pub extended: bool,
+    /// Aiming-zone start of T (`metrics.aiming_zone`, docs/11 §2.1).
+    pub aiming_zone: settings::AimingZone,
+    /// 10a0 centre (`metrics.ten_a_center`, docs/11 §2.2).
+    pub ten_a_center: settings::TenACenter,
+    /// DA definition (`metrics.da_mode`, docs/11 §2.3).
+    pub da_mode: settings::DaMode,
 }
 
 impl MetricParams {
@@ -61,6 +71,9 @@ impl MetricParams {
             followthrough_ms: metrics.followthrough_ms,
             release_weights: metrics.release_quality_weights,
             extended: true,
+            aiming_zone: metrics.aiming_zone,
+            ten_a_center: metrics.ten_a_center,
+            da_mode: metrics.da_mode,
         }
     }
 
@@ -299,10 +312,10 @@ pub fn shot_metrics(
     shot: &AnalysisShot,
     shot_us: i64,
     previous_us: Option<i64>,
-    center: (f64, f64),
+    centers: impl Into<ShotCenters>,
     params: &MetricParams,
 ) -> ShotMetrics {
-    let ctx = ShotContext::new(points, target, shot, shot_us, previous_us, center, params);
+    let ctx = ShotContext::new(points, target, shot, shot_us, previous_us, centers, params);
     ShotMetrics {
         control_ms: params.control_ms,
         values: run_analyzers(&ctx, &[StreamKind::Aim]),

@@ -40,7 +40,8 @@ These items have no change yet.
 - FR-REP-002: in History, a selected shot can show the replay slider at the start with the shot not visible. The owner saw it with the "series" shot scope on 2026-11-16, with auto-replay off. The cause is not known; the owner investigates. Related: a promoted shot of a session before `fix-trace-rearm-and-history-scroll` loads the previous shot's trace, which ends before the shot time.
 - FR-EXT-002, docs/18 §2: the `SourceAdapter` trait has discover, status, controls and stream descriptors only. Capture open, start and stop stay in the camera pipeline and `AudioService`. Move them behind the trait with a non-blocking stream sink, so adapters are the only way data enters the station.
 - FR-EXT-002: audio `connected` is true only while capture delivers data. Add a presence watcher for the microphone, as the camera has.
-- FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `analysis.*`, `audio.channel_mode`, `calibration.hole_detection.*`, `calibration.reference_px`, `calibration.scale_ema_alpha`, `camera.buffer_count`, `camera.reapply_on_open`, `d4.enabled`, `display.shot_marker`, `display.theme`, `display.trace_heading_ms`, `lens.*`, `metrics.*`, `network.aim_replay_buffer_s`, `network.client_queue_max_mb`, `network.https`, `preview.*`, `shot.velocity_lead_ms`, `station.data_dir`, `station.log_level`, `station.open_browser`, `station.port`, `station.portable` and `storage.backups_keep`. Make the station use each key, then add its control.
+- FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `analysis.*`, `audio.channel_mode`, `calibration.hole_detection.*`, `calibration.reference_px`, `calibration.scale_ema_alpha`, `camera.buffer_count`, `camera.reapply_on_open`, `d4.enabled`, `display.shot_marker`, `display.theme`, `display.trace_heading_ms`, `lens.*`, `network.aim_replay_buffer_s`, `network.client_queue_max_mb`, `network.https`, `preview.*`, `shot.velocity_lead_ms`, `station.data_dir`, `station.log_level`, `station.open_browser`, `station.port`, `station.portable` and `storage.backups_keep`. Make the station use each key, then add its control.
+- FR-SET-006: the station uses each `metrics.*` key (`m8-metric-params`), but the Settings page has no control for them yet. They keep a `gap` exemption until `m8-settings-display`.
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
 - A3: the schema range of `display.speed_max_rings_per_s` is 1–30. The core `display::DisplaySettings::validate` and the live view input use 0.5–100.
 - FR-SET-001, docs/19 §6 part 2: no generated end-to-end test checks for each key that a UI change changes the effective value.
@@ -76,6 +77,10 @@ The code closes these items. Their traceability rows are out of date.
 ## Unclear
 
 - FR-SCO-010: "full display and scope modes" is not precise enough to test. `live-ui-polish` adds a `docs/21` entry.
+
+## Live trace metrics
+
+- The live trace metrics in the web client (`oosst_core::live` through WASM) use the control time of `analysis.preferences` and the schema defaults of the other `metrics.*` values. Shot rows, History and recompute use the session settings (`m8-metric-params`). A later change must give the client the session metric settings.
 
 ## Flaky tests
 

@@ -3,11 +3,13 @@
 //! of the [`ShotContext`]. The context computes the shared window sums one
 //! time, when the first analyzer needs them.
 
-use super::hold::extended_hold;
+use super::centers::ShotCenters;
+use super::hold::{extended_hold, weighted_mean_position};
 use super::registry::{analyzer_ids, MetricValues};
 use super::release::Release;
 use super::window::{weighted_mean_distance, weighted_spread, window, Window};
 use super::MetricParams;
+use crate::settings::{AimingZone, DaMode, TenACenter};
 use crate::stream::StreamKind;
 use crate::{analysis::AnalysisShot, geometry::direction_deg, trace::TracePoint, Target};
 use core::cell::OnceCell;
@@ -39,8 +41,11 @@ pub struct ShotContext<'a> {
     pub shot: &'a AnalysisShot,
     pub shot_us: i64,
     pub previous_us: Option<i64>,
-    /// Absolute-ten centre for 10a0 (docs/11 §2.2).
+    /// Absolute-ten centre for 10a0 (docs/11 §2.2): the shot's AAP when
+    /// `ten_a_center` is `aap`.
     pub center: (f64, f64),
+    /// MPI of the shot's kind group (docs/11 §2.3 `mpi_to_shot`).
+    pub mpi: (f64, f64),
     pub params: &'a MetricParams,
     control: OnceCell<Window>,
     s1: OnceCell<Window>,
@@ -57,9 +62,18 @@ impl<'a> ShotContext<'a> {
         shot: &'a AnalysisShot,
         shot_us: i64,
         previous_us: Option<i64>,
-        center: (f64, f64),
+        centers: impl Into<ShotCenters>,
         params: &'a MetricParams,
     ) -> Self {
+        let centers = centers.into();
+        // The AAP does not depend on the centre (docs/11 §2.4).
+        let center = match params.ten_a_center {
+            TenACenter::Aap => {
+                let start = shot_us - i64::from(params.control_ms) * 1000;
+                weighted_mean_position(points, start, shot_us).unwrap_or(centers.ten_a)
+            }
+            _ => centers.ten_a,
+        };
         Self {
             points,
             target,
@@ -67,6 +81,7 @@ impl<'a> ShotContext<'a> {
             shot_us,
             previous_us,
             center,
+            mpi: centers.mpi,
             params,
             control: OnceCell::new(),
             s1: OnceCell::new(),
@@ -194,14 +209,31 @@ impl ShotAnalyzer for Timing {
     }
 
     fn compute(&self, ctx: &ShotContext<'_>, out: &mut MetricValues) {
-        let card = &ctx.target.card;
+        let target = ctx.target;
+        let card = &target.card;
+        // S_min: the outermost ring radius plus the projectile radius.
+        let scoring_radius = target
+            .rings
+            .iter()
+            .map(|ring| ring.diameter_mm)
+            .fold(0.0, f64::max)
+            / 2.0
+            + target.default_projectile_diameter_mm / 2.0;
         let episode_gap_us = i64::from(ctx.params.episode_gap_ms) * 1000;
         let mut entry = None;
         for point in ctx.points.iter().filter(|p| p.t_us <= ctx.shot_us).rev() {
-            let inside = card.width_mm > 0.0
-                && card.height_mm > 0.0
-                && point.x_mm.abs() <= card.width_mm / 2.0
-                && point.y_mm.abs() <= card.height_mm / 2.0;
+            let r = distance(point.x_mm, point.y_mm);
+            let inside = match ctx.params.aiming_zone {
+                AimingZone::Card => {
+                    card.width_mm > 0.0
+                        && card.height_mm > 0.0
+                        && point.x_mm.abs() <= card.width_mm / 2.0
+                        && point.y_mm.abs() <= card.height_mm / 2.0
+                }
+                AimingZone::ScoringArea => r <= scoring_radius,
+                AimingZone::BlackX2 => r <= target.black.diameter_mm,
+                AimingZone::Episode => true,
+            };
             if !inside {
                 break;
             }
@@ -292,9 +324,14 @@ impl ShotAnalyzer for Position {
 
     fn compute(&self, ctx: &ShotContext<'_>, out: &mut MetricValues) {
         let (x, y) = (ctx.shot.x_mm, ctx.shot.y_mm);
-        out.number("da_mm", Some(distance(x, y)));
-        out.number("dir_deg", Some(direction_deg(x, y)));
         let aap = ctx.aap();
+        let da = match ctx.params.da_mode {
+            DaMode::CenterToShot => Some(distance(x, y)),
+            DaMode::AapToShot => aap.map(|p| distance(p.0 - x, p.1 - y)),
+            DaMode::MpiToShot => Some(distance(x - ctx.mpi.0, y - ctx.mpi.1)),
+        };
+        out.number("da_mm", da);
+        out.number("dir_deg", Some(direction_deg(x, y)));
         out.number("aap_x_mm", aap.map(|p| p.0));
         out.number("aap_y_mm", aap.map(|p| p.1));
         out.number("aap_dev_mm", aap.map(|p| distance(p.0 - x, p.1 - y)));

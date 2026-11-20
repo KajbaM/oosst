@@ -15,12 +15,11 @@
 //! interpolation of the live path (docs/09 §7). A shot without a sample
 //! near its time keeps its position.
 
-use super::{aim, analysis_shot, calibration, read_points, rows, schema::NOW_UTC, valid_shots};
+use super::{aim, analysis_shot, calibration, read_points, rows, schema::NOW_UTC};
 use crate::{session_actor::view::ShotInterp, ShotView, Snapshot};
 use oosst_core::{
-    analysis::group_analysis,
     geometry::{shot_position, AimTransform, InterpolationLimits, ShotPosition, TimedSample},
-    metrics::{shot_metrics, MetricParams},
+    metrics::shot_metrics,
     session::{resummarize, Shot, ShotId, ShotScore},
     Target,
 };
@@ -220,7 +219,7 @@ pub(super) fn rederive(
     id: &str,
     control_ms: u32,
 ) -> Result<Value, String> {
-    let params = MetricParams::default().with_control_ms(control_ms)?;
+    let params = super::stored_metric_params(transaction, id, control_ms)?;
     let (text, target_json, status): (String, String, String) = transaction
         .query_row(
             "SELECT snapshot_json,target_json,status FROM session WHERE id=?1",
@@ -274,14 +273,10 @@ pub(super) fn rederive(
     if let Some(summary) = snapshot.summary.as_ref() {
         snapshot.summary = Some(resummarize(summary, &core_shots));
     }
-    // Metrics from the stored samples, relative to the session MPI.
-    let analysis = group_analysis(&valid_shots(&snapshot));
-    let center = (
-        analysis.mpi_x_mm.unwrap_or(0.0),
-        analysis.mpi_y_mm.unwrap_or(0.0),
-    );
+    // Metrics from the stored samples, with the core centres (docs/11 §2.2).
+    let centers = super::snapshot_centers(&snapshot, &params);
     let mut metrics = Vec::new();
-    for view in &snapshot.shots {
+    for (index, view) in snapshot.shots.iter().enumerate() {
         let own = shot_target(view, &snapshot.target_id)?;
         let target = own.as_ref().unwrap_or(&session_target);
         let points = read_points(transaction, id, view)?;
@@ -297,7 +292,7 @@ pub(super) fn rederive(
             &analysis_shot(view),
             view.t_us,
             previous,
-            center,
+            centers[index],
             &params,
         );
         metrics.push(serde_json::to_value(values).map_err(error)?);

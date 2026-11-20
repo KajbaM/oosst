@@ -972,11 +972,8 @@ impl HistoryStore {
             serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
         let target: oosst_core::Target =
             serde_json::from_value(detail["target"].clone()).map_err(error)?;
-        let center = (
-            detail["analysis"]["mpi_x_mm"].as_f64().unwrap_or(0.0),
-            detail["analysis"]["mpi_y_mm"].as_f64().unwrap_or(0.0),
-        );
-        let params = oosst_core::metrics::MetricParams::default().with_control_ms(control_ms)?;
+        let params = stored_metric_params(&connection, id, control_ms)?;
+        let centers = snapshot_centers(&snapshot, &params);
         let mut rows = Vec::new();
         for (index, shot) in snapshot.shots.iter().enumerate() {
             let points = read_points(&connection, id, shot)?;
@@ -988,7 +985,7 @@ impl HistoryStore {
                 index
                     .checked_sub(1)
                     .map(|previous| snapshot.shots[previous].t_us),
-                center,
+                centers[index],
                 &params,
             );
             rows.push(json!({"number":shot.number,"metrics":metrics}));
@@ -1022,10 +1019,13 @@ impl HistoryStore {
         let analysis = shot_trace_analysis(&points, &analysis_shot(shot), shot.t_us);
         let target: oosst_core::Target =
             serde_json::from_value(detail["target"].clone()).map_err(error)?;
-        let center = (
-            detail["analysis"]["mpi_x_mm"].as_f64().unwrap_or(0.0),
-            detail["analysis"]["mpi_y_mm"].as_f64().unwrap_or(0.0),
-        );
+        let params = stored_metric_params(&connection, id, control_ms)?;
+        let index = snapshot
+            .shots
+            .iter()
+            .position(|other| other.number == number)
+            .unwrap_or_default();
+        let center = snapshot_centers(&snapshot, &params)[index];
         let previous = snapshot
             .shots
             .iter()
@@ -1039,7 +1039,7 @@ impl HistoryStore {
             shot.t_us,
             previous,
             center,
-            &oosst_core::metrics::MetricParams::default().with_control_ms(control_ms)?,
+            &params,
         );
         let timeline = oosst_core::metrics::timeline(&points, &target, shot.t_us);
         let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
@@ -1369,4 +1369,54 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
         rows::insert_snippet(&transaction, id, snippet)?;
     }
     transaction.commit().map_err(error)
+}
+
+/// The metric parameters of the stored session `id` (FR-MET-002): the
+/// `metrics` and `trace` objects of `settings_json`, or the schema defaults
+/// when the column is `NULL` or an object does not parse, with the control
+/// time `control_ms`.
+pub(super) fn stored_metric_params(
+    connection: &Connection,
+    id: &str,
+    control_ms: u32,
+) -> Result<oosst_core::metrics::MetricParams, String> {
+    let text: Option<String> = connection
+        .query_row(
+            "SELECT settings_json FROM session WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?
+        .flatten();
+    let stored: Value = text
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null);
+    fn part<T: serde::de::DeserializeOwned + Default>(stored: &Value, key: &str, id: &str) -> T {
+        match stored
+            .get(key)
+            .map(|value| serde_json::from_value(value.clone()))
+        {
+            Some(Ok(value)) => value,
+            Some(Err(problem)) => {
+                tracing::warn!(session = id, key, %problem, "stored settings ignored; defaults used");
+                T::default()
+            }
+            None => T::default(),
+        }
+    }
+    let metrics: oosst_core::settings::MetricsSettings = part(&stored, "metrics", id);
+    let trace: oosst_core::settings::TraceSettings = part(&stored, "trace", id);
+    oosst_core::metrics::MetricParams::from_settings(&metrics, &trace).with_control_ms(control_ms)
+}
+
+/// The core centres of each shot of `snapshot`, in shot order (FR-MET-002).
+pub(super) fn snapshot_centers(
+    snapshot: &Snapshot,
+    params: &oosst_core::metrics::MetricParams,
+) -> Vec<oosst_core::metrics::ShotCenters> {
+    oosst_core::metrics::shot_centers(
+        &crate::session_actor::view::center_shots(&snapshot.shots),
+        params.ten_a_center,
+    )
 }

@@ -491,3 +491,175 @@ fn fr_met_008_mv15_episode_last_and_whole() {
     );
     assert!(episode.last.get("hold_ellipse_area_mm2").is_some());
 }
+
+fn mv16(t: f64) -> (f64, f64) {
+    let x = if t < -10.0 {
+        500.0
+    } else if t < -8.0 {
+        60.0
+    } else if t < -6.0 {
+        28.0
+    } else {
+        0.0
+    };
+    (x, 0.0)
+}
+
+#[test]
+fn fr_met_002_mv16_aiming_zone_options() {
+    use crate::settings::AimingZone;
+    let points = trace_before_shot(12, mv16);
+    for (zone, expected) in [
+        (AimingZone::Card, 10.0),
+        (AimingZone::BlackX2, 8.0),
+        (AimingZone::ScoringArea, 6.0),
+        (AimingZone::Episode, 12.0),
+    ] {
+        let params = MetricParams {
+            aiming_zone: zone,
+            ..MetricParams::default()
+        };
+        let metrics = metrics_at_end(&points, &params);
+        near(&metrics, "aiming_time_s", expected, 0.01);
+    }
+}
+
+fn center_shot(x_mm: f64, kind: crate::session::ShotKind, series: u32) -> CenterShot {
+    CenterShot {
+        x_mm,
+        y_mm: 0.0,
+        kind,
+        series,
+        valid: true,
+    }
+}
+
+#[test]
+fn fr_met_002_mv17_ten_a_center_options() {
+    use crate::session::ShotKind::{Match, Sighter};
+    use crate::settings::TenACenter;
+    let shots = [
+        center_shot(-10.0, Sighter, 0),
+        center_shot(0.0, Match, 1),
+        center_shot(2.0, Match, 1),
+        center_shot(5.0, Match, 2),
+    ];
+    let close = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3;
+    let session = shot_centers(&shots, TenACenter::MpiSession);
+    assert!(
+        close(session[3].ten_a, (7.0 / 3.0, 0.0)),
+        "{:?}",
+        session[3]
+    );
+    assert!(close(session[0].ten_a, (-10.0, 0.0)), "{:?}", session[0]);
+    let series = shot_centers(&shots, TenACenter::MpiSeries);
+    assert!(close(series[3].ten_a, (5.0, 0.0)), "{:?}", series[3]);
+    let causal = shot_centers(&shots, TenACenter::MpiCausal);
+    assert!(close(causal[3].ten_a, (1.0, 0.0)), "{:?}", causal[3]);
+    // The first match shot has no earlier shot of its group.
+    assert!(close(causal[1].ten_a, (0.0, 0.0)), "{:?}", causal[1]);
+    // The group MPI does not depend on the mode.
+    for centers in [&session, &series, &causal] {
+        assert!(close(centers[3].mpi, (7.0 / 3.0, 0.0)));
+    }
+    // A shot that is not valid is not in its group's MPI.
+    let mut invalid = shots;
+    invalid[3].valid = false;
+    let centers = shot_centers(&invalid, TenACenter::MpiSession);
+    assert!(close(centers[3].ten_a, (1.0, 0.0)), "{:?}", centers[3]);
+}
+
+#[test]
+fn fr_met_002_aap_center_mode() {
+    use crate::settings::TenACenter;
+    let points = trace_before_shot(2, |_| (3.0, 0.0));
+    let at_mpi = metrics_at_end(&points, &MetricParams::default());
+    assert_eq!(at_mpi.number("p10a0"), Some(0.0));
+    let params = MetricParams {
+        ten_a_center: TenACenter::Aap,
+        ..MetricParams::default()
+    };
+    let at_aap = metrics_at_end(&points, &params);
+    assert_eq!(at_aap.number("p10a0"), Some(100.0));
+}
+
+#[test]
+fn fr_met_002_mv18_da_options() {
+    use crate::settings::DaMode;
+    let points = trace_before_shot(2, |_| (1.0, 0.0));
+    let shot = AnalysisShot {
+        x_mm: 3.0,
+        y_mm: 0.0,
+        score_int: 0,
+        score_tenths: 0,
+        inner_ten: false,
+    };
+    let centers = ShotCenters {
+        ten_a: (0.0, 0.0),
+        mpi: (2.0, 0.0),
+    };
+    for (mode, expected) in [
+        (DaMode::CenterToShot, 3.0),
+        (DaMode::AapToShot, 2.0),
+        (DaMode::MpiToShot, 1.0),
+    ] {
+        let params = MetricParams {
+            da_mode: mode,
+            ..MetricParams::default()
+        };
+        let m = shot_metrics(&points, &target(), &shot, 2_000_000, None, centers, &params);
+        near(&m, "da_mm", expected, 1e-9);
+        near(&m, "aap_dev_mm", 2.0, 1e-9);
+        near(&m, "aap_off_mm", 1.0, 1e-9);
+    }
+}
+
+#[test]
+fn fr_met_002_mv19_s2_window() {
+    let points = trace_before_shot(2, |t| (if t < -0.4 { 0.0 } else { 10.0 * (t + 0.4) }, 0.0));
+    near(
+        &metrics_at_end(&points, &MetricParams::default()),
+        "s2_mm_s",
+        10.0,
+        0.2,
+    );
+    let params = MetricParams {
+        s2_window_ms: 500,
+        ..MetricParams::default()
+    };
+    near(&metrics_at_end(&points, &params), "s2_mm_s", 8.0, 0.2);
+}
+
+#[test]
+fn fr_met_002_params_copy_every_metric_setting() {
+    use crate::settings::{AimingZone, DaMode, TenACenter};
+    let mut settings = Settings::default();
+    let m = &mut settings.metrics;
+    m.control_time_ms = 1500;
+    m.s2_window_ms = 400;
+    m.speed_smoothing_ms = 30;
+    m.followthrough_ms = 700;
+    m.aiming_zone = AimingZone::BlackX2;
+    m.ten_a_center = TenACenter::MpiSeries;
+    m.da_mode = DaMode::MpiToShot;
+    m.release_quality_weights.v = 2.0;
+    let p = MetricParams::from_settings(&settings.metrics, &settings.trace);
+    assert_eq!(
+        (
+            p.control_ms,
+            p.s2_window_ms,
+            p.speed_smoothing_ms,
+            p.followthrough_ms
+        ),
+        (1500, 400, 30, 700)
+    );
+    assert_eq!(
+        (p.aiming_zone, p.ten_a_center, p.da_mode),
+        (
+            AimingZone::BlackX2,
+            TenACenter::MpiSeries,
+            DaMode::MpiToShot
+        )
+    );
+    assert_eq!(p.release_weights.v, 2.0);
+}

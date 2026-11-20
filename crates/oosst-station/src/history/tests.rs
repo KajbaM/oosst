@@ -1362,3 +1362,90 @@ async fn fr_met_008_episodes_api_returns_hold_metrics() {
     drop(store);
     cleanup(&path);
 }
+
+/// Stationary at the centre up to 0.6 s, then 10 mm/s along x (y = −x);
+/// the shot at 1.0 s. S2 is 14.14 mm/s over 250 ms and 11.31 mm/s over
+/// 500 ms.
+fn metric_settings_session(id: &str) -> (Snapshot, Vec<RecordedPoint>) {
+    let state = snapshot(id, "ended", vec![legacy_shot(1, 1_000_000, 4.0, 50)]);
+    let points = (0..=150)
+        .map(|i| {
+            let t = i * 10_000;
+            let x = (t - 600_000).max(0) as f64 / 100_000.0;
+            point(t, x, i as u64, 0, i == 0)
+        })
+        .collect();
+    (state, points)
+}
+
+fn s2(rows: &serde_json::Value) -> f64 {
+    rows["rows"][0]["metrics"]["s2_mm_s"].as_f64().expect("s2")
+}
+
+/// FR-MET-002: History and the recompute job use the `metrics.*` values of
+/// the stored session settings and the requested control time.
+#[tokio::test]
+async fn fr_met_002_history_uses_stored_metric_settings() {
+    let path = temp_path("metric-settings");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = metric_settings_session("metric-settings");
+    let mut settings = Settings::default();
+    settings.metrics.s2_window_ms = 500;
+    let request = SaveRequest {
+        points,
+        settings: Arc::new(settings),
+        ..SaveRequest::new(state)
+    };
+    writer.commit(request).await.expect("saved");
+    let rows = store
+        .session_metrics("metric-settings", 2000)
+        .expect("read")
+        .expect("session");
+    assert_eq!(rows["control_ms"], 2000);
+    assert!((s2(&rows) - 11.31).abs() < 0.2, "{}", s2(&rows));
+    writer
+        .recompute("metric-settings".into(), 2000)
+        .await
+        .expect("recomputed");
+    let detail = store
+        .session("metric-settings")
+        .expect("read")
+        .expect("session");
+    let shot = &detail["snapshot"]["shots"][0]["metrics"];
+    assert_eq!(shot["control_ms"], 2000);
+    assert!(
+        (shot["s2_mm_s"].as_f64().expect("s2") - 11.31).abs() < 0.2,
+        "{shot}"
+    );
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-MET-002: a session without stored settings uses the schema defaults.
+#[tokio::test]
+async fn fr_met_002_missing_settings_json_uses_defaults() {
+    let path = temp_path("metric-defaults");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = metric_settings_session("metric-defaults");
+    let mut settings = Settings::default();
+    settings.metrics.s2_window_ms = 500;
+    let request = SaveRequest {
+        points,
+        settings: Arc::new(settings),
+        ..SaveRequest::new(state)
+    };
+    writer.commit(request).await.expect("saved");
+    Connection::open(&path)
+        .expect("writer")
+        .execute("UPDATE session SET settings_json=NULL", [])
+        .expect("cleared");
+    let rows = store
+        .session_metrics("metric-defaults", 1000)
+        .expect("read")
+        .expect("session");
+    assert!((s2(&rows) - 14.14).abs() < 0.2, "{}", s2(&rows));
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

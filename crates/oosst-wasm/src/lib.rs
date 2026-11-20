@@ -347,6 +347,28 @@ pub fn analysis_settings_json(input: &str) -> Result<String, JsValue> {
     serde_json::to_string(&settings).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Correlation of two paired metric lists (FR-MET-006, docs/11 §5).
+/// `xs_json` and `ys_json` are JSON arrays of numbers or `null`;
+/// `min_n` is `analysis.min_n_correlation`. Returns `{ok: true, result}`
+/// or `{ok: false, message}`.
+#[wasm_bindgen]
+pub fn correlation_json(xs_json: &str, ys_json: &str, min_n: u32) -> String {
+    let parse = |text: &str| serde_json::from_str::<Vec<Option<f64>>>(text);
+    let answer = match (parse(xs_json), parse(ys_json)) {
+        (Ok(xs), Ok(ys)) if xs.len() == ys.len() => serde_json::json!({
+            "ok": true,
+            "result": oosst_core::metrics::correlation(&xs, &ys, min_n),
+        }),
+        (Ok(_), Ok(_)) => {
+            serde_json::json!({"ok": false, "message": "The lists have different lengths"})
+        }
+        (Err(error), _) | (_, Err(error)) => {
+            serde_json::json!({"ok": false, "message": error.to_string()})
+        }
+    };
+    answer.to_string()
+}
+
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
@@ -622,6 +644,23 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_met_006_wasm_correlation_matches_the_core() {
+        let answer: serde_json::Value =
+            serde_json::from_str(&super::correlation_json("[1,2,3,4,5]", "[2,4,5,4,5]", 5))
+                .expect("JSON");
+        assert_eq!(answer["ok"], true);
+        assert_eq!(answer["result"]["n"], 5);
+        assert!((answer["result"]["r"].as_f64().expect("r") - 0.7746).abs() < 1e-4);
+        assert!((answer["result"]["p_value"].as_f64().expect("p") - 0.124).abs() < 1e-3);
+        let short: serde_json::Value =
+            serde_json::from_str(&super::correlation_json("[1,null]", "[2,3]", 5)).expect("JSON");
+        assert_eq!(short["result"]["n"], 1);
+        assert!(short["result"]["r"].is_null());
+        let bad: serde_json::Value =
+            serde_json::from_str(&super::correlation_json("[1]", "[1,2]", 5)).expect("JSON");
+        assert_eq!(bad["ok"], false);
+    }
     #[test]
     fn fr_set_001_validate_setting_uses_the_schema_rules() {
         let errors = |key: &str, value: &str| -> Vec<String> {

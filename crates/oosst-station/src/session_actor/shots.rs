@@ -17,8 +17,8 @@
 use super::view::{ShotInterp, ShotView, SoundEventView, SoundSource};
 use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
 use crate::{camera, history};
-use oosst_core::analysis::{group_analysis, AnalysisShot};
-use oosst_core::metrics::{shot_metrics, MetricParams};
+use oosst_core::analysis::AnalysisShot;
+use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters};
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
 };
@@ -304,6 +304,7 @@ impl Actor {
                 episode_id
             });
             let metrics = self.metrics_for(
+                id,
                 &points,
                 t_us,
                 aim.x_mm,
@@ -322,7 +323,7 @@ impl Actor {
                 .episode_start_us()
                 .filter(|start| latch && *start <= t_us)
                 .unwrap_or(t_us);
-            let metrics = self.compute_metrics(t_us, aim.x_mm, aim.y_mm, &score, previous_us);
+            let metrics = self.compute_metrics(id, t_us, aim.x_mm, aim.y_mm, &score, previous_us);
             (episode_start_us, episode_id, metrics)
         };
         let input = ShotInput {
@@ -453,23 +454,38 @@ impl Actor {
             .max()
     }
 
-    /// Session MPI of the valid shots (the 10a0 centre, docs/11 §2.2).
-    /// Calibration shots are not in it (FR-CAL-010).
-    fn session_center(&self) -> (f64, f64) {
-        let shots: Vec<AnalysisShot> = self
-            .snapshot
-            .shots
-            .iter()
-            .filter(|shot| shot.counts_in_results())
-            .map(analysis_shot)
-            .collect();
-        let group = group_analysis(&shots);
-        (group.mpi_x_mm.unwrap_or(0.0), group.mpi_y_mm.unwrap_or(0.0))
+    /// The 10a0 centre and the group MPI of shot `id` (FR-MET-002, docs/11
+    /// §2.2), from the core. A shot that is not in the snapshot yet gets
+    /// provisional centres in the match/practice group of the last series;
+    /// `patch_mpi_metrics` corrects them when the engine has set its kind.
+    fn centers_for(&self, id: u32, x_mm: f64, y_mm: f64) -> ShotCenters {
+        let mut shots = super::view::center_shots(&self.snapshot.shots);
+        let index = match self.snapshot.shots.iter().position(|shot| shot.id == id) {
+            Some(index) => index,
+            None => {
+                shots.push(CenterShot {
+                    x_mm,
+                    y_mm,
+                    kind: oosst_core::session::ShotKind::Practice,
+                    series: shots.last().map_or(0, |last| last.series),
+                    valid: true,
+                });
+                shots.len() - 1
+            }
+        };
+        let params = self.metric_params();
+        shot_centers(&shots, params.ten_a_center)[index]
+    }
+
+    /// The metric parameters of the session settings (FR-MET-002).
+    fn metric_params(&self) -> MetricParams {
+        MetricParams::from_settings(&self.settings.metrics, &self.settings.trace)
     }
 
     /// Core shot metrics from the live trace's samples around `t_us`.
     fn compute_metrics(
         &self,
+        id: u32,
         t_us: i64,
         x_mm: f64,
         y_mm: f64,
@@ -483,6 +499,7 @@ impl Actor {
             .filter(|p| p.t_us >= t_us - METRIC_HISTORY_US)
             .collect();
         self.metrics_for(
+            id,
             &points,
             t_us,
             x_mm,
@@ -497,6 +514,7 @@ impl Actor {
     #[allow(clippy::too_many_arguments)]
     fn metrics_for(
         &self,
+        id: u32,
         points: &[TracePoint],
         t_us: i64,
         x_mm: f64,
@@ -520,8 +538,8 @@ impl Actor {
             &shot,
             t_us,
             previous_us,
-            self.session_center(),
-            &MetricParams::default(),
+            self.centers_for(id, x_mm, y_mm),
+            &self.metric_params(),
         );
         serde_json::to_value(metrics).ok()
     }
@@ -552,6 +570,7 @@ impl Actor {
             let previous_us = self.previous_shot_us(shot.t_us);
             let metrics = if points.iter().any(|p| p.t_us <= shot.t_us) {
                 self.metrics_for(
+                    shot.id,
                     &points,
                     shot.t_us,
                     shot.x_mm,
@@ -586,6 +605,7 @@ impl Actor {
             let shot = self.snapshot.shots[index].clone();
             let previous_us = self.previous_shot_us(shot.t_us);
             let Some(fresh) = self.metrics_for(
+                id,
                 &self.shot_points[&id],
                 shot.t_us,
                 shot.x_mm,
@@ -599,7 +619,8 @@ impl Actor {
             };
             let view = &mut self.snapshot.shots[index];
             let current = view.metrics.get_or_insert_with(|| json!({}));
-            for key in ["p10a0", "p10a5"] {
+            // The centres move these values (docs/11 §2.2, §2.3).
+            for key in ["p10a0", "p10a5", "da_mm"] {
                 if current.get(key) != fresh.get(key) {
                     let value = fresh.get(key).cloned().unwrap_or(Value::Null);
                     current[key] = value.clone();
@@ -938,15 +959,5 @@ impl Actor {
         self.mark_changed();
         self.patch_mpi_metrics();
         Ok(())
-    }
-}
-
-fn analysis_shot(shot: &ShotView) -> AnalysisShot {
-    AnalysisShot {
-        x_mm: shot.x_mm,
-        y_mm: shot.y_mm,
-        score_int: shot.score_int,
-        score_tenths: shot.score_tenths,
-        inner_ten: shot.inner_ten,
     }
 }

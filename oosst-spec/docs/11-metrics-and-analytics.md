@@ -54,6 +54,8 @@ SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional,
 | `black_x2` | Circle of radius 2 × black radius |
 | `episode` | From the episode start (first visibility) |
 
+The inside test of `scoring_area` is ‖p‖ ≤ S_min, where S_min is the outermost ring radius plus the projectile radius. The inside test of `black_x2` is ‖p‖ ≤ the black diameter. With `episode`, every valid sample is inside. Gaps shorter than `trace_gap_ms` do not end the stay for any option.
+
 ### 2.2 Absolute-ten centre c_a (10a0)
 SCATT describes 10a0 as the share of time inside an imaginary 10 ring drawn around the shooter's **average shot coordinate**, shown as a yellow cross. `metrics.ten_a_center` options:
 
@@ -64,6 +66,8 @@ SCATT describes 10a0 as the share of time inside an imaginary 10 ring drawn arou
 | `mpi_causal` | MPI of the *previous* shots only (the target centre if none). Values never change after the shot; this was the behaviour of earlier prototypes. |
 | `aap` | The shot's own AAP. Pure hold steadiness, independent of sight offset. |
 
+The core computes the centre of each shot (`metrics::shot_centers`). `mpi_series` uses the valid shots of the same series and kind group. A shot that is not valid gets the centre of its group without itself. The core also gives each shot the MPI of its kind group, for `da_mode` = `mpi_to_shot`.
+
 ### 2.3 DA
 SCATT's documents differ: the Expert manual says "distance between the centre of the target and the centre of the shot"; the Professional manual says "distance between average aiming point and shot hole". The user's earlier brief uses the Expert wording. `metrics.da_mode` options:
 
@@ -71,7 +75,7 @@ SCATT's documents differ: the Expert manual says "distance between the centre of
 |---|---|
 | `center_to_shot` (**default**) | d = ‖P_s‖ |
 | `aap_to_shot` | Same as `aap_dev` |
-| `mpi_to_shot` | Distance from the shot to the session MPI |
+| `mpi_to_shot` | Distance from the shot to the session MPI of the shot's kind group (§2.2) |
 
 Both `aap_dev` and `aap_off` are always available as separate columns, so no information depends on the DA setting.
 
@@ -201,6 +205,8 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 | **Score by aiming time** | Average score per T bucket (default 2 s buckets) | — |
 | **Compare with model** | Overlay a second session ("model"; for example a best session or a coach's reference) on the Distance, Coordination, Shift and Speed graphs | Compare two trainings (Model) |
 
+The core computes the correlation (`metrics::correlation`, WASM `correlation_json`). It uses only the pairs with two finite values; n counts them. When n < `analysis.min_n_correlation` (default 5), or a list has no variance, r, the slope, the intercept and p are `null`. The p-value is I_x(df/2, 1/2) with x = df / (df + t²), the regularized incomplete beta function. |r| = 1 gives p = 0.
+
 ## 6. History and progress (per shooter)
 - **Per-session aggregates** (cached in `session.summary_json`): average score per shot, totals for match presets, mean metrics and group statistics.
 - **Progress charts:** any aggregate versus date, grouped by session, week or month, filtered by discipline, preset and fire mode.
@@ -227,5 +233,9 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 | MV13 | Circle of radius 3 mm, period 1 s, for 2 s | hold_ratio = 0; hold_mr = 3.00 ± 0.01 |
 | MV14 | x = 2 sin(2π·t) mm, y = 0 for 2 s | rel_since_reversal_ms = 250 ± 10 |
 | MV15 | Stored non-shot episode of 3 s: a circle of radius 2 mm for 2 s, then a circle of radius 1 mm for 1 s (period 1 s); C = 1000 ms | duration_s = 3.00; last-C hold_mr = 1.00 ± 0.01; whole-duration hold_mr = 1.667 ± 0.01 |
+| MV16 | AR: aim at (500, 0) from −12 s, (60, 0) from −10 s, (28, 0) from −8 s, (0, 0) from −6 s to the shot | T = 10.00 s (`card`), 8.00 s (`black_x2`), 6.00 s (`scoring_area`), 12.00 s (`episode`), each ± 0.01 s |
+| MV17 | Sighter at (−10, 0); match shots S1 (0, 0) and S2 (2, 0) in series 1; match shot S3 (5, 0) in series 2 | 10a0 centre of S3: (2.333, 0) `mpi_session`, (5, 0) `mpi_series`, (1, 0) `mpi_causal`, own AAP `aap`; sighter centre (−10, 0) `mpi_session` |
+| MV18 | Aim stationary at (1, 0) for 2 s; shot at (3, 0); group MPI (2, 0) | DA = 3.00 (`center_to_shot`), 2.00 (`aap_to_shot`), 1.00 (`mpi_to_shot`) |
+| MV19 | Stationary at (0, 0) up to −400 ms, then 10 mm/s along x to the shot | S2 = 10.0 ± 0.2 (`s2_window_ms` 250), 8.0 ± 0.2 (500) |
 
 MV1 also gives: release_quality = 100, rel_v = 0, hold_sd = 0, hold_ratio = 100.
