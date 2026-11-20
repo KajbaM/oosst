@@ -360,6 +360,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - **Correlation scatter** of any metric vs any metric (default: X = T, Y = score), with a regression line, Pearson r, p-value and n.
   - Time-between-shots vs score.
   - Score by aiming-time buckets.
+- *Implementation (2026-11-20, FR-PAR-005):* the History SCATT graphs panel has the tabs Distance, Coordination, Shift, Speed, Intervals and Probability for the shots of the statistics scope. The curves are scope means from the core (`11` §5). Coordination shades the last 0.2 s and shows the `coord_slope` mean and SD. Intervals shows score bars at the shot times with the 10s highlighted. Probability shows the expected total and the share of each score.
 - *Implementation (2026-11-20, FR-REP-006):* the History Charts panel uses the shots of the statistics scope. It has a histogram (score or any metric), a correlation scatter of any two metrics (default aiming time against score) with the core regression line, r, p and n, the mean score per aiming-time bucket, and the time between shots against the score. Below `analysis.min_n_correlation` shots the scatter has no line and says how many shots are needed.
 - **Export:** CSV (shots, trace), PNG/SVG (target, charts), PDF report (§8), `.oosst`.
 

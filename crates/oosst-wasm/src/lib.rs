@@ -454,6 +454,53 @@ pub fn bucket_means_json(pairs_json: &str, width: f64) -> String {
     answer.to_string()
 }
 
+/// The scope curves and the mean shift curve of the SCATT graphs
+/// (FR-PAR-005). `traces_json` is `[{shot_us, points}]`. Returns
+/// `{ok: true, result: {curves, shift}}` or `{ok: false, message}`.
+#[wasm_bindgen]
+pub fn scope_curves_json(traces_json: &str, target_json: &str) -> String {
+    let parsed = serde_json::from_str::<Vec<oosst_core::metrics::ScopeTrace>>(traces_json)
+        .map_err(|e| e.to_string())
+        .and_then(|traces| {
+            serde_json::from_str::<Target>(target_json)
+                .map(|target| (traces, target))
+                .map_err(|e| e.to_string())
+        });
+    let answer = match parsed {
+        Ok((traces, target)) => serde_json::json!({"ok": true, "result": {
+            "curves": oosst_core::metrics::scope_curves(&traces, &target),
+            "shift": oosst_core::metrics::mean_shift(&traces, &target),
+        }}),
+        Err(message) => serde_json::json!({"ok": false, "message": message}),
+    };
+    answer.to_string()
+}
+
+/// The Monte-Carlo probability estimate (FR-PAR-005). `shots_json` is
+/// `[[x_mm, y_mm], …]`. Returns `{ok, result}` or `{ok, message}`.
+#[wasm_bindgen]
+pub fn probability_json(
+    shots_json: &str,
+    target_json: &str,
+    sigma_mm: f64,
+    samples: u32,
+    seed: u32,
+) -> String {
+    let parsed = serde_json::from_str::<Vec<(f64, f64)>>(shots_json)
+        .map_err(|e| e.to_string())
+        .and_then(|shots| {
+            serde_json::from_str::<Target>(target_json)
+                .map(|target| (shots, target))
+                .map_err(|e| e.to_string())
+        });
+    let answer = match parsed {
+        Ok((shots, target)) => serde_json::json!({"ok": true, "result":
+            oosst_core::metrics::probability(&shots, &target, sigma_mm, samples, u64::from(seed))}),
+        Err(message) => serde_json::json!({"ok": false, "message": message}),
+    };
+    answer.to_string()
+}
+
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
@@ -729,6 +776,27 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_par_005_wasm_scope_curves_and_probability() {
+        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json");
+        let points: Vec<serde_json::Value> = (0..=300)
+            .map(|i| serde_json::json!({"x_mm": 1.0, "y_mm": 0.0, "t_us": i * 10_000, "seq": i, "break_before": i == 0}))
+            .collect();
+        let traces = serde_json::json!([{ "shot_us": 2_500_000, "points": points }]).to_string();
+        let answer: serde_json::Value =
+            serde_json::from_str(&super::scope_curves_json(&traces, target)).expect("JSON");
+        assert_eq!(answer["ok"], true);
+        assert_eq!(answer["result"]["curves"]["n"][0], 1);
+        assert_eq!(answer["result"]["curves"]["r_mm"][0], 1.0);
+        assert!(answer["result"]["shift"]["mean_tenths"].is_array());
+        let p: serde_json::Value =
+            serde_json::from_str(&super::probability_json("[[0, 0]]", target, 0.0, 100, 1))
+                .expect("JSON");
+        assert_eq!(p["result"]["expected_total"], 10.0);
+        let bad: serde_json::Value =
+            serde_json::from_str(&super::scope_curves_json("x", target)).expect("JSON");
+        assert_eq!(bad["ok"], false);
+    }
     #[test]
     fn fr_rep_006_wasm_histogram_and_buckets() {
         let bins: serde_json::Value =

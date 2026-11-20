@@ -1,14 +1,5 @@
 ## ADDED Requirements
 
-### Requirement: FR-PAR-005 SCATT analysis graphs
-The system SHALL satisfy this requirement: SCATT analysis graphs: Distance (R, X, Y), Coordination, Shift, Speed, Intervals, Probability, with scope-averaged curves.
-
-Priority: M (Probability S) (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
-
 ### Requirement: FR-PAR-006 Compare with model
 The system SHALL satisfy this requirement: **Compare with model:** load another session as a model and overlay it on the Distance, Coordination, Shift and Speed graphs.
 

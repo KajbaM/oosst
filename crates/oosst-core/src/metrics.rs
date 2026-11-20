@@ -7,6 +7,7 @@ mod centers;
 mod hold;
 mod registry;
 mod release;
+mod scope;
 mod stats;
 mod window;
 
@@ -20,6 +21,10 @@ pub use registry::{
     MetricValues, ShotMetrics, DEFINITIONS, FLAGS,
 };
 pub use release::Release;
+pub use scope::{
+    mean_shift, probability, scope_curves, MeanShift, Probability, ScopeCurves, ScopeTrace,
+    ScoreShare,
+};
 pub use stats::{bucket_means, correlation, histogram, BucketMean, Correlation, HistogramBin};
 
 use crate::settings::{self, MetricsSettings, Settings};

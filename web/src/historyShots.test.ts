@@ -25,6 +25,7 @@ vi.mock('./TargetView', () => ({
 vi.mock('./AnalysisGraphs', () => ({ default: () => null }));
 vi.mock('./SessionStats', () => ({ default: () => null }));
 vi.mock('./AnalysisCharts', () => ({ default: () => null }));
+vi.mock('./ScattGraphs', () => ({ default: () => null }));
 vi.mock('./AnalysisOptions', () => ({ default: () => null }));
 
 /** Records 1 to 4 at 5 s steps; record 3 is deleted. Record 1 is at (3, 3) mm. */

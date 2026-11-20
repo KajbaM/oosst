@@ -44,6 +44,7 @@ import {
 } from './traceOverlay';
 import SessionStats from './SessionStats';
 import AnalysisCharts from './AnalysisCharts';
+import ScattGraphs from './ScattGraphs';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
@@ -375,7 +376,7 @@ export default function HistoryView({
       `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${after}`,
     )
       .then((answer) => {
-        if (!cancelled) setOverlayAnswers(answer.traces);
+        if (!cancelled) setOverlayAnswers(Array.isArray(answer.traces) ? answer.traces : []);
       })
       .catch(() => {
         if (!cancelled) setOverlayAnswers([]);
@@ -782,6 +783,14 @@ export default function HistoryView({
                   onScopeShots={setChartShots}
                 />
                 <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
+                {sessionId && (
+                  <ScattGraphs
+                    sessionId={sessionId}
+                    shots={chartShots}
+                    rows={metricRows?.rows ?? []}
+                    target={detail.target}
+                  />
+                )}
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">

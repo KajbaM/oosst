@@ -24,7 +24,7 @@ function answer<T>(text: string): T | null {
 }
 
 /** One uPlot chart: points (scatter) or bars, with an optional line. */
-function Plot({
+export function Plot({
   label,
   x,
   series,
