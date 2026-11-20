@@ -1,3 +1,5 @@
+Follow the root `AGENTS.md` of this repository: it holds the project rules and where each kind of knowledge lives.
+
 <!-- caveman-begin -->
 Respond terse like smart caveman. All technical substance stay. Only fluff die.
 

@@ -2,13 +2,10 @@ schema: spec-driven
 
 context: |
   OOSST: open-source optical shooting trainer (Rust core, station, WASM, React web UI).
-  Narrative spec, ADRs, formulas and test vectors stay in oosst-spec/docs. Read them first.
-  Hard architecture rules A1-A16 are in oosst-spec/AGENTS.md. Obey them in every design.
-  Linux only through M6 (Windows deferred, Q-PLAT-2). Hardware is needed only for M6 and release.
-  Requirement ids look like FR-CAP-001 or NFR-PERF-001. Put the id in each requirement title.
-  Test names carry the id in lowercase with underscores (fr_cap_001_...).
-  Write all English text in ASD-STE100 Simplified Technical English.
-
+  The root AGENTS.md has all project rules (A1-A16, workflow, conventions) and the home of each kind of knowledge.
+  Read the specs of the capabilities you touch and the oosst-spec/docs sections they reference, not whole documents.
+  Requirement ids look like FR-CAP-001 or NFR-PERF-001. Put the id in each requirement title. Test names carry the id (fr_cap_001_...).
+  Write all English text in ASD-STE100 Simplified Technical English. Use no commercial product names (NFR-MAIN-007).
 rules:
   proposal:
     - List the requirement ids the change touches.

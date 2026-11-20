@@ -46,7 +46,7 @@ None.
 
 ### Modified Capabilities
 
-None in this planning change. Phase 2 changes modify requirements (scenarios only).
+- `nfr-maintainability`: NFR-MAIN-005 (MODIFIED: names the homes). Phase 2 changes modify requirements (scenarios only).
 
 ## Impact
 

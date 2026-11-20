@@ -2,8 +2,9 @@
 
 ## 1. Rules (phase 1)
 
-- [ ] 1.1 Write the source-of-truth rules into the root `AGENTS.md`; move the architecture rules A1–A16 and the conventions from `oosst-spec/AGENTS.md` into it; make `oosst-spec/AGENTS.md` and `.github/copilot-instructions.md` short pointers; shorten the `openspec/config.yaml` context. Verify: review, and no rule is lost (diff list in this change).
-- [ ] 1.2 Reword NFR-MAIN-005 to name the homes (a small change with a MODIFIED delta). Verify: `openspec validate --all --strict`.
+- [x] 1.1 Write the source-of-truth rules into the root `AGENTS.md`; move the architecture rules A1–A16 and the conventions from `oosst-spec/AGENTS.md` into it; make `oosst-spec/AGENTS.md` and `.github/copilot-instructions.md` short pointers; shorten the `openspec/config.yaml` context. Verify: review, and no rule is lost (diff list in this change).
+  - Result (2026-11-20): the root `AGENTS.md` has the homes table and all sections 1–9 of the former `oosst-spec/AGENTS.md` (paths now `oosst-spec/docs/…`); `oosst-spec/AGENTS.md` and `.github/copilot-instructions.md` point to it; the `openspec/config.yaml` context is five lines.
+- [x] 1.2 Reword NFR-MAIN-005 to name the homes (a small change with a MODIFIED delta). Verify: `openspec validate --all --strict`.
 
 ## 2. Real scenarios (phase 2)
 
