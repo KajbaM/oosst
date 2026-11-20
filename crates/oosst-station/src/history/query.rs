@@ -211,6 +211,43 @@ impl HistoryStore {
         Ok(Some(session))
     }
 
+    /// One stored non-shot episode with its samples and metrics
+    /// (FR-REP-005). `None` for an unknown session or episode, a shot
+    /// episode, or an episode without samples.
+    pub fn episode(&self, id: &str, number: i64) -> Result<Option<Value>, String> {
+        let connection = self.reader()?;
+        if !exists(&connection, id)? {
+            return Ok(None);
+        }
+        let mut rows = all(
+            &connection,
+            "SELECT id,number,t_start_us,t_end_us,shot_id,kind,stored,quality_json FROM episode
+            WHERE session_id=?1 AND number=?2",
+            &[&id, &number],
+        )?;
+        episode_metrics(&connection, id, &mut rows)?;
+        let Some(mut row) = rows.pop() else {
+            return Ok(None);
+        };
+        let metrics = row["metrics"].take();
+        if metrics.is_null() {
+            return Ok(None);
+        }
+        let span = row["t_start_us"].as_i64().zip(row["t_end_us"].as_i64());
+        let Some((start, end)) = span else {
+            return Ok(None);
+        };
+        let Some(points) = aim::read_points(&connection, id, start, end)? else {
+            return Ok(None);
+        };
+        if let Some(object) = row.as_object_mut() {
+            object.remove("metrics");
+        }
+        Ok(Some(
+            json!({"episode": row, "points": points, "metrics": metrics}),
+        ))
+    }
+
     /// Rows of one session; `None` when the session does not exist.
     pub fn session_rows(&self, id: &str, rows: Rows) -> Result<Option<Value>, String> {
         let connection = self.reader()?;

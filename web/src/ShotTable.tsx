@@ -86,6 +86,8 @@ interface Props {
    * (the Coach view, FR-COACH-005). Without it the rows are not selectable.
    */
   onSelect?: (number: number | null) => void;
+  /** A tick column for the trace compare (FR-REP-004). */
+  ticks?: { ticked: readonly number[]; limit: number; onTick: (number: number) => void };
 }
 
 const NO_POINTS: number[] = [];
@@ -134,6 +136,7 @@ const ShotTable = memo(function ShotTable({
   eliminationPoints = NO_POINTS,
   notes,
   onSelect,
+  ticks,
 }: Props) {
   const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, SCATT_COLUMNS);
   const all = availableColumns();
@@ -226,6 +229,11 @@ const ShotTable = memo(function ShotTable({
       <table aria-label={t('shotTable.shotList')}>
         <thead>
           <tr>
+            {ticks && (
+              <th key="tick" className="tick-column" title={t('overlay.tickHeader', { limit: ticks.limit })}>
+                {t('overlay.compare')}
+              </th>
+            )}
             {columns.map((column) => (
               <th key={column.key} title={column.title} data-column={column.key}>
                 {column.label}
@@ -242,7 +250,7 @@ const ShotTable = memo(function ShotTable({
             // The marker row sits between the shot and the next shot.
             const marker = endsElimination(shot, eliminationPoints) && (
               <tr className="elimination-row" data-after={shot.display_number}>
-                <td colSpan={columns.length + 1}>
+                <td colSpan={columns.length + (ticks ? 2 : 1)}>
                   {t('elimination.marker', { number: shot.display_number ?? 0 })}
                 </td>
               </tr>
@@ -266,6 +274,20 @@ const ShotTable = memo(function ShotTable({
                   title={noteTitle(notes?.get(shot.number))}
                   {...(onSelect && selectable(shot.number, shot.number === selected, onSelect))}
                 >
+                  {ticks && (
+                    <td className="tick-column">
+                      <input
+                        type="checkbox"
+                        aria-label={t('overlay.tick', { shot: shotName(shot) })}
+                        checked={ticks.ticked.includes(shot.number)}
+                        disabled={
+                          shot.status === 'deleted' ||
+                          (!ticks.ticked.includes(shot.number) && ticks.ticked.length >= ticks.limit)
+                        }
+                        onChange={() => ticks.onTick(shot.number)}
+                      />
+                    </td>
+                  )}
                   {columns.map((column) => (
                     <td key={column.key} data-column={column.key}>
                       {cell(shot, column.key)}

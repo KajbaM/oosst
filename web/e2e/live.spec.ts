@@ -1432,6 +1432,7 @@ test('FR-CAL-011 a shot of an ended session is corrected in History with scope w
   const bar = page.getByRole('region', { name: 'Shot correction' });
   await expect(bar).toContainText(`Correct shot ${last.number}`);
   const canvas = page.locator('canvas.target-canvas');
+  await canvas.scrollIntoViewIfNeeded();
   const box = await canvas.boundingBox();
   if (!box) throw new Error('canvas not laid out');
   await page.mouse.click(box.x + box.width / 2 + 20, box.y + box.height / 2 - 10);

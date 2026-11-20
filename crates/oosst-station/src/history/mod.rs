@@ -1427,3 +1427,62 @@ pub(super) fn snapshot_centers(
         params.ten_a_center,
     )
 }
+
+/// Most shots in one traces request (FR-REP-004, FR-PAR-004).
+pub const MAX_TRACE_SHOTS: usize = 200;
+/// Largest window before or after the shot of a traces request (ms).
+pub const MAX_TRACE_WINDOW_MS: i64 = 10_000;
+
+/// The reason a traces query is not valid, or `None`.
+pub fn traces_query_error(numbers: &[usize], before_ms: i64, after_ms: i64) -> Option<String> {
+    if numbers.is_empty() {
+        return Some("No shot requested".into());
+    }
+    if numbers.len() > MAX_TRACE_SHOTS {
+        return Some(format!("At most {MAX_TRACE_SHOTS} shots"));
+    }
+    if !(0..=MAX_TRACE_WINDOW_MS).contains(&before_ms)
+        || !(0..=MAX_TRACE_WINDOW_MS).contains(&after_ms)
+    {
+        return Some(format!("The window must be 0 to {MAX_TRACE_WINDOW_MS} ms"));
+    }
+    None
+}
+
+impl HistoryStore {
+    /// The trace of each shot `numbers` in [t − before_ms, t + after_ms]
+    /// (FR-REP-004, FR-PAR-004). `None` for an unknown session; an error
+    /// that contains "not found" for an unknown shot.
+    pub fn traces(
+        &self,
+        id: &str,
+        numbers: &[usize],
+        before_ms: i64,
+        after_ms: i64,
+    ) -> Result<Option<Value>, String> {
+        let connection = self.reader()?;
+        let Some(detail) = session_detail(&connection, id)? else {
+            return Ok(None);
+        };
+        let snapshot: Snapshot =
+            serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
+        let mut traces = Vec::new();
+        for number in numbers {
+            let shot = snapshot
+                .shots
+                .iter()
+                .find(|shot| shot.number == *number)
+                .ok_or_else(|| format!("Shot {number} not found"))?;
+            let (from, to) = (shot.t_us - before_ms * 1000, shot.t_us + after_ms * 1000);
+            let points: Vec<_> = read_points(&connection, id, shot)?
+                .into_iter()
+                .filter(|point| point.t_us >= from && point.t_us <= to)
+                .collect();
+            traces.push(
+                json!({"number": shot.number, "t_us": shot.t_us, "x_mm": shot.x_mm,
+                "y_mm": shot.y_mm, "points": points}),
+            );
+        }
+        Ok(Some(json!({ "traces": traces })))
+    }
+}

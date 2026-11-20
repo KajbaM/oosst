@@ -187,7 +187,7 @@ C is the control time of the last recompute of the session, or the schema defaul
 | `decimal_buckets` | Shot counts in half-point decimal buckets 10.5+, 10.0–10.4, 9.5–9.9, 9.0–9.4 and one bucket below 9.0 | — |
 | `series[]` | Per series (default 10 shots, configurable): shots, integer and decimal total, average, best, worst, X count, MPI, MR, ES | Series results |
 
-The core computes all of these in one call (`session_stats::session_statistics`, WASM `session_statistics_json`). Metric aggregates include every finite numeric per-shot metric (booleans and nulls are skipped), in metric-registry order. The sequence/trend analysis (§5) uses a trailing moving average (fewer than 5 shots at the start), a cumulative average, and first-half vs second-half means over the first and last ⌊n/2⌋ shots.
+The core computes all of these in one call (`session_stats::session_statistics`, WASM `session_statistics_json`). Each series and each phase (engine run) also has its ring counts and the n, mean and sample SD of every metric (FR-MET-005). `session_stats::metric_trend` (WASM `metric_trend_json`) gives the trend of any metric versus the shot number with the same rules as the score trend; shots without the value are left out (FR-MET-007). Metric aggregates include every finite numeric per-shot metric (booleans and nulls are skipped), in metric-registry order. The sequence/trend analysis (§5) uses a trailing moving average (fewer than 5 shots at the start), a cumulative average, and first-half vs second-half means over the first and last ⌊n/2⌋ shots.
 
 ## 5. Analyses and graphs
 
@@ -205,7 +205,7 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 | **Score by aiming time** | Average score per T bucket (default 2 s buckets) | — |
 | **Compare with model** | Overlay a second session ("model"; for example a best session or a coach's reference) on the Distance, Coordination, Shift and Speed graphs | Compare two trainings (Model) |
 
-The core computes the correlation (`metrics::correlation`, WASM `correlation_json`). It uses only the pairs with two finite values; n counts them. When n < `analysis.min_n_correlation` (default 5), or a list has no variance, r, the slope, the intercept and p are `null`. The p-value is I_x(df/2, 1/2) with x = df / (df + t²), the regularized incomplete beta function. |r| = 1 gives p = 0.
+Histograms and the score by aiming time use the core (`metrics::histogram`, `metrics::bucket_means`; WASM `histogram_json`, `bucket_means_json`). A histogram has 10 equal-width bins from the minimum to the maximum (⌈√n⌉ bins for fewer than 10 values); the last bin includes the maximum; equal values give one bin of width 1. Bucket means use the buckets [k·w, (k+1)·w) of the x value (w = `analysis.aiming_time_bucket_s`) and list only non-empty buckets. The core computes the correlation (`metrics::correlation`, WASM `correlation_json`). It uses only the pairs with two finite values; n counts them. When n < `analysis.min_n_correlation` (default 5), or a list has no variance, r, the slope, the intercept and p are `null`. The p-value is I_x(df/2, 1/2) with x = df / (df + t²), the regularized incomplete beta function. |r| = 1 gives p = 0.
 
 ## 6. History and progress (per shooter)
 - **Per-session aggregates** (cached in `session.summary_json`): average score per shot, totals for match presets, mean metrics and group statistics.

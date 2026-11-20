@@ -131,3 +131,41 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `oosst-spec/docs/0
 #### Scenario: Scoring does not depend on the style
 - **WHEN** the user practises on a target printed in either style
 - **THEN** scores come from the target geometry in nominal mm, with the same values for both styles
+
+### Requirement: FR-PAR-004 All traces view
+History SHALL overlay the traces of every valid shot of a scope: the series of the selected shot, the phase of the selected shot, or the whole session. The traces SHALL use the same window, position modes, colours and legend as the shot compare (FR-REP-004).
+
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: All traces of the session
+- **WHEN** the user selects All traces with the scope "Session" in a session with 12 valid shots and 1 deleted shot
+- **THEN** the target shows 12 traces, and the deleted shot has no trace
+
+#### Scenario: All traces of a series
+- **WHEN** the user selects All traces with the scope "Series" while shot 13 of series 2 is selected
+- **THEN** the target shows the traces of the valid shots of series 2 only
+
+#### Scenario: Leave the overlay
+- **WHEN** the user selects "Single trace"
+- **THEN** the target shows the replay of the selected shot again
+
+### Requirement: FR-PAR-007 Session info panel with all fields of 11 §4 (SCATT General Info…
+History SHALL show a session info panel with every value of docs/11 §4 for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare.
+
+Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
+
+#### Scenario: All fields
+- **WHEN** the user opens the info panel of a session with valid shots and metrics
+- **THEN** it shows n, the integer and decimal totals, the decimal and integer averages, the inner tens, the MPI with its offset and direction, ES, MR, R50, SD x, SD y and radial SD, the MEC radius, `ef_shots`, `ef_trace`, aim stability, aim accuracy, the duration, the average time per shot and the interval stability
+
+#### Scenario: Series scope
+- **WHEN** the user selects the scope "Series 2"
+- **THEN** every value of the panel uses only the valid shots of series 2
+
+#### Scenario: Ticked shots scope
+- **WHEN** the user ticks shots 1, 3 and 5 and selects the scope "Ticked shots"
+- **THEN** the panel shows n = 3 and the values of those three shots
+
+#### Scenario: Empty scope
+- **WHEN** the selected scope has no valid shot
+- **THEN** the panel says that the scope has no shots

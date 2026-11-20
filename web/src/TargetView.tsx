@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { OverlayTrace } from './traceOverlay';
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { group_summary_json, preset_trace_colors_json } from '../pkg/oosst_wasm';
 import {
@@ -78,6 +79,8 @@ interface Props {
   externalPlayhead?: number | null;
   /** Called with the replay playhead time (µs) or `null` (FR-REP-003). */
   onPlayheadChange?: (t_us: number | null) => void;
+  /** Overlay traces in place of the single trace (FR-REP-004, FR-PAR-004). */
+  traceOverlays?: OverlayTrace[] | null;
   /** A brushed time window to highlight on the trace (FR-MET-010). */
   brush?: { from_us: number; to_us: number } | null;
   /** Control-window metrics: draws the average aiming point (AAP) cross. */
@@ -224,6 +227,7 @@ export default function TargetView({
   externalPlayhead,
   onPlayheadChange,
   brush = null,
+  traceOverlays = null,
   live,
   correction,
   sampleTimes,
@@ -670,14 +674,35 @@ export default function TargetView({
       drawTenGlow(context, view, target);
       context.setTransform(1, 0, 0, 1, 0, 0);
     }
-    context.drawImage(layer.canvas, 0, 0);
+    if (!traceOverlays) context.drawImage(layer.canvas, 0, 0);
     context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
+    // Overlay traces: one polyline per shot in its colour, a dot at its shot.
+    for (const overlay of traceOverlays ?? []) {
+      context.save();
+      context.strokeStyle = overlay.color;
+      context.fillStyle = overlay.color;
+      context.lineWidth = display.line_width;
+      context.lineJoin = 'round';
+      context.beginPath();
+      overlay.points.forEach((point, index) => {
+        const at = toCanvas(view, point);
+        if (index === 0 || point.break_before) context.moveTo(at.x, at.y);
+        else context.lineTo(at.x, at.y);
+      });
+      context.stroke();
+      const shotAt = toCanvas(view, overlay.shot);
+      context.beginPath();
+      context.arc(shotAt.x, shotAt.y, 3, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
     // The brushed window: a wide white stroke under the trace colours.
-    const brushed = brush
-      ? (trace?.segments ?? []).filter(
-          (segment) => segment.from.t_us >= brush.from_us && segment.from.t_us <= brush.to_us,
-        )
-      : [];
+    const brushed =
+      brush && !traceOverlays
+        ? (trace?.segments ?? []).filter(
+            (segment) => segment.from.t_us >= brush.from_us && segment.from.t_us <= brush.to_us,
+          )
+        : [];
     if (brushed.length) {
       context.save();
       context.globalAlpha = 0.55;
@@ -790,6 +815,7 @@ export default function TargetView({
     display,
     interpolated,
     brush,
+    traceOverlays,
   ]);
 
   /** Pointer position in nominal target millimetres. */
@@ -1336,6 +1362,7 @@ export default function TargetView({
             tapStart.current = null;
           }}
           data-trace-points={trace?.points ?? 0}
+          data-overlay-traces={traceOverlays?.length ?? 0}
           data-brush-segments={
             brush
               ? (trace?.segments ?? []).filter(

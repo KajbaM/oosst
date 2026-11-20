@@ -1555,3 +1555,138 @@ async fn fr_rep_003_shot_detail_without_audio() {
     drop(store);
     cleanup(&path);
 }
+
+/// FR-REP-004, FR-PAR-004: the traces of several shots, each in a window
+/// around its shot time.
+#[tokio::test]
+async fn fr_rep_004_traces_route_returns_windowed_traces() {
+    let path = temp_path("traces");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let state = snapshot(
+        "traces",
+        "ended",
+        vec![
+            legacy_shot(1, 1_000_000, 0.5, 100),
+            legacy_shot(2, 2_000_000, 1.0, 100),
+        ],
+    );
+    let points = (0..=300)
+        .map(|i| point(i * 10_000, 0.5, i as u64, 0, i == 0))
+        .collect();
+    writer.save(state, points).await.expect("saved");
+    let traces = store
+        .traces("traces", &[2, 1], 300, 200)
+        .expect("read")
+        .expect("session");
+    let list = traces["traces"].as_array().expect("traces");
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0]["number"], 2);
+    assert_eq!(list[0]["x_mm"], 1.0);
+    let times: Vec<i64> = list[0]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .map(|p| p["t_us"].as_i64().expect("t"))
+        .collect();
+    assert_eq!(times.first(), Some(&1_700_000));
+    assert_eq!(times.last(), Some(&2_200_000));
+    assert_eq!(times.len(), 51);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-REP-004: an unknown shot is an error; an unknown session is `None`.
+#[tokio::test]
+async fn fr_rep_004_traces_route_rejects_unknown_and_too_many() {
+    let path = temp_path("traces-unknown");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let state = snapshot(
+        "traces-unknown",
+        "ended",
+        vec![legacy_shot(1, 1_000_000, 0.5, 100)],
+    );
+    writer.save(state, Vec::new()).await.expect("saved");
+    let error = store
+        .traces("traces-unknown", &[1, 9], 1000, 500)
+        .expect_err("unknown shot");
+    assert!(error.contains("not found"), "{error}");
+    assert!(store
+        .traces("missing", &[1], 1000, 500)
+        .expect("read")
+        .is_none());
+    assert!(super::traces_query_error(&[1; 201], 1000, 500).is_some());
+    assert!(super::traces_query_error(&[1], 10_001, 500).is_some());
+    assert!(super::traces_query_error(&[], 1000, 500).is_some());
+    assert!(super::traces_query_error(&[1, 2], 1000, 500).is_none());
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+fn episode_session(id: &str) -> (Snapshot, Vec<RecordedPoint>) {
+    let mut state = snapshot(id, "ended", vec![legacy_shot(1, 1_000_000, 0.0, 100)]);
+    let episode = |id, t_start_us, t_end_us, kind| EpisodeView {
+        id,
+        t_start_us,
+        t_end_us,
+        kind,
+        shot_ids: Vec::new(),
+        valid_samples: 100,
+        end_reason: EpisodeEndReason::PostShot,
+        preview: false,
+    };
+    state.episodes = vec![
+        episode(1, 0, 1_500_000, EpisodeKind::Shot),
+        episode(2, 2_000_000, 4_000_000, EpisodeKind::NonShot),
+    ];
+    let mut points: Vec<RecordedPoint> = (0..=150)
+        .map(|i| point(i * 10_000, 0.0, i as u64, 0, i == 0))
+        .collect();
+    points.extend((0..=200).map(|i| {
+        point(
+            2_000_000 + i * 10_000,
+            0.5,
+            1000 + i as u64,
+            2_000_000,
+            i == 0,
+        )
+    }));
+    (state, points)
+}
+
+/// FR-REP-005: the episode route returns the samples and the metrics of a
+/// stored non-shot episode.
+#[tokio::test]
+async fn fr_rep_005_episode_route_returns_points_and_metrics() {
+    let path = temp_path("episode-route");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = episode_session("episode-route");
+    writer.save(state, points).await.expect("saved");
+    let detail = store
+        .episode("episode-route", 2)
+        .expect("read")
+        .expect("episode");
+    assert_eq!(detail["episode"]["number"], 2);
+    assert_eq!(detail["points"].as_array().map(Vec::len), Some(201));
+    assert_eq!(detail["metrics"]["duration_s"], 2.0);
+    assert!(detail["metrics"]["last"]["hold_mr_mm"].is_number());
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-REP-005: a shot episode and an unknown episode are not found.
+#[tokio::test]
+async fn fr_rep_005_episode_route_refuses_shot_and_unknown_episodes() {
+    let path = temp_path("episode-refuse");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = episode_session("episode-refuse");
+    writer.save(state, points).await.expect("saved");
+    assert!(store.episode("episode-refuse", 1).expect("read").is_none());
+    assert!(store.episode("episode-refuse", 9).expect("read").is_none());
+    assert!(store.episode("missing", 2).expect("read").is_none());
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

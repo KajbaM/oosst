@@ -638,6 +638,11 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/history/sessions/{id}/shots/{number}",
             get(history_shot),
         )
+        .route("/api/v1/history/sessions/{id}/traces", get(history_traces))
+        .route(
+            "/api/v1/history/sessions/{id}/episodes/{number}",
+            get(history_episode),
+        )
         .route("/api/v1/sessions", get(sessions_api::list))
         .route(
             "/api/v1/sessions/{id}",
@@ -1332,6 +1337,75 @@ async fn history_shot(
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
         .map(Json)
         .ok_or((StatusCode::NOT_FOUND, "Shot not found".to_owned()))
+}
+
+#[derive(Deserialize)]
+struct TracesQuery {
+    shots: String,
+    #[serde(default = "default_before_ms")]
+    before_ms: i64,
+    #[serde(default = "default_after_ms")]
+    after_ms: i64,
+}
+fn default_before_ms() -> i64 {
+    1000
+}
+fn default_after_ms() -> i64 {
+    500
+}
+
+/// `GET /api/v1/history/sessions/{id}/traces` (FR-REP-004, FR-PAR-004).
+async fn history_traces(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<TracesQuery>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let numbers = query
+        .shots
+        .split(',')
+        .filter(|part| !part.is_empty())
+        .map(str::parse::<usize>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| (StatusCode::BAD_REQUEST, "Shots must be numbers".to_owned()))?;
+    if let Some(message) = history::traces_query_error(&numbers, query.before_ms, query.after_ms) {
+        return Err((StatusCode::BAD_REQUEST, message));
+    }
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || {
+        store.traces(&id, &numbers, query.before_ms, query.after_ms)
+    })
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+    .map_err(|error| {
+        let status = if error.contains("not found") {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        };
+        (status, error)
+    })?
+    .map(Json)
+    .ok_or((StatusCode::NOT_FOUND, "Session not found".to_owned()))
+}
+
+/// `GET /api/v1/history/sessions/{id}/episodes/{number}` (FR-REP-005).
+async fn history_episode(
+    State(state): State<AppState>,
+    Path((id, number)): Path<(String, i64)>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.episode(&id, number))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+        .map(Json)
+        .ok_or((StatusCode::NOT_FOUND, "Episode not found".to_owned()))
 }
 
 async fn history_metrics(

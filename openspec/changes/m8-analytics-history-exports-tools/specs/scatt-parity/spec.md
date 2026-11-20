@@ -1,14 +1,5 @@
 ## ADDED Requirements
 
-### Requirement: FR-PAR-004 All traces view
-The system SHALL satisfy this requirement: **All traces** view: overlay the traces of all shots in a scope (series, phase, session, selection), each aligned at its own shot point or in absolute coordinates.
-
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
-
 ### Requirement: FR-PAR-005 SCATT analysis graphs
 The system SHALL satisfy this requirement: SCATT analysis graphs: Distance (R, X, Y), Coordination, Shift, Speed, Intervals, Probability, with scope-averaged curves.
 
@@ -22,15 +13,6 @@ Priority: M (Probability S) (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `o
 The system SHALL satisfy this requirement: **Compare with model:** load another session as a model and overlay it on the Distance, Coordination, Shift and Speed graphs.
 
 Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
-
-### Requirement: FR-PAR-007 Session info panel with all fields of 11 §4 (SCATT General Info…
-The system SHALL satisfy this requirement: **Session info panel** with all fields of `11` §4 (SCATT General Info equivalent), for any scope.
-
-Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import './SessionStats.css';
-import { session_statistics_json } from '../pkg/oosst_wasm';
+import { metric_trend_json, session_statistics_json } from '../pkg/oosst_wasm';
 import { MetricAveragesTable, statisticsShotsJson, TraceGroupTiles } from './GroupStatistics';
 import { formatScore } from './score';
+import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
+import { defaultAt } from './settingsSchema';
+import { scopeOptions, scopedShots } from './statsScope';
 import { recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
 import { t } from './i18n';
@@ -16,6 +19,16 @@ export interface TraceGroupStatistics {
   ef_trace: number | null;
   aim_stability_mm: number | null;
   aim_accuracy_mm: number | null;
+}
+
+/** `avg_<metric>` and `sd_<metric>` (FR-MET-005). */
+export interface MetricAggregate {
+  key: string;
+  n: number;
+  mean: number;
+  sd: number | null;
+  min: number;
+  max: number;
 }
 
 /** JSON shape of `oosst_core::session_stats::SessionStatistics` (FR-MET-005/007). */
@@ -56,6 +69,19 @@ export interface SessionStatistics {
     mpi_y_mm: number | null;
     mean_radius_mm: number | null;
     extreme_spread_mm: number | null;
+    ring_counts: { score: number; count: number }[];
+    metrics: MetricAggregate[];
+  }[];
+  /** One entry per engine run (FR-MET-005, FR-MET-007). */
+  phases: {
+    run: number;
+    shots: number;
+    total_int: number;
+    total_tenths: number;
+    average_tenths: number;
+    inner_tens: number;
+    ring_counts: { score: number; count: number }[];
+    metrics: MetricAggregate[];
   }[];
   best_series: number | null;
   worst_series: number | null;
@@ -72,7 +98,7 @@ export interface SessionStatistics {
     first_half_avg_tenths: number | null;
     second_half_avg_tenths: number | null;
   };
-  metrics: { key: string; n: number; mean: number; sd: number | null; min: number; max: number }[];
+  metrics: MetricAggregate[];
   group: {
     shots: number;
     extreme_spread_mm: number | null;
@@ -82,6 +108,11 @@ export interface SessionStatistics {
     r50_mm: number | null;
     sd_x_mm: number | null;
     sd_y_mm: number | null;
+    sd_radial_mm?: number | null;
+    average_int?: number | null;
+    mpi_off_mm?: number | null;
+    mpi_dir_deg?: number | null;
+    elliptical_factor?: number | null;
     enclosing_circle: { x_mm: number; y_mm: number; r_mm: number } | null;
   };
   /** Trace group values from the metric rows (FR-MET-004, docs/11 §4). */
@@ -93,8 +124,15 @@ export interface SessionStatistics {
   } | null;
 }
 
+const NO_TICKS: readonly number[] = [];
 const average = (tenths: number | null | undefined) => (tenths == null ? '--' : (tenths / 10).toFixed(2));
 const mm = (value: number | null | undefined) => (value == null ? '--' : value.toFixed(1));
+const ringsText = (rings: { score: number; count: number }[]) =>
+  rings
+    .filter((ring) => ring.count > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((ring) => `${ring.score}:${ring.count}`)
+    .join(' ');
 const bucketLabel = (bucket: SessionStatistics['decimal_buckets'][number]) =>
   bucket.to_tenths === null
     ? `${formatScore(bucket.from_tenths)}+`
@@ -141,20 +179,34 @@ function Bars({
   );
 }
 
+/** One trend of the score or a metric versus the shot (FR-MET-007). */
+interface TrendData {
+  window: number;
+  points: { number: number; series: number; value: number; moving: number; cumulative: number }[];
+  first: number | null;
+  second: number | null;
+  /** Score values are tenths; metric values are shown as they are. */
+  score: boolean;
+  label: string;
+}
+
 function TrendChart({
-  statistics,
+  data,
   labels,
   onShot,
+  picker,
 }: {
-  statistics: SessionStatistics;
+  data: TrendData;
   /** The shown number of each trend point (FR-SES-006). */
   labels: string[];
   onShot?: (number: number) => void;
+  picker?: React.ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const onShotRef = useRef(onShot);
   onShotRef.current = onShot;
-  const { points, window: trendWindow } = statistics.trend;
+  const { points, window: trendWindow, score } = data;
+  const show = (value: number | null) => (value == null ? '--' : score ? average(value) : value.toFixed(2));
   const labelsKey = labels.join(',');
   useEffect(() => {
     const element = host.current;
@@ -184,7 +236,7 @@ function TrendChart({
             stroke: token('--stats-axis'),
             grid: { stroke: token('--stats-grid'), width: 1 },
             size: 36,
-            values: (_plot, values) => values.map((value) => (value / 10).toFixed(1)),
+            values: (_plot, values) => values.map((value) => (score ? value / 10 : value).toFixed(1)),
           },
         ],
         series: [
@@ -194,18 +246,20 @@ function TrendChart({
               value == null ? '--' : (shown[value - 1] ?? '--'),
           },
           {
-            label: t('stats.score'),
+            label: data.label,
             stroke: token('--stats-score'),
             width: 0,
             points: { show: true, size: 6, fill: token('--stats-score') },
-            value: (_plot: uPlot, value: number | null) => (value == null ? '--' : formatScore(value)),
+            value: (_plot: uPlot, value: number | null) =>
+              value == null ? '--' : score ? formatScore(value) : value.toFixed(2),
           },
           {
             label: t('stats.movingAvg', { trendWindow }),
             stroke: token('--stats-moving'),
             width: 2,
             points: { show: false },
-            value: (_plot: uPlot, value: number | null) => average(value),
+            value: (_plot: uPlot, value: number | null) =>
+              value == null ? '--' : score ? average(value) : value.toFixed(2),
           },
           {
             label: t('stats.cumulativeAvg'),
@@ -213,7 +267,8 @@ function TrendChart({
             width: 1.5,
             dash: [4, 4],
             points: { show: false },
-            value: (_plot: uPlot, value: number | null) => average(value),
+            value: (_plot: uPlot, value: number | null) =>
+              value == null ? '--' : score ? average(value) : value.toFixed(2),
           },
         ],
         hooks: {
@@ -248,9 +303,9 @@ function TrendChart({
       },
       [
         positions,
-        points.map((point) => point.score_tenths),
-        points.map((point) => point.moving_avg_tenths),
-        points.map((point) => point.cumulative_avg_tenths),
+        points.map((point) => point.value),
+        points.map((point) => point.moving),
+        points.map((point) => point.cumulative),
       ],
       element,
     );
@@ -262,16 +317,17 @@ function TrendChart({
       observer.disconnect();
       plot.destroy();
     };
-  }, [points, trendWindow, labelsKey]);
+  }, [points, trendWindow, labelsKey, score, data.label]);
   return (
     <figure className="stats-trend" aria-label={t('stats.scoreTrend')} data-trend-points={points.length}>
       <figcaption>
         {t('stats.scoreTrend')}
-        {statistics.trend.first_half_avg_tenths !== null && (
+        {picker}
+        {data.first !== null && (
           <span>
             {t('stats.trendHalves', {
-              first: average(statistics.trend.first_half_avg_tenths),
-              second: average(statistics.trend.second_half_avg_tenths),
+              first: show(data.first),
+              second: show(data.second),
             })}
           </span>
         )}
@@ -286,14 +342,24 @@ function TrendChart({
 }
 
 export default function SessionStats({
-  shots,
+  shots: allShots,
   metrics,
   onShot,
+  ticked = NO_TICKS,
 }: {
   shots: Shot[];
   metrics: MetricCollection | null;
   onShot?: (n: number) => void;
+  /** The shots ticked for the compare: the "Ticked shots" scope. */
+  ticked?: readonly number[];
 }) {
+  // The info panel scope (FR-PAR-007): every value uses these shots.
+  const [scope, setScope] = useState('session');
+  const [trendMetric, setTrendMetric] = useState('score');
+  const [preferences] = useAnalysisPreferences();
+  const options = scopeOptions(allShots, ticked.length > 0);
+  const scopeValue = options.some((option) => option.value === scope) ? scope : 'session';
+  const shots = scopedShots(allShots, scopeValue, ticked);
   // Value-equality keys: live parents pass new arrays on every poll.
   const shotsJson = statisticsShotsJson(shots);
   const rowsJson = metrics ? JSON.stringify(metrics.rows) : '';
@@ -304,6 +370,31 @@ export default function SessionStats({
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }, [shotsJson, rowsJson]);
+  const scopeNumbers = shots.map((shot) => shot.number).join(',');
+  const metricTrend = useMemo(() => {
+    if (trendMetric === 'score' || !metrics) return null;
+    const inScope = new Set(scopeNumbers.split(',').map(Number));
+    const points = metrics.rows
+      .filter((row) => inScope.has(row.number))
+      .map((row) => {
+        const value = row.metrics[trendMetric];
+        return [row.number, typeof value === 'number' ? value : null];
+      });
+    const answer = JSON.parse(
+      metric_trend_json(JSON.stringify(points), defaultAt<number>('analysis.moving_average_window')),
+    ) as
+      | {
+          ok: true;
+          result: {
+            window: number;
+            points: { number: number; value: number; moving_avg: number; cumulative_avg: number }[];
+            first_half_mean: number | null;
+            second_half_mean: number | null;
+          };
+        }
+      | { ok: false };
+    return answer.ok ? answer.result : null;
+  }, [trendMetric, metrics, scopeNumbers]);
   if (!('statistics' in result) || !result.statistics) {
     return (
       <div className="settings-warning" role="alert">
@@ -333,12 +424,126 @@ export default function SessionStats({
         {formatScore(tenths)} <small>#{label(number)}</small>
       </>
     );
+  const definitions = metricDefinitions();
+  const unitOf = (key: string) => definitions.find((definition) => definition.key === key)?.unit ?? '';
+  const visibleMetrics = preferences.visible_metrics.filter((key) =>
+    definitions.some((definition) => definition.key === key),
+  );
+  const meanOf = (aggregates: MetricAggregate[], key: string) =>
+    formatMetric(aggregates.find((aggregate) => aggregate.key === key)?.mean, unitOf(key));
+  const seriesOf = new Map(statistics.trend.points.map((point) => [point.number, point.series]));
+  const trendData: TrendData = metricTrend
+    ? {
+        window: metricTrend.window,
+        points: metricTrend.points.map((point) => ({
+          number: point.number,
+          series: seriesOf.get(point.number) ?? 0,
+          value: point.value,
+          moving: point.moving_avg,
+          cumulative: point.cumulative_avg,
+        })),
+        first: metricTrend.first_half_mean,
+        second: metricTrend.second_half_mean,
+        score: false,
+        label: definitions.find((definition) => definition.key === trendMetric)?.label ?? trendMetric,
+      }
+    : {
+        window: statistics.trend.window,
+        points: statistics.trend.points.map((point) => ({
+          number: point.number,
+          series: point.series,
+          value: point.score_tenths,
+          moving: point.moving_avg_tenths,
+          cumulative: point.cumulative_avg_tenths,
+        })),
+        first: statistics.trend.first_half_avg_tenths,
+        second: statistics.trend.second_half_avg_tenths,
+        score: true,
+        label: t('stats.score'),
+      };
+  const group = statistics.group;
+  const info: [string, string, string][] = [
+    ['n', t('stats.info.n'), String(statistics.shots)],
+    ['total', t('stats.info.totals'), `${formatScore(statistics.total_tenths)} / ${statistics.total_int}`],
+    [
+      'average',
+      t('stats.info.averages'),
+      `${average(score?.mean_tenths)} / ${group.average_int == null ? '--' : group.average_int.toFixed(2)}`,
+    ],
+    ['inner_tens', t('stats.innerTens'), String(statistics.inner_tens)],
+    ['mpi', t('stats.info.mpi'), `${mm(group.mpi_x_mm)} / ${mm(group.mpi_y_mm)}`],
+    [
+      'mpi_off',
+      t('stats.info.mpiOffset'),
+      t('stats.info.offsetValue', {
+        offset: mm(group.mpi_off_mm),
+        direction: group.mpi_dir_deg == null ? '--' : group.mpi_dir_deg.toFixed(0),
+      }),
+    ],
+    ['es', t('stats.info.es'), mm(group.extreme_spread_mm)],
+    ['mr', t('stats.info.mr'), mm(group.mean_radius_mm)],
+    ['r50', t('stats.info.r50'), mm(group.r50_mm)],
+    ['sd', t('stats.info.sd'), `${mm(group.sd_x_mm)} / ${mm(group.sd_y_mm)} / ${mm(group.sd_radial_mm)}`],
+    ['mec', t('stats.info.mec'), mm(group.enclosing_circle?.r_mm)],
+    [
+      'ef_shots',
+      t('stats.info.efShots'),
+      group.elliptical_factor == null ? '--' : group.elliptical_factor.toFixed(2),
+    ],
+    [
+      'ef_trace',
+      t('stats.info.efTrace'),
+      statistics.trace_group.ef_trace == null ? '--' : statistics.trace_group.ef_trace.toFixed(2),
+    ],
+    ['aim_stability', t('stats.info.aimStability'), mm(statistics.trace_group.aim_stability_mm)],
+    ['aim_accuracy', t('stats.info.aimAccuracy'), mm(statistics.trace_group.aim_accuracy_mm)],
+    [
+      'duration',
+      t('stats.info.duration'),
+      statistics.timing ? t('stats.info.seconds', { value: statistics.timing.duration_s.toFixed(1) }) : '--',
+    ],
+    [
+      'time_per_shot',
+      t('stats.info.timePerShot'),
+      statistics.timing?.average_interval_s == null
+        ? '--'
+        : t('stats.info.seconds', { value: statistics.timing.average_interval_s.toFixed(1) }),
+    ],
+    [
+      'interval_stability',
+      t('stats.info.intervalStability'),
+      statistics.timing?.interval_stability_pct == null
+        ? '--'
+        : `${statistics.timing.interval_stability_pct.toFixed(1)} %`,
+    ],
+  ];
   return (
     <section
       className="session-stats"
       aria-label={t('stats.sessionStatisticsDashboard')}
       data-shots={statistics.shots}
     >
+      <div className="stats-scope">
+        <label>
+          {t('stats.scope')}
+          <select value={scopeValue} onChange={(event) => setScope(event.target.value)}>
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {shots.length === 0 && <p className="stats-empty">{t('stats.scope.empty')}</p>}
+      <dl className="stats-info" aria-label={t('stats.info')}>
+        {info.map(([key, name, value]) => (
+          <div key={key} data-info={key}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
       <dl className="stats-tiles">
         <div data-stat="total">
           <dt>{t('stats.total')}</dt>
@@ -412,9 +617,23 @@ export default function SessionStats({
           />
         </div>
         <TrendChart
-          statistics={statistics}
-          labels={statistics.trend.points.map((point) => recordLabel(shots, point.number, false))}
+          data={trendData}
+          labels={trendData.points.map((point) => recordLabel(shots, point.number, false))}
           onShot={onShot}
+          picker={
+            <select
+              aria-label={t('stats.trendMetric')}
+              value={trendMetric}
+              onChange={(event) => setTrendMetric(event.target.value)}
+            >
+              <option value="score">{t('stats.score')}</option>
+              {definitions.map((definition) => (
+                <option key={definition.key} value={definition.key}>
+                  {definition.label}
+                </option>
+              ))}
+            </select>
+          }
         />
       </div>
       <div className="stats-tables">
@@ -432,6 +651,10 @@ export default function SessionStats({
                 <th>{t('stats.x')}</th>
                 <th>{t('stats.mpiXYMm')}</th>
                 <th>{t('stats.mrMm')}</th>
+                <th>{t('stats.rings')}</th>
+                {visibleMetrics.map((key) => (
+                  <th key={key}>{definitions.find((definition) => definition.key === key)?.short ?? key}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -470,13 +693,49 @@ export default function SessionStats({
                     {mm(series.mpi_x_mm)} / {mm(series.mpi_y_mm)}
                   </td>
                   <td>{mm(series.mean_radius_mm)}</td>
+                  <td>{ringsText(series.ring_counts)}</td>
+                  {visibleMetrics.map((key) => (
+                    <td key={key}>{meanOf(series.metrics, key)}</td>
+                  ))}
                 </tr>
               ))}
               {statistics.series.length === 0 && (
                 <tr>
-                  <td colSpan={10}>{t('stats.noShotsYet')}</td>
+                  <td colSpan={11 + visibleMetrics.length}>{t('stats.noShotsYet')}</td>
                 </tr>
               )}
+            </tbody>
+          </table>
+        </div>
+        <div className="stats-table-scroll">
+          <table className="stats-table" aria-label={t('stats.phaseStatistics')}>
+            <thead>
+              <tr>
+                <th>{t('stats.phase')}</th>
+                <th>{t('stats.shots')}</th>
+                <th>{t('stats.total')}</th>
+                <th>{t('stats.avg')}</th>
+                <th>{t('stats.x')}</th>
+                <th>{t('stats.rings')}</th>
+                {visibleMetrics.map((key) => (
+                  <th key={key}>{definitions.find((definition) => definition.key === key)?.short ?? key}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {statistics.phases.map((phase) => (
+                <tr key={phase.run} data-run={phase.run}>
+                  <td>{phase.run + 1}</td>
+                  <td>{phase.shots}</td>
+                  <td>{formatScore(phase.total_tenths)}</td>
+                  <td>{average(phase.average_tenths)}</td>
+                  <td>{phase.inner_tens}</td>
+                  <td>{ringsText(phase.ring_counts)}</td>
+                  {visibleMetrics.map((key) => (
+                    <td key={key}>{meanOf(phase.metrics, key)}</td>
+                  ))}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

@@ -61,6 +61,14 @@ impl LiveTrace {
             .load_recorded(points, shot_us as i64)
             .map_err(JsValue::from_str)
     }
+    /// Loads a recorded non-shot episode without a shot (FR-REP-005).
+    pub fn load_episode_json(&mut self, points_json: &str) -> Result<(), JsValue> {
+        let points: Vec<oosst_core::trace::TracePoint> = serde_json::from_str(points_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.inner
+            .load_recorded_episode(points)
+            .map_err(JsValue::from_str)
+    }
     pub fn set_target_radius(&mut self, radius: f64) {
         self.inner.set_target_radius(radius);
     }
@@ -403,6 +411,22 @@ pub fn window_metrics_json(
     answer.to_string()
 }
 
+/// The trend of one metric versus the shot number (FR-MET-007).
+/// `points_json` is `[[number, value | null], …]`; `window` is
+/// `analysis.moving_average_window`. Returns `{ok: true, result}` or
+/// `{ok: false, message}`.
+#[wasm_bindgen]
+pub fn metric_trend_json(points_json: &str, window: u32) -> String {
+    let answer = match serde_json::from_str::<Vec<(u32, Option<f64>)>>(points_json) {
+        Ok(points) => serde_json::json!({
+            "ok": true,
+            "result": oosst_core::session_stats::metric_trend(&points, window as usize),
+        }),
+        Err(error) => serde_json::json!({"ok": false, "message": error.to_string()}),
+    };
+    answer.to_string()
+}
+
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
@@ -678,6 +702,32 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_met_007_wasm_metric_trend() {
+        let answer: serde_json::Value = serde_json::from_str(&super::metric_trend_json(
+            r#"[[1, 10], [2, null], [3, 14]]"#,
+            5,
+        ))
+        .expect("JSON");
+        assert_eq!(answer["ok"], true);
+        assert_eq!(answer["result"]["points"].as_array().map(Vec::len), Some(2));
+        assert_eq!(answer["result"]["points"][1]["moving_avg"], 12.0);
+        let bad: serde_json::Value =
+            serde_json::from_str(&super::metric_trend_json("x", 5)).expect("JSON");
+        assert_eq!(bad["ok"], false);
+    }
+    #[test]
+    fn fr_rep_005_wasm_loads_an_episode_without_a_shot() {
+        let points: Vec<serde_json::Value> = (0..20)
+            .map(|i| serde_json::json!({"x_mm": 0.0, "y_mm": 0.0, "t_us": i * 10_000, "seq": i + 1, "break_before": i == 0}))
+            .collect();
+        let mut trace = super::LiveTrace::new();
+        trace
+            .load_episode_json(&serde_json::to_string(&points).expect("points"))
+            .expect("episode");
+        assert_eq!(trace.inner.shot_t_us(), None);
+        assert_eq!(trace.inner.points().len(), 20);
+    }
     #[test]
     fn fr_met_010_wasm_window_metrics() {
         let points: Vec<serde_json::Value> = (0..=200)

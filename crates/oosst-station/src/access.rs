@@ -180,6 +180,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/history/sessions/{id}/restore", O),
     ("GET", "/api/v1/history/sessions/{id}/metrics", R),
     ("GET", "/api/v1/history/sessions/{id}/shots/{number}", R),
+    ("GET", "/api/v1/history/sessions/{id}/traces", R),
+    ("GET", "/api/v1/history/sessions/{id}/episodes/{number}", R),
     ("GET", "/api/v1/sessions", R),
     ("GET", "/api/v1/sessions/{id}", R),
     // `session.update` of a stored session (FR-SES-008).

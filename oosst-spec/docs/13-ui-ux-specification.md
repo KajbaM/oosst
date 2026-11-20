@@ -315,7 +315,9 @@ Implementation notes (FR-REP-009):
 - The target canvas shows the **ghost** (the full episode trace, faded, α = 0.3) and the **progressive trace** up to the playhead, in the selected colour mode.
 - **Transport:** play/pause, step ±1 sample, ±100 ms, jump to shot, loop window (default −3 s … +1.5 s around the shot, editable), speeds 0.1×, 0.25×, 0.5×, 1×, 2× and 4×. The live target and History use the same transport. The loop window is `live.replay_loop.before_ms` / `after_ms`. Auto-replay plays the whole trace at `live.auto_replay.speed_pct` and ignores the loop.
 - **Overlay compare:** select up to 10 shots and overlay their traces aligned at the shot time (each offset to its own shot point, or absolute). This is useful for comparing hold patterns.
+- *Implementation (2026-11-20, FR-REP-004, FR-PAR-004):* a segmented control above the History target selects Single trace, Compare or All traces. Compare overlays the shots ticked in the shot list (at most 10). All traces overlays every valid shot of a scope: the series of the selected shot, its phase, or the session. Each overlay trace covers −C (the History control time) to +`metrics.followthrough_ms` (schema default) around its shot. "At shot point" moves each trace so its shot point is at the target centre; "Absolute" keeps the recorded coordinates. Each trace has a colour of the colour-blind-safe palette, and a legend lists the shots. The mode, the position and the scope are the view settings `history.overlay_mode`, `history.overlay_position` and `history.overlay_scope`.
 - **Non-shot episodes** ("aimed, not fired") have their own list and can be replayed the same way.
+- *Implementation (2026-11-20, FR-REP-005, FR-MET-008):* the History Episodes panel lists the stored non-shot episodes with the start time, the duration, and the last-C hold radius, hold ratio and sway frequency (`11` §3.4). "Replay episode n" loads the episode on the target with the shot transport; the trace has no shot marker. A shot selection clears the episode, and an episode selection clears the shot. Episodes have no lanes.
 - **Previous shot / Next shot** (History, FR-REP-002): two buttons next to the transport load the previous or next valid shot in time order. They skip deleted shots. Previous shot is disabled at the first valid shot, and Next shot at the last. With no shot selected, Next shot opens the first shot. The shot list selects the row. *(Refined 2026-11-16.)* The History shot list has its own scroll area. If the row is not fully visible in that area, only the area scrolls to show it. The page does not scroll. A playing replay keeps playing on the new shot; a paused replay stays paused.
 - **Keys:** PageUp = previous shot, PageDown = next shot. They operate only in History and only when no text field has the focus. The help overlay lists them, and the user can change them.
 
@@ -346,6 +348,7 @@ Tabs (shortcuts Alt+1…Alt+9; SCATT F4–F11 equivalents; `11` §5):
 Trend and Score-by-aiming-time charts are also available. Every graph supports **Compare with model** (FR-PAR-006).
 
 - **Composite** with scope (series n, all match shots, sighters, custom selection, date range across sessions) and overlays as in §5.2. "Centre on MPI" is a display-only toggle (SCATT "coincide grouping with the centre").
+- *Implementation (2026-11-20, FR-PAR-007, FR-MET-005, FR-MET-007):* the History statistics panel has a scope select: the session, one series, one phase, or the shots ticked for the compare. Every value uses only the valid shots of the scope. The panel shows each docs/11 §4 value; the series and phase tables show the ring counts and the mean of each visible metric; the trend chart has a metric select.
 - **Statistics tables:**
   - Per series and session: total, average, X count, count per ring.
   - Metric means and SDs.
@@ -357,6 +360,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - **Correlation scatter** of any metric vs any metric (default: X = T, Y = score), with a regression line, Pearson r, p-value and n.
   - Time-between-shots vs score.
   - Score by aiming-time buckets.
+- *Implementation (2026-11-20, FR-REP-006):* the History Charts panel uses the shots of the statistics scope. It has a histogram (score or any metric), a correlation scatter of any two metrics (default aiming time against score) with the core regression line, r, p and n, the mean score per aiming-time bucket, and the time between shots against the score. Below `analysis.min_n_correlation` shots the scatter has no line and says how many shots are needed.
 - **Export:** CSV (shots, trace), PNG/SVG (target, charts), PDF report (§8), `.oosst`.
 
 ### 6.4 Recalibration of a stored session

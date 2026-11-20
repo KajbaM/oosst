@@ -190,3 +190,29 @@
 .stats-bars-rings {
   --stats-label: 18px;
 }
+
+.stats-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+.stats-scope label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stats-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 12px;
+  margin: 0 0 12px;
+  font-size: 11px;
+}
+.stats-info dt {
+  color: var(--stats-axis, #94a18f);
+}
+.stats-info dd {
+  margin: 0;
+}

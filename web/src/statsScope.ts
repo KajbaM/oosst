@@ -1,0 +1,53 @@
+import { t } from './i18n';
+import { statisticsShots } from './shotNumbers';
+import type { Shot } from './types';
+
+/**
+ * The scope of the History session info panel (FR-PAR-007, docs/11 §4):
+ * the session, one series, one phase (engine run), or the shots ticked for
+ * the compare. Values: `session`, `series:<run>|<kind>|<index>`,
+ * `phase:<run>`, `ticked`.
+ */
+export interface ScopeOption {
+  value: string;
+  label: string;
+}
+
+const seriesKey = (shot: Shot) => `${shot.run ?? 0}|${shot.kind ?? 'practice'}|${shot.series_index ?? 1}`;
+
+/** The scopes of the valid shots, in shot order. */
+export function scopeOptions(shots: Shot[], hasTicked: boolean): ScopeOption[] {
+  const valid = statisticsShots(shots);
+  const series: ScopeOption[] = [];
+  const phases: ScopeOption[] = [];
+  for (const shot of valid) {
+    const key = seriesKey(shot);
+    if (!series.some((option) => option.value === `series:${key}`))
+      series.push({
+        value: `series:${key}`,
+        label: t('stats.scope.series', {
+          phase: (shot.run ?? 0) + 1,
+          kind: t(`shot.kind.${shot.kind ?? 'practice'}`),
+          index: shot.series_index ?? 1,
+        }),
+      });
+    const run = shot.run ?? 0;
+    if (!phases.some((option) => option.value === `phase:${run}`))
+      phases.push({ value: `phase:${run}`, label: t('stats.scope.phase', { phase: run + 1 }) });
+  }
+  return [
+    { value: 'session', label: t('stats.scope.session') },
+    ...series,
+    ...phases,
+    ...(hasTicked ? [{ value: 'ticked', label: t('stats.scope.ticked') }] : []),
+  ];
+}
+
+/** The valid shots of the scope `value`; an unknown value is the session. */
+export function scopedShots(shots: Shot[], value: string, ticked: readonly number[]): Shot[] {
+  const valid = statisticsShots(shots);
+  if (value === 'ticked') return valid.filter((shot) => ticked.includes(shot.number));
+  if (value.startsWith('series:')) return valid.filter((shot) => `series:${seriesKey(shot)}` === value);
+  if (value.startsWith('phase:')) return valid.filter((shot) => `phase:${shot.run ?? 0}` === value);
+  return valid;
+}

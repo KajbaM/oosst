@@ -28,6 +28,20 @@ import { conditionLines } from './sessionMeta';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import { brushMetrics, type BrushWindow } from './laneData';
+import EpisodeList from './EpisodeList';
+import { useRecordedEpisode } from './recordedEpisode';
+import { cvd_palette_json } from '../pkg/oosst_wasm';
+import { defaultAt } from './settingsSchema';
+import {
+  MAX_COMPARE,
+  overlayTraces,
+  scopeShots,
+  toggleTick,
+  type OverlayMode,
+  type OverlayPosition,
+  type OverlayScope,
+  type TraceAnswer,
+} from './traceOverlay';
 import SessionStats from './SessionStats';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
@@ -36,7 +50,7 @@ import { recordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
 import { useTracePalette } from './displayPreferences';
 import { scrollRowIntoArea } from './scrollRow';
-import { useViewSetting } from './viewSettings';
+import { enumCodec, useViewSetting } from './viewSettings';
 import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
 
 interface GroupAnalysis {
@@ -115,6 +129,10 @@ const ALL_CONTROLS: Pick<
   historyExclude: true,
 };
 
+const OVERLAY_MODES = enumCodec<OverlayMode>(['single', 'compare', 'all']);
+const OVERLAY_POSITIONS = enumCodec<OverlayPosition>(['shot_point', 'absolute']);
+const OVERLAY_SCOPES = enumCodec<OverlayScope>(['series', 'phase', 'session']);
+
 export default function HistoryView({
   initialSessionId,
   initialShotNumber,
@@ -136,9 +154,33 @@ export default function HistoryView({
   const [seekAt, setSeekAt] = useState<number | null>(null);
   const [playheadUs, setPlayheadUs] = useState<number | null>(null);
   const [brush, setBrush] = useState<BrushWindow | null>(null);
+  // Trace overlays (FR-REP-004, FR-PAR-004).
+  const [overlayMode, setOverlayMode] = useViewSetting<OverlayMode>(
+    'history',
+    'overlay_mode',
+    OVERLAY_MODES,
+    'single',
+  );
+  const [overlayPosition, setOverlayPosition] = useViewSetting<OverlayPosition>(
+    'history',
+    'overlay_position',
+    OVERLAY_POSITIONS,
+    'shot_point',
+  );
+  const [overlayScope, setOverlayScope] = useViewSetting<OverlayScope>(
+    'history',
+    'overlay_scope',
+    OVERLAY_SCOPES,
+    'session',
+  );
+  const [ticked, setTicked] = useState<number[]>([]);
+  const [overlayAnswers, setOverlayAnswers] = useState<TraceAnswer[]>([]);
+  const overlayPalette = useMemo(() => JSON.parse(cvd_palette_json()) as string[], []);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
+  // A replayed non-shot episode (FR-REP-005); it clears the shot.
+  const [episodeNumber, setEpisodeNumber] = useState<number | null>(null);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [filter, setFilter] = useState('');
   const [reload, setReload] = useState(0);
@@ -303,6 +345,47 @@ export default function HistoryView({
     revision: `${recordingRevision}:${reload}`,
   });
   const { shot, trace, live: recordedLive, model } = recorded;
+  const recordedEpisode = useRecordedEpisode({
+    sessionId,
+    number: episodeNumber,
+    target: detail?.target ?? null,
+    classic,
+  });
+  useEffect(() => {
+    setEpisodeNumber(null);
+  }, [sessionId]);
+  const overlayNumbers = useMemo(() => {
+    if (!detail || overlayMode === 'single') return [];
+    return overlayMode === 'compare' ? ticked : scopeShots(detail.snapshot.shots, overlayScope, shotNumber);
+  }, [detail, overlayMode, overlayScope, ticked, shotNumber]);
+  const overlayKey = overlayNumbers.join(',');
+  useEffect(() => {
+    setTicked([]);
+  }, [sessionId]);
+  useEffect(() => {
+    if (!sessionId || !overlayKey) {
+      setOverlayAnswers([]);
+      return;
+    }
+    let cancelled = false;
+    const after = defaultAt<number>('metrics.followthrough_ms');
+    void requestJson<{ traces: TraceAnswer[] }>(
+      `/api/v1/history/sessions/${encodeURIComponent(sessionId)}/traces?shots=${overlayKey}&before_ms=${preferences.control_ms}&after_ms=${after}`,
+    )
+      .then((answer) => {
+        if (!cancelled) setOverlayAnswers(answer.traces);
+      })
+      .catch(() => {
+        if (!cancelled) setOverlayAnswers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, overlayKey, preferences.control_ms]);
+  const overlays = useMemo(
+    () => (overlayMode === 'single' ? null : overlayTraces(overlayAnswers, overlayPosition, overlayPalette)),
+    [overlayMode, overlayAnswers, overlayPosition, overlayPalette],
+  );
   const windowMetrics = useMemo(
     () => (brush && shot && detail?.target ? brushMetrics(shot.points, detail.target, brush) : null),
     [brush, shot, detail?.target],
@@ -334,7 +417,13 @@ export default function HistoryView({
   /** Selects a shot from the list, a graph or the statistics. */
   function selectShot(number: number) {
     setResumeReplay(false);
+    setEpisodeNumber(null);
     setShotNumber(number);
+  }
+  function replayEpisode(number: number) {
+    setResumeReplay(false);
+    setShotNumber(null);
+    setEpisodeNumber(number);
   }
   /** Previous or next shot: keeps the replay mode and shows the row. */
   function goToShot(number: number | null) {
@@ -683,7 +772,7 @@ export default function HistoryView({
               )}
               <details className="history-statistics" open>
                 <summary>{t('history.statistics')}</summary>
-                <SessionStats shots={statsShots} metrics={metricRows} onShot={selectShot} />
+                <SessionStats shots={statsShots} metrics={metricRows} onShot={selectShot} ticked={ticked} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">
@@ -769,8 +858,67 @@ export default function HistoryView({
                     }}
                   />
                 )}
+                <div className="overlay-controls" role="group" aria-label={t('overlay.group')}>
+                  {(['single', 'compare', 'all'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      className={`button ${overlayMode === mode ? 'button-primary' : 'button-secondary'}`}
+                      aria-pressed={overlayMode === mode}
+                      onClick={() => setOverlayMode(mode)}
+                    >
+                      {t(`overlay.mode.${mode}`)}
+                    </button>
+                  ))}
+                  {overlayMode === 'all' && (
+                    <label>
+                      {t('overlay.scope')}
+                      <select
+                        value={overlayScope}
+                        onChange={(event) => setOverlayScope(event.target.value as OverlayScope)}
+                      >
+                        {(['series', 'phase', 'session'] as const).map((scope) => (
+                          <option key={scope} value={scope}>
+                            {t(`overlay.scope.${scope}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {overlayMode !== 'single' && (
+                    <label>
+                      {t('overlay.position')}
+                      <select
+                        value={overlayPosition}
+                        onChange={(event) => setOverlayPosition(event.target.value as OverlayPosition)}
+                      >
+                        <option value="shot_point">{t('overlay.position.shotPoint')}</option>
+                        <option value="absolute">{t('overlay.position.absolute')}</option>
+                      </select>
+                    </label>
+                  )}
+                  {overlayMode === 'compare' && (
+                    <span className="overlay-hint">
+                      {ticked.length >= MAX_COMPARE
+                        ? t('overlay.limit', { limit: MAX_COMPARE })
+                        : t('overlay.tickHint', { limit: MAX_COMPARE })}
+                    </span>
+                  )}
+                </div>
+                {overlays && (
+                  <ul className="overlay-legend" aria-label={t('overlay.legend')}>
+                    {overlays.map((overlay) => {
+                      const record = detail.snapshot.shots.find((item) => item.number === overlay.number);
+                      return (
+                        <li key={overlay.number} data-number={overlay.number}>
+                          <span className="overlay-swatch" style={{ background: overlay.color }} />
+                          {record ? shotLabel(record, false) : overlay.number}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 <TargetView
-                  key={`${sessionId}:${shotNumber ?? 'group'}`}
+                  key={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}`}
                   correction={
                     correctionPoint && selectedShot
                       ? {
@@ -781,15 +929,19 @@ export default function HistoryView({
                       : null
                   }
                   target={detail.target}
-                  trace={trace}
+                  trace={episodeNumber === null ? trace : recordedEpisode.trace}
                   recorded
-                  live={shot ? recordedLive : null}
+                  live={episodeNumber === null && shot ? recordedLive : null}
                   selectedShotNumber={shotNumber}
-                  shots={counted}
+                  shots={episodeNumber === null ? counted : []}
                   externalPlayhead={seekAt}
                   onPlayheadChange={setPlayheadUs}
                   brush={brush}
-                  {...recordedRenderers(model, detail.target)}
+                  traceOverlays={overlays}
+                  {...recordedRenderers(
+                    episodeNumber === null ? model : recordedEpisode.model,
+                    detail.target,
+                  )}
                   autoPlay={resumeReplay}
                   onPlayingChange={(playing) => {
                     replaying.current = playing;
@@ -948,8 +1100,25 @@ export default function HistoryView({
                   }
                   selected={shotNumber}
                   newestFirst={false}
+                  ticks={
+                    overlayMode === 'compare'
+                      ? {
+                          ticked,
+                          limit: MAX_COMPARE,
+                          onTick: (number) => setTicked((current) => toggleTick(current, number)),
+                        }
+                      : undefined
+                  }
                 />
               </div>
+              {sessionId && (
+                <EpisodeList
+                  sessionId={sessionId}
+                  revision={recordingRevision}
+                  selected={episodeNumber}
+                  onReplay={replayEpisode}
+                />
+              )}
             </>
           ) : (
             <p className="history-empty">

@@ -267,13 +267,25 @@ impl LiveTrace {
         points: Vec<TracePoint>,
         shot_us: i64,
     ) -> Result<(), &'static str> {
+        if shot_us < 0 {
+            return Err("Invalid recorded trace");
+        }
+        self.load(points, Some(shot_us))
+    }
+
+    /// Loads a recorded non-shot episode (FR-REP-005, docs/13 §6.1): a
+    /// finished trace without a shot.
+    pub fn load_recorded_episode(&mut self, points: Vec<TracePoint>) -> Result<(), &'static str> {
+        self.load(points, None)
+    }
+
+    fn load(&mut self, points: Vec<TracePoint>, shot_us: Option<i64>) -> Result<(), &'static str> {
         if points
             .iter()
             .any(|point| !point.x_mm.is_finite() || !point.y_mm.is_finite() || point.t_us < 0)
             || points
                 .windows(2)
                 .any(|pair| pair[1].t_us < pair[0].t_us || pair[1].seq <= pair[0].seq)
-            || shot_us < 0
         {
             return Err("Invalid recorded trace");
         }
@@ -287,7 +299,7 @@ impl LiveTrace {
             .into_iter()
             .rev()
             .collect();
-        self.shot_t_us = Some(shot_us);
+        self.shot_t_us = shot_us;
         self.finished = true;
         self.last_input = self.points.back().map(|point| (point.t_us, point.seq));
         Ok(())
@@ -775,6 +787,33 @@ impl LiveTrace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_rep_005_recorded_episode_has_no_shot() {
+        let points: Vec<TracePoint> = (0..50)
+            .map(|i| TracePoint {
+                x_mm: i as f64 / 10.0,
+                y_mm: 0.0,
+                t_us: 1_000_000 + i * 10_000,
+                seq: i as u64 + 1,
+                break_before: i == 0,
+                interpolated_join: false,
+            })
+            .collect();
+        let mut trace = LiveTrace::default();
+        trace
+            .load_recorded_episode(points.clone())
+            .expect("episode");
+        assert_eq!(trace.shot_t_us(), None);
+        assert_eq!(trace.points().len(), 50);
+        let render = trace.render(false);
+        assert!(render.finished);
+        assert_eq!(render.shot_t_us, None);
+        // The same checks as a recorded shot.
+        let mut bad = points;
+        bad[3].t_us = 0;
+        assert!(trace.load_recorded_episode(bad).is_err());
+    }
 
     #[test]
     fn fr_cal_014_translate_from_moves_samples_in_scope_and_the_ghost() {

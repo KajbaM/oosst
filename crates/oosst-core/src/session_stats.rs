@@ -120,6 +120,10 @@ pub struct SeriesStats {
     pub mpi_y_mm: Option<f64>,
     pub mean_radius_mm: Option<f64>,
     pub extreme_spread_mm: Option<f64>,
+    /// Shots per ring (FR-MET-005).
+    pub ring_counts: Vec<RingCount>,
+    /// Mean and SD of every metric of the series (FR-MET-005).
+    pub metrics: Vec<MetricAggregate>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -144,8 +148,104 @@ pub struct Trend {
     pub second_half_avg_tenths: Option<f64>,
 }
 
-/// `avg_<metric>` / `sd_<metric>` with the range (docs/11 §4).
+/// The values of one phase: the shots of one engine run (FR-MET-005,
+/// FR-MET-007, docs/12).
 #[derive(Debug, PartialEq, Serialize)]
+pub struct PhaseStats {
+    pub run: usize,
+    pub shots: usize,
+    pub total_int: u64,
+    pub total_tenths: u64,
+    pub average_tenths: f64,
+    pub inner_tens: usize,
+    pub ring_counts: Vec<RingCount>,
+    pub metrics: Vec<MetricAggregate>,
+}
+
+/// One point of a metric trend (FR-MET-007).
+#[derive(Debug, PartialEq, Serialize)]
+pub struct MetricTrendPoint {
+    pub number: u32,
+    pub value: f64,
+    pub moving_avg: f64,
+    pub cumulative_avg: f64,
+}
+
+/// A metric versus the shot number (FR-MET-007, docs/11 §5).
+#[derive(Debug, PartialEq, Serialize)]
+pub struct MetricTrend {
+    pub window: usize,
+    pub points: Vec<MetricTrendPoint>,
+    pub first_half_mean: Option<f64>,
+    pub second_half_mean: Option<f64>,
+}
+
+/// The trend of a metric: a trailing moving average over `window` values
+/// (fewer at the start), the cumulative average, and the means of the
+/// first and the last ⌊n/2⌋ values. Shots without a finite value are left
+/// out.
+pub fn metric_trend(points: &[(u32, Option<f64>)], window: usize) -> MetricTrend {
+    let window = window.max(1);
+    let values: Vec<(u32, f64)> = points
+        .iter()
+        .filter_map(|(number, value)| value.filter(|v| v.is_finite()).map(|v| (*number, v)))
+        .collect();
+    let only: Vec<f64> = values.iter().map(|(_, v)| *v).collect();
+    let mut running = 0.0;
+    let trend_points = values
+        .iter()
+        .enumerate()
+        .map(|(index, (number, value))| {
+            running += value;
+            let start = (index + 1).saturating_sub(window);
+            MetricTrendPoint {
+                number: *number,
+                value: *value,
+                moving_avg: mean(&only[start..=index]).unwrap_or(*value),
+                cumulative_avg: running / (index + 1) as f64,
+            }
+        })
+        .collect();
+    let half = only.len() / 2;
+    MetricTrend {
+        window,
+        points: trend_points,
+        first_half_mean: (half > 0).then(|| mean(&only[..half])).flatten(),
+        second_half_mean: (half > 0)
+            .then(|| mean(&only[only.len() - half..]))
+            .flatten(),
+    }
+}
+
+fn phase_stats(shots: &[SessionShot], rows: &[MetricRow]) -> Vec<PhaseStats> {
+    let mut runs: Vec<usize> = shots.iter().map(|shot| shot.run.unwrap_or(0)).collect();
+    runs.sort_unstable();
+    runs.dedup();
+    runs.into_iter()
+        .map(|run| {
+            let phase: Vec<SessionShot> = shots
+                .iter()
+                .filter(|shot| shot.run.unwrap_or(0) == run)
+                .cloned()
+                .collect();
+            let analysis: Vec<_> = phase.iter().map(analysis_shot).collect();
+            let group = group_analysis(&analysis);
+            PhaseStats {
+                run,
+                shots: phase.len(),
+                total_int: group.total_int,
+                total_tenths: group.total_tenths,
+                average_tenths: group.total_tenths as f64 / phase.len().max(1) as f64,
+                inner_tens: group.inner_tens,
+                ring_counts: ring_counts(&phase),
+                metrics: metric_aggregates(&phase, rows),
+            }
+        })
+        .collect()
+}
+
+/// `avg_<metric>` / `sd_<metric>` with the range (docs/11 §4).
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MetricAggregate {
     pub key: String,
     /// Shots with a finite numeric value for this metric.
@@ -171,6 +271,8 @@ pub struct SessionStatistics {
     /// bucket for everything below 9.0 (0.0–8.9).
     pub decimal_buckets: Vec<DecimalBucket>,
     pub series: Vec<SeriesStats>,
+    /// One entry per engine run (FR-MET-005, FR-MET-007).
+    pub phases: Vec<PhaseStats>,
     /// 1-based series with the highest/lowest decimal total; ties go to the
     /// earliest series.
     pub best_series: Option<usize>,
@@ -330,6 +432,7 @@ fn series_stats(
     shots: &[SessionShot],
     membership: &[usize],
     series_size: usize,
+    rows: &[MetricRow],
 ) -> Vec<SeriesStats> {
     let mut groups: Vec<Vec<&SessionShot>> = Vec::new();
     for (shot, &series) in shots.iter().zip(membership) {
@@ -346,6 +449,7 @@ fn series_stats(
             let last = chunk.last()?;
             let analysis: Vec<_> = chunk.iter().map(|shot| analysis_shot(shot)).collect();
             let group = group_analysis(&analysis);
+            let owned: Vec<SessionShot> = chunk.iter().map(|shot| (*shot).clone()).collect();
             Some(SeriesStats {
                 number: index + 1,
                 series_index: first.series_index,
@@ -364,6 +468,8 @@ fn series_stats(
                 mpi_y_mm: group.mpi_y_mm,
                 mean_radius_mm: group.mean_radius_mm,
                 extreme_spread_mm: group.extreme_spread_mm,
+                ring_counts: ring_counts(&owned),
+                metrics: metric_aggregates(&owned, rows),
             })
         })
         .collect()
@@ -491,7 +597,7 @@ pub fn session_statistics(
     let analysis: Vec<_> = shots.iter().map(analysis_shot).collect();
     let group = group_analysis(&analysis);
     let membership = series_of_shots(shots, options.series_size);
-    let series = series_stats(shots, &membership, options.series_size);
+    let series = series_stats(shots, &membership, options.series_size, metric_rows);
     let best_series = series
         .iter()
         .rev()
@@ -512,6 +618,7 @@ pub fn session_statistics(
         ring_counts: ring_counts(shots),
         decimal_buckets: decimal_buckets(shots),
         series,
+        phases: phase_stats(shots, metric_rows),
         best_series,
         worst_series,
         trend: trend(shots, &membership, options.trend_window),
@@ -563,6 +670,137 @@ mod tests {
 
     fn close(actual: Option<f64>, expected: f64) -> bool {
         actual.is_some_and(|value| (value - expected).abs() < 1e-9)
+    }
+
+    fn aim_row(number: u32, aiming_time_s: f64) -> MetricRow {
+        MetricRow {
+            number,
+            metrics: [("aiming_time_s".to_owned(), serde_json::json!(aiming_time_s))].into(),
+        }
+    }
+
+    #[test]
+    fn fr_met_005_series_metric_aggregates_and_ring_counts() {
+        let shots: Vec<SessionShot> = [(1, 104), (2, 98), (3, 109), (4, 100), (5, 100)]
+            .into_iter()
+            .map(|(number, tenths)| SessionShot {
+                series_index: Some(if number <= 3 { 1 } else { 2 }),
+                kind: Some(ShotKind::Match),
+                run: Some(0),
+                ..shot(number, 0.0, 0.0, (tenths / 10) as u8, tenths)
+            })
+            .collect();
+        let rows: Vec<MetricRow> = [4.0, 6.0, 8.0, 5.0, 7.0]
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| aim_row(i as u32 + 1, value))
+            .collect();
+        let options = SessionStatsOptions {
+            series_size: 10,
+            trend_window: 5,
+        };
+        let stats = session_statistics(&shots, &rows, &options).expect("stats");
+        let aggregate = |metrics: &[MetricAggregate]| {
+            metrics
+                .iter()
+                .find(|m| m.key == "aiming_time_s")
+                .cloned()
+                .expect("aiming_time_s")
+        };
+        let first = aggregate(&stats.series[0].metrics);
+        assert_eq!((first.n, first.mean), (3, 6.0));
+        assert!(close(first.sd, 2.0));
+        let second = aggregate(&stats.series[1].metrics);
+        assert_eq!((second.n, second.mean), (2, 6.0));
+        assert!(close(second.sd, 2.0_f64.sqrt()));
+        let session = aggregate(&stats.metrics);
+        assert_eq!((session.n, session.mean), (5, 6.0));
+        let rings = |counts: &[RingCount], score: u8| {
+            counts
+                .iter()
+                .find(|r| r.score == score)
+                .map_or(0, |r| r.count)
+        };
+        assert_eq!(rings(&stats.series[0].ring_counts, 10), 2);
+        assert_eq!(rings(&stats.series[0].ring_counts, 9), 1);
+    }
+
+    #[test]
+    fn fr_met_005_phase_aggregates() {
+        let shots: Vec<SessionShot> = (1..=5)
+            .map(|number| SessionShot {
+                kind: Some(if number <= 2 {
+                    ShotKind::Sighter
+                } else {
+                    ShotKind::Match
+                }),
+                run: Some(if number <= 2 { 0 } else { 1 }),
+                series_index: Some(1),
+                ..shot(number, 0.0, 0.0, 10, 100 + number as u16)
+            })
+            .collect();
+        let rows: Vec<MetricRow> = (1..=5).map(|n| aim_row(n, f64::from(n))).collect();
+        let options = SessionStatsOptions {
+            series_size: 10,
+            trend_window: 5,
+        };
+        let stats = session_statistics(&shots, &rows, &options).expect("stats");
+        assert_eq!(stats.phases.len(), 2);
+        let (sighters, match_phase) = (&stats.phases[0], &stats.phases[1]);
+        assert_eq!(
+            (sighters.run, sighters.shots, sighters.total_tenths),
+            (0, 2, 203)
+        );
+        assert_eq!(
+            (match_phase.run, match_phase.shots, match_phase.total_tenths),
+            (1, 3, 312)
+        );
+        assert!(close(Some(match_phase.average_tenths), 104.0));
+        let mean = match_phase
+            .metrics
+            .iter()
+            .find(|m| m.key == "aiming_time_s")
+            .map(|m| m.mean);
+        assert!(close(mean, 4.0));
+        assert_eq!(
+            match_phase
+                .ring_counts
+                .iter()
+                .map(|r| r.count)
+                .sum::<usize>(),
+            3
+        );
+    }
+
+    #[test]
+    fn fr_met_007_metric_trend() {
+        let points: Vec<(u32, Option<f64>)> = [10.0, 12.0, 14.0, 16.0, 18.0, 20.0]
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| (i as u32 + 1, Some(value)))
+            .collect();
+        let trend = metric_trend(&points, 5);
+        let averages: Vec<f64> = trend.points.iter().map(|p| p.moving_avg).collect();
+        assert_eq!(averages, vec![10.0, 11.0, 12.0, 13.0, 14.0, 16.0]);
+        assert!(close(trend.first_half_mean, 12.0));
+        assert!(close(trend.second_half_mean, 18.0));
+        assert!(close(trend.points.last().map(|p| p.cumulative_avg), 15.0));
+    }
+
+    #[test]
+    fn fr_met_007_metric_trend_skips_missing() {
+        let points = [
+            (1, Some(2.0)),
+            (2, None),
+            (3, Some(4.0)),
+            (4, Some(f64::NAN)),
+        ];
+        let trend = metric_trend(&points, 5);
+        assert_eq!(
+            trend.points.iter().map(|p| p.number).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert!(close(trend.points[1].moving_avg.into(), 3.0));
     }
 
     #[test]
