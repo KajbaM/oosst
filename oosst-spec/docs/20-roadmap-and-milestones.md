@@ -138,6 +138,7 @@ Requirement area prefixes:
 - Performance tuning; full 2 h soak; settings coverage test (E2E-07); the complete golden dataset set; accessibility pass.
 - Packaging: Windows zip + MSI, Linux AppImage + deb.
 - User documentation (in-app help and a quick start). Release checklist.
+- *Added 2026-11-20 (project owner):* Windows support before 1.0 (Q-PLAT-2), release CI and the release workflow, no commercial product names in the repository, and one home per kind of project knowledge with the public layout. OpenSpec changes: `windows-support`, `ci-release-process`, `distribution-packaging`, `user-documentation`, `neutral-terminology`, `spec-consolidation`.
 
 **Acceptance:** all Must requirements are covered and passing. Release checklist (`19` §8) complete.
 

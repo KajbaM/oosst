@@ -2,5 +2,13 @@
 
 ## 1. Scope
 - [ ] 1.1 Performance tuning; full 2 h soak; settings coverage test (E2E-07); the complete golden dataset set; accessibility pass.
-- [ ] 1.2 Packaging: Windows zip + MSI, Linux AppImage + deb.
-- [ ] 1.3 User documentation (in-app help and a quick start). Release checklist.
+- [ ] 1.2 Packaging: Windows zip + MSI, Linux AppImage + deb. Linked changes: `windows-support`, `distribution-packaging`.
+- [ ] 1.3 User documentation (in-app help and a quick start). Release checklist. Linked changes: `user-documentation`, `ci-release-process`.
+- [ ] 1.4 Public-release readiness (added 2026-11-20 by the project owner): no commercial product names (`neutral-terminology`), one home per kind of project knowledge and the public layout (`spec-consolidation`).
+
+## 2. Work order (2026-11-20)
+- Finish the open M8 slice `m8-history-progress`.
+- `neutral-terminology` next, so new work does not add more names.
+- `spec-consolidation` phase 1 (rules) next; phase 2 runs inside later changes; phases 3 and 4 before the release candidate.
+- The remaining M8 slices: `m8-session-compare` (FR-HIST-005), exports, `.oosst` archive, PDF report, settings and display, target editor; the owner decides on the deferred items (FR-DET-004, FR-SHOT-014, FR-PAR-013, FR-PAR-020, FR-CAL-008).
+- M9: `windows-support`, `ci-release-process`, `distribution-packaging`, `user-documentation`, hardening (1.1), then the release candidate.

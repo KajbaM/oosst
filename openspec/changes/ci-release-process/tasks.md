@@ -1,0 +1,24 @@
+# Tasks
+
+## 1. Version and changelog
+
+- [ ] 1.1 Write the tests first: `xtask version` sets every version, and `xtask release-check` refuses a tag that differs from the version or a missing changelog section. Implement them; move the crate versions to `[workspace.package]`; add `CHANGELOG.md`. Verify: xtask tests pass.
+
+## 2. Workflows
+
+- [ ] 2.1 Refactor `ci.yml` with the composite setup action; add the names and link checks as required steps. Verify: CI passes on a pull request.
+- [ ] 2.2 Add `nightly.yml` (soak, golden set, coverage, cross-check). Verify: a manual `workflow_dispatch` run passes.
+- [ ] 2.3 Add `release.yml`. Verify: a tag `v0.9.0-rc.1` on a test branch creates a draft release with the Linux artifacts (then delete the draft and the tag).
+
+## 3. Repository rules
+
+- [ ] 3.1 Add the pull request and issue templates, `CODEOWNERS` and `dependabot.yml`; document the branch protection settings in `RELEASING.md` (the owner applies them in GitHub). Verify: review.
+- [ ] 3.2 Write `RELEASING.md` with the hardware matrix and point docs/19 §8 to it. Verify: review.
+
+## 4. Windows required
+
+- [ ] 4.1 After `windows-support`: make the Windows CI job required and add Edge to the Playwright projects on Windows (NFR-MAIN-004, NFR-PORT-002). Verify: CI passes on Windows.
+
+## Workflow follow-up
+
+- Archive this change with `/opsx:archive` after review.

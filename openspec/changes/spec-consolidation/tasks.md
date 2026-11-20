@@ -1,0 +1,24 @@
+# Tasks
+
+## 1. Rules (phase 1)
+
+- [ ] 1.1 Write the source-of-truth rules into the root `AGENTS.md`; move the architecture rules A1–A16 and the conventions from `oosst-spec/AGENTS.md` into it; make `oosst-spec/AGENTS.md` and `.github/copilot-instructions.md` short pointers; shorten the `openspec/config.yaml` context. Verify: review, and no rule is lost (diff list in this change).
+- [ ] 1.2 Reword NFR-MAIN-005 to name the homes (a small change with a MODIFIED delta). Verify: `openspec validate --all --strict`.
+
+## 2. Real scenarios (phase 2)
+
+- [ ] 2.1 Add a GAPS counter of placeholder requirements per capability and an xtask report. Verify: the report lists 181 today.
+- [ ] 2.2 Convert the placeholder scenarios capability by capability (one change each, or inside the feature change that touches the capability). Verify: the counter reaches 0.
+- [ ] 2.3 Reduce the milestone umbrella changes to acceptance tasks and id lists. Verify: `openspec validate --all --strict`.
+
+## 3. Retire the frozen tables (phase 3)
+
+- [ ] 3.1 Move `docs/04`, `docs/05` and `traceability.md` to `oosst-spec/archive/` with the header, and add the id check. Verify: the check passes; the AGENTS rule is updated.
+
+## 4. Layout (phase 4)
+
+- [ ] 4.1 After `neutral-terminology`: move `oosst-spec/docs` → `docs/design`, `oosst-spec/data` → `data`, `oosst-spec/schemas` → `schemas`, add `docs/dev/`, remove `oosst-spec/`. Verify: link check, no `oosst-spec/` reference left, `cargo xtask ci`, web tests and e2e pass.
+
+## Workflow follow-up
+
+- Archive this change with `/opsx:archive` when all phases are done.
