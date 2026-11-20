@@ -1010,3 +1010,29 @@ test('FR-SET-006 shot marker and trace heading display options', async ({ page }
   await expect(canvas).toHaveAttribute('data-shot-marker', 'fixed_px');
   await expect(canvas).toHaveAttribute('data-trace-heading-ms', '200');
 });
+
+test('FR-UI-006 light theme select changes the tokens and is stored per client', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const root = page.locator('html');
+  const theme = page.locator('[data-setting-key="display.theme"]');
+  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  const axis = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--chart-axis').trim());
+  // No stored value: the schema default (dark).
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  const dark = { background: await background(), axis: await axis() };
+  await theme.selectOption('light');
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  expect(await background()).not.toBe(dark.background);
+  expect(await axis()).not.toBe(dark.axis);
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.ui.theme'))).toBe('light');
+  // The target canvas keeps the target-paper colours.
+  await expect(page.locator('canvas.target-canvas')).toBeVisible();
+  await page.reload();
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  // A stored value that is not valid gives the default.
+  await page.evaluate(() => localStorage.setItem('oosst.v1.view.ui.theme', 'neon'));
+  await page.reload();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+});

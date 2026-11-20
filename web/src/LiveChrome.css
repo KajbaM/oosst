@@ -5,14 +5,14 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid #343d37;
+  border: 1px solid var(--n-22);
   border-radius: 3px;
-  background: #1b201d;
-  color: #9da69e;
+  background: var(--n-12);
+  color: var(--n-63);
 }
 .topbar-session {
   padding: 4px 7px;
-  border: 1px solid #343d37;
+  border: 1px solid var(--n-22);
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
@@ -20,15 +20,15 @@
   color: var(--lime);
 }
 .topbar-session.status-paused {
-  color: #f0b35a;
+  color: var(--c-orange-65);
 }
 /* The session runtime adds controls: wrap them on narrow screens. */
 .session-actions {
   flex-wrap: wrap;
 }
 .session-actions .icon-button.active {
-  border-color: #ffb000;
-  color: #ffb000;
+  border-color: var(--c-amber-50);
+  color: var(--c-amber-50);
 }
 .target-panel {
   position: relative;
@@ -46,10 +46,10 @@
   gap: 4px;
   margin: 0;
   padding: 6px 8px;
-  border: 1px solid #333b36;
+  border: 1px solid var(--n-22-2);
 }
 .overlay-choices legend {
-  color: #8f9a91;
+  color: var(--n-58);
   font-size: 10px;
 }
 .overlay-choices label {

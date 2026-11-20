@@ -27,14 +27,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #9da79f;
+  color: var(--n-64);
   font-size: 10px;
 }
 .x-badge {
   padding: 1px 4px;
   border-radius: 2px;
-  background: #ffb000;
-  color: #15171c;
+  background: var(--c-amber-50);
+  color: var(--n-10-2);
   font-weight: 800;
   font-size: 10px;
 }
@@ -42,7 +42,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: #dfe4dc;
+  color: var(--n-88);
 }
 .direction-arrow {
   font-size: 15px;
@@ -56,7 +56,7 @@
 }
 .last-shot-metrics dt,
 .series-totals dt {
-  color: #8f9a91;
+  color: var(--n-58);
   font:
     8px/1.2 ui-monospace,
     SFMono-Regular,
@@ -65,7 +65,7 @@
 .last-shot-metrics dd,
 .series-totals dd {
   margin: 1px 0 0;
-  color: #e8ebe4;
+  color: var(--n-91);
   font:
     12px/1.1 ui-monospace,
     SFMono-Regular,
@@ -81,7 +81,7 @@
 }
 .series-title,
 .series-count {
-  color: #9da79f;
+  color: var(--n-64);
   font-size: 10px;
 }
 .series-dots {
@@ -92,23 +92,23 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #6c766f;
+  background: var(--n-44);
 }
 .series-dot.band-10 {
-  background: #29a34a;
+  background: var(--c-green-40);
 }
 .series-dot.band-9 {
-  background: #a3d638;
+  background: var(--c-lime-53);
 }
 .series-dot.band-8 {
-  background: #f2c230;
+  background: var(--c-amber-57);
 }
 .series-dot.band-7 {
-  background: #f08c32;
+  background: var(--c-orange-57);
 }
 .series-dot.band-6,
 .series-dot.band-low {
-  background: #ed3939;
+  background: var(--c-red-58);
 }
 .series-totals dd[data-total='series'] {
   color: var(--lime);
@@ -138,7 +138,7 @@
 }
 .distance-arrow {
   font-size: 0.5em;
-  color: #e8ebe4;
+  color: var(--n-91);
 }
 .distance-figures {
   display: grid;
@@ -148,12 +148,12 @@
   text-align: center;
 }
 .distance-figures dt {
-  color: #9da79f;
+  color: var(--n-64);
   font-size: 18px;
 }
 .distance-figures dd {
   margin: 4px 0 0;
-  color: #f0f2eb;
+  color: var(--n-94);
   font:
     600 clamp(34px, 3.2vw, 60px) / 1 ui-monospace,
     SFMono-Regular,

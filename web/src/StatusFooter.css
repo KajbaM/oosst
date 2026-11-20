@@ -16,20 +16,20 @@
 }
 .footer-item.level-warn,
 .footer-item.level-warn strong {
-  color: #f0b35a;
+  color: var(--c-orange-65);
 }
 .footer-item.level-error,
 .footer-item.level-error strong {
-  color: #ff7b6e;
+  color: var(--c-red-72);
 }
 .footer-item.level-idle strong {
-  color: #737d75;
+  color: var(--n-47);
 }
 .footer-meter {
   position: relative;
   width: 26px;
   height: 5px;
-  background: #2a322d;
+  background: var(--n-18);
 }
 .footer-meter b {
   position: absolute;
@@ -37,5 +37,5 @@
   background: var(--lime);
 }
 .level-warn .footer-meter b {
-  background: #f0b35a;
+  background: var(--c-orange-65);
 }

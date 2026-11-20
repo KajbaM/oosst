@@ -10,14 +10,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  color: #b8c0b9;
+  color: var(--n-74);
 }
 .composite-controls select {
   padding: 4px 6px;
-  border: 1px solid #465148;
+  border: 1px solid var(--n-30);
   border-radius: 3px;
-  color: #e8e9e3;
-  background: #171c19;
+  color: var(--n-90);
+  background: var(--n-10);
 }
 .composite-toggle {
   display: inline-flex;
@@ -37,14 +37,14 @@
 .composite-picks button {
   min-width: 26px;
   padding: 2px 4px;
-  border: 1px solid #465148;
+  border: 1px solid var(--n-30);
   border-radius: 3px;
-  background: #1b201d;
-  color: #b8c0b9;
+  background: var(--n-12);
+  color: var(--n-74);
 }
 .composite-picks button[aria-pressed='true'] {
-  border-color: #ffb000;
-  color: #ffb000;
+  border-color: var(--c-amber-50);
+  color: var(--c-amber-50);
 }
 .composite-body {
   display: grid;
@@ -68,9 +68,9 @@
   gap: 8px;
 }
 .composite-stats dt {
-  color: #8f9a91;
+  color: var(--n-58);
 }
 .composite-stats dd {
   margin: 0;
-  color: #e8ebe4;
+  color: var(--n-91);
 }

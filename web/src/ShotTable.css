@@ -7,7 +7,7 @@
   place-items: center;
   width: 24px;
   height: 22px;
-  color: #9da79f;
+  color: var(--n-64);
   list-style: none;
   cursor: pointer;
 }
@@ -24,9 +24,9 @@
   overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  background: #1b201d;
-  box-shadow: 0 8px 20px #0009;
-  color: #c8cfc7;
+  background: var(--n-12);
+  box-shadow: 0 8px 20px var(--n-00-a60);
+  color: var(--n-80);
   font-size: 11px;
   text-align: left;
   text-transform: none;

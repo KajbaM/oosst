@@ -199,10 +199,10 @@
 /* 5 s scrolling envelope plot (FR-SHOT-013, docs/09 §9). The canvas reads
    its colours from these tokens. */
 .audio-envelope {
-  --envelope-line: #5ab0d8;
+  --envelope-line: var(--c-cyan-60);
   --envelope-floor: var(--muted);
   --envelope-threshold: var(--orange);
-  --envelope-trigger: #e4b54e;
+  --envelope-trigger: var(--c-amber-60);
   --envelope-peak: var(--paper);
   --envelope-accepted: var(--lime);
   --envelope-rejected: var(--muted);
@@ -250,8 +250,8 @@
 .audio-envelope-plot {
   position: relative;
   height: 120px;
-  background: #111513;
-  border: 1px solid #414a43;
+  background: var(--n-07);
+  border: 1px solid var(--n-27);
 }
 .audio-envelope-plot canvas {
   display: block;

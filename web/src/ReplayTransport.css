@@ -20,9 +20,9 @@
   place-items: center;
   width: 28px;
   height: 30px;
-  border: 1px solid #465148;
+  border: 1px solid var(--n-30);
   border-radius: 3px;
-  color: #b8c0b9;
+  color: var(--n-74);
   list-style: none;
   cursor: pointer;
 }
@@ -30,8 +30,8 @@
   display: none;
 }
 .transport-loop summary.active {
-  border-color: #ffb000;
-  color: #ffb000;
+  border-color: var(--c-amber-50);
+  color: var(--c-amber-50);
 }
 .transport-loop-panel {
   position: absolute;
@@ -43,8 +43,8 @@
   width: 210px;
   padding: 10px;
   border: 1px solid var(--line);
-  background: #1b201d;
-  box-shadow: 0 8px 20px #0009;
+  background: var(--n-12);
+  box-shadow: 0 8px 20px var(--n-00-a60);
 }
 .transport-loop-panel label {
   display: flex;
@@ -54,13 +54,13 @@
 .transport-loop-panel input[type='number'] {
   width: 72px;
   padding: 3px 5px;
-  border: 1px solid #465148;
+  border: 1px solid var(--n-30);
   border-radius: 3px;
-  color: #e8e9e3;
-  background: #171c19;
+  color: var(--n-90);
+  background: var(--n-10);
 }
 .replay-transport output small {
-  color: #8f9a91;
+  color: var(--n-58);
 }
 
 .target-tools .replay-transport .replay-position {

@@ -173,3 +173,24 @@ Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `oosst-spec/docs
 #### Scenario: Reset to default
 - **WHEN** the user resets a key and no layer sets it any more
 - **THEN** the key has no `sources` entry and the form shows "Default"
+
+### Requirement: FR-SET-006 Scoring, metrics, trace and display pages
+The Settings page SHALL have the scoring and metrics settings, and the target view SHALL have the trace and display settings: the metric and analysis parameters, the shot marker, the trace heading and the theme.
+
+Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Metrics settings form
+- **WHEN** the user opens the Settings page
+- **THEN** the "Metrics" form has a control for each `metrics.*` key with the schema range, and Apply stores the values in the app settings for the next session and the History recompute
+
+#### Scenario: Analysis settings reach History
+- **WHEN** the user sets `analysis.min_n_correlation` to 3 on the Settings page
+- **THEN** the History correlation chart draws the regression line for a scope of 3 shots without a reload
+
+#### Scenario: Shot marker and trace heading
+- **WHEN** the user selects the fixed shot marker and a trace heading of 200 ms in the target display options
+- **THEN** the shots have a fixed radius at every zoom, the newest 200 ms of the live trace have a double line width, and both values are stored for this browser
+
+#### Scenario: Theme control
+- **WHEN** the user selects the light theme in the top bar
+- **THEN** the UI uses the light theme (FR-UI-006)

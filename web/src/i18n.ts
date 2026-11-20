@@ -914,6 +914,10 @@ const en = {
   'target.smoothing': 'Smooth the drawn trace',
   'target.smoothingTitle':
     'Draw the trace through a One-Euro filter. The recorded samples, the scores and the metrics stay raw.',
+  'theme.label': 'Theme',
+  'theme.title': 'Colour theme of this browser',
+  'theme.dark': 'Dark',
+  'theme.light': 'Light',
   'target.shotMarker': 'Shot marker',
   'target.shotMarkerTitle': 'Draw the shots at the true calibre, or with a fixed size at every zoom.',
   'target.shotMarkerCalibre': 'True calibre',

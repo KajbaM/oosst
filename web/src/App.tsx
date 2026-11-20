@@ -49,6 +49,7 @@ import { perfWindow, stationBanners, useStationStatus, type StationPerf } from '
 import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
+import ThemeSelect from './ThemeSelect';
 import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
@@ -914,6 +915,7 @@ export default function App() {
             </button>
           </div>
           <span className="topbar-divider" />
+          <ThemeSelect />
           {streamStatus?.station && (
             <span className="lane-badge" aria-label={t('app.lane')} title={t('app.laneNameNumber')}>
               {laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}

@@ -4,6 +4,7 @@ import 'uplot/dist/uPlot.min.css';
 import type { RingReference } from './coach/ringReference';
 import { t } from './i18n';
 import type { LiveGraphPoint } from './types';
+import { chartColors, useTheme } from './theme';
 
 interface Props {
   points: LiveGraphPoint[];
@@ -90,7 +91,7 @@ function makePlot(
       padding: [6, 8, 0, 0],
       axes: [
         {
-          stroke: '#98a797',
+          stroke: chartColors().axis,
           grid: { show: false },
           size: 22,
           font: '10px ui-monospace, monospace',
@@ -103,10 +104,10 @@ function makePlot(
           label: `${label} (${unit})`,
           labelSize: 14,
           labelFont: '10px sans-serif',
-          stroke: '#98a797',
+          stroke: chartColors().axis,
           size: 40,
           font: '10px ui-monospace, monospace',
-          grid: { stroke: '#2c352f', width: 1 },
+          grid: { stroke: chartColors().gridFaint, width: 1 },
         },
       ],
       series: [
@@ -185,6 +186,7 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
   // A change of the reference lines makes the plots again.
   const referenceKey = JSON.stringify(references);
 
+  const [theme] = useTheme();
   useEffect(() => {
     if (!distanceHost.current || !speedHost.current) return;
     const lines = JSON.parse(referenceKey) as RingReference[];
@@ -205,7 +207,7 @@ export default function LiveGraphs({ points, atShot, controlMs, references = [] 
       plots.current.forEach((plot) => plot.destroy());
       plots.current = [];
     };
-  }, [referenceKey]);
+  }, [referenceKey, theme]);
 
   useEffect(() => {
     const data = series(points);

@@ -10,7 +10,7 @@
   align-items: center;
   gap: 5px;
   margin-top: 6px;
-  color: #e6b35f;
+  color: var(--c-orange-64);
   font-size: 9px;
 }
 .bitmask-control {
@@ -40,7 +40,7 @@
     monospace;
 }
 .bandwidth-note.bandwidth-tight {
-  color: #e6b35f;
+  color: var(--c-orange-64);
 }
 .bandwidth-note.bandwidth-insufficient {
   color: var(--orange);
@@ -49,5 +49,5 @@
   margin-left: 10px;
 }
 .rate-low {
-  color: #e6b35f;
+  color: var(--c-orange-64);
 }

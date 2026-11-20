@@ -17,7 +17,7 @@
   gap: 8px;
   min-height: 38px;
   padding: 0 12px;
-  color: #b8c0b9;
+  color: var(--n-74);
   border: 1px solid transparent;
   border-radius: 3px;
   font-size: 12px;
@@ -29,8 +29,8 @@
 }
 .tools-page .tools-link.active {
   color: var(--lime);
-  border-color: #414b43;
-  background: #242b26;
+  border-color: var(--n-27-2);
+  background: var(--n-15-2);
 }
 .tools-page .tool-panel h2 {
   margin: 0 0 6px;
@@ -39,7 +39,7 @@
 }
 .tools-page .tool-help {
   margin: 0 0 14px;
-  color: #9aa39b;
+  color: var(--n-62);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -59,7 +59,7 @@
 }
 .tools-page .tool-field label,
 .tools-page .tool-given legend {
-  color: #b8c0b9;
+  color: var(--n-74);
   font-size: 11px;
 }
 .tools-page .tool-field input,
@@ -67,10 +67,10 @@
   width: 100%;
   min-height: 38px;
   padding: 0 10px;
-  color: #e8e9e3;
-  border: 1px solid #465148;
+  color: var(--n-90);
+  border: 1px solid var(--n-30);
   border-radius: 3px;
-  background: #171c19;
+  background: var(--n-10);
 }
 .tools-page .tool-field input[aria-invalid='true'] {
   border-color: var(--orange);
@@ -101,11 +101,11 @@
   margin: 20px 0 0;
   padding: 16px;
   border: 1px solid var(--line);
-  background: #1b211d;
+  background: var(--n-12-2);
   font-size: 12px;
 }
 .tools-page .tool-results dt {
-  color: #9aa39b;
+  color: var(--n-62);
 }
 .tools-page .tool-results dd {
   margin: 0;
@@ -133,7 +133,7 @@
 .tools-page .print-preview img {
   width: min(100%, 420px);
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--n-100);
 }
 .tools-page .print-actions {
   display: flex;

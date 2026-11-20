@@ -7,6 +7,7 @@ import { chartPairs, chartValues, type MetricRows } from './chartData';
 import { t } from './i18n';
 import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
+import { chartColors, useTheme } from './theme';
 
 type ChartKind = 'correlation' | 'histogram' | 'buckets' | 'intervals';
 
@@ -36,9 +37,11 @@ export function Plot({
   bars: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const [theme] = useTheme();
   useEffect(() => {
     const element = host.current;
     if (!element || x.length === 0) return;
+    const colors = chartColors();
     const plot = new uPlot(
       {
         width: Math.max(240, element.clientWidth),
@@ -57,7 +60,7 @@ export function Plot({
             paths: bars && !item.line ? uPlot.paths.bars?.({ size: [0.8, 60] }) : undefined,
           })),
         ],
-        axes: [{ stroke: '#98a797' }, { stroke: '#98a797', grid: { stroke: '#344037', width: 1 } }],
+        axes: [{ stroke: colors.axis }, { stroke: colors.axis, grid: { stroke: colors.grid, width: 1 } }],
       },
       [x, ...series.map((item) => item.values)],
       element,
@@ -70,7 +73,7 @@ export function Plot({
       observer.disconnect();
       plot.destroy();
     };
-  }, [x, series, bars]);
+  }, [x, series, bars, theme]);
   return x.length ? (
     <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />
   ) : (

@@ -1,13 +1,13 @@
 /* Session statistics dashboard (FR-MET-005/007). Dense by design. */
 .session-stats {
-  --stats-score: #e4b54e;
+  --stats-score: var(--c-amber-60);
   --stats-moving: var(--lime);
   --stats-cumulative: var(--soft);
   --stats-axis: var(--muted);
   --stats-grid: var(--line);
   --stats-bar: var(--lime);
   --stats-track: var(--surface-raised);
-  --stats-ink: #edf2e8;
+  --stats-ink: var(--c-lime-93);
   display: grid;
   gap: 10px;
   margin: 12px 0;
@@ -211,7 +211,7 @@
   font-size: 11px;
 }
 .stats-info dt {
-  color: var(--stats-axis, #94a18f);
+  color: var(--stats-axis, var(--n-60));
 }
 .stats-info dd {
   margin: 0;

@@ -418,7 +418,7 @@
     z-index: 20;
     max-height: 60vh;
     border-width: 2px 0 0;
-    box-shadow: 0 -8px 24px #0009;
+    box-shadow: 0 -8px 24px var(--n-00-a60);
   }
   .shot-drawer-target .target-stage {
     max-height: 40vh;

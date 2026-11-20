@@ -8,6 +8,7 @@ import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
 import TimelineLanes from './TimelineLanes';
 import { historyLanes, type Range, type ShotAudio } from './laneData';
+import { chartColors, useTheme } from './theme';
 
 interface PlotData {
   x: number[];
@@ -36,6 +37,7 @@ function Chart({
   const instance = useRef<uPlot | null>(null);
   const callbacks = useRef({ onSeek, onShot });
   callbacks.current = { onSeek, onShot };
+  const [theme] = useTheme();
   useEffect(() => {
     if (!host.current || !data.x.length) return;
     const arrays: uPlot.AlignedData = [data.x, ...data.series.map((series) => series.values)];
@@ -49,14 +51,14 @@ function Chart({
         axes: [
           {
             label: xLabel,
-            stroke: '#98a797',
+            stroke: chartColors().axis,
             grid: { show: false },
             values: (_plot, values) => values.map((value) => value.toFixed(1)),
           },
           {
             label: yLabel,
-            stroke: '#98a797',
-            grid: { stroke: '#344037', width: 1 },
+            stroke: chartColors().axis,
+            grid: { stroke: chartColors().grid, width: 1 },
             values: (_plot, values) => values.map((value) => (scoreAxis ? value / 10 : value).toFixed(1)),
           },
         ],
@@ -120,7 +122,7 @@ function Chart({
       instance.current = null;
       plot.destroy();
     };
-  }, [data, label, xLabel, yLabel, scoreAxis]);
+  }, [data, label, xLabel, yLabel, scoreAxis, theme]);
   return (
     <section
       className="analysis-graph"

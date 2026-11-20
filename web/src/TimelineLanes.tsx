@@ -4,6 +4,7 @@ import 'uplot/dist/uPlot.min.css';
 import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { t } from './i18n';
 import { fullRange, panRange, zoomRange, type Lane, type Range } from './laneData';
+import { chartColors, useTheme } from './theme';
 
 /** One zoom step of the buttons and the wheel. */
 const ZOOM_STEP = 0.8;
@@ -36,7 +37,7 @@ function drawOverlay(plot: uPlot, lane: Lane, overlay: Overlay) {
     context.fillRect(Math.max(left, from), top, Math.min(left + width, to) - Math.max(left, from), height);
   }
   context.strokeStyle = '#7f897d';
-  context.fillStyle = '#98a797';
+  context.fillStyle = chartColors().axis;
   context.setLineDash([4 * ratio, 4 * ratio]);
   for (const reference of lane.references) {
     const y = plot.valToPos(reference.value, 'y', true);
@@ -89,6 +90,7 @@ function LanePlot({
   live.current = { overlay, callbacks, range };
   const points = lane.series[0]?.x.length ?? 0;
 
+  const [theme] = useTheme();
   useEffect(() => {
     if (!host.current || !points) return;
     const data: uPlot.AlignedData = [lane.series[0].x, ...lane.series.map((series) => series.y)];
@@ -102,14 +104,14 @@ function LanePlot({
         cursor: { sync: { key: 'history-lanes' }, drag: { x: true, y: false, setScale: false } },
         axes: [
           {
-            stroke: '#98a797',
+            stroke: chartColors().axis,
             grid: { show: false },
             values: (_plot, values) => values.map((value) => value.toFixed(2)),
           },
           {
             label: lane.unit,
-            stroke: '#98a797',
-            grid: { stroke: '#344037', width: 1 },
+            stroke: chartColors().axis,
+            grid: { stroke: chartColors().grid, width: 1 },
             size: 52,
           },
         ],
@@ -169,7 +171,7 @@ function LanePlot({
       plotRef.current = null;
       plot.destroy();
     };
-  }, [lane, points]);
+  }, [lane, points, theme]);
 
   useEffect(() => {
     plotRef.current?.setScale('x', { min: range[0], max: range[1] });

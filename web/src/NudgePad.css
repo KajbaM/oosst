@@ -6,11 +6,11 @@
   z-index: 3;
   width: 300px;
   padding: 8px 10px 10px;
-  border: 1px solid #19c3e666;
-  background: #16292cf2;
-  color: #c9e9ef;
+  border: 1px solid var(--c-cyan-50-a40);
+  background: var(--c-cyan-13-a95);
+  color: var(--c-cyan-86);
   font-size: 11px;
-  box-shadow: 0 8px 20px #0009;
+  box-shadow: 0 8px 20px var(--n-00-a60);
 }
 .nudge-pad header {
   display: flex;
@@ -68,10 +68,10 @@
 .nudge-fields input {
   width: 90px;
   padding: 3px 5px;
-  border: 1px solid #465148;
+  border: 1px solid var(--n-30);
   border-radius: 3px;
-  color: #e8e9e3;
-  background: #171c19;
+  color: var(--n-90);
+  background: var(--n-10);
 }
 .nudge-entry {
   display: grid;

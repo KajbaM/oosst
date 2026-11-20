@@ -4,6 +4,7 @@ import initWasm, { core_version } from '../pkg/oosst_wasm';
 import App from './App';
 import { NotificationProvider } from './Notifications';
 import PairPage from './PairPage';
+import './theme.css';
 import './styles.css';
 import { t } from './i18n';
 
