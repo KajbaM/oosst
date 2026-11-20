@@ -237,5 +237,7 @@ The core computes the correlation (`metrics::correlation`, WASM `correlation_jso
 | MV17 | Sighter at (−10, 0); match shots S1 (0, 0) and S2 (2, 0) in series 1; match shot S3 (5, 0) in series 2 | 10a0 centre of S3: (2.333, 0) `mpi_session`, (5, 0) `mpi_series`, (1, 0) `mpi_causal`, own AAP `aap`; sighter centre (−10, 0) `mpi_session` |
 | MV18 | Aim stationary at (1, 0) for 2 s; shot at (3, 0); group MPI (2, 0) | DA = 3.00 (`center_to_shot`), 2.00 (`aap_to_shot`), 1.00 (`mpi_to_shot`) |
 | MV19 | Stationary at (0, 0) up to −400 ms, then 10 mm/s along x to the shot | S2 = 10.0 ± 0.2 (`s2_window_ms` 250), 8.0 ± 0.2 (500) |
+| MV20 | MV3, window W[−1000, 0] (`metrics::window_metrics`, FR-MET-010) | mean distance 1.00 ± 0.01 mm; 100 % in 10.0; length 6.27 ± 0.06 mm; speed 6.27 ± 0.06 mm/s |
+| MV21 | Linear motion from (0, 0) to (5, 0) at 10 mm/s, window W[−500, 0] | mean distance 2.50 ± 0.1 mm; 50 ± 2 % in 10.0; length 5.0 ± 0.1 mm; speed 10.0 ± 0.2 mm/s |
 
 MV1 also gives: release_quality = 100, rel_v = 0, hold_sd = 0, hold_ratio = 100.

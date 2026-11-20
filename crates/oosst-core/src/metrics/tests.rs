@@ -663,3 +663,38 @@ fn fr_met_002_params_copy_every_metric_setting() {
     );
     assert_eq!(p.release_weights.v, 2.0);
 }
+
+#[test]
+fn fr_met_010_mv20_circle_window() {
+    let points = trace_before_shot(2, circle(1.0, 1.0));
+    let w = window_metrics(&points, &target(), 1_000_000, 2_000_000, 20);
+    assert!((w.mean_distance_mm.expect("mean") - 1.0).abs() <= 0.01);
+    assert_eq!(w.p10_pct, Some(100.0));
+    assert!((w.length_mm.expect("length") - 6.27).abs() <= 0.06);
+    assert!((w.speed_mm_s.expect("speed") - 6.27).abs() <= 0.06);
+    assert_eq!(w.covered_ms, 1000.0);
+}
+
+#[test]
+fn fr_met_010_mv21_linear_window() {
+    let points = trace_before_shot(2, |t| (if t < -0.5 { 0.0 } else { 10.0 * (t + 0.5) }, 0.0));
+    let w = window_metrics(&points, &target(), 1_500_000, 2_000_000, 20);
+    assert!(
+        (w.mean_distance_mm.expect("mean") - 2.5).abs() <= 0.1,
+        "{w:?}"
+    );
+    assert!((w.p10_pct.expect("p10") - 50.0).abs() <= 2.0, "{w:?}");
+    assert!((w.length_mm.expect("length") - 5.0).abs() <= 0.1, "{w:?}");
+    assert!((w.speed_mm_s.expect("speed") - 10.0).abs() <= 0.2, "{w:?}");
+}
+
+#[test]
+fn fr_met_010_empty_window() {
+    let points = trace_before_shot(2, |_| (0.0, 0.0));
+    let w = window_metrics(&points, &target(), 5_000_000, 6_000_000, 20);
+    assert_eq!(w.covered_ms, 0.0);
+    assert_eq!(
+        (w.mean_distance_mm, w.p10_pct, w.speed_mm_s, w.length_mm),
+        (None, None, None, None)
+    );
+}

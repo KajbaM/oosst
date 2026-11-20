@@ -1,14 +1,5 @@
 ## ADDED Requirements
 
-### Requirement: FR-REP-003 Synchronised timeline lanes (distance, X/Y, speed, audio) with zoom,…
-The system SHALL satisfy this requirement: Synchronised timeline lanes (distance, X/Y, speed, audio) with zoom, pan and brush.
-
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
-
 ### Requirement: FR-REP-004 Overlay comparison of up to 10 shot traces aligned at the shot time
 The system SHALL satisfy this requirement: Overlay comparison of up to 10 shot traces aligned at the shot time.
 

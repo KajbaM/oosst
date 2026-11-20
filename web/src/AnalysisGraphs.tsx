@@ -6,6 +6,8 @@ import type { Shot } from './types';
 import type { ShiftPoint, TimelinePoint } from './analysisPreferences';
 import { useAnalysisPreferences } from './analysisPreferences';
 import { t } from './i18n';
+import TimelineLanes from './TimelineLanes';
+import { historyLanes, type Range, type ShotAudio } from './laneData';
 
 interface PlotData {
   x: number[];
@@ -150,20 +152,52 @@ function Chart({
   );
 }
 
+/** Synchronised History lanes (FR-REP-003) instead of separate charts. */
+export interface LaneOptions {
+  shotUs: number;
+  audio: ShotAudio | null;
+  target: object | null;
+  projectileMm: number;
+  /** Absolute playhead time (µs) or `null`. */
+  playheadUs: number | null;
+  /** Absolute brush window (µs) or `null`. */
+  brush: { from_us: number; to_us: number } | null;
+  onBrush: (brush: { from_us: number; to_us: number } | null) => void;
+}
+
+const LANE_GRAPHS = ['distance', 'xy', 'speed'];
+
 export default function AnalysisGraphs({
   shots,
   timeline,
   shift,
   onSeek,
   onShot,
+  lanes,
 }: {
   shots: Shot[];
   timeline?: TimelinePoint[];
   shift?: ShiftPoint[];
   onSeek?: (at: number) => void;
   onShot?: (number: number) => void;
+  lanes?: LaneOptions;
 }) {
   const [preferences] = useAnalysisPreferences();
+  const shotUs = lanes?.shotUs ?? 0;
+  const laneAudio = lanes?.audio ?? null;
+  const laneTarget = lanes?.target ?? null;
+  const projectileMm = lanes?.projectileMm ?? 0;
+  const visibleKey = preferences.visible_graphs.join('|');
+  const laneData = useMemo(() => {
+    if (!lanes || !timeline) return null;
+    return historyLanes({ timeline, audio: laneAudio, shotUs, target: laneTarget, projectileMm }).filter(
+      (lane) => lane.id === 'audio' || preferences.visible_graphs.includes(lane.id),
+    );
+    // `visibleKey` stands for `preferences.visible_graphs`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(lanes), timeline, laneAudio, shotUs, laneTarget, projectileMm, visibleKey]);
+  const toRelative = (us: number) => (us - shotUs) / 1_000_000;
+  const toAbsolute = (s: number) => Math.round(shotUs + s * 1_000_000);
   const sessionSignature = shots.map((shot) => `${shot.number}:${shot.t_us}:${shot.score_tenths}`).join('|');
   const graphs = useMemo(() => {
     const session: PlotData = {
@@ -246,13 +280,28 @@ export default function AnalysisGraphs({
     ['score', t('analysis.aimScore'), t('analysis.timeShotS'), t('analysis.score'), true],
     ['shift', t('analysis.shotTimingShift'), t('analysis.releaseOffsetMs'), t('analysis.score'), true],
   ] as const;
+  const laneBrush: Range | null = lanes?.brush
+    ? [toRelative(lanes.brush.from_us), toRelative(lanes.brush.to_us)]
+    : null;
   return (
     <div className="analysis-graphs">
+      {laneData && lanes && (
+        <TimelineLanes
+          lanes={laneData}
+          playhead={lanes.playheadUs === null ? null : toRelative(lanes.playheadUs)}
+          brush={laneBrush}
+          onBrush={(window) =>
+            lanes.onBrush(window ? { from_us: toAbsolute(window[0]), to_us: toAbsolute(window[1]) } : null)
+          }
+          onSeek={(x) => onSeek?.(toAbsolute(x))}
+        />
+      )}
       {definitions
         .filter(
           ([key]) =>
             preferences.visible_graphs.includes(key) &&
-            (key === 'score_time' || key === 'intervals' || timeline),
+            (key === 'score_time' || key === 'intervals' || timeline) &&
+            !(laneData && LANE_GRAPHS.includes(key)),
         )
         .map(([key, label, xLabel, yLabel, scoreAxis]) => (
           <Chart

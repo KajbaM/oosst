@@ -124,6 +124,38 @@ pub fn episode_metrics(
     }
 }
 
+/// Metrics of a brushed time window (FR-MET-010, docs/13 §6.2), with the
+/// docs/11 §1 rules: time weights, coverage and smoothed path length.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WindowMetrics {
+    pub covered_ms: f64,
+    pub mean_distance_mm: Option<f64>,
+    /// Share of the covered time in the 10.0 zone (%).
+    pub p10_pct: Option<f64>,
+    pub speed_mm_s: Option<f64>,
+    pub length_mm: Option<f64>,
+}
+
+/// Computes [`WindowMetrics`] over W[from_us, to_us] (absolute times).
+pub fn window_metrics(
+    points: &[TracePoint],
+    target: &Target,
+    from_us: i64,
+    to_us: i64,
+    smoothing_ms: u32,
+) -> WindowMetrics {
+    let sums = window::window(points, target, from_us, to_us, (0.0, 0.0), smoothing_ms);
+    let covered = sums.covered;
+    let some = |value: f64| (covered > 0).then_some(value);
+    WindowMetrics {
+        covered_ms: covered as f64 / 1000.0,
+        mean_distance_mm: window::weighted_mean_distance(points, from_us, to_us, (0.0, 0.0)),
+        p10_pct: some(100.0 * sums.p10 as f64 / covered.max(1) as f64),
+        speed_mm_s: some(sums.path * 1_000_000.0 / covered.max(1) as f64),
+        length_mm: some(sums.path),
+    }
+}
+
 /// The default control window (`metrics.control_time_ms`).
 pub fn default_control_ms() -> u32 {
     MetricsSettings::default().control_time_ms

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { LiveTrace } from '../pkg/oosst_wasm';
 import { errorMessage, requestJson } from './api';
 import type { MetricValues, ShiftPoint, TimelinePoint } from './analysisPreferences';
+import type { ShotAudio } from './laneData';
 import type TargetView from './TargetView';
 import type { LiveMetrics, Shot, Target, TracePoint, TraceRender } from './types';
 import { t } from './i18n';
@@ -19,6 +20,8 @@ export interface ShotDetail {
   metrics: MetricValues;
   timeline: TimelinePoint[];
   shift: ShiftPoint[];
+  /** The audio of the shot window (FR-REP-003); `null` without audio. */
+  audio?: ShotAudio | null;
   analysis: {
     samples: number;
     distance_mm: number;

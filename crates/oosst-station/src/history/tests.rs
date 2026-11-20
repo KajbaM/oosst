@@ -1449,3 +1449,109 @@ async fn fr_met_002_missing_settings_json_uses_defaults() {
     drop(store);
     cleanup(&path);
 }
+
+/// FR-REP-003: the shot detail has the audio envelope of the shot window in
+/// 10 ms buckets (dBFS) and the sound decisions in the window.
+#[tokio::test]
+async fn fr_rep_003_shot_detail_has_audio_envelope_and_events() {
+    use oosst_core::stream::{AudioEnvRecord, Timed};
+    let path = temp_path("shot-audio");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut state = snapshot(
+        "shot-audio",
+        "ended",
+        vec![legacy_shot(1, 1_000_000, 0.0, 100)],
+    );
+    let event = |id, t_us: i64, accepted: bool, reason: Option<&str>| SoundEventView {
+        id,
+        t_us,
+        source: SoundSource::Audio,
+        accepted,
+        reason: reason.map(str::to_owned),
+        message: String::new(),
+        shot_id: accepted.then_some(0),
+        x_mm: None,
+        y_mm: None,
+        pos_approx: false,
+        interp: None,
+        promoted: false,
+        t_onset_us: Some(t_us - 5_000),
+        candidate_id: None,
+        features: None,
+        similarity: None,
+        envelope: None,
+        gate_input: None,
+        gate_reason: None,
+    };
+    state.sound_events = vec![
+        event(0, 1_000_000, true, None),
+        event(1, 1_200_000, false, Some("level")),
+        // Outside the window (after the post-shot window).
+        event(2, 9_000_000, false, Some("level")),
+    ];
+    let points = (0..=160)
+        .map(|i| point(i * 10_000, 0.0, i as u64, 0, i == 0))
+        .collect();
+    let mut request = SaveRequest {
+        points,
+        ..SaveRequest::new(state)
+    };
+    // 1 kHz envelope over 3 s; full scale at 1.0 s.
+    request.streams.audio_env = (0..3000)
+        .map(|i: i64| Timed {
+            t_us: i * 1000,
+            record: AudioEnvRecord {
+                level: if i == 1000 { u16::MAX } else { 655 },
+            },
+        })
+        .collect();
+    writer.commit(request).await.expect("saved");
+    let detail = store.shot("shot-audio", 1).expect("read").expect("shot");
+    let audio = &detail["audio"];
+    let envelope = audio["envelope"].as_array().expect("envelope");
+    let window_ms = (1_000_000 + oosst_core::trace::post_shot_us()) / 1000;
+    assert!(
+        envelope.len() as i64 <= window_ms / 10 + 1,
+        "{}",
+        envelope.len()
+    );
+    let level_at = |t_us: i64| {
+        envelope
+            .iter()
+            .find(|p| p["t_us"].as_i64() == Some(t_us))
+            .and_then(|p| p["level_dbfs"].as_f64())
+            .expect("bucket")
+    };
+    assert!(level_at(1_000_000).abs() < 1e-9);
+    assert!((level_at(500_000) + 40.0).abs() < 0.1);
+    let events = audio["events"].as_array().expect("events");
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0]["decision"], "accepted");
+    assert_eq!(events[1]["reason"], "level");
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-REP-003: without an audio envelope stream the shot detail has
+/// `audio` = `null`.
+#[tokio::test]
+async fn fr_rep_003_shot_detail_without_audio() {
+    let path = temp_path("shot-no-audio");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let state = snapshot(
+        "shot-no-audio",
+        "ended",
+        vec![legacy_shot(1, 1_000_000, 0.0, 100)],
+    );
+    let points = (0..=160)
+        .map(|i| point(i * 10_000, 0.0, i as u64, 0, i == 0))
+        .collect();
+    writer.save(state, points).await.expect("saved");
+    let detail = store.shot("shot-no-audio", 1).expect("read").expect("shot");
+    assert!(detail.get("audio").is_some(), "{detail}");
+    assert_eq!(detail["audio"], serde_json::Value::Null);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

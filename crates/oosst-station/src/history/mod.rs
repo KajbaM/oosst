@@ -23,6 +23,7 @@
 
 mod aim;
 pub mod annotations;
+mod audio;
 pub mod calibration;
 pub mod correction;
 pub mod equipment;
@@ -1045,12 +1046,18 @@ impl HistoryStore {
         let shift = oosst_core::metrics::shift_curve(&points, &target, shot.t_us);
         // `now_us` is the session clock of `t_us` (0 in sessions recorded
         // before it existed, which used the active time as clock).
+        let audio = audio::shot_audio(
+            &connection,
+            id,
+            shot.episode_start_us,
+            shot.t_us.saturating_add(oosst_core::trace::post_shot_us()),
+        )?;
         let complete = snapshot.status != "running"
             || shot.followthrough_complete
             || snapshot.now_us.max(snapshot.elapsed_us)
                 > shot.t_us.saturating_add(oosst_core::trace::post_shot_us());
         Ok(Some(
-            json!({"shot":shot,"points":points,"analysis":analysis,"metrics":metrics,"timeline":timeline,"shift":shift,"complete":complete}),
+            json!({"shot":shot,"points":points,"analysis":analysis,"metrics":metrics,"timeline":timeline,"shift":shift,"complete":complete,"audio":audio}),
         ))
     }
 }

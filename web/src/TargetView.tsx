@@ -76,6 +76,10 @@ interface Props {
     classic: boolean,
   ) => TraceRender | null;
   externalPlayhead?: number | null;
+  /** Called with the replay playhead time (µs) or `null` (FR-REP-003). */
+  onPlayheadChange?: (t_us: number | null) => void;
+  /** A brushed time window to highlight on the trace (FR-MET-010). */
+  brush?: { from_us: number; to_us: number } | null;
   /** Control-window metrics: draws the average aiming point (AAP) cross. */
   live?: LiveMetrics | null;
   /** Shot placement correction mode: clicks and drags move `point`. */
@@ -218,6 +222,8 @@ export default function TargetView({
   selectedShotNumber,
   renderStyled,
   externalPlayhead,
+  onPlayheadChange,
+  brush = null,
   live,
   correction,
   sampleTimes,
@@ -309,6 +315,11 @@ export default function TargetView({
   const lastTap = useRef<Tap | null>(null);
   const lastPointerType = useRef('mouse');
   const [playhead, setPlayhead] = useState<number | null>(null);
+  const playheadListener = useRef(onPlayheadChange);
+  playheadListener.current = onPlayheadChange;
+  useEffect(() => {
+    playheadListener.current?.(playhead);
+  }, [playhead]);
   const [playing, setPlaying] = useState(false);
   // Auto-replay plays at `live.auto_replay.speed_pct`; manual replay at `speed`.
   const [autoPlaying, setAutoPlaying] = useState(false);
@@ -661,6 +672,24 @@ export default function TargetView({
     }
     context.drawImage(layer.canvas, 0, 0);
     context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
+    // The brushed window: a wide white stroke under the trace colours.
+    const brushed = brush
+      ? (trace?.segments ?? []).filter(
+          (segment) => segment.from.t_us >= brush.from_us && segment.from.t_us <= brush.to_us,
+        )
+      : [];
+    if (brushed.length) {
+      context.save();
+      context.globalAlpha = 0.55;
+      drawSegments(
+        context,
+        view,
+        brushed.map((segment) => ({ ...segment, color: '#ffffff', end_color: '#ffffff' })),
+        { ...options, lineWidth: display.line_width + 3 },
+      );
+      context.restore();
+      drawSegments(context, view, brushed, options);
+    }
 
     const visibleShots =
       playhead === null ? scopedShots : scopedShots.filter((shot) => shot.t_us <= playhead);
@@ -760,6 +789,7 @@ export default function TargetView({
     trace,
     display,
     interpolated,
+    brush,
   ]);
 
   /** Pointer position in nominal target millimetres. */
@@ -1306,6 +1336,13 @@ export default function TargetView({
             tapStart.current = null;
           }}
           data-trace-points={trace?.points ?? 0}
+          data-brush-segments={
+            brush
+              ? (trace?.segments ?? []).filter(
+                  (segment) => segment.from.t_us >= brush.from_us && segment.from.t_us <= brush.to_us,
+                ).length
+              : 0
+          }
           data-trace-first-us={trace?.first_t_us ?? ''}
           data-trace-last-us={trace?.last_t_us ?? ''}
           data-trace-shot-us={trace?.shot_t_us ?? ''}

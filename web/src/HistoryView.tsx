@@ -27,6 +27,7 @@ import { t } from './i18n';
 import { conditionLines } from './sessionMeta';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
+import { brushMetrics, type BrushWindow } from './laneData';
 import SessionStats from './SessionStats';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
@@ -133,6 +134,8 @@ export default function HistoryView({
   const [preferences] = useAnalysisPreferences();
   const [metricRows, setMetricRows] = useState<MetricCollection | null>(null);
   const [seekAt, setSeekAt] = useState<number | null>(null);
+  const [playheadUs, setPlayheadUs] = useState<number | null>(null);
+  const [brush, setBrush] = useState<BrushWindow | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
@@ -268,6 +271,7 @@ export default function HistoryView({
   const sessionStatus = detail?.snapshot.status;
   useEffect(() => {
     setSeekAt(null);
+    setBrush(null);
   }, [sessionId, shotNumber]);
   useEffect(() => {
     // Metric rows are matched by shot number; never mix two sessions.
@@ -299,6 +303,10 @@ export default function HistoryView({
     revision: `${recordingRevision}:${reload}`,
   });
   const { shot, trace, live: recordedLive, model } = recorded;
+  const windowMetrics = useMemo(
+    () => (brush && shot && detail?.target ? brushMetrics(shot.points, detail.target, brush) : null),
+    [brush, shot, detail?.target],
+  );
   useEffect(() => {
     if (recorded.error) setError(recorded.error);
   }, [recorded.error]);
@@ -779,6 +787,8 @@ export default function HistoryView({
                   selectedShotNumber={shotNumber}
                   shots={counted}
                   externalPlayhead={seekAt}
+                  onPlayheadChange={setPlayheadUs}
+                  brush={brush}
                   {...recordedRenderers(model, detail.target)}
                   autoPlay={resumeReplay}
                   onPlayingChange={(playing) => {
@@ -831,7 +841,58 @@ export default function HistoryView({
                 shift={shot?.shift}
                 onSeek={setSeekAt}
                 onShot={selectShot}
+                lanes={
+                  shot && detail
+                    ? {
+                        shotUs: shot.shot.t_us,
+                        audio: shot.audio ?? null,
+                        target: detail.target,
+                        projectileMm: detail.target.default_projectile_diameter_mm,
+                        playheadUs,
+                        brush,
+                        onBrush: setBrush,
+                      }
+                    : undefined
+                }
               />
+              {shot && brush && (
+                <section className="brush-metrics" aria-label={t('lanes.brush')}>
+                  <header>
+                    <h3>{t('lanes.brush')}</h3>
+                    <span>
+                      {t('lanes.brushRange', {
+                        from: ((brush.from_us - shot.shot.t_us) / 1_000_000).toFixed(2),
+                        to: ((brush.to_us - shot.shot.t_us) / 1_000_000).toFixed(2),
+                      })}
+                    </span>
+                    <button className="button button-secondary" onClick={() => setBrush(null)}>
+                      {t('lanes.clearBrush')}
+                    </button>
+                  </header>
+                  {windowMetrics && windowMetrics.covered_ms > 0 ? (
+                    <dl className="analysis-stats">
+                      <div>
+                        <dt>{t('lanes.meanDistance')}</dt>
+                        <dd>{formatMetric(windowMetrics.mean_distance_mm, 'mm')}</dd>
+                      </div>
+                      <div>
+                        <dt>{t('lanes.inTen')}</dt>
+                        <dd>{formatMetric(windowMetrics.p10_pct, '%')}</dd>
+                      </div>
+                      <div>
+                        <dt>{t('lanes.meanSpeed')}</dt>
+                        <dd>{formatMetric(windowMetrics.speed_mm_s, 'mm/s')}</dd>
+                      </div>
+                      <div>
+                        <dt>{t('lanes.length')}</dt>
+                        <dd>{formatMetric(windowMetrics.length_mm, 'mm')}</dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <p className="history-empty">{t('lanes.noSamples')}</p>
+                  )}
+                </section>
+              )}
               {shot && preferences.show_raw_metrics && (
                 <dl className="analysis-stats" aria-label={t('history.shotTraceAnalysis')}>
                   <div>

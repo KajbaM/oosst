@@ -146,22 +146,19 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
   await expect(page.locator('[aria-label="Shot trace analysis"]')).toContainText('Raw speed');
   await expect(page.locator('[aria-label="Selected shot metrics"]')).toContainText('10.5 hold');
   await expect(page.locator('[aria-label="Selected shot metrics"]')).not.toContainText('Aiming time');
-  for (const graph of [
-    'Score vs time',
-    'Distance from center',
-    'Speed',
-    'X / Y position',
-    'Aim score',
-    'Shot timing shift',
-    'Shot intervals',
-  ]) {
+  for (const graph of ['Score vs time', 'Aim score', 'Shot timing shift', 'Shot intervals']) {
     await expect(page.getByRole('region', { name: `${graph} graph`, exact: true })).toBeVisible();
+  }
+  // The per-shot graphs are synchronised timeline lanes (FR-REP-003).
+  for (const lane of ['Distance from center', 'Speed', 'X / Y position', 'Audio envelope']) {
+    await expect(page.getByRole('region', { name: `${lane} lane`, exact: true })).toBeVisible();
   }
   const speedGraph = page.getByRole('img', { name: 'Speed plotted data' });
   await speedGraph.scrollIntoViewIfNeeded();
   const graphBounds = await speedGraph.boundingBox();
   if (!graphBounds) throw new Error('Speed plot bounds missing');
-  await page.mouse.move(graphBounds.x + graphBounds.width * 0.6, graphBounds.y + 80);
+  // A click on a lane moves the replay.
+  await page.mouse.click(graphBounds.x + graphBounds.width * 0.6, graphBounds.y + 60);
   await expect(canvas).not.toHaveAttribute('data-replay-us', '');
   await page.getByRole('button', { name: 'Show complete trace' }).click();
   await page.getByRole('button', { name: 'Replay shot 2', exact: true }).click();

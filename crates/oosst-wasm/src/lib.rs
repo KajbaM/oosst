@@ -369,6 +369,40 @@ pub fn correlation_json(xs_json: &str, ys_json: &str, min_n: u32) -> String {
     answer.to_string()
 }
 
+/// Metrics of a brushed time window of a recorded trace (FR-MET-010).
+/// `points_json` is the trace points of the shot detail; the times are
+/// absolute µs. Uses the schema default of `metrics.speed_smoothing_ms`.
+/// Returns `{ok: true, result}` or `{ok: false, message}`.
+#[wasm_bindgen]
+pub fn window_metrics_json(
+    points_json: &str,
+    target_json: &str,
+    from_us: f64,
+    to_us: f64,
+) -> String {
+    let parsed = serde_json::from_str::<Vec<oosst_core::trace::TracePoint>>(points_json)
+        .map_err(|e| e.to_string())
+        .and_then(|points| {
+            serde_json::from_str::<oosst_core::Target>(target_json)
+                .map(|target| (points, target))
+                .map_err(|e| e.to_string())
+        });
+    let answer = match parsed {
+        Ok((points, target)) => serde_json::json!({
+            "ok": true,
+            "result": oosst_core::metrics::window_metrics(
+                &points,
+                &target,
+                from_us as i64,
+                to_us as i64,
+                oosst_core::metrics::MetricParams::default().speed_smoothing_ms,
+            ),
+        }),
+        Err(message) => serde_json::json!({"ok": false, "message": message}),
+    };
+    answer.to_string()
+}
+
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
@@ -644,6 +678,26 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_met_010_wasm_window_metrics() {
+        let points: Vec<serde_json::Value> = (0..=200)
+            .map(|i| serde_json::json!({"x_mm": 0.0, "y_mm": 0.0, "t_us": i * 10_000, "seq": i, "break_before": i == 0}))
+            .collect();
+        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json");
+        let answer: serde_json::Value = serde_json::from_str(&super::window_metrics_json(
+            &serde_json::to_string(&points).expect("points"),
+            target,
+            1_000_000.0,
+            2_000_000.0,
+        ))
+        .expect("JSON");
+        assert_eq!(answer["ok"], true);
+        assert_eq!(answer["result"]["mean_distance_mm"], 0.0);
+        assert_eq!(answer["result"]["p10_pct"], 100.0);
+        let bad: serde_json::Value =
+            serde_json::from_str(&super::window_metrics_json("x", target, 0.0, 1.0)).expect("JSON");
+        assert_eq!(bad["ok"], false);
+    }
     #[test]
     fn fr_met_006_wasm_correlation_matches_the_core() {
         let answer: serde_json::Value =

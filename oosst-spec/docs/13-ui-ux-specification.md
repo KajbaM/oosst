@@ -329,6 +329,7 @@ Implementation notes (FR-REP-009):
 Interactions:
 - Zoom and pan on the time axis.
 - **Brush selection** of a time window. It shows metrics for that window (mean distance, % in 10, speed, length) and highlights the window on the target.
+- *Implementation (2026-11-20, FR-EXT-004, FR-REP-003, FR-MET-010):* the History shot view draws the lanes with one generic lane component (`TimelineLanes`). The lanes share one time range: a zoom or a pan on one lane changes all lanes. Ctrl or Shift with the mouse wheel zooms around the pointer; a plain wheel scrolls the page. Buttons zoom in, zoom out, pan left, pan right and reset. A click seeks the replay. A drag selects the brush window, and "Clear selection" removes it. The replay playhead is a line on each lane. The distance lane has the 10-ring and 9-ring reference lines of the live distance graph. The audio lane shows the envelope in dBFS with a marker per sound decision. The window metrics come from the core (`metrics::window_metrics`) with the schema default of `metrics.speed_smoothing_ms`.
 
 ### 6.3 Analysis tabs
 Tabs (shortcuts Alt+1…Alt+9; SCATT F4–F11 equivalents; `11` §5):

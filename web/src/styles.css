@@ -865,6 +865,34 @@ button {
   font-size: 9px;
   color: #94a18f;
 }
+.timeline-lanes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+}
+.timeline-lanes-help {
+  font-size: 10px;
+  color: var(--muted, #94a18f);
+}
+.timeline-lane {
+  padding: 8px 0;
+}
+.brush-metrics {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.brush-metrics header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.brush-metrics h3 {
+  font-size: 12px;
+  margin: 0;
+}
 .plot-host {
   width: 100%;
   min-width: 0;

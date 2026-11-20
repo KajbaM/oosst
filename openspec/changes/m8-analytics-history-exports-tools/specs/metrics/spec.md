@@ -17,12 +17,3 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
-
-### Requirement: FR-MET-010 Metrics for a brushed time window in the timeline
-The system SHALL satisfy this requirement: Metrics for a brushed time window in the timeline.
-
-Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
