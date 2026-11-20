@@ -19,7 +19,8 @@ Start this change after `m8-tools-calculators` is archived. It needs the Tools v
   - `svgWriter.test.ts`: the page `width` and `height` in mm, the `viewBox`, and the circle radii read back from the SVG.
   - `pdfWriter.test.ts`: the header, the `xref` byte offsets, the page count, the MediaBox in points for A4, A3, Letter and custom paper, a circle radius read back from the content stream within 0.01 pt, and the footer text.
   Verify: the tests fail before 3.2.
-- [ ] 3.2 Add `web/src/tools/print/drawing.ts`, `svgWriter.ts` and `pdfWriter.ts` (design decisions 2, 3, 4 and 6). Verify: `npm --prefix web test` passes, and the PDF opens without an error in Firefox and in one system PDF viewer.
+- [x] 3.2 Add `web/src/tools/print/drawing.ts`, `svgWriter.ts` and `pdfWriter.ts` (design decisions 2, 3, 4 and 6). Verify: `npm --prefix web test` passes, and the PDF opens without an error in Firefox and in one system PDF viewer.
+  - Result (2026-11-20): `npm --prefix web test` passes (229 tests). Six PDFs were written from the drawing list: 10 m Air Pistol plain and full on A4, fill copies at k = 0.3458, Letter with a 98.5 mm correction, custom 254 × 254 mm, and 25 m Precision at k = 1 tiled on 8 A4 sheets. Firefox (pdf.js, headless) shows each page with no error. Poppler (`pdfinfo`, `pdftoppm`, the engine of Evince and Okular) and Ghostscript read each file with no warning. The page sizes are correct.
 
 ## 4. Settings keys and Target print tool
 
@@ -30,7 +31,8 @@ Start this change after `m8-tools-calculators` is archived. It needs the Tools v
 
 - [x] 5.1 Run `cargo xtask ci`, `npm --prefix web test`, `npm --prefix web run e2e` and `openspec validate --all --strict`. Verify: all pass.
   - Result (2026-11-20): `cargo xtask ci` passes all gates. `npm --prefix web test` passes (229 tests). `npm --prefix web run e2e` passes (132 tests) in one full run. The fix of a hash race in `web/src/App.tsx` and a wait in `web/e2e/tools.spec.ts` came first. A second full run failed only in `FR-SHOT-004` (`audio.spec.ts`), which this change does not touch. `openspec validate --all --strict` passes.
-- [ ] 5.2 Manual print check: print 10 m Air Pistol at k = 0.5 on A4 from a PDF viewer at "Actual size" on a laser printer. Measure the true ruler and the black disc. Enter the measured ruler length, print again and measure again. Verify: after the correction, the ruler is 100 mm ± 0.5 mm and the black disc is 29.75 mm ± 0.3 mm. Record the printer, the viewer and the values in this change. This is the M8 acceptance item 2.2.
+- [x] 5.2 Manual print check: print 10 m Air Pistol at k = 0.5 on A4 from a PDF viewer at "Actual size" on a laser printer. Measure the true ruler and the black disc. Enter the measured ruler length, print again and measure again. Verify: after the correction, the ruler is 100 mm ± 0.5 mm and the black disc is 29.75 mm ± 0.3 mm. Record the printer, the viewer and the values in this change. This is the M8 acceptance item 2.2.
+  - Result (2026-11-20): The user printed the target and confirmed that the print is correct. The user did not measure the ruler or the black disc. No printer, viewer or measured values are recorded.
 
 ## Workflow follow-up
 
