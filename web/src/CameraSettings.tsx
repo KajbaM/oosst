@@ -11,6 +11,7 @@ import EquipmentProfiles from './EquipmentProfiles';
 import PresetLibrary from './PresetLibrary';
 import StationSettings from './StationSettings';
 import SettingsTransfer from './SettingsTransfer';
+import ScoringMetricsSettings from './ScoringMetricsSettings';
 import TargetLibrary from './TargetLibrary';
 import CameraPreview from './CameraPreview';
 import { type DebugView } from './PreviewDebugOverlay';
@@ -829,6 +830,7 @@ export default function CameraSettings({
       <EquipmentProfiles />
       <PresetLibrary />
       <StationSettings />
+      <ScoringMetricsSettings />
       <SettingsTransfer />
       <TargetLibrary />
       {sections.network && <NetworkSettings />}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
 import { requestJson } from './api';
+import { publishAppSettings } from './appSettings';
 import { hasMessage, t } from './i18n';
 import {
   formDraft,
@@ -92,6 +93,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
         if (!active) return;
         setSaved(app.settings);
         setSources(app.sources ?? {});
+        publishAppSettings(app.settings);
         setDraft(formDraft(fields, app.settings));
       })
       .catch(
@@ -118,6 +120,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
       );
       setSaved(result.settings);
       setSources(result.sources ?? {});
+      publishAppSettings(result.settings);
       setDraft(formDraft(fields, result.settings));
       setApplied(true);
     } catch (reason) {

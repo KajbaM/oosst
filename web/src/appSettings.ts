@@ -1,0 +1,64 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { requestJson } from './api';
+import { defaultAt } from './settingsSchema';
+
+/**
+ * The effective station settings for the views (FR-SET-006, docs/14 §6).
+ * One read of `GET /api/v1/settings/app`; the settings forms publish the
+ * answer of each apply. Before the read, a key has its schema default (A3).
+ */
+
+let settings: unknown = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Stores new effective settings and tells each view. */
+export function publishAppSettings(value: unknown): void {
+  settings = value;
+  for (const listener of listeners) listener();
+}
+
+/** Reads the settings once; a failed read keeps the schema defaults. */
+export function loadAppSettings(): Promise<void> {
+  loading ??= requestJson<{ settings: unknown }>('/api/v1/settings/app')
+    .then((answer) => publishAppSettings(answer.settings))
+    .catch(() => {
+      loading = null;
+    });
+  return loading;
+}
+
+/** The value at a dotted key of the settings, or `undefined`. */
+export function valueAt(value: unknown, path: string): unknown {
+  let node = value;
+  for (const part of path.split('.')) {
+    if (typeof node !== 'object' || node === null) return undefined;
+    node = (node as Record<string, unknown>)[part];
+  }
+  return node;
+}
+
+/** The station value of `path`, or its schema default. */
+export function appSetting<T>(path: string): T {
+  const value = valueAt(settings, path);
+  return value === undefined ? defaultAt<T>(path) : (value as T);
+}
+
+/** The station value of `path` for a view; updates after each apply. */
+export function useAppSetting<T>(path: string): T {
+  useEffect(() => {
+    void loadAppSettings();
+  }, []);
+  return useSyncExternalStore(subscribe, () => appSetting<T>(path));
+}
+
+/** Test helper: forget the stored settings. */
+export function resetAppSettings(): void {
+  settings = null;
+  loading = null;
+}

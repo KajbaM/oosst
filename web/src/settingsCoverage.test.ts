@@ -98,14 +98,9 @@ const gap = (reason: string): Exemption => ({ kind: 'gap', reason });
 const flow = (reason: string): Exemption => ({ kind: 'flow', reason });
 
 const NOT_READ = 'No part of the station or the UI reads this key yet.';
-const ANALYSIS = 'No analysis view reads this key yet. History uses the view setting `analysis.preferences`.';
 const CAMERA_STORE =
   'The Camera page sets the device, the mode and the driver controls in the camera store of the ' +
   'equipment profile (docs/13 §7.1). The station does not read this schema key yet.';
-const METRICS =
-  'The station calculates the shot metrics with the session value of this key (FR-MET-002). ' +
-  'The Settings page has no control for it yet (FR-SET-006). History sets its control time in the ' +
-  'view setting `analysis.preferences`.';
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Camera preview, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
@@ -123,11 +118,6 @@ const START =
  * out of this list when a control for it is added (the test refuses both).
  */
 const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
-  'analysis.aiming_time_bucket_s': gap(ANALYSIS),
-  'analysis.min_n_correlation': gap(ANALYSIS),
-  'analysis.moving_average_window': gap(ANALYSIS),
-  'analysis.probability.samples': gap(ANALYSIS),
-  'analysis.probability.sigma_ammo_mm': gap(ANALYSIS),
   'audio.channel_mode': gap(NOT_READ),
   'calibration.hole_detection.enabled': gap(`Hole detection is not implemented. ${NOT_READ}`),
   'calibration.hole_detection.k': gap(`Hole detection is not implemented. ${NOT_READ}`),
@@ -158,14 +148,9 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'lens.focal_px': gap(LENS_CALIBRATION),
   'lens.k1': gap(LENS_CALIBRATION),
   'lens.pixel_pitch_mm': gap(LENS_CALCULATOR),
-  'metrics.aiming_zone': gap(METRICS),
-  'metrics.control_time_ms': gap(METRICS),
-  'metrics.da_mode': gap(METRICS),
-  'metrics.followthrough_ms': gap(METRICS),
-  'metrics.release_quality_weights': gap(METRICS),
-  'metrics.s2_window_ms': gap(METRICS),
-  'metrics.speed_smoothing_ms': gap(METRICS),
-  'metrics.ten_a_center': gap(METRICS),
+  'metrics.release_quality_weights': gap(
+    'The weights are one object setting (`x-leaf`). The generic settings form has no object editor yet (FR-SET-006).',
+  ),
   'network.aim_replay_buffer_s': gap(NOT_READ),
   'network.client_queue_max_mb': gap(NOT_READ),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),

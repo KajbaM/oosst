@@ -7,7 +7,7 @@ import { statisticsShotsJson } from './GroupStatistics';
 import { statisticsShots } from './shotNumbers';
 import { t } from './i18n';
 import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
-import { defaultAt } from './settingsSchema';
+import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
 import type { Shot, Target } from './types';
 
@@ -141,6 +141,8 @@ export default function ScopeGraphs({
     };
     return stats.metrics.find((metric) => metric.key === 'coord_slope_mm_s') ?? null;
   }, [shots, rows]);
+  const sigma = useAppSetting<number>('analysis.probability.sigma_ammo_mm');
+  const samples = useAppSetting<number>('analysis.probability.samples');
   const chance = useMemo(
     () =>
       tab === 'probability'
@@ -148,13 +150,13 @@ export default function ScopeGraphs({
             probability_json(
               JSON.stringify(shots.map((shot) => [shot.x_mm, shot.y_mm])),
               targetJson,
-              defaultAt<number>('analysis.probability.sigma_ammo_mm'),
-              defaultAt<number>('analysis.probability.samples'),
+              sigma,
+              samples,
               1,
             ),
           )
         : null,
-    [tab, shots, targetJson],
+    [tab, shots, targetJson, sigma, samples],
   );
   const curves = scope?.curves;
   // The model has the same grid as the scope (docs/11 §5).

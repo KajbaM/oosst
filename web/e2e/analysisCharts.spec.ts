@@ -173,3 +173,39 @@ test('FR-REP-006 FR-MET-006 History charts: correlation, histogram, score by aim
   await charts.getByLabel('Chart').selectOption('intervals');
   await expect(charts).toHaveAttribute('data-points', '6');
 });
+
+test('FR-SET-006 metrics and analysis settings forms change the History charts', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await mockHistory(page, []);
+  // The settings answers are mocked, so the shared station keeps its settings.
+  let minN: number | null = null;
+  await page.route('**/api/v1/settings/app', async (route) => {
+    const answer = (await (await route.fetch({ method: 'GET' })).json()) as {
+      settings: { analysis: Record<string, unknown> };
+    };
+    if (route.request().method() === 'PATCH') {
+      const patch = route.request().postDataJSON() as { analysis?: { min_n_correlation?: number } };
+      minN = patch.analysis?.min_n_correlation ?? minN;
+    }
+    if (minN !== null) answer.settings.analysis.min_n_correlation = minN;
+    return route.fulfill({ json: { ...answer, sources: {} } });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('form', { name: 'Metrics' }).locator('[data-setting-key]')).toHaveCount(7);
+  const analysisForm = page.getByRole('form', { name: 'Analysis' });
+  await analysisForm.locator('[data-setting-key="analysis.min_n_correlation"]').fill('3');
+  await analysisForm.getByRole('button', { name: 'Apply' }).click();
+  await expect(analysisForm.getByRole('status')).toBeVisible();
+  expect(minN).toBe(3);
+  // History uses the new minimum without a reload: match series 1 of phase 2 has 3 shots.
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  const scope = page.getByRole('region', { name: 'Session statistics dashboard' }).getByLabel('Scope');
+  const series = scope.locator('option', { hasText: /Phase 2, .*series 1$/ });
+  await scope.selectOption((await series.getAttribute('value')) ?? '');
+  const charts = page.getByRole('region', { name: 'Charts' });
+  await expect(charts.locator('.analysis-charts-caption')).toContainText('n = 3');
+  await expect(charts.locator('.analysis-charts-caption')).not.toContainText('at least');
+});

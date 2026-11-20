@@ -206,6 +206,28 @@ export const SETTINGS_FORM_GROUPS = [
     ],
   },
   {
+    id: 'metrics',
+    paths: [
+      'metrics.control_time_ms',
+      'metrics.followthrough_ms',
+      'metrics.aiming_zone',
+      'metrics.da_mode',
+      'metrics.ten_a_center',
+      'metrics.s2_window_ms',
+      'metrics.speed_smoothing_ms',
+    ],
+  },
+  {
+    id: 'analysis',
+    paths: [
+      'analysis.min_n_correlation',
+      'analysis.moving_average_window',
+      'analysis.aiming_time_bucket_s',
+      'analysis.probability.samples',
+      'analysis.probability.sigma_ammo_mm',
+    ],
+  },
+  {
     id: 'station',
     paths: ['station.lane_name', 'station.lane_number', 'network.pairing_ttl_s', 'coach.quick_tags'],
   },

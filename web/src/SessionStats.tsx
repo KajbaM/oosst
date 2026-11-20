@@ -7,7 +7,7 @@ import { MetricAveragesTable, statisticsShotsJson, TraceGroupTiles } from './Gro
 import { formatScore } from './score';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
-import { defaultAt } from './settingsSchema';
+import { useAppSetting } from './appSettings';
 import { scopeOptions, scopedShots } from './statsScope';
 import { recordLabel } from './shotNumbers';
 import type { Shot, ShotKind } from './types';
@@ -381,6 +381,7 @@ export default function SessionStats({
   useEffect(() => {
     scopeListener.current?.(scopeShotsRef.current);
   }, [scopeNumbers, shotsJson]);
+  const movingWindow = useAppSetting<number>('analysis.moving_average_window');
   const metricTrend = useMemo(() => {
     if (trendMetric === 'score' || !metrics) return null;
     const inScope = new Set(scopeNumbers.split(',').map(Number));
@@ -390,9 +391,7 @@ export default function SessionStats({
         const value = row.metrics[trendMetric];
         return [row.number, typeof value === 'number' ? value : null];
       });
-    const answer = JSON.parse(
-      metric_trend_json(JSON.stringify(points), defaultAt<number>('analysis.moving_average_window')),
-    ) as
+    const answer = JSON.parse(metric_trend_json(JSON.stringify(points), movingWindow)) as
       | {
           ok: true;
           result: {
@@ -404,7 +403,7 @@ export default function SessionStats({
         }
       | { ok: false };
     return answer.ok ? answer.result : null;
-  }, [trendMetric, metrics, scopeNumbers]);
+  }, [trendMetric, metrics, scopeNumbers, movingWindow]);
   if (!('statistics' in result) || !result.statistics) {
     return (
       <div className="settings-warning" role="alert">

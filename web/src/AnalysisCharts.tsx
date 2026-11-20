@@ -5,7 +5,7 @@ import { bucket_means_json, correlation_json, histogram_json } from '../pkg/ooss
 import { metricDefinitions } from './analysisPreferences';
 import { chartPairs, chartValues, type MetricRows } from './chartData';
 import { t } from './i18n';
-import { defaultAt } from './settingsSchema';
+import { useAppSetting } from './appSettings';
 import type { Shot } from './types';
 
 type ChartKind = 'correlation' | 'histogram' | 'buckets' | 'intervals';
@@ -93,8 +93,8 @@ export default function AnalysisCharts({ shots, rows }: { shots: Shot[]; rows: M
     ...definitions.map((d) => ({ key: d.key, label: d.label })),
   ];
   const nameOf = (key: string) => keys.find((item) => item.key === key)?.label ?? key;
-  const minN = defaultAt<number>('analysis.min_n_correlation');
-  const bucket = defaultAt<number>('analysis.aiming_time_bucket_s');
+  const minN = useAppSetting<number>('analysis.min_n_correlation');
+  const bucket = useAppSetting<number>('analysis.aiming_time_bucket_s');
   const view = useMemo(() => {
     if (kind === 'histogram') {
       const values = chartValues(shots, rows, histKey);
