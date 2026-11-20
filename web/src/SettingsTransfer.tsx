@@ -1,0 +1,147 @@
+import { Download, FileJson, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { authHeaders, errorMessage, requestJson } from './api';
+import './Library.css';
+import { t } from './i18n';
+import { importProblems, isImportPlan, planLines, type ImportPlan } from './importPlan';
+
+/**
+ * Settings file export and import (FR-SET-011, docs/13 §7, docs/16 §7). The
+ * import checks the file with a dry run and applies it after a confirmation.
+ */
+export default function SettingsTransfer() {
+  const [equipment, setEquipment] = useState(false);
+  const [pending, setPending] = useState<{ text: string; plan: ImportPlan } | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function exportFile() {
+    setProblems([]);
+    setStatus('');
+    try {
+      const response = await fetch(`/api/v1/settings/export${equipment ? '?equipment=true' : ''}`, {
+        headers: authHeaders(),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'oosst-settings.json';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setProblems([errorMessage(reason)]);
+    }
+  }
+
+  async function check(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    setProblems([]);
+    setStatus('');
+    setPending(null);
+    const text = await file.text();
+    try {
+      JSON.parse(text);
+    } catch {
+      setProblems([t('settingsFile.notJson')]);
+      return;
+    }
+    setBusy(true);
+    try {
+      const plan = await requestJson<unknown>('/api/v1/settings/import?dry_run=true', {
+        method: 'POST',
+        body: text,
+      });
+      if (!isImportPlan(plan)) throw new Error(t('settingsFile.badAnswer'));
+      setPending({ text, plan });
+    } catch (reason) {
+      setProblems(importProblems(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      await requestJson<unknown>('/api/v1/settings/import', { method: 'POST', body: pending.text });
+      setPending(null);
+      setStatus(t('settingsFile.imported'));
+    } catch (reason) {
+      setProblems(importProblems(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="settings-band settings-file" aria-label={t('settingsFile.title')}>
+      <div className="settings-section-heading">
+        <span className="settings-section-icon">
+          <FileJson size={17} />
+        </span>
+        <div>
+          <span className="eyebrow">{t('settingsFile.eyebrow')}</span>
+          <h2>{t('settingsFile.title')}</h2>
+        </div>
+      </div>
+      <div className="settings-file-actions">
+        <label>
+          <input
+            type="checkbox"
+            checked={equipment}
+            onChange={(event) => setEquipment(event.target.checked)}
+          />
+          {t('settingsFile.includeEquipment')}
+        </label>
+        <button className="button button-secondary" onClick={() => void exportFile()}>
+          <Download size={15} /> {t('settingsFile.export')}
+        </button>
+        <label className={`button button-secondary library-import${busy ? ' disabled' : ''}`}>
+          <Upload size={15} /> {t('settingsFile.import')}
+          <input
+            type="file"
+            accept="application/json,.json"
+            aria-label={t('settingsFile.import')}
+            disabled={busy}
+            onChange={(event) => void check(event.currentTarget)}
+          />
+        </label>
+      </div>
+      {pending && (
+        <div className="settings-file-plan" role="dialog" aria-label={t('settingsFile.confirmTitle')}>
+          <p>{t('settingsFile.confirmText')}</p>
+          <ul>
+            {planLines(pending.plan).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <div className="library-form-actions">
+            <button className="button button-secondary" onClick={() => setPending(null)}>
+              {t('settingsFile.cancel')}
+            </button>
+            <button className="button button-primary" disabled={busy} onClick={() => void confirm()}>
+              {t('settingsFile.confirm')}
+            </button>
+          </div>
+        </div>
+      )}
+      {problems.length > 0 && (
+        <ul className="settings-file-problems" role="alert">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      )}
+      {status && (
+        <p className="settings-file-status" role="status">
+          {status}
+        </p>
+      )}
+    </section>
+  );
+}

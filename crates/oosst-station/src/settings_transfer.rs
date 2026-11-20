@@ -1,0 +1,399 @@
+//! Settings file export and import (FR-SET-011, docs/16 §7, docs/17 §4.2).
+//!
+//! - `GET /api/v1/settings/export[?equipment=true]`: one JSON file with the
+//!   app settings layer, the custom and imported presets and, on request,
+//!   the equipment profiles. No camera device settings and no pairing data.
+//! - `POST /api/v1/settings/import[?dry_run=true]`: validates the whole file
+//!   first. A file with a problem changes nothing (400 `invalid_args`, every
+//!   problem in `details.problems`). A valid file replaces the app settings
+//!   layer and adds the presets and profiles that are not stored yet.
+
+use crate::history::equipment::EquipmentPatch;
+use crate::history::mode_presets::NewPreset;
+use crate::shooters_api::{blocking, ApiError};
+use crate::{access, presets, AppState};
+use axum::{
+    extract::{Query, State},
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
+    Extension, Json,
+};
+use oosst_core::settings::Settings;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+
+/// Schema id of the settings file (A12).
+pub const EXPORT_SCHEMA: &str = "oosst.settings_export.v1";
+
+/// Profile fields in the file. The id, the shooter, the sound fingerprints
+/// and the timestamps belong to one computer.
+const PROFILE_FIELDS: [&str; 7] = [
+    "name",
+    "gun_type",
+    "projectile_mm",
+    "notes",
+    "camera",
+    "detection",
+    "audio",
+];
+
+/// Settings keys of one computer: the file never has them, and an import
+/// keeps the current values.
+const LOCAL_KEYS: [(&str, &str); 2] = [("camera", "device_id"), ("audio", "device_id")];
+
+/// The settings layer without the keys of one computer.
+fn portable(mut settings: Value) -> Value {
+    for (group, key) in LOCAL_KEYS {
+        if let Some(object) = settings.get_mut(group).and_then(Value::as_object_mut) {
+            object.remove(key);
+        }
+    }
+    settings
+}
+
+/// `settings` with the local keys of `base`.
+fn with_local(mut settings: Value, base: &Value) -> Value {
+    for (group, key) in LOCAL_KEYS {
+        let current = base[group][key].clone();
+        if let Some(object) = settings.get_mut(group).and_then(Value::as_object_mut) {
+            object.insert(key.to_owned(), current);
+        } else if let Some(root) = settings.as_object_mut() {
+            root.insert(group.to_owned(), json!({ key: current }));
+        }
+    }
+    settings
+}
+
+#[derive(Deserialize, Default)]
+pub struct ExportQuery {
+    #[serde(default)]
+    equipment: bool,
+}
+
+#[derive(Deserialize, Default)]
+pub struct ImportQuery {
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// The RFC 7386 patch that turns `old` into `new`.
+pub fn merge_diff(old: &Value, new: &Value) -> Value {
+    match (old, new) {
+        (Value::Object(old), Value::Object(new)) => {
+            let mut out = Map::new();
+            for (key, value) in new {
+                match old.get(key) {
+                    Some(previous) if previous == value => {}
+                    Some(previous) if previous.is_object() && value.is_object() => {
+                        out.insert(key.clone(), merge_diff(previous, value));
+                    }
+                    _ => {
+                        out.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+            for key in old.keys() {
+                if !new.contains_key(key) {
+                    out.insert(key.clone(), Value::Null);
+                }
+            }
+            Value::Object(out)
+        }
+        _ => new.clone(),
+    }
+}
+
+/// Dotted keys of the leaves of a merge patch, sorted.
+pub fn patch_keys(patch: &Value) -> Vec<String> {
+    fn walk(prefix: &str, value: &Value, out: &mut BTreeSet<String>) {
+        match value {
+            Value::Object(map) if !map.is_empty() => {
+                for (key, child) in map {
+                    let path = if prefix.is_empty() {
+                        key.clone()
+                    } else {
+                        format!("{prefix}.{key}")
+                    };
+                    walk(&path, child, out);
+                }
+            }
+            _ if !prefix.is_empty() => {
+                out.insert(prefix.to_owned());
+            }
+            _ => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk("", patch, &mut out);
+    out.into_iter().collect()
+}
+
+/// The fields of a profile row that go into the file.
+fn profile_fields(row: &Value) -> Value {
+    let mut out = Map::new();
+    for key in PROFILE_FIELDS {
+        out.insert(key.to_owned(), row.get(key).cloned().unwrap_or(Value::Null));
+    }
+    Value::Object(out)
+}
+
+/// A preset document without its id, for the duplicate check.
+fn without_id(mut document: Value) -> Value {
+    if let Some(object) = document.as_object_mut() {
+        object.remove("id");
+    }
+    document
+}
+
+fn now_utc() -> String {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default();
+    crate::history::utc_from_unix_ms(ms)
+}
+
+async fn stored_presets(state: &AppState) -> Result<Vec<Value>, ApiError> {
+    let Some(history) = state.history.clone() else {
+        return Ok(Vec::new());
+    };
+    blocking(move || history.mode_presets()).await
+}
+
+async fn stored_profiles(state: &AppState) -> Result<Vec<Value>, ApiError> {
+    let Some(history) = state.history.clone() else {
+        return Ok(Vec::new());
+    };
+    blocking(move || history.equipment_list()).await
+}
+
+/// `GET /api/v1/settings/export` (FR-SET-011).
+pub async fn export(
+    State(state): State<AppState>,
+    Query(query): Query<ExportQuery>,
+) -> Result<Response, ApiError> {
+    let presets: Vec<Value> = stored_presets(&state)
+        .await?
+        .into_iter()
+        .map(|row| row["preset"].clone())
+        .collect();
+    let mut file = json!({
+        "schema": EXPORT_SCHEMA,
+        "core_version": oosst_core::VERSION,
+        "exported_utc": now_utc(),
+        "settings": portable(serde_json::to_value(&*state.app_settings.base()).unwrap_or(Value::Null)),
+        "presets": presets,
+    });
+    if query.equipment {
+        let profiles: Vec<Value> = stored_profiles(&state)
+            .await?
+            .iter()
+            .map(profile_fields)
+            .collect();
+        file["equipment"] = Value::Array(profiles);
+    }
+    Ok((
+        [(
+            header::CONTENT_DISPOSITION,
+            "attachment; filename=\"oosst-settings.json\"",
+        )],
+        Json(file),
+    )
+        .into_response())
+}
+
+/// What a valid file adds.
+struct Plan {
+    diff: Value,
+    presets: Vec<NewPreset>,
+    preset_skip: usize,
+    profiles: Vec<EquipmentPatch>,
+    profile_skip: usize,
+}
+
+fn refused(problems: Vec<String>) -> ApiError {
+    let mut error = ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "invalid_args",
+        format!("The settings file has {} problem(s)", problems.len()),
+    );
+    error.details = json!({ "problems": problems });
+    error
+}
+
+/// Validates the whole file; collects every problem (design decision 3).
+fn plan(
+    file: &Value,
+    base: &Settings,
+    presets_stored: &[Value],
+    profiles_stored: &[Value],
+) -> Result<Plan, Vec<String>> {
+    let mut problems = Vec::new();
+    if file["schema"].as_str() != Some(EXPORT_SCHEMA) {
+        problems.push(format!(
+            "schema: expected `{EXPORT_SCHEMA}`, found {}",
+            file["schema"]
+        ));
+    }
+    let base_value = serde_json::to_value(base).unwrap_or(Value::Null);
+    let diff = match file.get("settings") {
+        Some(settings @ Value::Object(_)) => {
+            // The file is a full layer over the defaults (forward compatible).
+            match Settings::default().apply_patch(&with_local(settings.clone(), &base_value)) {
+                Ok(next) => merge_diff(
+                    &base_value,
+                    &serde_json::to_value(next).unwrap_or(Value::Null),
+                ),
+                Err(error) => {
+                    problems.extend(error.0.into_iter().map(|text| format!("settings: {text}")));
+                    json!({})
+                }
+            }
+        }
+        _ => {
+            problems.push("settings: must be an object".to_owned());
+            json!({})
+        }
+    };
+    let stored: Vec<Value> = presets_stored
+        .iter()
+        .map(|row| without_id(row["preset"].clone()))
+        .collect();
+    let mut presets_new = Vec::new();
+    let mut preset_skip = 0;
+    for (index, document) in file["presets"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+    {
+        let id = presets::custom_id();
+        match presets::checked(document.clone(), &id) {
+            Ok((preset, text)) => {
+                let canonical = without_id(serde_json::from_str(&text).unwrap_or(Value::Null));
+                if stored.contains(&canonical) {
+                    preset_skip += 1;
+                } else {
+                    presets_new.push(NewPreset {
+                        id,
+                        name: preset.name,
+                        source: "imported",
+                        json: text,
+                    });
+                }
+            }
+            Err(error) => problems.push(format!("presets[{index}]: {error}")),
+        }
+    }
+    let mut profiles = Vec::new();
+    let mut profile_skip = 0;
+    let stored_fields: Vec<Value> = profiles_stored.iter().map(profile_fields).collect();
+    for (index, item) in file["equipment"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+    {
+        let fields = profile_fields(item);
+        if stored_fields.contains(&fields) {
+            profile_skip += 1;
+            continue;
+        }
+        let mut object = fields.as_object().cloned().unwrap_or_default();
+        object.retain(|_, value| !value.is_null());
+        let name = object
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if stored_fields.iter().any(|stored| stored["name"] == name) {
+            object.insert("name".into(), json!(format!("{name} (imported)")));
+        }
+        match serde_json::from_value::<EquipmentPatch>(Value::Object(object))
+            .map_err(|error| error.to_string())
+            .and_then(|patch| patch.validate(true).map_err(|invalid| invalid.message))
+        {
+            Ok(patch) => profiles.push(patch),
+            Err(message) => problems.push(format!("equipment[{index}]: {message}")),
+        }
+    }
+    if problems.is_empty() {
+        Ok(Plan {
+            diff,
+            presets: presets_new,
+            preset_skip,
+            profiles,
+            profile_skip,
+        })
+    } else {
+        Err(problems)
+    }
+}
+
+/// `POST /api/v1/settings/import` (FR-SET-011).
+pub async fn import(
+    State(state): State<AppState>,
+    Extension(role): Extension<access::Role>,
+    Query(query): Query<ImportQuery>,
+    Json(file): Json<Value>,
+) -> Result<Response, ApiError> {
+    let presets_stored = stored_presets(&state).await?;
+    let profiles_stored = stored_profiles(&state).await?;
+    let base = state.app_settings.base();
+    let plan = plan(&file, &base, &presets_stored, &profiles_stored).map_err(refused)?;
+    if !access::settings_patch_allowed(role, &plan.diff) {
+        state.stats.role_refused();
+        return Ok(access::not_allowed(
+            role,
+            "the network and station settings",
+        ));
+    }
+    let summary = json!({
+        "changed_keys": patch_keys(&plan.diff),
+        "presets": { "add": plan.presets.len(), "skip": plan.preset_skip },
+        "equipment": { "add": plan.profiles.len(), "skip": plan.profile_skip },
+        "dry_run": query.dry_run,
+    });
+    if query.dry_run {
+        return Ok(Json(summary).into_response());
+    }
+    if (!plan.presets.is_empty() || !plan.profiles.is_empty()) && state.history.is_none() {
+        return Err(ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            "History unavailable",
+        ));
+    }
+    crate::equipment_api::replace_app_settings(&state, plan.diff)
+        .await
+        .map_err(|error| refused(error.0))?;
+    if let Some(history) = state.history.clone() {
+        for preset in plan.presets {
+            history
+                .writer()
+                .preset_create(preset)
+                .await
+                .map_err(|error| {
+                    tracing::error!(%error, "settings import: preset not stored");
+                    ApiError::internal(error)
+                })?;
+        }
+        for patch in plan.profiles {
+            history
+                .writer()
+                .equipment_create(patch)
+                .await
+                .map_err(|error| {
+                    tracing::error!(%error, "settings import: profile not stored");
+                    ApiError::internal(error)
+                })?;
+        }
+    }
+    Ok(Json(summary).into_response())
+}
+
+#[cfg(test)]
+#[path = "settings_transfer_tests.rs"]
+mod tests;

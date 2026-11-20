@@ -142,6 +142,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/settings/app", R),
     // A coach patch must not have the keys `network` and `station`.
     ("PATCH", "/api/v1/settings/app", C),
+    ("GET", "/api/v1/settings/export", R),
+    ("POST", "/api/v1/settings/import", C),
     ("PUT", "/api/v1/settings/camera", O),
     ("GET", "/api/v1/settings/trace", R),
     ("PUT", "/api/v1/settings/trace", C),

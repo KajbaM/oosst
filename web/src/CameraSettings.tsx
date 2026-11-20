@@ -10,6 +10,7 @@ import ShooterProfiles from './ShooterProfiles';
 import EquipmentProfiles from './EquipmentProfiles';
 import PresetLibrary from './PresetLibrary';
 import StationSettings from './StationSettings';
+import SettingsTransfer from './SettingsTransfer';
 import TargetLibrary from './TargetLibrary';
 import CameraPreview from './CameraPreview';
 import { type DebugView } from './PreviewDebugOverlay';
@@ -828,6 +829,7 @@ export default function CameraSettings({
       <EquipmentProfiles />
       <PresetLibrary />
       <StationSettings />
+      <SettingsTransfer />
       <TargetLibrary />
       {sections.network && <NetworkSettings />}
     </main>

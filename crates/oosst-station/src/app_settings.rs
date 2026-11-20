@@ -85,6 +85,11 @@ impl AppSettingsStore {
         self.current.load_full()
     }
 
+    /// The app layer without the equipment layer (FR-SET-011 export).
+    pub fn base(&self) -> Arc<Settings> {
+        self.base.load_full()
+    }
+
     pub fn load_error(&self) -> Option<&str> {
         self.load_error.as_deref()
     }

@@ -139,6 +139,21 @@ pub async fn select(
     Ok(Json(json!({"current_id": row["id"]})))
 }
 
+/// Applies `patch` to the app layer only and keeps the equipment layer
+/// (FR-SET-011 import). Validated like each other write.
+pub async fn replace_app_settings(
+    state: &AppState,
+    patch: Value,
+) -> Result<Arc<Settings>, SettingsError> {
+    let _layers = LAYERS.lock().await;
+    let store = Arc::clone(&state.app_settings);
+    let settings = tokio::task::spawn_blocking(move || store.apply(&patch, None))
+        .await
+        .map_err(|error| SettingsError(vec![error.to_string()]))??;
+    publish(state, Arc::clone(&settings)).await;
+    Ok(settings)
+}
+
 /// Gives the effective settings to the vision worker, the audio service
 /// and the session actor.
 async fn publish(state: &AppState, settings: Arc<Settings>) {

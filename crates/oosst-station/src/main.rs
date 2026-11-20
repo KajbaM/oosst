@@ -48,6 +48,7 @@ mod security;
 mod session_actor;
 mod session_api;
 mod sessions_api;
+mod settings_transfer;
 mod shooters_api;
 mod shot_decision;
 mod sim;
@@ -567,6 +568,11 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route(
             "/api/v1/settings/app",
             get(app_settings_get).patch(app_settings_patch),
+        )
+        .route("/api/v1/settings/export", get(settings_transfer::export))
+        .route(
+            "/api/v1/settings/import",
+            axum::routing::post(settings_transfer::import),
         )
         .route("/api/v1/settings/camera", put(select_camera))
         .route(

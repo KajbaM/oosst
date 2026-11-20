@@ -254,3 +254,20 @@
     grid-template-columns: 1fr;
   }
 }
+/* Settings file (FR-SET-011): export, import, the dry-run summary and the
+   problems of a refused file. */
+.settings-band .settings-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.settings-band .settings-file-plan,
+.settings-band .settings-file-problems,
+.settings-band .settings-file-status {
+  margin-top: 10px;
+  color: var(--soft);
+}
+.settings-band .settings-file-problems {
+  color: var(--orange);
+}

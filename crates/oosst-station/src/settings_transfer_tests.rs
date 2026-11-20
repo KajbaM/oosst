@@ -1,0 +1,95 @@
+//! Unit tests of the settings file helpers (FR-SET-011).
+
+use super::*;
+use crate::access::{settings_patch_allowed, Role};
+
+#[test]
+fn fr_set_011_merge_diff_turns_the_old_layer_into_the_new_one() {
+    let old = json!({"a": {"b": 1, "c": 2}, "d": 3, "e": [1]});
+    let new = json!({"a": {"b": 1, "c": 5}, "e": [2], "f": {"g": true}});
+    let diff = merge_diff(&old, &new);
+    assert_eq!(
+        diff,
+        json!({"a": {"c": 5}, "d": null, "e": [2], "f": {"g": true}})
+    );
+    let mut patched = old.clone();
+    oosst_core::settings::merge_patch(&mut patched, &diff);
+    assert_eq!(patched, new);
+    assert_eq!(merge_diff(&new, &new), json!({}));
+}
+
+#[test]
+fn fr_set_011_patch_keys_are_the_sorted_leaves() {
+    let diff = json!({"metrics": {"followthrough_ms": 700}, "analysis": {"x": null}});
+    assert_eq!(
+        patch_keys(&diff),
+        vec![
+            "analysis.x".to_owned(),
+            "metrics.followthrough_ms".to_owned()
+        ]
+    );
+    assert!(patch_keys(&json!({})).is_empty());
+}
+
+#[test]
+fn fr_set_011_role_limit_uses_the_changed_keys_only() {
+    let base = Settings::default();
+    let mut file = serde_json::to_value(&base).expect("settings");
+    file["metrics"]["followthrough_ms"] = json!(700);
+    let plan = plan(
+        &json!({"schema": EXPORT_SCHEMA, "settings": file.clone()}),
+        &base,
+        &[],
+        &[],
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
+    // The whole layer has network keys, but only a metrics key changes.
+    assert!(settings_patch_allowed(Role::Coach, &plan.diff));
+    let network = file["network"].as_object().expect("network").clone();
+    let (key, value) = network
+        .iter()
+        .find(|(_, value)| value.is_boolean())
+        .expect("a boolean network setting");
+    file["network"][key] = json!(!value.as_bool().unwrap_or_default());
+    let plan = plan_ok(&file, &base);
+    assert!(!settings_patch_allowed(Role::Coach, &plan.diff));
+    assert!(settings_patch_allowed(Role::Owner, &plan.diff));
+}
+
+fn plan_ok(settings: &Value, base: &Settings) -> Plan {
+    plan(
+        &json!({"schema": EXPORT_SCHEMA, "settings": settings}),
+        base,
+        &[],
+        &[],
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"))
+}
+
+#[test]
+fn fr_set_011_profiles_skip_identical_and_rename_same_name() {
+    let stored = json!({"id": "e1", "name": "Pistol", "gun_type": "air_pistol", "projectile_mm": 4.5,
+        "notes": "", "camera": {}, "detection": {}, "audio": {}, "fingerprints": {}});
+    let same = profile_fields(&stored);
+    let mut other = same.clone();
+    other["notes"] = json!("club");
+    let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": [same, other]});
+    let plan = plan(&file, &Settings::default(), &[], &[stored])
+        .unwrap_or_else(|problems| panic!("{problems:?}"));
+    assert_eq!(plan.profile_skip, 1);
+    assert_eq!(plan.profiles.len(), 1);
+    assert_eq!(plan.profiles[0].name.as_deref(), Some("Pistol (imported)"));
+}
+
+#[test]
+fn fr_set_011_device_ids_stay_on_their_computer() {
+    let mut base = Settings::default();
+    base.camera.device_id = Some("cam-1".into());
+    let mut file = portable(serde_json::to_value(&base).expect("settings"));
+    assert!(file["camera"].get("device_id").is_none());
+    assert!(file["audio"].get("device_id").is_none());
+    // A file from another computer does not change the local device ids.
+    file["camera"]["device_id"] = json!("cam-2");
+    let plan = plan_ok(&file, &base);
+    assert_eq!(plan.diff, json!({}));
+}
