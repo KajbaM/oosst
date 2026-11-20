@@ -26,6 +26,7 @@ pub mod annotations;
 mod audio;
 pub mod calibration;
 pub mod correction;
+pub mod delay;
 pub mod equipment;
 pub mod exclusion;
 pub mod kind;
@@ -194,6 +195,11 @@ enum Op {
     CorrectShot {
         id: String,
         correction: correction::ShotCorrection,
+    },
+    /// Change the shot delay of a stored session (FR-PAR-014).
+    ShotDelay {
+        id: String,
+        delay_us: i64,
     },
     /// Exclude or include a shot of a stored session (FR-SES-005).
     ExcludeShot {
@@ -424,6 +430,11 @@ impl HistoryWriter {
 
     /// Excludes a shot of an ended or recovered session from statistics,
     /// or includes it again (FR-SES-005).
+    /// Changes the shot delay of an ended or recovered session (FR-PAR-014).
+    pub async fn shot_delay(&self, id: String, delay_us: i64) -> Result<Value, String> {
+        self.send(Op::ShotDelay { id, delay_us }).await
+    }
+
     pub async fn exclude_shot(
         &self,
         id: String,
@@ -708,6 +719,10 @@ impl Writer {
             Op::ExcludeShot { id, request } => {
                 self.cache.clear();
                 exclusion::run(&mut self.connection, id, request)
+            }
+            Op::ShotDelay { id, delay_us } => {
+                self.cache.clear();
+                delay::run(&mut self.connection, id, *delay_us)
             }
             Op::SetKind { id, request } => {
                 self.cache.clear();

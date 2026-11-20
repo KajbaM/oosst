@@ -150,6 +150,8 @@ export interface PresetSummary {
 }
 
 export interface Snapshot {
+  /** The shot delay set after the fact (FR-PAR-014). */
+  shot_delay_us?: number;
   session_id: string | null;
   status: 'idle' | 'created' | 'running' | 'paused' | 'ended' | 'recovered' | 'discarded';
   title: string;

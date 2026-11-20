@@ -298,6 +298,10 @@ pub enum StoredJob {
     Recalibrate(history::recalibration::Recalibration),
     /// Exclude or include a shot (FR-SES-005).
     ExcludeShot(history::exclusion::ShotExclusion),
+    /// `POST /api/v1/sessions/{id}/shot-delay` (FR-PAR-014).
+    ShotDelay {
+        delay_us: i64,
+    },
     /// Change the kind of a shot (FR-SES-011).
     SetKind(history::kind::ShotKindChange),
     /// Delete from History with an undo window (FR-REP-008).
@@ -317,6 +321,7 @@ impl StoredJob {
             Self::Recompute { control_ms } => writer.recompute(id, control_ms).await,
             Self::Recalibrate(request) => writer.recalibrate(id, request).await,
             Self::ExcludeShot(request) => writer.exclude_shot(id, request).await,
+            Self::ShotDelay { delay_us } => writer.shot_delay(id, delay_us).await,
             Self::SetKind(request) => writer.set_kind(id, request).await,
             Self::Delete { window } => writer.delete_from_history(id, window).await,
             Self::Meta(patch) => writer.update_meta(id, patch).await,

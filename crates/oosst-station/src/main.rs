@@ -686,6 +686,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             post(sessions_api::correct_shot),
         )
         .route(
+            "/api/v1/sessions/{id}/shot-delay",
+            post(sessions_api::shot_delay),
+        )
+        .route(
             "/api/v1/sessions/{id}/exclude-shot",
             post(sessions_api::exclude_shot),
         )

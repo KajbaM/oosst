@@ -165,7 +165,7 @@ Every candidate is stored as a `SoundEvent` with its features, similarity, decis
 
 `t_shot = t_onset + av_offset_us + shot_delay_us[fire_mode]`
 
-`shot_delay_us` models a deliberate offset per fire mode. The default is 0 for all modes; the click or bang marks the release. It is user-adjustable (advanced), for example to approximate barrel time.
+After the session, the owner can change the delay of a stored session (FR-PAR-014, `POST /api/v1/sessions/{id}/shot-delay`): each audio shot moves by the change of the delay, its position comes from the stored samples at the new time (a shot without a sample there keeps its time), and the recompute job rescores it and derives the totals and metrics again with an audit entry. The session stores the delay in `shot_delay_us`. `shot_delay_us` models a deliberate offset per fire mode. The default is 0 for all modes; the click or bang marks the release. It is user-adjustable (advanced), for example to approximate barrel time.
 
 ### 6.2 Tap-test calibration (FR-CAL-006)
 1. The user aims at the target and **taps the gun or camera body** sharply with a hard object, 6–10 times, at least 1 s apart. Each tap produces a sharp sound and, **at the same physical instant**, a small, sudden image shake.

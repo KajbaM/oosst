@@ -132,6 +132,7 @@ describe('FR-NET-003 role in the UI', () => {
       historyRecalibrate: value,
       historyCorrect: value,
       historyExclude: value,
+      historyShotDelay: value,
       calibrationWizard: value,
       cameraShot: value,
     });
@@ -143,6 +144,7 @@ describe('FR-NET-003 role in the UI', () => {
       ...all(true),
       historyDelete: false,
       historyRestore: false,
+      historyShotDelay: false,
       calibrationWizard: false,
     });
     // A role or a permission list that is not valid gives no rights.

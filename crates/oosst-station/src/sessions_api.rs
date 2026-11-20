@@ -274,6 +274,34 @@ pub async fn correct_shot(
     stored_job(&state, id, StoredJob::Correct(correction)).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShotDelayRequest {
+    delay_us: i64,
+}
+
+/// `POST /api/v1/sessions/{id}/shot-delay` (FR-PAR-014): sets the shot
+/// delay of an ended or recovered session after the fact. 400 for a delay
+/// outside the `shot.delay_us` range, 404 for an unknown session, 409 for
+/// an active one.
+pub async fn shot_delay(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<ShotDelayRequest>,
+) -> Result<Json<Value>, ApiError> {
+    if let Some(message) = crate::history::delay::delay_error(request.delay_us) {
+        return Err((StatusCode::BAD_REQUEST, message));
+    }
+    stored_job(
+        &state,
+        id,
+        StoredJob::ShotDelay {
+            delay_us: request.delay_us,
+        },
+    )
+    .await
+}
+
 /// `POST /api/v1/sessions/{id}/exclude-shot` (FR-SES-005): excludes a shot
 /// of an ended or recovered session from statistics, or includes it again,
 /// with an audit entry. 404 for an unknown session or shot, 409 for an

@@ -4,6 +4,7 @@ import { requestJson } from './api';
 import { Plot } from './AnalysisCharts';
 import type { MetricRows } from './chartData';
 import { statisticsShotsJson } from './GroupStatistics';
+import { statisticsShots } from './shotNumbers';
 import { t } from './i18n';
 import { coordinationRange, intervalBars, scopeTraceInput } from './scattData';
 import { defaultAt } from './settingsSchema';
@@ -53,6 +54,50 @@ export default function ScattGraphs({
 }) {
   const [tab, setTab] = useState<Tab>('distance');
   const [answers, setAnswers] = useState<TraceAnswer[]>([]);
+  // Compare with model (FR-PAR-006): another saved session.
+  const [sessions, setSessions] = useState<{ id: string; title: string }[]>([]);
+  const [modelId, setModelId] = useState('');
+  const [model, setModel] = useState<{ title: string; curves: Curves; shift: Shift } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void requestJson<{ id: string; title: string }[]>('/api/v1/history/sessions')
+      .then((list) => {
+        if (active) setSessions(Array.isArray(list) ? list.filter((item) => item.id !== sessionId) : []);
+      })
+      .catch(() => {
+        if (active) setSessions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
+  useEffect(() => {
+    setModel(null);
+    if (!modelId) return;
+    let active = true;
+    void (async () => {
+      const detail = await requestJson<{ snapshot: { title: string; shots: Shot[] }; target: Target }>(
+        `/api/v1/history/sessions/${encodeURIComponent(modelId)}`,
+      );
+      const valid = statisticsShots(detail.snapshot.shots).slice(0, MAX_SHOTS);
+      if (!valid.length) return;
+      const traces = await requestJson<{ traces: TraceAnswer[] }>(
+        `/api/v1/history/sessions/${encodeURIComponent(modelId)}/traces?shots=${valid.map((shot) => shot.number).join(',')}&before_ms=${BEFORE_MS}&after_ms=${AFTER_MS}`,
+      );
+      const result = parse<{ curves: Curves; shift: Shift }>(
+        scope_curves_json(
+          JSON.stringify(scopeTraceInput(Array.isArray(traces.traces) ? traces.traces : [])),
+          JSON.stringify(detail.target),
+        ),
+      );
+      if (active && result) setModel({ title: detail.snapshot.title, ...result });
+    })().catch(() => {
+      if (active) setModel(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [modelId]);
   const numbers = shots
     .slice(0, MAX_SHOTS)
     .map((shot) => shot.number)
@@ -108,6 +153,19 @@ export default function ScattGraphs({
     [tab, shots, targetJson],
   );
   const curves = scope?.curves;
+  // The model has the same grid as the scope (docs/11 §5).
+  const modelSeries = (values: (m: NonNullable<typeof model>) => (number | null)[]) =>
+    model
+      ? [
+          {
+            label: t('scatt.modelSeries', { title: model.title }),
+            values: values(model),
+            color: '#c9c9c9',
+            line: true,
+            dash: [6, 4],
+          },
+        ]
+      : [];
   const seconds = (curves?.offsets_ms ?? []).map((offset) => offset / 1000);
   let caption = '';
   let plot: { x: number[]; series: Parameters<typeof Plot>[0]['series']; bars: boolean } = {
@@ -122,6 +180,7 @@ export default function ScattGraphs({
         { label: t('scatt.r'), values: curves.r_mm, color: '#8bcbb3', line: true },
         { label: t('analysis.x'), values: curves.x_mm, color: '#64a9f5', line: true },
         { label: t('analysis.y'), values: curves.y_mm, color: '#e4b54e', line: true },
+        ...modelSeries((m) => m.curves.r_mm),
       ],
       bars: false,
     };
@@ -140,6 +199,7 @@ export default function ScattGraphs({
           color: '#d99bd8',
           line: true,
         },
+        ...modelSeries((m) => m.curves.r_mm),
       ],
       bars: false,
     };
@@ -159,13 +219,17 @@ export default function ScattGraphs({
           color: '#d99bd8',
           line: true,
         },
+        ...modelSeries((m) => m.shift.mean_tenths.map((value) => (value == null ? null : value / 10))),
       ],
       bars: false,
     };
   } else if (tab === 'speed' && curves) {
     plot = {
       x: seconds,
-      series: [{ label: t('analysis.speed'), values: curves.speed_mm_s, color: '#64a9f5', line: true }],
+      series: [
+        { label: t('analysis.speed'), values: curves.speed_mm_s, color: '#64a9f5', line: true },
+        ...modelSeries((m) => m.curves.speed_mm_s),
+      ],
       bars: false,
     };
   } else if (tab === 'intervals') {
@@ -198,9 +262,22 @@ export default function ScattGraphs({
       aria-label={t('scatt.title')}
       data-tab={tab}
       data-points={plot.x.length}
+      data-model={model ? 'loaded' : ''}
+      data-series={plot.series.length}
     >
       <header className="analysis-charts-controls">
         <h3>{t('scatt.title')}</h3>
+        <label>
+          {t('scatt.model')}
+          <select value={modelId} onChange={(event) => setModelId(event.target.value)}>
+            <option value="">{t('scatt.noModel')}</option>
+            {sessions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
         <div role="tablist" aria-label={t('scatt.title')}>
           {TABS.map((item) => (
             <button

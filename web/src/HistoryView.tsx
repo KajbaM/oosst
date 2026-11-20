@@ -122,18 +122,53 @@ const metric = (value: number | null | undefined, unit = ' mm') =>
 
 const ALL_CONTROLS: Pick<
   Record<Control, boolean>,
-  'historyDelete' | 'historyRestore' | 'historyRecalibrate' | 'historyCorrect' | 'historyExclude'
+  | 'historyDelete'
+  | 'historyRestore'
+  | 'historyRecalibrate'
+  | 'historyCorrect'
+  | 'historyExclude'
+  | 'historyShotDelay'
 > = {
   historyDelete: true,
   historyRestore: true,
   historyRecalibrate: true,
   historyCorrect: true,
   historyExclude: true,
+  historyShotDelay: true,
 };
 
 const OVERLAY_MODES = enumCodec<OverlayMode>(['single', 'compare', 'all']);
 const OVERLAY_POSITIONS = enumCodec<OverlayPosition>(['shot_point', 'absolute']);
 const OVERLAY_SCOPES = enumCodec<OverlayScope>(['series', 'phase', 'session']);
+
+/** The shot delay of a stored session (FR-PAR-014). */
+function ShotDelayControl({ value, onApply }: { value: number; onApply: (value: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const parsed = Number(text);
+  const valid = Number.isInteger(parsed) && Math.abs(parsed) <= 20_000;
+  return (
+    <span className="shot-delay-control">
+      <label>
+        {t('history.shotDelay')}
+        <input
+          type="number"
+          min={-20000}
+          max={20000}
+          step={100}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
+      <button
+        className="button button-secondary"
+        disabled={!valid || parsed === value}
+        onClick={() => onApply(parsed)}
+      >
+        {t('history.applyShotDelay')}
+      </button>
+    </span>
+  );
+}
 
 export default function HistoryView({
   initialSessionId,
@@ -490,6 +525,19 @@ export default function HistoryView({
       setError(errorMessage(reason));
     }
   }
+  /** Sets the shot delay of the stored session after the fact (FR-PAR-014). */
+  async function applyShotDelay(delayUs: number) {
+    setError('');
+    try {
+      await requestJson(`/api/v1/sessions/${encodeURIComponent(sessionId!)}/shot-delay`, {
+        method: 'POST',
+        body: JSON.stringify({ delay_us: delayUs }),
+      });
+      setReload((value) => value + 1);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
   /** Changes the kind of a stored shot (FR-SES-011). */
   async function setKind(target: Shot, kind: ShotKind) {
     setError('');
@@ -681,6 +729,13 @@ export default function HistoryView({
                   >
                     <Crosshair size={15} /> {t('history.shotGroup')}
                   </button>
+                  {controls.historyShotDelay && stored && (
+                    <ShotDelayControl
+                      key={`${sessionId}:${detail.snapshot.shot_delay_us ?? 0}`}
+                      value={detail.snapshot.shot_delay_us ?? 0}
+                      onApply={(value) => void applyShotDelay(value)}
+                    />
+                  )}
                   {controls.historyDelete && (
                     <button
                       className="button button-secondary"

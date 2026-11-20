@@ -1690,3 +1690,102 @@ async fn fr_rep_005_episode_route_refuses_shot_and_unknown_episodes() {
     drop(store);
     cleanup(&path);
 }
+
+/// Two shots; shot 1 is an audio shot. The aim moves along x at 2 mm/s, so
+/// a later shot time gives another position.
+fn delay_session(id: &str, status: &str) -> (Snapshot, Vec<RecordedPoint>) {
+    let mut audio = legacy_shot(1, 1_000_000, 2.0, 50);
+    audio.source = Some("audio".into());
+    let camera = legacy_shot(2, 2_000_000, 4.0, 50);
+    let state = snapshot(id, status, vec![audio, camera]);
+    let points = (0..=250)
+        .map(|i| {
+            let mut recorded = point(i * 10_000, 0.0, i as u64, 0, i == 0);
+            recorded.point.x_mm = i as f64 * 0.02;
+            recorded.point.y_mm = 0.0;
+            recorded
+        })
+        .collect();
+    (state, points)
+}
+
+/// FR-PAR-014: a delay change moves the audio shots, takes their position
+/// from the stored samples, rescores them and stores the delay.
+#[tokio::test]
+async fn fr_par_014_delay_change_moves_audio_shots_and_rescores() {
+    let path = temp_path("delay");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = delay_session("delay", "ended");
+    writer.save(state, points).await.expect("saved");
+    let result = writer
+        .shot_delay("delay".into(), 20_000)
+        .await
+        .expect("delay");
+    assert_eq!(result["delay_us"], 20_000);
+    assert_eq!(result["moved"], serde_json::json!([1]));
+    assert_eq!(result["skipped"], serde_json::json!([2]));
+    let detail = store.session("delay").expect("read").expect("session");
+    let shot = &detail["snapshot"]["shots"][0];
+    assert_eq!(shot["t_us"], 1_020_000);
+    assert!(
+        (shot["x_mm"].as_f64().expect("x") - 2.04).abs() < 1e-6,
+        "{shot}"
+    );
+    assert_eq!(detail["snapshot"]["shot_delay_us"], 20_000);
+    assert_eq!(detail["snapshot"]["shots"][1]["t_us"], 2_000_000);
+    let c = Connection::open(&path).expect("reader");
+    assert!(
+        count(
+            &c,
+            "SELECT count(*) FROM audit_entry WHERE action='rescore'"
+        ) >= 1
+    );
+    // A second change uses the stored delay as the old value.
+    let again = writer.shot_delay("delay".into(), 0).await.expect("back");
+    assert_eq!(again["moved"], serde_json::json!([1]));
+    let detail = store.session("delay").expect("read").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][0]["t_us"], 1_000_000);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-PAR-014: a shot without a stored sample at the new time is skipped.
+#[tokio::test]
+async fn fr_par_014_skips_shots_without_onset_or_samples() {
+    let path = temp_path("delay-skip");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (mut state, points) = delay_session("delay-skip", "ended");
+    // The last stored sample is at 2.5 s: 2.49 s + 20 ms has no sample.
+    state.shots[0].t_us = 2_490_000;
+    writer.save(state, points).await.expect("saved");
+    let result = writer
+        .shot_delay("delay-skip".into(), 20_000)
+        .await
+        .expect("delay");
+    assert_eq!(result["moved"], serde_json::json!([]));
+    assert_eq!(result["skipped"], serde_json::json!([1, 2]));
+    let detail = store.session("delay-skip").expect("read").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][0]["t_us"], 2_490_000);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-PAR-014: an active session is refused.
+#[tokio::test]
+async fn fr_par_014_refuses_active_session_and_range() {
+    let path = temp_path("delay-active");
+    let (_store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let (state, points) = delay_session("delay-active", "running");
+    writer.save(state, points).await.expect("saved");
+    let error = writer
+        .shot_delay("delay-active".into(), 1000)
+        .await
+        .expect_err("active");
+    assert!(error.contains("active"), "{error}");
+    assert!(super::delay::delay_error(20_001).is_some());
+    assert!(super::delay::delay_error(-20_000).is_none());
+    drop(writer);
+    cleanup(&path);
+}

@@ -321,6 +321,10 @@ pub struct Snapshot {
     pub input_mode: String,
     /// Active session time, excluding pauses (FR-SES-010, from the core).
     pub elapsed_us: i64,
+    /// The shot delay of a stored session set after the fact (FR-PAR-014);
+    /// `None` uses the session settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot_delay_us: Option<i64>,
     pub shots: Vec<ShotView>,
     /// Session zero offset Z added to simulated aims (docs/10 §4.6); camera
     /// sessions keep Z in the camera calibration instead.
@@ -491,6 +495,7 @@ impl Default for Snapshot {
             target_id: "issf_10m_air_pistol".to_owned(),
             input_mode: "simulator".to_owned(),
             elapsed_us: 0,
+            shot_delay_us: None,
             shots: Vec::new(),
             zero_x_mm: 0.0,
             zero_y_mm: 0.0,

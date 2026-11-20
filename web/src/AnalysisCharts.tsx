@@ -32,7 +32,7 @@ export function Plot({
 }: {
   label: string;
   x: number[];
-  series: { label: string; values: (number | null)[]; color: string; line?: boolean }[];
+  series: { label: string; values: (number | null)[]; color: string; line?: boolean; dash?: number[] }[];
   bars: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -52,6 +52,7 @@ export function Plot({
             stroke: item.color,
             fill: bars ? item.color : undefined,
             width: item.line ? 1.5 : bars ? 1 : 0,
+            dash: item.dash,
             points: { show: !item.line && !bars, size: 6, fill: item.color },
             paths: bars && !item.line ? uPlot.paths.bars?.({ size: [0.8, 60] }) : undefined,
           })),

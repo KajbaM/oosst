@@ -73,6 +73,8 @@ export const CONTROL_COMMANDS = {
   historyRecalibrate: 'calib.set_zero',
   historyCorrect: 'calib.last_shot',
   historyExclude: 'shot.exclude',
+  /** `POST …/shot-delay` is an `owner` route (FR-PAR-014). */
+  historyShotDelay: 'session.discard',
   calibrationWizard: 'calib.wizard.start',
   cameraShot: 'session.end',
 } as const;
