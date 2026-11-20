@@ -914,6 +914,12 @@ const en = {
   'target.smoothing': 'Smooth the drawn trace',
   'target.smoothingTitle':
     'Draw the trace through a One-Euro filter. The recorded samples, the scores and the metrics stay raw.',
+  'target.shotMarker': 'Shot marker',
+  'target.shotMarkerTitle': 'Draw the shots at the true calibre, or with a fixed size at every zoom.',
+  'target.shotMarkerCalibre': 'True calibre',
+  'target.shotMarkerFixed': 'Fixed size',
+  'target.traceHeading': 'Trace heading (ms)',
+  'target.traceHeadingTitle': 'Draw the newest part of the live trace with a double line width; 0 = off.',
   'target.glow': 'On-target glow',
   'target.glowTitle': 'Show a glow on the 10 ring while the aim point is in the 10.0 zone.',
   'traceColors.title': 'Custom trace colors',

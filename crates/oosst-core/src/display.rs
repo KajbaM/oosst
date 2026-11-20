@@ -1,4 +1,4 @@
-use crate::settings::{Palette, Settings, ShowShots, Smoothing, TraceColors};
+use crate::settings::{Palette, Settings, ShotMarker, ShowShots, Smoothing, TraceColors};
 use crate::{
     live::{smoothed_speeds, SpeedVertex, DISPLAY_SPEED_HALF_WINDOW_US},
     score_shot,
@@ -48,6 +48,11 @@ pub struct DisplaySettings {
     pub smoothing: Smoothing,
     /// `display.on_target_glow` (FR-LIVE-002, docs/13 §5.1).
     pub on_target_glow: bool,
+    /// `display.shot_marker`: true calibre or a fixed size in px (FR-SET-006).
+    pub shot_marker: ShotMarker,
+    /// `display.trace_heading_ms`: the newest part of the live trace drawn
+    /// with a double line width; 0 = off (FR-SET-006).
+    pub trace_heading_ms: u32,
 }
 
 /// The `color_mode` name of this struct for a schema `display.color_mode`.
@@ -66,7 +71,8 @@ pub fn color_mode_name(mode: crate::settings::ColorMode) -> &'static str {
 /// from the settings schema (`display.trace_line_width_px`,
 /// `display.color_mode`, `display.speed_max_rings_per_s`,
 /// `display.show_shots`, `display.palette`, `display.trace_colors`,
-/// `display.smoothing`, `display.on_target_glow`; A3, NFR-MAIN-003). The
+/// `display.smoothing`, `display.on_target_glow`, `display.shot_marker`,
+/// `display.trace_heading_ms`; A3, NFR-MAIN-003). The
 /// other fields have no schema key yet.
 impl Default for DisplaySettings {
     fn default() -> Self {
@@ -88,6 +94,8 @@ impl Default for DisplaySettings {
             trace_colors: schema.trace_colors,
             smoothing: schema.smoothing,
             on_target_glow: schema.on_target_glow,
+            shot_marker: schema.shot_marker,
+            trace_heading_ms: schema.trace_heading_ms,
         }
     }
 }
@@ -148,6 +156,14 @@ impl DisplaySettings {
         }
         if let Some(colors) = &self.trace_colors {
             validate_trace_colors(colors)?;
+        }
+        if Settings::validate_leaf(
+            "display.trace_heading_ms",
+            &serde_json::json!(self.trace_heading_ms),
+        )
+        .is_err()
+        {
+            return Err("Invalid trace heading");
         }
         Ok(())
     }
@@ -840,3 +856,40 @@ mod tests {
 #[cfg(test)]
 #[path = "display_palette_tests.rs"]
 mod palette_tests;
+
+/// Shot marker and trace heading of the display settings (FR-SET-006).
+#[cfg(test)]
+mod display_page_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn fr_set_006_display_defaults_come_from_the_schema() {
+        let schema = crate::settings::DisplaySettings::default();
+        let display = DisplaySettings::default();
+        assert_eq!(display.shot_marker, schema.shot_marker);
+        assert_eq!(display.trace_heading_ms, schema.trace_heading_ms);
+    }
+
+    #[test]
+    fn fr_set_006_display_stored_values_are_read_and_checked() {
+        let stored = DisplaySettings::from_stored(
+            &json!({"shot_marker": "fixed_px", "trace_heading_ms": 200}),
+        );
+        assert_eq!(stored.shot_marker, ShotMarker::FixedPx);
+        assert_eq!(stored.trace_heading_ms, 200);
+        // Out of the schema range or not a known value: the default.
+        let bad =
+            DisplaySettings::from_stored(&json!({"shot_marker": "huge", "trace_heading_ms": 501}));
+        assert_eq!(bad.shot_marker, DisplaySettings::default().shot_marker);
+        assert_eq!(
+            bad.trace_heading_ms,
+            DisplaySettings::default().trace_heading_ms
+        );
+        let invalid = DisplaySettings {
+            trace_heading_ms: 501,
+            ..DisplaySettings::default()
+        };
+        assert_eq!(invalid.validate(), Err("Invalid trace heading"));
+    }
+}

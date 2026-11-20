@@ -110,6 +110,7 @@ const overlayCodec = jsonCodec(
 const pauseBounds = boundsAt('live.auto_replay.pause_ms');
 const speedPctBounds = boundsAt('live.auto_replay.speed_pct');
 const lineWidthBounds = boundsAt('display.trace_line_width_px');
+const headingBounds = boundsAt('display.trace_heading_ms');
 const loopCodec = jsonCodec(
   (value): value is LoopWindow =>
     typeof value === 'object' &&
@@ -676,6 +677,20 @@ export default function TargetView({
     }
     if (!traceOverlays) context.drawImage(layer.canvas, 0, 0);
     context.setTransform(pixels / LOGICAL_SIZE, 0, 0, pixels / LOGICAL_SIZE, 0, 0);
+    // Trace heading (FR-SET-006): the newest part of the live trace at double width.
+    const latestUs = segments.at(-1)?.to.t_us;
+    if (
+      display.trace_heading_ms > 0 &&
+      !recorded &&
+      playhead === null &&
+      !traceOverlays &&
+      latestUs !== undefined
+    ) {
+      const fromUs = latestUs - display.trace_heading_ms * 1000;
+      const heading = segments.filter((segment) => segment.to.t_us > fromUs);
+      if (heading.length)
+        drawSegments(context, view, heading, { ...options, lineWidth: display.line_width * 2 });
+    }
     // Overlay traces: one polyline per shot in its colour, a dot at its shot.
     for (const overlay of traceOverlays ?? []) {
       context.save();
@@ -723,6 +738,7 @@ export default function TargetView({
     drawShots(context, view, target, visibleShots, {
       highlight: visibleShots.at(-1)?.number,
       label: display.show_scores ? (shot) => formatScore(shot.score_tenths) : undefined,
+      marker: display.shot_marker,
     });
     if (displayTrace?.head) {
       const point = toCanvas(view, displayTrace.head);
@@ -1106,6 +1122,36 @@ export default function TargetView({
               />
               {t('target.glow')}
             </label>
+            <label title={t('target.shotMarkerTitle')}>
+              {t('target.shotMarker')}
+              <select
+                data-setting-key="display.shot_marker"
+                value={display.shot_marker}
+                onChange={(event) =>
+                  setDisplay({ shot_marker: event.target.value === 'fixed_px' ? 'fixed_px' : 'true_calibre' })
+                }
+              >
+                <option value="true_calibre">{t('target.shotMarkerCalibre')}</option>
+                <option value="fixed_px">{t('target.shotMarkerFixed')}</option>
+              </select>
+            </label>
+            <label title={t('target.traceHeadingTitle')}>
+              {t('target.traceHeading')}
+              <input
+                type="number"
+                className="numeric-control"
+                data-setting-key="display.trace_heading_ms"
+                min={headingBounds.min}
+                max={headingBounds.max}
+                step={10}
+                value={display.trace_heading_ms}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (Number.isInteger(value) && value >= headingBounds.min && value <= headingBounds.max)
+                    setDisplay({ trace_heading_ms: value });
+                }}
+              />
+            </label>
             {display.color_mode === 'time' && palette === 'custom' && display.trace_colors && (
               <TraceColorEditor
                 value={display.trace_colors}
@@ -1400,6 +1446,8 @@ export default function TargetView({
           data-fade-colors={display.fade_colors}
           data-palette={display.palette}
           data-smoothing={display.smoothing}
+          data-shot-marker={display.shot_marker}
+          data-trace-heading-ms={display.trace_heading_ms}
           data-on-target={displayTrace?.on_target ?? false}
           data-shot-scope={display.shot_scope}
           data-outside-required-us={trace?.outside_required_us ?? 0}

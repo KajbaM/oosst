@@ -989,3 +989,24 @@ test('E2E-17 custom colour-interval preset and the CVD palette recolour the trac
   expect(cyanAfter).toBe(0);
   expect(safeBlue).toBeGreaterThan(0);
 });
+
+test('FR-SET-006 shot marker and trace heading display options', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-shot-marker', 'true_calibre');
+  await expect(canvas).toHaveAttribute('data-trace-heading-ms', '0');
+  await page.locator('.display-options > summary').click();
+  await page.locator('[data-setting-key="display.shot_marker"]').selectOption('fixed_px');
+  await page.locator('[data-setting-key="display.trace_heading_ms"]').fill('200');
+  // A value outside the schema range is not stored.
+  await page.locator('[data-setting-key="display.trace_heading_ms"]').fill('900');
+  await page.locator('.display-options > summary').click();
+  await expect(canvas).toHaveAttribute('data-shot-marker', 'fixed_px');
+  await expect(canvas).toHaveAttribute('data-trace-heading-ms', '200');
+  const stored = await page.evaluate(() => localStorage.getItem('oosst.v1.view.target.display'));
+  expect(JSON.parse(stored ?? '{}')).toMatchObject({ shot_marker: 'fixed_px', trace_heading_ms: 200 });
+  await page.reload();
+  await expect(canvas).toHaveAttribute('data-shot-marker', 'fixed_px');
+  await expect(canvas).toHaveAttribute('data-trace-heading-ms', '200');
+});

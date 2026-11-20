@@ -139,15 +139,28 @@ export function drawCross(
   context.restore();
 }
 
-/** Shot markers at true calibre with the number inside (docs/13 §10.1). */
+/** Radius of a `fixed_px` shot marker; the number inside stays readable (docs/21 A-DISP-2). */
+export const FIXED_MARKER_PX = 8;
+
+/**
+ * Shot markers with the number inside (docs/13 §10.1): at true calibre, or
+ * with the fixed radius `FIXED_MARKER_PX` (`display.shot_marker`, FR-SET-006).
+ */
 export function drawShots(
   context: CanvasRenderingContext2D,
   geometry: ViewGeometry,
   target: Target,
   shots: Shot[],
-  options: { highlight: number | null | undefined; label?: (shot: Shot) => string | null },
+  options: {
+    highlight: number | null | undefined;
+    label?: (shot: Shot) => string | null;
+    marker?: 'true_calibre' | 'fixed_px';
+  },
 ) {
-  const radius = (target.default_projectile_diameter_mm * geometry.scale) / 2;
+  const radius =
+    options.marker === 'fixed_px'
+      ? FIXED_MARKER_PX
+      : (target.default_projectile_diameter_mm * geometry.scale) / 2;
   for (const shot of shots) {
     const point = toCanvas(geometry, shot);
     context.beginPath();

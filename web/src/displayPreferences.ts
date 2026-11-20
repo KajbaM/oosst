@@ -39,6 +39,10 @@ export interface DisplayPreferences {
   smoothing: 'off' | 'one_euro';
   /** `display.on_target_glow` (FR-LIVE-002). */
   on_target_glow: boolean;
+  /** `display.shot_marker` (FR-SET-006). */
+  shot_marker: 'true_calibre' | 'fixed_px';
+  /** `display.trace_heading_ms`: newest part of the live trace at double width; 0 = off. */
+  trace_heading_ms: number;
 }
 // `oosst.v1.view.target.display` (viewSettings.ts, FR-UI-002). A stored
 // field that is not valid gives its schema default (docs/13 §1.1).

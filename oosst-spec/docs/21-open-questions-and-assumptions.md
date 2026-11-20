@@ -108,6 +108,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 | A-09 | The reference rules are the ISSF Rule Book, Edition 2025 (effective 19 October 2026). Rule changes are handled by updating the data files (targets, presets), not code. |
 | A-10 | No internet connection is required for any function. |
 | A-DISP-1 | The One-Euro display smoothing (`08` §6.5) uses min_cutoff = 8 Hz, β = 0.02 Hz per mm/s and a 1 Hz speed cutoff. These values are core constants, not settings, because appendix A has no key for them. Add keys if users need to tune them. |
+| A-DISP-2 | The `fixed_px` shot marker (`display.shot_marker`, FR-SET-006) has a radius of 8 px at every zoom, so the shot number inside stays readable. The size is a web constant (`FIXED_MARKER_PX`), not a setting, because appendix A has no size key. A size setting needs a new schema key. |
 
 ## 5. Detector implementation defaults (M2)
 
