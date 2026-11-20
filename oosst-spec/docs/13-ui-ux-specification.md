@@ -205,6 +205,8 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 
 **Auto-replay after the shot** (FR-PAR-001, classic trainer behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
 
+*Quick replay (2026-11-21, FR-LIVE-009):* Space or "Replay trace" replays the trace of the last shot on the live target itself; the "overlay" of FR-LIVE-009 is this replay, not a separate window. Space again pauses it.
+
 **Live control window** (FR-MET-001 live): beside the target, the classic control metrics of the live trace are evaluated continuously as if the shot were released now — 10.0, 10a0, 10.5, mean speed, S2, L, hold radius, AAP→centre, AAP→shot and aiming time — and freeze at the shot, so the shooter sees the release window they just shot. The values come from the same core metric functions as the shot table (`oosst_core::live`). Live distance-from-centre and speed graphs of the current/last trace sit below, with the control window shaded and the shot marked. On desktop the target, control metrics, graphs, shot log and session controls fit the viewport without page scrolling.
 
 **Preview mode** (FR-PAR-008): tracking and trace display run normally, but shots are not registered. A "PREVIEW" badge is shown. Used for setup and hold practice.

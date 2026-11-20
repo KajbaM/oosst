@@ -1036,3 +1036,23 @@ test('FR-UI-006 light theme select changes the tokens and is stored per client',
   await page.reload();
   await expect(root).toHaveAttribute('data-theme', 'dark');
 });
+
+test('FR-LIVE-009 Space replays the last shot on the live target and pauses it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  const mock = await mockLive(page);
+  await openLive(page);
+  const canvas = page.locator('canvas.target-canvas');
+  await shotTrace(page, mock);
+  await expect(canvas).toHaveAttribute('data-replay-active', 'false');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Space');
+  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
+  // The replay runs on the live target: the playhead moves.
+  const first = Number(await canvas.getAttribute('data-replay-us'));
+  await expect.poll(async () => Number(await canvas.getAttribute('data-replay-us'))).toBeGreaterThan(first);
+  await page.keyboard.press('Space');
+  await expect(canvas).toHaveAttribute('data-replay-active', 'false');
+  // The button starts the same replay.
+  await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
+});
