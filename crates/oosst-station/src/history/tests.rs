@@ -1789,3 +1789,59 @@ async fn fr_par_014_refuses_active_session_and_range() {
     drop(writer);
     cleanup(&path);
 }
+
+/// FR-HIST-002: the progress route gives one entry per session with the
+/// mean of each stored shot metric of the valid shots.
+#[tokio::test]
+async fn fr_hist_002_progress_route_entries() {
+    let path = temp_path("progress");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    for (id, values) in [("progress-a", [4.0, 6.0]), ("progress-b", [8.0, 10.0])] {
+        let mut shots = vec![
+            legacy_shot(1, 1_000_000, 0.0, 104),
+            legacy_shot(2, 2_000_000, 1.0, 98),
+        ];
+        for (shot, value) in shots.iter_mut().zip(values) {
+            shot.metrics = Some(json!({"aiming_time_s": value, "control_ms": 1000}));
+        }
+        let mut state = snapshot(id, "ended", shots);
+        state.shooter_id = Some("ana".into());
+        state.fire_mode = Some(oosst_core::audio::FireMode::Dry);
+        writer.save(state, Vec::new()).await.expect("saved");
+    }
+    let entries = store.progress().expect("progress");
+    let list = entries.as_array().expect("entries");
+    assert_eq!(list.len(), 2);
+    let a = list.iter().find(|e| e["id"] == "progress-a").expect("a");
+    assert_eq!(a["shots"], 2);
+    assert_eq!(a["total_tenths"], 202);
+    assert_eq!(a["shooter_id"], "ana");
+    assert_eq!(a["fire_mode"], "dry");
+    assert_eq!(a["metrics"]["aiming_time_s"], 5.0);
+    assert!(a["date"].as_str().is_some_and(|d| d.len() == 10));
+    assert_eq!(a["complete"], true);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-HIST-001: the session list has the shooter and the fire mode.
+#[tokio::test]
+async fn fr_hist_001_session_list_has_shooter_and_fire_mode() {
+    let path = temp_path("list-shooter");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut state = snapshot(
+        "list-shooter",
+        "ended",
+        vec![legacy_shot(1, 1_000_000, 0.0, 100)],
+    );
+    state.shooter_id = Some("ana".into());
+    state.fire_mode = Some(oosst_core::audio::FireMode::Air);
+    writer.save(state, Vec::new()).await.expect("saved");
+    let sessions = store.sessions().expect("list");
+    assert_eq!(sessions[0]["shooter_id"], "ana");
+    assert_eq!(sessions[0]["fire_mode"], "air");
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

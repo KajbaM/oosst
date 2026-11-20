@@ -214,6 +214,8 @@ The scope curves of the SCATT graphs (`metrics::scope_curves`, FR-PAR-005) use t
 - **Training volume:** shots per day (calendar heat-map) and dry vs live share.
 - **Comparison** of two sessions side by side, including the model overlay of §5.
 
+The core computes the progress values (`progress` module, FR-HIST-002…004; WASM `progress_json`, `personal_bests_json`, `training_volume_json`). Dates are UTC days `YYYY-MM-DD`. Grouping `session` keeps one point per session in date order; `week` groups by ISO week (Monday start); `month` by calendar month; each group has n and the mean. Personal bests are per discipline and preset: the best total uses complete sessions only; the best series is the highest series total; the best average per 10 shots is total / shots × 10 of a session with at least 10 shots; ties keep the earliest session. The training volume covers the last 26 weeks to today: shots per day, and the dry share (`fire_mode` = `dry`) and live share (`air`, `cartridge`) of the shots with a fire mode. The station gives the inputs with `GET /api/v1/history/progress` (`17`).
+
 ## 7. Metric test vectors (synthetic, 100 Hz, AR target unless stated; S10 = 2.5 mm, w = 2.5 mm)
 
 | ID | Trace (before shot; shot at the end) | Expected |

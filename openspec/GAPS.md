@@ -84,6 +84,7 @@ The code closes these items. Their traceability rows are out of date.
 
 ## Flaky tests
 
+- `FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring` (`web/e2e/ui.spec.ts:328`) failed in a full e2e run on 2026-11-20 (zoom mode `manual` after the double-click outside the rings) and passed 2 of 2 alone, and also when it ran with one other test. Watch it.
 - E2E-14 (`web/e2e/soundLog.spec.ts:122`, neighbour shots and handling noise) failed once in a full e2e run on 2026-11-20 (4 shots where 5 were expected) and passed 2 of 2 runs alone. Watch it.
 - FR-CAL-011 History correction (`web/e2e/live.spec.ts:1387`) clicked below the viewport after the History target moved down; the test now scrolls the canvas into view first (2026-11-20).
 - `fr_coach_008_mpi_zero_command_stores_an_mpi_version` (`crates/oosst-station/tests/mpi_zero.rs:144`) failed once in `cargo xtask ci` on 2026-11-20 (ΔZ (−1.67, −2.33) where (−2, −2) ± 0.1 was expected) and passed 3 of 3 runs alone. Watch it.

@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod group;
 pub mod live;
 pub mod metrics;
+pub mod progress;
 pub mod session;
 pub mod session_stats;
 pub mod settings;

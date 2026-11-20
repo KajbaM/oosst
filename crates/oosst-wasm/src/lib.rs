@@ -501,6 +501,54 @@ pub fn probability_json(
     answer.to_string()
 }
 
+fn progress_answer(result: Result<serde_json::Value, String>) -> String {
+    match result {
+        Ok(value) => serde_json::json!({"ok": true, "result": value}),
+        Err(message) => serde_json::json!({"ok": false, "message": message}),
+    }
+    .to_string()
+}
+
+/// Progress groups (FR-HIST-002). `points_json` is `[{date, value}]`;
+/// `grouping` is `session`, `week` or `month`.
+#[wasm_bindgen]
+pub fn progress_json(points_json: &str, grouping: &str) -> String {
+    progress_answer((|| {
+        let points: Vec<oosst_core::progress::ProgressPoint> =
+            serde_json::from_str(points_json).map_err(|e| e.to_string())?;
+        let grouping: oosst_core::progress::Grouping =
+            serde_json::from_value(serde_json::json!(grouping)).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!(oosst_core::progress::group(
+            &points, grouping
+        )))
+    })())
+}
+
+/// Personal bests per discipline and preset (FR-HIST-003). `entries_json`
+/// is the answer of `GET /api/v1/history/progress`.
+#[wasm_bindgen]
+pub fn personal_bests_json(entries_json: &str) -> String {
+    progress_answer(
+        serde_json::from_str::<Vec<oosst_core::progress::ProgressEntry>>(entries_json)
+            .map(|entries| serde_json::json!(oosst_core::progress::personal_bests(&entries)))
+            .map_err(|e| e.to_string()),
+    )
+}
+
+/// Shots per day and the dry and live share (FR-HIST-004).
+#[wasm_bindgen]
+pub fn training_volume_json(entries_json: &str, today: &str, weeks: u32) -> String {
+    progress_answer(
+        serde_json::from_str::<Vec<oosst_core::progress::ProgressEntry>>(entries_json)
+            .map(|entries| {
+                serde_json::json!(oosst_core::progress::training_volume(
+                    &entries, today, weeks
+                ))
+            })
+            .map_err(|e| e.to_string()),
+    )
+}
+
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
@@ -776,6 +824,26 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_hist_002_wasm_progress_exports() {
+        let groups: serde_json::Value = serde_json::from_str(&super::progress_json(
+            r#"[{"date":"2026-11-02","value":9.8},{"date":"2026-11-04","value":10.2}]"#,
+            "week",
+        ))
+        .expect("JSON");
+        assert_eq!(groups["result"][0]["n"], 2);
+        let entries = r#"[{"id":"a","date":"2026-11-02","shots":60,"total_tenths":5751,"series_tenths":[960],"complete":true,"fire_mode":"dry"}]"#;
+        let bests: serde_json::Value =
+            serde_json::from_str(&super::personal_bests_json(entries)).expect("JSON");
+        assert_eq!(bests["result"][0]["best_total"]["tenths"], 5751.0);
+        let volume: serde_json::Value =
+            serde_json::from_str(&super::training_volume_json(entries, "2026-11-20", 26))
+                .expect("JSON");
+        assert_eq!(volume["result"]["days"][0]["shots"], 60);
+        let bad: serde_json::Value =
+            serde_json::from_str(&super::progress_json("[]", "year")).expect("JSON");
+        assert_eq!(bad["ok"], false);
+    }
     #[test]
     fn fr_par_005_wasm_scope_curves_and_probability() {
         let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json");

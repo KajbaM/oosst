@@ -865,6 +865,24 @@ button {
   font-size: 9px;
   color: #94a18f;
 }
+.progress-panel {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.training-calendar-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 10px);
+  gap: 2px;
+  overflow-x: auto;
+}
+.training-day {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--accent, #8bcbb3);
+}
 .overlay-controls {
   display: flex;
   flex-wrap: wrap;

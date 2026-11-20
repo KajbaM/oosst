@@ -45,6 +45,7 @@ import {
 import SessionStats from './SessionStats';
 import AnalysisCharts from './AnalysisCharts';
 import ScattGraphs from './ScattGraphs';
+import ProgressPanel from './ProgressPanel';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
@@ -232,6 +233,7 @@ export default function HistoryView({
   const picked = useRef(false);
   const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
   const [disciplineNames, setDisciplineNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [shooterNames, setShooterNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [palette] = useTracePalette();
   const classic = palette === 'classic';
   const [scoreMode] = useScoreMode();
@@ -276,6 +278,17 @@ export default function HistoryView({
     // A new running session must be in the list, so the view can lock to it.
   }, [reload, runningSessionId]);
 
+  useEffect(() => {
+    let active = true;
+    void requestJson<{ shooters: { id: string; name: string }[] }>('/api/v1/shooters?include_archived=true')
+      .then((body) => {
+        if (active) setShooterNames(new Map(body.shooters.map((item) => [item.id, item.name])));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => {
     let active = true;
     void requestJson<{ disciplines: { id: string; name: string }[] }>('/api/v1/disciplines')
@@ -439,7 +452,11 @@ export default function HistoryView({
         .toLowerCase()
         .includes(filter.toLowerCase()),
   );
-  const options = useMemo(() => scopeOptions(sessions, disciplineNames), [sessions, disciplineNames]);
+  const shownIds = useMemo(() => new Set(shown.map((session) => session.id)), [shown]);
+  const options = useMemo(
+    () => scopeOptions(sessions, disciplineNames, shooterNames),
+    [sessions, disciplineNames, shooterNames],
+  );
   const analysis = detail?.analysis;
   const columns = metricDefinitions().filter((metric) => preferences.visible_metrics.includes(metric.key));
   // Deleted shots keep their table row but leave the target, graphs and statistics.
@@ -605,6 +622,21 @@ export default function HistoryView({
           <fieldset className="history-scope">
             <legend>{t('history.scope.title')}</legend>
             <label>
+              {t('history.scope.shooter')}
+              <select
+                aria-label={t('history.scope.shooter')}
+                value={scope.shooter ?? ''}
+                onChange={(event) => setScope({ ...scope, shooter: event.target.value })}
+              >
+                <option value="">{t('history.scope.allShooters')}</option>
+                {options.shooters.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               {t('history.scope.discipline')}
               <select
                 aria-label={t('history.scope.discipline')}
@@ -700,6 +732,7 @@ export default function HistoryView({
               </li>
             ))}
           </ul>
+          <ProgressPanel allowed={shownIds} disciplineNames={disciplineNames} />
         </aside>
         <section className="history-analysis" aria-label={t('history.sessionAnalysis')}>
           {detail && analysis ? (

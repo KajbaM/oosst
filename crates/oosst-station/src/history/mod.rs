@@ -969,9 +969,66 @@ impl HistoryStore {
                 "started_utc":started,"updated_utc":updated,"analysis":analysis,"lane":lane_value(lane),
                 "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions,
                 "discipline_id":snapshot.discipline_id,"preset_id":snapshot.preset_id,
-                "preset_name":snapshot.preset_name}));
+                "preset_name":snapshot.preset_name,"shooter_id":snapshot.shooter_id,
+                "fire_mode":snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str)}));
         }
         Ok(json!(sessions))
+    }
+
+    /// One entry per listed session for the progress view (FR-HIST-002…004,
+    /// docs/11 §6): totals, series, mean radius and the mean of each stored
+    /// shot metric of the valid shots.
+    pub fn progress(&self) -> Result<Value, String> {
+        let connection = self.reader()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT id,snapshot_json,started_utc FROM session WHERE status!='discarded'
+                ORDER BY started_utc DESC,id DESC LIMIT 500",
+            )
+            .map_err(error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(error)?;
+        let mut means = connection
+            .prepare(
+                "SELECT m.key,avg(m.value) FROM shot_metric m JOIN shot s ON s.id=m.shot_id
+                WHERE s.session_id=?1 AND s.status NOT IN ('deleted','excluded','unscored')
+                GROUP BY m.key ORDER BY m.key",
+            )
+            .map_err(error)?;
+        let mut entries = Vec::new();
+        for (id, text, started) in rows {
+            let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+            let analysis = group_analysis(&valid_shots(&snapshot));
+            let metrics: serde_json::Map<String, Value> = means
+                .query_map([&id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+                })
+                .map_err(error)?
+                .filter_map(Result::ok)
+                .filter(|(key, _)| key != "control_ms")
+                .map(|(key, value)| (key, json!(value)))
+                .collect();
+            entries.push(json!({
+                "id": id, "title": snapshot.title, "date": started.get(..10).unwrap_or_default(),
+                "shooter_id": snapshot.shooter_id, "discipline_id": snapshot.discipline_id,
+                "preset_id": snapshot.preset_id, "preset_name": snapshot.preset_name,
+                "fire_mode": snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str),
+                "shots": analysis.shots, "total_tenths": analysis.total_tenths,
+                "average_tenths": analysis.average_tenths, "series_tenths": analysis.series_tenths,
+                "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",
+                "metrics": metrics,
+            }));
+        }
+        Ok(json!(entries))
     }
 
     pub fn session(&self, id: &str) -> Result<Option<Value>, String> {

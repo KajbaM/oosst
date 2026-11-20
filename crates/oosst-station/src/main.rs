@@ -638,6 +638,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/history/sessions/{id}/shots/{number}",
             get(history_shot),
         )
+        .route("/api/v1/history/progress", get(history_progress))
         .route("/api/v1/history/sessions/{id}/traces", get(history_traces))
         .route(
             "/api/v1/history/sessions/{id}/episodes/{number}",
@@ -1410,6 +1411,21 @@ async fn history_episode(
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
         .map(Json)
         .ok_or((StatusCode::NOT_FOUND, "Episode not found".to_owned()))
+}
+
+/// `GET /api/v1/history/progress` (FR-HIST-002…004).
+async fn history_progress(
+    State(state): State<AppState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let store = state.history.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "History unavailable".to_owned(),
+    ))?;
+    tokio::task::spawn_blocking(move || store.progress())
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn history_metrics(

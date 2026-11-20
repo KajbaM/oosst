@@ -42,6 +42,7 @@ describe('FR-REP-001 History scope filters', () => {
         { id: 'free_training', label: 'Free training' },
         { id: 'issf_10m_ar_qualification', label: 'issf_10m_ar_qualification' },
       ],
+      shooters: [],
     });
   });
 
@@ -49,5 +50,30 @@ describe('FR-REP-001 History scope filters', () => {
     expect(isHistoryScope(EMPTY_SCOPE)).toBe(true);
     expect(isHistoryScope({ ...EMPTY_SCOPE, from: '1 Nov' })).toBe(false);
     expect(isHistoryScope({ discipline: '' })).toBe(false);
+  });
+});
+
+describe('FR-HIST-001 shooter filter', () => {
+  const sessions = [
+    { shooter_id: 'ana', discipline_id: 'ap10', preset_id: null, started_utc: '2026-11-02T10:00:00Z' },
+    { shooter_id: 'bor', discipline_id: 'ap10', preset_id: null, started_utc: '2026-11-03T10:00:00Z' },
+    { shooter_id: null, discipline_id: 'ar10', preset_id: null, started_utc: '2026-11-04T10:00:00Z' },
+  ];
+  it('fr_hist_001_shooter_filters_the_list', () => {
+    const scope = { ...EMPTY_SCOPE, shooter: 'ana' };
+    expect(sessions.filter((session) => matchesScope(session, scope)).map((s) => s.shooter_id)).toEqual([
+      'ana',
+    ]);
+    expect(sessions.filter((session) => matchesScope(session, { ...scope, discipline: 'ar10' }))).toEqual([]);
+  });
+  it('fr_hist_001_shooter_options_and_old_values', () => {
+    const options = scopeOptions(sessions, new Map(), new Map([['ana', 'Ana']]));
+    expect(options.shooters).toEqual([
+      { id: 'ana', label: 'Ana' },
+      { id: 'bor', label: 'bor' },
+    ]);
+    // A value stored before the shooter filter existed still decodes.
+    expect(isHistoryScope({ discipline: '', mode: '', from: '', to: '' })).toBe(true);
+    expect(isHistoryScope({ discipline: '', mode: '', from: '', to: '', shooter: 7 })).toBe(false);
   });
 });
