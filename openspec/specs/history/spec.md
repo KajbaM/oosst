@@ -1,4 +1,10 @@
-## ADDED Requirements
+# History Specification
+
+## Purpose
+
+Requirements for the History view across sessions: the per-shooter session list with filters, progress charts, personal bests and the training volume (docs/11 §6, docs/13 §6).
+
+## Requirements
 
 ### Requirement: FR-HIST-001 Per-shooter session list with filters (discipline, mode, date)
 The History session list SHALL filter by shooter, discipline, session mode and date range, alone or together.
