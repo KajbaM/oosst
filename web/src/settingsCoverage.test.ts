@@ -10,6 +10,7 @@ import { hasMessage } from './i18n';
 import { SETTINGS_FORM_GROUPS } from './settingFields';
 import schema from './generated/settings.schema.json';
 import { TRACKING_FIELDS } from './TrackingSettings';
+import { TOOL_NUMBER_KEYS } from './tools/toolFields';
 
 /**
  * FR-SET-001, AGENTS.md A11, docs/19 §6: each key of the settings schema
@@ -185,6 +186,7 @@ const DYNAMIC_CONTROLS: Record<string, () => string[]> = {
   'DetectorParametersForm.tsx': () => PARAMETER_FIELDS.map((field) => field.path),
   'SettingsForm.tsx': () => SETTINGS_FORM_GROUPS.flatMap((group) => [...group.paths]),
   'TrackingSettings.tsx': () => TRACKING_FIELDS.map((field) => `${field.group}.${field.key}`),
+  'tools/toolFields.tsx': () => [...TOOL_NUMBER_KEYS],
 };
 
 interface Attribute {

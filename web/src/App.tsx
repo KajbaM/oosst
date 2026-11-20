@@ -16,6 +16,7 @@ import {
   Radio,
   Settings2,
   Wifi,
+  Wrench,
   WifiOff,
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
@@ -23,6 +24,8 @@ import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
 import HistoryView from './HistoryView';
+import ToolsView from './tools/ToolsView';
+import { toolFromHash } from './tools/toolsModel';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import { useAnalysisPreferences } from './analysisPreferences';
@@ -195,13 +198,31 @@ export default function App() {
   const sections = settingsSections(access);
   const controlAccess = controls(access);
   // docs/17 §1: the deep link `/coach` opens the Coach view (FR-COACH-001).
-  const [view, setView] = useState<'live' | 'coach' | 'settings' | 'history' | 'diagnostics'>(() =>
-    window.location.pathname === '/coach' ? 'coach' : 'live',
+  const [view, setView] = useState<'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'>(() =>
+    toolFromHash(window.location.hash) ? 'tools' : window.location.pathname === '/coach' ? 'coach' : 'live',
   );
+  // docs/13 §9: a `#tools/<id>` link (for example from the calibration
+  // wizard) opens the Tools view. Leaving the view removes the hash.
+  useEffect(() => {
+    const open = () => {
+      if (toolFromHash(window.location.hash)) setView('tools');
+    };
+    window.addEventListener('hashchange', open);
+    // The hash can change after the first render and before this listener.
+    open();
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
+  const lastView = useRef(view);
+  useEffect(() => {
+    // Remove the hash only when the user leaves the Tools view.
+    if (lastView.current === 'tools' && view !== 'tools' && toolFromHash(window.location.hash))
+      window.history.replaceState(null, '', window.location.pathname);
+    lastView.current = view;
+  }, [view]);
   useEffect(() => {
     const path = view === 'coach' ? '/coach' : '/';
     if (window.location.pathname !== path && (view === 'coach' || window.location.pathname === '/coach'))
-      window.history.replaceState(null, '', path);
+      window.history.replaceState(null, '', view === 'tools' ? `${path}${window.location.hash}` : path);
   }, [view]);
   useEffect(() => {
     if (view === 'settings' && !sections.tab) setView('live');
@@ -877,6 +898,14 @@ export default function App() {
             </button>
             <button
               role="tab"
+              aria-selected={view === 'tools'}
+              className={view === 'tools' ? 'view-tab active' : 'view-tab'}
+              onClick={() => setView('tools')}
+            >
+              <Wrench size={14} /> {t('app.tools')}
+            </button>
+            <button
+              role="tab"
               aria-selected={view === 'diagnostics'}
               className={view === 'diagnostics' ? 'view-tab active' : 'view-tab'}
               onClick={() => setView('diagnostics')}
@@ -941,6 +970,8 @@ export default function App() {
 
       {view === 'settings' ? (
         <CameraSettings sections={{ ...sections, wizard: controlAccess.calibrationWizard }} />
+      ) : view === 'tools' ? (
+        <ToolsView />
       ) : view === 'diagnostics' ? (
         <DiagnosticsView simulatorControls={can('sim.shot')} />
       ) : view === 'history' ? (

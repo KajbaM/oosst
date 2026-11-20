@@ -1351,6 +1351,40 @@
       "x-apply": "live",
       "x-scope": "client"
     },
+    "PrintCopiesSetting": {
+      "description": "One card, or as many copies as fit one sheet.",
+      "enum": [
+        "one",
+        "fill"
+      ],
+      "type": "string"
+    },
+    "PrintPaperSetting": {
+      "description": "The paper of the target print tool.",
+      "enum": [
+        "a4",
+        "a3",
+        "letter",
+        "custom"
+      ],
+      "type": "string"
+    },
+    "PrintScaleSource": {
+      "description": "Where the print scale k comes from.",
+      "enum": [
+        "distance",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "PrintStyleSetting": {
+      "description": "The target print style (FR-PAR-010).",
+      "enum": [
+        "plain_black",
+        "full"
+      ],
+      "type": "string"
+    },
     "ProbabilitySettings": {
       "additionalProperties": false,
       "properties": {
@@ -1748,6 +1782,148 @@
         "adaptive"
       ],
       "type": "string"
+    },
+    "ToolsLensSettings": {
+      "additionalProperties": false,
+      "description": "The camera inputs of the lens calculator (FR-TOOL-004).",
+      "properties": {
+        "black_px": {
+          "default": 100,
+          "description": "Wanted black diameter in the image, px.",
+          "format": "uint32",
+          "maximum": 600,
+          "minimum": 20,
+          "type": "integer"
+        },
+        "pixel_pitch_um": {
+          "default": 3.0,
+          "description": "Pixel pitch, µm. The start value is `lens.pixel_pitch_mm` when the\nequipment profile has it.",
+          "format": "double",
+          "maximum": 20.0,
+          "minimum": 0.5,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ToolsPrintSettings": {
+      "additionalProperties": false,
+      "description": "The inputs of the target print tool (FR-TOOL-001, docs/13 §9).",
+      "properties": {
+        "copies": {
+          "$ref": "#/$defs/PrintCopiesSetting",
+          "default": "one"
+        },
+        "custom_height_mm": {
+          "default": 297.0,
+          "format": "double",
+          "maximum": 1500.0,
+          "minimum": 100.0,
+          "type": "number"
+        },
+        "custom_width_mm": {
+          "default": 210.0,
+          "format": "double",
+          "maximum": 1000.0,
+          "minimum": 100.0,
+          "type": "number"
+        },
+        "manual_k": {
+          "default": 0.5,
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.02,
+          "type": "number"
+        },
+        "outer_rings": {
+          "default": true,
+          "description": "Ring lines outside the black in the plain style.",
+          "type": "boolean"
+        },
+        "paper": {
+          "$ref": "#/$defs/PrintPaperSetting",
+          "default": "a4"
+        },
+        "ruler_measured_mm": {
+          "default": 100.0,
+          "description": "The measured length of the true 100 mm ruler; the printer\ncorrection is 100 / value.",
+          "format": "double",
+          "maximum": 110.0,
+          "minimum": 90.0,
+          "type": "number"
+        },
+        "scale_source": {
+          "$ref": "#/$defs/PrintScaleSource",
+          "default": "distance"
+        },
+        "style": {
+          "$ref": "#/$defs/PrintStyleSetting",
+          "default": "plain_black"
+        }
+      },
+      "type": "object"
+    },
+    "ToolsSettings": {
+      "additionalProperties": false,
+      "description": "The inputs of the Reduced distance and Lens tools.",
+      "properties": {
+        "discipline": {
+          "default": "10m_air_pistol",
+          "description": "A discipline id of `oosst-spec/data/disciplines.json`.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string",
+          "x-format": "id"
+        },
+        "eye_height_m": {
+          "default": 1.6,
+          "description": "Eye height of the shooter in the shooting position, m.",
+          "format": "double",
+          "maximum": 2.2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "eye_offset_m": {
+          "default": 0.7,
+          "description": "Horizontal distance from the eye to the muzzle, m (docs/10 §7).",
+          "format": "double",
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "lens": {
+          "$ref": "#/$defs/ToolsLensSettings",
+          "default": {
+            "black_px": 100,
+            "pixel_pitch_um": 3.0
+          }
+        },
+        "practice_distance_m": {
+          "default": 5.0,
+          "description": "Practice distance from the muzzle to the target face, m. It must\nalso be at most the nominal distance of the discipline.",
+          "format": "double",
+          "maximum": 50.0,
+          "minimum": 1.0,
+          "type": "number"
+        },
+        "print": {
+          "$ref": "#/$defs/ToolsPrintSettings",
+          "default": {
+            "copies": "one",
+            "custom_height_mm": 297.0,
+            "custom_width_mm": 210.0,
+            "manual_k": 0.5,
+            "outer_rings": true,
+            "paper": "a4",
+            "ruler_measured_mm": 100.0,
+            "scale_source": "distance",
+            "style": "plain_black"
+          }
+        }
+      },
+      "type": "object",
+      "x-apply": "live",
+      "x-scope": "client"
     },
     "TraceColorPreset": {
       "enum": [
@@ -2265,6 +2441,30 @@
         "chunk_target_ms": 1000,
         "compress": "zstd",
         "stream_flush_ms": 1000
+      }
+    },
+    "tools": {
+      "$ref": "#/$defs/ToolsSettings",
+      "default": {
+        "discipline": "10m_air_pistol",
+        "eye_height_m": 1.6,
+        "eye_offset_m": 0.7,
+        "lens": {
+          "black_px": 100,
+          "pixel_pitch_um": 3.0
+        },
+        "practice_distance_m": 5.0,
+        "print": {
+          "copies": "one",
+          "custom_height_mm": 297.0,
+          "custom_width_mm": 210.0,
+          "manual_k": 0.5,
+          "outer_rings": true,
+          "paper": "a4",
+          "ruler_measured_mm": 100.0,
+          "scale_source": "distance",
+          "style": "plain_black"
+        }
       }
     },
     "trace": {

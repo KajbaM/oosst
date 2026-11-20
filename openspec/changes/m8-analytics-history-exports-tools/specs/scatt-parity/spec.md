@@ -36,15 +36,6 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/0
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
 
-### Requirement: FR-PAR-010 Target print option "plain black disc" (no ring lines or numbers…
-The system SHALL satisfy this requirement: Target print option **"plain black disc"** (no ring lines or numbers inside the black area), recommended for detection robustness. Ring lines outside the black stay optional.
-
-Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `oosst-spec/docs/03-scatt-feature-parity.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
-
 ### Requirement: FR-PAR-013 Optional ballistic velocity lead (shot.velocity_lead_ms, default 0)
 The system SHALL satisfy this requirement: Optional ballistic velocity lead (`shot.velocity_lead_ms`, default 0).
 

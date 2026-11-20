@@ -132,9 +132,10 @@ Each stored aim sample keeps the raw detection (u_r, v_r, r) **and** the calibra
 ## 5. Physical scaling and optics (setup aids)
 
 Symbols:
-- D_nom: nominal distance of the discipline (for example, 10 m).
-- D: actual practice distance.
-- k = D / D_nom: the target print scale. A physical target printed at k × nominal size, viewed from D, subtends the same angle as the real target at D_nom.
+- D_nom: nominal distance of the discipline (for example, 10 m), from the firing line to the target face.
+- D: practice distance, from the muzzle to the target face. The camera is near the muzzle, so D is also the camera distance.
+- e: eye offset, the horizontal distance from the eye to the muzzle (default 0.7 m, `tools.eye_offset_m`).
+- k = (D + e) / (D_nom + e): the target print scale (§7). A physical target printed at k × nominal size, viewed from the eye at D + e, subtends the same angle as the real target at D_nom + e. With e = 0, k = D / D_nom.
 - f: lens focal length (mm).
 - p: sensor pixel pitch (mm, for example 0.003).
 - W_px: image width in px.
@@ -146,7 +147,7 @@ field of view (nominal mm):   FOV_x = W_px · p · D / (f · k)
 black diameter in px:         2 · R_black · s_expected
 ```
 
-Example: 10 m Air Pistol at D = 5 m, k = 0.5, f = 50 mm, p = 3 µm, W = 640.
+Example: 10 m Air Pistol at D = 5 m, e = 0, k = 0.5, f = 50 mm, p = 3 µm, W = 640.
 - s = 50·0.5/(5000·0.003) = 1.67 px/mm.
 - FOV_x = 384 nominal mm.
 - Black diameter = 99 px.
@@ -240,15 +241,26 @@ Because Z is the last term of the transform (§4.6, `a = R·a_cam + Z`), a zero 
 
 ## 7. Reduced-distance practice
 
-- Printed target scale is `k = D / D_nom`. The **Target print tool** (`13-ui-ux-specification.md` §9) generates the scaled target (PDF/SVG) and a 100 mm verification ruler, so the user can check the printer scale.
+- The practice distance D is measured from the muzzle to the target face. The eye offset e is the horizontal distance from the eye to the muzzle. On the real range, the eye is at D_nom + e from the target.
+- The sight picture and the wobble amplitude depend on the distance from the eye, because the pivot of the hold is near the eye. Thus the printed target scale is:
+```
+k = (D + e) / (D_nom + e)
+```
+  With e = 0 this is k = D / D_nom. If the user measures D from the muzzle and ignores e = 0.7 m, an air pistol target at 3 m looks 13 % smaller than on the range.
+- The **Target print tool** (`13-ui-ux-specification.md` §9) generates the scaled target (PDF/SVG) and a 100 mm verification ruler, so the user can check the printer scale.
 - **Mounting height** of the target centre for the same angular elevation as on the real range:
 ```
-h = h_eye + (H_target_real − h_eye) · D / D_nom
+h = h_eye + (H_target_real − h_eye) · k
+θ = atan((H_target_real − h_eye) / (D_nom + e))
 ```
   Where:
-  - h_eye: the shooter's eye/muzzle height in the shooting position.
-  - H_target_real: the official centre height of the target on the real range.
+  - h_eye: the shooter's eye height in the shooting position.
+  - H_target_real: the official centre height of the target on the real range (`center_height_m` of the discipline).
   - h: the height to mount the scaled target centre at the practice distance.
+  - θ: the elevation angle of the line of sight, the same at both distances. A positive θ is up.
+- Worked example: 10 m Air Pistol (H = 1.40 m), D = 5.0 m, e = 0.7 m, h_eye = 1.60 m. Then k = 5.7 / 10.7 = 0.5327, h = 1.60 − 0.20 · 0.5327 = 1.493 m and θ = −1.07°. The black diameter is 59.5 · k = 31.7 mm.
+- The lens values of §5 use the camera distance D, not D + e.
+- The Reduced distance tool also shows the longest practice distance at which the scaled card, the rulers and the footer fit on one A4 or A3 sheet. The page has a margin of 6 mm on each side and a band of 30 mm at the bottom for the rulers and the footer. The page can turn 90°; the card does not turn.
 - The projectile used for scoring is **not** scaled. Scoring works in nominal mm, so the nominal calibre applies automatically.
 
 ---

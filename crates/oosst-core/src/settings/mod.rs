@@ -12,6 +12,7 @@
 //! - `x-odd`: integer values must be odd.
 //! - `x-format: "color-hex"`: `#rrggbb`.
 //! - `x-format: "lan-host"`: an IPv4 address or a host name, without a port.
+//! - `x-format: "id"`: an id of lower-case letters, digits and `_`.
 //!
 //! Layering (defaults → app → equipment → calibration → session): the
 //! station applies the app and equipment layers (FR-PRO-002).
@@ -22,12 +23,14 @@ mod analysis;
 mod detection;
 mod devices;
 mod shot;
+mod tools;
 mod validate;
 
 pub use analysis::*;
 pub use detection::*;
 pub use devices::*;
 pub use shot::*;
+pub use tools::*;
 pub use validate::validate_value;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -71,6 +74,7 @@ pub struct Settings {
     pub ui: UiSettings,
     pub storage: StorageSettings,
     pub coach: CoachSettings,
+    pub tools: ToolsSettings,
 }
 
 /// One flattened setting, as listed in appendix A.

@@ -92,6 +92,12 @@
 .wizard-waiting {
   color: var(--muted);
 }
+.wizard-tool-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--lime);
+  font-size: 12px;
+}
 .wizard-result {
   font-variant-numeric: tabular-nums;
 }

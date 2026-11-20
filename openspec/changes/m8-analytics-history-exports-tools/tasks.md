@@ -5,7 +5,7 @@
 - [ ] 1.2 **SCATT analysis graphs** (Distance, Coordination, Shift, Speed, Intervals, Probability), **All traces**, **Compare with model**, the **session info panel** and PDF report sections (FR-PAR-004/005/006/007/015).
 - [ ] 1.3 History/progress view.
 - [ ] 1.4 Exports (CSV, JSON, `.oosst`, PDF report, PNG/SVG) and import.
-- [ ] 1.5 Tools: target print (PDF/SVG + ruler + plain-black-disc style), height, distance and lens calculators.
+- [ ] 1.5 Tools: target print (PDF/SVG + ruler + plain-black-disc style), height, distance and lens calculators. Linked changes: `m8-tools-calculators` (FR-TOOL-002, FR-TOOL-003, FR-TOOL-004) and `m8-target-print` (FR-TOOL-001, FR-PAR-010).
 
 ## 2. Acceptance
 - [ ] 2.1 E2E-10 passes.

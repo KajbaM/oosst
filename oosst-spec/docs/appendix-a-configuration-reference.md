@@ -220,6 +220,25 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `ui.footer.cpu_warn_pct` | int | 80 | 10–100 | App | L |
 | `ui.footer.calibration_age_warn_days` | int | 14 | 1–365 | App | L |
 
+## Tools (per client, `13-ui-ux-specification.md` §9)
+
+| Key | Type | Default | Range / values | Scope | Apply |
+|---|---|---|---|---|---|
+| `tools.discipline` | string | `10m_air_pistol` | A discipline id of `disciplines.json` | Client | L |
+| `tools.practice_distance_m` | number | 5.0 | 1.0–50.0; at most the nominal distance of the discipline | Client | L |
+| `tools.eye_offset_m` | number | 0.7 | 0.0–2.0 (eye to muzzle, `10-coordinates-and-calibration.md` §7) | Client | L |
+| `tools.eye_height_m` | number | 1.60 | 0.2–2.2 | Client | L |
+| `tools.lens.pixel_pitch_um` | number | 3.0 | 0.5–20.0; the start value is `lens.pixel_pitch_mm` when it is set | Client | L |
+| `tools.lens.black_px` | int | 100 | 20–600 | Client | L |
+| `tools.print.style` | enum | `plain_black` | plain_black, full (FR-PAR-010) | Client | L |
+| `tools.print.outer_rings` | bool | true | Ring lines outside the black in the plain style | Client | L |
+| `tools.print.paper` | enum | `a4` | a4, a3, letter, custom | Client | L |
+| `tools.print.custom_width_mm` / `tools.print.custom_height_mm` | number | 210 / 297 | 100–1000 / 100–1500 | Client | L |
+| `tools.print.copies` | enum | `one` | one, fill | Client | L |
+| `tools.print.ruler_measured_mm` | number | 100.0 | 90.0–110.0 (printer correction 100 / value) | Client | L |
+| `tools.print.scale_source` | enum | `distance` | distance (the Reduced distance tool), manual | Client | L |
+| `tools.print.manual_k` | number | 0.5 | 0.02–1.0 | Client | L |
+
 ## Coach
 
 | Key | Type | Default | Range / values | Scope | Apply |

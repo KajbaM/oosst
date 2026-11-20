@@ -46,18 +46,23 @@ Symbols:
 - p: pixel pitch (mm).
 - f: focal length (mm).
 - D_nom: nominal discipline distance (mm).
+- D: practice distance from the muzzle (and the camera) to the target (mm).
+- e: eye offset, from the eye to the muzzle (mm, default 700).
+- k = (D + e) / (D_nom + e): print scale (`10-coordinates-and-calibration.md` §7).
 - s: px per nominal mm.
 
-Because the target is scaled with the distance (k = D/D_nom), the required focal length depends **only on the discipline**, not on the practice distance:
+The camera sees the scaled target from D, so:
 
 ```
-s = f / (D_nom · p)            ⇒   f = s · D_nom · p
+s = f · k / (D · p)            ⇒   f = s · D · p / k
 FOV_x (nominal mm) = W_px / s
 ```
 
+With e = 0, k = D / D_nom and `f = s · D_nom · p`: the focal length depends **only on the discipline**, not on the practice distance. With e > 0 the focal length changes a little with D. For example, 10 m Air Pistol with 100 px black at D = 5 m and e = 0.7 m needs f = 47.3 mm instead of 50 mm. The **lens calculator** in the Tools view (`13-ui-ux-specification.md` §9) uses the full formula.
+
 The aim is a black aiming circle of **80–200 px** diameter (60–250 px is acceptable), so that the full black area stays in view during normal aiming wobble.
 
-Worked examples for p = 3 µm and W = 640 px. Equivalent setups: any distance with a correctly scaled target.
+Worked examples for p = 3 µm, W = 640 px and e = 0. Equivalent setups: any distance with a correctly scaled target.
 
 | Discipline | Black Ø (nominal) | Target black Ø in px | s (px/mm) | f (mm) | FOV_x (nominal mm) |
 |---|---|---|---|---|---|
@@ -84,9 +89,9 @@ The setup assistant (`13-ui-ux-specification.md` §7.5) computes these values li
 ## 5. Target setup
 
 ### 5.1 Printing
-- Use the built-in **Target print tool** (`13-ui-ux-specification.md` §9). It prints the discipline's official target scaled by k = D/D_nom, plus a 100 mm **verification ruler** (scaled and unscaled). Measure the ruler and adjust the printer scaling until it is within ±0.5 %.
+- Use the built-in **Target print tool** (`13-ui-ux-specification.md` §9). It prints the discipline's official target scaled by k = (D + e)/(D_nom + e) (`10-coordinates-and-calibration.md` §7), plus a true 100 mm **verification ruler** and a 100 nominal-mm ruler. Print the PDF at 100 % ("Actual size"). Measure the true ruler. If it is not 100 mm ± 0.5 mm, enter the measured length in the tool (printer correction) and print again. The tool then scales every item by 100 / measured, so you do not change the printer driver settings.
 - Print with **carbon-based black** (laser printer toner) on matte white paper. Many dye-based inkjet inks are nearly transparent in near-infrared and appear white to IR-sensitive monochrome cameras.
-- Some disciplines need a target larger than the paper. The tool tiles the target over several sheets, with alignment marks.
+- Some disciplines need a target larger than the paper. The tool tiles the target over several sheets, with an overlap of 10 mm and alignment marks. A small card can fill a sheet with several copies.
 
 ### 5.2 Height and position
 Official target-centre heights above the floor (ISSF General Technical Rules, rule 6.4.6.1):
@@ -100,10 +105,10 @@ Official target-centre heights above the floor (ISSF General Technical Rules, ru
 For a reduced distance, mount the scaled target so that the line of sight has the same elevation angle as on the real range:
 
 ```
-h = h_eye + (H_official − h_eye) · D / D_nom
+h = h_eye + (H_official − h_eye) · k        k = (D + e) / (D_nom + e)
 ```
 
-h_eye is the eye (sight-line) height of the shooter in the shooting position. The **height calculator** in the UI implements this formula.
+h_eye is the eye (sight-line) height of the shooter in the shooting position. D is the practice distance from the muzzle, and e is the eye offset from the eye to the muzzle (`10-coordinates-and-calibration.md` §7). The **Reduced distance** tool in the Tools view implements this formula and shows the elevation angle.
 
 ### 5.3 Lighting
 - Even, diffuse light on the target: ≥ 500 lux recommended, with no glare or shadows across the black area.

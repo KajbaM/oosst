@@ -7,7 +7,8 @@
 //! `enum`, `type`, `minimum`, `maximum`, `exclusiveMinimum`,
 //! `exclusiveMaximum`, `minItems`, `maxItems`, `items`, `uniqueItems`,
 //! `properties`, `additionalProperties`, `required`, plus the OOSST
-//! extensions `x-odd`, `x-format: "color-hex"` and `x-format: "lan-host"`.
+//! extensions `x-odd`, `x-format: "color-hex"`, `x-format: "lan-host"` and
+//! `x-format: "id"` (`^[a-z0-9_]+$`).
 
 use super::resolve;
 use serde_json::Value;
@@ -106,6 +107,13 @@ fn check(root: &Value, node: &Value, value: &Value, path: &str, errors: &mut Vec
                 && !is_hex_color(text)
             {
                 errors.push(format!("{path}: `{text}` is not a #rrggbb colour"));
+            }
+            if node.get("x-format").and_then(Value::as_str) == Some("id")
+                && !text
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            {
+                errors.push(format!("{path}: `{text}` must match ^[a-z0-9_]+$"));
             }
             if node.get("x-format").and_then(Value::as_str) == Some("lan-host")
                 && !is_lan_host(text)

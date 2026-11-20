@@ -97,6 +97,15 @@ function Advice({ text }: { text: string }) {
 }
 
 /** The screen of the active step: instruction, measurements and pass/fail indicators. */
+/** The link of the scale-lock step to the lens calculator (FR-TOOL-004, docs/13 §7.5). */
+export function LensCalculatorLink() {
+  return (
+    <a className="wizard-tool-link" href="#tools/lens">
+      {t('wizard.scale.lensCalculator')}
+    </a>
+  );
+}
+
 function StepScreen({ view }: { view: WizardView }) {
   const waiting = <p className="wizard-waiting">{t('wizard.waiting', { samples: view.samples_used })}</p>;
   switch (view.current) {
@@ -137,6 +146,7 @@ function StepScreen({ view }: { view: WizardView }) {
           <>
             <p className="wizard-instruction">{t('wizard.scale.instruction')}</p>
             {waiting}
+            <LensCalculatorLink />
           </>
         );
       return (
@@ -157,6 +167,7 @@ function StepScreen({ view }: { view: WizardView }) {
             <Check ok={result.stable} label={t('wizard.scale.stable')} />
           </ul>
           {!result.stable && <Advice text={t('wizard.scale.unstable')} />}
+          <LensCalculatorLink />
         </>
       );
     }

@@ -1,0 +1,126 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The Tools view (FR-TOOL-002, FR-TOOL-003, FR-TOOL-004, docs/13 §9). The
+ * tools send no station command, so every role sees the tab. A viewer page
+ * uses a mocked stream with the viewer welcome, as in `role.spec.ts`.
+ */
+const snapshot = {
+  session_id: 'tools-fixture',
+  status: 'idle',
+  title: 'Tools fixture',
+  target_id: 'issf_10m_air_pistol',
+  input_mode: 'simulator',
+  elapsed_us: 0,
+  shots: [],
+  actions: { undo: false },
+};
+
+async function mockViewer(page: Page) {
+  await page.route('**/api/v1/session', (route) => route.fulfill({ json: snapshot }));
+  await page.routeWebSocket('**/api/v1/ws', (socket) => {
+    socket.onMessage((message) => {
+      const hello = JSON.parse(String(message)) as { type: string };
+      if (hello.type !== 'hello') return;
+      socket.send(
+        JSON.stringify({
+          type: 'welcome',
+          data: {
+            epoch: 'tools-e2e',
+            channels: {},
+            role: 'viewer',
+            permissions: [],
+            station: { id: null, name: 'Lane T' },
+          },
+        }),
+      );
+      socket.send(JSON.stringify({ type: 'state', data: snapshot }));
+    });
+  });
+}
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+});
+
+test('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 tools tab calculators', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('oosst.v1.view.tools.')) localStorage.removeItem(key);
+  });
+  await page.goto('/');
+  const tabs = page.getByRole('tablist', { name: 'Station views' });
+  // `allTextContents` does not wait, so wait for the tab first.
+  await expect(tabs.getByRole('tab', { name: 'Tools' })).toBeVisible();
+  const names = await tabs.getByRole('tab').allTextContents();
+  expect(names.map((name) => name.trim()).indexOf('Tools')).toBe(
+    names.map((name) => name.trim()).indexOf('History') + 1,
+  );
+  await tabs.getByRole('tab', { name: 'Tools' }).click();
+  await expect(page).toHaveURL(/#tools\/reduced$/);
+
+  // Reduced distance: 10 m Air Pistol at 5.0 m, e = 0.7 m, h_eye = 1.60 m.
+  const reduced = page.getByRole('region', { name: 'Reduced distance' });
+  await reduced.getByLabel('Discipline').selectOption('10m_air_pistol');
+  await reduced.getByLabel('Practice distance (m)').fill('5');
+  await reduced.getByLabel('Eye offset (m)').fill('0.7');
+  await reduced.getByLabel('Eye height (m)').fill('1.6');
+  await expect(reduced.locator('[data-output="k"]')).toHaveText('0.5327');
+  await expect(reduced.locator('[data-output="black"]')).toContainText('31.7');
+  await expect(reduced.locator('[data-output="height"]')).toContainText('1.493');
+  await expect(reduced.locator('[data-output="angle"]')).toContainText('−1.07');
+
+  // 50 m Rifle Prone at 10 m with h_eye = 0.30 m.
+  await reduced.getByLabel('Discipline').selectOption('50m_rifle_prone');
+  await reduced.getByLabel('Practice distance (m)').fill('10');
+  await reduced.getByLabel('Eye height (m)').fill('0.3');
+  await expect(reduced.locator('[data-output="k"]')).toHaveText('0.2110');
+  await expect(reduced.locator('[data-output="height"]')).toContainText('0.395');
+
+  // A distance longer than D_nom gives a field message and no result.
+  await reduced.getByLabel('Discipline').selectOption('10m_air_pistol');
+  await reduced.getByLabel('Practice distance (m)').fill('12');
+  await expect(reduced.locator('[data-field-error="tools.practice_distance_m"]')).toBeVisible();
+  await expect(reduced.locator('[data-output="k"]')).toHaveCount(0);
+  await reduced.getByLabel('Practice distance (m)').fill('5');
+
+  // Lens: 100 px black gives f = 47.3 mm.
+  await page.getByRole('link', { name: 'Lens / FOV' }).click();
+  await expect(page).toHaveURL(/#tools\/lens$/);
+  const lens = page.getByRole('region', { name: 'Lens / FOV' });
+  await lens.getByLabel('Pixel pitch (µm)').fill('3');
+  await lens.getByLabel('Image width (px)').fill('640');
+  await lens.getByLabel('Black diameter (px)').fill('100');
+  await expect(lens.locator('[data-output="focal"]')).toContainText('47.3');
+  await expect(lens.locator('[data-output="fov"]')).toContainText('381');
+
+  // The values stay after a reload.
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Lens / FOV' })).toBeVisible();
+  await page.getByRole('link', { name: 'Reduced distance' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Reduced distance' }).getByLabel('Practice distance (m)'),
+  ).toHaveValue('5');
+
+  // A viewer sees the Tools tab and the calculators.
+  // A `#tools/<id>` link elsewhere, as in the scale-lock step, opens the tool.
+  await tabs.getByRole('tab', { name: 'History' }).click();
+  await expect(page).not.toHaveURL(/#tools/);
+  await page.evaluate(() => {
+    window.location.hash = '#tools/lens';
+  });
+  await expect(tabs.getByRole('tab', { name: 'Tools' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Lens / FOV' })).toBeVisible();
+
+  // A fragment-only navigation does not reload the page, so leave it first.
+  await page.goto('about:blank');
+  await mockViewer(page);
+  await page.goto('/#tools/reduced');
+  await expect(page.getByLabel('Role', { exact: true })).toHaveText('VIEWER');
+  await expect(page.getByRole('tab', { name: 'Tools' })).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.getByRole('region', { name: 'Reduced distance' }).locator('[data-output="k"]'),
+  ).toHaveText('0.5327');
+});

@@ -6,15 +6,19 @@
 pub mod calibration;
 pub mod interpolate;
 pub mod params;
+pub mod reduced;
 pub mod transform;
 
 pub use calibration::*;
 pub use interpolate::*;
 pub use params::*;
+pub use reduced::*;
 pub use transform::*;
 
 #[cfg(test)]
 mod properties;
+#[cfg(test)]
+mod reduced_tests;
 
 /// Appendix B §B.3–§B.5 vectors and docs/10 §10 acceptance tests.
 #[cfg(test)]
@@ -317,7 +321,7 @@ mod tests {
 
     #[test]
     fn fr_tool_002_003_004_reduced_distance_formulas_match_docs_10_example() {
-        let k = print_scale(5_000.0, 10_000.0).unwrap();
+        let k = print_scale(5_000.0, 10_000.0, 0.0).unwrap();
         assert_eq!(k, 0.5);
         let s = expected_px_per_mm(50.0, k, 5_000.0, 0.003).unwrap();
         assert!((s - 5.0 / 3.0).abs() < EPS);
@@ -325,12 +329,12 @@ mod tests {
         assert_eq!((2.0 * 29.75 * s).round(), 99.0);
         // h = 1000 + (1400 − 1000)·0.5.
         assert!(
-            (mounting_height_mm(1_000.0, 1_400.0, 5_000.0, 10_000.0).unwrap() - 1_200.0).abs()
+            (mounting_height_mm(1_000.0, 1_400.0, 5_000.0, 10_000.0, 0.0).unwrap() - 1_200.0).abs()
                 < EPS
         );
         assert_eq!(
-            print_scale(0.0, 10_000.0),
-            Err(CalibrationError::InvalidOptics)
+            print_scale(0.0, 10_000.0, 0.0).unwrap_err().field,
+            "practice_distance_mm"
         );
     }
 

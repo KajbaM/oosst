@@ -302,3 +302,104 @@ fn fr_set_008_qr_host_refuses_port_and_bad_name() {
     }
     assert!(Settings::validate_leaf("network.qr_host", &json!("a:1")).is_err());
 }
+
+#[test]
+fn fr_tool_003_tools_keys_have_client_scope_defaults_and_ranges() {
+    for (key, default) in [
+        ("tools.discipline", json!("10m_air_pistol")),
+        ("tools.practice_distance_m", json!(5.0)),
+        ("tools.eye_offset_m", json!(0.7)),
+        ("tools.eye_height_m", json!(1.6)),
+        ("tools.lens.pixel_pitch_um", json!(3.0)),
+        ("tools.lens.black_px", json!(100)),
+    ] {
+        let leaf = leaf(key);
+        assert_eq!(leaf.default, default, "{key}");
+        assert_eq!(
+            (leaf.scope.as_str(), leaf.apply.as_str()),
+            ("client", "live"),
+            "{key}"
+        );
+    }
+    for (key, low, high) in [
+        ("tools.practice_distance_m", json!(1.0), json!(50.0)),
+        ("tools.eye_offset_m", json!(0.0), json!(2.0)),
+        ("tools.eye_height_m", json!(0.2), json!(2.2)),
+        ("tools.lens.pixel_pitch_um", json!(0.5), json!(20.0)),
+        ("tools.lens.black_px", json!(20), json!(600)),
+    ] {
+        assert_eq!(Settings::validate_leaf(key, &low), Ok(()), "{key}");
+        assert_eq!(Settings::validate_leaf(key, &high), Ok(()), "{key}");
+    }
+    for (key, value) in [
+        ("tools.practice_distance_m", json!(0.9)),
+        ("tools.practice_distance_m", json!(50.1)),
+        ("tools.eye_offset_m", json!(-0.1)),
+        ("tools.eye_height_m", json!(2.3)),
+        ("tools.lens.pixel_pitch_um", json!(0.4)),
+        ("tools.lens.black_px", json!(601)),
+        ("tools.discipline", json!("")),
+        ("tools.discipline", json!("10 m AP")),
+    ] {
+        assert!(
+            Settings::validate_leaf(key, &value).is_err(),
+            "{key} = {value}"
+        );
+    }
+}
+
+#[test]
+fn fr_tool_001_print_keys_have_client_scope_defaults_and_ranges() {
+    for (key, default) in [
+        ("tools.print.style", json!("plain_black")),
+        ("tools.print.outer_rings", json!(true)),
+        ("tools.print.paper", json!("a4")),
+        ("tools.print.custom_width_mm", json!(210.0)),
+        ("tools.print.custom_height_mm", json!(297.0)),
+        ("tools.print.copies", json!("one")),
+        ("tools.print.ruler_measured_mm", json!(100.0)),
+        ("tools.print.scale_source", json!("distance")),
+        ("tools.print.manual_k", json!(0.5)),
+    ] {
+        let leaf = leaf(key);
+        assert_eq!(leaf.default, default, "{key}");
+        assert_eq!(
+            (leaf.scope.as_str(), leaf.apply.as_str()),
+            ("client", "live"),
+            "{key}"
+        );
+    }
+    for (key, value) in [
+        ("tools.print.style", json!("full")),
+        ("tools.print.paper", json!("custom")),
+        ("tools.print.paper", json!("letter")),
+        ("tools.print.custom_width_mm", json!(1000.0)),
+        ("tools.print.custom_height_mm", json!(100.0)),
+        ("tools.print.copies", json!("fill")),
+        ("tools.print.ruler_measured_mm", json!(90.0)),
+        ("tools.print.ruler_measured_mm", json!(110.0)),
+        ("tools.print.scale_source", json!("manual")),
+        ("tools.print.manual_k", json!(0.02)),
+    ] {
+        assert_eq!(
+            Settings::validate_leaf(key, &value),
+            Ok(()),
+            "{key} = {value}"
+        );
+    }
+    for (key, value) in [
+        ("tools.print.style", json!("rings")),
+        ("tools.print.paper", json!("a5")),
+        ("tools.print.custom_width_mm", json!(99.0)),
+        ("tools.print.custom_height_mm", json!(1501.0)),
+        ("tools.print.ruler_measured_mm", json!(89.9)),
+        ("tools.print.ruler_measured_mm", json!(110.1)),
+        ("tools.print.manual_k", json!(0.01)),
+        ("tools.print.manual_k", json!(1.01)),
+    ] {
+        assert!(
+            Settings::validate_leaf(key, &value).is_err(),
+            "{key} = {value}"
+        );
+    }
+}

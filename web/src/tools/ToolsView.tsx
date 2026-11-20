@@ -1,0 +1,121 @@
+import { Calculator, Camera, Printer, Ruler } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { errorMessage, requestJson } from '../api';
+import { t } from '../i18n';
+import LensTool from './LensTool';
+import TargetPrintTool from './print/TargetPrintTool';
+import ReducedDistanceTool from './ReducedDistanceTool';
+import { useToolDiscipline } from './toolFields';
+import { toolFromHash, type ToolDiscipline, type ToolId, type ToolTarget } from './toolsModel';
+import './Tools.css';
+
+/** The equipment values that the lens calculator starts from. */
+export interface EquipmentLens {
+  pixel_pitch_mm: number | null;
+  focal_mm: number | null;
+  width_px: number | null;
+}
+
+interface AppSettings {
+  settings?: {
+    lens?: { pixel_pitch_mm?: number | null; focal_mm?: number | null };
+    camera?: { width?: number | null };
+  };
+}
+
+/**
+ * The Tools view (FR-TOOL-002/003/004, docs/13 §9): a list of the tools and
+ * the selected tool. The selected tool is in the URL hash (`#tools/<id>`).
+ * The tools send no station command, so every role can use them.
+ */
+export default function ToolsView() {
+  const [tool, setTool] = useState<ToolId>(() => toolFromHash(window.location.hash) ?? 'reduced');
+  const [disciplines, setDisciplines] = useState<ToolDiscipline[]>([]);
+  const [targets, setTargets] = useState<Record<string, ToolTarget>>({});
+  const [equipment, setEquipment] = useState<EquipmentLens | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [disciplineId, setDisciplineId] = useToolDiscipline();
+
+  useEffect(() => {
+    if (!toolFromHash(window.location.hash)) window.history.replaceState(null, '', `#tools/${tool}`);
+    const update = () => {
+      const next = toolFromHash(window.location.hash);
+      if (next) setTool(next);
+    };
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+    // The first hash only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    requestJson<{ disciplines: ToolDiscipline[] }>('/api/v1/disciplines')
+      .then((answer) => setDisciplines(answer.disciplines))
+      .catch((reason: unknown) => setLoadError(errorMessage(reason)));
+    requestJson<AppSettings>('/api/v1/settings/app')
+      .then((answer) =>
+        setEquipment({
+          pixel_pitch_mm: answer.settings?.lens?.pixel_pitch_mm ?? null,
+          focal_mm: answer.settings?.lens?.focal_mm ?? null,
+          width_px: answer.settings?.camera?.width ?? null,
+        }),
+      )
+      .catch(() => setEquipment({ pixel_pitch_mm: null, focal_mm: null, width_px: null }));
+  }, []);
+
+  const discipline = disciplines.find((item) => item.id === disciplineId) ?? disciplines[0] ?? null;
+  const targetId = discipline?.target_id ?? null;
+  useEffect(() => {
+    if (!targetId || targets[targetId]) return;
+    requestJson<ToolTarget>(`/api/v1/targets/${targetId}`)
+      .then((target) => setTargets((current) => ({ ...current, [targetId]: target })))
+      .catch((reason: unknown) => setLoadError(errorMessage(reason)));
+  }, [targetId, targets]);
+  const target = targetId ? (targets[targetId] ?? null) : null;
+
+  const links: { id: ToolId; label: string; icon: JSX.Element }[] = [
+    { id: 'reduced', label: t('tools.reduced.title'), icon: <Ruler size={15} /> },
+    { id: 'lens', label: t('tools.lens.title'), icon: <Camera size={15} /> },
+    { id: 'print', label: t('print.title'), icon: <Printer size={15} /> },
+  ];
+  const setup = { disciplines, discipline, setDisciplineId, target };
+
+  return (
+    <main className="settings-page tools-page">
+      <header className="settings-page-heading">
+        <div>
+          <span className="eyebrow">{t('tools.eyebrow')}</span>
+          <h1>{t('tools.title')}</h1>
+          <p>{t('tools.subtitle')}</p>
+        </div>
+        <Calculator size={22} aria-hidden="true" />
+      </header>
+      {loadError && (
+        <p className="settings-warning" role="alert">
+          {t('tools.loadError', { message: loadError })}
+        </p>
+      )}
+      <div className="tools-layout">
+        <nav className="tools-list" aria-label={t('tools.list')}>
+          {links.map((link) => (
+            <a
+              key={link.id}
+              href={`#tools/${link.id}`}
+              className={tool === link.id ? 'tools-link active' : 'tools-link'}
+              aria-current={tool === link.id ? 'page' : undefined}
+            >
+              {link.icon} {link.label}
+            </a>
+          ))}
+        </nav>
+        {tool === 'reduced' ? (
+          <ReducedDistanceTool {...setup} />
+        ) : tool === 'lens' ? (
+          <LensTool {...setup} equipment={equipment} />
+        ) : (
+          <TargetPrintTool {...setup} />
+        )}
+      </div>
+    </main>
+  );
+}

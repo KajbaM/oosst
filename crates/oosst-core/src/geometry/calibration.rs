@@ -362,29 +362,6 @@ fn positive(value: f64) -> Result<f64, CalibrationError> {
     }
 }
 
-/// Target print scale `k = D / D_nom` (FR-TOOL-003, docs/10 §5, §7).
-pub fn print_scale(
-    practice_distance_mm: f64,
-    nominal_distance_mm: f64,
-) -> Result<f64, CalibrationError> {
-    Ok(positive(practice_distance_mm)? / positive(nominal_distance_mm)?)
-}
-
-/// Mounting height of the scaled target centre (FR-TOOL-002),
-/// `h = h_eye + (H_target_real − h_eye)·D/D_nom` (docs/10 §7).
-pub fn mounting_height_mm(
-    eye_height_mm: f64,
-    real_target_height_mm: f64,
-    practice_distance_mm: f64,
-    nominal_distance_mm: f64,
-) -> Result<f64, CalibrationError> {
-    if !eye_height_mm.is_finite() || !real_target_height_mm.is_finite() {
-        return Err(CalibrationError::InvalidOptics);
-    }
-    let k = print_scale(practice_distance_mm, nominal_distance_mm)?;
-    Ok(eye_height_mm + (real_target_height_mm - eye_height_mm) * k)
-}
-
 /// Expected scale `s = f·k / (D·p)` in px per nominal mm (FR-TOOL-004,
 /// docs/10 §5).
 pub fn expected_px_per_mm(

@@ -539,6 +539,68 @@ pub fn preset_timeline_json(preset_json: &str, session_target_id: &str) -> Strin
     .to_string()
 }
 
+/// The answer of a tool function: `{"ok": true, "result": {...}}`, or
+/// `{"ok": false, "field": "<input field or null>", "message": "..."}`.
+/// `field` is null when the input JSON does not parse.
+fn tool_answer(
+    answer: Result<
+        Result<serde_json::Value, oosst_core::geometry::ToolInputError>,
+        serde_json::Error,
+    >,
+) -> String {
+    match answer {
+        Err(error) => {
+            serde_json::json!({ "ok": false, "field": null, "message": error.to_string() })
+        }
+        Ok(Ok(result)) => serde_json::json!({ "ok": true, "result": result }),
+        Ok(Err(error)) => serde_json::json!({
+            "ok": false,
+            "field": error.field,
+            "message": error.to_string(),
+        }),
+    }
+    .to_string()
+}
+
+/// The Reduced distance tool (FR-TOOL-002, FR-TOOL-003, docs/10 §7). The
+/// input is `ReducedDistanceInput` as JSON, in mm.
+#[wasm_bindgen]
+pub fn reduced_distance_json(input_json: &str) -> String {
+    tool_answer(
+        serde_json::from_str::<oosst_core::geometry::ReducedDistanceInput>(input_json).map(
+            |input| {
+                oosst_core::geometry::reduced_distance(&input)
+                    .map(|result| serde_json::to_value(result).unwrap_or_default())
+            },
+        ),
+    )
+}
+
+/// The lens calculator (FR-TOOL-004, docs/06 §3). The input is `LensInput`
+/// as JSON; `given` is `{"black_px": n}` or `{"focal_mm": n}`.
+#[wasm_bindgen]
+pub fn lens_json(input_json: &str) -> String {
+    tool_answer(
+        serde_json::from_str::<oosst_core::geometry::LensInput>(input_json).map(|input| {
+            oosst_core::geometry::lens(&input)
+                .map(|result| serde_json::to_value(result).unwrap_or_default())
+        }),
+    )
+}
+
+/// The page layout of the target print tool (FR-TOOL-001, docs/13 §9).
+/// The input is `PrintLayoutInput` as JSON; `paper` is `"a4"`, `"a3"`,
+/// `"letter"` or `{"custom": {"width_mm": w, "height_mm": h}}`.
+#[wasm_bindgen]
+pub fn print_layout_json(input_json: &str) -> String {
+    tool_answer(
+        serde_json::from_str::<oosst_core::geometry::PrintLayoutInput>(input_json).map(|input| {
+            oosst_core::geometry::print_layout(&input)
+                .map(|result| serde_json::to_value(result).unwrap_or_default())
+        }),
+    )
+}
+
 #[wasm_bindgen]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -574,6 +636,68 @@ mod tests {
         assert_eq!(errors("coach.quick_tags", r#"["a","a"]"#).len(), 1);
         assert_eq!(errors("no.such_key", "1").len(), 1);
         assert_eq!(errors("kf.q", "not json").len(), 1);
+    }
+    #[test]
+    fn fr_tool_003_wasm_reduced_distance_and_field_error() {
+        let input = r#"{"nominal_distance_mm":10000,"centre_height_mm":1400,"practice_distance_mm":5000,"eye_offset_mm":700,"eye_height_mm":1600,"card_width_mm":170,"card_height_mm":170,"black_diameter_mm":59.5,"ten_ring_diameter_mm":11.5}"#;
+        let answer: serde_json::Value =
+            serde_json::from_str(&super::reduced_distance_json(input)).expect("JSON");
+        assert_eq!(answer["ok"], true);
+        let k = answer["result"]["k"].as_f64().expect("k");
+        assert!((k - 5_700.0 / 10_700.0).abs() < 1e-12);
+        assert_eq!(answer["result"]["max_single_sheet_mm"]["a4"], 10_000.0);
+        let too_far = input.replace(
+            "\"practice_distance_mm\":5000",
+            "\"practice_distance_mm\":12000",
+        );
+        let answer: serde_json::Value =
+            serde_json::from_str(&super::reduced_distance_json(&too_far)).expect("JSON");
+        assert_eq!(answer["ok"], false);
+        assert_eq!(answer["field"], "practice_distance_mm");
+        let answer: serde_json::Value =
+            serde_json::from_str(&super::reduced_distance_json("{}")).expect("JSON");
+        assert_eq!(
+            (answer["ok"].clone(), answer["field"].clone()),
+            (false.into(), serde_json::Value::Null)
+        );
+    }
+    #[test]
+    fn fr_tool_004_wasm_lens_both_directions() {
+        let lens = |given: &str| -> serde_json::Value {
+            let input = format!(
+                r#"{{"nominal_distance_mm":10000,"practice_distance_mm":5000,"eye_offset_mm":700,"pixel_pitch_um":3.0,"width_px":640,"black_diameter_mm":59.5,"given":{given}}}"#
+            );
+            serde_json::from_str(&super::lens_json(&input)).expect("JSON")
+        };
+        let answer = lens(r#"{"black_px":100}"#);
+        assert_eq!(answer["ok"], true);
+        let focal = answer["result"]["focal_mm"].as_f64().expect("focal");
+        assert!((focal - 47.324_192_835).abs() < 1e-6, "{focal}");
+        assert_eq!(answer["result"]["black_px_range"], "recommended");
+        let answer = lens(r#"{"focal_mm":50}"#);
+        let px = answer["result"]["black_px"].as_f64().expect("px");
+        assert!((px - 105.654_205_6).abs() < 1e-6, "{px}");
+        let answer = lens(r#"{"focal_mm":0}"#);
+        assert_eq!(answer["field"], "focal_mm");
+    }
+    #[test]
+    fn fr_tool_001_wasm_print_layout() {
+        let layout = |input: &str| -> serde_json::Value {
+            serde_json::from_str(&super::print_layout_json(input)).expect("JSON")
+        };
+        let answer = layout(
+            r#"{"card_width_mm":550,"card_height_mm":550,"k":1,"ruler_measured_mm":100,"paper":"a4","copies":"one"}"#,
+        );
+        assert_eq!(answer["ok"], true);
+        assert_eq!(answer["result"]["landscape"], true);
+        assert_eq!(answer["result"]["sheets"].as_array().map(Vec::len), Some(8));
+        let answer = layout(
+            r#"{"card_width_mm":170,"card_height_mm":170,"k":0.5,"ruler_measured_mm":100,"paper":{"custom":{"width_mm":40,"height_mm":40}},"copies":"fill"}"#,
+        );
+        assert_eq!(
+            (answer["ok"].clone(), answer["field"].clone()),
+            (false.into(), "paper".into())
+        );
     }
     #[test]
     fn fr_rep_002_recorded_shot_uses_shared_time_colors_and_replay() {
