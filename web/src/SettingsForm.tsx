@@ -49,6 +49,13 @@ function hint(field: SettingField): string {
     : t('settings.form.default', { default: shown });
 }
 
+/** The source line of a field (FR-SET-012). */
+export function sourceLabel(source: string | undefined, profile: string | undefined): string {
+  if (source === 'equipment') return t('settings.source.equipment', { name: profile ?? '' });
+  if (source === 'app') return t('settings.source.app');
+  return t('settings.source.default');
+}
+
 interface Props {
   group: SettingsFormGroup['id'];
   /** Choices for a text field, for example the preset ids. */
@@ -69,19 +76,22 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     [group],
   );
   const [saved, setSaved] = useState<unknown>(null);
+  // Source layer of each key without its default (FR-SET-012).
+  const [sources, setSources] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState('');
   // Equip keys come from the current equipment profile (FR-PRO-002).
-  const { generation } = useEquipment();
+  const { generation, current } = useEquipment();
 
   useEffect(() => {
     let active = true;
-    void requestJson<{ settings: unknown }>('/api/v1/settings/app')
+    void requestJson<{ settings: unknown; sources?: Record<string, string> }>('/api/v1/settings/app')
       .then((app) => {
         if (!active) return;
         setSaved(app.settings);
+        setSources(app.sources ?? {});
         setDraft(formDraft(fields, app.settings));
       })
       .catch(
@@ -99,11 +109,15 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     setError('');
     setApplied(false);
     try {
-      const result = await requestJson<{ settings: unknown }>('/api/v1/settings/app', {
-        method: 'PATCH',
-        body: JSON.stringify(body),
-      });
+      const result = await requestJson<{ settings: unknown; sources?: Record<string, string> }>(
+        '/api/v1/settings/app',
+        {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        },
+      );
       setSaved(result.settings);
+      setSources(result.sources ?? {});
       setDraft(formDraft(fields, result.settings));
       setApplied(true);
     } catch (reason) {
@@ -219,6 +233,9 @@ export default function SettingsForm({ group, choices = {} }: Props) {
               <label htmlFor={id}>{label(field)}</label>
               {control}
               <small>{hint(field)}</small>
+              <small className="setting-source" data-source={sources[field.path] ?? 'default'}>
+                {sourceLabel(sources[field.path], current?.name)}
+              </small>
               {'errors' in parsed && (
                 <small className="detection-parameter-error" role="alert">
                   {parsed.errors.join('; ')}

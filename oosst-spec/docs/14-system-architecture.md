@@ -126,6 +126,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   5. Session overrides.
 
   The effective value and its source layer are visible in the UI.
+  *Implementation (2026-11-20, FR-SET-012):* the core computes the source of each leaf key (`Settings::leaf_sources`): `equipment` when the current equipment profile sets the key, else `app` when the app settings value differs from the default, else the default. The calibration profile and session override layers hold no settings keys yet.
 - Every setting is either **live** (applied immediately) or **restart-scoped** (camera mode changes reopen the device; the UI says so). No setting may be silently ignored. An end-to-end test covers every setting (`19-testing-and-quality.md` §6).
 
 ## 7. Deployment topologies

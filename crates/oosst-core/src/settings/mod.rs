@@ -23,8 +23,10 @@ mod analysis;
 mod detection;
 mod devices;
 mod shot;
+mod sources;
 mod tools;
 mod validate;
+pub use sources::SettingSource;
 
 pub use analysis::*;
 pub use detection::*;

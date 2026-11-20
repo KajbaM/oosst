@@ -1036,6 +1036,7 @@ fn gap_break_override(settings: &oosst_core::settings::Settings) -> Option<i64> 
 async fn app_settings_get(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "settings": *state.app_settings.current(),
+        "sources": setting_sources(&state),
         "load_error": state.app_settings.load_error(),
     }))
 }
@@ -1054,9 +1055,21 @@ async fn app_settings_patch(
     }
     // Live settings reach the vision worker on its next frame.
     match equipment_api::patch_settings(&state, patch).await {
-        Ok(settings) => Json(json!({"settings": *settings})).into_response(),
+        Ok(settings) => Json(json!({
+            "settings": *settings,
+            "sources": setting_sources(&state),
+        }))
+        .into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(json!({"errors": error.0}))).into_response(),
     }
+}
+
+/// The source layer of each setting without its default (FR-SET-012).
+fn setting_sources(state: &AppState) -> Value {
+    json!(oosst_core::settings::Settings::leaf_sources(
+        &state.app_settings.base(),
+        &state.app_settings.equipment_layer(),
+    ))
 }
 
 async fn settings(State(state): State<AppState>) -> Json<Value> {

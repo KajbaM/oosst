@@ -409,6 +409,8 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 
 ### 7.4 Other sections
 
+*Implementation (2026-11-20, FR-SET-012):* each field of the generic settings form shows its source under the hint: "Source: default", "Source: app settings" or "Source: equipment profile <name>" (`17` §4.2 `sources`).
+
 | Section | Content |
 |---|---|
 | Calibration | Profile list, current values and version history (diff view), the wizard, manual edit, scope rules. *Implementation status (2026-11-10):* the section edits the orientation (rotate 0/90/180/270 clockwise, mirror horizontally, mirror vertically) and the roll in degrees for the current equipment profile and the target of the camera page. The roll range comes from the settings schema. Each apply creates a version. The section lists the versions of the profile, newest first. The camera preview and its debug overlay show the oriented, roll-corrected frame. |

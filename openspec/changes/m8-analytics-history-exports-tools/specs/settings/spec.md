@@ -17,12 +17,3 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `oosst-spec/do
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
-
-### Requirement: FR-SET-012 Show each setting's effective value and source layer
-The system SHALL satisfy this requirement: Show each setting's effective value and source layer.
-
-Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
