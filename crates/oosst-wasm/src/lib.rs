@@ -427,6 +427,33 @@ pub fn metric_trend_json(points_json: &str, window: u32) -> String {
     answer.to_string()
 }
 
+/// Histogram bins of the finite values (FR-REP-006). `values_json` is a
+/// JSON array of numbers or `null`. Returns `{ok, result}` or `{ok, message}`.
+#[wasm_bindgen]
+pub fn histogram_json(values_json: &str, bins: u32) -> String {
+    let answer = match serde_json::from_str::<Vec<Option<f64>>>(values_json) {
+        Ok(values) => {
+            let values: Vec<f64> = values.into_iter().flatten().collect();
+            serde_json::json!({"ok": true, "result": oosst_core::metrics::histogram(&values, bins as usize)})
+        }
+        Err(error) => serde_json::json!({"ok": false, "message": error.to_string()}),
+    };
+    answer.to_string()
+}
+
+/// Mean y per x bucket of `width` (FR-REP-006). `pairs_json` is
+/// `[[x, y], …]`. Returns `{ok, result}` or `{ok, message}`.
+#[wasm_bindgen]
+pub fn bucket_means_json(pairs_json: &str, width: f64) -> String {
+    let answer = match serde_json::from_str::<Vec<(f64, f64)>>(pairs_json) {
+        Ok(pairs) => {
+            serde_json::json!({"ok": true, "result": oosst_core::metrics::bucket_means(&pairs, width)})
+        }
+        Err(error) => serde_json::json!({"ok": false, "message": error.to_string()}),
+    };
+    answer.to_string()
+}
+
 #[wasm_bindgen]
 pub fn metric_definitions_json() -> Result<String, JsValue> {
     serde_json::to_string(&oosst_core::metrics::definitions())
@@ -702,6 +729,20 @@ pub fn score_json(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fr_rep_006_wasm_histogram_and_buckets() {
+        let bins: serde_json::Value =
+            serde_json::from_str(&super::histogram_json("[1, 2, 2, 3, 9, null]", 4)).expect("JSON");
+        assert_eq!(bins["ok"], true);
+        assert_eq!(bins["result"][0]["count"], 3);
+        let buckets: serde_json::Value =
+            serde_json::from_str(&super::bucket_means_json("[[3, 100], [3.5, 90]]", 2.0))
+                .expect("JSON");
+        assert_eq!(buckets["result"][0]["mean"], 95.0);
+        let bad: serde_json::Value =
+            serde_json::from_str(&super::histogram_json("x", 4)).expect("JSON");
+        assert_eq!(bad["ok"], false);
+    }
     #[test]
     fn fr_met_007_wasm_metric_trend() {
         let answer: serde_json::Value = serde_json::from_str(&super::metric_trend_json(

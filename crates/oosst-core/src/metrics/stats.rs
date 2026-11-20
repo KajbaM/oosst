@@ -73,6 +73,83 @@ pub fn correlation(xs: &[Option<f64>], ys: &[Option<f64>], min_n: u32) -> Correl
     }
 }
 
+/// One histogram bin [from, to) (the last bin includes `to`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HistogramBin {
+    pub from: f64,
+    pub to: f64,
+    pub count: usize,
+}
+
+/// Equal-width bins from the minimum to the maximum of the finite values
+/// (FR-REP-006, docs/11 §5). Equal values give one bin of width 1.
+pub fn histogram(values: &[f64], bins: usize) -> Vec<HistogramBin> {
+    let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    let (Some(low), Some(high)) = (
+        finite.iter().copied().reduce(f64::min),
+        finite.iter().copied().reduce(f64::max),
+    ) else {
+        return Vec::new();
+    };
+    if high <= low || bins == 0 {
+        return vec![HistogramBin {
+            from: low,
+            to: low + 1.0,
+            count: finite.len(),
+        }];
+    }
+    let width = (high - low) / bins as f64;
+    let mut out: Vec<HistogramBin> = (0..bins)
+        .map(|i| HistogramBin {
+            from: low + width * i as f64,
+            to: if i + 1 == bins {
+                high
+            } else {
+                low + width * (i + 1) as f64
+            },
+            count: 0,
+        })
+        .collect();
+    for value in finite {
+        let index = (((value - low) / width) as usize).min(bins - 1);
+        out[index].count += 1;
+    }
+    out
+}
+
+/// One bucket [from, to) of the x value with the mean y.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BucketMean {
+    pub from: f64,
+    pub to: f64,
+    pub n: usize,
+    pub mean: f64,
+}
+
+/// The mean y per bucket [k·width, (k+1)·width) of x, non-empty buckets
+/// only, in x order (FR-REP-006 score by aiming time).
+pub fn bucket_means(pairs: &[(f64, f64)], width: f64) -> Vec<BucketMean> {
+    if !(width > 0.0 && width.is_finite()) {
+        return Vec::new();
+    }
+    let mut buckets: std::collections::BTreeMap<i64, (usize, f64)> = Default::default();
+    for (x, y) in pairs.iter().filter(|(x, y)| x.is_finite() && y.is_finite()) {
+        let key = libm::floor(x / width) as i64;
+        let entry = buckets.entry(key).or_insert((0, 0.0));
+        entry.0 += 1;
+        entry.1 += y;
+    }
+    buckets
+        .into_iter()
+        .map(|(key, (n, sum))| BucketMean {
+            from: key as f64 * width,
+            to: (key + 1) as f64 * width,
+            n,
+            mean: sum / n as f64,
+        })
+        .collect()
+}
+
 /// The regularized incomplete beta function I_x(a, b).
 fn incomplete_beta(a: f64, b: f64, x: f64) -> f64 {
     if x <= 0.0 {
@@ -122,6 +199,42 @@ fn beta_fraction(a: f64, b: f64, x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_rep_006_histogram_bins() {
+        let bins = histogram(&[1.0, 2.0, 2.0, 3.0, 9.0, f64::NAN], 4);
+        let bounds: Vec<(f64, f64, usize)> = bins.iter().map(|b| (b.from, b.to, b.count)).collect();
+        assert_eq!(
+            bounds,
+            vec![(1.0, 3.0, 3), (3.0, 5.0, 1), (5.0, 7.0, 0), (7.0, 9.0, 1)]
+        );
+    }
+
+    #[test]
+    fn fr_rep_006_histogram_equal_values() {
+        let bins = histogram(&[4.0, 4.0, 4.0], 10);
+        assert_eq!(bins.len(), 1);
+        assert_eq!((bins[0].from, bins[0].to, bins[0].count), (4.0, 5.0, 3));
+        assert!(histogram(&[], 10).is_empty());
+    }
+
+    #[test]
+    fn fr_rep_006_bucket_means() {
+        let buckets = bucket_means(&[(3.0, 100.0), (3.5, 90.0), (5.0, 105.0), (9.0, 80.0)], 2.0);
+        let rows: Vec<(f64, f64, usize, f64)> = buckets
+            .iter()
+            .map(|b| (b.from, b.to, b.n, b.mean))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (2.0, 4.0, 2, 95.0),
+                (4.0, 6.0, 1, 105.0),
+                (8.0, 10.0, 1, 80.0)
+            ]
+        );
+        assert!(bucket_means(&[(1.0, 2.0)], 0.0).is_empty());
+    }
 
     fn some(values: &[f64]) -> Vec<Option<f64>> {
         values.iter().copied().map(Some).collect()

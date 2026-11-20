@@ -43,6 +43,7 @@ import {
   type TraceAnswer,
 } from './traceOverlay';
 import SessionStats from './SessionStats';
+import AnalysisCharts from './AnalysisCharts';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
@@ -174,6 +175,7 @@ export default function HistoryView({
     'session',
   );
   const [ticked, setTicked] = useState<number[]>([]);
+  const [chartShots, setChartShots] = useState<Shot[]>([]);
   const [overlayAnswers, setOverlayAnswers] = useState<TraceAnswer[]>([]);
   const overlayPalette = useMemo(() => JSON.parse(cvd_palette_json()) as string[], []);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -772,7 +774,14 @@ export default function HistoryView({
               )}
               <details className="history-statistics" open>
                 <summary>{t('history.statistics')}</summary>
-                <SessionStats shots={statsShots} metrics={metricRows} onShot={selectShot} ticked={ticked} />
+                <SessionStats
+                  shots={statsShots}
+                  metrics={metricRows}
+                  onShot={selectShot}
+                  ticked={ticked}
+                  onScopeShots={setChartShots}
+                />
+                <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
               </details>
               <div className="history-target-band">
                 <div className="history-replay-heading">

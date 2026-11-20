@@ -346,12 +346,15 @@ export default function SessionStats({
   metrics,
   onShot,
   ticked = NO_TICKS,
+  onScopeShots,
 }: {
   shots: Shot[];
   metrics: MetricCollection | null;
   onShot?: (n: number) => void;
   /** The shots ticked for the compare: the "Ticked shots" scope. */
   ticked?: readonly number[];
+  /** Called with the shots of the scope (the Charts panel, FR-REP-006). */
+  onScopeShots?: (shots: Shot[]) => void;
 }) {
   // The info panel scope (FR-PAR-007): every value uses these shots.
   const [scope, setScope] = useState('session');
@@ -371,6 +374,13 @@ export default function SessionStats({
     }
   }, [shotsJson, rowsJson]);
   const scopeNumbers = shots.map((shot) => shot.number).join(',');
+  const scopeListener = useRef(onScopeShots);
+  scopeListener.current = onScopeShots;
+  const scopeShotsRef = useRef(shots);
+  scopeShotsRef.current = shots;
+  useEffect(() => {
+    scopeListener.current?.(scopeShotsRef.current);
+  }, [scopeNumbers, shotsJson]);
   const metricTrend = useMemo(() => {
     if (trendMetric === 'score' || !metrics) return null;
     const inScope = new Set(scopeNumbers.split(',').map(Number));

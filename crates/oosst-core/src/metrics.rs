@@ -20,7 +20,7 @@ pub use registry::{
     MetricValues, ShotMetrics, DEFINITIONS, FLAGS,
 };
 pub use release::Release;
-pub use stats::{correlation, Correlation};
+pub use stats::{bucket_means, correlation, histogram, BucketMean, Correlation, HistogramBin};
 
 use crate::settings::{self, MetricsSettings, Settings};
 use crate::stream::StreamKind;
