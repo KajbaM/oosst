@@ -1,0 +1,65 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { initSync } from '../pkg/oosst_wasm';
+import { compareRows } from './compareRows';
+import type { SessionStatistics } from './SessionStats';
+
+const stats = (total: number, aiming: number | null): SessionStatistics =>
+  ({
+    shots: 10,
+    total_int: Math.floor(total / 10),
+    total_tenths: total,
+    inner_tens: 2,
+    score: {
+      mean_tenths: total / 10,
+      mean_int: 9,
+      median_tenths: 98,
+      sd_tenths: null,
+      best_tenths: 104,
+      best_shot: 1,
+      worst_tenths: 90,
+      worst_shot: 2,
+    },
+    metrics:
+      aiming === null
+        ? []
+        : [{ key: 'aiming_time_s', n: 10, mean: aiming, sd: null, min: aiming, max: aiming }],
+    group: {
+      mean_radius_mm: 4,
+      extreme_spread_mm: 12,
+      mpi_x_mm: 0,
+      mpi_y_mm: 0,
+      r50_mm: 3,
+      sd_x_mm: 2,
+      sd_y_mm: 2,
+      shots: 10,
+      enclosing_circle: null,
+    },
+    trace_group: { shots: 10, ef_trace: null, aim_stability_mm: null, aim_accuracy_mm: null },
+    timing: null,
+  }) as unknown as SessionStatistics;
+
+beforeAll(() => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  initSync({ module: readFileSync(resolve(here, '../pkg/oosst_wasm_bg.wasm')) });
+});
+
+describe('FR-HIST-005 session compare', () => {
+  it('fr_hist_005 compares totals and metric means with the difference', () => {
+    const rows = compareRows(stats(985, 6), stats(950, 7.5), ['aiming_time_s']);
+    const total = rows.find((row) => row.key === 'total');
+    expect(total).toMatchObject({ a: 98.5, b: 95, diff: 3.5 });
+    const aiming = rows.find((row) => row.key === 'aiming_time_s');
+    expect(aiming).toMatchObject({ a: 6, b: 7.5, diff: -1.5 });
+    expect(rows.find((row) => row.key === 'mr')).toMatchObject({ a: 4, b: 4, diff: 0 });
+  });
+
+  it('fr_hist_005 gives no difference when one side has no value', () => {
+    const rows = compareRows(stats(985, 6), stats(950, null), ['aiming_time_s']);
+    expect(rows.find((row) => row.key === 'aiming_time_s')).toMatchObject({ a: 6, b: null, diff: null });
+    expect(rows.find((row) => row.key === 'ef_trace')).toMatchObject({ a: null, b: null, diff: null });
+  });
+});

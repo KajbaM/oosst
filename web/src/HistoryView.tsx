@@ -46,6 +46,7 @@ import SessionStats from './SessionStats';
 import AnalysisCharts from './AnalysisCharts';
 import ScopeGraphs from './ScopeGraphs';
 import ProgressPanel from './ProgressPanel';
+import SessionCompare from './SessionCompare';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
@@ -213,10 +214,12 @@ export default function HistoryView({
   );
   const [ticked, setTicked] = useState<number[]>([]);
   const [chartShots, setChartShots] = useState<Shot[]>([]);
+  const [modelId, setModelId] = useState('');
   const [overlayAnswers, setOverlayAnswers] = useState<TraceAnswer[]>([]);
   const overlayPalette = useMemo(() => JSON.parse(cvd_palette_json()) as string[], []);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
+  useEffect(() => setModelId(''), [sessionId]);
   const [shotNumber, setShotNumber] = useState<number | null>(initialShotNumber);
   // A replayed non-shot episode (FR-REP-005); it clears the shot.
   const [episodeNumber, setEpisodeNumber] = useState<number | null>(null);
@@ -877,6 +880,16 @@ export default function HistoryView({
                     shots={chartShots}
                     rows={metricRows?.rows ?? []}
                     target={detail.target}
+                    modelId={modelId}
+                    onModelId={setModelId}
+                  />
+                )}
+                {sessionId && (
+                  <SessionCompare
+                    sessionId={sessionId}
+                    shots={detail.snapshot.shots}
+                    rows={metricRows?.rows ?? []}
+                    onUseAsModel={setModelId}
                   />
                 )}
               </details>

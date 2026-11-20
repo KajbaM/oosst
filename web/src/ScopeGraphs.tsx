@@ -46,17 +46,21 @@ export default function ScopeGraphs({
   shots,
   rows,
   target,
+  modelId,
+  onModelId,
 }: {
   sessionId: string;
   shots: Shot[];
   rows: MetricRows;
   target: Target;
+  /** The model session (FR-PAR-006); History holds it for the compare panel. */
+  modelId: string;
+  onModelId: (id: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('distance');
   const [answers, setAnswers] = useState<TraceAnswer[]>([]);
   // Compare with model (FR-PAR-006): another saved session.
   const [sessions, setSessions] = useState<{ id: string; title: string }[]>([]);
-  const [modelId, setModelId] = useState('');
   const [model, setModel] = useState<{ title: string; curves: Curves; shift: Shift } | null>(null);
   useEffect(() => {
     let active = true;
@@ -277,7 +281,7 @@ export default function ScopeGraphs({
         <h3>{t('scopeGraphs.title')}</h3>
         <label>
           {t('scopeGraphs.model')}
-          <select value={modelId} onChange={(event) => setModelId(event.target.value)}>
+          <select value={modelId} onChange={(event) => onModelId(event.target.value)}>
             <option value="">{t('scopeGraphs.noModel')}</option>
             {sessions.map((item) => (
               <option key={item.id} value={item.id}>
