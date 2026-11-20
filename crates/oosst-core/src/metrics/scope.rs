@@ -1,4 +1,4 @@
-//! Scope-averaged SCATT graphs (FR-PAR-005, docs/11 §5): mean R, X, Y and
+//! Scope-averaged scope graphs (FR-PAR-005, docs/11 §5): mean R, X, Y and
 //! speed curves aligned at the shot, the mean shift curve, and the
 //! Monte-Carlo probability estimate.
 
@@ -9,7 +9,7 @@ use rand_chacha::ChaCha8Rng;
 use rand_core::{RngCore, SeedableRng};
 use serde::Serialize;
 
-/// The SCATT graph window around the shot and its step (docs/11 §5).
+/// The scope graph window around the shot and its step (docs/11 §5).
 const FROM_MS: i64 = -2000;
 const TO_MS: i64 = 500;
 const STEP_MS: i64 = 10;

@@ -7,7 +7,7 @@ See `proposal.md` for the reason.
 - `t_shot = t_onset + av_offset_us + shot_delay_us[fire_mode]` (docs/09 §6.1). Shot rows keep `t_onset_us` and `source`; the snapshot keeps `fire_mode`. The session settings keep `shot.delay_us`.
 - `history::recompute::rederive` rescores the shots from their positions, derives totals and metrics again and adds a rescore audit entry per changed shot.
 - `oosst_core::live::position_at(points, t_us)` interpolates the aim of a trace at a time.
-- `scope_curves_json` gives the scope curves of a set of traces (`m8-scatt-graphs`).
+- `scope_curves_json` gives the scope curves of a set of traces (`m8-scope-graphs`).
 
 ## Goals / Non-Goals
 
@@ -21,7 +21,7 @@ See `proposal.md` for the reason.
 
 2. **Route.** `POST /api/v1/sessions/{id}/shot-delay` with `{delay_us}` (−20 000 to 20 000, the `shot.delay_us` range). Owner access, like recompute. 404 unknown, 409 active, 400 range.
 
-3. **Model in the SCATT panel.** A "Model" select lists the other saved sessions (`GET /api/v1/history/sessions`). For the selected model, the panel reads its detail (`GET /api/v1/history/sessions/{id}`), its valid shots and their traces (the traces route), and calls `scope_curves_json`. The model series is drawn dashed with the model title in the legend.
+3. **Model in the scope graphs panel.** A "Model" select lists the other saved sessions (`GET /api/v1/history/sessions`). For the selected model, the panel reads its detail (`GET /api/v1/history/sessions/{id}`), its valid shots and their traces (the traces route), and calls `scope_curves_json`. The model series is drawn dashed with the model title in the legend.
 
 4. **History control.** The session header gets a number input "Shot delay (µs)" with the stored value and an Apply button, for the owner role (`CONTROL_COMMANDS.historyShotDelay` = `session.discard`, an owner command). After the answer, History reads the session again.
 

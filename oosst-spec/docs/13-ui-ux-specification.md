@@ -7,7 +7,7 @@ The UI is a **web single-page application** (`oosst-web`). The station serves it
 ## 1. Principles
 
 1. **Readable at a distance.** The shooter looks at the laptop screen from the shooting position, 1–3 m away. The Live view has a **Distance mode**: score digits ≥ 72 px, the target canvas ≥ 60 % of the screen, minimal chrome.
-2. **Information density for coaches.** The Coach and Analysis views are professional tools, comparable to SCATT, with dense tables and synchronised graphs.
+2. **Information density for coaches.** The Coach and Analysis views are professional tools, comparable to commercial trainers, with dense tables and synchronised graphs.
 3. **Every visible control works.** No dummy controls. Every setting is validated against the server schema (`14-system-architecture.md` §6).
 4. **Per-client view settings.** Colour mode, zoom, scope, panel layout, decimal/integer display and theme are stored per browser in localStorage under keys `oosst.v1.view.<view>.<key>`. They never change other clients.
 5. **Timing honesty.** The trace is drawn from sample timestamps. Gaps are shown as gaps. Interpolated pieces are dashed. Latency is shown in the footer.
@@ -29,7 +29,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `live.group_overlay_on`, `live.group_overlay` | Group overlay on the live target and the overlay set | off, `display.group_overlay` |
 | `live.ghost`, `live.auto_replay`, `live.auto_replay_pause_ms`, `live.auto_replay_speed_pct` | Ghost trace and auto-replay | `display.ghost_previous` (on), `live.auto_replay.*` |
 | `live.replay_speed`, `live.replay_loop_on`, `live.replay_loop` | Replay speed and loop window | 1×, off, `live.replay_loop.*` |
-| `live.columns` | Shot table columns | SCATT set (§5.3) |
+| `live.columns` | Shot table columns | Classic set (§5.3) |
 | `live.score_mode` | `decimal` or `integer` (shortcut D, and the "Integer scores" button of the live view) | `decimal` |
 | `live.spike_delay` | Spike delay of this client: the station sends a new aim point one frame late, so a spike can be removed (FR-DET-009). Settings → Trace has the control. A change connects the stream again with a resume. | `display.spike_delay` (on) |
 | `live.distance_mode` | Distance mode | off |
@@ -133,7 +133,7 @@ Actions: **Start**, Cancel.
 **Layout, landscape, ≥ 1280 px wide:** left 62 % is the **Live target**; right 38 % is a column with:
 1. **Last-shot card:** score (decimal or integer per client), X badge, direction arrow and clock position, plus the key metrics T, 10.0, S1 and DA.
 2. **Series strip:** series total, shots n/N as dots coloured by score, session total, average, X count.
-3. **Shot list:** compact, last 10 rows, SCATT columns (§5.3).
+3. **Shot list:** compact, last 10 rows, Classic columns (§5.3).
 4. **Mini composite:** current series or session, with the group overlay.
 5. **Controls:** Pause/Resume, Undo, End, next phase (for example "Start match"), Preview-mode toggle, sighter toggle (free training), and a calibration nudge pad (collapsible).
 
@@ -165,12 +165,12 @@ Actions: **Start**, Cancel.
 - Elimination markers (FR-MOD-006): the snapshot field `elimination_points` holds the match shot numbers after which the core emitted an elimination point. The series strip shows a marker after the dot of that shot. The live shot list shows a marker row between that shot and the next shot. A client that connects late or reloads gets the markers from the snapshot.
 - Conformity flag (FR-MOD-007): the end-of-session summary and the History session heading show "ISSF-conform" or "Not ISSF-conform", from the stored summary (`issf_conform`). Below "Not ISSF-conform", a list shows one label per core reason in `nonconformities`: `paused_timed_match`, `time_extended` and `wait_skipped`. The labels are in the i18n catalogue.
 
-**Keyboard shortcuts** (configurable; shown with `?`). Shortcuts familiar from SCATT are kept where browsers allow:
+**Keyboard shortcuts** (configurable; shown with `?`). Conventional trainer shortcuts are kept where browsers allow:
 
 | Key | Action |
 |---|---|
-| Space | Replay the last shot (SCATT: Space) |
-| 1…9, 0 | Zoom to ring 1…9; 0 = ring 10 (SCATT) |
+| Space | Replay the last shot (conventional: Space) |
+| 1…9, 0 | Zoom to ring 1…9; 0 = ring 10 (conventional) |
 | Z | Cycle zoom modes |
 | P | Pause / resume |
 | U | Undo last shot |
@@ -203,9 +203,9 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 - The help overlay lists the mouse and touch gestures of the target in the table "Mouse and touch". These gestures are not configurable.
 - Distance mode hides the toolbars, the legend and the session figures. The side column shows the last score, the series total, the total and the session time.
 
-**Auto-replay after the shot** (FR-PAR-001, SCATT behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
+**Auto-replay after the shot** (FR-PAR-001, classic trainer behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
 
-**Live control window** (FR-MET-001 live): beside the target, the SCATT control metrics of the live trace are evaluated continuously as if the shot were released now — 10.0, 10a0, 10.5, mean speed, S2, L, hold radius, AAP→centre, AAP→shot and aiming time — and freeze at the shot, so the shooter sees the release window they just shot. The values come from the same core metric functions as the shot table (`oosst_core::live`). Live distance-from-centre and speed graphs of the current/last trace sit below, with the control window shaded and the shot marked. On desktop the target, control metrics, graphs, shot log and session controls fit the viewport without page scrolling.
+**Live control window** (FR-MET-001 live): beside the target, the classic control metrics of the live trace are evaluated continuously as if the shot were released now — 10.0, 10a0, 10.5, mean speed, S2, L, hold radius, AAP→centre, AAP→shot and aiming time — and freeze at the shot, so the shooter sees the release window they just shot. The values come from the same core metric functions as the shot table (`oosst_core::live`). Live distance-from-centre and speed graphs of the current/last trace sit below, with the control window shaded and the shot marked. On desktop the target, control metrics, graphs, shot log and session controls fit the viewport without page scrolling.
 
 **Preview mode** (FR-PAR-008): tracking and trace display run normally, but shots are not registered. A "PREVIEW" badge is shown. Used for setup and hold practice.
 
@@ -278,7 +278,7 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - A `viewer` sees the target and no calibration control.
 
 ### 5.3 Shot table columns
-Default visible columns, in SCATT style (definitions in `11-metrics-and-analytics.md` and `03-scatt-feature-parity.md`):
+Default visible columns, in classic style (definitions in `11-metrics-and-analytics.md` and `03-analysis-feature-set.md`):
 
 | Col | Content | Format |
 |---|---|---|
@@ -335,7 +335,7 @@ Interactions:
 - *Implementation (2026-11-20, FR-EXT-004, FR-REP-003, FR-MET-010):* the History shot view draws the lanes with one generic lane component (`TimelineLanes`). The lanes share one time range: a zoom or a pan on one lane changes all lanes. Ctrl or Shift with the mouse wheel zooms around the pointer; a plain wheel scrolls the page. Buttons zoom in, zoom out, pan left, pan right and reset. A click seeks the replay. A drag selects the brush window, and "Clear selection" removes it. The replay playhead is a line on each lane. The distance lane has the 10-ring and 9-ring reference lines of the live distance graph. The audio lane shows the envelope in dBFS with a marker per sound decision. The window metrics come from the core (`metrics::window_metrics`) with the schema default of `metrics.speed_smoothing_ms`.
 
 ### 6.3 Analysis tabs
-Tabs (shortcuts Alt+1…Alt+9; SCATT F4–F11 equivalents; `11` §5):
+Tabs (shortcuts Alt+1…Alt+9; `11` §5):
 1. **Info**: the session info panel (FR-PAR-007).
 2. **Trace**: single trace or **All traces** (FR-PAR-004).
 3. **Distance**.
@@ -348,7 +348,7 @@ Tabs (shortcuts Alt+1…Alt+9; SCATT F4–F11 equivalents; `11` §5):
 
 Trend and Score-by-aiming-time charts are also available. Every graph supports **Compare with model** (FR-PAR-006).
 
-- **Composite** with scope (series n, all match shots, sighters, custom selection, date range across sessions) and overlays as in §5.2. "Centre on MPI" is a display-only toggle (SCATT "coincide grouping with the centre").
+- **Composite** with scope (series n, all match shots, sighters, custom selection, date range across sessions) and overlays as in §5.2. "Centre on MPI" is a display-only toggle (classic "coincide grouping with the centre").
 - *Implementation (2026-11-20, FR-PAR-007, FR-MET-005, FR-MET-007):* the History statistics panel has a scope select: the session, one series, one phase, or the shots ticked for the compare. Every value uses only the valid shots of the scope. The panel shows each docs/11 §4 value; the series and phase tables show the ring counts and the mean of each visible metric; the trend chart has a metric select.
 - **Statistics tables:**
   - Per series and session: total, average, X count, count per ring.
@@ -361,8 +361,8 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - **Correlation scatter** of any metric vs any metric (default: X = T, Y = score), with a regression line, Pearson r, p-value and n.
   - Time-between-shots vs score.
   - Score by aiming-time buckets.
-- *Implementation (2026-11-20, FR-PAR-006, FR-PAR-014):* the SCATT graphs panel has a Model select with the other saved sessions; the model's scope curves (all its valid shots) are a dashed second series on Distance, Coordination, Shift and Speed. The History session header has a "Shot delay (µs)" control for the owner role (FR-PAR-014).
-- *Implementation (2026-11-20, FR-PAR-005):* the History SCATT graphs panel has the tabs Distance, Coordination, Shift, Speed, Intervals and Probability for the shots of the statistics scope. The curves are scope means from the core (`11` §5). Coordination shades the last 0.2 s and shows the `coord_slope` mean and SD. Intervals shows score bars at the shot times with the 10s highlighted. Probability shows the expected total and the share of each score.
+- *Implementation (2026-11-20, FR-PAR-006, FR-PAR-014):* the scope graphs panel has a Model select with the other saved sessions; the model's scope curves (all its valid shots) are a dashed second series on Distance, Coordination, Shift and Speed. The History session header has a "Shot delay (µs)" control for the owner role (FR-PAR-014).
+- *Implementation (2026-11-20, FR-PAR-005):* the History scope graphs panel has the tabs Distance, Coordination, Shift, Speed, Intervals and Probability for the shots of the statistics scope. The curves are scope means from the core (`11` §5). Coordination shades the last 0.2 s and shows the `coord_slope` mean and SD. Intervals shows score bars at the shot times with the 10s highlighted. Probability shows the expected total and the share of each score.
 - *Implementation (2026-11-20, FR-REP-006):* the History Charts panel uses the shots of the statistics scope. It has a histogram (score or any metric), a correlation scatter of any two metrics (default aiming time against score) with the core regression line, r, p and n, the mean score per aiming-time bucket, and the time between shots against the score. Below `analysis.min_n_correlation` shots the scatter has no line and says how many shots are needed.
 - **Export:** CSV (shots, trace), PNG/SVG (target, charts), PDF report (§8), `.oosst`.
 
@@ -456,7 +456,7 @@ The Tools view has a list of the tools on the left and the selected tool on the 
 
 | Tool | Function |
 |---|---|
-| **Target print** (`#tools/print`) | FR-TOOL-001, FR-PAR-010. **Scale:** from the Reduced distance tool (discipline, D, e), or k entered directly (0.02–1.0). **Style:** "**plain black disc**" (default; one solid black disc with no ring lines, numbers, white dot or aiming lines inside it; ring lines outside the black are an option, on by default; recommended for detection, as SCATT recommends for camera sensors), or "full official target" (all rings, white ring lines inside the black, and the white parts of the definition such as the AR 10-dot and the rapid-fire aiming lines). **Page:** A4, A3, Letter or custom (100 × 100 to 1000 × 1500 mm), in the orientation with fewer sheets (portrait on a tie); a margin of 6 mm and a bottom band of 30 mm (`10-coordinates-and-calibration.md` §7). **Marks:** a thin grey card outline; centre marks as short lines on the four card edges (never inside the black); a **100 mm verification ruler** (true) and a 100 nominal-mm ruler (100 · k mm), each with a tick at each 10 mm of its own scale, on the first sheet; a footer on each sheet with the target, the discipline, D, e, k, the printer correction, the date and the OOSST version. **Tiling:** a card larger than the area is put on the fewest sheets, with an overlap of 10 mm, alignment crosses in each overlap and the label "row r / column c"; the tool shows the sheet count before the export. **Copies:** one copy, or "fill the sheet" with as many cards as fit, 4 mm apart, with grey cut lines. **Printer correction:** the user enters the measured length of the true ruler (90–110 mm); every item on the page is then drawn at 100 / measured of its size. **Output:** PDF with one page per sheet (a small built-in writer, standard font Helvetica), or SVG of the sheet that the preview shows, in true mm. The definition gives no start of the rapid-fire white aiming lines, so the tool draws each line from the black edge toward the centre. Warnings: print at 100 % ("Actual size", no "Fit to page"), and use carbon-based black such as laser toner for infrared cameras. |
+| **Target print** (`#tools/print`) | FR-TOOL-001, FR-PAR-010. **Scale:** from the Reduced distance tool (discipline, D, e), or k entered directly (0.02–1.0). **Style:** "**plain black disc**" (default; one solid black disc with no ring lines, numbers, white dot or aiming lines inside it; ring lines outside the black are an option, on by default; recommended for detection), or "full official target" (all rings, white ring lines inside the black, and the white parts of the definition such as the AR 10-dot and the rapid-fire aiming lines). **Page:** A4, A3, Letter or custom (100 × 100 to 1000 × 1500 mm), in the orientation with fewer sheets (portrait on a tie); a margin of 6 mm and a bottom band of 30 mm (`10-coordinates-and-calibration.md` §7). **Marks:** a thin grey card outline; centre marks as short lines on the four card edges (never inside the black); a **100 mm verification ruler** (true) and a 100 nominal-mm ruler (100 · k mm), each with a tick at each 10 mm of its own scale, on the first sheet; a footer on each sheet with the target, the discipline, D, e, k, the printer correction, the date and the OOSST version. **Tiling:** a card larger than the area is put on the fewest sheets, with an overlap of 10 mm, alignment crosses in each overlap and the label "row r / column c"; the tool shows the sheet count before the export. **Copies:** one copy, or "fill the sheet" with as many cards as fit, 4 mm apart, with grey cut lines. **Printer correction:** the user enters the measured length of the true ruler (90–110 mm); every item on the page is then drawn at 100 / measured of its size. **Output:** PDF with one page per sheet (a small built-in writer, standard font Helvetica), or SVG of the sheet that the preview shows, in true mm. The definition gives no start of the rapid-fire white aiming lines, so the tool draws each line from the black edge toward the centre. Warnings: print at 100 % ("Actual size", no "Fit to page"), and use carbon-based black such as laser toner for infrared cameras. |
 | **Reduced distance** (`#tools/reduced`) | The distance scaling calculator (FR-TOOL-003) and the height calculator (FR-TOOL-002) on one page, `10-coordinates-and-calibration.md` §7. Inputs: discipline, practice distance D (muzzle to target), eye offset e (eye to muzzle, default 0.7 m), eye height. Outputs: k = (D + e)/(D_nom + e), card size, black diameter, 10-ring diameter, mount height of the target centre, elevation angle, and the longest practice distance for one A4 or A3 sheet. |
 | **Lens calculator** (`#tools/lens`) | `06-hardware-and-physical-setup.md` §3 (FR-TOOL-004). Inputs: discipline, D, e, pixel pitch, image width, and a wanted black diameter in px or a focal length. Outputs: focal length or black diameter in px, px per nominal mm and FOV_x in nominal mm. A warning shows when the black diameter is outside 80–200 px. The start values come from `lens.pixel_pitch_mm`, `lens.focal_mm` and `camera.width` of the equipment profile. The scale-lock step of the calibration wizard links here. |
 | **Latency test** | `19-testing-and-quality.md` §7 |
@@ -475,7 +475,7 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 
 | Mode | Rule |
 |---|---|
-| **Time** (default) | **Colour-interval model** (FR-PAR-002): a *before-shot* colour, an *after-shot* colour, and an ordered list of intervals {begin, end, colour} relative to the shot time t_s. A later interval in the list wins where intervals overlap. **Preset "OOSST default"** (from the user's brief): green before; **yellow** [−C, −0.25 s), where C is the control time (`metrics.control_time_ms`, default 1.0 s), so the yellow and blue bands together always show the window the control metrics use; **blue** [−0.25 s, 0); **red** [0, +1.0 s); **magenta** after. **Preset "SCATT classic"**: green before; yellow [−C, −0.2 s); blue [−0.2 s, 0); red after. Before a shot exists in the live episode, the trace uses the before-shot colour. When the shot occurs, the last second is **recoloured** immediately. An optional **trace heading** highlights the newest `display.trace_heading_ms` of the live trace (SCATT: red, 100 ms; off by default). |
+| **Time** (default) | **Colour-interval model** (FR-PAR-002): a *before-shot* colour, an *after-shot* colour, and an ordered list of intervals {begin, end, colour} relative to the shot time t_s. A later interval in the list wins where intervals overlap. **Preset "OOSST default"** (from the user's brief): green before; **yellow** [−C, −0.25 s), where C is the control time (`metrics.control_time_ms`, default 1.0 s), so the yellow and blue bands together always show the window the control metrics use; **blue** [−0.25 s, 0); **red** [0, +1.0 s); **magenta** after. **Preset "classic"**: green before; yellow [−C, −0.2 s); blue [−0.2 s, 0); red after. Before a shot exists in the live episode, the trace uses the before-shot colour. When the shot occurs, the last second is **recoloured** immediately. An optional **trace heading** highlights the newest `display.trace_heading_ms` of the live trace (classic: red, 100 ms; off by default). |
 | **Speed** | Continuous multi-stop gradient blue → cyan → green → yellow → red from 0 to v_max, on the display-smoothed path speed (centred ±40 ms window, `live::DISPLAY_SPEED_HALF_WINDOW_US`). **Auto scale** (default): v_max is the fastest movement observed in the current trace (the current shot), so the scale re-ranges live; replay keeps the complete trace's scale. **Fixed scale:** v_max = `speed_max_rings_s` (default 6) × ring width (for example 48 mm/s on the AP target). The legend is a gradient bar with "nice" ticks (1, 2, 2.5 or 5 × 10^k, about five steps) and the current maximum. |
 | **Score zone** ("distance from centre") | The colour of the score the aim point would get: ≥ 10 green, 9 lime, 8 yellow, 7 orange, ≤ 6 red. A continuous-gradient alternative is available. |
 | **Group distance** | Like score zone, but measured from the group centre (MPI) of the current scope, with zones of one ring width. The target centre is used when no shots exist in scope. |
@@ -490,7 +490,7 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
   - Add interval adds [−300, 0) ms with the after-shot colour.
   - Each change saves the intervals at once. The core refuses an interval that does not begin before it ends, and the editor shows the message.
   - The legend shows "Before", one entry per interval ("−0.3 to 0 s") and "After".
-  - The shortcut C cycles OOSST, SCATT classic, Custom intervals, speed, score zone and group distance. Custom intervals are in the cycle only when they exist.
+  - The shortcut C cycles OOSST, classic, Custom intervals, speed, score zone and group distance. Custom intervals are in the cycle only when they exist.
 - *Implementation (2026-11-18):* the palette choice is in the display options. The CVD-safe palette is the Okabe–Ito set without black. In time mode, each colour changes to the nearest palette colour (RGB distance). Score zones use their own safe set (10 bluish green, 9 sky blue, 8 yellow, 7 orange, ≤ 6 vermillion). Speed uses blue → sky blue → yellow → orange → vermillion. With the CVD palette, the colour inputs of the interval editor offer the palette colours.
 - **Gaps** (`08-vision-pipeline.md` §6.3) are not drawn. **Interpolated** segments are dashed. The core marks a connected segment as interpolated when at least one sample is missing (span > 1.5 × median sample interval) and the span is not more than `trace.interp_max_ms` (`InterpolationLimits`, the same limit as the tracker's `interpolated_join`).
 - **Layers (implementation):** the target face is a cached bitmap per view geometry. The trace layer appends the new segments. It is drawn again only when the drawn trace is not a prefix of the new trace (recolouring at the shot, history clipping, a new episode). Shots, crosses and overlays are drawn on each frame. `window.__oosstRender` records the draw time per frame for NFR-PERF-005.

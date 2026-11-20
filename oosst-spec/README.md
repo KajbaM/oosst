@@ -1,13 +1,13 @@
 # OOSST — Open Optical Sport Shooting Trainer: Complete Specification
 
-This folder is the **complete, standalone specification** for building OOSST from zero in a new repository. It needs no access to earlier code. Everything learned from five earlier prototypes, plus research on SCATT, ISSF rules, browser and WASM capabilities and future sensors, is condensed here.
+This folder is the **complete, standalone specification** for building OOSST from zero in a new repository. It needs no access to earlier code. Everything learned from five earlier prototypes, plus research on commercial optical trainers, ISSF rules, browser and WASM capabilities and future sensors, is condensed here.
 
 > **Spec version:** 1.0-draft · **Date:** 2026-10-30 · **Status:** ready for review, then implementation from milestone M0.
 
 ## What OOSST is
 - A **USB camera mounted on the gun** watches the paper target.
 - The software tracks the aim point at 100–250 fps and **hears the shot** through the microphone.
-- It **scores the shot to ISSF rules** and shows **SCATT-style traces and analytics**.
+- It **scores the shot to ISSF rules** and shows **classic optical-trainer traces and analytics**.
 - A native **station** app (Windows/Linux) serves a **web UI** to the shooter's screen and to coach tablets on the LAN.
 - The design is ready for future **heart-rate, breathing, IMU/vibration and trigger-force sensors**.
 
@@ -28,9 +28,9 @@ This folder is the **complete, standalone specification** for building OOSST fro
 |---|---|---|
 | — | [AGENTS.md](AGENTS.md) | Rules and workflow for AI coding agents and humans |
 | 00 | [Vision and scope](docs/00-vision-and-scope.md) | Goals, personas, in and out of scope, success criteria |
-| 01 | [Glossary](docs/01-glossary.md) | Shooting, SCATT and system terms |
+| 01 | [Glossary](docs/01-glossary.md) | Shooting, analysis and system terms |
 | 02 | [Legacy analysis and lessons](docs/02-legacy-analysis-and-lessons.md) | What the five prototypes did, their defects, what to keep |
-| 03 | [SCATT feature parity](docs/03-scatt-feature-parity.md) | SCATT functional inventory mapped to OOSST requirements |
+| 03 | [analysis feature parity](docs/03-analysis-feature-set.md) | Analysis feature inventory mapped to OOSST requirements |
 | 04 | [Functional requirements](docs/04-functional-requirements.md) | All FR-* requirements with priority and milestone |
 | 05 | [Non-functional requirements](docs/05-non-functional-requirements.md) | Performance, latency, accuracy, reliability, portability, security |
 | 06 | [Hardware and physical setup](docs/06-hardware-and-physical-setup.md) | Camera, lens/FOV maths, mounting, target printing and heights, lighting, mic, PC |
@@ -38,7 +38,7 @@ This folder is the **complete, standalone specification** for building OOSST fro
 | 08 | [Vision pipeline](docs/08-vision-pipeline.md) | Capture contract, detectors D1–D4, fusion, gating (no spikes or gaps), episodes |
 | 09 | [Shot detection and A/V sync](docs/09-shot-detection-and-av-sync.md) | Audio onset, neighbour and handling-noise rejection, tap-test sync, shot position |
 | 10 | [Coordinates and calibration](docs/10-coordinates-and-calibration.md) | Frames, transforms, scale, roll, zeroing methods, calibration versions |
-| 11 | [Metrics and analytics](docs/11-metrics-and-analytics.md) | SCATT metrics (T, 10.0, 10a0, S1, S2, DA, …), group statistics, correlations |
+| 11 | [Metrics and analytics](docs/11-metrics-and-analytics.md) | classic metrics (T, 10.0, 10a0, S1, S2, DA, …), group statistics, correlations |
 | 12 | [Sessions, modes and workflow](docs/12-sessions-modes-and-workflow.md) | Lifecycle, phases, ISSF match/final/25 m presets, drills, signals |
 | 13 | [UI/UX specification](docs/13-ui-ux-specification.md) | Views, components, rendering rules, colour modes, shortcuts, visual design |
 | 14 | [System architecture](docs/14-system-architecture.md) | Components, threads, clocks, data flows, adapters, deployment, repo layout |
@@ -51,7 +51,7 @@ This folder is the **complete, standalone specification** for building OOSST fro
 | 21 | [Open questions and assumptions](docs/21-open-questions-and-assumptions.md) | Decisions pending, assumptions to verify |
 | A | [Configuration reference](docs/appendix-a-configuration-reference.md) | Every setting with default, range, scope |
 | B | [Test vectors](docs/appendix-b-test-vectors.md) | Scoring, transform and metric vectors |
-| C | [Research sources](docs/appendix-c-research-sources.md) | References (ISSF, SCATT, browser APIs, sensors, sports science) |
+| C | [Research sources](docs/appendix-c-research-sources.md) | References (ISSF, browser APIs, sensors, sports science) |
 
 ### Machine-readable data
 - `data/targets/*.json`: ISSF target definitions (schema `schemas/target.v1.schema.json`).

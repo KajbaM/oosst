@@ -1,11 +1,11 @@
 # 00 — Vision and Scope
 
 ## 1. Product in one paragraph
-**OOSST (Open Optical Sport Shooting Trainer)** is an open-source, do-it-yourself optical shooting trainer for precision sport shooting, comparable in function to the commercial **SCATT** systems.
+**OOSST (Open Optical Sport Shooting Trainer)** is an open-source, do-it-yourself optical shooting trainer for precision sport shooting, comparable in function to commercial optical trainers.
 - A small **USB camera mounted on the gun** watches the paper target.
 - The software calculates where the gun is aiming, **100+ times per second**.
 - It **hears the shot** through a microphone, and **scores** it to ISSF rules.
-- It shows the **aiming trace** before, during and after the shot, with SCATT-style analytics.
+- It shows the **aiming trace** before, during and after the shot, with classic trace analytics.
 - It runs as a native "station" app on a Windows or Linux laptop. Its **web UI** can be opened on the same laptop and on any tablet or phone on the network, so a coach can follow live.
 - The architecture is ready for future **physiological and motion sensors**: heart rate, breathing, accelerometer, vibration, trigger force.
 
@@ -18,7 +18,7 @@
 
 | # | Goal | Measured by |
 |---|---|---|
-| G1 | **SCATT feature parity** for stationary-target precision disciplines: live trace, shot scoring, SCATT metrics (T, 10.0, 10a0, S1, S2, DA, …), replay, series and session analysis | `03-scatt-feature-parity.md` checklist complete for all items marked v1 |
+| G1 | **analysis feature parity** for stationary-target precision disciplines: live trace, shot scoring, classic metrics (T, 10.0, 10a0, S1, S2, DA, …), replay, series and session analysis | `03-analysis-feature-set.md` checklist complete for all items marked v1 |
 | G2 | **Accurate**: ISSF-exact scoring; aim-point precision ≤ 0.05 px RMS (≈ 0.03 nominal mm on 10 m targets, < 0.5 % of ring width on all targets); shot timing ≤ 3 ms after calibration | NFR-ACC-* |
 | G3 | **Real-time and clean**: 100–250 fps tracking, trace latency < 50 ms, **no spikes, gaps or stutter artefacts** | NFR-LAT-*, E2E-02/03 |
 | G4 | **Portable**: Windows and Linux laptops, one download, UI in any browser, coach on a tablet | NFR-PORT-*, NFR-INST-* |
@@ -55,7 +55,7 @@
 - Multi-station coach dashboard (several lanes).
 - Offline browser-only analysis (PWA), and experimental browser-only capture.
 - Additional languages (Slovenian first).
-- Electronic scoring target integration (Sius/Meyton).
+- Electronic scoring target integration.
 
 ### Out of scope
 - Moving-target disciplines (10 m/50 m running target), shotgun and biathlon movement (biathlon *static* shooting works as a custom target).
@@ -80,8 +80,8 @@
 3. Shot detection accepts ≥ 99 % of own shots and rejects reloading noise in the golden datasets.
 4. All Must requirements are covered by passing automated tests on Windows and Linux CI. The release checklist is complete.
 
-## 8. Beyond SCATT: suggested additions (for review)
-These features go beyond SCATT and the earlier prototypes. They are specified in the referenced documents and can be cut if not wanted.
+## 8. Beyond the classic feature set: suggested additions (for review)
+These features go beyond the classic feature set and the earlier prototypes. They are specified in the referenced documents and can be cut if not wanted.
 
 | # | Suggestion | Why | Where |
 |---|---|---|---|

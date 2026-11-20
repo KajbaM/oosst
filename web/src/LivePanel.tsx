@@ -31,7 +31,7 @@ interface Tile {
 }
 
 /**
- * SCATT control-window metrics of the live trace, evaluated as if the shot
+ * Classic control-window metrics of the live trace, evaluated as if the shot
  * were released now and frozen at the shot (values from `oosst_core::live`).
  */
 export default function LivePanel({ live, controlMs, onControlMs, lastShot }: Props) {

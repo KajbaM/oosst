@@ -29,7 +29,7 @@ None.
 ### Modified Capabilities
 
 - `live-view`: FR-LIVE-001, FR-LIVE-002.
-- `scatt-parity`: FR-PAR-002, FR-PAR-003.
+- `analysis-parity`: FR-PAR-002, FR-PAR-003.
 - `shot-detection`: FR-SHOT-013.
 - `sessions`: FR-SES-004.
 - `metrics`: FR-MET-004.

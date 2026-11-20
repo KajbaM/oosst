@@ -17,7 +17,7 @@ pub struct MetricDefinition {
     pub label: &'static str,
     /// Unit of the value; empty when the value has no unit.
     pub unit: &'static str,
-    /// Short column header (SCATT column name where one exists).
+    /// Short column header (the conventional column name where one exists).
     pub short: &'static str,
     /// Format: number of decimals to show.
     pub decimals: u8,
@@ -395,7 +395,7 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
         "Coord",
         1,
         a::RELEASE,
-        "Slope of a linear fit of the distance from the centre over the last 200 ms before the shot (SCATT coordination).",
+        "Slope of a linear fit of the distance from the centre over the last 200 ms before the shot (coordination).",
     ),
     def(
         "shift_best_ms",
@@ -404,7 +404,7 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
         "ShΔ",
         0,
         a::RELEASE,
-        "Time offset from the shot (−1000 to +100 ms) where the aim point scores best (SCATT shift curve). Ties go to the offset nearest 0.",
+        "Time offset from the shot (−1000 to +100 ms) where the aim point scores best (shift curve). Ties go to the offset nearest 0.",
     ),
     def(
         "shift_best_tenths",

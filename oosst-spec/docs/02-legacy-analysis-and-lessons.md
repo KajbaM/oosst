@@ -65,7 +65,7 @@ All of them used the same physical principle as this project: **a camera rigidly
 
 ### 2.4 OOSST
 - **Compact binary trace file.** A 48-byte header, then 8 bytes per point: `int16 x` and `int16 y` in 0.01 mm, `uint16 dt_us`.
-- **Per-shot SCATT-style metrics in a shot table.**
+- **Per-shot classic metrics in a shot table.**
   - T (aiming time).
   - 10.0 % (time inside the 10 ring during the control time).
   - 10a0 % (the same, around the group centre).
@@ -122,7 +122,7 @@ All of them used the same physical principle as this project: **a camera rigidly
 **Lesson:** use **one monotonic clock** and **driver/ADC timestamps**. Keep time in **µs integers**. Store an explicit, calibratable A/V offset, and verify it with a tap-test wizard.
 
 ### 3.3 Live trace quality: the "spikes, lag, missing pieces" problem
-Users reported spikes or jumps, lag, and missing or stuttering segments in the live trace. They also saw this behaviour in the commercial SCATT software. Root causes found in the code:
+Users reported spikes or jumps, lag, and missing or stuttering segments in the live trace. They also saw this behaviour in commercial trainer software. Root causes found in the code:
 
 1. **Destructive shared buffer.** The engine kept a single `pending_trace_points` vector. Each `state()` call (one per SSE client or poll) **moved the points out and cleared them**. With two browser tabs, or a coach device plus the shooter screen, each client received only part of the points. This produced *missing pieces and stutter*.
 2. **Expensive work inside the capture loop.** JPEG-encoding every frame (1280×720) inside the capture/processing loop, plus no driver buffer limit, delayed processing. Frames then queued in the driver, giving *lag*. The loop also held the global mutex while encoding.

@@ -3,7 +3,7 @@
 //!
 //! The model has a before-shot colour, an after-shot colour and an ordered
 //! list of intervals relative to the shot time. A later interval wins where
-//! intervals overlap. The presets "OOSST default" and "SCATT classic" and a
+//! intervals overlap. The presets "OOSST default" and "classic" and a
 //! custom `display.trace_colors` value all use this model.
 
 use crate::settings::{ColorInterval, Settings, TraceColors};
@@ -125,7 +125,7 @@ pub fn validate_trace_colors(colors: &TraceColors) -> Result<(), &'static str> {
 }
 
 impl TimeColorModel {
-    /// Preset "OOSST default" (`classic = false`) or "SCATT classic"
+    /// Preset "OOSST default" (`classic = false`) or "classic"
     /// (`classic = true`) for the control time C (`control_us`).
     pub fn preset(classic: bool, control_us: i64) -> Self {
         let release = release_band_us(classic);

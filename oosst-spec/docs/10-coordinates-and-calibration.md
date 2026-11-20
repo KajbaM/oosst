@@ -208,7 +208,7 @@ Zeroing sets **Z**. Four methods are available:
 
 Zeroing changes always create a new **calibration version** (§8).
 
-**Large-correction warning (FR-PAR-012):** if a single correction (last-shot, MPI or manual) moves the zero by more than the target's ring-8 scoring radius S_8, the UI warns that the camera mount may have shifted. It recommends re-running the calibration wizard rather than applying a large electronic correction (SCATT gives the same advice).
+**Large-correction warning (FR-PAR-012):** if a single correction (last-shot, MPI or manual) moves the zero by more than the target's ring-8 scoring radius S_8, the UI warns that the camera mount may have shifted. It recommends re-running the calibration wizard rather than applying a large electronic correction.
 
 ### 6.7 Retroactive application (FR-CAL-014)
 When Z changes, the user chooses the scope:

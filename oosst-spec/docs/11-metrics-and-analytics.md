@@ -1,8 +1,8 @@
 # 11 — Metrics and Analytics
 
-This document defines every metric the system computes. It covers the SCATT-equivalent shot parameters, extended stability and release metrics, group and session statistics, the analysis graphs, and history aggregates. All metrics are implemented as **analyzers** registered in the core's metric registry (`18-extensibility-and-future-sensors.md` §5). The UI shows them generically.
+This document defines every metric the system computes. It covers the classic shot parameters, extended stability and release metrics, group and session statistics, the analysis graphs, and history aggregates. All metrics are implemented as **analyzers** registered in the core's metric registry (`18-extensibility-and-future-sensors.md` §5). The UI shows them generically.
 
-SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional, Basic) and scatt.com (see Appendix C). Where SCATT's own documents disagree, the conflict is noted and the behaviour is made **configurable**, with a documented default.
+The classic definitions follow the public descriptions of commercial optical trainers. Where such descriptions disagree, the conflict is noted and the behaviour is made **configurable**, with a documented default.
 
 ---
 
@@ -18,10 +18,10 @@ SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional,
 - **Coverage** = covered time / window length. If coverage < 80 %, the metric gets the quality flag `low_coverage` but is still reported.
 - **Path length** uses positions smoothed by a centred moving average over `metrics.speed_smoothing_ms` (default 20 ms), **restricted to samples inside the metric window**. Near the window edges the kernel's half-width shrinks **symmetrically** to the distance from the edge, so edge samples are unsmoothed. Samples outside the window, for example after the shot, never influence a pre-shot metric. The smoothing suppresses measurement noise, which would otherwise inflate speeds. Segments across uncovered gaps are not counted.
 - **Percent-in-zone metrics** (`p10_0`, `p10a0`, `p10_5`, `p10a5`, `hold_ratio`) = 100 × (covered time inside the zone within the window) / (**covered** time within the window). Uncovered gaps reduce coverage (and can set `low_coverage`) but are never counted as "outside".
-- **Control interval C** = `metrics.control_time_ms` (default **1000 ms**, user-adjustable, as in SCATT). Changing it recomputes stored sessions on demand.
+- **Control interval C** = `metrics.control_time_ms` (default **1000 ms**, user-adjustable, as in classic trainers). Changing it recomputes stored sessions on demand.
 - Units: mm (nominal), ms or s, mm/s, %.
 
-## 2. SCATT shot parameters (shot table columns)
+## 2. classic shot parameters (shot table columns)
 
 | Key | Column | Unit | Definition | Default visible |
 |---|---|---|---|---|
@@ -36,9 +36,9 @@ SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional,
 | `DA` | **DA** | mm | Distance metric, configurable (§2.3). Default: distance between the **target centre and the shot** | ✓ |
 | `L` | **L** | mm | Trace length over the control interval W[−C, 0] | optional |
 | `L250` | L/250 | mm | Trace length over W[−250, 0] | optional |
-| `p10_5` | 10.5 | % | As 10.0, but the zone scores ≥ 10.5: d ≤ S10 − 0.5·w (AR 1.25 mm, AP 4.0 mm). This is SCATT's "steadiness in 10.5". | optional |
+| `p10_5` | 10.5 | % | As 10.0, but the zone scores ≥ 10.5: d ≤ S10 − 0.5·w (AR 1.25 mm, AP 4.0 mm). This is the classic "steadiness in 10.5". | optional |
 | `p10a5` | 10a5 | % | As 10a0, with the 10.5 zone radius | optional |
-| `aap_dev` | AAPd | mm | Distance between the **average aiming point** (AAP, §2.4) and the shot point. This is SCATT Professional's "distance between average aiming point and shot hole", a release/trigger-control indicator. | optional |
+| `aap_dev` | AAPd | mm | Distance between the **average aiming point** (AAP, §2.4) and the shot point. This is the classic "distance between average aiming point and shot hole", a release/trigger-control indicator. | optional |
 | `aap_off` | AAPc | mm | Distance from the AAP to the target centre ("accuracy of aiming" for this shot) | optional |
 | `dt_prev` | Δt | s | Time since the previous valid shot of any scoring kind | optional |
 
@@ -49,7 +49,7 @@ SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional,
 
 | Option | Zone |
 |---|---|
-| `card` (**default**, SCATT: "from entering the target") | The target card rectangle (`card.width_mm` × `card.height_mm`, centred) |
+| `card` (**default**, classic: "from entering the target") | The target card rectangle (`card.width_mm` × `card.height_mm`, centred) |
 | `scoring_area` | Circle of radius S_min (outermost scoring radius) |
 | `black_x2` | Circle of radius 2 × black radius |
 | `episode` | From the episode start (first visibility) |
@@ -57,7 +57,7 @@ SCATT references come from SCATT user manuals (MX-W2/Expert, MX-02/Professional,
 The inside test of `scoring_area` is ‖p‖ ≤ S_min, where S_min is the outermost ring radius plus the projectile radius. The inside test of `black_x2` is ‖p‖ ≤ the black diameter. With `episode`, every valid sample is inside. Gaps shorter than `trace_gap_ms` do not end the stay for any option.
 
 ### 2.2 Absolute-ten centre c_a (10a0)
-SCATT describes 10a0 as the share of time inside an imaginary 10 ring drawn around the shooter's **average shot coordinate**, shown as a yellow cross. `metrics.ten_a_center` options:
+The classic definition of 10a0 is the share of time inside an imaginary 10 ring drawn around the shooter's **average shot coordinate**, shown as a yellow cross. `metrics.ten_a_center` options:
 
 | Option | Centre |
 |---|---|
@@ -69,7 +69,7 @@ SCATT describes 10a0 as the share of time inside an imaginary 10 ring drawn arou
 The core computes the centre of each shot (`metrics::shot_centers`). `mpi_series` uses the valid shots of the same series and kind group. A shot that is not valid gets the centre of its group without itself. The core also gives each shot the MPI of its kind group, for `da_mode` = `mpi_to_shot`.
 
 ### 2.3 DA
-SCATT's documents differ: the Expert manual says "distance between the centre of the target and the centre of the shot"; the Professional manual says "distance between average aiming point and shot hole". The user's earlier brief uses the Expert wording. `metrics.da_mode` options:
+Trainer documentation differs: one manual says "distance between the centre of the target and the centre of the shot"; another says "distance between average aiming point and shot hole". The user's earlier brief uses the Expert wording. `metrics.da_mode` options:
 
 | Option | Meaning |
 |---|---|
@@ -138,10 +138,10 @@ Implementation rules (`core.hold`):
 | `rel_dir` | Direction of motion at release (deg, clockwise from up) |
 | `rel_inward` | 1 if the distance to the AAP is decreasing at release |
 | `rel_since_reversal_ms` | Time since the last sign change of the x or y velocity component (the more recent of the two) |
-| `coord_slope` | SCATT "coordination": slope of a linear regression of R(t) = ‖p(t)‖ over W[−200, 0] (mm/s). Faster growth means poorer release timing. |
-| `shift_best_ms`, `shift_best_score` | SCATT "shift curve": evaluate the decimal score of p(t_s + Δ) for Δ ∈ [−1000, +100] ms in 10 ms steps, and report the Δ that scores best and that score. A large gain at small negative Δ means a late release. |
+| `coord_slope` | "coordination": slope of a linear regression of R(t) = ‖p(t)‖ over W[−200, 0] (mm/s). Faster growth means poorer release timing. |
+| `shift_best_ms`, `shift_best_score` | "shift curve": evaluate the decimal score of p(t_s + Δ) for Δ ∈ [−1000, +100] ms in 10 ms steps, and report the Δ that scores best and that score. A large gain at small negative Δ means a late release. |
 | `release_quality` (*experimental*) | `100 − min(30, 6·v_w) − min(20, 0.2·|a_w|) − min(20, 4·aapdev_w) + 5·inward − min(15, 3·mr_w)`, clamped to [0, 100], where the subscript _w means the value divided by ring width w (in rings, rings/s or rings/s²). The weights are configurable. |
-| `score_hold`, `score_aim`, `score_trigger` (*experimental*, FR-PAR-020) | Noptel-style decomposition, each in [0, 100]: `score_hold = 100·max(0, 1 − hold_mr/w)`, `score_aim = 100·max(0, 1 − aap_off/w)`, `score_trigger = 100·max(0, 1 − aap_dev/w)`. Group-level values are the means over the scope. |
+| `score_hold`, `score_aim`, `score_trigger` (*experimental*, FR-PAR-020) | Hold / aim / trigger decomposition, each in [0, 100]: `score_hold = 100·max(0, 1 − hold_mr/w)`, `score_aim = 100·max(0, 1 − aap_off/w)`, `score_trigger = 100·max(0, 1 − aap_dev/w)`. Group-level values are the means over the scope. |
 
 Implementation rules (`core.release`):
 - The keys are `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward` (1 or 0), `rel_since_reversal_ms`, `coord_slope_mm_s`, `shift_best_ms`, `shift_best_tenths` and `release_quality`.
@@ -150,8 +150,8 @@ Implementation rules (`core.release`):
 - `shift_best_tenths` is the best decimal score in integer tenths (A16). A tie goes to the Δ nearest to 0. Without a scored point, both shift values are `null`.
 - `release_quality` uses the weights of `metrics.release_quality_weights` and the ring width w of the shot's target.
 
-### 3.3 Ballistic lead (optional, SCATT "F coefficient")
-SCATT can shift the simulated impact along the barrel velocity at the release ("F coefficient", default 12, unit not documented). OOSST offers `shot.velocity_lead_ms` (default **0**, off): `P_impact = P_s + v(t_s) · lead`. When it is non-zero, both P_s and P_impact are stored, and scoring uses P_impact. This is open question Q-PAR-1.
+### 3.3 Ballistic lead (optional, "ballistic lead coefficient")
+Some commercial trainers can shift the simulated impact along the barrel velocity at the release (a "ballistic lead coefficient", default 12, unit not documented). OOSST offers `shot.velocity_lead_ms` (default **0**, off): `P_impact = P_s + v(t_s) · lead`. When it is non-zero, both P_s and P_impact are stored, and scoring uses P_impact. This is open question Q-PAR-1.
 
 ### 3.4 Non-shot episodes (holds without a shot)
 For every stored non-shot episode, the §3.1 metrics are computed over its last C ms (and over its whole duration). Its duration is also reported. The *hold drill* preset (`12` §5) uses these.
@@ -162,7 +162,7 @@ C is the control time of the last recompute of the session, or the schema defaul
 
 **Scope:** any set of valid shots (series n, phase, session, custom selection, kind filter).
 
-| Key | Definition | SCATT equivalent |
+| Key | Definition | classic equivalent |
 |---|---|---|
 | `n` | Number of shots | Number of match shots |
 | `total_int`, `total_tenths` | Sums of counted values (`07` §4.5); tenths are integers | Integer result / Fractional result ("as in final") |
@@ -191,7 +191,7 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 
 ## 5. Analyses and graphs
 
-| Graph | Content | SCATT equivalent |
+| Graph | Content | classic equivalent |
 |---|---|---|
 | **Trace** | Target with the coloured trace (`13` §10.2), single shot or **all traces** of a scope overlaid | Trace (F5), All traces |
 | **Distance** | R(t), X(t), Y(t) versus time relative to the shot for the selected shot, with optional mean curves over the scope. Ring reference lines on R. | Distance curve (F6) |
@@ -205,7 +205,7 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 | **Score by aiming time** | Average score per T bucket (default 2 s buckets) | — |
 | **Compare with model** | Overlay a second session ("model"; for example a best session or a coach's reference) on the Distance, Coordination, Shift and Speed graphs | Compare two trainings (Model) |
 
-The scope curves of the SCATT graphs (`metrics::scope_curves`, FR-PAR-005) use the grid [−2000, +500] ms in 10 ms steps. Each shot's R, X, Y and smoothed speed are interpolated linearly between two samples of one run at each offset; there is no value across a break or a gap. The curve is the mean over the shots with a value, with `n`. The mean shift curve (`metrics::mean_shift`) is the mean of the shot shift curves at each Δ. The probability (`metrics::probability`) uses `ChaCha8Rng::seed_from_u64(seed)` (the web uses the seed 1), a Gaussian offset with σ = `analysis.probability.sigma_ammo_mm` in x and y, and `analysis.probability.samples` samples per shot; σ = 0 scores each shot one time. Histograms and the score by aiming time use the core (`metrics::histogram`, `metrics::bucket_means`; WASM `histogram_json`, `bucket_means_json`). A histogram has 10 equal-width bins from the minimum to the maximum (⌈√n⌉ bins for fewer than 10 values); the last bin includes the maximum; equal values give one bin of width 1. Bucket means use the buckets [k·w, (k+1)·w) of the x value (w = `analysis.aiming_time_bucket_s`) and list only non-empty buckets. The core computes the correlation (`metrics::correlation`, WASM `correlation_json`). It uses only the pairs with two finite values; n counts them. When n < `analysis.min_n_correlation` (default 5), or a list has no variance, r, the slope, the intercept and p are `null`. The p-value is I_x(df/2, 1/2) with x = df / (df + t²), the regularized incomplete beta function. |r| = 1 gives p = 0.
+The scope curves of the scope graphs (`metrics::scope_curves`, FR-PAR-005) use the grid [−2000, +500] ms in 10 ms steps. Each shot's R, X, Y and smoothed speed are interpolated linearly between two samples of one run at each offset; there is no value across a break or a gap. The curve is the mean over the shots with a value, with `n`. The mean shift curve (`metrics::mean_shift`) is the mean of the shot shift curves at each Δ. The probability (`metrics::probability`) uses `ChaCha8Rng::seed_from_u64(seed)` (the web uses the seed 1), a Gaussian offset with σ = `analysis.probability.sigma_ammo_mm` in x and y, and `analysis.probability.samples` samples per shot; σ = 0 scores each shot one time. Histograms and the score by aiming time use the core (`metrics::histogram`, `metrics::bucket_means`; WASM `histogram_json`, `bucket_means_json`). A histogram has 10 equal-width bins from the minimum to the maximum (⌈√n⌉ bins for fewer than 10 values); the last bin includes the maximum; equal values give one bin of width 1. Bucket means use the buckets [k·w, (k+1)·w) of the x value (w = `analysis.aiming_time_bucket_s`) and list only non-empty buckets. The core computes the correlation (`metrics::correlation`, WASM `correlation_json`). It uses only the pairs with two finite values; n counts them. When n < `analysis.min_n_correlation` (default 5), or a list has no variance, r, the slope, the intercept and p are `null`. The p-value is I_x(df/2, 1/2) with x = df / (df + t²), the regularized incomplete beta function. |r| = 1 gives p = 0.
 
 ## 6. History and progress (per shooter)
 - **Per-session aggregates** (cached in `session.summary_json`): average score per shot, totals for match presets, mean metrics and group statistics.

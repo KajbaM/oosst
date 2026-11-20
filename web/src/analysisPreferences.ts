@@ -13,7 +13,7 @@ export interface MetricDefinition {
   key: string;
   label: string;
   unit: string;
-  /** Short column header from the metric registry (SCATT name). */
+  /** Short column header from the metric registry (conventional name). */
   short?: string;
   /** Number of decimals from the metric registry. */
   decimals?: number;

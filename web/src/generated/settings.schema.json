@@ -1626,7 +1626,7 @@
         },
         "velocity_lead_ms": {
           "default": 0.0,
-          "description": "Ballistic lead (SCATT \"F coefficient\", Q-PAR-1); 0 = off.",
+          "description": "Ballistic lead (\"ballistic lead coefficient\", Q-PAR-1); 0 = off.",
           "format": "double",
           "maximum": 50.0,
           "minimum": 0.0,
@@ -1928,7 +1928,7 @@
     "TraceColorPreset": {
       "enum": [
         "oosst_default",
-        "scatt_classic",
+        "classic",
         "custom"
       ],
       "type": "string"

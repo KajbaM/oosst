@@ -1,6 +1,6 @@
 # AGENTS.md — Instructions for AI Coding Agents (and Humans)
 
-This repository builds **OOSST**, an open-source optical shooting trainer comparable to SCATT. A camera on the gun tracks the aim point on a paper target. A microphone detects the shot. The software scores the shot to ISSF rules and shows SCATT-style traces and analytics. A native station serves a web UI for the shooter and coaches.
+This repository builds **OOSST**, an open-source optical shooting trainer comparable to commercial optical trainers. A camera on the gun tracks the aim point on a paper target. A microphone detects the shot. The software scores the shot to ISSF rules and shows classic optical-trainer traces and analytics. A native station serves a web UI for the shooter and coaches.
 
 **The specification in `/docs` is the source of truth.** Read it before writing code. When the code and the spec disagree, the code is wrong, unless you update the spec in the same change with a clear justification.
 

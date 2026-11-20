@@ -103,7 +103,7 @@ Each requirement has an id `FR-<AREA>-NNN`, a priority (**M** Must for v1.0, **S
 ## FR-MET — Metrics and analytics
 | ID | Requirement | Prio | MS | Ref |
 |---|---|---|---|---|
-| FR-MET-001 | SCATT per-shot metrics: T, 10.0, 10a0, S1, S2, DA, L (and the others listed in `11` §2). | M | M1/M8 | 11 §2 |
+| FR-MET-001 | Classic per-shot metrics: T, 10.0, 10a0, S1, S2, DA, L (and the others listed in `11` §2). | M | M1/M8 | 11 §2 |
 | FR-MET-002 | Configurable control time and windows. Recomputation of stored sessions. | M | M8 | 11 §2 |
 | FR-MET-003 | Extended stability, release and follow-through metrics. | S | M8 | 11 §3 |
 | FR-MET-004 | Group statistics (MPI, ES, MR, R50, SD x/y, minimum enclosing circle) for any scope. | M | M1 | 11 §4 |
@@ -158,7 +158,7 @@ Each requirement has an id `FR-<AREA>-NNN`, a priority (**M** Must for v1.0, **S
 |---|---|---|---|---|
 | FR-LIVE-001 | Live target rendered exactly from its definition, with zoom modes. | M | M5 | 13 §5.1, §10.1 |
 | FR-LIVE-002 | Incremental live trace with colour modes, explicit gaps and dashed interpolation. It persists until the next episode. Optional ghost. | M | M5 | 13 §10.2 |
-| FR-LIVE-003 | Last-shot card, series strip and SCATT-column shot table (column choice per client). | M | M5 | 13 §5.1, §5.3 |
+| FR-LIVE-003 | Last-shot card, series strip and classic-column shot table (column choice per client). | M | M5 | 13 §5.1, §5.3 |
 | FR-LIVE-004 | Distance mode for reading from the shooting position. | M | M5 | 13 §5.1 |
 | FR-LIVE-005 | Phase and timer display with signals. | M | M7 | 13 §5.1 |
 | FR-LIVE-006 | Controls: pause/resume, undo, end, next phase, sighter toggle. | M | M5 | 13 §5.1 |
@@ -275,4 +275,4 @@ Each requirement has an id `FR-<AREA>-NNN`, a priority (**M** Must for v1.0, **S
 
 ---
 
-*SCATT-derived requirements are listed in `03-scatt-feature-parity.md`. Each SCATT feature maps to one or more of the ids above, or to an additional id FR-PAR-xxx defined there.*
+*Analysis-feature requirements are listed in `03-analysis-feature-set.md`. Each analysis feature maps to one or more of the ids above, or to an additional id FR-PAR-xxx defined there.*

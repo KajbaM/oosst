@@ -14,7 +14,7 @@ Measured on 2026-11-20:
 
 ## Decisions
 
-1. **Order.** Phase 1 (rules, cheap) first, so new work follows them at once. Phase 2 runs per capability, in milestone order, alongside feature work: a feature change that touches a capability converts its placeholder scenarios in the same change. Phase 3 when phase 2 is complete. Phase 4 after `neutral-terminology` (it renames `03-scatt-feature-parity.md`; one move instead of two) and before the public release.
+1. **Order.** Phase 1 (rules, cheap) first, so new work follows them at once. Phase 2 runs per capability, in milestone order, alongside feature work: a feature change that touches a capability converts its placeholder scenarios in the same change. Phase 3 when phase 2 is complete. Phase 4 after `neutral-terminology` (it renames `03-analysis-feature-set.md`; one move instead of two) and before the public release.
 2. **Scenario source.** Each converted scenario comes from the narrative doc section in the requirement's `Ref`, and names the test that checks it (`fr_xxx_nnn_…` or the Playwright title). A requirement without a test gets a scenario and a GAPS entry.
 3. **Move mechanics (phase 4).** One script moves the folders with `git mv`, rewrites relative links and code paths, and a link check over all Markdown and a grep for `oosst-spec/` prove the result. One pull request, no content edits.
 4. **Freeze rule.** The rule "do not edit docs/04, 05, traceability" ends in phase 3; the archive rule replaces it ("do not edit the archive; `openspec/specs` is normative").

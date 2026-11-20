@@ -1,6 +1,6 @@
 # 01 — Glossary
 
-The terms are grouped by domain. For SCATT-style metrics, the authoritative definitions are in `11-metrics-and-analytics.md`.
+The terms are grouped by domain. For the classic trace metrics, the authoritative definitions are in `11-metrics-and-analytics.md`.
 
 ## Shooting and competition
 
@@ -33,14 +33,14 @@ The terms are grouped by domain. For SCATT-style metrics, the authoritative defi
 | **Scoring radius S_n** | The largest centre distance that still scores ring n: S_n = R_n + projectile radius (outward gauging). |
 | **10.0 zone** | The region in which a shot would score at least 10 (d ≤ S_10). |
 | **Black aiming area** | The black disc of the target (for example AP Ø 59.5 mm). OOSST's camera detects it. |
-| **EST** | Electronic Scoring Target (for example Sius, Meyton). Out of scope for integration, plan to integrate in the future. |
+| **EST** | Electronic Scoring Target (electronic scoring systems). Out of scope for integration, plan to integrate in the future. |
 | **MPI / group centre** | Mean point of impact: the mean (x, y) of a set of shots. |
 | **Extreme spread (ES)** | The largest centre-to-centre distance between any two shots of a group. |
 | **Mean radius (MR)** | The mean distance of shots from the MPI. |
 | **R50 (CEP50)** | The radius around the MPI containing 50 % of the shots. |
 | **Enclosing circle** | The minimum circle containing all shot centres (Welzl's algorithm). It is drawn enlarged by the projectile radius. |
 
-## SCATT-style metrics
+## Classic trace metrics
 See `11-metrics-and-analytics.md` §2 for the formulas.
 
 | Term | Short meaning |
@@ -50,13 +50,13 @@ See `11-metrics-and-analytics.md` §2 for the formulas.
 | **10a0** | % of the control time spent within a 10.0-size circle centred on the shooter's average shot point (the "absolute ten"; yellow cross) |
 | **10.5 / 10a5** | As above, for the zone scoring ≥ 10.5 |
 | **S1 / S2** | Mean aim-point speed in the last 1.0 s / last 0.25 s before the shot (mm/s) |
-| **DA** | Shot distance metric. Default: target centre → shot. Configurable to average aiming point → shot, or MPI → shot (SCATT documents differ; `11` §2.3). |
+| **DA** | Shot distance metric. Default: target centre → shot. Configurable to average aiming point → shot, or MPI → shot (trainer documentation differs; `11` §2.3). |
 | **AAP** | Average aiming point: mean aim position over the control interval |
 | **L** | Trace length (mm) within the control interval (L250 = last 250 ms) |
 | **Control time / control interval** | The window before the shot used for 10.0, 10a0, S1, L and AAP (default 1.0 s) |
 | **Coordination curve** | Mean distance-from-centre R(t) across shots, aligned at the shot. A steep rise in the last 0.2 s means poor release timing. |
 | **Shift curve** | The score the shot would have had if released Δ ms earlier or later |
-| **Auto-replay** | Automatic replay of a shot's trace right after the shot (SCATT behaviour) |
+| **Auto-replay** | Automatic replay of a shot's trace right after the shot (classic trainer behaviour) |
 | **Preview mode** | Tracking without registering shots |
 
 ## Physical setup and optics

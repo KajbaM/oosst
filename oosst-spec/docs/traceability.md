@@ -2,7 +2,7 @@
 
 > **Archived evidence.** Do not edit by hand any more. Requirement status now lives in OpenSpec (`openspec list`, `openspec/GAPS.md`). Test names keep the requirement id.
 
-This file is **created by the implementation**: CI generates or updates it (`19-testing-and-quality.md` §5). It maps every requirement id in `04-functional-requirements.md`, `03-scatt-feature-parity.md` §10 and `05-non-functional-requirements.md` to the automated tests (or manual checklist items) that verify it.
+This file is **created by the implementation**: CI generates or updates it (`19-testing-and-quality.md` §5). It maps every requirement id in `04-functional-requirements.md`, `03-analysis-feature-set.md` §10 and `05-non-functional-requirements.md` to the automated tests (or manual checklist items) that verify it.
 
 A milestone cannot close while any **Must** requirement in its scope has no test.
 
@@ -140,7 +140,7 @@ A milestone cannot close while any **Must** requirement in its scope has no test
 | FR-UI-002 | M | M5 | `uiModules.test.ts` (view settings codecs, schema defaults); e2e `FR-UI-002 view settings are per client under oosst.v1.view.*` | Done: `viewSettings.ts` is the one helper; key catalogue in docs/13 §1.1; invalid values fall back to the schema default |
 | FR-UI-003 | M | M5 | `uiModules.test.ts` (key combinations, defaults); e2e `FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding` | Partial: docs/13 table for the actions that exist, help overlay with editor (`?`), per-client bindings (`oosst.v1.view.ui.shortcuts`). Ctrl+P (report) and F11 (browser) are not bound |
 | FR-UI-004 | M | M5 | e2e `FR-UI-004 banners and toasts for version, storage and rejected triggers` | Partial: banners for version mismatch, camera lost, microphone lost, calibration missing/old, storage and settings errors; toasts for station errors, rejected triggers and zero changes. Pairing toasts remain (no pairing yet) |
-| FR-LIVE-003 | M | M5 | `fr_live_003_wasm_shot_direction_uses_core_geometry`; e2e `FR-LIVE-003 last-shot card, series strip, SCATT columns and score mode` | Partial: last-shot card (score, X, core direction arrow and clock, T, 10.0, S1, DA), series strip with core series totals, SCATT column set with a per-client column choice from the metric registry, decimal/integer toggle (D). Mini composite in the side tab |
+| FR-LIVE-003 | M | M5 | `fr_live_003_wasm_shot_direction_uses_core_geometry`; e2e `FR-LIVE-003 last-shot card, series strip, Classic columns and score mode` | Partial: last-shot card (score, X, core direction arrow and clock, T, 10.0, S1, DA), series strip with core series totals, classic column set with a per-client column choice from the metric registry, decimal/integer toggle (D). Mini composite in the side tab |
 | FR-LIVE-004 | M | M5 | e2e `FR-LIVE-004 distance mode shows the large score, series total and timer` | Done: F2 or the button; score ≥ 72 px, target ≥ 60 % of the width, no page scroll |
 | FR-LIVE-007 | M | M5 | e2e `FR-LIVE-007 FR-CAL-012 nudge pad sends steps, scope and numeric zero` | Done: nudge pad (K, Shift+arrows) |
 | FR-PAR-003 | S | M5 | e2e `FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding`; `FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring` | Partial: keys 1–9, 0 zoom to the ring; double-click a ring; Esc and double-click on the background reset. Rubber-band and smooth zoom remain |
@@ -149,4 +149,4 @@ A milestone cannot close while any **Must** requirement in its scope has no test
 | NFR-PERF-005 | M | M5 | e2e `NFR-PERF-005 live target drawing stays within 4 ms per frame` | Partial: draw time per frame p95 ≤ 4 ms at 100 Hz input on the development machine; reference laptop and 2019 tablet are not measured |
 | E2E-12 | — | M5 | e2e `E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and colours` | Done |
 | E2E-16 | — | M5 | e2e `E2E-16 auto-replay starts after the configured pause and a new episode interrupts it` | Done |
-| E2E-17 | — | M5 | e2e `E2E-17 colour presets recolour the last second at the shot` | Partial: pixel probes for OOSST default and SCATT classic; custom interval presets are not implemented in the UI |
+| E2E-17 | — | M5 | e2e `E2E-17 colour presets recolour the last second at the shot` | Partial: pixel probes for OOSST default and classic; custom interval presets are not implemented in the UI |

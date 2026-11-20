@@ -12,20 +12,11 @@ These are the sources consulted while writing this specification (October 2026).
   - Rules 7.4.6 and 8.4.x: ammunition and calibres.
 - The "Rules for Paper Target Scoring" annex (referenced by rule 6.3.1.1) **could not be retrieved**. This affects open questions Q-SCO-1, -2 and -4.
 
-## C.2 SCATT (functional inventory)
-- scatt.com pages: /pages/what-is-scatt, /pages/faqs, /pages/scatt-professional-software, /pages/scatt-basic-software, /products/scatt-mx-w2, /products/scatt-basic, /products/scatt-ws1, /products/trigger-sensor.
-- SCATT user manuals (Internet Archive snapshots 2022-10-15 and 2023-06-07):
-  - SCATT MX-W2 manual: http://web.archive.org/web/20221015123218/https://www.scatt.com/downloads/SCATT_MX-W2_MANUAL_ENG.pdf
-  - SCATT MX-02 manual: http://web.archive.org/web/20221015123209/https://www.scatt.com/downloads/SCATT_MX-02_MANUAL_ENG.pdf
-  - SCATT Biathlon manual: http://web.archive.org/web/20221015123206/https://www.scatt.com/downloads/ScattBiathlonManual_ENG.pdf
-  - Trigger & Pulse sensor manual: http://web.archive.org/web/20221015123228/https://www.scatt.com/downloads/TRIGGER_PULSE_MANUAL_ENG.pdf
-  - Also SCATT Basic and SCATT USB/WS1/WM9 manuals (same archive path).
-- Elite session archive: https://ematch.scatt.com
-- Forum: targettalk.org (sampling-rate claim, unverified; SCATT vs TRACE discussion).
-- Comparable products:
-  - Noptel NOS manual: https://web.archive.org/web/20061009093337/http://www2.noptel.fi/download/nts/manuals/NOS41ENG.pdf
-  - RIKA, MantisX, ShotKam, Meyton, SIUS, HoldMasterX, Dvorak: vendor sites (summarised in `03` §11).
-- Molinero-Martín et al. (2026), Polar H10 + SCATT simulated matches: https://pmc.ncbi.nlm.nih.gov/articles/PMC13334438/
+## C.2 Optical trainers and comparable products
+- Public product documentation and user manuals of commercial optical shooting trainers were read for the functional inventory of `03`. They are not cited by name (NFR-MAIN-007).
+- Forum discussions on trainer sampling rates (unverified claims).
+- Comparable product categories (trigger-force sensors, IMU-only trainers, shot cameras, electronic scoring targets): vendor sites, summarised by category in `03` §11.
+- Molinero-Martín et al. (2026), heart rate during simulated matches with an optical trainer: https://pmc.ncbi.nlm.nih.gov/articles/PMC13334438/
 
 ## C.3 Browser and WASM capabilities (ADR-001)
 - **Chromium source** (chromium.googlesource.com):

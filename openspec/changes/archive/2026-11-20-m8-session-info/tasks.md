@@ -2,7 +2,7 @@
 
 ## 1. Specification move and docs
 
-- [x] 1.1 Remove FR-MET-005 and FR-MET-007 from the umbrella `specs/metrics/spec.md` and FR-PAR-007 from its `specs/scatt-parity/spec.md`. Verify: `openspec validate --all --strict` passes.
+- [x] 1.1 Remove FR-MET-005 and FR-MET-007 from the umbrella `specs/metrics/spec.md` and FR-PAR-007 from its `specs/analysis-parity/spec.md`. Verify: `openspec validate --all --strict` passes.
 - [x] 1.2 Update docs/11 §4 (series and phase aggregates, the metric trend) and docs/13 §6.3 (the info panel scope). Verify: the docs agree with the specs.
 
 ## 2. Core aggregates and trend

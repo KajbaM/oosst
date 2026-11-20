@@ -4,7 +4,7 @@ Start this change after `m8-tools-calculators` is archived. It needs the Tools v
 
 ## 1. Specification move and docs
 
-- [x] 1.1 Remove FR-TOOL-001 from `openspec/changes/m8-analytics-history-exports-tools/specs/tools/spec.md` and FR-PAR-010 from its `specs/scatt-parity/spec.md`. Delete the umbrella `specs/tools/spec.md` when it has no requirement. Name `m8-target-print` in the umbrella task 1.5. Verify: `openspec validate --all --strict` passes, and only this change has the two requirements.
+- [x] 1.1 Remove FR-TOOL-001 from `openspec/changes/m8-analytics-history-exports-tools/specs/tools/spec.md` and FR-PAR-010 from its `specs/analysis-parity/spec.md`. Delete the umbrella `specs/tools/spec.md` when it has no requirement. Name `m8-target-print` in the umbrella task 1.5. Verify: `openspec validate --all --strict` passes, and only this change has the two requirements.
 - [x] 1.2 Update docs/13 §9 (styles, default style, rulers, centre marks on the card edges, footer, tiling, copies, printer correction, PDF and SVG) and §10.1 (print line width `max(w · k, 0.10 mm)`). Update docs/06 §5.1 (printer correction instead of printer driver scaling). Add the `tools.print.*` keys to appendix A. Verify: the docs agree with the specs of this change.
 
 ## 2. Core page layout

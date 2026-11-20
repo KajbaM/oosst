@@ -206,7 +206,7 @@ pub struct ShotSettings {
     pub confirm_speed_mm_s: f64,
     pub gates: FireModeGates,
     pub delay_us: FireModeDelays,
-    /// Ballistic lead (SCATT "F coefficient", Q-PAR-1); 0 = off.
+    /// Ballistic lead ("ballistic lead coefficient", Q-PAR-1); 0 = off.
     #[schemars(range(min = 0.0, max = 50.0))]
     pub velocity_lead_ms: f64,
 }

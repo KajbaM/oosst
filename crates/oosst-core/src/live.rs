@@ -1,4 +1,4 @@
-//! Live (in-progress) analysis of the current aiming trace: the SCATT
+//! Live (in-progress) analysis of the current aiming trace: the classic
 //! control-window metrics evaluated "as if the shot were released now",
 //! frozen at the shot once one is observed, and the distance/speed series
 //! for the live graphs. Implements FR-MET-001 live display and FR-LIVE-002
@@ -47,7 +47,7 @@ pub struct LiveMetrics {
     pub hold_mr_mm: Option<f64>,
     /// AAP distance from the target centre.
     pub aap_off_mm: Option<f64>,
-    /// AAP distance from the shot (SCATT "distance between average aiming
+    /// AAP distance from the shot (the classic "distance between average aiming
     /// point and shot hole"); only once a shot is known.
     pub aap_dev_mm: Option<f64>,
     pub shot_x_mm: Option<f64>,

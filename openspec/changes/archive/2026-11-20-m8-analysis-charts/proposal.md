@@ -17,9 +17,9 @@ History has a statistics panel and per-shot graphs, but no analysis charts acros
 Requirement ids: FR-REP-006 (with the UI of FR-MET-006).
 
 Out of scope:
-- The SCATT graph tabs (FR-PAR-005) and Compare with model (FR-PAR-006).
+- The scope graph tabs (FR-PAR-005) and Compare with model (FR-PAR-006).
 - PNG/SVG export of the charts (`m8-exports`).
-- Alt+1…9 tab shortcuts. They come with the SCATT tabs.
+- Alt+1…9 tab shortcuts. They come with the scope graph tabs.
 
 ## Capabilities
 

@@ -15,7 +15,7 @@ Requirement ids: FR-MET-005, FR-MET-007, FR-PAR-007.
 
 Out of scope:
 - The analysis charts of FR-REP-006 (histograms, correlation scatter, score by aiming time). They go to `m8-analysis-charts`.
-- The SCATT graphs (FR-PAR-005) and Compare with model (FR-PAR-006).
+- The scope graphs (FR-PAR-005) and Compare with model (FR-PAR-006).
 - Scopes across sessions (history, FR-HIST-*).
 
 ## Capabilities
@@ -27,7 +27,7 @@ None.
 ### Modified Capabilities
 
 - `metrics`: FR-MET-005 (ADDED), FR-MET-007 (ADDED).
-- `scatt-parity`: FR-PAR-007 (ADDED).
+- `analysis-parity`: FR-PAR-007 (ADDED).
 
 ## Impact
 

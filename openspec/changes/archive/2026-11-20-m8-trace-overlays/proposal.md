@@ -32,7 +32,7 @@ None.
 ### Modified Capabilities
 
 - `replay`: FR-REP-004 (ADDED).
-- `scatt-parity`: FR-PAR-004 (ADDED).
+- `analysis-parity`: FR-PAR-004 (ADDED).
 
 ## Impact
 

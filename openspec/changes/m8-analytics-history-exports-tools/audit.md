@@ -64,7 +64,7 @@ Paths: `core` = `crates/oosst-core/src`, `station` = `crates/oosst-station/src`,
 2. `m8-replay-timeline`: FR-EXT-004, FR-REP-003, FR-MET-010.
 3. `m8-replay-overlays`: FR-REP-004, FR-PAR-004, FR-REP-005, FR-MET-008 (display).
 4. `m8-analysis-tabs`: FR-REP-006, FR-PAR-007, FR-MET-005, FR-MET-007, FR-MET-006 (scatter). Needs 1.
-5. `m8-scatt-graphs`: FR-PAR-005, FR-PAR-006, FR-PAR-014. Needs 1.
+5. `m8-scope-graphs`: FR-PAR-005, FR-PAR-006, FR-PAR-014. Needs 1.
 6. `m8-history-progress`: FR-HIST-001 to FR-HIST-005. Needs a per-session summary. FR-HIST-005 needs 5.
 7. `m8-exports`: FR-DATA-004 and FR-REP-007 without PDF, FR-SET-011.
 8. `m8-oosst-archive`: FR-DATA-005, the `.oosst` export, FR-SET-009. Needs a transaction and conflict design (docs/16 §7–8).
@@ -77,7 +77,7 @@ Paths: `core` = `crates/oosst-core/src`, `station` = `crates/oosst-station/src`,
 - FR-DET-004: a new detector with accuracy criteria. It is large. Decide if it stays in M8.
 - FR-CAL-008: docs/10 §4.4 does not define the lens calibration step.
 - FR-SHOT-014: the test needs live-fire recoil data. The simulator may not have it.
-- FR-PAR-013: Q-PAR-1 (the unit of the SCATT "F coefficient") is open. The change also affects scoring and the stored shot.
+- FR-PAR-013: Q-PAR-1 (the unit of the "ballistic lead coefficient") is open. The change also affects scoring and the stored shot.
 - FR-PAR-020: the requirement is experimental.
 - FR-DATA-005: docs do not specify the UX of the import conflict prompt.
 - FR-LIVE-009: "overlay" can mean a separate window. The audit reads it as the replay on the live target.

@@ -67,11 +67,11 @@ export function useDisplayPreferences() {
   return [settings, update] as const;
 }
 
-/** Time-colour preset: OOSST default, SCATT classic or the custom intervals of `display.trace_colors`. */
+/** Time-colour preset: OOSST default, classic or the custom intervals of `display.trace_colors`. */
 export type TracePalette = 'oosst' | 'classic' | 'custom';
 const PRESETS: Record<string, TracePalette> = {
   oosst_default: 'oosst',
-  scatt_classic: 'classic',
+  classic: 'classic',
   custom: 'custom',
 };
 // The default comes from `display.trace_color_preset` (A3). PRESETS maps

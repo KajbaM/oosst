@@ -19,8 +19,8 @@ const BUILT_IN = [
   { key: 'y', label: t('shotTable.y'), unit: 'mm', title: t('shotTable.verticalPosition') },
   { key: 'ten', label: t('shotTable.innerTen'), unit: '', title: t('shotTable.innerTen') },
 ];
-/** The SCATT column set (docs/13 §5.3): the default of every browser. */
-export const SCATT_COLUMNS = [
+/** The classic column set (docs/13 §5.3): the default of every browser. */
+export const CLASSIC_COLUMNS = [
   'no',
   'd',
   'r',
@@ -138,7 +138,7 @@ const ShotTable = memo(function ShotTable({
   onSelect,
   ticks,
 }: Props) {
-  const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, SCATT_COLUMNS);
+  const [chosen, setChosen] = useViewSetting('live', 'columns', columnsCodec, CLASSIC_COLUMNS);
   const all = availableColumns();
   const columns = all.filter((column) => chosen.includes(column.key));
   const byNumber = new Map(metrics?.rows.map((row) => [row.number, row.metrics]));
@@ -162,8 +162,8 @@ const ShotTable = memo(function ShotTable({
         <Columns3 size={14} />
       </summary>
       <div className="column-picker-panel" role="group" aria-label={t('shotTable.visibleColumns')}>
-        <button type="button" className="text-action" onClick={() => setChosen(SCATT_COLUMNS)}>
-          {t('shotTable.scattColumns')}
+        <button type="button" className="text-action" onClick={() => setChosen(CLASSIC_COLUMNS)}>
+          {t('shotTable.classicColumns')}
         </button>
         {all.map((column) => (
           <label key={column.key} title={column.title}>

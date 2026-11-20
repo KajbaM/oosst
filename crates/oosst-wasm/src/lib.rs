@@ -256,7 +256,7 @@ impl LiveTrace {
 }
 
 /// The colour intervals of a preset as a `display.trace_colors` value: the
-/// start of a custom preset (FR-PAR-002). `classic` selects "SCATT
+/// start of a custom preset (FR-PAR-002). `classic` selects "classic
 /// classic"; `control_ms` is the control time C.
 #[wasm_bindgen]
 pub fn preset_trace_colors_json(classic: bool, control_ms: u32) -> Result<String, JsValue> {
@@ -454,7 +454,7 @@ pub fn bucket_means_json(pairs_json: &str, width: f64) -> String {
     answer.to_string()
 }
 
-/// The scope curves and the mean shift curve of the SCATT graphs
+/// The scope curves and the mean shift curve of the scope graphs
 /// (FR-PAR-005). `traces_json` is `[{shot_us, points}]`. Returns
 /// `{ok: true, result: {curves, shift}}` or `{ok: false, message}`.
 #[wasm_bindgen]

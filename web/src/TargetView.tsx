@@ -857,7 +857,7 @@ export default function TargetView({
             }}
           >
             <option value="oosst">{t('target.timeOosst')}</option>
-            <option value="classic">{t('target.timeScattClassic')}</option>
+            <option value="classic">{t('target.timeClassic')}</option>
             <option value="custom">{t('target.traceColorsCustom')}</option>
             <option value="speed">{t('target.movementSpeed')}</option>
             <option value="score">{t('target.scoreZone')}</option>

@@ -267,7 +267,7 @@ test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page
   await openLive(page);
   const canvas = page.locator('canvas.target-canvas');
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_black');
-  // 0 = ring 10, 9 = ring 9 (SCATT).
+  // 0 = ring 10, 9 = ring 9 (conventional keys).
   await page.keyboard.press('0');
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
   const ring10 = Number(await canvas.getAttribute('data-zoom'));
@@ -515,7 +515,7 @@ test('NFR-PERF-005 live target drawing stays within 4 ms per frame', async ({ pa
   expect(stats.p95).toBeLessThanOrEqual(4);
 });
 
-test('FR-LIVE-003 last-shot card, series strip, SCATT columns and score mode', async ({ page }) => {
+test('FR-LIVE-003 last-shot card, series strip, Classic columns and score mode', async ({ page }) => {
   const shots: Shot[] = [
     { number: 1, t_us: 4_000_000, x_mm: 3, y_mm: 0, score_int: 10, score_tenths: 104, inner_ten: false },
     { number: 2, t_us: 9_000_000, x_mm: -2, y_mm: -2, score_int: 10, score_tenths: 106, inner_ten: true },
@@ -545,7 +545,7 @@ test('FR-LIVE-003 last-shot card, series strip, SCATT columns and score mode', a
   expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.columns'))).toContain('"x"');
   await page
     .getByRole('group', { name: 'Visible columns' })
-    .getByRole('button', { name: 'SCATT columns' })
+    .getByRole('button', { name: 'Classic columns' })
     .click();
   await expect(page.locator('.shots-section thead th[data-column="x"]')).toHaveCount(0);
   // D toggles integer scores.
@@ -853,7 +853,7 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   const oosst = await pixelCount(page, [colors.red, colors.magenta]);
   expect(oosst[0]).toBeGreaterThan(0);
   expect(oosst[1]).toBeGreaterThan(0);
-  // SCATT classic: red after the shot, no magenta; blue band from −0.2 s.
+  // classic: red after the shot, no magenta; blue band from −0.2 s.
   await page.getByLabel('Trace colors').selectOption('classic');
   await expect(canvas).not.toHaveAttribute('data-trace-colors', /#d83bd2/);
   const classic = await pixelCount(page, [colors.red, colors.magenta, colors.blue]);

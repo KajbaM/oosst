@@ -86,7 +86,7 @@ Every sensor stream is mapped to the session clock by a **per-stream clock model
 
 ```rust
 trait ShotAnalyzer {
-    fn id(&self) -> &'static str;                         // e.g. "core.scatt", "hr.cardiac_phase"
+    fn id(&self) -> &'static str;                         // e.g. "core.classic", "hr.cardiac_phase"
     fn required_streams(&self) -> &[StreamKindId];        // analyzer runs only if available & clock-valid
     fn windows(&self) -> AnalysisWindows;                 // e.g. [-10 s, +2 s] around t_shot
     fn compute(&self, ctx: &ShotContext) -> Vec<Metric>;  // Metric { key, value, unit, quality }

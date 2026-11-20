@@ -15,6 +15,7 @@ mod bench;
 mod crosscheck;
 #[cfg(test)]
 mod defaults_check;
+mod names_check;
 mod settings_check;
 
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
         "coverage" => core_coverage(&root),
         "bench" => bench::run(&root),
         "crosscheck" => crosscheck::run(&root),
+        "names" => names_check::run(&root),
         _ => {
             eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck>");
             return ExitCode::from(2);
@@ -84,6 +86,8 @@ fn rust_gates(root: &Path) -> Result<(), String> {
         ],
     )?;
     run(root, "cargo", &["test", "--workspace"])?;
+    eprintln!("xtask: no commercial product names (NFR-MAIN-007)");
+    names_check::run(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");
     settings_check::check_schema(root)?;
     settings_check::check_appendix(root)?;

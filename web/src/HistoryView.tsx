@@ -44,7 +44,7 @@ import {
 } from './traceOverlay';
 import SessionStats from './SessionStats';
 import AnalysisCharts from './AnalysisCharts';
-import ScattGraphs from './ScattGraphs';
+import ScopeGraphs from './ScopeGraphs';
 import ProgressPanel from './ProgressPanel';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
@@ -872,7 +872,7 @@ export default function HistoryView({
                 />
                 <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
                 {sessionId && (
-                  <ScattGraphs
+                  <ScopeGraphs
                     sessionId={sessionId}
                     shots={chartShots}
                     rows={metricRows?.rows ?? []}

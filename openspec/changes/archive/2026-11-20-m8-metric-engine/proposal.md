@@ -2,7 +2,7 @@
 
 ## Why
 
-The core computes only the basic SCATT shot parameters and three hold values (`hold_mr_mm`, `hold_sd_x_mm`, `hold_sd_y_mm`). The extended stability and release metrics of docs/11 §3.1 and §3.2 do not exist. Non-shot episodes have no metrics. The M8 analysis tabs, SCATT graphs, history and PDF report need these values. This change is the first slice of the M8 umbrella `m8-analytics-history-exports-tools` (see its `audit.md`).
+The core computes only the basic classic shot parameters and three hold values (`hold_mr_mm`, `hold_sd_x_mm`, `hold_sd_y_mm`). The extended stability and release metrics of docs/11 §3.1 and §3.2 do not exist. Non-shot episodes have no metrics. The M8 analysis tabs, scope graphs, history and PDF report need these values. This change is the first slice of the M8 umbrella `m8-analytics-history-exports-tools` (see its `audit.md`).
 
 ## What Changes
 

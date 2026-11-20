@@ -34,7 +34,7 @@ None.
 
 - `network`: FR-NET-001, FR-NET-003, FR-NET-004, FR-NET-006 (ADDED; moved from `m7-modes-coach-network`).
 - `settings`: FR-SET-008 (ADDED; moved).
-- `scatt-parity`: FR-PAR-019 (ADDED; moved from the coach split, see design).
+- `analysis-parity`: FR-PAR-019 (ADDED; moved from the coach split, see design).
 - `ui-general`: FR-UI-001, FR-UI-004 (MODIFIED; role badge and pairing toasts).
 
 ## Impact

@@ -161,7 +161,7 @@ test('FR-PAR-006 FR-PAR-014 model overlay and shot delay', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
-  const graphs = page.getByRole('region', { name: 'SCATT graphs' });
+  const graphs = page.getByRole('region', { name: 'Scope graphs' });
   await expect(graphs).toHaveAttribute('data-points', '251');
   await expect(graphs).toHaveAttribute('data-series', '3');
   // The model adds a dashed series to Distance, Coordination, Shift and Speed.

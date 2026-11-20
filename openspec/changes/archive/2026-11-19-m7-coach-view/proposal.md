@@ -39,7 +39,7 @@ None.
 - `coach-view`: FR-COACH-001, FR-COACH-002, FR-COACH-004, FR-COACH-005, FR-COACH-006, FR-COACH-007, FR-COACH-008 (ADDED; moved from `m7-modes-coach-network`).
 - `sessions`: FR-SES-008, FR-SES-011 (ADDED; moved).
 - `shot-detection`: FR-SHOT-005, FR-SHOT-010, FR-SHOT-011, FR-SHOT-012 (ADDED; moved).
-- `scatt-parity`: FR-PAR-009 (ADDED; moved).
+- `analysis-parity`: FR-PAR-009 (ADDED; moved).
 - `ui-general`: FR-UI-007 (ADDED; moved).
 
 ## Impact

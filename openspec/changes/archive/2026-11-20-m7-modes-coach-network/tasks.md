@@ -5,8 +5,8 @@ This change tracks the M7 acceptance only. Do not tick an item until its check p
 ## 1. Linked changes
 
 - [x] 1.1 Archive `m7-modes-presets`. Verify: it is in `openspec/changes/archive/`, and `openspec/specs/modes`, `live-view` and `settings` have its requirements.
-- [x] 1.2 Archive `m7-coach-view`. Verify: it is in `openspec/changes/archive/`, and `openspec/specs/coach-view`, `sessions`, `shot-detection`, `scatt-parity` and `ui-general` have its requirements.
-- [x] 1.3 Archive `m7-network-pairing`. Verify: it is in `openspec/changes/archive/`, and `openspec/specs/network`, `settings`, `scatt-parity` and `ui-general` have its requirements.
+- [x] 1.2 Archive `m7-coach-view`. Verify: it is in `openspec/changes/archive/`, and `openspec/specs/coach-view`, `sessions`, `shot-detection`, `analysis-parity` and `ui-general` have its requirements.
+- [x] 1.3 Archive `m7-network-pairing`. Verify: it is in `openspec/changes/archive/`, and `openspec/specs/network`, `settings`, `analysis-parity` and `ui-general` have its requirements.
 
 ## 2. Acceptance
 

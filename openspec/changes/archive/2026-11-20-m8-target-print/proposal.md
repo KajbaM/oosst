@@ -34,7 +34,7 @@ None. `m8-tools-calculators` adds the `tools` capability. Archive it first.
 ### Modified Capabilities
 
 - `tools`: FR-TOOL-001 (ADDED; moved from `m8-analytics-history-exports-tools`).
-- `scatt-parity`: FR-PAR-010 (ADDED; moved from `m8-analytics-history-exports-tools`).
+- `analysis-parity`: FR-PAR-010 (ADDED; moved from `m8-analytics-history-exports-tools`).
 
 ## Impact
 

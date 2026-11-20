@@ -263,13 +263,30 @@ pub enum Palette {
     CvdSafe,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TraceColorPreset {
     #[default]
     OosstDefault,
-    ScattClassic,
+    Classic,
     Custom,
+}
+
+/// Reads `oosst_default`, `classic` and `custom`. A legacy value that ends
+/// in `_classic` (it named a commercial trainer, NFR-MAIN-007) reads as
+/// `classic`, so stored settings keep working (A12).
+impl<'de> Deserialize<'de> for TraceColorPreset {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        const VARIANTS: &[&str] = &["oosst_default", "classic", "custom"];
+        let value = String::deserialize(deserializer)?;
+        match value.as_str() {
+            "oosst_default" => Ok(Self::OosstDefault),
+            "classic" => Ok(Self::Classic),
+            "custom" => Ok(Self::Custom),
+            legacy if legacy.ends_with("_classic") => Ok(Self::Classic),
+            other => Err(serde::de::Error::unknown_variant(other, VARIANTS)),
+        }
+    }
 }
 
 /// One interval of the colour-interval model (docs/13 §10.2), relative to

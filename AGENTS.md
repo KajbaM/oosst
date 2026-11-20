@@ -10,6 +10,8 @@ The current implementation is an early simulator-backed vertical slice. Do not m
 - Start work with `/opsx:propose "<idea>"`. Build with `/opsx:apply`. Finish with `/opsx:archive`.
 - Run `openspec validate --all --strict` before each commit that touches `openspec/`.
 - Do not edit `oosst-spec/docs/04`, `05`, `traceability.md`. They are frozen snapshots.
+  - Exception 2026-11-20 (project owner): commercial product names were removed from the frozen snapshots (`neutral-terminology`, NFR-MAIN-007).
+- Do not use the names of commercial shooting-training or scoring products anywhere in the repository. Use neutral, descriptive terms. `cargo xtask names` checks this.
 - OpenSpec needs Node 22.12 or newer. Use `export PATH=~/.local/opt/node22/bin:$PATH`.
 
 <!-- caveman-begin -->

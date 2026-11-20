@@ -81,7 +81,7 @@ Requirement area prefixes:
 - Live view: target renderer, incremental trace renderer, colour modes, gaps and dashes, shot markers, last-shot card, shot table, series strip, session controls.
 - New session dialog.
 - Replay basics: shot replay with ghost, transport, distance lane.
-- SCATT-parity live features: **auto-replay after shot** (FR-PAR-001), **colour-interval model** with the OOSST-default and SCATT-classic presets (FR-PAR-002), **preview mode** (FR-PAR-008), zoom-to-ring shortcuts (FR-PAR-003).
+- Classic live features: **auto-replay after shot** (FR-PAR-001), **colour-interval model** with the OOSST-default and classic presets (FR-PAR-002), **preview mode** (FR-PAR-008), zoom-to-ring shortcuts (FR-PAR-003).
 - Per-client view settings. i18n scaffolding (English catalogue).
 
 **Areas:** FR-UI, FR-LIVE, FR-REP (basic), FR-SES (UI), FR-PAR-001/002/003/008.
@@ -120,7 +120,7 @@ Requirement area prefixes:
 ## M8 — Analytics, history, exports and tools
 **Scope:**
 - The full metric set (`11`), group statistics, correlation charts, timeline lanes, brush selection, multi-shot overlay, non-shot episode analysis.
-- **SCATT analysis graphs** (Distance, Coordination, Shift, Speed, Intervals, Probability), **All traces**, **Compare with model**, the **session info panel** and PDF report sections (FR-PAR-004/005/006/007/015).
+- **scope graphs** (Distance, Coordination, Shift, Speed, Intervals, Probability), **All traces**, **Compare with model**, the **session info panel** and PDF report sections (FR-PAR-004/005/006/007/015).
 - History/progress view.
 - Exports (CSV, JSON, `.oosst`, PDF report, PNG/SVG) and import.
 - Tools: target print (PDF/SVG + ruler + plain-black-disc style), height, distance and lens calculators.

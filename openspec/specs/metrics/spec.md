@@ -5,8 +5,8 @@ Requirements for metrics. Migrated from `oosst-spec/docs`. Narrative detail stay
 
 ## Requirements
 
-### Requirement: FR-MET-001 SCATT per-shot metrics
-The system SHALL satisfy this requirement: SCATT per-shot metrics: T, 10.0, 10a0, S1, S2, DA, L (and the others listed in `11` §2).
+### Requirement: FR-MET-001 Classic per-shot metrics
+The system SHALL satisfy this requirement: Classic per-shot metrics: T, 10.0, 10a0, S1, S2, DA, L (and the others listed in `11` §2).
 
 Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 

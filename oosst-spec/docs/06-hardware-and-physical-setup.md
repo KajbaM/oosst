@@ -116,7 +116,7 @@ h_eye is the eye (sight-line) height of the shooter in the shooting position. D 
 - Optional: an **850 nm IR flood light** at the target, plus an IR-pass filter on the lens. This makes detection independent of room lighting. Mono sensors without an IR-cut filter are well suited to it.
 - Avoid other dark, round objects near the target in the field of view. The detector handles them through candidate scoring, but they cost robustness.
 - **Flicker:** with short exposures (≤ 2 ms), lights driven from 50/60 Hz mains, or cheap LED drivers, cause frame-to-frame brightness changes. Use flicker-free (DC-driven) LED lighting where possible. Set the camera's **power-line-frequency** control. The station warns when it detects periodic brightness modulation (FR-PAR-011).
-- **Plain black disc:** for best detection, print the target in the "plain black disc" style (no ring lines or numbers inside the black area; FR-PAR-010). SCATT recommends this for its camera sensors as well. Scoring is unaffected, because it is computed from geometry, not from the printed rings.
+- **Plain black disc:** for best detection, print the target in the "plain black disc" style (no ring lines or numbers inside the black area; FR-PAR-010). Commercial optical trainers recommend the same for their sensors. Scoring is unaffected, because it is computed from geometry, not from the printed rings.
 
 ## 6. Microphone
 - The webcam's built-in microphone on the gun is the default and works well: your own shot is much louder than neighbouring lanes.

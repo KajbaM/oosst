@@ -166,7 +166,7 @@ The adapter requests mono float samples at 48 kHz and a 256-frame period. The ca
 
 The first implementation stores version-1 `session`, `shot` and `aim_sample` rows, with version-stamped JSON metadata and target snapshots, rather than claiming the full normative schema in doc 16 is implemented. Incompatible/unrelated databases are rejected before migration. Future schema expansion must migrate this library, not recreate it. The library uses doc 16's path, with `OOSST_HISTORY_PATH` for tests/isolated use.
 
-Shared-core group analysis and explicitly raw/time-weighted per-shot measurements feed a read-only History UI. The existing WASM trace renderer loads recorded samples for progressive replay, colors, ghost and zoom. This does not complete profiles, audit, rejected raw streams, binary stream chunks, backups, export/import, the complete SCATT metric registry or historical comparison tools. Older memory-only sessions cannot be retroactively recovered.
+Shared-core group analysis and explicitly raw/time-weighted per-shot measurements feed a read-only History UI. The existing WASM trace renderer loads recorded samples for progressive replay, colors, ghost and zoom. This does not complete profiles, audit, rejected raw streams, binary stream chunks, backups, export/import, the complete classic metric registry or historical comparison tools. Older memory-only sessions cannot be retroactively recovered.
 
 ## ADR-011 - Status tray indicator: `ksni` (StatusNotifierItem over D-Bus)
 

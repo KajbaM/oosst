@@ -188,9 +188,9 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `display.score_mode` | enum | Session totals mode | decimal, integer | Client | L |
 | `display.color_mode` | enum | `time` | time, speed, score_zone, group_distance | Client | L |
 | `display.palette` | enum | `default` | default, cvd_safe | Client | L |
-| `display.trace_color_preset` | enum | `oosst_default` | oosst_default, scatt_classic, custom | Client | L |
+| `display.trace_color_preset` | enum | `oosst_default` | oosst_default, classic, custom | Client | L |
 | `display.trace_colors` | object | Preset: before / after colours + intervals [{begin_ms, end_ms, colour}] (`13` §10.2) | begin/end −10000…+10000 ms; each interval begins before it ends; at most 16 intervals | Client | L |
-| `display.trace_heading_ms` | int | 0 (off; SCATT style = 100) | 0–500 | Client | L |
+| `display.trace_heading_ms` | int | 0 (off; classic style = 100) | 0–500 | Client | L |
 | `display.speed_max_rings_per_s` | number | 6 | 1–30 | Client | L |
 | `display.trace_line_width_px` | number | 2 | 1–6 | Client | L |
 | `display.shot_marker` | enum | `true_calibre` | true_calibre, fixed_px | Client | L |

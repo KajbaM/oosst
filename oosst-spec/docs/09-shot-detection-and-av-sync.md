@@ -103,7 +103,7 @@ A candidate becomes an **accepted shot** only if it passes every **enabled** sta
 | Preset | Bundle |
 |---|---|
 | `standard` (default) | §10 values |
-| `ultra_sensitive` | For very quiet dry-fire clicks (SCATT "ultra-sensitive trigger mode"; FR-PAR-009): `abs_threshold_db` −50, `snr_margin_db` 12, `max_rise_ms` 5. G4 (aiming context) and G6 (fingerprint, if trained) are forced on. |
+| `ultra_sensitive` | For very quiet dry-fire clicks ("ultra-sensitive trigger mode"; FR-PAR-009): `abs_threshold_db` −50, `snr_margin_db` 12, `max_rise_ms` 5. G4 (aiming context) and G6 (fingerprint, if trained) are forced on. |
 | `live_cartridge` | `abs_threshold_db` −20, `refractory_ms` 800, G7 on |
 
 Editing any value switches the preset to `custom`.

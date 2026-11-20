@@ -35,8 +35,8 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/doc
 - **WHEN** the aim point is inside the 10.0 zone and on_target_glow is on
 - **THEN** the target shows the glow, and the glow stops when the aim point leaves the 10.0 zone
 
-### Requirement: FR-LIVE-003 Last-shot card, series strip and SCATT-column shot table (column…
-The system SHALL satisfy this requirement: Last-shot card, series strip and SCATT-column shot table (column choice per client).
+### Requirement: FR-LIVE-003 Last-shot card, series strip and classic-column shot table (column…
+The system SHALL satisfy this requirement: Last-shot card, series strip and classic-column shot table (column choice per client).
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 

@@ -2,7 +2,7 @@
 
 ## 1. Specification move and docs
 
-- [x] 1.1 Remove FR-REP-004 from the umbrella `specs/replay/spec.md` and FR-PAR-004 from its `specs/scatt-parity/spec.md`. Verify: `openspec validate --all --strict` passes, and only this change has the two requirements.
+- [x] 1.1 Remove FR-REP-004 from the umbrella `specs/replay/spec.md` and FR-PAR-004 from its `specs/analysis-parity/spec.md`. Verify: `openspec validate --all --strict` passes, and only this change has the two requirements.
 - [x] 1.2 Update docs/13 §6.1 (overlay modes, window, limit, legend) and docs/17 (the traces route). Verify: the docs agree with the specs.
 
 ## 2. Traces route (station)

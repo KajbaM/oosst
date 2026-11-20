@@ -230,4 +230,4 @@ The station session actor uses the core engine (`oosst_core::session`) for all r
 - **Cancel and discard.** Cancel (CREATED) and a committed discard delete the stored session and its samples. When the station stops during the undo window, it deletes the discarded session at the next start.
 
 ## 9. Requirements cross-reference
-FR-SES-* and FR-MOD-* in `04-functional-requirements.md`, and FR-PAR-008 in `03-scatt-feature-parity.md`, implement this document.
+FR-SES-* and FR-MOD-* in `04-functional-requirements.md`, and FR-PAR-008 in `03-analysis-feature-set.md`, implement this document.

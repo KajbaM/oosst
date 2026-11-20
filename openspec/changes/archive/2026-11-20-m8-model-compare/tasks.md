@@ -2,7 +2,7 @@
 
 ## 1. Specification move and docs
 
-- [x] 1.1 Remove FR-PAR-006 and FR-PAR-014 from the umbrella `specs/scatt-parity/spec.md`. Verify: `openspec validate --all --strict` passes.
+- [x] 1.1 Remove FR-PAR-006 and FR-PAR-014 from the umbrella `specs/analysis-parity/spec.md`. Verify: `openspec validate --all --strict` passes.
 - [x] 1.2 Update docs/09 §6.1 (the after-the-fact delay), docs/13 §6.3 (the model select, the shot delay control) and docs/17 (the shot-delay route). Verify: the docs agree with the specs.
 
 ## 2. Shot delay job
@@ -12,7 +12,7 @@
 
 ## 3. Web
 
-- [x] 3.1 Add the model select and series to `ScattGraphs.tsx` and the shot delay control to `HistoryView` (design decisions 3 and 4), with i18n strings and the access control entry. Verify: `npm --prefix web test` passes.
+- [x] 3.1 Add the model select and series to `ScopeGraphs.tsx` and the shot delay control to `HistoryView` (design decisions 3 and 4), with i18n strings and the access control entry. Verify: `npm --prefix web test` passes.
 - [x] 3.2 Write the Playwright test: `FR-PAR-006 FR-PAR-014 model overlay and shot delay`. Verify: it passes.
 
 ## 4. Integration

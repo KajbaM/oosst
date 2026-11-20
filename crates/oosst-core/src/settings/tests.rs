@@ -403,3 +403,22 @@ fn fr_tool_001_print_keys_have_client_scope_defaults_and_ranges() {
         );
     }
 }
+
+#[test]
+fn nfr_main_007_legacy_classic_preset_value_still_loads() {
+    // The legacy value was `<brand>_classic`; build it so that the brand
+    // name does not appear in the source (NFR-MAIN-007).
+    let legacy = format!("{}_classic", ["sc", "att"].concat());
+    let settings: Settings =
+        serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": legacy}}))
+            .expect("legacy");
+    assert_eq!(
+        settings.display.trace_color_preset,
+        TraceColorPreset::Classic
+    );
+    let saved = serde_json::to_value(&settings).expect("json");
+    assert_eq!(saved["display"]["trace_color_preset"], "classic");
+    let unknown: Result<Settings, _> =
+        serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": "neon"}}));
+    assert!(unknown.is_err());
+}

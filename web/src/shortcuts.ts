@@ -4,7 +4,7 @@ import { jsonCodec, useViewSetting } from './viewSettings';
 
 /**
  * Configurable keyboard shortcuts (FR-UI-003, docs/13 §5.1). Defaults follow
- * the docs/13 table (SCATT keys where browsers allow); this browser's
+ * the docs/13 table (conventional keys where browsers allow); this browser's
  * changes are stored in `oosst.v1.view.ui.shortcuts` as action → keys.
  * Only actions the UI can perform are listed (A11).
  */

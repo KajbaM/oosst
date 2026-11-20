@@ -25,7 +25,7 @@ vi.mock('./TargetView', () => ({
 vi.mock('./AnalysisGraphs', () => ({ default: () => null }));
 vi.mock('./SessionStats', () => ({ default: () => null }));
 vi.mock('./AnalysisCharts', () => ({ default: () => null }));
-vi.mock('./ScattGraphs', () => ({ default: () => null }));
+vi.mock('./ScopeGraphs', () => ({ default: () => null }));
 vi.mock('./ProgressPanel', () => ({ default: () => null }));
 vi.mock('./AnalysisOptions', () => ({ default: () => null }));
 
