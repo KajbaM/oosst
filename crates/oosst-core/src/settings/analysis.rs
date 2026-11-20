@@ -37,7 +37,7 @@ pub enum DaMode {
 /// Weights of the experimental release-quality score (docs/11 §3.2):
 /// `100 − min(v_cap, v·v_w) − min(a_cap, a·|a_w|) − min(aapdev_cap,
 /// aapdev·aapdev_w) + inward·inward_w − min(mr_cap, mr·mr_w)`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReleaseQualityWeights {
     pub v: f64,

@@ -334,7 +334,7 @@ pub fn in_ten_zone(target: &Target, point: TracePoint) -> bool {
 }
 
 /// Ring width w (10 to 9 ring radius difference) in mm.
-fn ring_width(target: &Target) -> f64 {
+pub(crate) fn ring_width(target: &Target) -> f64 {
     let ten = target
         .rings
         .iter()

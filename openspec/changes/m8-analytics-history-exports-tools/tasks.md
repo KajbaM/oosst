@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Scope
-- [ ] 1.1 The full metric set (`11`), group statistics, correlation charts, timeline lanes, brush selection, multi-shot overlay, non-shot episode analysis.
+- [ ] 1.1 The full metric set (`11`), group statistics, correlation charts, timeline lanes, brush selection, multi-shot overlay, non-shot episode analysis. Linked changes: `m8-metric-engine` (FR-MET-003, FR-MET-008) and `m8-metric-params` (FR-MET-002, FR-MET-006).
 - [ ] 1.2 **SCATT analysis graphs** (Distance, Coordination, Shift, Speed, Intervals, Probability), **All traces**, **Compare with model**, the **session info panel** and PDF report sections (FR-PAR-004/005/006/007/015).
 - [ ] 1.3 History/progress view.
 - [ ] 1.4 Exports (CSV, JSON, `.oosst`, PDF report, PNG/SVG) and import.

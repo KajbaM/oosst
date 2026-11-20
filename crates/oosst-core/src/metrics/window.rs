@@ -101,7 +101,6 @@ pub(super) fn window(
     smoothing_ms: u32,
 ) -> Window {
     let gap = max_gap(points);
-    let smoothing_half_us = i64::from(smoothing_ms) * 500;
     let mut result = Window {
         covered: 0,
         path: 0.0,
@@ -112,6 +111,73 @@ pub(super) fn window(
         p105: 0,
         p10a5: 0,
     };
+    let (within, smoothed) = smoothed_within(points, start, end, smoothing_ms, gap);
+    for pair in points.windows(2) {
+        let before = pair[0];
+        let after = pair[1];
+        let dt = after.t_us - before.t_us;
+        if dt <= 0 {
+            continue;
+        }
+        let duration =
+            after.t_us.min(before.t_us.saturating_add(gap)).min(end) - before.t_us.max(start);
+        if duration <= 0 {
+            continue;
+        }
+        result.covered += duration;
+        result.x += before.x_mm * duration as f64;
+        result.y += before.y_mm * duration as f64;
+        let score = score_shot(
+            target,
+            before.x_mm,
+            before.y_mm,
+            target.default_projectile_diameter_mm,
+        )
+        .map_or(0, |score| score.score_tenths);
+        let absolute = score_shot(
+            target,
+            before.x_mm - center.0,
+            before.y_mm - center.1,
+            target.default_projectile_diameter_mm,
+        )
+        .map_or(0, |score| score.score_tenths);
+        if score >= 100 {
+            result.p10 += duration;
+        }
+        if score >= 105 {
+            result.p105 += duration;
+        }
+        if absolute >= 100 {
+            result.p10a += duration;
+        }
+        if absolute >= 105 {
+            result.p10a5 += duration;
+        }
+    }
+    for (index, pair) in within.windows(2).enumerate() {
+        let dt = pair[1].t_us - pair[0].t_us;
+        if pair[1].break_before || dt <= 0 || dt > gap {
+            continue;
+        }
+        let dx = smoothed[index + 1].x_mm - smoothed[index].x_mm;
+        let dy = smoothed[index + 1].y_mm - smoothed[index].y_mm;
+        result.path += libm::sqrt(dx * dx + dy * dy);
+    }
+    result
+}
+
+/// The samples of W[start, end], with interpolated samples at the window
+/// edges, and their positions after the centred moving average of
+/// `smoothing_ms` (docs/11 §1). The kernel shrinks symmetrically at the
+/// window edges and does not cross a break.
+pub(super) fn smoothed_within(
+    points: &[TracePoint],
+    start: i64,
+    end: i64,
+    smoothing_ms: u32,
+    gap: i64,
+) -> (Vec<TracePoint>, Vec<AimPosition>) {
+    let smoothing_half_us = i64::from(smoothing_ms) * 500;
     let mut within: Vec<_> = points
         .iter()
         .copied()
@@ -186,56 +252,5 @@ pub(super) fn window(
             }
         })
         .collect();
-    for pair in points.windows(2) {
-        let before = pair[0];
-        let after = pair[1];
-        let dt = after.t_us - before.t_us;
-        if dt <= 0 {
-            continue;
-        }
-        let duration =
-            after.t_us.min(before.t_us.saturating_add(gap)).min(end) - before.t_us.max(start);
-        if duration <= 0 {
-            continue;
-        }
-        result.covered += duration;
-        result.x += before.x_mm * duration as f64;
-        result.y += before.y_mm * duration as f64;
-        let score = score_shot(
-            target,
-            before.x_mm,
-            before.y_mm,
-            target.default_projectile_diameter_mm,
-        )
-        .map_or(0, |score| score.score_tenths);
-        let absolute = score_shot(
-            target,
-            before.x_mm - center.0,
-            before.y_mm - center.1,
-            target.default_projectile_diameter_mm,
-        )
-        .map_or(0, |score| score.score_tenths);
-        if score >= 100 {
-            result.p10 += duration;
-        }
-        if score >= 105 {
-            result.p105 += duration;
-        }
-        if absolute >= 100 {
-            result.p10a += duration;
-        }
-        if absolute >= 105 {
-            result.p10a5 += duration;
-        }
-    }
-    for (index, pair) in within.windows(2).enumerate() {
-        let dt = pair[1].t_us - pair[0].t_us;
-        if pair[1].break_before || dt <= 0 || dt > gap {
-            continue;
-        }
-        let dx = smoothed[index + 1].x_mm - smoothed[index].x_mm;
-        let dy = smoothed[index + 1].y_mm - smoothed[index].y_mm;
-        result.path += libm::sqrt(dx * dx + dy * dy);
-    }
-    result
+    (within, smoothed)
 }

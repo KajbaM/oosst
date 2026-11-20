@@ -1310,3 +1310,55 @@ async fn fr_rep_001_session_list_has_discipline_and_mode() {
     drop(store);
     cleanup(&path);
 }
+
+/// FR-MET-008: the episode rows have the docs/11 §3.1 hold metrics of a
+/// stored non-shot episode, over its last C ms and its whole duration.
+#[tokio::test]
+async fn fr_met_008_episodes_api_returns_hold_metrics() {
+    let path = temp_path("episode-metrics");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut state = snapshot("episode-metrics", "ended", Vec::new());
+    let episode = |id, t_start_us, t_end_us, kind| EpisodeView {
+        id,
+        t_start_us,
+        t_end_us,
+        kind,
+        shot_ids: Vec::new(),
+        valid_samples: 100,
+        end_reason: EpisodeEndReason::PostShot,
+        preview: false,
+    };
+    state.episodes = vec![
+        episode(1, 0, 1_000_000, EpisodeKind::Shot),
+        episode(2, 2_000_000, 5_000_000, EpisodeKind::NonShot),
+    ];
+    // Episode 1: stationary. Episode 2: a circle of radius 2 mm for 2 s,
+    // then of radius 1 mm for 1 s (docs/11 §7 MV15).
+    let mut points: Vec<RecordedPoint> = (0..=100)
+        .map(|i| point(i * 10_000, 0.0, i as u64, 0, i == 0))
+        .collect();
+    points.extend((0..=300).map(|i| {
+        let t_us = 2_000_000 + i * 10_000;
+        let radius = if i < 200 { 2.0 } else { 1.0 };
+        let angle = i as f64 / 100.0 * std::f64::consts::TAU;
+        let mut recorded = point(t_us, 0.0, 1000 + i as u64, 2_000_000, i == 0);
+        recorded.point.x_mm = radius * libm::cos(angle);
+        recorded.point.y_mm = radius * libm::sin(angle);
+        recorded
+    }));
+    writer.save(state, points).await.expect("saved");
+    let rows = store
+        .session_rows("episode-metrics", query::Rows::Episodes)
+        .expect("episodes")
+        .expect("session");
+    assert_eq!(rows[0]["metrics"], serde_json::Value::Null);
+    let metrics = &rows[1]["metrics"];
+    assert_eq!(metrics["duration_s"], 3.0);
+    let mr = |part: &str| metrics[part]["hold_mr_mm"].as_f64().expect("hold_mr_mm");
+    assert!((mr("last") - 1.0).abs() <= 0.01, "{}", mr("last"));
+    assert!((mr("whole") - 1.667).abs() <= 0.01, "{}", mr("whole"));
+    assert!(metrics["whole"]["hold_ellipse_area_mm2"].is_number());
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

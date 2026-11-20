@@ -35,3 +35,63 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `oosst-spec/docs/0
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
 - **THEN** the result satisfies the requirement text above
+
+### Requirement: FR-MET-003 Extended stability, release and follow-through metrics
+The system SHALL compute, for each shot, the hold metrics of docs/11 §3.1 over W[−C, 0] relative to the AAP, and the release metrics of docs/11 §3.2 at the shot time. Each metric SHALL be in the metric registry with its key, name, unit, decimals and help. A metric without enough valid samples SHALL be `null`.
+
+Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Hold ellipse, spread and sway frequency (MV10)
+- **WHEN** the aim moves as x = 3 cos(2π·4·t) mm, y = sin(2π·4·t) mm for 2 s at 100 Hz before the shot, with C = 1000 ms
+- **THEN** `hold_mr_mm` = 2.127 ± 0.01, `hold_sd_mm` = 0.690 ± 0.01, `hold_ellipse_area_mm2` = 18.85 ± 0.1, `hold_ellipse_angle_deg` = 90.0 ± 0.5 and `hold_freq_hz` = 4.0 ± 0.1
+
+#### Scenario: Sway frequency with a short control interval
+- **WHEN** the MV10 trace is analysed with C = 500 ms
+- **THEN** `hold_freq_hz` comes from the zero-crossing estimate and is 4.0 ± 0.5
+
+#### Scenario: Settling (MV11)
+- **WHEN** the aim moves on a circle of radius 2 mm with a period of 1 s from −3000 ms to −1500 ms, then on a circle of radius 1 mm with a period of 1 s up to the shot
+- **THEN** `settling` = 2.00 ± 0.02 and `hold_ratio_pct` = 100
+
+#### Scenario: Hold ratio outside the 10.0 radius (MV13)
+- **WHEN** the aim moves on a circle of radius 3 mm with a period of 1 s for 2 s before the shot, on the AR target (S10 = 2.5 mm)
+- **THEN** `hold_ratio_pct` = 0 and `hold_mr_mm` = 3.00 ± 0.01
+
+#### Scenario: Release at constant speed (MV12)
+- **WHEN** the aim follows the MV4 trace: stationary at (−5, 0), then linear motion to (5, 0) over the last 1 s
+- **THEN** `rel_v_mm_s` = 10.0 ± 0.2, `rel_a_mm_s2` = 0 ± 1, `rel_dir_deg` = 90.0 ± 0.5, `rel_inward` = 0 and `coord_slope_mm_s` = 10.0 ± 0.2
+- **AND** `shift_best_ms` = −480 and `shift_best_tenths` = 109
+- **AND** `release_quality` = 64.9 ± 0.5 with the default weights
+
+#### Scenario: Time since the last velocity reversal (MV14)
+- **WHEN** the aim moves as x = 2 sin(2π·t) mm, y = 0 for 2 s before the shot
+- **THEN** `rel_since_reversal_ms` = 250 ± 10
+
+#### Scenario: Stationary hold gives the full release quality
+- **WHEN** the aim follows the MV1 trace: stationary at (0, 0) for 2 s
+- **THEN** `release_quality` = 100, `rel_v_mm_s` = 0, `hold_sd_mm` = 0 and `hold_ratio_pct` = 100
+
+#### Scenario: Not enough samples
+- **WHEN** the control interval has fewer valid samples than a metric needs, for example no sample in W[−3000, −1500] for `settling`
+- **THEN** that metric is `null` and the other metrics of the shot keep their values
+
+#### Scenario: New metrics are in the registry
+- **WHEN** a client reads the metric definitions
+- **THEN** each new key has a name, a unit, a number of decimals, a help text and the analyzer `core.hold` or `core.release`, and none of them is a default visible column
+
+### Requirement: FR-MET-008 Hold metrics for non-shot episodes
+The system SHALL compute, for each stored non-shot episode, the hold metrics of docs/11 §3.1 over its last C ms and over its whole duration, and its duration. C SHALL be the control time of the last recompute of the session, or the schema default when there is none. `GET /api/v1/sessions/{id}/episodes` SHALL return these values with each episode.
+
+Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Last C ms and whole duration (MV15)
+- **WHEN** a stored non-shot episode lasts 3 s, with the aim on a circle of radius 2 mm for 2 s and then on a circle of radius 1 mm for 1 s (period 1 s), and C = 1000 ms
+- **THEN** the episode has `duration_s` = 3.00, a last-C `hold_mr_mm` of 1.00 ± 0.01 and a whole-duration `hold_mr_mm` of 1.667 ± 0.01
+
+#### Scenario: Episodes API
+- **WHEN** a client calls `GET /api/v1/sessions/{id}/episodes` for a saved session with a stored non-shot episode
+- **THEN** that episode row has `metrics` with `duration_s`, `last` and `whole`, and `last` and `whole` each hold the §3.1 hold metric keys
+
+#### Scenario: Shot episodes and episodes without samples
+- **WHEN** an episode belongs to a shot, or the station did not store its samples
+- **THEN** its row has `metrics` = `null`

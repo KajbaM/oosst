@@ -103,6 +103,11 @@ pub fn live_metrics(
     let shot_point =
         shot.and_then(|(t_us, position)| position.or_else(|| position_at(points, t_us)));
     let probe = shot_point.unwrap_or((last.x_mm, last.y_mm));
+    // The live view shows no extended metric (docs/11 §3).
+    let basic = MetricParams {
+        extended: false,
+        ..*params
+    };
     let metrics = shot_metrics(
         points,
         target,
@@ -116,7 +121,7 @@ pub fn live_metrics(
         reference,
         None,
         center,
-        params,
+        &basic,
     );
     let coverage_pct = metrics.number("coverage_pct").unwrap_or(0.0);
     let l_mm = metrics.number("l_mm").unwrap_or(0.0);

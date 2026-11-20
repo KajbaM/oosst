@@ -3,7 +3,9 @@
 //! (FR-MET-009). Also the timeline, shift curve and timing analysis.
 
 mod analyzers;
+mod hold;
 mod registry;
+mod release;
 mod window;
 
 pub use analyzers::{
@@ -14,6 +16,7 @@ pub use registry::{
     analyzer_ids, default_visible_keys, definition, definitions, MetricDefinition, MetricValue,
     MetricValues, ShotMetrics, DEFINITIONS, FLAGS,
 };
+pub use release::Release;
 
 use crate::settings::{self, MetricsSettings, Settings};
 use crate::stream::StreamKind;
@@ -25,7 +28,7 @@ use window::max_gap;
 
 /// Metric window parameters, derived from the settings schema so no window
 /// length is restated here (A3). Implements FR-MET-002 (docs/11 §2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MetricParams {
     /// Control interval C before the shot (`metrics.control_time_ms`).
     pub control_ms: u32,
@@ -39,6 +42,13 @@ pub struct MetricParams {
     /// Follow-through window W[0, +followthrough_ms] for ft_speed and
     /// ft_return (`metrics.followthrough_ms`, docs/11 §2.5).
     pub followthrough_ms: u32,
+    /// Weights of the experimental `release_quality`
+    /// (`metrics.release_quality_weights`, docs/11 §3.2).
+    pub release_weights: settings::ReleaseQualityWeights,
+    /// Compute the extended metrics of docs/11 §3 (FR-MET-003). The live
+    /// trace metrics turn this off: the live view shows none of them, and
+    /// they double the time per call.
+    pub extended: bool,
 }
 
 impl MetricParams {
@@ -49,6 +59,8 @@ impl MetricParams {
             speed_smoothing_ms: metrics.speed_smoothing_ms,
             episode_gap_ms: trace.trace_gap_ms,
             followthrough_ms: metrics.followthrough_ms,
+            release_weights: metrics.release_quality_weights,
+            extended: true,
         }
     }
 
@@ -65,6 +77,37 @@ impl Default for MetricParams {
     fn default() -> Self {
         let defaults = Settings::default();
         Self::from_settings(&defaults.metrics, &defaults.trace)
+    }
+}
+
+/// The hold metrics of a stored non-shot episode (FR-MET-008, docs/11
+/// §3.4): over its last C ms and over its whole duration.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EpisodeMetrics {
+    pub duration_s: f64,
+    pub last: MetricValues,
+    pub whole: MetricValues,
+}
+
+/// Computes [`EpisodeMetrics`] for the episode [start_us, end_us]. C is
+/// `params.control_ms`. The whole-duration values have no length limit.
+pub fn episode_metrics(
+    points: &[TracePoint],
+    target: &Target,
+    start_us: i64,
+    end_us: i64,
+    params: &MetricParams,
+) -> EpisodeMetrics {
+    let part = |from: i64| {
+        let mut out = MetricValues::default();
+        hold::window_hold(points, target, from.max(start_us), end_us, &mut out);
+        out.sort_by_registry();
+        out
+    };
+    EpisodeMetrics {
+        duration_s: (end_us - start_us) as f64 / 1_000_000.0,
+        last: part(end_us - i64::from(params.control_ms) * 1000),
+        whole: part(start_us),
     }
 }
 

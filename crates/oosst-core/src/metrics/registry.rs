@@ -65,6 +65,7 @@ pub mod analyzer_ids {
     pub const POSITION: &str = "core.position";
     pub const HOLD: &str = "core.hold";
     pub const FOLLOW_THROUGH: &str = "core.follow_through";
+    pub const RELEASE: &str = "core.release";
 }
 
 use analyzer_ids as a;
@@ -271,6 +272,60 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
         "Time-weighted SD of the vertical aim position about the AAP over the control interval.",
     ),
     def(
+        "hold_sd_mm",
+        "Hold radius SD",
+        "mm",
+        "SDr",
+        2,
+        a::HOLD,
+        "Time-weighted SD of the distance from the AAP over the control interval.",
+    ),
+    def(
+        "hold_ellipse_area_mm2",
+        "Hold ellipse area",
+        "mm²",
+        "Ell",
+        1,
+        a::HOLD,
+        "Area of the 2σ ellipse of the aim positions over the control interval.",
+    ),
+    def(
+        "hold_ellipse_angle_deg",
+        "Hold ellipse angle",
+        "deg",
+        "EllA",
+        0,
+        a::HOLD,
+        "Direction of the major axis of the hold ellipse, clockwise from 12 o'clock (0 to 180).",
+    ),
+    def(
+        "hold_ratio_pct",
+        "Hold ratio",
+        "%",
+        "HR",
+        0,
+        a::HOLD,
+        "Share of the covered control interval within the 10.0 radius of the AAP.",
+    ),
+    def(
+        "hold_freq_hz",
+        "Sway frequency",
+        "Hz",
+        "Hz",
+        1,
+        a::HOLD,
+        "Dominant sway frequency (1 to 20 Hz) of the aim over the control interval.",
+    ),
+    def(
+        "settling",
+        "Settling",
+        "",
+        "Set",
+        2,
+        a::HOLD,
+        "Mean distance from the AAP over −3.0 to −1.5 s divided by the same over the last 1.5 s. Above 1 means the hold improves.",
+    ),
+    def(
         "ft_speed_mm_s",
         "Follow-through speed",
         "mm/s",
@@ -287,6 +342,87 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
         2,
         a::FOLLOW_THROUGH,
         "Distance from the AAP to the mean aim over 250 ms to the end of the follow-through window.",
+    ),
+    def(
+        "rel_v_mm_s",
+        "Release speed",
+        "mm/s",
+        "Rv",
+        1,
+        a::RELEASE,
+        "Aim speed over the last 3 sample segments before the shot (smoothed positions).",
+    ),
+    def(
+        "rel_a_mm_s2",
+        "Release acceleration",
+        "mm/s²",
+        "Ra",
+        0,
+        a::RELEASE,
+        "Change of speed between the last two segments before the shot, divided by their mean duration. Large values indicate a flinch.",
+    ),
+    def(
+        "rel_dir_deg",
+        "Release direction",
+        "deg",
+        "Rdir",
+        0,
+        a::RELEASE,
+        "Direction of the aim motion at the shot, clockwise from 12 o'clock.",
+    ),
+    def(
+        "rel_inward",
+        "Release inward",
+        "",
+        "Rin",
+        0,
+        a::RELEASE,
+        "1 if the distance to the AAP decreases at the shot, else 0.",
+    ),
+    def(
+        "rel_since_reversal_ms",
+        "Time since reversal",
+        "ms",
+        "Rrev",
+        0,
+        a::RELEASE,
+        "Time from the last sign change of the x or y aim velocity to the shot, within the control interval.",
+    ),
+    def(
+        "coord_slope_mm_s",
+        "Coordination slope",
+        "mm/s",
+        "Coord",
+        1,
+        a::RELEASE,
+        "Slope of a linear fit of the distance from the centre over the last 200 ms before the shot (SCATT coordination).",
+    ),
+    def(
+        "shift_best_ms",
+        "Shift best time",
+        "ms",
+        "ShΔ",
+        0,
+        a::RELEASE,
+        "Time offset from the shot (−1000 to +100 ms) where the aim point scores best (SCATT shift curve). Ties go to the offset nearest 0.",
+    ),
+    def(
+        "shift_best_tenths",
+        "Shift best score",
+        "0.1 ring",
+        "ShR",
+        0,
+        a::RELEASE,
+        "Best decimal score of the shift curve, in tenths.",
+    ),
+    def(
+        "release_quality",
+        "Release quality",
+        "",
+        "RQ",
+        0,
+        a::RELEASE,
+        "Experimental score 0 to 100 from the release speed, acceleration, AAP distance, inward motion and hold radius (metrics.release_quality_weights).",
     ),
 ];
 
@@ -391,6 +527,20 @@ impl ShotMetrics {
     /// The flag `key`; false when missing.
     pub fn flag(&self, key: &str) -> bool {
         matches!(self.values.get(key), Some(MetricValue::Flag(true)))
+    }
+}
+
+/// A flat object: each key with its number (or `null`) or flag.
+impl Serialize for MetricValues {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.values.len()))?;
+        for (key, value) in self.iter() {
+            match value {
+                MetricValue::Number(number) => map.serialize_entry(key, number)?,
+                MetricValue::Flag(flag) => map.serialize_entry(key, flag)?,
+            }
+        }
+        map.end()
     }
 }
 

@@ -3,7 +3,9 @@
 //! of the [`ShotContext`]. The context computes the shared window sums one
 //! time, when the first analyzer needs them.
 
+use super::hold::extended_hold;
 use super::registry::{analyzer_ids, MetricValues};
+use super::release::Release;
 use super::window::{weighted_mean_distance, weighted_spread, window, Window};
 use super::MetricParams;
 use crate::stream::StreamKind;
@@ -17,6 +19,8 @@ const FT_DISP_US: i64 = 250_000;
 const S1_US: i64 = 1_000_000;
 /// Coverage below this percentage sets `low_coverage` (docs/11 §1).
 const LOW_COVERAGE_PCT: f64 = 80.0;
+/// `settling` compares W[−3000, −1500] with W[−1500, 0] (docs/11 §3.1).
+const SETTLING_MS: i64 = 3000;
 
 /// The span of time around the shot that an analyzer reads, in ms
 /// relative to the shot (docs/18 §5). `from_ms = None` means "from the
@@ -307,12 +311,19 @@ impl ShotAnalyzer for Hold {
     }
 
     fn window(&self, params: &MetricParams) -> AnalysisWindow {
-        control_window(params)
+        // `settling` reads W[−3000, 0] (docs/11 §3.1).
+        AnalysisWindow {
+            from_ms: Some((-i64::from(params.control_ms)).min(-SETTLING_MS)),
+            to_ms: 0,
+        }
     }
 
     fn compute(&self, ctx: &ShotContext<'_>, out: &mut MetricValues) {
         let start = ctx.shot_us - ctx.control_us();
         let aap = ctx.aap();
+        if ctx.params.extended {
+            extended_hold(ctx.points, ctx.target, start, ctx.shot_us, aap, out);
+        }
         out.number(
             "hold_mr_mm",
             aap.and_then(|c| weighted_mean_distance(ctx.points, start, ctx.shot_us, c)),
@@ -359,8 +370,15 @@ impl ShotAnalyzer for FollowThrough {
 
 /// The analyzer registry (FR-EXT-003): every per-shot metric comes from
 /// one of these analyzers.
-pub static ANALYZERS: &[&dyn ShotAnalyzer] =
-    &[&Timing, &HoldZone, &Speed, &Position, &Hold, &FollowThrough];
+pub static ANALYZERS: &[&dyn ShotAnalyzer] = &[
+    &Timing,
+    &HoldZone,
+    &Speed,
+    &Position,
+    &Hold,
+    &FollowThrough,
+    &Release,
+];
 
 /// Runs every registered analyzer whose streams are present. The result
 /// is in registry order.

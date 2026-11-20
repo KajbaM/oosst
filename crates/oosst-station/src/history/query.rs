@@ -83,6 +83,41 @@ fn all(
         .map_err(error)
 }
 
+/// Adds `metrics` to each episode row (FR-MET-008, docs/11 §3.4): the
+/// hold metrics of a stored non-shot episode, else `null`. C is the
+/// control time of the last recompute of the session.
+fn episode_metrics(connection: &Connection, id: &str, rows: &mut [Value]) -> Result<(), String> {
+    let (snapshot_json, target_json): (String, String) = connection
+        .query_row(
+            "SELECT snapshot_json,target_json FROM session WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(error)?;
+    let snapshot: super::Snapshot = serde_json::from_str(&snapshot_json).map_err(error)?;
+    let target: oosst_core::Target = serde_json::from_str(&target_json).map_err(error)?;
+    let params = oosst_core::metrics::MetricParams {
+        control_ms: super::correction::stored_control_ms(&snapshot),
+        ..oosst_core::metrics::MetricParams::default()
+    };
+    for row in rows.iter_mut() {
+        let stored = row["stored"].as_i64() == Some(1) || row["stored"] == json!(true);
+        let span = row["t_start_us"].as_i64().zip(row["t_end_us"].as_i64());
+        let metrics = match span {
+            Some((start, end)) if stored && row["kind"] == "non_shot" => {
+                aim::read_points(connection, id, start, end)?.map(|points| {
+                    json!(oosst_core::metrics::episode_metrics(
+                        &points, &target, start, end, &params
+                    ))
+                })
+            }
+            _ => None,
+        };
+        row["metrics"] = metrics.unwrap_or(Value::Null);
+    }
+    Ok(())
+}
+
 fn exists(connection: &Connection, id: &str) -> Result<bool, String> {
     connection
         .query_row("SELECT 1 FROM session WHERE id=?1", [id], |_| Ok(()))
@@ -181,6 +216,7 @@ impl HistoryStore {
         if !exists(&connection, id)? {
             return Ok(None);
         }
+        let episodes = matches!(rows, Rows::Episodes);
         let (sql, deleted) = match rows {
             Rows::Shots { include_deleted } => (
                 "SELECT id,series_id,episode_id,number,number_in_series,display_number,kind,status,
@@ -227,7 +263,11 @@ impl HistoryStore {
                 true,
             ),
         };
-        all(&connection, sql, &[&id, &deleted]).map(|rows| Some(json!(rows)))
+        let mut rows = all(&connection, sql, &[&id, &deleted])?;
+        if episodes {
+            episode_metrics(&connection, id, &mut rows)?;
+        }
+        Ok(Some(json!(rows)))
     }
 
     /// `application/vnd.oosst.chunks`: stored chunks that overlap

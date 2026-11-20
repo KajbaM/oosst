@@ -35,3 +35,7 @@ harness = false
 [[bench]]
 name = "budgets"
 harness = false
+
+[[bench]]
+name = "metrics"
+harness = false

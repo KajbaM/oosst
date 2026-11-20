@@ -264,3 +264,230 @@ fn fr_met_005_interval_stability_matches_spec_and_graphs_break_at_gaps() {
     assert_eq!(timeline[1].speed_mm_s, Some(100.0));
     assert!(timeline[2].speed_mm_s.is_none());
 }
+
+/// Samples at 100 Hz from `-seconds` to the shot at `seconds`; `f` maps the
+/// time relative to the shot (s) to the aim position (mm).
+fn trace_before_shot(seconds: i64, f: impl Fn(f64) -> (f64, f64)) -> Vec<TracePoint> {
+    (0..=seconds * 100)
+        .map(|index| {
+            let (x_mm, y_mm) = f((index - seconds * 100) as f64 / 100.0);
+            TracePoint {
+                x_mm,
+                y_mm,
+                t_us: index * 10_000,
+                seq: index as u64,
+                break_before: index == 0,
+                interpolated_join: false,
+            }
+        })
+        .collect()
+}
+
+fn metrics_at_end(points: &[TracePoint], params: &MetricParams) -> ShotMetrics {
+    let last = points.last().expect("points");
+    shot_metrics(
+        points,
+        &target(),
+        &AnalysisShot {
+            x_mm: last.x_mm,
+            y_mm: last.y_mm,
+            score_int: 0,
+            score_tenths: 0,
+            inner_ten: false,
+        },
+        last.t_us,
+        None,
+        (0.0, 0.0),
+        params,
+    )
+}
+
+fn near(metrics: &ShotMetrics, key: &str, expected: f64, tolerance: f64) {
+    let value = metrics
+        .number(key)
+        .unwrap_or_else(|| panic!("{key} is null"));
+    assert!(
+        (value - expected).abs() <= tolerance,
+        "{key} = {value}, expected {expected} ± {tolerance}"
+    );
+}
+
+fn circle(radius: f64, period_s: f64) -> impl Fn(f64) -> (f64, f64) {
+    move |t| {
+        let angle = t / period_s * std::f64::consts::TAU;
+        (radius * libm::cos(angle), radius * libm::sin(angle))
+    }
+}
+
+fn mv10(t: f64) -> (f64, f64) {
+    let angle = std::f64::consts::TAU * 4.0 * t;
+    (3.0 * libm::cos(angle), libm::sin(angle))
+}
+
+#[test]
+fn fr_met_003_mv10_hold_ellipse_and_frequency() {
+    let metrics = metrics_at_end(&trace_before_shot(2, mv10), &MetricParams::default());
+    near(&metrics, "hold_mr_mm", 2.127, 0.01);
+    near(&metrics, "hold_sd_mm", 0.690, 0.01);
+    near(&metrics, "hold_ellipse_area_mm2", 18.85, 0.1);
+    near(&metrics, "hold_ellipse_angle_deg", 90.0, 0.5);
+    near(&metrics, "hold_freq_hz", 4.0, 0.1);
+}
+
+#[test]
+fn fr_met_003_mv10_short_control_zero_crossing() {
+    let params = MetricParams::default().with_control_ms(500).expect("C");
+    let metrics = metrics_at_end(&trace_before_shot(2, mv10), &params);
+    near(&metrics, "hold_freq_hz", 4.0, 0.5);
+}
+
+#[test]
+fn fr_met_003_mv11_settling() {
+    let (wide, narrow) = (circle(2.0, 1.0), circle(1.0, 1.0));
+    let points = trace_before_shot(3, |t| if t < -1.5 { wide(t) } else { narrow(t) });
+    let metrics = metrics_at_end(&points, &MetricParams::default());
+    near(&metrics, "settling", 2.0, 0.02);
+    assert_eq!(metrics.number("hold_ratio_pct"), Some(100.0));
+}
+
+#[test]
+fn fr_met_003_mv13_hold_ratio_outside() {
+    let metrics = metrics_at_end(
+        &trace_before_shot(2, circle(3.0, 1.0)),
+        &MetricParams::default(),
+    );
+    assert_eq!(metrics.number("hold_ratio_pct"), Some(0.0));
+    near(&metrics, "hold_mr_mm", 3.0, 0.01);
+}
+
+#[test]
+fn fr_met_003_mv1_stationary_hold() {
+    let metrics = metrics_at_end(
+        &trace_before_shot(2, |_| (0.0, 0.0)),
+        &MetricParams::default(),
+    );
+    assert_eq!(metrics.number("hold_sd_mm"), Some(0.0));
+    assert_eq!(metrics.number("hold_ratio_pct"), Some(100.0));
+}
+
+#[test]
+fn fr_met_003_settling_null_without_samples() {
+    // 1.2 s of samples: W[−3000, −1500] has no covered time.
+    let points: Vec<_> = trace_before_shot(2, circle(1.0, 1.0))
+        .into_iter()
+        .filter(|point| point.t_us >= 800_000)
+        .collect();
+    let metrics = metrics_at_end(&points, &MetricParams::default());
+    assert_eq!(metrics.number("settling"), None);
+    near(&metrics, "hold_mr_mm", 1.0, 0.01);
+}
+
+fn mv4(t: f64) -> (f64, f64) {
+    (
+        if t < -1.0 {
+            -5.0
+        } else {
+            10.0 * (t + 1.0) - 5.0
+        },
+        0.0,
+    )
+}
+
+#[test]
+fn fr_met_003_mv12_release_constant_speed() {
+    let metrics = metrics_at_end(&trace_before_shot(2, mv4), &MetricParams::default());
+    near(&metrics, "rel_v_mm_s", 10.0, 0.2);
+    near(&metrics, "rel_a_mm_s2", 0.0, 1.0);
+    near(&metrics, "rel_dir_deg", 90.0, 0.5);
+    assert_eq!(metrics.number("rel_inward"), Some(0.0));
+    near(&metrics, "coord_slope_mm_s", 10.0, 0.2);
+    assert_eq!(metrics.number("shift_best_ms"), Some(-480.0));
+    assert_eq!(metrics.number("shift_best_tenths"), Some(109.0));
+    near(&metrics, "release_quality", 64.9, 0.5);
+}
+
+#[test]
+fn fr_met_003_mv14_time_since_reversal() {
+    let points = trace_before_shot(2, |t| (2.0 * libm::sin(std::f64::consts::TAU * t), 0.0));
+    let metrics = metrics_at_end(&points, &MetricParams::default());
+    near(&metrics, "rel_since_reversal_ms", 250.0, 10.0);
+}
+
+#[test]
+fn fr_met_003_release_quality_stationary() {
+    let metrics = metrics_at_end(
+        &trace_before_shot(2, |_| (0.0, 0.0)),
+        &MetricParams::default(),
+    );
+    assert_eq!(metrics.number("release_quality"), Some(100.0));
+    assert_eq!(metrics.number("rel_v_mm_s"), Some(0.0));
+    assert_eq!(metrics.number("rel_since_reversal_ms"), None);
+}
+
+#[test]
+fn fr_met_003_release_quality_uses_weights() {
+    let mut settings = Settings::default();
+    settings.metrics.release_quality_weights.v = 3.0;
+    let params = MetricParams::from_settings(&settings.metrics, &settings.trace);
+    let points = trace_before_shot(2, mv4);
+    let custom = metrics_at_end(&points, &params);
+    // v_w = 4 rings/s: the speed term is 12, not 24.
+    near(&custom, "release_quality", 76.9, 0.5);
+}
+
+#[test]
+fn fr_met_003_new_keys_are_registered_and_hidden_by_default() {
+    let hold = [
+        "hold_sd_mm",
+        "hold_ellipse_area_mm2",
+        "hold_ellipse_angle_deg",
+        "hold_ratio_pct",
+        "hold_freq_hz",
+        "settling",
+    ];
+    let release = [
+        "rel_v_mm_s",
+        "rel_a_mm_s2",
+        "rel_dir_deg",
+        "rel_inward",
+        "rel_since_reversal_ms",
+        "coord_slope_mm_s",
+        "shift_best_ms",
+        "shift_best_tenths",
+        "release_quality",
+    ];
+    for (keys, analyzer) in [(&hold[..], "core.hold"), (&release[..], "core.release")] {
+        for key in keys {
+            let definition = definition(key).unwrap_or_else(|| panic!("{key} is not registered"));
+            assert_eq!(definition.analyzer, analyzer, "{key}");
+            assert!(!definition.default_visible, "{key}");
+            assert!(
+                !definition.label.is_empty() && !definition.help.is_empty(),
+                "{key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn fr_met_008_mv15_episode_last_and_whole() {
+    let (wide, narrow) = (circle(2.0, 1.0), circle(1.0, 1.0));
+    let points = trace_before_shot(3, |t| if t < -1.0 { wide(t) } else { narrow(t) });
+    let episode = episode_metrics(&points, &target(), 0, 3_000_000, &MetricParams::default());
+    assert!((episode.duration_s - 3.0).abs() < 1e-9);
+    let mr = |values: &MetricValues| match values.get("hold_mr_mm") {
+        Some(MetricValue::Number(Some(value))) => value,
+        other => panic!("hold_mr_mm = {other:?}"),
+    };
+    assert!(
+        (mr(&episode.last) - 1.0).abs() <= 0.01,
+        "{}",
+        mr(&episode.last)
+    );
+    assert!(
+        (mr(&episode.whole) - 1.667).abs() <= 0.01,
+        "{}",
+        mr(&episode.whole)
+    );
+    assert!(episode.last.get("hold_ellipse_area_mm2").is_some());
+}

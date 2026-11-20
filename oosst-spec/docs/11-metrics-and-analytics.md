@@ -96,12 +96,16 @@ The core registers every per-shot metric with a key, a name (`label`), a unit, a
 | `core.hold_zone` | `p10_0`, `p10a0`, `p10_5`, `p10a5`, `coverage_pct`, flag `low_coverage` |
 | `core.speed` | `s1_mm_s`, `s2_mm_s`, `l_mm`, `l250_mm`, `s2_coverage_pct` |
 | `core.position` | `da_mm`, `dir_deg`, `aap_x_mm`, `aap_y_mm`, `aap_dev_mm`, `aap_off_mm` |
-| `core.hold` | `hold_mr_mm`, `hold_sd_x_mm`, `hold_sd_y_mm` |
+| `core.hold` | `hold_mr_mm`, `hold_sd_x_mm`, `hold_sd_y_mm`, `hold_sd_mm`, `hold_ellipse_area_mm2`, `hold_ellipse_angle_deg`, `hold_ratio_pct`, `hold_freq_hz`, `settling` |
 | `core.follow_through` | `followthrough_mm` (ft_disp), `ft_speed_mm_s`, `ft_return_mm` |
+| `core.release` | `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward`, `rel_since_reversal_ms`, `coord_slope_mm_s`, `shift_best_ms`, `shift_best_tenths`, `release_quality` |
 
 - `hold_sd_x_mm` and `hold_sd_y_mm` are the time-weighted population SDs of x and y about the AAP over W[−C, 0]. They use the AAP weights.
 - `ef_trace` (§4) pools these SDs over the shots, with the covered control time as the weight. The result is equal to sd_x / sd_y of all pooled samples.
 - `ft_return_mm` needs `metrics.followthrough_ms` > 250 ms. Without samples in the window, a follow-through value is `null`.
+- The `core.hold` window is W[min(−C, −3000), 0], because `settling` reads W[−3000, 0]. The `core.release` window is W[−C, +100], because the shift curve reads up to +100 ms.
+- A §3 metric without enough valid samples is `null`. The other metrics of the shot keep their values.
+- The live trace metrics (`13` §5) do not compute the §3 metrics. The live view shows none of them, and they double the time per call. Shot rows, history and recompute compute every metric.
 
 ## 3. Extended metrics (S priority; registered, optional columns)
 
@@ -116,6 +120,12 @@ The core registers every per-shot metric with a key, a name (`label`), a unit, a
 | `hold_freq_hz` | Dominant sway frequency: FFT peak in 1–20 Hz of the detrended x and y (pooled), if C ≥ 1 s; zero-crossing estimate otherwise |
 | `settling` | mean‖p − AAP‖ over W[−3000, −1500] divided by the same over W[−1500, 0]. > 1 means the hold improves towards the shot. |
 
+Implementation rules (`core.hold`):
+- The keys are `hold_mr_mm`, `hold_sd_mm`, `hold_ellipse_area_mm2`, `hold_ellipse_angle_deg`, `hold_ratio_pct`, `hold_freq_hz` and `settling`. All use the time weights of the AAP (§1).
+- `hold_ellipse_angle_deg` is the direction of the major axis, clockwise from 12 o'clock, in [0, 180). A horizontal major axis gives 90.
+- `hold_freq_hz`: the detrended x and y (least-squares line removed) are resampled on a uniform grid at the median valid sample period, with linear interpolation. The DFT power (x and y power added) is evaluated at 1 Hz steps from 1 Hz to 20 Hz, then at 0.1 Hz steps within ±1 Hz of that peak. This is a zero-padded FFT peak search at a fraction of the cost. A tie keeps the lower frequency. If C < 1000 ms, the value is the zero-crossing estimate: f = sign changes / (2 · covered duration), mean of x and y. With fewer than 10 valid samples, the value is `null`.
+- `settling` is `null` when one of its two windows has no covered time.
+
 ### 3.2 Release analysis
 | Key | Definition |
 |---|---|
@@ -129,11 +139,20 @@ The core registers every per-shot metric with a key, a name (`label`), a unit, a
 | `release_quality` (*experimental*) | `100 − min(30, 6·v_w) − min(20, 0.2·|a_w|) − min(20, 4·aapdev_w) + 5·inward − min(15, 3·mr_w)`, clamped to [0, 100], where the subscript _w means the value divided by ring width w (in rings, rings/s or rings/s²). The weights are configurable. |
 | `score_hold`, `score_aim`, `score_trigger` (*experimental*, FR-PAR-020) | Noptel-style decomposition, each in [0, 100]: `score_hold = 100·max(0, 1 − hold_mr/w)`, `score_aim = 100·max(0, 1 − aap_off/w)`, `score_trigger = 100·max(0, 1 − aap_dev/w)`. Group-level values are the means over the scope. |
 
+Implementation rules (`core.release`):
+- The keys are `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward` (1 or 0), `rel_since_reversal_ms`, `coord_slope_mm_s`, `shift_best_ms`, `shift_best_tenths` and `release_quality`.
+- The release velocity uses the positions after the `metrics.speed_smoothing_ms` moving average (§1), restricted to W[−C, 0]. Raw camera noise would give false velocity reversals. A segment is two consecutive valid samples with no uncovered gap.
+- A velocity component of zero has no sign. `rel_since_reversal_ms` is `null` when W[−C, 0] has no sign change.
+- `shift_best_tenths` is the best decimal score in integer tenths (A16). A tie goes to the Δ nearest to 0. Without a scored point, both shift values are `null`.
+- `release_quality` uses the weights of `metrics.release_quality_weights` and the ring width w of the shot's target.
+
 ### 3.3 Ballistic lead (optional, SCATT "F coefficient")
 SCATT can shift the simulated impact along the barrel velocity at the release ("F coefficient", default 12, unit not documented). OOSST offers `shot.velocity_lead_ms` (default **0**, off): `P_impact = P_s + v(t_s) · lead`. When it is non-zero, both P_s and P_impact are stored, and scoring uses P_impact. This is open question Q-PAR-1.
 
 ### 3.4 Non-shot episodes (holds without a shot)
 For every stored non-shot episode, the §3.1 metrics are computed over its last C ms (and over its whole duration). Its duration is also reported. The *hold drill* preset (`12` §5) uses these.
+
+C is the control time of the last recompute of the session, or the schema default when there is none. The whole-duration values are not limited by the 5000 ms range of `metrics.control_time_ms`. Shot episodes and episodes without stored samples have no episode metrics. `GET /api/v1/sessions/{id}/episodes` returns them (`17`).
 
 ## 4. Group and session statistics
 
@@ -202,3 +221,11 @@ The core computes all of these in one call (`session_stats::session_statistics`,
 | MV7 | Shots at (0, 0), (4, 0), (0, 3) | MPI (1.3333, 1.0); ES 5.0; MR 2.3061; R50 2.4037; MEC radius 2.5, centre (2, 1.5); ef_shots = 4/3 |
 | MV8 | Correlation x = [1, 2, 3, 4, 5], y = [2, 4, 5, 4, 5] | r = 0.7746, slope 0.6, intercept 2.2, p = 0.124 |
 | MV9 | MV1, but with two consecutive valid samples 50 ms apart (4 missing frames) inside the control interval; interp_max = 25 ms | coverage = 97.5 % (25 ms uncovered), no `low_coverage` flag; p10_0 = 100 |
+| MV10 | x = 3 cos(2π·4·t) mm, y = sin(2π·4·t) mm for 2 s; C = 1000 ms | hold_mr = 2.127 ± 0.01; hold_sd = 0.690 ± 0.01; hold_ellipse_area = 18.85 ± 0.1 mm²; hold_ellipse_angle = 90.0 ± 0.5°; hold_freq = 4.0 ± 0.1 Hz. With C = 500 ms (zero-crossing estimate): hold_freq = 4.0 ± 0.5 Hz |
+| MV11 | Circle of radius 2 mm, period 1 s, from −3000 ms to −1500 ms; then a circle of radius 1 mm, period 1 s, up to the shot | settling = 2.00 ± 0.02; hold_ratio = 100 |
+| MV12 | MV4 | rel_v = 10.0 ± 0.2 mm/s; rel_a = 0 ± 1 mm/s²; rel_dir = 90.0 ± 0.5°; rel_inward = 0; coord_slope = 10.0 ± 0.2 mm/s; shift_best_ms = −480; shift_best_tenths = 109; release_quality = 64.9 ± 0.5 (default weights) |
+| MV13 | Circle of radius 3 mm, period 1 s, for 2 s | hold_ratio = 0; hold_mr = 3.00 ± 0.01 |
+| MV14 | x = 2 sin(2π·t) mm, y = 0 for 2 s | rel_since_reversal_ms = 250 ± 10 |
+| MV15 | Stored non-shot episode of 3 s: a circle of radius 2 mm for 2 s, then a circle of radius 1 mm for 1 s (period 1 s); C = 1000 ms | duration_s = 3.00; last-C hold_mr = 1.00 ± 0.01; whole-duration hold_mr = 1.667 ± 0.01 |
+
+MV1 also gives: release_quality = 100, rel_v = 0, hold_sd = 0, hold_ratio = 100.
