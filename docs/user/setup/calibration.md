@@ -1,0 +1,35 @@
+# Calibrate the camera to the target
+
+The calibration tells OOSST how the camera image relates to the target: which way is up, the scale, the tilt of the camera, the delay between sound and image, and where your shots really land. The calibration wizard measures these values step by step.
+
+## Before you start
+
+- The camera and the microphone are set up. See [Set up the camera and the microphone](camera-and-microphone.md).
+- For the last step (MPI zero), you can fire live shots, or mark the real shot positions by hand.
+
+## Steps
+
+1. Click **Settings**, then go to the Calibration section.
+2. In **Steps**, keep **All steps in order**, then click **Start wizard**. The wizard shows the live preview and the first step.
+3. **Orientation:** move the muzzle to the right and hold it still, then move it up and hold it still. The wizard proposes the rotation and the mirror. Click **Accept**.
+4. **Image quality:** click **Skip step**. (This step comes in a later version.)
+5. **Scale lock:** aim at the target and hold the gun still for at least 1 s. The spread must be 2 % or less. Click **Accept**.
+6. **Roll:** sweep the muzzle left and right along a horizontal line for 3 to 5 s, then up and down along a vertical line. The wizard measures the tilt of the camera. Click **Accept**.
+7. **A/V tap test:** tap the barrel lightly 6 times, about 1 s apart, with the target in view. The wizard measures the delay between the sound and the image. Click **Accept** when the result passes.
+8. **MPI zero:** aim at the centre and fire the calibration shots. The wizard moves the zero so that the mean point of impact is at the centre. Click **Accept**.
+9. Click **Close wizard**.
+
+If a step fails, click **Do the step again**. Each accepted step stores a new calibration version, so you can go back to an earlier version later.
+
+## Check
+
+Shoot a few shots. The shot markers are where the holes are on the paper.
+
+## Small corrections later
+
+- After a shot, **Adjust last shot** on the Live view moves the shot to the real hole and corrects the following shots.
+- The nudge pad (key K) moves the zero in small steps.
+
+## Next
+
+- [A training session](../use/sessions.md)

@@ -1,0 +1,43 @@
+# Install OOSST on Linux
+
+You download one file, start it, and OOSST opens in your browser.
+
+> OOSST 1.0 is not released yet. Until the first release, the developer guide ([`docs/dev/`](../../dev/README.md)) tells how to build OOSST from the source code.
+
+## Before you start
+
+- A 64-bit Linux computer (x86-64), for example Ubuntu 22.04 or newer, Debian 12 or newer, or Fedora 39 or newer.
+- A web browser.
+
+## Steps
+
+1. Download `OOSST-<version>-x86_64.AppImage` from the releases page of the project.
+2. Open a terminal in the download folder.
+3. Make the file executable: `chmod +x OOSST-*-x86_64.AppImage`.
+4. Start the file: `./OOSST-*-x86_64.AppImage`. The browser opens OOSST. An OOSST icon appears in the status area of the desktop.
+5. To stop OOSST, click the icon and select **Quit**.
+
+On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu.
+
+## Where OOSST keeps your data
+
+| What | Where |
+|---|---|
+| Sessions, shots and traces (the library) | `~/.local/share/oosst/oosst.db` |
+| Backups of the library | `~/.local/share/oosst/backups/` |
+| Settings | `~/.config/oosst/` |
+
+Settings → **Data** shows the location of the library and its backups.
+
+## Uninstall
+
+1. Delete the AppImage file, or remove the package: `sudo apt remove oosst`.
+2. Your data stays. To delete it too, delete the two folders of the table above.
+
+## Check
+
+OOSST opens at `http://127.0.0.1:8080`, and the top bar shows **STATION CONNECTED**.
+
+## Next
+
+- [Quick start](../quick-start.md)

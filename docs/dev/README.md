@@ -1,0 +1,56 @@
+# Developer guide
+
+This guide is for people who build, test and change OOSST. The user guide is in [`docs/user/`](../user/index.md).
+
+## Where the knowledge is
+
+- Rules for contributors and AI agents: [`AGENTS.md`](../../AGENTS.md).
+- Requirements (SHALL and scenarios): [`openspec/specs/`](../../openspec/specs/). Work in flight: [`openspec/changes/`](../../openspec/changes/).
+- Design, formulas, algorithms and test vectors: [`oosst-spec/docs/`](../../oosst-spec/docs/).
+- Roadmap: [`oosst-spec/docs/20-roadmap-and-milestones.md`](../../oosst-spec/docs/20-roadmap-and-milestones.md). Known gaps: [`openspec/GAPS.md`](../../openspec/GAPS.md).
+
+## Build and run from source
+
+Requirements: stable Rust with the `wasm32-unknown-unknown` target, Node.js 22.12 or newer, `wasm-pack`, and Chromium for the browser tests.
+
+```sh
+cargo install wasm-pack --locked
+npm ci --prefix web
+npm --prefix web run build
+cargo run -p oosst-station
+```
+
+Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--help`.
+
+For UI work, keep the station running and start Vite in a second terminal. Vite runs at <http://127.0.0.1:5173> and proxies the station:
+
+```sh
+npm --prefix web run dev
+```
+
+## Files and environment variables
+
+| What | Default | Variable |
+|---|---|---|
+| Library (SQLite) | `$XDG_DATA_HOME/oosst/oosst.db` | `OOSST_HISTORY_PATH` |
+| Station settings | `$XDG_CONFIG_HOME/oosst/station-settings.v1.json` | `OOSST_SETTINGS_PATH` |
+| App settings | `$XDG_CONFIG_HOME/oosst/settings.v1.json` | `OOSST_APP_SETTINGS_PATH` |
+| Port | 8080 | `OOSST_PORT` |
+| Tray icon | on | `OOSST_NO_TRAY=1` turns it off |
+
+## Checks
+
+```sh
+cargo xtask ci            # fmt, clippy (native and wasm32 core), tests, schema sync, names, placeholders, cargo-deny
+cargo xtask web           # prettier, eslint, typecheck, vitest
+cargo xtask schema        # regenerate web/src/generated/settings.schema.json after a settings change
+cargo xtask placeholders  # requirements that still need concrete scenarios
+npx --prefix web playwright install chromium
+npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a temporary library
+```
+
+`cargo xtask ci` needs `cargo-deny` (`cargo install cargo-deny --locked`).
+
+## Hardware
+
+Real hardware is needed for the camera and microphone adapters, the calibration and the release acceptance (M6 and the release checklist). The simulator is for development and UI tests. On Linux, OOSST uses V4L2 cameras and the system audio inputs. Windows support is planned (`openspec/changes/windows-support`).

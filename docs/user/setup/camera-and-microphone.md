@@ -1,0 +1,37 @@
+# Set up the camera and the microphone
+
+You select the camera and the microphone, see the target in the camera preview, and set the sound level that marks a shot.
+
+## Before you start
+
+- The camera is mounted on the gun and connected with USB. See [Camera](../hardware/camera.md).
+- The target is on the wall at your training distance, with good light. See [Lighting](../hardware/lighting.md).
+- OOSST is open in the browser.
+
+## Steps: camera
+
+1. Click **Settings** in the top bar. The Camera setup section is at the top.
+2. In **Camera device**, select your camera. If it is not in the list, click **Rescan devices**.
+3. In **Capture mode**, select the mode with the highest frame rate (for example 640 × 480 at 100 fps), then click **Apply mode**.
+4. Click **Start preview**. The preview shows the camera image.
+5. Aim at the target. Turn the focus ring of the lens until the edge of the black area is sharp.
+6. Click **Find target**. The preview marks the dark circle, and the line under it shows its diameter and the confidence.
+7. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.
+
+## Steps: microphone
+
+1. In Settings, go to the microphone section.
+2. In **Input device**, select the microphone. The camera microphone has the mark "camera microphone".
+3. Select the **Fire mode**: dry fire or live fire.
+4. Click **Start capture**. The level meter moves when there is sound.
+5. Dry fire a shot. The sound must go above the threshold line, and the noise between shots must stay below it.
+6. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise it.
+
+## Check
+
+- The preview shows a sharp black circle, and **Find target** has a high confidence.
+- Each dry-fire click shows one sound candidate, and the noise shows none.
+
+## Next
+
+- [Calibrate](calibration.md) the camera to the target.
