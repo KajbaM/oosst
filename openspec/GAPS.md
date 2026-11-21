@@ -93,7 +93,7 @@ The code closes these items. Their traceability rows are out of date.
 
 ## Placeholder scenarios
 
-- 181 requirements in `openspec/specs/` still have the migration placeholder scenario (2026-11-21). `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.
+- 174 requirements in `openspec/specs/` still have the migration placeholder scenario (2026-11-21, after batch 1). `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.
 
 ## Soak
 

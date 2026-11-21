@@ -11,8 +11,8 @@ The system SHALL satisfy this requirement: Session selection: locked to the runn
 Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** no session is running and the user opens History
+- **THEN** History opens the most recent saved session, and the user can open any saved session from the list
 
 #### Scenario: Locked to the running session
 - **WHEN** a session is running and the user opens Replay
@@ -23,13 +23,13 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `oosst-spec/docs/0
 - **THEN** the session list shows only the matching sessions
 
 ### Requirement: FR-REP-002 Shot replay
-The system SHALL satisfy this requirement: Shot replay: ghost plus progressive trace, transport (±sample, ±100 ms, jump to shot), speeds 0.1–4×, loop window, colour modes.
+History and the live target SHALL replay a shot with the ghost of the whole trace and a progressive trace up to the playhead, with a transport (play and pause, one sample back and forward, 100 ms back and forward, jump to the shot), speeds 0.1× to 4×, a loop window around the shot and the trace colour modes.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the user replays a shot, selects 0.1×, jumps to the shot and steps one sample forward
+- **THEN** the playhead is at the shot time plus one sample interval, the progressive trace ends at the playhead over the ghost, and the loop window (default −3 s … +1.5 s) repeats when loop is on
 
 #### Scenario: Next shot without the list
 - **WHEN** the user replays shot 3 of a saved session in History and presses Next shot or the next-shot key

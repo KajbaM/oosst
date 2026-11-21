@@ -6,13 +6,13 @@ Requirements for modes. Migrated from `oosst-spec/docs`. Narrative detail stays 
 ## Requirements
 
 ### Requirement: FR-MOD-001 Phase engine executing oosst.preset.v1 presets, as pure functions of…
-The system SHALL satisfy this requirement: Phase engine executing `oosst.preset.v1` presets, as pure functions of time.
+The core SHALL run the phases, timers and signals of an `oosst.preset.v1` preset as pure functions of the session time and the session commands.
 
 Priority: M (Must) · Milestone: M1/M7 · Ref: 12 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the engine runs the same preset with the same commands at the same session times twice
+- **THEN** both runs give the same phase sequence, the same timer values and the same signal times, and a pause stops the phase timers
 
 ### Requirement: FR-MOD-002 All built-in presets of 12 §5
 The system SHALL satisfy this requirement: All built-in presets of `12` §5.

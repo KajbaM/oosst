@@ -343,6 +343,38 @@ pub fn shot_trace_analysis(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The example of the FR-MET-004 scenario: four shots on a cross.
+    #[test]
+    fn fr_met_004_cross_of_four_shots() {
+        let shot = |x_mm: f64, y_mm: f64| AnalysisShot {
+            x_mm,
+            y_mm,
+            score_int: 9,
+            score_tenths: 95,
+            inner_ten: false,
+        };
+        let group = group_analysis(&[
+            shot(5.0, 0.0),
+            shot(-5.0, 0.0),
+            shot(0.0, 5.0),
+            shot(0.0, -5.0),
+        ]);
+        let close = |value: Option<f64>, expected: f64| {
+            assert!(
+                (value.expect("value") - expected).abs() < 1e-9,
+                "{value:?} != {expected}"
+            );
+        };
+        close(group.mpi_x_mm, 0.0);
+        close(group.mpi_y_mm, 0.0);
+        close(group.extreme_spread_mm, 10.0);
+        close(group.mean_radius_mm, 5.0);
+        close(group.r50_mm, 5.0);
+        let circle = group.enclosing_circle.expect("circle");
+        assert!(circle.x_mm.abs() < 1e-9 && circle.y_mm.abs() < 1e-9);
+        assert!((circle.r_mm - 5.0).abs() < 1e-9);
+    }
+
     #[test]
     fn fr_met_004_group_summary_uses_nominal_coordinates_and_integer_score_totals() {
         let shots = [
