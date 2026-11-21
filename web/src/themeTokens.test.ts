@@ -47,3 +47,66 @@ describe('FR-UI-006 design tokens', () => {
     expect([...dark].filter((name) => !light.has(name))).toEqual([]);
   });
 });
+
+/** WCAG relative luminance of `#rrggbb` or `hsl(h s% l%)`. */
+function luminance(value: string): number {
+  let rgb: number[];
+  const hsl = /^hsl\((\d+) (\d+)% (\d+)%\)$/.exec(value.trim());
+  if (hsl) {
+    const [h, s, l] = [Number(hsl[1]) / 360, Number(hsl[2]) / 100, Number(hsl[3]) / 100];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const channel = (t: number) => {
+      const x = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+      if (x < 1 / 6) return p + (q - p) * 6 * x;
+      if (x < 1 / 2) return q;
+      if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+      return p;
+    };
+    rgb = [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)];
+  } else {
+    const hex = value.trim().slice(1);
+    rgb = [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+  }
+  const [r, g, b] = rgb.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+describe('FR-UI-006 text contrast', () => {
+  it('fr_ui_006_text_tokens_reach_4_5_to_1_in_both_themes', () => {
+    const theme = readFileSync(join(here, 'theme.css'), 'utf8');
+    const styles = readFileSync(join(here, 'styles.css'), 'utf8');
+    const aliases = new Map(
+      [...styles.slice(0, styles.indexOf('@media')).matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\)/g)].map((m) => [
+        m[1],
+        m[2],
+      ]),
+    );
+    const block = (selector: string) => {
+      const start = theme.indexOf(selector);
+      const body = theme.slice(theme.indexOf('{', start) + 1, theme.indexOf('}', start));
+      return new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    };
+    const pairs = [
+      ['--n-90', '--n-10-3'],
+      ['--muted', '--surface'],
+      ['--soft', '--surface'],
+      ['--paper', '--panel'],
+      ['--lime', '--surface'],
+      ['--orange', '--surface'],
+    ];
+    const failures: string[] = [];
+    for (const [name, tokens] of [
+      ['dark', block(':root {')],
+      ['light', block(":root[data-theme='light'] {")],
+    ] as const) {
+      const value = (token: string) => tokens.get(aliases.get(token) ?? token) ?? '';
+      for (const [text, background] of pairs) {
+        const [a, b] = [luminance(value(text)), luminance(value(background))].sort((x, y) => y - x);
+        const ratio = (a + 0.05) / (b + 0.05);
+        if (ratio < 4.5) failures.push(`${name}: ${text} on ${background} = ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});
