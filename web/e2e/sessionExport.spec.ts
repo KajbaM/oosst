@@ -161,6 +161,7 @@ test('FR-DATA-004 FR-REP-007 History exports the shots CSV, the summary and the 
     'Summary (JSON)',
     'Target (PNG)',
     'Target (SVG)',
+    'Session file (.oosst)',
   ]);
   const save = async (label: string) => {
     const [file] = await Promise.all([page.waitForEvent('download'), menu.selectOption({ label })]);
@@ -210,4 +211,64 @@ test('FR-DATA-004 FR-REP-007 History exports the shots CSV, the summary and the 
     menu.selectOption({ label: 'Target (PNG)' }),
   ]);
   expect(png[0].suggestedFilename()).toBe('Compare_fixture_A-target.png');
+});
+
+test('FR-DATA-005 History exports a session file and imports it with the conflict prompt', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await mockHistory(page);
+  // The session file routes are mocked, so the shared library does not change.
+  const file = Buffer.from('SQLite format 3\0fixture');
+  const calls: string[] = [];
+  await page.route(/\/export\.oosst$/, (route) =>
+    route.fulfill({
+      body: file,
+      headers: { 'content-type': 'application/vnd.sqlite3' },
+    }),
+  );
+  await page.route(/\/api\/v1\/history\/import/, (route) => {
+    const replace = new URL(route.request().url()).searchParams.get('on_conflict') === 'replace';
+    calls.push(replace ? 'replace' : 'first');
+    if (!replace)
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: 'conflict',
+            message: 'The library has this session with other content',
+            details: {
+              id: 'compare-a',
+              stored: { title: 'Renamed', started_utc: '2026-11-20T10:00:00Z' },
+              file: { title: 'Compare fixture A', started_utc: '2026-11-20T10:00:00Z' },
+            },
+          },
+        },
+      });
+    return route.fulfill({ json: { status: 'replaced', id: 'compare-a' } });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: /Compare fixture A/ }).click();
+  const menu = page.locator('.history-session-actions').getByLabel('Export');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    menu.selectOption({ label: 'Session file (.oosst)' }),
+  ]);
+  expect(download.suggestedFilename()).toBe('Compare_fixture_A-session.oosst');
+  expect(readFileSync(await download.path()).equals(file)).toBe(true);
+  // Import: the conflict asks Replace or Cancel.
+  await page.getByLabel('Import session file').setInputFiles({
+    name: 'session.oosst',
+    mimeType: 'application/vnd.sqlite3',
+    buffer: file,
+  });
+  const prompt = page.getByRole('dialog', { name: 'Session conflict' });
+  await expect(prompt).toContainText('Stored: Renamed');
+  await expect(prompt).toContainText('File: Compare fixture A');
+  await prompt.getByRole('button', { name: 'Replace' }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(page.locator('.session-import [role="status"]')).toHaveText('The session file is imported.');
+  expect(calls).toEqual(['first', 'replace']);
 });

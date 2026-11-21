@@ -29,6 +29,7 @@ vi.mock('./ScopeGraphs', () => ({ default: () => null }));
 vi.mock('./ProgressPanel', () => ({ default: () => null }));
 vi.mock('./SessionCompare', () => ({ default: () => null }));
 vi.mock('./SessionExport', () => ({ default: () => null }));
+vi.mock('./SessionImport', () => ({ default: () => null }));
 vi.mock('./AnalysisOptions', () => ({ default: () => null }));
 
 /** Records 1 to 4 at 5 s steps; record 3 is deleted. Record 1 is at (3, 3) mm. */

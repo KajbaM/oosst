@@ -188,6 +188,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/api/v1/history/sessions/{id}/metrics", R),
     ("GET", "/api/v1/history/sessions/{id}/shots/{number}", R),
     ("GET", "/api/v1/history/sessions/{id}/traces", R),
+    ("GET", "/api/v1/history/sessions/{id}/export.oosst", R),
+    ("POST", "/api/v1/history/import", O),
     ("GET", "/api/v1/history/progress", R),
     ("GET", "/api/v1/history/sessions/{id}/episodes/{number}", R),
     ("GET", "/api/v1/sessions", R),

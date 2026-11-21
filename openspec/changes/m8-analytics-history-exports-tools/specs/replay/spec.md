@@ -13,6 +13,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `oosst-spec/docs
 - **WHEN** a shot is selected and the user exports the trace CSV
 - **THEN** the file has the trace of that shot only; with no shot selected, it has the traces of all valid shots
 
-#### Scenario: PDF and session file from Replay
-- **WHEN** the user exports the PDF report or the `.oosst` file from History
-- **THEN** the export follows FR-PAR-015 or FR-DATA-004 (open: `m8-pdf-report`, `m8-oosst-archive`)
+#### Scenario: Session file from Replay
+- **WHEN** the user selects "Session file (.oosst)" in the Export menu of History
+- **THEN** the station gives the session file of FR-DATA-004
+
+#### Scenario: PDF from Replay
+- **WHEN** the user exports the PDF report from History
+- **THEN** the export follows FR-PAR-015 (open: `m8-pdf-report`)

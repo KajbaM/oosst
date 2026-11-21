@@ -23,6 +23,7 @@
 
 mod aim;
 pub mod annotations;
+pub mod archive;
 mod audio;
 pub mod calibration;
 pub mod correction;
@@ -256,6 +257,8 @@ enum Op {
     TargetUpdate(String, String, String),
     /// Delete a custom target (FR-SCO-008).
     TargetDelete(String),
+    /// Import a checked session file: path, session id, replace (FR-DATA-005).
+    Import(std::path::PathBuf, String, bool),
     /// Store a paired client (FR-NET-003).
     PairedClient(paired::NewClient),
     /// Set `last_seen_utc` of a paired client: id, time.
@@ -624,6 +627,17 @@ impl HistoryWriter {
             .map(|deleted| deleted == Value::Bool(true))
     }
 
+    /// Imports a checked `.oosst` file in one transaction (FR-DATA-005).
+    /// Returns `{status, id, …}`; `status` `conflict` changes nothing.
+    pub async fn import_session(
+        &self,
+        path: std::path::PathBuf,
+        id: String,
+        replace: bool,
+    ) -> Result<Value, String> {
+        self.send(Op::Import(path, id, replace)).await
+    }
+
     /// Stores a paired client with the hash of its token (FR-NET-003).
     pub async fn paired_client(&self, client: paired::NewClient) -> Result<(), String> {
         self.send(Op::PairedClient(client)).await.map(|_| ())
@@ -823,6 +837,9 @@ impl Writer {
                 custom_targets::update(&self.connection, id, name, json)
             }
             Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
+            Op::Import(path, id, replace) => {
+                archive::import(&mut self.connection, path, id, *replace)
+            }
             Op::PairedClient(client) => paired::insert(&self.connection, client),
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
             Op::PairedDelete(id) => paired::delete(&self.connection, id),
@@ -952,6 +969,11 @@ impl HistoryStore {
         value["size_bytes"] = json!(size(&self.path));
         value["wal_bytes"] = json!(size(std::path::Path::new(&wal)));
         value
+    }
+
+    /// The library file (FR-DATA-004 export).
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
     }
 
     fn reader(&self) -> Result<Connection, String> {

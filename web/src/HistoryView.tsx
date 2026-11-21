@@ -48,6 +48,7 @@ import ScopeGraphs from './ScopeGraphs';
 import ProgressPanel from './ProgressPanel';
 import SessionCompare from './SessionCompare';
 import SessionExport from './SessionExport';
+import SessionImport from './SessionImport';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
@@ -580,9 +581,19 @@ export default function HistoryView({
           <span className="eyebrow">{t('history.trainingLibrary')}</span>
           <h1>{t('history.sessionHistory')}</h1>
         </div>
-        <button className="button button-secondary" onClick={() => setReload((value) => value + 1)}>
-          <RefreshCw size={15} /> {t('history.refreshHistory')}
-        </button>
+        <div className="history-heading-actions">
+          {controls.historyDelete && (
+            <SessionImport
+              onImported={(id) => {
+                setSessionId(id);
+                setReload((value) => value + 1);
+              }}
+            />
+          )}
+          <button className="button button-secondary" onClick={() => setReload((value) => value + 1)}>
+            <RefreshCw size={15} /> {t('history.refreshHistory')}
+          </button>
+        </div>
       </header>
       {error && (
         <div className="settings-warning" role="alert">

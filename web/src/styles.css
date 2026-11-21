@@ -123,6 +123,38 @@ button {
 .role-badge[data-role='owner'] {
   color: var(--lime);
 }
+/* History heading actions: session file import and refresh (FR-DATA-005). */
+.history-heading-actions,
+.session-import {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.session-import .library-import {
+  position: relative;
+  cursor: pointer;
+}
+.session-import .library-import.disabled {
+  opacity: 0.5;
+}
+.session-import .library-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+.session-import-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
 /* Theme select of the top bar (FR-UI-006). */
 .theme-select select {
   min-height: var(--hit-min);

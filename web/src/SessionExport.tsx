@@ -1,4 +1,4 @@
-import { requestJson } from './api';
+import { authHeaders, requestJson } from './api';
 import type { MetricValues } from './analysisPreferences';
 import {
   EXPORT_FORMATS,
@@ -70,6 +70,15 @@ export default function SessionExport({
         return download(name, traceCsv(traceExportInput(await traces(), snapshot.shots)), 'text/csv');
       case 'target_svg':
         return download(name, targetSvg(target, snapshot.shots), 'image/svg+xml');
+      case 'session_oosst': {
+        // fetch sends the client token of a paired client (FR-DATA-004).
+        const response = await fetch(
+          `/api/v1/history/sessions/${encodeURIComponent(snapshot.session_id ?? '')}/export.oosst`,
+          { headers: authHeaders() },
+        );
+        if (!response.ok) throw new Error(await response.text());
+        return download(name, await response.blob(), 'application/vnd.sqlite3');
+      }
       case 'target_png': {
         const element = canvas();
         if (!element) throw new Error(t('export.noTarget'));

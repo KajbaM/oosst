@@ -21,6 +21,7 @@ use tokio::{
 
 mod access;
 mod app_settings;
+mod archive_api;
 mod audio;
 mod calibration_api;
 mod calibration_sync;
@@ -667,6 +668,16 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         )
         .route("/api/v1/history/progress", get(history_progress))
         .route("/api/v1/history/sessions/{id}/traces", get(history_traces))
+        .route(
+            "/api/v1/history/sessions/{id}/export.oosst",
+            get(archive_api::export),
+        )
+        .route(
+            "/api/v1/history/import",
+            axum::routing::post(archive_api::import)
+                // A session file holds the streams; 1 GiB covers long sessions.
+                .layer(axum::extract::DefaultBodyLimit::max(1 << 30)),
+        )
         .route(
             "/api/v1/history/sessions/{id}/episodes/{number}",
             get(history_episode),

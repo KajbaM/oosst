@@ -11,13 +11,15 @@ import type { Shot, Snapshot, Target } from './types';
  * History data to its input and starts the download.
  */
 
-export type ExportFormat = 'shots_csv' | 'trace_csv' | 'summary_json' | 'target_png' | 'target_svg';
+export type ExportFormat =
+  'shots_csv' | 'trace_csv' | 'summary_json' | 'target_png' | 'target_svg' | 'session_oosst';
 export const EXPORT_FORMATS: ExportFormat[] = [
   'shots_csv',
   'trace_csv',
   'summary_json',
   'target_png',
   'target_svg',
+  'session_oosst',
 ];
 
 const SUFFIX: Record<ExportFormat, string> = {
@@ -26,6 +28,7 @@ const SUFFIX: Record<ExportFormat, string> = {
   summary_json: 'summary.json',
   target_png: 'target.png',
   target_svg: 'target.svg',
+  session_oosst: 'session.oosst',
 };
 
 /** `<title>-<format>.<ext>`; characters outside A–Z a–z 0–9 - _ become `_`. */

@@ -1,0 +1,109 @@
+import { useState } from 'react';
+import { Upload } from 'lucide-react';
+import { authHeaders, errorProblems } from './api';
+import { t } from './i18n';
+
+interface Conflict {
+  file: File;
+  stored: { title: string; started_utc: string };
+  incoming: { title: string; started_utc: string };
+}
+
+/**
+ * Import of a `.oosst` session file (FR-DATA-005, docs/16 §7). A session
+ * with the same id and other content asks Replace or Cancel.
+ */
+export default function SessionImport({ onImported }: { onImported: (id: string) => void }) {
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function send(file: File, replace: boolean) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch(`/api/v1/history/import${replace ? '?on_conflict=replace' : ''}`, {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/octet-stream' },
+        body: file,
+      });
+      const text = await response.text();
+      if (response.status === 409) {
+        const details = (
+          JSON.parse(text) as {
+            error: { details: { stored: Conflict['stored']; file: Conflict['incoming'] } };
+          }
+        ).error.details;
+        setConflict({ file, stored: details.stored, incoming: details.file });
+        return;
+      }
+      if (!response.ok) throw new Error(text);
+      const answer = JSON.parse(text) as { status: string; id: string };
+      setConflict(null);
+      setMessage(t(answer.status === 'identical' ? 'sessionImport.identical' : 'sessionImport.imported'));
+      onImported(answer.id);
+    } catch (reason) {
+      setError(t('sessionImport.error', { message: errorProblems(reason) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const when = (utc: string) => new Date(utc).toLocaleString();
+  return (
+    <div className="session-import">
+      <label className={`button button-secondary library-import${busy ? ' disabled' : ''}`}>
+        <Upload size={15} /> {t('sessionImport.label')}
+        <input
+          type="file"
+          accept=".oosst,application/vnd.sqlite3"
+          aria-label={t('sessionImport.label')}
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void send(file, false);
+          }}
+        />
+      </label>
+      {conflict && (
+        <div className="session-import-conflict" role="dialog" aria-label={t('sessionImport.conflictTitle')}>
+          <p>{t('sessionImport.conflictText')}</p>
+          <ul>
+            <li>
+              {t('sessionImport.stored', {
+                title: conflict.stored.title,
+                when: when(conflict.stored.started_utc),
+              })}
+            </li>
+            <li>
+              {t('sessionImport.incoming', {
+                title: conflict.incoming.title,
+                when: when(conflict.incoming.started_utc),
+              })}
+            </li>
+          </ul>
+          <button type="button" className="button button-secondary" onClick={() => setConflict(null)}>
+            {t('sessionImport.cancel')}
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() => void send(conflict.file, true)}
+          >
+            {t('sessionImport.replace')}
+          </button>
+        </div>
+      )}
+      {message && <span role="status">{message}</span>}
+      {error && (
+        <span className="settings-warning" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}

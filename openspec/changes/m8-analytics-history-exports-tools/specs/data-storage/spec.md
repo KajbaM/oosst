@@ -29,15 +29,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/0
 - **WHEN** the user exports the target as SVG
 - **THEN** the file is the target face in true nominal mm with one circle of the projectile diameter per valid shot, and the PNG export is the target canvas as shown
 
-#### Scenario: PDF report and session file exports
-- **WHEN** the user exports the PDF report or the `.oosst` session file
-- **THEN** the file follows docs/13 §8 or docs/16 §7 (open: `m8-pdf-report`, `m8-oosst-archive`)
+#### Scenario: Session file export
+- **WHEN** the user exports the `.oosst` session file
+- **THEN** the file is a SQLite library with the same schema and exactly one session with its rows and its shooter, equipment profile, calibration profile and custom target (docs/16 §7)
 
-### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
-The system SHALL satisfy this requirement: Import `.oosst` with conflict handling (transactional).
-
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
-
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+#### Scenario: PDF report export
+- **WHEN** the user exports the PDF report
+- **THEN** the file follows docs/13 §8 (open: `m8-pdf-report`)
