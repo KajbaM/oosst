@@ -7,7 +7,8 @@
   "scripts": {
     "wasm": "wasm-pack build ../crates/oosst-wasm --target web --out-dir ../../web/pkg --out-name oosst_wasm",
     "dev": "vite --host 127.0.0.1",
-    "prebuild": "npm run wasm",
+    "prebuild": "npm run wasm && npm run help",
+    "help": "cargo run -q --manifest-path ../Cargo.toml -p xtask -- docs",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "pree2e": "npm run build",

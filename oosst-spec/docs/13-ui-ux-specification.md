@@ -528,6 +528,8 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 - The phone layout of the Live view is one column: the target, the last shot, the control metrics, the graphs and the shot list.
 - The Playwright tests in `web/e2e/responsive.spec.ts` use 1366×768, 1024×768, 1180×820 in both orientations, and 390×844. The touch tests use a context with touch on.
 
+*Help (2026-11-21, NFR-USA-008):* the top bar has a **Help** link to the page of the user guide for the current view, and the Calibration section has **Help: calibration**. The guide (`docs/user/`) is rendered at build time and served by the station at `/help/`, so it works offline.
+
 ## 12. Visual design guidelines
 - **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. Semantic green, amber and red appear **only** for status.
 - **Typography:** a humanist UI sans (for example *Inter* or *IBM Plex Sans*) with **tabular numerals**. Scores and timers use a numeric face (for example *IBM Plex Mono* or *JetBrains Mono*) at large sizes.

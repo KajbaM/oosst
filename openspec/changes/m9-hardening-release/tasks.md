@@ -6,6 +6,8 @@
 - [ ] 1.3 User documentation (in-app help and a quick start). Release checklist. Linked changes: `user-documentation`, `ci-release-process`.
 - [ ] 1.4 Public-release readiness (added 2026-11-20 by the project owner): no commercial product names (`neutral-terminology`), one home per kind of project knowledge and the public layout (`spec-consolidation`).
 
+- Progress (2026-11-21): the soak test exists (`tests/soak.rs`, nightly 2 h). Packaging (Linux), user documentation with offline help, and the release process are in their changes; Windows is not started.
+
 ## 2. Work order (2026-11-20)
 - Finish the open M8 slice `m8-history-progress`.
 - `neutral-terminology` next, so new work does not add more names.

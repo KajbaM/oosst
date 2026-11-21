@@ -171,6 +171,21 @@ button {
   gap: 8px;
 }
 
+/* Help links to the offline user guide (NFR-USA-008). */
+.help-link {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-height: var(--hit-min);
+  color: var(--soft);
+  font-size: 12px;
+  text-decoration: none;
+}
+.help-link:hover {
+  color: var(--paper);
+  text-decoration: underline;
+}
+
 /* Theme select of the top bar (FR-UI-006). */
 .theme-select select {
   min-height: var(--hit-min);

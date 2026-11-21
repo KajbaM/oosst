@@ -88,9 +88,13 @@ The code closes these items. Their traceability rows are out of date.
 - E2E-14 (`web/e2e/soundLog.spec.ts:122`, neighbour shots and handling noise) failed once in a full e2e run on 2026-11-20 (4 shots where 5 were expected) and passed 2 of 2 runs alone. Watch it.
 - FR-CAL-011 History correction (`web/e2e/live.spec.ts:1387`) clicked below the viewport after the History target moved down; the test now scrolls the canvas into view first (2026-11-20).
 - `fr_coach_008_mpi_zero_command_stores_an_mpi_version` (`crates/oosst-station/tests/mpi_zero.rs:144`) failed once in `cargo xtask ci` on 2026-11-20 (ΔZ (−1.67, −2.33) where (−2, −2) ± 0.1 was expected) and passed 3 of 3 runs alone. Watch it.
-- `FR-CAP-005 opens dynamic camera settings` (`web/e2e/live.spec.ts:537`) failed once in a full e2e run on 2026-11-20 ("Scale not locked" where `px/mm` was expected) and passed alone and in the next full run. Watch it. It failed again in a full run on 2026-11-21 with the same text.
+- `FR-CAP-005 opens dynamic camera settings` (`web/e2e/live.spec.ts:537`) failed once in a full e2e run on 2026-11-20 ("Scale not locked" where `px/mm` was expected) and passed alone and in the next full run. Watch it. It failed again in a full run on 2026-11-21 with the same text. A third failure on 2026-11-21. Cause: the test runs against the real camera of the machine, and Lock scale needs a recent frame; the station asks for a retry when the frame is old. The test now retries the clicks of Find target and Lock scale (up to 15 s each) and still requires a detection and `px/mm`. A second cause seen the same day: another station process held the camera ("Device or resource busy"); the camera branch of this test runs only on a machine with a camera, never in CI.
 - E2E-16 (`web/e2e/ui.spec.ts:657`, auto-replay after the configured pause) failed once in a full e2e run on 2026-11-11 and passed 10 of 10 alone. Watch it. It failed again in a full run on 2026-11-20 (`data-replay-us` not cleared after the new episode) and passed 3 of 3 alone.
 
 ## Placeholder scenarios
 
 - 181 requirements in `openspec/specs/` still have the migration placeholder scenario (2026-11-21). `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.
+
+## Soak
+
+- `crates/oosst-station/tests/soak.rs` (ignored) runs the docs/19 §2.7 soak; `nightly.yml` runs it for 2 h (`OOSST_SOAK_SECONDS=7200`). The docs/20 M4 "30 min in CI" soak does not run on each pull request (it would add 30 minutes to every run); run it by hand with `OOSST_SOAK_SECONDS=1800 cargo test --release -p oosst-station --test soak -- --ignored` before a release candidate. A 40 s debug run on 2026-11-21: RSS 47.5 → 52.4 MB, p95 37.8 → 38.0 ms, 0 drops.

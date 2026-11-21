@@ -15,6 +15,7 @@ mod bench;
 mod crosscheck;
 #[cfg(test)]
 mod defaults_check;
+mod docs_html;
 mod links_check;
 mod names_check;
 mod package;
@@ -39,6 +40,7 @@ fn main() -> ExitCode {
         "crosscheck" => crosscheck::run(&root),
         "names" => names_check::run(&root),
         "links" => links_check::run(&root),
+        "docs" => docs_html::run(&root),
         "version" => match std::env::args().nth(2) {
             Some(version) => release::set_version(&root, &version),
             None => Err("usage: cargo xtask version <x.y.z[-rc.N]>".to_owned()),
@@ -57,7 +59,7 @@ fn main() -> ExitCode {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|version|release-check|package|licenses|sbom>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|version|release-check|package|licenses|sbom|docs>");
             return ExitCode::from(2);
         }
     };

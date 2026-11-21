@@ -958,6 +958,9 @@ const en = {
   'target.smoothing': 'Smooth the drawn trace',
   'target.smoothingTitle':
     'Draw the trace through a One-Euro filter. The recorded samples, the scores and the metrics stay raw.',
+  'help.link': 'Help',
+  'help.short': 'Help',
+  'help.calibration': 'Help: calibration',
   'theme.label': 'Theme',
   'theme.title': 'Colour theme of this browser',
   'theme.dark': 'Dark',

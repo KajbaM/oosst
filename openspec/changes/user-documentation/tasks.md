@@ -14,7 +14,9 @@
 
 ## 3. Offline help
 
-- [ ] 3.1 Write the tests first: an xtask test that renders a page with a relative link and an image, and a station test that `/help/index.html` is served. Add `xtask docs`, the embed and the Help links (NFR-USA-008). Verify: the tests pass and a Playwright test opens Help from the Calibration view.
+- [x] 3.1 Write the tests first: an xtask test that renders a page with a relative link and an image, and a station test that `/help/index.html` is served. Add `xtask docs`, the embed and the Help links (NFR-USA-008). Verify: the tests pass and a Playwright test opens Help from the Calibration view.
+
+- Result 3.1 (2026-11-21): `cargo xtask docs` (22 pages), the `help` npm script in `prebuild`, `HelpLink` in the top bar (page per view) and in the Calibration section; `web/e2e/help.spec.ts` opens Help from the Calibration view and follows a guide link. The station serves `/help/` from the embedded `web/dist`, so no station change was necessary.
 
 ## 4. Gates
 

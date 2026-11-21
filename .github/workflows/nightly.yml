@@ -19,5 +19,8 @@ jobs:
       - run: cargo xtask crosscheck
       # Benchmarks for the performance budgets (docs/19 §5).
       - run: cargo xtask bench
-      # The soak and golden tests that are too long for every pull request.
-      - run: cargo test --workspace --release -- --ignored
+      # The ignored tests: release timing probes and the 2 h soak (docs/19
+      # §2.7: two clients, 250 fps, memory, drops and latency bounds).
+      - run: cargo test --workspace --release -- --ignored --nocapture
+        env:
+          OOSST_SOAK_SECONDS: '7200'

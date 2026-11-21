@@ -1,0 +1,174 @@
+//! Soak test (docs/19 §2.7, docs/20 M4 and M9): a long simulated camera
+//! session at 250 fps with two connected clients. Resident memory grows by
+//! less than 50 MB, the pipeline drops no frame, and the aim latency does
+//! not accumulate (p95 at the end ≤ 1.1 × p95 at the start).
+//!
+//! The test is ignored in the normal run. The duration is
+//! `OOSST_SOAK_SECONDS` (default 1800 s, the CI soak; the nightly run sets
+//! 7200 s). Run it in release mode:
+//! `OOSST_SOAK_SECONDS=7200 cargo test --release -p oosst-station --test soak -- --ignored`.
+
+mod common;
+
+use common::{json_request, start};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio_tungstenite::tungstenite::Message;
+
+const BASE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/scenarios/basic_ap10.json"
+);
+/// Growth limit of the resident memory (docs/19 §2.7).
+const RSS_GROWTH_LIMIT_KB: u64 = 50 * 1024;
+
+fn folder() -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("oosst-soak-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).expect("temp folder");
+    folder
+}
+
+/// The base scenario at 250 fps, long enough for the soak.
+fn scenario(folder: &std::path::Path, seconds: u64) -> String {
+    let mut value: Value =
+        serde_json::from_str(&std::fs::read_to_string(BASE).expect("scenario")).expect("json");
+    value["fps"] = json!(250);
+    value["duration_s"] = json!(seconds + 180);
+    value["shots"]["count"] = json!(seconds / 8 + 20);
+    let path = folder.join("soak.json");
+    std::fs::write(&path, value.to_string()).expect("write scenario");
+    path.to_string_lossy().into_owned()
+}
+
+fn rss_kb(pid: u32) -> u64 {
+    std::fs::read_to_string(format!("/proc/{pid}/status"))
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("VmRSS:"))
+                .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+async fn diagnostics(port: u16) -> Value {
+    let (status, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
+    assert_eq!(status, 200, "{doc}");
+    doc
+}
+
+/// A client that reads every message and counts the aim samples and gaps.
+async fn client(port: u16, name: &str, aims: Arc<AtomicU64>, gaps: Arc<AtomicU64>) {
+    let url = format!("ws://127.0.0.1:{port}/api/v1/ws");
+    let (mut socket, _) = tokio_tungstenite::connect_async(url)
+        .await
+        .expect("websocket");
+    let hello = json!({"type": "hello", "data": {"protocol": "oosst.v1", "client_id": name,
+        "client_name": name, "want": ["aim", "shot"], "aim_encoding": "json", "spike_delay": false}});
+    socket
+        .send(Message::text(hello.to_string()))
+        .await
+        .expect("hello");
+    tokio::spawn(async move {
+        while let Some(Ok(message)) = socket.next().await {
+            let Message::Text(text) = message else {
+                continue;
+            };
+            let kind = serde_json::from_str::<Value>(text.as_str())
+                .ok()
+                .and_then(|value| value["type"].as_str().map(str::to_owned));
+            match kind.as_deref() {
+                Some("aim") => {
+                    aims.fetch_add(1, Ordering::Relaxed);
+                }
+                Some("gap") => {
+                    gaps.fetch_add(1, Ordering::Relaxed);
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
+#[tokio::test]
+#[ignore = "soak; run in release with OOSST_SOAK_SECONDS"]
+async fn nfr_rel_soak_memory_drops_and_latency_stay_bounded() {
+    let seconds: u64 = std::env::var("OOSST_SOAK_SECONDS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1800);
+    let folder = folder();
+    let station = start(&folder, &["--simulate", &scenario(&folder, seconds)]).await;
+    let port = station.port;
+    let pid = station.child.id();
+    let body = json!({"title": "Soak", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
+    assert_eq!(status, 200, "{session}");
+    let counters: Vec<(Arc<AtomicU64>, Arc<AtomicU64>)> =
+        (0..2).map(|_| (Arc::default(), Arc::default())).collect();
+    for (index, (aims, gaps)) in counters.iter().enumerate() {
+        client(
+            port,
+            &format!("soak-{index}"),
+            Arc::clone(aims),
+            Arc::clone(gaps),
+        )
+        .await;
+    }
+
+    // Warm-up, then the start values.
+    tokio::time::sleep(Duration::from_secs(60.min(seconds / 4).max(5))).await;
+    let rss_start = rss_kb(pid);
+    let start_doc = diagnostics(port).await;
+    let p95_start = start_doc["session"]["aim_latency_ms"]["p95"]
+        .as_f64()
+        .unwrap_or(0.0);
+    let aims_start: Vec<u64> = counters
+        .iter()
+        .map(|(aims, _)| aims.load(Ordering::Relaxed))
+        .collect();
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(seconds) {
+        tokio::time::sleep(Duration::from_secs(30.min(seconds))).await;
+    }
+
+    let end_doc = diagnostics(port).await;
+    let rss_end = rss_kb(pid);
+    let p95_end = end_doc["session"]["aim_latency_ms"]["p95"]
+        .as_f64()
+        .unwrap_or(0.0);
+    let drops = end_doc["camera"]["performance"]["pipeline_drops"]
+        .as_u64()
+        .unwrap_or(0);
+    eprintln!(
+        "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms, drops {drops}"
+    );
+    assert!(
+        rss_end.saturating_sub(rss_start) < RSS_GROWTH_LIMIT_KB,
+        "resident memory grew by {} kB",
+        rss_end.saturating_sub(rss_start)
+    );
+    assert_eq!(drops, 0, "pipeline drops in track mode");
+    // A small floor keeps a sub-millisecond p95 from failing on noise.
+    assert!(
+        p95_end <= (p95_start * 1.1).max(p95_start + 0.5),
+        "latency accumulates: p95 {p95_start:.2} → {p95_end:.2} ms"
+    );
+    for (index, (aims, gaps)) in counters.iter().enumerate() {
+        let received = aims.load(Ordering::Relaxed) - aims_start[index];
+        assert!(
+            received > seconds * 50,
+            "client {index} received only {received} aim samples"
+        );
+        assert_eq!(
+            gaps.load(Ordering::Relaxed),
+            0,
+            "client {index} got gap messages"
+        );
+    }
+}

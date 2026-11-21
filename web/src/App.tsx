@@ -50,6 +50,7 @@ import StatusFooter from './StatusFooter';
 import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
 import ThemeSelect from './ThemeSelect';
+import HelpLink from './HelpLink';
 import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
@@ -921,6 +922,7 @@ export default function App() {
             </button>
           </div>
           <span className="topbar-divider" />
+          <HelpLink page={view} label={t('help.short')} />
           <ThemeSelect />
           {streamStatus?.station && (
             <span className="lane-badge" aria-label={t('app.lane')} title={t('app.laneNameNumber')}>

@@ -545,12 +545,20 @@ test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
     await expect(page.getByLabel('Frame rate')).toBeVisible();
     await page.getByRole('button', { name: 'Apply mode' }).click();
     await expect(page.locator('.active-mode-note')).toContainText('Active:');
-    await page.getByRole('button', { name: 'Find target' }).click();
     const detectionResult = page.locator('.detection-result');
-    await expect(detectionResult).not.toHaveText('Target detection has not been run.');
+    // Another program can hold the camera for a moment ("Device or resource
+    // busy"); retry the click, not the result.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Find target' }).click();
+      await expect(detectionResult).not.toHaveText('Target detection has not been run.', { timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     if ((await detectionResult.textContent())?.startsWith('Dark circle')) {
-      await page.getByRole('button', { name: 'Lock scale' }).click();
-      await expect(page.locator('.scale-lock-value')).toContainText('px/mm');
+      // The lock uses the newest camera frame; when none is recent enough, the
+      // station asks for a retry (docs/13 §7.1). Retry the click, not the result.
+      await expect(async () => {
+        await page.getByRole('button', { name: 'Lock scale' }).click();
+        await expect(page.locator('.scale-lock-value')).toContainText('px/mm', { timeout: 2_000 });
+      }).toPass({ timeout: 15_000 });
     }
   }
 });

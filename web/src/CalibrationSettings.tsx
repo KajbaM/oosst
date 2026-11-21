@@ -12,6 +12,7 @@ import {
   type PreviewOrientation,
 } from './previewOrientation';
 import { boundsAt, enumAt } from './settingsSchema';
+import HelpLink from './HelpLink';
 
 const ROLL = boundsAt('calibration.roll_deg');
 const ROTATIONS = enumAt<number>('orientation.rotate');
@@ -99,6 +100,7 @@ export default function CalibrationSettings({
           <span className="eyebrow">{t('calibration.eyebrow')}</span>
           <h2 id="calibration-title">{t('calibration.title')}</h2>
         </div>
+        <HelpLink page="calibration" label={t('help.calibration')} />
       </div>
       <form className="calibration-orientation-row" onSubmit={(event) => void apply(event)}>
         <label>
