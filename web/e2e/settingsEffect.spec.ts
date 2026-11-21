@@ -1,0 +1,84 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/**
+ * E2E-07, docs/19 §6 (2): each field of the generic settings forms changes
+ * the effective value. The test changes every number, checkbox and select
+ * field of each form through the UI, applies the form, reads
+ * `GET /api/v1/settings/app`, and then resets the form to the defaults, so
+ * the shared station keeps its settings.
+ */
+
+type Change = { key: string; expected: unknown };
+
+const valueAt = (settings: unknown, key: string): unknown =>
+  key
+    .split('.')
+    .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], settings);
+
+async function changeFields(form: Locator): Promise<Change[]> {
+  const changes: Change[] = [];
+  for (const field of await form.locator('[data-setting-key]').all()) {
+    const key = (await field.getAttribute('data-setting-key')) ?? '';
+    if (!(await field.isEnabled())) continue;
+    const tag = await field.evaluate((element) => element.tagName.toLowerCase());
+    const type = (await field.getAttribute('type')) ?? '';
+    if (tag === 'input' && type === 'checkbox') {
+      const checked = await field.isChecked();
+      await field.setChecked(!checked);
+      changes.push({ key, expected: !checked });
+    } else if (tag === 'input' && type === 'number') {
+      const [min, max, current] = [
+        await field.getAttribute('min'),
+        await field.getAttribute('max'),
+        await field.inputValue(),
+      ];
+      if (min === null || max === null || min === max) continue;
+      const next = Number(current) === Number(min) ? max : min;
+      await field.fill(next);
+      changes.push({ key, expected: Number(next) });
+    } else if (tag === 'select') {
+      const current = await field.inputValue();
+      const options = await field
+        .locator('option')
+        .evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value));
+      const next = options.find((option) => option !== current && option !== '');
+      if (next === undefined) continue;
+      await field.selectOption(next);
+      changes.push({ key, expected: next });
+    }
+  }
+  return changes;
+}
+
+async function settings(page: Page): Promise<unknown> {
+  return ((await (await page.request.get('/api/v1/settings/app')).json()) as { settings: unknown }).settings;
+}
+
+test('E2E-07 each generic settings form field changes the effective value', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const forms = page.locator('form.settings-form');
+  await expect(forms.first()).toBeVisible();
+  const count = await forms.count();
+  expect(count).toBeGreaterThan(5);
+  const checked: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const form = forms.nth(index);
+    const changes = await changeFields(form);
+    if (changes.length === 0) continue;
+    await form.getByRole('button', { name: 'Apply' }).click();
+    await expect(form.getByRole('status')).toBeVisible();
+    const effective = await settings(page);
+    for (const change of changes) {
+      // A select holds text; a numeric enum value compares as text.
+      expect(String(valueAt(effective, change.key)), change.key).toBe(String(change.expected));
+      checked.push(change.key);
+    }
+    await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+    await expect(form.getByRole('status')).toBeVisible();
+  }
+  // The forms cover many keys; the list shows which.
+  expect(checked.length).toBeGreaterThan(20);
+});

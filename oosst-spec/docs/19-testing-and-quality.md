@@ -257,7 +257,7 @@ A generated test iterates over the schema to guarantee (1) and (2).
 - The test fails for a schema key without a control or an exemption. It also fails for an exemption of a key that has a control, and for an attribute that names no schema key.
 - The Playwright test `web/e2e/settings.spec.ts` checks that each `data-setting-key` of the Settings view names a key of the station settings.
 
-Part (2) has no generated test yet. Some controls have their own end-to-end tests.
+*(2026-11-21, E2E-07)* The Playwright test `web/e2e/settingsEffect.spec.ts` generates part (2) for the generic settings forms: it changes each number, checkbox and select field of each form, applies it, checks the value of `GET /api/v1/settings/app`, and resets the form. The special panels (camera, detection, audio, display options) keep their own end-to-end tests; client keys are checked through `oosst.v1.view.*` in their tests.
 
 ## 7. Latency measurement
 - **Pipeline latency** (station-internal): `t_emitted − t_capture_us` (capture latency) and `t_emitted − t_arrival_us` (arrival latency) per sample. Both are shown as p50/p95 in `perf`.
