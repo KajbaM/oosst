@@ -1,9 +1,17 @@
 # Modes and presets
 
-This page is not written yet. It comes with the 1.0 release.
+A mode (preset) gives a session its rules: phases such as preparation, sighting and match, the time limits, the series size and the signals.
 
-## TODO
+## Built-in modes
 
-- [ ] Goal of the page.
-- [ ] Steps or explanation, with screenshots from the simulator.
-- [ ] Links to the related pages.
+OOSST has the ISSF qualification and final modes for 10 m air pistol and air rifle, the 25 m pistol stages and rapid fire, 50 m pistol, and drills such as "shot after beep" and "hold without shot". **Free training** has no limits.
+
+## Make your own mode
+
+1. Open **Settings**, then the Presets section.
+2. Click **Copy** on a built-in mode and type a name.
+3. Click **Edit** on your copy. The editor has three tabs: **Form**, **JSON** and **Timeline**. The timeline shows the phases and the signal times.
+4. Change the phases, times and signals. OOSST checks each change and shows a problem at its field.
+5. Click **Save**. The **New session** dialog offers your mode.
+
+You can **Export** a mode as a file and **Import** it on another station.

@@ -1,9 +1,24 @@
 # Statistics and charts
 
-This page is not written yet. It comes with the 1.0 release.
+## Session statistics
 
-## TODO
+The statistics panel of a session shows the totals, the series, the ring counts, the group values (MPI, extreme spread, mean radius, R50) and the mean of each metric. **Scope** selects the whole session, a series, a phase or the ticked shots.
 
-- [ ] Goal of the page.
-- [ ] Steps or explanation, with screenshots from the simulator.
-- [ ] Links to the related pages.
+## Scope graphs
+
+The scope graphs show the mean curves of the shots in the scope: distance from the centre, coordination, shift, speed, the time between shots and the probability of each score.
+
+## Charts
+
+The **Charts** panel has:
+
+- a histogram of the score or of a metric,
+- a correlation chart of two metrics (default: aiming time and score) with the regression line, r, p and n,
+- the mean score per aiming-time bucket,
+- the time between shots against the score.
+
+A correlation needs a minimum number of shots (Settings → **Analysis**).
+
+## Settings
+
+Settings → **Scoring and metrics** sets the control time, the aiming zone and the other metric parameters (for the next session), and the analysis parameters of these charts.

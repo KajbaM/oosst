@@ -1,9 +1,19 @@
 # Lighting
 
-This page is not written yet. It comes with the 1.0 release.
+Good light on the target gives a clean trace. Bad light gives jumps and breaks.
 
-## TODO
+## Rules
 
-- [ ] Goal of the page.
-- [ ] Steps or explanation, with screenshots from the simulator.
-- [ ] Links to the related pages.
+- Light the target evenly and diffusely, with 500 lux or more. There must be no glare and no shadow across the black area.
+- Use flicker-free (DC) LED lights. With a short exposure, mains-driven lights make the image brightness change from frame to frame. Set the **power line frequency** camera control to your mains frequency.
+- Keep other dark, round objects out of the camera image.
+- Optional: an infrared (850 nm) light on the target and an infrared-pass filter on the lens make the tracking independent of the room light.
+
+## Print the target for the camera
+
+- Print with laser toner (carbon black) on matte white paper. Many inkjet inks are nearly invisible to monochrome cameras.
+- Use the **plain black disc** style of the target print tool: no ring lines or numbers inside the black area. The score does not change, because OOSST computes it from the geometry.
+
+## Next
+
+- [Target and distance](target-and-distance.md)
