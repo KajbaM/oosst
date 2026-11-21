@@ -30,6 +30,12 @@
 * {
   box-sizing: border-box;
 }
+/* Keyboard focus (M9 accessibility, docs/13 §12): the signal amber ring on
+   every focusable control. Mouse clicks do not show it. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--c-amber-50);
+  outline-offset: 2px;
+}
 body {
   margin: 0;
   min-width: 320px;
