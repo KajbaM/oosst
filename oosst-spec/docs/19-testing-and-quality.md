@@ -267,6 +267,8 @@ Part (2) has no generated test yet. Some controls have their own end-to-end test
 - **Glass-to-glass check (manual, release checklist):** the camera, on a tripod, looks at a screen. A dark disc on the screen jumps between two positions every 500 ms. A photodiode or a 240 fps phone video verifies the displayed trace transition time. Target: ≤ 60 ms on the local display.
 
 ## 8. Release checklist (manual, hardware in the loop)
+
+*Implementation (2026-11-21, NFR-MAIN-009):* the release steps, the hardware matrix and the release-only checks (install, quick start, upgrade) are in [`RELEASING.md`](../../RELEASING.md); this list stays the hardware checklist.
 - [ ] Windows 11 + reference mono camera: 100 fps sustained for 10 min, 0 pipeline drops, latency p95 ≤ 10 ms (arrival → socket), ≤ 25 ms (capture → socket) and ≤ 50 ms (end-to-end).
 - [ ] Linux (Ubuntu LTS) with the same camera: same checks.
 - [ ] Camera controls enumerate fully on both OSes. Exposure, gain and auto-priority are effective, and persisted after unplug and replug.

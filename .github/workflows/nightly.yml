@@ -1,0 +1,23 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  long:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm --prefix web run build
+      # Core line coverage report (docs/20 M1 gate).
+      - run: cargo xtask coverage
+      # Native and wasm32 core give identical streams (docs/14 §1 principle 8).
+      - run: cargo xtask crosscheck
+      # Benchmarks for the performance budgets (docs/19 §5).
+      - run: cargo xtask bench
+      # The soak and golden tests that are too long for every pull request.
+      - run: cargo test --workspace --release -- --ignored

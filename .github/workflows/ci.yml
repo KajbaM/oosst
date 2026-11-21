@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -15,28 +20,47 @@ jobs:
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-pack,cargo-deny,cargo-llvm-cov
-      - run: npm ci --prefix web
+      - uses: ./.github/actions/setup
       # Builds the WASM package the UI imports, then the UI the station embeds.
       - run: npm --prefix web run build
-      # docs/19 §1 Rust gates: fmt, clippy (native + wasm32 core), tests, deny.
+      # docs/19 §1 Rust gates: fmt, clippy (native + wasm32 core), tests,
+      # schema sync, commercial names, documentation links, placeholder
+      # ratchet, cargo-deny.
       - run: cargo xtask ci
       # docs/19 §1 web gates: prettier, eslint, typecheck, vitest.
       - run: cargo xtask web
       # docs/20 M1: oosst-core line coverage >= 85 %.
       - if: runner.os == 'Linux'
-        run: rustup component add llvm-tools-preview && cargo xtask coverage
+        run: cargo xtask coverage
       - run: npx --prefix web playwright install --with-deps chromium
       - run: npm --prefix web run e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.os }}
+          path: web/test-results
+          retention-days: 7
+
+  openspec:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes @fission-ai/openspec@1.16.1 validate --all --strict
+
+  changelog:
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-changelog')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A pull request that changes code also changes CHANGELOG.md
+      # (NFR-MAIN-009); the label `no-changelog` skips the check.
+      - run: |
+          files=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+          if echo "$files" | grep -qE '^(crates|web/src|xtask)/' && ! echo "$files" | grep -qx 'CHANGELOG.md'; then
+            echo "Add an entry to CHANGELOG.md, or set the label no-changelog." && exit 1
+          fi

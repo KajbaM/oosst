@@ -1,0 +1,45 @@
+# Releasing OOSST
+
+This page is for the maintainers. It tells how to make a release and what to check before you publish it.
+
+## Versions
+
+- The version is in the root `Cargo.toml` (`[workspace.package] version`) and in `web/package.json`. `cargo xtask version <x.y.z>` writes both.
+- Before 1.0.0, release candidates are `x.y.z-rc.N`.
+- `CHANGELOG.md` has a section `## [x.y.z] - YYYY-MM-DD` for each release.
+
+## Steps
+
+1. Make sure that `main` is green in CI.
+2. Run `cargo xtask version <x.y.z>`, then `cargo update -w` and `npm --prefix web install`.
+3. Move the entries of `## [Unreleased]` in `CHANGELOG.md` to a new section `## [x.y.z] - <date>`.
+4. Commit: "Release x.y.z". Open a pull request and merge it after CI passes.
+5. Tag the merge commit: `git tag vx.y.z && git push origin vx.y.z`.
+6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux archive and creates a draft release with the changelog section as notes.
+7. Do the release checklist below on the draft artifacts.
+8. Publish the draft release on GitHub.
+
+## Release checklist
+
+Do the hardware checklist of [docs/19 §8](oosst-spec/docs/19-testing-and-quality.md) with the artifacts of the draft release. Also do these release-only checks:
+
+| Check | How |
+|---|---|
+| Install and first run | Follow `docs/user/install/linux.md` on a clean machine. The browser opens OOSST. |
+| Quick start | A person who has not used OOSST follows `docs/user/quick-start.md` without help. |
+| Upgrade | Install over the previous release; the library migrates and keeps all sessions. |
+
+## Hardware matrix
+
+| Item | Reference |
+|---|---|
+| Linux machine | A 4-core laptop with Ubuntu 22.04 LTS or newer |
+| Cameras | Two UVC cameras with MJPEG at 100 fps or more |
+| Microphones | One USB microphone and one built-in camera microphone |
+| Windows machine | Windows 10 or 11 (after `windows-support`) |
+
+## Repository settings (the owner applies them in GitHub)
+
+- Branch protection on `main`: pull requests only, the CI job `test (ubuntu-22.04)` and the jobs `openspec` and `changelog` required, linear history, no force push.
+- Private vulnerability reporting on (see `SECURITY.md`).
+- Set the owner's GitHub account in `.github/CODEOWNERS` and remove the comment sign.

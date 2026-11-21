@@ -2,7 +2,7 @@
 
 ## 1. Version and changelog
 
-- [ ] 1.1 Write the tests first: `xtask version` sets every version, and `xtask release-check` refuses a tag that differs from the version or a missing changelog section. Implement them; move the crate versions to `[workspace.package]`; add `CHANGELOG.md`. Verify: xtask tests pass.
+- [x] 1.1 Write the tests first: `xtask version` sets every version, and `xtask release-check` refuses a tag that differs from the version or a missing changelog section. Implement them; move the crate versions to `[workspace.package]`; add `CHANGELOG.md`. Verify: xtask tests pass.
 
 ## 2. Workflows
 
@@ -12,8 +12,10 @@
 
 ## 3. Repository rules
 
-- [ ] 3.1 Add the pull request and issue templates, `CODEOWNERS` and `dependabot.yml`; document the branch protection settings in `RELEASING.md` (the owner applies them in GitHub). Verify: review.
-- [ ] 3.2 Write `RELEASING.md` with the hardware matrix and point docs/19 §8 to it. Verify: review.
+- [x] 3.1 Add the pull request and issue templates, `CODEOWNERS` and `dependabot.yml`; document the branch protection settings in `RELEASING.md` (the owner applies them in GitHub). Verify: review.
+- [x] 3.2 Write `RELEASING.md` with the hardware matrix and point docs/19 §8 to it. Verify: review.
+
+- Progress (2026-11-21): `ci.yml` uses the composite action `.github/actions/setup` (Node 22), adds the `openspec` and `changelog` jobs, and the names, links and placeholder gates run inside `cargo xtask ci`; `nightly.yml` and `release.yml` exist. Tasks 2.1 to 2.3 need a run on GitHub (not done from this machine). CODEOWNERS needs the owner's account.
 
 ## 4. Windows required
 

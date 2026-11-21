@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # The tag equals the workspace version, and CHANGELOG.md has its section.
+      - run: cargo xtask release-check "${GITHUB_REF_NAME}"
+
+  build-linux:
+    needs: check
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm --prefix web run build
+      - run: cargo xtask ci
+      - run: cargo xtask web
+      - run: cargo build --release -p oosst-station
+      # The release archive; AppImage and .deb come with
+      # `distribution-packaging`.
+      - run: |
+          name="oosst-${GITHUB_REF_NAME#v}-linux-x86_64"
+          mkdir -p "dist/$name"
+          cp target/release/oosst-station LICENSE README.md CHANGELOG.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+
+  publish-draft:
+    needs: build-linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      # A draft: the owner checks the release checklist (RELEASING.md) and
+      # publishes it by hand.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          prerelease=""; case "$version" in *-rc.*) prerelease="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --draft $prerelease --title "OOSST $version" --notes-file notes.md

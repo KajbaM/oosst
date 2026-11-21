@@ -18,6 +18,7 @@ mod defaults_check;
 mod links_check;
 mod names_check;
 mod placeholders;
+mod release;
 mod settings_check;
 
 use std::path::{Path, PathBuf};
@@ -36,11 +37,19 @@ fn main() -> ExitCode {
         "crosscheck" => crosscheck::run(&root),
         "names" => names_check::run(&root),
         "links" => links_check::run(&root),
+        "version" => match std::env::args().nth(2) {
+            Some(version) => release::set_version(&root, &version),
+            None => Err("usage: cargo xtask version <x.y.z[-rc.N]>".to_owned()),
+        },
+        "release-check" => match std::env::args().nth(2) {
+            Some(tag) => release::release_check(&root, &tag),
+            None => Err("usage: cargo xtask release-check <tag>".to_owned()),
+        },
         "placeholders" => {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|version|release-check>");
             return ExitCode::from(2);
         }
     };
