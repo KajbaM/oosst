@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Archive, DatabaseBackup, RotateCcw, Trash2 } from 'lucide-react';
+import { errorProblems, requestJson } from './api';
+import { t } from './i18n';
+import './Library.css';
+
+interface Backup {
+  name: string;
+  kind: 'auto' | 'manual' | 'safety';
+  utc: string;
+  size_bytes: number;
+}
+
+interface DataState {
+  library_path: string;
+  size_bytes: number;
+  sessions: number;
+  backups: Backup[];
+  keep_automatic: number;
+}
+
+const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
+
+/**
+ * Settings → Data (FR-SET-009, docs/13 §7.4, docs/16 §8): the library
+ * location and size, the backups with Backup now and Restore, and Delete
+ * all sessions. The station makes a safety backup before a restore or a
+ * delete and refuses both while a session is open.
+ */
+export default function DataSettings() {
+  const [state, setState] = useState<DataState | null>(null);
+  const [restoring, setRestoring] = useState<Backup | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setState(await requestJson<DataState>('/api/v1/data'));
+    } catch (reason) {
+      setError(t('data.loadError', { message: errorProblems(reason) }));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(action: () => Promise<string>) {
+    setBusy(true);
+    setError('');
+    setStatus('');
+    try {
+      setStatus(await action());
+      await load();
+    } catch (reason) {
+      setError(t('data.actionError', { message: errorProblems(reason) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const post = (path: string, body?: unknown) =>
+    requestJson<Record<string, unknown>>(path, {
+      method: 'POST',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  return (
+    <section className="settings-band data-settings" aria-label={t('data.title')}>
+      <div className="settings-section-heading">
+        <span className="settings-section-icon">
+          <Archive size={17} />
+        </span>
+        <div>
+          <span className="eyebrow">{t('data.eyebrow')}</span>
+          <h2>{t('data.title')}</h2>
+        </div>
+        <button
+          type="button"
+          className="button button-secondary library-import"
+          disabled={busy}
+          onClick={() => void run(async () => (await post('/api/v1/data/backup'), t('data.backedUp')))}
+        >
+          <DatabaseBackup size={15} /> {t('data.backupNow')}
+        </button>
+      </div>
+      {state && (
+        <>
+          <dl className="data-facts">
+            <dt>{t('data.location')}</dt>
+            <dd data-testid="library-path">{state.library_path}</dd>
+            <dt>{t('data.size')}</dt>
+            <dd>{t('data.megabytes', { value: megabytes(state.size_bytes) })}</dd>
+            <dt>{t('data.sessions')}</dt>
+            <dd data-testid="session-count">{state.sessions}</dd>
+          </dl>
+          <p className="library-meta">{t('data.backupHelp', { keep: state.keep_automatic })}</p>
+          <ul className="library-list" aria-label={t('data.backups')}>
+            {state.backups.map((backup) => (
+              <li key={backup.name} className="library-row" data-kind={backup.kind}>
+                <div className="library-identity">
+                  <strong>{new Date(backup.utc).toLocaleString()}</strong>
+                  <span className="library-tag">{t(`data.kind.${backup.kind}`)}</span>
+                  <span className="library-meta">
+                    {t('data.megabytes', { value: megabytes(backup.size_bytes) })}
+                  </span>
+                </div>
+                <div className="library-actions">
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-label={t('data.restoreLabel', { when: new Date(backup.utc).toLocaleString() })}
+                    disabled={busy}
+                    onClick={() => setRestoring(backup)}
+                  >
+                    <RotateCcw size={14} /> {t('data.restore')}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {restoring && (
+        <div className="library-actions library-confirm" role="dialog" aria-label={t('data.restoreTitle')}>
+          <span>{t('data.restoreConfirm', { when: new Date(restoring.utc).toLocaleString() })}</span>
+          <button type="button" className="button button-secondary" onClick={() => setRestoring(null)}>
+            {t('data.cancel')}
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await post('/api/v1/data/restore', { name: restoring.name });
+                setRestoring(null);
+                return t('data.restored');
+              })
+            }
+          >
+            {t('data.restoreYes')}
+          </button>
+        </div>
+      )}
+      <div className="data-danger">
+        {deleting ? (
+          <div className="library-actions library-confirm" role="dialog" aria-label={t('data.deleteTitle')}>
+            <label>
+              {t('data.deleteConfirm')}
+              <input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                setDeleting(false);
+                setConfirmText('');
+              }}
+            >
+              {t('data.cancel')}
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={busy || confirmText !== 'DELETE'}
+              onClick={() =>
+                void run(async () => {
+                  const answer = await post('/api/v1/data/delete-sessions', { confirm: confirmText });
+                  setDeleting(false);
+                  setConfirmText('');
+                  return t('data.deleted', { count: Number(answer.deleted ?? 0) });
+                })
+              }
+            >
+              <Trash2 size={14} /> {t('data.deleteYes')}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 size={14} /> {t('data.deleteAll')}
+          </button>
+        )}
+        <p className="library-meta">{t('data.transfers')}</p>
+      </div>
+      {status && <p role="status">{status}</p>}
+      {error && (
+        <div className="settings-warning" role="alert">
+          {error}
+        </div>
+      )}
+    </section>
+  );
+}

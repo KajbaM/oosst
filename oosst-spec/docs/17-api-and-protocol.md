@@ -48,7 +48,7 @@ Permission table (FR-NET-003). *Added 2026-11-13.*
   - `owner`: `owner` only. These are the camera selection and mode, the calibration wizard, shot fingerprints, the history delete and restore, the session recompute, the simulator events and the pairing management.
 - A command or a route without a table entry is refused for `coach` and `viewer`. An `owner` gets the normal answer, for example `unknown_command`.
 - A refused `cmd` gets `ack` with `ok: false` and `error.code: "not_allowed"`. A refused REST request gets 403 `{"error":{"code":"not_allowed",…}}`.
-- A `coach` gets 403 `not_allowed` for `PATCH /api/v1/settings/app` when the patch has the key `network` or `station`. The Data endpoints (M8) will be `owner` routes.
+- A `coach` gets 403 `not_allowed` for `PATCH /api/v1/settings/app` when the patch has the key `network` or `station`. The Data endpoints are `owner` routes. *(2026-11-21, FR-SET-009)* `GET /api/v1/data` gives `{library_path, size_bytes, sessions, backups: [{name, kind, utc, size_bytes}], keep_automatic}`; `POST /api/v1/data/backup` writes a manual backup; `POST /api/v1/data/restore` `{name}` restores one (404 for an unknown name); `POST /api/v1/data/delete-sessions` `{confirm: "DELETE"}` deletes every stored session (400 without the word). Restore and delete give 409 `conflict` while a session is created, running or paused.
 - The UI hides controls from `welcome.data.permissions` (§3.2). The UI is never the enforcement.
 - *Added 2026-11-15.* `GET /api/v1/diagnostics` is a `read` route. Only the owner sees who is connected. For a `coach` or a `viewer`, the station sets `client_id` and `client_name` of each socket in `stream.hub.clients` to `null`. The counters and the `client.perf` values stay.
 

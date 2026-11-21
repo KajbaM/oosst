@@ -69,7 +69,8 @@ export default defineConfig({
       OOSST_PORT: port,
       OOSST_NO_TRAY: '1',
       OOSST_SETTINGS_PATH: fixtureSettings,
-      OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}.db`),
+      // A folder of its own: backups go to `backups/` next to the library (FR-SET-009).
+      OOSST_HISTORY_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}`, 'oosst.db'),
       OOSST_APP_SETTINGS_PATH: join(tmpdir(), `oosst-e2e-${fixtureId}-app.json`),
     },
     reuseExistingServer: false,

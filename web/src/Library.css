@@ -306,3 +306,17 @@
 .settings-band .target-editor-problem {
   color: var(--orange);
 }
+/* Settings → Data (FR-SET-009). */
+.settings-band .data-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0;
+}
+.settings-band .data-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.settings-band .data-danger {
+  margin-top: 12px;
+}

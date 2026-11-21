@@ -383,5 +383,6 @@ Import:
 ## 8. Retention, backup, privacy
 - All data stays local. There is **no telemetry**.
 - Automatic daily backups (7 kept). "Backup now" and "Restore from backup" are in Settings → Data.
+  *Implementation (2026-11-21, FR-SET-009):* backups are `VACUUM INTO` copies in `backups/oosst-<YYYYMMDDTHHMMSSZ>-<auto|manual|safety>.db` next to the library. The station checks at start and each hour and writes one automatic backup per UTC day; only the newest 7 automatic backups stay. A restore copies a backup into the live library with the SQLite online backup API after a safety backup, then migrates it and reloads the custom targets. "Delete all sessions" needs the typed word `DELETE` and writes a safety backup first; shooters, equipment, calibration, presets, targets and settings stay. Restore and delete are refused while a session is open.
 - Session deletion is permanent after confirmation. Archiving hides a session from lists without deleting it.
 - Storage estimate: a 90-minute session at 100 fps is about 15 MB of aim data, plus ≤ 25 MB of audio snippets, plus small rows.

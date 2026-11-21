@@ -25,6 +25,7 @@ mod aim;
 pub mod annotations;
 pub mod archive;
 mod audio;
+pub mod backups;
 pub mod calibration;
 pub mod correction;
 pub mod custom_targets;
@@ -259,6 +260,12 @@ enum Op {
     TargetDelete(String),
     /// Import a checked session file: path, session id, replace (FR-DATA-005).
     Import(std::path::PathBuf, String, bool),
+    /// Write a backup: library path, kind (FR-SET-009).
+    Backup(std::path::PathBuf, &'static str),
+    /// Restore a backup: library path, backup name (FR-SET-009).
+    Restore(std::path::PathBuf, String),
+    /// Delete every stored session: library path (FR-SET-009).
+    DeleteSessions(std::path::PathBuf),
     /// Store a paired client (FR-NET-003).
     PairedClient(paired::NewClient),
     /// Set `last_seen_utc` of a paired client: id, time.
@@ -627,6 +634,29 @@ impl HistoryWriter {
             .map(|deleted| deleted == Value::Bool(true))
     }
 
+    /// Writes a backup of kind `auto`, `manual` or `safety` (FR-SET-009).
+    pub async fn backup(
+        &self,
+        library: std::path::PathBuf,
+        kind: &'static str,
+    ) -> Result<Value, String> {
+        self.send(Op::Backup(library, kind)).await
+    }
+
+    /// Restores the backup `name` after a safety backup (FR-SET-009).
+    pub async fn restore_backup(
+        &self,
+        library: std::path::PathBuf,
+        name: String,
+    ) -> Result<Value, String> {
+        self.send(Op::Restore(library, name)).await
+    }
+
+    /// Deletes every stored session after a safety backup (FR-SET-009).
+    pub async fn delete_sessions(&self, library: std::path::PathBuf) -> Result<Value, String> {
+        self.send(Op::DeleteSessions(library)).await
+    }
+
     /// Imports a checked `.oosst` file in one transaction (FR-DATA-005).
     /// Returns `{status, id, …}`; `status` `conflict` changes nothing.
     pub async fn import_session(
@@ -839,6 +869,19 @@ impl Writer {
             Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
             Op::Import(path, id, replace) => {
                 archive::import(&mut self.connection, path, id, *replace)
+            }
+            Op::Backup(library, kind) => {
+                let entry = backups::create(&self.connection, library, kind, &now_utc())?;
+                if *kind == "auto" {
+                    backups::prune(library)?;
+                }
+                Ok(entry)
+            }
+            Op::Restore(library, name) => {
+                backups::restore(&mut self.connection, library, name, &now_utc())
+            }
+            Op::DeleteSessions(library) => {
+                backups::delete_sessions(&mut self.connection, library, &now_utc())
             }
             Op::PairedClient(client) => paired::insert(&self.connection, client),
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
@@ -1365,6 +1408,15 @@ fn analysis_shot(shot: &ShotView) -> AnalysisShot {
         score_tenths: shot.score_tenths,
         inner_ten: shot.inner_ten,
     }
+}
+
+/// The current UTC time (RFC 3339) for backup names.
+fn now_utc() -> String {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default();
+    utc_from_unix_ms(ms)
 }
 
 fn delete(connection: &mut Connection, id: &str) -> Result<(), String> {

@@ -27,6 +27,7 @@ mod calibration_api;
 mod calibration_sync;
 mod camera;
 mod cli;
+mod data_api;
 mod device_link;
 mod device_watch;
 mod diagnostics;
@@ -164,6 +165,7 @@ async fn main() -> anyhow::Result<()> {
         history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
     // Custom targets resolve like built-ins (FR-SCO-008); a read error is
     // visible in the log and the built-ins still work (A10).
+    data_api::spawn_daily(Arc::clone(&history_store));
     match targets_api::load_registry(&history_store) {
         Ok(count) => tracing::info!(count, "custom targets loaded"),
         Err(error) => tracing::error!(%error, "custom targets not loaded"),
@@ -671,6 +673,16 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route(
             "/api/v1/history/sessions/{id}/export.oosst",
             get(archive_api::export),
+        )
+        .route("/api/v1/data", get(data_api::get))
+        .route("/api/v1/data/backup", axum::routing::post(data_api::backup))
+        .route(
+            "/api/v1/data/restore",
+            axum::routing::post(data_api::restore),
+        )
+        .route(
+            "/api/v1/data/delete-sessions",
+            axum::routing::post(data_api::delete_sessions),
         )
         .route(
             "/api/v1/history/import",

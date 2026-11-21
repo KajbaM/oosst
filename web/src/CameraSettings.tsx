@@ -11,6 +11,7 @@ import EquipmentProfiles from './EquipmentProfiles';
 import PresetLibrary from './PresetLibrary';
 import StationSettings from './StationSettings';
 import SettingsTransfer from './SettingsTransfer';
+import DataSettings from './DataSettings';
 import ScoringMetricsSettings from './ScoringMetricsSettings';
 import TargetLibrary from './TargetLibrary';
 import CameraPreview from './CameraPreview';
@@ -834,6 +835,7 @@ export default function CameraSettings({
       <SettingsTransfer />
       <TargetLibrary />
       {sections.network && <NetworkSettings />}
+      {sections.network && <DataSettings />}
     </main>
   );
 }
