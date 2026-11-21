@@ -12,6 +12,13 @@ export interface StationDiagnostics {
     os: string;
     arch: string;
     uptime_s: number;
+    /** Device groups on Linux (NFR-INST-006); null elsewhere. */
+    permissions?: {
+      video: boolean | null;
+      audio: boolean | null;
+      missing: string[];
+      hint: string | null;
+    } | null;
   };
   session:
     | {

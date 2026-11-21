@@ -2336,6 +2336,7 @@ const en = {
   'diagnostics.core': 'Core',
   'diagnostics.build': 'Build',
   'diagnostics.platform': 'Platform',
+  'diagnostics.permissionHint': 'The camera or the microphone may be blocked: {hint}',
   'diagnostics.uptime': 'Uptime',
   'diagnostics.session': 'Session',
   'diagnostics.status': 'Status',

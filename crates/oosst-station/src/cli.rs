@@ -22,6 +22,7 @@ OPTIONS:
     --simulate <SCENARIO.json>
                      Use the simulated camera and microphone of a scenario
                      file instead of the real devices (docs/19 §4).
+    -V, --version    Print the version and exit.
     -h, --help       Print this help.
 ";
 
@@ -40,6 +41,8 @@ pub struct Options {
 pub enum Parsed {
     Run(Options),
     Help,
+    /// `--version` (NFR-INST-008).
+    Version,
 }
 
 /// Parses the arguments after the program name. `env_port` is the value of
@@ -69,6 +72,7 @@ where
             .map_err(|_| "arguments must be valid UTF-8".to_owned())?;
         match arg.as_str() {
             "-h" | "--help" => return Ok(Parsed::Help),
+            "-V" | "--version" => return Ok(Parsed::Version),
             "--open" => open_browser = true,
             "--no-open" => open_browser = false,
             "--tray" => tray = true,
@@ -235,6 +239,8 @@ mod tests {
         assert!(run(&[], Some("nope")).is_err());
         assert!(run(&["--frobnicate"], None).is_err());
         assert_eq!(run(&["--help"], None), Ok(Parsed::Help));
+        assert_eq!(run(&["--version"], None), Ok(Parsed::Version));
+        assert_eq!(run(&["-V"], None), Ok(Parsed::Version));
     }
 
     #[test]

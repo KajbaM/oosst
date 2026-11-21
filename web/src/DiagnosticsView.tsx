@@ -169,6 +169,11 @@ export default function DiagnosticsView({ simulatorControls = false }: { simulat
             <Row label={t('diagnostics.build')} value={doc.station.build_profile} />
             <Row label={t('diagnostics.platform')} value={`${doc.station.os} / ${doc.station.arch}`} />
             <Row label={t('diagnostics.uptime')} value={formatDuration(doc.station.uptime_s)} />
+            {doc.station.permissions?.hint && (
+              <p className="settings-warning" role="alert" data-testid="permission-hint">
+                {t('diagnostics.permissionHint', { hint: doc.station.permissions.hint })}
+              </p>
+            )}
           </Section>
 
           <Section title={t('diagnostics.session')} assessment={sessionHealth(doc)}>

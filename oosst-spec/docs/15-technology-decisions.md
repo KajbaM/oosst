@@ -376,3 +376,27 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - The order of `urls` in `GET /api/v1/network` changes. Clients must not depend on the order (`17` §5).
 - A VPN interface such as `wg0` gets rank 1. The owner can select another address.
 - A station build before this change refuses a settings file with `network.qr_host` (appendix A).
+
+## ADR-017 - Linux release packages and third-party notices
+
+**Status:** Accepted (2026-11-21, `distribution-packaging`, NFR-INST-007).
+
+**Context:** OOSST 1.0 needs packages that a non-technical user installs and starts. The station is already one executable with the web UI embedded (ADR-004). The release needs the third-party licences and a software bill of materials (SBOM).
+
+**Decision:**
+- `cargo xtask package linux` makes three artifacts from one release build on Ubuntu 22.04 (glibc 2.35): `oosst-<version>-linux-x86_64.tar.gz`, `oosst_<version>_amd64.deb` (built with `dpkg-deb` from a staged tree with a desktop file and an icon from `packaging/linux/`), and `oosst-<version>-x86_64.AppImage` (built with `appimagetool` from an AppDir). `SHA256SUMS` lists them.
+- The deb depends on `libc6 (>= 2.35)` only and recommends `libasound2`; the audio library loads ALSA at run time. No udev rule is installed; the Diagnostics view tells the user which device group (`video`, `audio`) is missing, with the command.
+- `cargo xtask licenses` writes `THIRD_PARTY_LICENSES.txt` and `cargo xtask sbom` writes a CycloneDX 1.5 SBOM, both offline: the Rust crates are the normal-dependency closure of `oosst-station` and `oosst-wasm` from `cargo metadata`; the web packages are the production entries of `web/package-lock.json`.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| `dpkg-deb` and `appimagetool` driven by xtask | **Selected**: two standard tools, no extra Rust tool to install, full control of the desktop file |
+| `cargo-deb` | Rejected for now: one more tool to install in CI for a small staged tree |
+| A general release tool | Rejected: no AppImage, and no desktop file or group notes |
+| `cargo about` and `cargo cyclonedx` | Rejected for now: they need installs and network access; the xtask reads the same data offline |
+
+**Consequences:**
+- The licence list has the SPDX expression of each component, not the full licence texts. A later release can add the texts.
+- The Windows packages (zip, msi) come with `windows-support`.

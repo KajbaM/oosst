@@ -17,9 +17,11 @@ mod crosscheck;
 mod defaults_check;
 mod links_check;
 mod names_check;
+mod package;
 mod placeholders;
 mod release;
 mod settings_check;
+mod third_party;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -41,6 +43,12 @@ fn main() -> ExitCode {
             Some(version) => release::set_version(&root, &version),
             None => Err("usage: cargo xtask version <x.y.z[-rc.N]>".to_owned()),
         },
+        "licenses" => third_party::licenses(&root),
+        "sbom" => third_party::sbom(&root),
+        "package" => match std::env::args().nth(2).as_deref() {
+            Some("linux") => package::linux(&root),
+            _ => Err("usage: cargo xtask package linux".to_owned()),
+        },
         "release-check" => match std::env::args().nth(2) {
             Some(tag) => release::release_check(&root, &tag),
             None => Err("usage: cargo xtask release-check <tag>".to_owned()),
@@ -49,7 +57,7 @@ fn main() -> ExitCode {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|version|release-check>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|version|release-check|package|licenses|sbom>");
             return ExitCode::from(2);
         }
     };

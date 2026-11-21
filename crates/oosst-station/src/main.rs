@@ -43,6 +43,7 @@ mod paired_clients;
 mod pairing;
 mod pairing_api;
 mod perf;
+mod permissions;
 mod presets;
 mod presets_api;
 mod protocol;
@@ -149,6 +150,15 @@ async fn main() -> anyhow::Result<()> {
         defaults.station.open_browser,
     ) {
         Ok(cli::Parsed::Run(options)) => options,
+        Ok(cli::Parsed::Version) => {
+            println!(
+                "oosst-station {} (core {}, library schema {})",
+                env!("CARGO_PKG_VERSION"),
+                oosst_core::VERSION,
+                history::LATEST_VERSION
+            );
+            return Ok(());
+        }
         Ok(cli::Parsed::Help) => {
             print!("{}", cli::HELP);
             return Ok(());
@@ -166,6 +176,9 @@ async fn main() -> anyhow::Result<()> {
     // Custom targets resolve like built-ins (FR-SCO-008); a read error is
     // visible in the log and the built-ins still work (A10).
     data_api::spawn_daily(Arc::clone(&history_store));
+    if let Some(hint) = permissions::linux()["hint"].as_str() {
+        tracing::warn!(%hint, "device groups missing");
+    }
     match targets_api::load_registry(&history_store) {
         Ok(count) => tracing::info!(count, "custom targets loaded"),
         Err(error) => tracing::error!(%error, "custom targets not loaded"),

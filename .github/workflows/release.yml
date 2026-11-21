@@ -25,21 +25,24 @@ jobs:
       - run: npm --prefix web run build
       - run: cargo xtask ci
       - run: cargo xtask web
-      - run: cargo build --release -p oosst-station
-      # The release archive; AppImage and .deb come with
-      # `distribution-packaging`.
+      # appimagetool is a build tool; the product makes no network calls (A14).
       - run: |
-          name="oosst-${GITHUB_REF_NAME#v}-linux-x86_64"
-          mkdir -p "dist/$name"
-          cp target/release/oosst-station LICENSE README.md CHANGELOG.md "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          sudo apt-get install -y libfuse2
+          sudo curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          sudo chmod +x /usr/local/bin/appimagetool
+      # Third-party licences go into the packages; the SBOM goes beside them.
+      - run: cargo xtask licenses
+      - run: cargo xtask package linux
+      - run: cargo xtask sbom
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
             dist/*.tar.gz
-            dist/*.sha256
+            dist/*.deb
+            dist/*.AppImage
+            dist/SHA256SUMS
+            dist/oosst.cdx.json
 
   publish-draft:
     needs: build-linux

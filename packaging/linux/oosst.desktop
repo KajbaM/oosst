@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OOSST
+GenericName=Shooting trainer
+Comment=Optical sport-shooting trainer: live aiming trace, shot scoring and analysis
+Exec=oosst-station
+Icon=oosst
+Terminal=false
+Categories=Education;Sports;
+Keywords=shooting;trainer;pistol;rifle;target;
+StartupNotify=false

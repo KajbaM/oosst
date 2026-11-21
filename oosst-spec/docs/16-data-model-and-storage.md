@@ -21,6 +21,8 @@ This document defines the persistent data model, the storage layout, the binary 
 | Linux | `$XDG_DATA_HOME/oosst/` (default `~/.local/share/oosst/`) |
 | Portable | `./data/` next to the executable, if `--portable` is given or a file named `portable` exists beside the executable |
 
+*Implementation (2026-11-21, NFR-INST-007):* the Linux packages do not change the locations. The deb installs the executable to `/usr/bin/oosst-station`, the desktop file to `/usr/share/applications/oosst.desktop` and the icon to `/usr/share/icons/hicolor/scalable/apps/oosst.svg`; the AppImage and the archive run from any folder. The library stays in `$XDG_DATA_HOME/oosst/` and the settings in `$XDG_CONFIG_HOME/oosst/`; an uninstall does not delete them. The portable mode is not implemented yet.
+
 Contents:
 - `oosst.db`: the library database, in WAL mode.
 - `backups/`: automatic daily online backups. The last 7 are kept.

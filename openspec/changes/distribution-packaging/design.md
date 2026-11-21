@@ -8,9 +8,9 @@
 
 ## Decisions
 
-1. **Tools.** `cargo-deb` (deb metadata from `Cargo.toml`), `appimagetool` (AppDir from `packaging/linux/`), `cargo-wix` (WiX v3 source in `packaging/windows/`). Alternative: a general release tool such as cargo-dist. Rejected: it does not build AppImage or deb with the desktop file and group notes we need. The ADR records the choice.
+1. **Tools.** `dpkg-deb` with a staged tree (changed 2026-11-21 from `cargo-deb`, ADR-017), `appimagetool` (AppDir from `packaging/linux/`), `cargo-wix` (WiX v3 source in `packaging/windows/`). Alternative: a general release tool such as cargo-dist. Rejected: it does not build AppImage or deb with the desktop file and group notes we need. The ADR records the choice.
 2. **Naming.** `oosst-<version>-<os>-<arch>.<ext>`, except the conventional deb name `oosst_<version>_amd64.deb` and `oosst-<version>-x86_64.AppImage`.
-3. **Licences and SBOM.** `cargo about generate` with an approved-licence list that matches `deny.toml`, plus `npx license-checker --production` for the web bundle, merged into `THIRD_PARTY_LICENSES.txt`. `cargo cyclonedx` for the SBOM.
+3. **Licences and SBOM.** `cargo xtask licenses` and `cargo xtask sbom` read `cargo metadata` and `web/package-lock.json` offline (changed 2026-11-21, ADR-017): `THIRD_PARTY_LICENSES.txt` with the SPDX expression of each component, and a CycloneDX 1.5 SBOM.
 4. **Linux permissions.** No udev rule is installed (UVC and ALSA devices are group-readable); the first-run diagnostic tells the user to join `video` and `audio`, with the exact command.
 5. **Database version guard.** The station compares `PRAGMA user_version` with its own maximum; higher → refuse with the message; lower → backup, then migrate.
 
