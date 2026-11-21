@@ -172,7 +172,8 @@ pub fn export(library: &Path, id: &str, out: &Path) -> Result<(), String> {
 /// Returns the session id.
 pub fn check_file(path: &Path) -> Result<String, String> {
     let mut connection = Connection::open(path).map_err(error)?;
-    let version = schema::check(&connection).map_err(|_| refused("not an OOSST session file"))?;
+    // A newer schema gives the "install a newer station" text (NFR-DATA-002).
+    let version = schema::check(&connection).map_err(|error| refused(&error))?;
     let application: u32 = connection
         .pragma_query_value(None, "application_id", |row| row.get(0))
         .map_err(error)?;

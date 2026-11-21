@@ -226,6 +226,22 @@ async fn fr_data_005_refused_files_change_nothing() {
     drop(connection);
     let (status, answer) = import(port, &std::fs::read(&empty).expect("read"), "").await;
     assert_eq!(status, 400, "{answer}");
+    // A file of a newer station says so (NFR-DATA-002).
+    let newer = b.join("newer.oosst");
+    let connection = rusqlite::Connection::open(&newer).expect("newer");
+    connection
+        .execute_batch("PRAGMA application_id=1330598740; PRAGMA user_version=999;")
+        .expect("newer file");
+    drop(connection);
+    let (status, answer) = import(port, &std::fs::read(&newer).expect("read"), "").await;
+    assert_eq!(status, 400, "{answer}");
+    assert!(
+        answer["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("newer station"),
+        "{answer}"
+    );
     let (_, after) = json_request(port, "GET", "/api/v1/history/sessions", None).await;
     assert_eq!(before, after);
 }
