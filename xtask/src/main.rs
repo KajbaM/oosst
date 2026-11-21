@@ -16,6 +16,7 @@ mod crosscheck;
 #[cfg(test)]
 mod defaults_check;
 mod names_check;
+mod placeholders;
 mod settings_check;
 
 use std::path::{Path, PathBuf};
@@ -33,8 +34,11 @@ fn main() -> ExitCode {
         "bench" => bench::run(&root),
         "crosscheck" => crosscheck::run(&root),
         "names" => names_check::run(&root),
+        "placeholders" => {
+            return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
+        }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|placeholders>");
             return ExitCode::from(2);
         }
     };
@@ -88,6 +92,8 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     run(root, "cargo", &["test", "--workspace"])?;
     eprintln!("xtask: no commercial product names (NFR-MAIN-007)");
     names_check::run(root)?;
+    eprintln!("xtask: placeholder scenarios do not grow (NFR-MAIN-005)");
+    placeholders::ratchet(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");
     settings_check::check_schema(root)?;
     settings_check::check_appendix(root)?;

@@ -90,3 +90,7 @@ The code closes these items. Their traceability rows are out of date.
 - `fr_coach_008_mpi_zero_command_stores_an_mpi_version` (`crates/oosst-station/tests/mpi_zero.rs:144`) failed once in `cargo xtask ci` on 2026-11-20 (ΔZ (−1.67, −2.33) where (−2, −2) ± 0.1 was expected) and passed 3 of 3 runs alone. Watch it.
 - `FR-CAP-005 opens dynamic camera settings` (`web/e2e/live.spec.ts:537`) failed once in a full e2e run on 2026-11-20 ("Scale not locked" where `px/mm` was expected) and passed alone and in the next full run. Watch it. It failed again in a full run on 2026-11-21 with the same text.
 - E2E-16 (`web/e2e/ui.spec.ts:657`, auto-replay after the configured pause) failed once in a full e2e run on 2026-11-11 and passed 10 of 10 alone. Watch it. It failed again in a full run on 2026-11-20 (`data-replay-us` not cleared after the new episode) and passed 3 of 3 alone.
+
+## Placeholder scenarios
+
+- 181 requirements in `openspec/specs/` still have the migration placeholder scenario (2026-11-21). `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.

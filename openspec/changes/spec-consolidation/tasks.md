@@ -8,7 +8,8 @@
 
 ## 2. Real scenarios (phase 2)
 
-- [ ] 2.1 Add a GAPS counter of placeholder requirements per capability and an xtask report. Verify: the report lists 181 today.
+- [x] 2.1 Add a GAPS counter of placeholder requirements per capability and an xtask report. Verify: the report lists 181 today.
+  - Result (2026-11-21): `cargo xtask placeholders` (per capability, `--list`, `--max N`); `cargo xtask ci` runs the ratchet with `LIMIT` = 181; GAPS has the counter.
 - [ ] 2.2 Convert the placeholder scenarios capability by capability (one change each, or inside the feature change that touches the capability). Verify: the counter reaches 0.
 - [ ] 2.3 Reduce the milestone umbrella changes to acceptance tasks and id lists. Verify: `openspec validate --all --strict`.
 
