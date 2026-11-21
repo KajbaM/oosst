@@ -6,13 +6,25 @@ Requirements for simulator. Migrated from `oosst-spec/docs`. Narrative detail st
 ## Requirements
 
 ### Requirement: FR-SIM-001 Scenario-driven simulator
-The system SHALL satisfy this requirement: Scenario-driven simulator: trajectory model, frame and audio synthesis, events and faults.
+The simulator SHALL take a scenario file (`--simulate <scenario.json>`) and SHALL give the aim trajectory, the camera frames, the microphone audio, the shots and the fault events as deterministic functions of the scenario and the scenario time.
 
 Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the simulator builds the trajectory of the bundled scenario `basic_ap10.json` two times
+- **THEN** both trajectories give the same aim point at each scenario time, each shot cycle has an off-target, approach, hold and 1.5 s follow-through part in this order, and the aim point moves less than 2 mm in each 1 ms step
+
+#### Scenario: Invalid scenario files are refused
+- **WHEN** a scenario file has an unknown field, an unknown event type, a rotation that is not a quarter turn, or an exposure longer than the frame interval
+- **THEN** the simulator refuses the file with an error, and an unknown field is named in the error
+
+#### Scenario: Microphone onsets match the true shot time
+- **WHEN** the simulated microphone plays the own shots of a dry-fire or an air scenario into the onset detector with the default audio settings
+- **THEN** the detector finds one candidate for each shot and none from the noise, and each onset is within 100 µs of the true onset
+
+#### Scenario: Fault windows and clock jumps
+- **WHEN** a scenario has a `camera_disconnect`, `audio_dropout`, `microphone_disconnect` or `clock_jump` event
+- **THEN** the matching device is in fault from `t_s` until `t_s` plus `duration_s`, the other devices are not, and a clock jump adds `jump_ms` to the clock from `t_s`
 
 #### Scenario: Simulator supports rotation
 - **WHEN** a scenario sets orientation rotate to 90, 180 or 270
@@ -23,26 +35,42 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/0
 - **THEN** the frames show the ring numbers as the target definition specifies
 
 ### Requirement: FR-SIM-002 Ground-truth export for tests
-The system SHALL satisfy this requirement: Ground-truth export for tests.
+The station SHALL give the ground truth of the running scenario as an `oosst.sim.truth.v1` document at `GET /api/v1/simulator/truth`, with the planned shots, the sounds, the events, the A/V offset, the session origin and, on request, the sampled aim path.
 
 Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a test reads `GET /api/v1/simulator/truth` of the `basic_ap10.json` scenario
+- **THEN** the document has `schema` `oosst.sim.truth.v1`, one entry in `shots` for each planned shot with `number`, `t_us`, `onset_us`, `x_mm`, `y_mm` and `score_tenths`, one entry in `sounds` for each own shot, neighbour shot and handling noise, the scenario `events`, `av_offset_us` and `session_origin_us`
+
+#### Scenario: Sampled path on request
+- **WHEN** the request has `step_ms` of 1 or more
+- **THEN** the document also has `path` with one aim sample for each step from `from_ms` to `to_ms`, and a `step_ms` below 1 gives 400
+
+#### Scenario: Recorded shots match the ground truth
+- **WHEN** a camera session runs on the simulated devices and the test compares each recorded shot with the planned shot of the ground truth
+- **THEN** the session has one shot for each planned shot, each shot time is within 0.5 ms, each position is within 0.05 mm and each score is within 0.1 ring of the ground truth
+
+#### Scenario: No ground truth without simulated devices
+- **WHEN** the station runs with native devices and a client reads `GET /api/v1/simulator/truth`
+- **THEN** the station answers 404
 
 ### Requirement: FR-SIM-003 Dev-mode simulator controls in the UI (trigger shot, inject noise,…
-The system SHALL satisfy this requirement: Dev-mode simulator controls in the UI (trigger shot, inject noise, disconnect).
+The UI SHALL give the owner of a simulator station controls to fire a simulated shot, inject a neighbour shot or handling noise, and inject a camera disconnect, a microphone disconnect, an audio dropout or a clock jump.
 
 Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the owner presses "Simulate shot" in a running simulator session
+- **THEN** the UI sends `sim.shot`, and the station records one shot at the current session time with the simulated aim point at that time
 
 #### Scenario: Fault injection controls
 - **WHEN** the station runs in simulator mode
 - **THEN** the UI offers camera disconnect, microphone disconnect, audio dropout, clock jump, neighbour shot and handling noise, and each control posts the matching simulator event
+
+#### Scenario: Injected events show their result
+- **WHEN** the owner injects each fault and noise control in a camera session on the simulator station
+- **THEN** a camera or microphone disconnect shows the "Camera lost" or "Microphone lost" banner until the device reconnects, a clock jump increases the clock resynchronisations, an audio dropout increases the lost samples, and the station rejects each injected neighbour shot and handling noise
 
 #### Scenario: Injected sound does not depend on the injection time
 - **WHEN** two stations run the same scenario, and each gets the same sequence of injected `neighbour_shot` and `handling_noise` events at different request times

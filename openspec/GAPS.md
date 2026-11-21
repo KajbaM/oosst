@@ -93,7 +93,7 @@ The code closes these items. Their traceability rows are out of date.
 
 ## Placeholder scenarios
 
-- 174 requirements in `openspec/specs/` still have the migration placeholder scenario (2026-11-21, after batch 1). `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.
+- 163 requirements in `openspec/specs/` still have the migration placeholder scenario (2026-11-21, after batches 1 and 2). Not implemented and kept as placeholders: FR-PRO-003 (readiness checklist), FR-NET-008 (part of the docs/17 §4 routes), NFR-I18N-002 (locale number formats), NFR-I18N-003 (catalogue per language), NFR-I18N-004 (voice clips). `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.
 
 ## Soak
 
