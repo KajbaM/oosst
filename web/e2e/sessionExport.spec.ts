@@ -162,6 +162,7 @@ test('FR-DATA-004 FR-REP-007 History exports the shots CSV, the summary and the 
     'Target (PNG)',
     'Target (SVG)',
     'Session file (.oosst)',
+    'Report (PDF)',
   ]);
   const save = async (label: string) => {
     const [file] = await Promise.all([page.waitForEvent('download'), menu.selectOption({ label })]);
@@ -271,4 +272,38 @@ test('FR-DATA-005 History exports a session file and imports it with the conflic
   await expect(prompt).toHaveCount(0);
   await expect(page.locator('.session-import [role="status"]')).toHaveText('The session file is imported.');
   expect(calls).toEqual(['first', 'replace']);
+});
+
+test('FR-PAR-015 History downloads a PDF report with the selected sections', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await mockHistory(page);
+  await page.route(/\/api\/v1\/sessions\/compare-a\/annotations/, (route) =>
+    route.fulfill({
+      json: [{ id: 'n1', session_id: 'compare-a', text: 'Steady hold', client_name: 'Coach' }],
+    }),
+  );
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: /Compare fixture A/ }).click();
+  await page.locator('.history-session-actions').getByLabel('Export').selectOption({ label: 'Report (PDF)' });
+  const dialog = page.getByRole('dialog', { name: 'PDF report' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(5);
+  await dialog.getByLabel('Graphs').uncheck();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download PDF' }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe('Compare_fixture_A-report.pdf');
+  const text = readFileSync(await file.path(), 'latin1');
+  expect(text.startsWith('%PDF-1.4')).toBe(true);
+  expect(text).toContain('(General information) Tj');
+  expect(text).toContain('(All shots on one target) Tj');
+  expect(text).toContain('(Coach: Steady hold) Tj');
+  expect(text).not.toContain('(Score trend) Tj');
+  await expect(dialog).toHaveCount(0);
+  // The choice is a view setting of this browser.
+  expect(
+    await page.evaluate(() => localStorage.getItem('oosst.v1.view.history.report_sections')),
+  ).not.toContain('graphs');
 });

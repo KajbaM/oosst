@@ -1,0 +1,22 @@
+## ADDED Requirements
+
+### Requirement: FR-PAR-015 PDF report with selectable sections
+History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.
+
+Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+
+#### Scenario: Selected sections
+- **WHEN** the user selects "Report (PDF)" in the Export menu, clears "Graphs" and downloads
+- **THEN** the PDF has the general information, all shots on one target, the series with shot details and the coach notes, and no graphs
+
+#### Scenario: Numbers from the core
+- **WHEN** the report shows totals, series scores, the MPI, the extreme spread, the moving average and the correlation
+- **THEN** each value comes from the core (`session_statistics_json`, `group_summary_json`, `correlation_json`) and scores are formatted from tenths
+
+#### Scenario: Long tables
+- **WHEN** a series table does not fit on the page
+- **THEN** it continues on the next page with its header again, and each page has a footer with the title, the page number and the OOSST version
+
+#### Scenario: Section choice per browser
+- **WHEN** the user changes the section choice
+- **THEN** the choice is stored in `oosst.v1.view.history.report_sections` for this browser

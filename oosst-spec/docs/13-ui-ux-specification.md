@@ -456,6 +456,8 @@ Generated client-side from SVG renders, the same renderer used for printing.
 - Statistics and charts (score trend, one correlation chart chosen by the user).
 - Coach notes.
 
+*Implementation (2026-11-21, FR-PAR-015):* "Report (PDF)" in the History Export menu asks for the sections (general information, all shots on one target, series with shot details, graphs, coach notes; the choice is the view setting `history.report_sections`) and downloads A4 pages written by the print tool's PDF writer (greyscale, Helvetica). Every number comes from the core. The graphs are the score trend with the moving average and the aiming time against the score with the core regression line, r and n. A long table continues on the next page with its header; each page has a footer with the title, the page number and the OOSST version. Helvetica (WinAnsi) has no glyph for some scripts; such characters print as `?`.
+
 ## 9. Tools
 
 The Tools view has a list of the tools on the left and the selected tool on the right; on a phone it is one column. The selected tool is in the URL hash, for example `#tools/lens`. The tool inputs are client settings keys `tools.*` (`appendix-a-configuration-reference.md`), so each client keeps its own values. The formulas come from the core through WASM.

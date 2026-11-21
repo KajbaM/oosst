@@ -804,6 +804,7 @@ export default function HistoryView({
                       analysisRef.current?.querySelector<HTMLCanvasElement>('canvas.target-canvas') ?? null
                     }
                     onError={setError}
+                    metricKeys={preferences.visible_metrics.slice(0, 3)}
                   />
                   {controls.historyDelete && (
                     <button

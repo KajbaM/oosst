@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { authHeaders, requestJson } from './api';
 import type { MetricValues } from './analysisPreferences';
 import {
@@ -15,6 +16,7 @@ import {
   type TraceAnswer,
 } from './exports';
 import { t } from './i18n';
+import ReportDialog from './report/ReportDialog';
 import { defaultAt } from './settingsSchema';
 import { statisticsShots } from './shotNumbers';
 import type { Target } from './types';
@@ -34,6 +36,7 @@ export default function SessionExport({
   controlMs,
   canvas,
   onError,
+  metricKeys,
 }: {
   session: ExportSessionInput;
   target: Target;
@@ -42,8 +45,11 @@ export default function SessionExport({
   controlMs: number;
   canvas: () => HTMLCanvasElement | null;
   onError: (message: string) => void;
+  /** The metric columns of the report shot tables (FR-PAR-015). */
+  metricKeys: string[];
 }) {
   const { snapshot } = session;
+  const [reporting, setReporting] = useState(false);
   async function traces(): Promise<TraceAnswer[]> {
     const numbers =
       shotNumber !== null ? [shotNumber] : statisticsShots(snapshot.shots).map((shot) => shot.number);
@@ -70,6 +76,9 @@ export default function SessionExport({
         return download(name, traceCsv(traceExportInput(await traces(), snapshot.shots)), 'text/csv');
       case 'target_svg':
         return download(name, targetSvg(target, snapshot.shots), 'image/svg+xml');
+      case 'report_pdf':
+        setReporting(true);
+        return;
       case 'session_oosst': {
         // fetch sends the client token of a paired client (FR-DATA-004).
         const response = await fetch(
@@ -89,25 +98,36 @@ export default function SessionExport({
     }
   }
   return (
-    <label className="session-export">
-      {t('export.label')}
-      <select
-        value=""
-        onChange={(event) => {
-          const format = event.target.value as ExportFormat;
-          if (!EXPORT_FORMATS.includes(format)) return;
-          run(format).catch((reason: unknown) =>
-            onError(reason instanceof Error ? reason.message : String(reason)),
-          );
-        }}
-      >
-        <option value="">{t('export.choose')}</option>
-        {EXPORT_FORMATS.map((format) => (
-          <option key={format} value={format}>
-            {t(`export.${format}`)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <label className="session-export">
+        {t('export.label')}
+        <select
+          value=""
+          onChange={(event) => {
+            const format = event.target.value as ExportFormat;
+            if (!EXPORT_FORMATS.includes(format)) return;
+            run(format).catch((reason: unknown) =>
+              onError(reason instanceof Error ? reason.message : String(reason)),
+            );
+          }}
+        >
+          <option value="">{t('export.choose')}</option>
+          {EXPORT_FORMATS.map((format) => (
+            <option key={format} value={format}>
+              {t(`export.${format}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {reporting && (
+        <ReportDialog
+          session={session}
+          target={target}
+          rows={rows}
+          metricKeys={metricKeys}
+          onClose={() => setReporting(false)}
+        />
+      )}
+    </>
   );
 }

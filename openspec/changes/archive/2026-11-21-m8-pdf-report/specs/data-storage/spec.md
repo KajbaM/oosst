@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-DATA-004 Exports
-The system SHALL satisfy this requirement: Exports: `.oosst`, CSV (shots, trace), JSON, PDF report, PNG/SVG.
+The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
 Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
@@ -35,4 +35,4 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/0
 
 #### Scenario: PDF report export
 - **WHEN** the user exports the PDF report
-- **THEN** the file follows docs/13 §8 (open: `m8-pdf-report`)
+- **THEN** the file is a PDF of the selected report sections (FR-PAR-015, docs/13 §8)

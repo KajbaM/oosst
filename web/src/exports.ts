@@ -12,7 +12,7 @@ import type { Shot, Snapshot, Target } from './types';
  */
 
 export type ExportFormat =
-  'shots_csv' | 'trace_csv' | 'summary_json' | 'target_png' | 'target_svg' | 'session_oosst';
+  'shots_csv' | 'trace_csv' | 'summary_json' | 'target_png' | 'target_svg' | 'session_oosst' | 'report_pdf';
 export const EXPORT_FORMATS: ExportFormat[] = [
   'shots_csv',
   'trace_csv',
@@ -20,6 +20,7 @@ export const EXPORT_FORMATS: ExportFormat[] = [
   'target_png',
   'target_svg',
   'session_oosst',
+  'report_pdf',
 ];
 
 const SUFFIX: Record<ExportFormat, string> = {
@@ -29,6 +30,7 @@ const SUFFIX: Record<ExportFormat, string> = {
   target_png: 'target.png',
   target_svg: 'target.svg',
   session_oosst: 'session.oosst',
+  report_pdf: 'report.pdf',
 };
 
 /** `<title>-<format>.<ext>`; characters outside A–Z a–z 0–9 - _ become `_`. */

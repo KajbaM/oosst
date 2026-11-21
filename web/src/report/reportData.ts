@@ -1,0 +1,197 @@
+import {
+  correlation_json,
+  group_summary_json,
+  session_statistics_json,
+  shot_direction_json,
+} from '../../pkg/oosst_wasm';
+import { formatMetricValue, metricDefinitions, type MetricValues } from '../analysisPreferences';
+import { requestJson } from '../api';
+import type { ExportSessionInput } from '../exports';
+import { statisticsShotsJson } from '../GroupStatistics';
+import { t } from '../i18n';
+import { formatScore } from '../score';
+import type { SessionStatistics } from '../SessionStats';
+import { seriesShots, seriesTitle, statisticsShots } from '../shotNumbers';
+import type { PrintTarget } from '../tools/print/drawing';
+import type { Shot, Target } from '../types';
+import type { ReportInput, ReportShot } from './sessionReport';
+
+/**
+ * The report input from the core and the stored session (FR-PAR-015, A2):
+ * statistics, groups, trend and correlation come from core calls; this
+ * module only formats them.
+ */
+
+interface Group {
+  mpi_x_mm: number | null;
+  mpi_y_mm: number | null;
+  extreme_spread_mm: number | null;
+  extreme_spread_pair: [number, number] | null;
+}
+
+interface Correlation {
+  n: number;
+  r: number | null;
+  slope: number | null;
+  intercept: number | null;
+}
+
+function coreAnswer<T>(text: string): T | null {
+  const parsed = JSON.parse(text) as { ok: true; result: T } | { ok: false };
+  return parsed.ok ? parsed.result : null;
+}
+
+const mm = (value: number | null | undefined) => (value == null ? '--' : `${value.toFixed(1)} mm`);
+
+export interface ReportArgs {
+  session: ExportSessionInput;
+  target: Target;
+  rows: { number: number; metrics: MetricValues }[];
+  /** The metric columns of the shot tables. */
+  metricKeys: string[];
+  minN: number;
+  version: string;
+}
+
+export async function reportInput({
+  session,
+  target,
+  rows,
+  metricKeys,
+  minN,
+  version,
+}: ReportArgs): Promise<ReportInput> {
+  const { snapshot } = session;
+  const valid = statisticsShots(snapshot.shots);
+  const statistics = JSON.parse(
+    session_statistics_json(statisticsShotsJson(valid), JSON.stringify(rows)),
+  ) as SessionStatistics;
+  const definitions = metricDefinitions();
+  const metricsOf = new Map(rows.map((row) => [row.number, row.metrics]));
+  const columns = metricKeys
+    .map((key) => definitions.find((item) => item.key === key))
+    .filter((item) => item !== undefined);
+
+  const reportShot = (shot: Shot): ReportShot => {
+    const direction = JSON.parse(shot_direction_json(shot.x_mm, shot.y_mm)) as { clock: number } | null;
+    const metrics = metricsOf.get(shot.number) ?? {};
+    return {
+      number: String(shot.display_number ?? shot.number),
+      time: (shot.t_us / 1_000_000).toFixed(1),
+      score: formatScore(shot.score_tenths),
+      direction: direction ? `${direction.clock}${t('unit.h')}` : '--',
+      values: columns.map((column) => formatMetricValue(metrics[column.key], column.unit)),
+      x_mm: shot.x_mm,
+      y_mm: shot.y_mm,
+    };
+  };
+
+  const group = JSON.parse(group_summary_json(statisticsShotsJson(valid))) as Group;
+  const series = seriesShots(valid, statistics).map((members, index) => ({
+    title: seriesTitle(statistics.series[index]),
+    total: formatScore(statistics.series[index].total_tenths),
+    shots: members.map(reportShot),
+  }));
+
+  const trend = statistics.trend.points;
+  const pairs = valid.flatMap((shot) => {
+    const value = metricsOf.get(shot.number)?.aiming_time_s;
+    return typeof value === 'number' ? [[value, shot.score_tenths / 10] as [number, number]] : [];
+  });
+  const correlation = coreAnswer<Correlation>(
+    correlation_json(
+      JSON.stringify(pairs.map((pair) => pair[0])),
+      JSON.stringify(pairs.map((pair) => pair[1])),
+      minN,
+    ),
+  );
+  const xs = pairs.map((pair) => pair[0]);
+  const line =
+    correlation?.slope != null && correlation.intercept != null && xs.length
+      ? ([Math.min(...xs), Math.max(...xs)].map((x) => [
+          x,
+          correlation.intercept! + correlation.slope! * x,
+        ]) as [number, number][])
+      : null;
+
+  let notes: string[] = [];
+  try {
+    const answer = await requestJson<unknown>(
+      `/api/v1/sessions/${encodeURIComponent(snapshot.session_id ?? '')}/annotations`,
+    );
+    if (Array.isArray(answer))
+      notes = answer
+        .filter((row): row is { text: string; client_name: string } => typeof row?.text === 'string')
+        .map((row) => `${row.client_name}: ${row.text}`);
+  } catch {
+    notes = [t('report.notesUnavailable')];
+  }
+
+  return {
+    title: snapshot.title,
+    version,
+    labels: {
+      page: t('report.page'),
+      info: t('report.section.info'),
+      target: t('report.section.target'),
+      series: t('report.section.series'),
+      graphs: t('report.section.graphs'),
+      trend: t('report.trend'),
+      correlation: t('report.correlation'),
+      shotNumber: t('report.shotNumber'),
+      score: t('report.score'),
+      notes: t('report.section.notes'),
+      noNotes: t('report.noNotes'),
+    },
+    info: [
+      [t('report.shooter'), session.shooterName ?? snapshot.shooter_id ?? '--'],
+      [t('report.date'), new Date(session.started_utc).toLocaleString()],
+      [t('report.discipline'), session.disciplineName ?? snapshot.discipline_id ?? '--'],
+      [t('report.mode'), snapshot.preset_name ?? snapshot.preset_id ?? '--'],
+      [t('report.target'), target.name],
+      [t('report.shots'), String(statistics.shots)],
+      [t('report.total'), `${formatScore(statistics.total_tenths)} (${statistics.total_int})`],
+      ...statistics.series.map(
+        (item) => [seriesTitle(item), formatScore(item.total_tenths)] as [string, string],
+      ),
+    ],
+    target: target as unknown as PrintTarget,
+    projectile_mm: target.default_projectile_diameter_mm,
+    shots: valid.map(reportShot),
+    group: {
+      mpi: group.mpi_x_mm != null && group.mpi_y_mm != null ? [group.mpi_x_mm, group.mpi_y_mm] : null,
+      spread: group.extreme_spread_pair,
+      caption: t('report.groupCaption', {
+        mpi:
+          group.mpi_x_mm == null
+            ? '--'
+            : `(${group.mpi_x_mm.toFixed(1)}, ${(group.mpi_y_mm ?? 0).toFixed(1)})`,
+        spread: mm(group.extreme_spread_mm),
+      }),
+    },
+    columns: [
+      t('report.col.number'),
+      t('report.col.time'),
+      t('report.col.score'),
+      t('report.col.direction'),
+      ...columns.map((column) => column.short ?? column.label),
+    ],
+    series,
+    trend: {
+      points: trend.map((point, index) => [index + 1, point.score_tenths / 10]),
+      average: trend.map((point, index) => [index + 1, point.moving_avg_tenths / 10]),
+      caption: t('report.trendCaption', { window: statistics.trend.window }),
+    },
+    correlation: {
+      points: pairs,
+      line,
+      caption:
+        correlation && correlation.r != null
+          ? t('report.correlationCaption', { r: correlation.r.toFixed(3), n: correlation.n })
+          : t('report.correlationTooFew', { min: minN, n: pairs.length }),
+      x: t('report.aimingTime'),
+      y: t('report.score'),
+    },
+    notes,
+  };
+}

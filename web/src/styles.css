@@ -155,6 +155,22 @@ button {
   border-radius: 6px;
 }
 
+/* PDF report section choice (FR-PAR-015). */
+.report-dialog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.report-dialog fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Theme select of the top bar (FR-UI-006). */
 .theme-select select {
   min-height: var(--hit-min);

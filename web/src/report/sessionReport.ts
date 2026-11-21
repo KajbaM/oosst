@@ -1,0 +1,336 @@
+import { cardPrimitives, type Primitive, type PrintPage, type PrintTarget } from '../tools/print/drawing';
+
+/**
+ * PDF session report pages (FR-PAR-015, docs/13 §8). A pure builder: the
+ * input has the numbers from the core and the stored session; this module
+ * only lays them out as the drawing list of the print tool (greyscale,
+ * Helvetica). `pdfDocument` writes the pages.
+ */
+
+export type ReportSection = 'info' | 'target' | 'series' | 'graphs' | 'notes';
+export const REPORT_SECTIONS: ReportSection[] = ['info', 'target', 'series', 'graphs', 'notes'];
+
+export interface ReportShot {
+  number: string;
+  time: string;
+  score: string;
+  direction: string;
+  values: string[];
+  x_mm: number;
+  y_mm: number;
+}
+
+export interface ReportInput {
+  title: string;
+  version: string;
+  labels: Record<string, string>;
+  info: [string, string][];
+  target: PrintTarget;
+  projectile_mm: number;
+  shots: ReportShot[];
+  group: { mpi: [number, number] | null; spread: [number, number] | null; caption: string };
+  columns: string[];
+  series: { title: string; total: string; shots: ReportShot[] }[];
+  trend: { points: [number, number][]; average: [number, number][]; caption: string };
+  correlation: {
+    points: [number, number][];
+    line: [number, number][] | null;
+    caption: string;
+    x: string;
+    y: string;
+  };
+  notes: string[];
+}
+
+const PAGE = { width_mm: 210, height_mm: 297 };
+const MARGIN = 15;
+const FOOTER = 10;
+const LINE = 4.2;
+const TEXT = 3;
+const WIDTH = PAGE.width_mm - 2 * MARGIN;
+
+/** Pages with a cursor; a block that does not fit starts a new page. */
+class Layout {
+  pages: PrintPage[] = [];
+  private current: Primitive[] = [];
+  y = MARGIN;
+
+  constructor(private footer: (page: number) => string) {
+    this.newPage();
+  }
+
+  newPage() {
+    if (this.pages.length) this.finish();
+    this.current = [];
+    this.pages.push({ ...PAGE, primitives: this.current });
+    this.y = MARGIN;
+  }
+
+  private finish() {
+    const index = this.pages.length;
+    this.current.push({
+      kind: 'text',
+      x: MARGIN,
+      y: PAGE.height_mm - MARGIN / 2,
+      size: 2.4,
+      text: this.footer(index),
+      fill: 'grey',
+    });
+  }
+
+  done(): PrintPage[] {
+    this.finish();
+    return this.pages;
+  }
+
+  /** Makes room for `height` mm. */
+  need(height: number) {
+    if (this.y + height > PAGE.height_mm - MARGIN - FOOTER) this.newPage();
+  }
+
+  add(item: Primitive) {
+    this.current.push(item);
+  }
+
+  text(text: string, x = MARGIN, size = TEXT, fill: 'black' | 'grey' = 'black') {
+    this.need(LINE);
+    this.add({ kind: 'text', x, y: this.y + size * 0.8, size, text, fill });
+    this.y += Math.max(LINE, size * 1.4);
+  }
+
+  heading(text: string) {
+    this.need(LINE * 3);
+    this.y += LINE / 2;
+    this.text(text, MARGIN, 4.4);
+    this.add({
+      kind: 'line',
+      x1: MARGIN,
+      y1: this.y - 1,
+      x2: MARGIN + WIDTH,
+      y2: this.y - 1,
+      stroke: 'grey',
+      width: 0.2,
+    });
+  }
+}
+
+/** A target with shots, scaled to a square of `size` mm at (x, y). */
+function targetBlock(
+  input: ReportInput,
+  shots: ReportShot[],
+  x: number,
+  y: number,
+  size: number,
+  group?: ReportInput['group'],
+): Primitive[] {
+  const card = Math.max(input.target.card.width_mm, input.target.card.height_mm);
+  const scale = size / card;
+  const face = cardPrimitives(input.target, { style: 'full', outerRings: true, scale });
+  const at = (mx: number, my: number): [number, number] => [
+    x + (input.target.card.width_mm * scale) / 2 + mx * scale,
+    y + (input.target.card.height_mm * scale) / 2 - my * scale,
+  ];
+  const out: Primitive[] = [
+    {
+      kind: 'clip',
+      x,
+      y,
+      w: size,
+      h: size,
+      children: face.map((item) => shift(item, x, y)),
+    },
+  ];
+  const r = Math.max((input.projectile_mm * scale) / 2, 0.6);
+  for (const shot of shots) {
+    const [cx, cy] = at(shot.x_mm, shot.y_mm);
+    out.push({ kind: 'circle', cx, cy, r, fill: 'grey', stroke: 'black', width: 0.15 });
+  }
+  if (group?.spread) {
+    const [a, b] = group.spread.map((index) => shots[index]).filter(Boolean);
+    if (a && b) {
+      const [x1, y1] = at(a.x_mm, a.y_mm);
+      const [x2, y2] = at(b.x_mm, b.y_mm);
+      out.push({ kind: 'line', x1, y1, x2, y2, stroke: 'grey', width: 0.3 });
+    }
+  }
+  if (group?.mpi) {
+    const [cx, cy] = at(group.mpi[0], group.mpi[1]);
+    out.push({ kind: 'line', x1: cx - 2, y1: cy, x2: cx + 2, y2: cy, stroke: 'black', width: 0.3 });
+    out.push({ kind: 'line', x1: cx, y1: cy - 2, x2: cx, y2: cy + 2, stroke: 'black', width: 0.3 });
+  }
+  return out;
+}
+
+function shift(item: Primitive, dx: number, dy: number): Primitive {
+  switch (item.kind) {
+    case 'circle':
+      return { ...item, cx: item.cx + dx, cy: item.cy + dy };
+    case 'line':
+      return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+    case 'rect':
+    case 'text':
+      return { ...item, x: item.x + dx, y: item.y + dy };
+    case 'clip':
+      return {
+        ...item,
+        x: item.x + dx,
+        y: item.y + dy,
+        children: item.children.map((child) => shift(child, dx, dy)),
+      };
+  }
+}
+
+function table(layout: Layout, header: string[], rows: string[][]) {
+  const width = WIDTH / header.length;
+  const height = LINE * 0.85;
+  const row = (cells: string[], fill: 'black' | 'grey') => {
+    cells.forEach((cell, index) =>
+      layout.add({ kind: 'text', x: MARGIN + index * width, y: layout.y + 2.4, size: 2.6, text: cell, fill }),
+    );
+    layout.y += height;
+  };
+  layout.need(height * 2);
+  row(header, 'grey');
+  for (const cells of rows) {
+    // A table that continues on a new page repeats its header.
+    const page = layout.pages.length;
+    layout.need(height);
+    if (layout.pages.length !== page) row(header, 'grey');
+    row(cells, 'black');
+  }
+}
+
+/** A plot box with points, lines and a caption. */
+function plot(
+  layout: Layout,
+  title: string,
+  series: { points: [number, number][]; dots: boolean; dashed?: boolean }[],
+  caption: string,
+  axes: [string, string],
+) {
+  const height = 55;
+  layout.need(height + LINE * 3);
+  layout.text(title, MARGIN, 3.4);
+  const box = { x: MARGIN + 10, y: layout.y, w: WIDTH - 10, h: height };
+  layout.add({ kind: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, stroke: 'grey', width: 0.2 });
+  const all = series.flatMap((item) => item.points);
+  if (all.length) {
+    const xs = all.map((point) => point[0]);
+    const ys = all.map((point) => point[1]);
+    const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+    const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+    const px = (value: number) => box.x + 2 + ((value - x0) / (x1 - x0 || 1)) * (box.w - 4);
+    const py = (value: number) => box.y + box.h - 2 - ((value - y0) / (y1 - y0 || 1)) * (box.h - 4);
+    layout.add({ kind: 'text', x: MARGIN, y: box.y + 3, size: 2.4, text: format(y1), fill: 'grey' });
+    layout.add({ kind: 'text', x: MARGIN, y: box.y + box.h, size: 2.4, text: format(y0), fill: 'grey' });
+    layout.add({ kind: 'text', x: box.x, y: box.y + box.h + 3, size: 2.4, text: format(x0), fill: 'grey' });
+    layout.add({
+      kind: 'text',
+      x: box.x + box.w - 8,
+      y: box.y + box.h + 3,
+      size: 2.4,
+      text: format(x1),
+      fill: 'grey',
+    });
+    for (const item of series) {
+      item.points.forEach((point, index) => {
+        if (item.dots) {
+          layout.add({ kind: 'circle', cx: px(point[0]), cy: py(point[1]), r: 0.6, fill: 'black' });
+        } else if (index > 0 && !(item.dashed && index % 2 === 1)) {
+          const previous = item.points[index - 1];
+          layout.add({
+            kind: 'line',
+            x1: px(previous[0]),
+            y1: py(previous[1]),
+            x2: px(point[0]),
+            y2: py(point[1]),
+            stroke: item.dashed ? 'grey' : 'black',
+            width: 0.3,
+          });
+        }
+      });
+    }
+  }
+  layout.y += height + LINE;
+  layout.text(`${axes[0]} / ${axes[1]} · ${caption}`, MARGIN, 2.6, 'grey');
+}
+
+const format = (value: number) => String(Number(value.toFixed(2)));
+
+/** The report pages of the selected sections (FR-PAR-015). */
+export function reportPages(input: ReportInput, sections: ReadonlySet<ReportSection>): PrintPage[] {
+  const L = input.labels;
+  const layout = new Layout((page) => `${input.title} · ${L.page} ${page} · OOSST ${input.version}`);
+  layout.text(input.title, MARGIN, 6);
+  layout.y += 2;
+  if (sections.has('info')) {
+    layout.heading(L.info);
+    for (const [key, value] of input.info) {
+      layout.need(LINE);
+      layout.add({ kind: 'text', x: MARGIN, y: layout.y + 2.4, size: TEXT, text: key, fill: 'grey' });
+      layout.add({ kind: 'text', x: MARGIN + 45, y: layout.y + 2.4, size: TEXT, text: value, fill: 'black' });
+      layout.y += LINE;
+    }
+  }
+  if (sections.has('target')) {
+    layout.heading(L.target);
+    const size = 120;
+    layout.need(size + LINE * 2);
+    for (const item of targetBlock(
+      input,
+      input.shots,
+      MARGIN + (WIDTH - size) / 2,
+      layout.y,
+      size,
+      input.group,
+    ))
+      layout.add(item);
+    layout.y += size + 2;
+    layout.text(input.group.caption, MARGIN, 2.8, 'grey');
+  }
+  if (sections.has('series')) {
+    layout.heading(L.series);
+    for (const series of input.series) {
+      const size = 45;
+      layout.need(size + LINE * 4);
+      layout.text(`${series.title} · ${series.total}`, MARGIN, 3.4);
+      for (const item of targetBlock(input, series.shots, MARGIN, layout.y, size)) layout.add(item);
+      layout.y += size + 2;
+      table(
+        layout,
+        input.columns,
+        series.shots.map((shot) => [shot.number, shot.time, shot.score, shot.direction, ...shot.values]),
+      );
+      layout.y += LINE / 2;
+    }
+  }
+  if (sections.has('graphs')) {
+    layout.heading(L.graphs);
+    plot(
+      layout,
+      L.trend,
+      [
+        { points: input.trend.points, dots: true },
+        { points: input.trend.average, dots: false, dashed: true },
+      ],
+      input.trend.caption,
+      [L.shotNumber, L.score],
+    );
+    plot(
+      layout,
+      L.correlation,
+      [
+        { points: input.correlation.points, dots: true },
+        ...(input.correlation.line ? [{ points: input.correlation.line, dots: false }] : []),
+      ],
+      input.correlation.caption,
+      [input.correlation.x, input.correlation.y],
+    );
+  }
+  if (sections.has('notes')) {
+    layout.heading(L.notes);
+    if (input.notes.length === 0) layout.text(L.noNotes, MARGIN, TEXT, 'grey');
+    for (const note of input.notes) layout.text(note);
+  }
+  return layout.done();
+}

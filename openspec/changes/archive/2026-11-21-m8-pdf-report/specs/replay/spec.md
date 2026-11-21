@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-REP-007 Exports from Replay (CSV, PNG/SVG, PDF, .oosst)
-The system SHALL satisfy this requirement: Exports from Replay (CSV, PNG/SVG, PDF, `.oosst`).
+The History (replay) view SHALL offer every session export of FR-DATA-004 from its Export menu.
 
 Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
@@ -19,4 +19,4 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `oosst-spec/docs
 
 #### Scenario: PDF from Replay
 - **WHEN** the user exports the PDF report from History
-- **THEN** the export follows FR-PAR-015 (open: `m8-pdf-report`)
+- **THEN** the dialog of FR-PAR-015 asks for the sections and downloads the PDF
