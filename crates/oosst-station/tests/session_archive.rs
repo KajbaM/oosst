@@ -229,3 +229,88 @@ async fn fr_data_005_refused_files_change_nothing() {
     let (_, after) = json_request(port, "GET", "/api/v1/history/sessions", None).await;
     assert_eq!(before, after);
 }
+
+/// E2E-10 (docs/19 §5): export `.oosst`, delete the session, import it:
+/// identical data (shots, traces, metrics).
+#[tokio::test]
+async fn e2e_10_export_delete_import_gives_identical_data() {
+    let folder = folder("archive-e2e10");
+    let station = start(&folder, &["--simulate", SHOTS]).await;
+    let port = station.port;
+    let (status, _) = json_request(
+        port,
+        "PATCH",
+        "/api/v1/settings/app",
+        Some(json!({"session": {"discard_undo_s": 0}})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let id = record(port).await;
+    let detail = |port: u16, id: String| async move {
+        let (status, detail) =
+            json_request(port, "GET", &format!("/api/v1/history/sessions/{id}"), None).await;
+        (status, detail)
+    };
+    let (_, before) = detail(port, id.clone()).await;
+    let (_, metrics_before) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}/metrics"),
+        None,
+    )
+    .await;
+    let shots: Vec<u64> = before["snapshot"]["shots"]
+        .as_array()
+        .expect("shots")
+        .iter()
+        .filter_map(|shot| shot["number"].as_u64())
+        .collect();
+    let traces_path = format!(
+        "/api/v1/history/sessions/{id}/traces?shots={}",
+        shots
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let (_, traces_before) = json_request(port, "GET", &traces_path, None).await;
+    let (status, _, file) = raw(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}/export.oosst"),
+        &[],
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let (status, body) = json_request(
+        port,
+        "DELETE",
+        &format!("/api/v1/history/sessions/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while detail(port, id.clone()).await.0 != 404 {
+        assert!(Instant::now() < deadline, "session not deleted");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    let (status, answer) = import(port, &file, "").await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["status"], "imported");
+    let (_, after) = detail(port, id.clone()).await;
+    assert_eq!(after["snapshot"], before["snapshot"]);
+    assert_eq!(after["target"], before["target"]);
+    let (_, metrics_after) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}/metrics"),
+        None,
+    )
+    .await;
+    assert_eq!(metrics_after, metrics_before);
+    let (_, traces_after) = json_request(port, "GET", &traces_path, None).await;
+    assert_eq!(traces_after, traces_before);
+}

@@ -14,7 +14,22 @@ Result: 1 DONE, 16 PARTIAL, 22 MISSING (39 requirements).
 
 Paths: `core` = `crates/oosst-core/src`, `station` = `crates/oosst-station/src`, `web` = `web/src`.
 
-## Status per requirement
+## Status on 2026-11-21
+
+All requirements of this change are implemented and moved to the main specs, except these six. They stay here for an owner decision (see "Open questions before planning"):
+
+| Id | Why it is open |
+|---|---|
+| FR-CAL-008 | docs/10 §4.4 does not define the lens calibration step. |
+| FR-DET-004 | A new detector with accuracy criteria; scope decision. |
+| FR-PAR-013 | Q-PAR-1 (unit of the ballistic lead coefficient) is open. |
+| FR-PAR-020 | Experimental scores; scope decision. |
+| FR-SCO-007 | Priority C; docs/12 §5 says the finals hit/miss preset is not required for v1. |
+| FR-SHOT-014 | Needs live-fire recoil data that the simulator does not have. |
+
+Acceptance: 2.1 (E2E-10) passes. 2.2 (print at 100 % with a ruler) needs a human measurement. 2.3 and 2.4 need a review against Appendix B and the docs/03 checklist.
+
+## Status per requirement (2026-11-20, before the slices)
 
 | Id | Status | Evidence | Missing |
 |---|---|---|---|
