@@ -56,18 +56,20 @@ test('FR-SET-007 presets page lists built-in and custom presets', async ({ page,
   expect((await request.get(`/api/v1/presets/${id}`)).status()).toBe(404);
 });
 
-// FR-SET-007: Settings → Targets lists the built-in targets with a
-// rendered preview and has no editor control (FR-SCO-008 is M8).
+// FR-SET-007, FR-SCO-008: Settings → Targets lists the targets with a
+// rendered preview. Built-in targets are read-only: Copy and Export only.
 test('FR-SET-007 targets page lists built-in targets read-only', async ({ page, request }) => {
-  const targets = (await (await request.get('/api/v1/targets')).json()) as { id: string; name: string }[];
+  const targets = (
+    (await (await request.get('/api/v1/targets')).json()) as { id: string; name: string; source: string }[]
+  ).filter((target) => target.source === 'builtin');
   expect(targets.length).toBeGreaterThan(0);
   await openSettings(page);
   const band = page.locator('section.target-library');
   await expect(band.getByRole('heading', { name: 'Targets' })).toBeVisible();
-  const list = band.getByRole('list', { name: 'Built-in targets' });
-  await expect(list.getByRole('listitem')).toHaveCount(targets.length);
+  const list = band.getByRole('list', { name: 'Targets' });
+  await expect(list.locator('li[data-source="builtin"]')).toHaveCount(targets.length);
   for (const target of targets) {
-    const row = list.getByRole('listitem').filter({ hasText: target.name });
+    const row = list.locator('li[data-source="builtin"]').filter({ hasText: target.name });
     await expect(row).toContainText('READ-ONLY');
     const preview = row.getByRole('img', { name: `Preview of ${target.name}` });
     await expect(preview).toBeVisible();
@@ -87,9 +89,11 @@ test('FR-SET-007 targets page lists built-in targets read-only', async ({ page, 
       )
       .toBeGreaterThan(0);
   }
-  // No editor control: the section has no buttons and no inputs.
-  await expect(band.getByRole('button')).toHaveCount(0);
-  await expect(band.locator('input, select, textarea')).toHaveCount(0);
+  // A built-in row has Copy and Export, never Edit or Delete.
+  const builtin = list.locator('li[data-source="builtin"]').first();
+  await expect(builtin.getByRole('button', { name: /^Copy / })).toBeVisible();
+  await expect(builtin.getByRole('button', { name: /^Export / })).toBeVisible();
+  await expect(builtin.getByRole('button', { name: /^(Edit|Delete) / })).toHaveCount(0);
 });
 
 // FR-MOD-005: copy a built-in preset to a new name, find it in the New
@@ -249,4 +253,68 @@ test('FR-MOD-005 editor shows validation problems and the timeline preview', asy
   await expect(editor).toBeHidden();
   expect((await stored()).phases[0].windows.open_s).toBe(12);
   await request.delete(`/api/v1/presets/${id}`);
+});
+
+// FR-SCO-008: copy a built-in target in the editor, see the core
+// validation and the preview, edit the copy, export, delete and import it.
+test('FR-SCO-008 copy, edit, validate, export, delete and import a custom target', async ({
+  page,
+  request,
+}) => {
+  const suffix = randomUUID().slice(0, 8);
+  const name = `Club pistol ${suffix}`;
+  await openSettings(page);
+  const band = page.locator('section.target-library');
+  const list = band.getByRole('list', { name: 'Targets' });
+  await band.getByRole('button', { name: 'Copy 10 m Air Pistol' }).click();
+  const editor = band.getByRole('region', { name: /New target from/ });
+  await editor.getByLabel('Name').fill(name);
+  // A black diameter of 0 mm: the core refuses it and Save is disabled.
+  await editor.getByLabel('Black diameter (mm)').fill('0');
+  await expect(editor.getByRole('alert')).not.toHaveText('');
+  await expect(editor.getByRole('button', { name: 'Save target' })).toBeDisabled();
+  await expect(editor.getByRole('img', { name: 'Preview of the edited target' })).toBeVisible();
+  await editor.getByLabel('Black diameter (mm)').fill('59.5');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Save target' }).click();
+  await expect(editor).toHaveCount(0);
+  const row = list.locator('li[data-source="custom"]').filter({ hasText: name });
+  await expect(row).toContainText('CUSTOM · VERSION 1');
+
+  // The New session dialog offers the custom target.
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await page.getByRole('button', { name: 'New session' }).click();
+  await expect(page.locator('option', { hasText: name })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+
+  // Edit: remove the outer ring; the version grows.
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  const edit = band.getByRole('region', { name: `Edit ${name}` });
+  const rings = edit.getByRole('table', { name: 'Rings' }).locator('tbody tr');
+  const count = await rings.count();
+  await edit.getByRole('button', { name: `Remove ring ${count}` }).click();
+  await expect(rings).toHaveCount(count - 1);
+  await edit.getByRole('button', { name: 'Save target' }).click();
+  await expect(row).toContainText('CUSTOM · VERSION 2');
+
+  // Export, delete after the confirmation, import the exported file.
+  const download = page.waitForEvent('download');
+  await row.getByRole('button', { name: `Export ${name}` }).click();
+  const file = await download;
+  const exported = readFileSync(await file.path(), 'utf8');
+  expect((JSON.parse(exported) as { rings: unknown[] }).rings).toHaveLength(count - 1);
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await band.getByLabel('Import target file').setInputFiles({
+    name: file.suggestedFilename(),
+    mimeType: 'application/json',
+    buffer: Buffer.from(exported),
+  });
+  await expect(row).toHaveCount(1);
+  // Clean up the shared station.
+  const items = (await (await request.get('/api/v1/targets')).json()) as { id: string; name: string }[];
+  for (const item of items.filter((target) => target.name === name))
+    expect((await request.delete(`/api/v1/targets/${item.id}`)).status()).toBe(204);
 });

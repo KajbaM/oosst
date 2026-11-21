@@ -249,6 +249,12 @@ export default function App() {
       })
       // The list of the last read stays; the station checks the id at session.new.
       .catch(() => undefined);
+    // Settings → Targets can add or delete a custom target (FR-SCO-008).
+    requestJson<{ id: string; name: string }[]>('/api/v1/targets')
+      .then((items) => {
+        if (active) setTargets(items);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };

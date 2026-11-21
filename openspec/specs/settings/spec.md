@@ -118,7 +118,7 @@ Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `oosst-spec
 
 #### Scenario: Targets page
 - **WHEN** the user opens Settings → Targets
-- **THEN** the page lists the built-in targets as read-only with a rendered preview, and it has no editor control until FR-SCO-008 exists
+- **THEN** the page lists the built-in targets as read-only with a rendered preview and Copy and Export, and the custom targets with Edit and Delete (FR-SCO-008)
 
 ### Requirement: FR-SET-011 Settings import/export as JSON, validated
 The system SHALL export the station settings as one JSON file and SHALL validate an imported settings file completely before it applies any part of it.
