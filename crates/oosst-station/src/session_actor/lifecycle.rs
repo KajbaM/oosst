@@ -638,7 +638,7 @@ impl Actor {
 
 fn load_target(target_id: &str) -> Result<oosst_core::Target, String> {
     let json = crate::target_data(target_id).ok_or_else(|| "Unknown target id".to_owned())?;
-    serde_json::from_str(json).map_err(|error| error.to_string())
+    serde_json::from_str(&json).map_err(|error| error.to_string())
 }
 
 /// Dry-runs each command on a copy of the engine (A2: the UI shows what the

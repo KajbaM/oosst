@@ -524,6 +524,17 @@ pub fn progress_json(points_json: &str, grouping: &str) -> String {
     })())
 }
 
+/// Validates a target document with the core (FR-SCO-008, docs/07 §3) for
+/// the target editor: `{ok: true, result: {name}}` or `{ok: false, message}`.
+#[wasm_bindgen]
+pub fn validate_target_json(target_json: &str) -> String {
+    progress_answer(
+        oosst_core::Target::load(target_json)
+            .map(|target| serde_json::json!({ "name": target.name }))
+            .map_err(|error| error.to_string()),
+    )
+}
+
 /// Shots CSV of a session (FR-DATA-004, docs/16 §7). `input_json` is
 /// `{session, shots}` of `oosst_core::export::ShotsExport`.
 #[wasm_bindgen]

@@ -26,6 +26,7 @@ pub mod annotations;
 mod audio;
 pub mod calibration;
 pub mod correction;
+pub mod custom_targets;
 pub mod delay;
 pub mod equipment;
 pub mod exclusion;
@@ -249,6 +250,12 @@ enum Op {
     PresetUpdate(String, String, String),
     /// Delete a stored preset (FR-MOD-005).
     PresetDelete(String),
+    /// Store a new custom target: id, name, document (FR-SCO-008).
+    TargetCreate(String, String, String),
+    /// Replace a custom target: id, name, document (FR-SCO-008).
+    TargetUpdate(String, String, String),
+    /// Delete a custom target (FR-SCO-008).
+    TargetDelete(String),
     /// Store a paired client (FR-NET-003).
     PairedClient(paired::NewClient),
     /// Set `last_seen_utc` of a paired client: id, time.
@@ -589,6 +596,34 @@ impl HistoryWriter {
             .map(|deleted| deleted == Value::Bool(true))
     }
 
+    /// Stores a validated custom target and returns its row (FR-SCO-008).
+    pub async fn target_create(
+        &self,
+        id: String,
+        name: String,
+        json: String,
+    ) -> Result<Value, String> {
+        self.send(Op::TargetCreate(id, name, json)).await
+    }
+
+    /// Replaces a custom target; the version grows by 1. Returns `Null` for
+    /// an unknown id (FR-SCO-008).
+    pub async fn target_update(
+        &self,
+        id: String,
+        name: String,
+        json: String,
+    ) -> Result<Value, String> {
+        self.send(Op::TargetUpdate(id, name, json)).await
+    }
+
+    /// Deletes a custom target. Returns true when it existed (FR-SCO-008).
+    pub async fn target_delete(&self, id: String) -> Result<bool, String> {
+        self.send(Op::TargetDelete(id))
+            .await
+            .map(|deleted| deleted == Value::Bool(true))
+    }
+
     /// Stores a paired client with the hash of its token (FR-NET-003).
     pub async fn paired_client(&self, client: paired::NewClient) -> Result<(), String> {
         self.send(Op::PairedClient(client)).await.map(|_| ())
@@ -781,6 +816,13 @@ impl Writer {
                 mode_presets::update(&self.connection, id, name, json)
             }
             Op::PresetDelete(id) => mode_presets::delete(&self.connection, id),
+            Op::TargetCreate(id, name, json) => {
+                custom_targets::insert(&self.connection, id, name, json)
+            }
+            Op::TargetUpdate(id, name, json) => {
+                custom_targets::update(&self.connection, id, name, json)
+            }
+            Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
             Op::PairedClient(client) => paired::insert(&self.connection, client),
             Op::PairedSeen(id, utc) => paired::seen(&self.connection, id, utc),
             Op::PairedDelete(id) => paired::delete(&self.connection, id),

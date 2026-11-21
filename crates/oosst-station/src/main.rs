@@ -53,6 +53,8 @@ mod shooters_api;
 mod shot_decision;
 mod sim;
 mod sources;
+mod target_registry;
+mod targets_api;
 mod tray;
 mod wizard_api;
 mod ws;
@@ -159,6 +161,12 @@ async fn main() -> anyhow::Result<()> {
     hub.spawn_pump(events.subscribe());
     let (history_store, history_writer) =
         history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
+    // Custom targets resolve like built-ins (FR-SCO-008); a read error is
+    // visible in the log and the built-ins still work (A10).
+    match targets_api::load_registry(&history_store) {
+        Ok(count) => tracing::info!(count, "custom targets loaded"),
+        Err(error) => tracing::error!(%error, "custom targets not loaded"),
+    }
     tokio::spawn(session_actor::run_actor_with_history(
         command_rx,
         events.clone(),
@@ -608,8 +616,21 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             "/api/v1/devices/cameras/{id}/controls/{control_id}",
             put(camera_set_control),
         )
-        .route("/api/v1/targets", get(targets))
-        .route("/api/v1/targets/{id}", get(target))
+        .route(
+            "/api/v1/targets",
+            get(targets_api::list).post(targets_api::create),
+        )
+        .route(
+            "/api/v1/targets/import",
+            axum::routing::post(targets_api::import),
+        )
+        .route(
+            "/api/v1/targets/{id}",
+            get(targets_api::get)
+                .patch(targets_api::update)
+                .delete(targets_api::delete),
+        )
+        .route("/api/v1/targets/{id}/export", get(targets_api::export))
         .route(
             "/api/v1/session",
             get(session_api::session).post(session_api::new_session),
@@ -1233,7 +1254,7 @@ async fn camera_lock_scale(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let target_json = target_data(&request.target_id)
         .ok_or_else(|| (StatusCode::BAD_REQUEST, "Unknown target id".to_owned()))?;
-    let target: oosst_core::Target = serde_json::from_str(target_json)
+    let target: oosst_core::Target = serde_json::from_str(&target_json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     let calibration = camera::lock_scale(
         &id,
@@ -1281,38 +1302,6 @@ async fn camera_set_zero(
     serde_json::to_value(calibration)
         .map(Json)
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
-}
-
-async fn targets() -> Json<Value> {
-    Json(json!([
-        {"id":"issf_10m_air_pistol", "name":"10 m Air Pistol"},
-        {"id":"issf_10m_air_rifle", "name":"10 m Air Rifle"},
-        {"id":"issf_25m_precision_pistol", "name":"25 m Precision Pistol"},
-        {"id":"issf_25m_rapid_fire_pistol", "name":"25 m Rapid Fire Pistol"},
-        {"id":"issf_50m_rifle", "name":"50 m Rifle"}
-    ]))
-}
-
-async fn target(Path(id): Path<String>) -> Result<Json<Value>, StatusCode> {
-    let source = match id.as_str() {
-        "issf_10m_air_pistol" => {
-            include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json")
-        }
-        "issf_10m_air_rifle" => {
-            include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json")
-        }
-        "issf_25m_precision_pistol" => {
-            include_str!("../../../oosst-spec/data/targets/issf_25m_precision_pistol.json")
-        }
-        "issf_25m_rapid_fire_pistol" => {
-            include_str!("../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json")
-        }
-        "issf_50m_rifle" => include_str!("../../../oosst-spec/data/targets/issf_50m_rifle.json"),
-        _ => return Err(StatusCode::NOT_FOUND),
-    };
-    serde_json::from_str(source)
-        .map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 async fn history_sessions(
@@ -1516,7 +1505,15 @@ fn asset_response(path: &str) -> Response {
     }
 }
 
-fn target_data(id: &str) -> Option<&'static str> {
+/// The document of a built-in or a custom target (FR-SCO-001, FR-SCO-008).
+fn target_data(id: &str) -> Option<std::borrow::Cow<'static, str>> {
+    builtin_target(id)
+        .map(std::borrow::Cow::Borrowed)
+        .or_else(|| target_registry::get(id).map(|json| std::borrow::Cow::Owned(json.to_string())))
+}
+
+/// The bundled document of a built-in target.
+fn builtin_target(id: &str) -> Option<&'static str> {
     match id {
         "issf_10m_air_pistol" => Some(include_str!(
             "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"

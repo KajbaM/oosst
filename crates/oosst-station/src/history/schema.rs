@@ -31,6 +31,10 @@
 //! - Version 9: `annotation`, the notes and quick tags on a shot or at a
 //!   session time (docs/16 §4.3; FR-COACH-005). A downgrade does not read
 //!   the table.
+//! - Version 10: `target_definition`, the custom targets (docs/16 §4.2;
+//!   FR-SCO-008). The built-in targets stay in the application bundle. A
+//!   downgrade does not read the table; saved sessions keep their own copy
+//!   of the target.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{Map, Value};
@@ -39,7 +43,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 9;
+pub const LATEST_VERSION: u32 = 10;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -259,6 +263,9 @@ pub(super) fn migrate_to(
             7 => transaction.execute_batch(V7_PAIRED_CLIENT).map_err(error)?,
             8 => transaction.execute_batch(V8_MODE_PRESET).map_err(error)?,
             9 => transaction.execute_batch(V9_ANNOTATION).map_err(error)?,
+            10 => transaction
+                .execute_batch(V10_TARGET_DEFINITION)
+                .map_err(error)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -313,6 +320,15 @@ const V9_ANNOTATION: &str = "
         author_role TEXT NOT NULL CHECK(author_role IN ('shooter','coach','viewer')),
         client_name TEXT NOT NULL, text TEXT NOT NULL, created_utc TEXT NOT NULL);
     CREATE INDEX annotation_session ON annotation(session_id, created_utc);";
+
+/// Version 10: the custom targets (docs/16 §4.2, FR-SCO-008). `json` is the
+/// validated `oosst.target.v1` document; its `id` is the row id
+/// (`custom_<uuid>`). `version` starts at 1 and grows with each change.
+const V10_TARGET_DEFINITION: &str = "
+    CREATE TABLE target_definition (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, json TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version >= 1),
+        created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL);";
 
 /// Writes a consistent copy of the library before it is migrated.
 fn backup(connection: &Connection, path: &Path, from: u32) -> Result<(), String> {

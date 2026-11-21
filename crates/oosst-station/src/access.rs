@@ -165,6 +165,11 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ),
     ("GET", "/api/v1/targets", R),
     ("GET", "/api/v1/targets/{id}", R),
+    ("POST", "/api/v1/targets", C),
+    ("POST", "/api/v1/targets/import", C),
+    ("PATCH", "/api/v1/targets/{id}", C),
+    ("DELETE", "/api/v1/targets/{id}", C),
+    ("GET", "/api/v1/targets/{id}/export", R),
     ("GET", "/api/v1/session", R),
     // `session.new`; the handler also checks the command row.
     ("POST", "/api/v1/session", C),

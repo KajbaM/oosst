@@ -155,7 +155,7 @@ async fn start_wizard(
     let (params, width, height) =
         calibration_sync::wizard_base(state, &target_id).map_err(conflict)?;
     let target = crate::target_data(&target_id)
-        .and_then(|json| oosst_core::Target::load(json).ok())
+        .and_then(|json| oosst_core::Target::load(&json).ok())
         .ok_or_else(|| conflict("The session target has no target data"))?;
     let start = WizardRequest::Start(Box::new(WizardStart {
         step,

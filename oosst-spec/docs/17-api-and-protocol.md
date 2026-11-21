@@ -440,6 +440,7 @@ CRUD (`GET` list, `GET` one, `POST`, `PATCH`, `DELETE`) for:
 - `/api/v1/equipment`
 - `/api/v1/calibration-profiles` (including `GET …/{id}/versions`)
 - `/api/v1/targets` (built-ins are read-only)
+  *Implementation (2026-11-21, FR-SCO-008):* `GET /api/v1/targets` returns `[{id, name, source: "builtin"|"custom", version}]`, built-ins first. `GET /api/v1/targets/{id}` returns the document. `POST /api/v1/targets` and `POST /api/v1/targets/import` (coach, owner) store a new custom target with the id `custom_<uuid>` (201 with the row). `PATCH /api/v1/targets/{id}` applies a JSON merge patch and adds 1 to `version`. `DELETE /api/v1/targets/{id}` gives 204. `GET /api/v1/targets/{id}/export` gives the document as `<id>.json`. Each write passes the core validator; a refusal is 400 `invalid_args` with the core text in `details.problems`. A change or delete of a built-in gives 409 `conflict`, and so does a change or delete of the target of the created, running or paused session.
 - `/api/v1/presets`
 
 Shooters, implementation status (FR-PRO-001):

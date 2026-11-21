@@ -99,7 +99,7 @@ impl SimDevices {
     pub fn new(scenario: Scenario, path: PathBuf) -> Result<Arc<Self>, String> {
         let target_json = crate::target_data(&scenario.target_id)
             .ok_or_else(|| format!("Unknown scenario target {}", scenario.target_id))?;
-        let target = oosst_core::Target::load(target_json)
+        let target = oosst_core::Target::load(&target_json)
             .map_err(|error| format!("Target {}: {error:?}", scenario.target_id))?;
         let trajectory = Trajectory::new(&scenario, target.black.diameter_mm);
         let renderer = FrameRenderer::new(&scenario, &target);

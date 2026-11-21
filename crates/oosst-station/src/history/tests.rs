@@ -1217,8 +1217,8 @@ fn fr_coach_005_annotation_migration() {
     let version: u32 = c
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
-    assert_eq!(version, 9);
-    assert_eq!(LATEST_VERSION, 9);
+    // The store migrates to the latest version, through version 9.
+    assert_eq!(version, LATEST_VERSION);
     assert_eq!(
         count(&c, "SELECT count(*) FROM schema_migration WHERE version=9"),
         1
@@ -1843,5 +1843,33 @@ async fn fr_hist_001_session_list_has_shooter_and_fire_mode() {
     assert_eq!(sessions[0]["fire_mode"], "air");
     drop(writer);
     drop(store);
+    cleanup(&path);
+}
+
+/// FR-SCO-008, A12: the migration to version 10 adds `target_definition`
+/// (docs/16 §4.2). The version starts at 1; a custom target id is unique.
+#[test]
+fn fr_sco_008_target_definition_migration() {
+    let path = temp_path("target-migrate");
+    let mut c = Connection::open(&path).expect("v9");
+    schema::migrate_to(&mut c, &path, 0, 9).expect("v9");
+    drop(c);
+    let (_store, _writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v10");
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM schema_migration WHERE version=10"),
+        1
+    );
+    let insert = |id: &str, version: i64| {
+        c.execute(
+            "INSERT INTO target_definition(id,name,json,version,created_utc,updated_utc)
+             VALUES(?1,'Club','{}',?2,'2026-11-21T00:00:00Z','2026-11-21T00:00:00Z')",
+            params![id, version],
+        )
+    };
+    assert!(insert("custom_a", 1).is_ok());
+    assert!(insert("custom_b", 0).is_err());
+    assert!(insert("custom_a", 2).is_err());
+    drop(c);
     cleanup(&path);
 }

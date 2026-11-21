@@ -64,7 +64,7 @@ fn shot_target(shot: &ShotView, session_target_id: &str) -> Result<Option<Target
         return Ok(None);
     }
     crate::target_data(&shot.target_id)
-        .map(|json| serde_json::from_str(json).map_err(error))
+        .map(|json| serde_json::from_str(&json).map_err(error))
         .transpose()
 }
 

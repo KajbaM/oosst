@@ -107,6 +107,7 @@ The types use SQLite affinities. `id` columns are UUID v7, stored as TEXT, so th
 
 ### 4.2 Definitions
 **target_definition**: id, name, source (`builtin`\|`custom`), json (`07-targets-and-scoring.md` §3 schema), version.
+*Implementation (2026-11-21, FR-SCO-008, schema version 10):* only custom targets are rows (`id`, `name`, `json`, `version` from 1, `created_utc`, `updated_utc`); the built-in targets stay in the application bundle, so the table has no `source` column. The `json` is the validated document with `id` = the row id (`custom_<uuid>`). A saved session keeps its own copy in `session.target_json`.
 Built-ins live in the application bundle and are mirrored into this table read-only.
 
 **mode_preset**: id, name, source, json (`12-sessions-modes-and-workflow.md` schema).
