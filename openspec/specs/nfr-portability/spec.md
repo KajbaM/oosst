@@ -24,22 +24,34 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **THEN** the result satisfies the requirement text above
 
 ### Requirement: NFR-PORT-003 Any UVC camera with MJPEG, YUYV, GREY, NV12 or Y16 output works…
-The system SHALL satisfy this requirement: Any UVC camera with MJPEG, YUYV, GREY, NV12 or Y16 output works (`06-hardware-and-physical-setup.md`).
+The station SHALL get the luma plane of camera frames in the formats MJPEG, YUYV, GREY, NV12 and Y16 (`06-hardware-and-physical-setup.md`) through the one core luma extractor, and SHALL refuse a frame of another format with a clear message.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station decodes a V4L2 frame with the FourCC `MJPG`, `YUYV`, `GREY`, `NV12` or `Y16 `
+- **THEN** the luma plane equals the plane of the core extractor for that pixel format, the station decodes MJPEG first, and a Y16 frame uses the bit depth of `camera.y16_bits`
+
+#### Scenario: Unsupported or incomplete frame
+- **WHEN** a frame has the FourCC `RGB3`, or has fewer bytes than its mode needs
+- **THEN** the station refuses the frame with "The station does not support RGB3 frames" or "Camera returned an incomplete frame"
 
 ### Requirement: NFR-PORT-004 Linux arm64 and macOS builds are possible (no platform assumptions in…
-The system SHALL satisfy this requirement: Linux arm64 and macOS builds are *possible* (no platform assumptions in the core). Not release targets.
+`oosst-core` SHALL have no platform assumption: it SHALL compile for `wasm32-unknown-unknown` and give the same results there as natively. The station SHALL keep platform code behind `cfg(target_os)`, with a fallback adapter for a platform without a native adapter. Linux arm64 and macOS are not release targets.
 
 Priority: C (Could) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** `cargo xtask ci` runs
+- **THEN** it runs `cargo clippy -p oosst-core --target wasm32-unknown-unknown -- -D warnings`, and the gate fails for a warning or a build error of the core on that target
+
+#### Scenario: Native and wasm32 give the same results
+- **WHEN** the nightly workflow runs `cargo xtask crosscheck`
+- **THEN** the cross-check corpus gives the same report in the wasm32 build and in the native build, section by section, and the command fails for a difference
+
+#### Scenario: Platform without a native camera adapter
+- **WHEN** the station runs on an operating system other than Linux
+- **THEN** the camera adapter lists no camera, and each camera call fails with a message such as "Native camera capture is not implemented for this platform"
 
 ### Requirement: NFR-PORT-005 Exported .oosst files open on any supported OS and, later, in…
 The system SHALL satisfy this requirement: Exported `.oosst` files open on any supported OS and, later, in browser-only analysis mode.

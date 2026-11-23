@@ -15,13 +15,17 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **THEN** the result satisfies the requirement text above
 
 ### Requirement: NFR-INST-002 Starting the app opens the UI in the default browser automatically
-The system SHALL satisfy this requirement: Starting the app opens the UI in the default browser automatically. A clear console or tray message shows the URL.
+The station SHALL open its local URL in the default browser when it is ready, unless `--no-open` is given, and SHALL print the URL on the console.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the user starts `oosst-station` without options
+- **THEN** the options have `open_browser` true (the schema default of `station.open_browser`), the station prints `OOSST station ready at http://127.0.0.1:<port>/ (listening on <address>)`, and it opens that URL with `xdg-open` on Linux
+
+#### Scenario: No browser
+- **WHEN** the user starts the station with `--no-open`, or the browser does not open
+- **THEN** the station does not open a browser, or it logs a warning that tells the user to open the URL manually, and it still serves the UI
 
 #### Scenario: Tray indicator
 - **WHEN** the station runs on a Linux desktop with a status tray
@@ -37,19 +41,27 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **THEN** the result satisfies the requirement text above
 
 ### Requirement: NFR-INST-004 Updates are manual (download new version)
-The system SHALL satisfy this requirement: Updates are manual (download new version). DB migrations run automatically, with a backup taken first.
+The station SHALL have no automatic update function: the user installs a new version. A new version SHALL back up and migrate an older library automatically when it opens it.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a new station version opens a library of an older schema version
+- **THEN** it writes `backups/pre-migration-v<old>.db` next to the library before the first migration, then it runs each migration in one transaction with its `user_version` change, and the stored sessions stay readable
+
+#### Scenario: Older station and newer library
+- **WHEN** a station opens a library with a schema version above its latest version
+- **THEN** it refuses the library with "Install a newer station. No changes made", and the file does not change
 
 ### Requirement: NFR-INST-005 Linux
-The system SHALL satisfy this requirement: Linux: a clear diagnostic when camera or audio permissions are missing (`video`/`audio` groups).
+On Linux the station SHALL check if the user is a member of the `video` and `audio` groups, and SHALL show the missing groups with the command that adds them.
 
 Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station process on Linux is not a member of the `video` and `audio` groups of `/etc/group`
+- **THEN** `station.permissions` of `GET /api/v1/diagnostics` has `missing` `["video", "audio"]` and the hint "Join the groups with `sudo usermod -aG video,audio <user>`, then log out and log in again.", the station logs the hint at start, and the Diagnostics view shows it
+
+#### Scenario: No missing group
+- **WHEN** the process is a member of both groups, or the system has no group of that name
+- **THEN** the check has no hint, and a group that the system does not have has the value `null`
