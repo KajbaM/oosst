@@ -73,7 +73,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `oosst-spec/docs/0
 - **THEN** the summary shows metric averages and group statistics per series and for the session
 
 ### Requirement: FR-SES-005 Shot kinds and statuses, the out_of_window flag with the phase policy…
-The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag with the phase policy: `flag` keeps the score, `zero` counts 0 and keeps the real score, and `reject` creates no shot. In free training the sighter toggle SHALL mark the next shots as sighters.
+The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero` or `reject`). In free training the sighter toggle SHALL mark the next shots as sighters.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
