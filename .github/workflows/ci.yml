@@ -29,6 +29,9 @@ jobs:
       - run: cargo xtask ci
       # docs/19 §1 web gates: prettier, eslint, typecheck, vitest.
       - run: cargo xtask web
+      # NFR-SEC-005: known vulnerabilities of the shipped web packages.
+      - if: runner.os == 'Linux'
+        run: npm audit --omit=dev --prefix web
       # docs/20 M1: oosst-core line coverage >= 85 %.
       - if: runner.os == 'Linux'
         run: cargo xtask coverage
