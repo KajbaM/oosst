@@ -175,6 +175,30 @@ pub struct Guard {
     pub stats: Arc<StationStats>,
 }
 
+/// The Content-Security-Policy of every answer (NFR-SEC-003): only the
+/// station's own scripts, styles, images and connections. `wasm-unsafe-eval`
+/// lets the browser compile the core WASM module; inline styles are needed
+/// by the chart library and by computed positions.
+pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; \
+    font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+/// Adds the security headers to an accepted answer (NFR-SEC-003).
+pub fn protect(headers: &mut HeaderMap) {
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        axum::http::HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        axum::http::HeaderValue::from_static("no-referrer"),
+    );
+}
+
 /// Axum middleware applying [`Policy::check`] to every request. An
 /// accepted request has the policy in its extensions.
 pub async fn guard(State(guard): State<Guard>, mut request: Request, next: Next) -> Response {
@@ -182,7 +206,9 @@ pub async fn guard(State(guard): State<Guard>, mut request: Request, next: Next)
     match policy.check(request.method(), request.headers()) {
         Ok(()) => {
             request.extensions_mut().insert(policy);
-            next.run(request).await
+            let mut response = next.run(request).await;
+            protect(response.headers_mut());
+            response
         }
         Err(rejection) => {
             guard.stats.security_rejected(rejection);
@@ -211,6 +237,19 @@ pub async fn guard(State(guard): State<Guard>, mut request: Request, next: Next)
 mod tests {
     use super::*;
     use axum::http::HeaderValue;
+
+    #[test]
+    fn nfr_sec_003_answers_have_a_strict_content_security_policy() {
+        let mut map = HeaderMap::new();
+        protect(&mut map);
+        let csp = map[header::CONTENT_SECURITY_POLICY].to_str().expect("text");
+        assert!(csp.starts_with("default-src 'self';"));
+        assert!(csp.contains("object-src 'none'"));
+        assert!(csp.contains("frame-ancestors 'none'"));
+        assert!(!csp.contains("'unsafe-eval'"));
+        assert!(!csp.contains("script-src 'self' 'unsafe-inline'"));
+        assert_eq!(map[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
 
     fn headers(pairs: &[(header::HeaderName, &str)]) -> HeaderMap {
         let mut map = HeaderMap::new();
