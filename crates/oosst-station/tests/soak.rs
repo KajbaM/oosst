@@ -4,8 +4,8 @@
 //! not accumulate (p95 at the end ≤ 1.1 × p95 at the start).
 //!
 //! The test is ignored in the normal run. The duration is
-//! `OOSST_SOAK_SECONDS` (default 1800 s, the CI soak; the nightly run sets
-//! 7200 s). Run it in release mode:
+//! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
+//! hand; the nightly run sets 7200 s). Run it in release mode:
 //! `OOSST_SOAK_SECONDS=7200 cargo test --release -p oosst-station --test soak -- --ignored`.
 
 mod common;
@@ -154,9 +154,9 @@ async fn nfr_rel_soak_memory_drops_and_latency_stay_bounded() {
         rss_end.saturating_sub(rss_start)
     );
     assert_eq!(drops, 0, "pipeline drops in track mode");
-    // A small floor keeps a sub-millisecond p95 from failing on noise.
+    // docs/19 §2.7: no accumulating latency, p95 at the end ≤ 1.1 × p95 at the start.
     assert!(
-        p95_end <= (p95_start * 1.1).max(p95_start + 0.5),
+        p95_end <= p95_start * 1.1,
         "latency accumulates: p95 {p95_start:.2} → {p95_end:.2} ms"
     );
     for (index, (aims, gaps)) in counters.iter().enumerate() {
