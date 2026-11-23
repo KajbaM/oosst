@@ -1,0 +1,124 @@
+## MODIFIED Requirements
+
+### Requirement: FR-LIVE-001 Live target rendered exactly from its definition, with zoom modes
+The Live view SHALL draw the target card, the black and the ring circles from the diameters of the target definition, and SHALL offer the zoom modes `fit_card`, `fit_scoring`, `fit_black` (default), `fit_9` and `auto`, plus a manual zoom.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the user selects the zoom modes `fit_card`, `fit_scoring`, `fit_black` and `auto` on the 10 m air pistol target
+- **THEN** `fit_scoring` gives the zoom 1, `fit_card` a zoom below 1 and `fit_black` a zoom above 2, and `auto` zooms in for a tight hold and out to below 1.5 for a hold of ±60 mm
+
+#### Scenario: Double-click on a ring
+- **WHEN** the user double-clicks outside the rings in the mode `fit_scoring`, then double-clicks the centre of the target
+- **THEN** the double-click outside the rings keeps the mode `fit_scoring`, and the double-click on the centre zooms to ring 10 (zoom above 10, mode `manual`)
+
+#### Scenario: Rubber-band zoom
+- **WHEN** the user drags a rectangle on the live target
+- **THEN** the view zooms to that rectangle with a smooth animation, and a double-click on the background resets the zoom
+
+#### Scenario: Live shot on the live trace
+- **WHEN** the user creates a free-training session and selects Simulate shot
+- **THEN** the session is RUNNING, the shot table has 1 row, and the shot position is equal to the aim sample at the shot time
+
+### Requirement: FR-LIVE-002 Incremental live trace with colour modes, explicit gaps and dashed…
+The Live view SHALL draw the live trace one sample at a time with the selected colour mode, SHALL break the trace at a pause, a tracking loss or a sequence gap, SHALL draw interpolated pieces dashed, solid or hidden, and SHALL keep the trace until the next episode starts. The ghost trace option SHALL show the previous trace.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** 41 aim samples arrive, a shot at 2.0 s follows, 30 more samples arrive, and the aim then stays outside the canvas for `trace.outside_hold_ms` (1500 ms) and comes back
+- **THEN** the trace has 41 points in green before the shot, 71 points in the five time colours after the shot, it keeps these 71 points while the aim waits to leave the canvas, and the next episode starts a new trace at the first sample after the return
+
+#### Scenario: Ghost trace
+- **WHEN** a new episode starts after a shot and "Ghost trace" is on
+- **THEN** the canvas also draws the 71 points of the previous trace, and the ghost goes away when the user clears "Ghost trace" or after the next shot
+
+#### Scenario: Explicit gaps
+- **WHEN** the core trace gets a path break, a sequence gap or an episode end
+- **THEN** the samples on the two sides of the break are not connected, and a reset clears the trace
+
+#### Scenario: Interpolated pieces
+- **WHEN** 80 samples arrive with one missing sample in each 8 and one sample with the `INTERP_JOIN` flag
+- **THEN** the canvas has 11 interpolated segments, and "Interpolated pieces" `solid` draws more trace pixels than `dashed`, and `dashed` more than `hidden`
+
+#### Scenario: Trace smoothing setting
+- **WHEN** the user enables trace smoothing
+- **THEN** the live trace draws the smoothed polyline from the core and the raw samples stay unchanged
+
+#### Scenario: On-target glow
+- **WHEN** the aim point is inside the 10.0 zone and on_target_glow is on
+- **THEN** the target shows the glow, and the glow stops when the aim point leaves the 10.0 zone
+
+### Requirement: FR-LIVE-003 Last-shot card, series strip and classic-column shot table (column…
+The Live view SHALL show a last-shot card with the score, the inner-ten badge, the direction and the aiming time, a series strip with the series total, and a shot table with the Classic columns. Each browser SHALL store its column choice in `oosst.v1.view.live.columns`.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the live session has the shots 10.4 and 10.6 (inner ten), and the metrics of shot 2 have the aiming time 4.2 s
+- **THEN** the last-shot card shows "10.6", the X badge, "↙" with "8h" and "4.20", the series strip has 2 shots with the total "21.0" and 1 inner ten, and the shot table has the columns No, D, R, Ts, 10.0%, 10a0%, S1mm/s, S2mm/s and DAmm
+
+#### Scenario: Column choice per browser
+- **WHEN** the user adds the column X in "Shot table columns" and then selects "Classic columns"
+- **THEN** the X column shows and `oosst.v1.view.live.columns` contains `"x"`, and "Classic columns" removes the X column again
+
+#### Scenario: Last-shot card shows the display number
+- **WHEN** the newest valid shot has display_number 3 and record number 4
+- **THEN** the last-shot card shows "#03" and the live panel shows "AT SHOT 03"
+
+#### Scenario: Series strip after undo
+- **WHEN** the user undoes the last shot of the current series
+- **THEN** the series strip shows one shot less and the series total drops by the score of that shot
+
+### Requirement: FR-LIVE-004 Distance mode for reading from the shooting position
+The Live view SHALL have a distance mode (F2 or the Distance mode button) that shows the last score at 72 px or larger, the series total and the timer, with the target canvas at 60 % or more of the screen width and no page scroll.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the last shot is 10.5 at the elapsed time 65 s on a 1600 × 900 screen and the user presses F2
+- **THEN** the "Distance view" region shows "10.5" with a font size of 72 px or more and "01:05", the target canvas is at least 60 % of the screen width, the page does not scroll, and the Distance mode button closes the view
+
+### Requirement: FR-LIVE-006 Controls
+The Live view SHALL show the session controls that the session state allows: Start and Cancel in CREATED, Undo shot, Sighters on/off, Preview, Next phase, Pause session or Resume, and End session.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the user selects Pause session, Resume and End session in a running free-training session
+- **THEN** the status changes to PAUSED, RUNNING and ENDED
+
+#### Scenario: Undo from the controls
+- **WHEN** the user selects "Undo shot" (E2E-04)
+- **THEN** the last valid shot is deleted, the shot shows in the deleted rows, and the audit log has an `undo` entry
+
+#### Scenario: Controls follow the session actions
+- **WHEN** the snapshot actions allow `sighter` or `next_phase`
+- **THEN** the controls show "Sighters off" or "Sighters on" with `aria-pressed`, or "Next phase", and the buttons send `session.sighter` or `session.phase.next`
+
+### Requirement: FR-LIVE-007 Calibration nudge pad
+The Live view SHALL have a calibration nudge pad (shortcut K) that moves the zero by the selected step in four directions, sets a numeric zero, and sends the change with the selected scope to `POST /api/v1/session/zero`.
+
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the user presses K, selects "Nudge up", sets the step 2 mm and the scope `series`, presses Shift+ArrowRight, then enters the zero −1.25 / 3 mm and selects "Set zero"
+- **THEN** the station gets a nudge `up` of 0.5 mm with the scope `from_now`, a nudge `right` of 2 mm with the scope `series`, and a `set` change to (−1.25, 3); the pad shows "0.00 / 0.50 mm", "2.00 / 0.50 mm" and "-1.25 / 3.00 mm", and `oosst.v1.view.calibration.nudge_step_mm` is 2
+
+#### Scenario: Large zero change
+- **WHEN** the station answers a zero change with `large` true
+- **THEN** the "Zero changed" toast is a warning that tells the user to do the calibration again
+
+### Requirement: FR-LIVE-008 On-target glow and running aiming-time counter
+The Live view SHALL show the on-target glow (option `display.on_target_glow`) while the aim point is inside the 10.0 zone, and the live control window SHALL show the running aiming time "Aiming T" from the core live metrics.
+
+Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the aim point moves within ±1 mm of the centre of the 10 m air pistol target, then moves to (20, 5) mm, and the user then clears "On-target glow"
+- **THEN** the canvas has `data-on-target` true and glow pixels, then `data-on-target` false and no glow pixels, and with the option off the glow does not show inside the 10.0 zone
+
+#### Scenario: Running aiming time
+- **WHEN** a live trace is in progress before a shot
+- **THEN** the live control window shows "Aiming T" in seconds from the core metric `aiming_time_s` of the trace, and the value freezes at the shot

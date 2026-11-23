@@ -6,13 +6,13 @@ Requirements for sessions. Migrated from `oosst-spec/docs`. Narrative detail sta
 ## Requirements
 
 ### Requirement: FR-SES-001 Sessions never start automatically
-The system SHALL satisfy this requirement: Sessions never start automatically. A New session dialog with presets and overrides.
+The station SHALL create a session only when a client confirms the New session dialog (`POST /api/v1/session`) with a preset and overrides. A preset with `start: auto` SHALL start the session at that creation; any other preset SHALL wait in CREATED for Start.
 
 Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a client creates a session with the default preset, and another client creates a session with the preset `issf_10m_ap_qualification`
+- **THEN** the default preset is `free_training` and its session is `running` at once, and the qualification session is `created` with Start and Cancel available
 
 #### Scenario: New session takes all overrides
 - **WHEN** the user starts a session with a shooter, an equipment profile, a discipline, a fire mode and a projectile override
@@ -22,58 +22,86 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `oosst-spe
 - **WHEN** the station starts or a device reconnects
 - **THEN** no session is created until the user confirms the New session dialog
 
+#### Scenario: Refused setup creates no session
+- **WHEN** a client sends `POST /api/v1/session` with an unknown shooter, an archived shooter, an unknown equipment id, an unknown discipline id or the fire mode `laser`
+- **THEN** the station answers 400 or 422 with the reason, and `GET /api/v1/session` still has the status `idle`
+
 ### Requirement: FR-SES-002 Lifecycle CREATED / RUNNING / PAUSED / ENDED / RECOVERED (terminal)
-The system SHALL satisfy this requirement: Lifecycle CREATED / RUNNING / PAUSED / ENDED / RECOVERED (terminal). Cancel from CREATED; discard = deferred delete with confirmation and undo.
+The session engine SHALL allow only the transitions of docs/12 §2 between CREATED, RUNNING, PAUSED, ENDED and RECOVERED. Cancel SHALL be possible only from CREATED. Discard SHALL need a confirmation and SHALL delete the session only after a 10 s undo window.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a client sends End or Resume in CREATED, Start or Cancel in RUNNING, or Pause in PAUSED
+- **THEN** the engine refuses each command with an invalid-transition error, and Start, Pause, Resume and End in this order give ENDED
+
+#### Scenario: Cancel from CREATED
+- **WHEN** the user cancels a session in CREATED
+- **THEN** the session status becomes `idle`, the session id is cleared, the stored session is deleted, and Start is refused
+
+#### Scenario: Discard with undo window
+- **WHEN** the user discards an ended session without the confirmation, then with the confirmation, then selects Undo before 10 s
+- **THEN** the station refuses the first discard, the second gives the status `discarded` with the delete time 10 s later, and Undo gives `ended` again; a discard that is not undone deletes the session after 10 s, and Undo is then refused
+
+#### Scenario: Recovered status
+- **WHEN** a paused session is marked recovered after a crash
+- **THEN** the status is RECOVERED, and the open pause ends at the time of the mark
 
 ### Requirement: FR-SES-003 Pause rejects shots (reason paused) and stops the session and phase…
-The system SHALL satisfy this requirement: Pause rejects shots (reason `paused`) and stops the session and phase timers.
+While a session is paused, the engine SHALL reject each shot with the reason `paused` and SHALL stop the session active time and the phase timer. The setting `session.pause_stops_timer` false, or the preset, SHALL keep the phase timer running.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a 10 m air pistol qualification is paused at 100 s of the match phase for 3600 s, and a shot arrives while it is paused
+- **THEN** the shot is rejected with `paused`, the remaining phase time stays at 4410 s, the active time stays at 100 s, the phase ends at 8110 s, and the summary has 1 `paused` rejection, the active time 4510 s, the paused time 3600 s and the non-conformity "paused timed match"
+
+#### Scenario: Pause in the live view (E2E-05)
+- **WHEN** the user selects Pause session and the simulator fires a shot
+- **THEN** the station answers 409 with `paused`, the session has no shot and 1 `paused` rejection, the Rejected shots list shows `paused`, and `elapsed_us` and the shown clock do not change until Resume
+
+#### Scenario: Timers keep running when configured
+- **WHEN** `session.pause_stops_timer` is false and the session is paused during the match phase
+- **THEN** shots are still rejected with `paused`, and the phase ends by time at the unchanged phase end
 
 ### Requirement: FR-SES-004 End-of-session summary
-The system SHALL satisfy this requirement: End-of-session summary. Discard with a 10 s undo toast.
+When a session ends, the Live view SHALL show the End of session summary with the totals per shot kind, the group statistics and the metric averages. Discard in the summary SHALL show a toast with Undo for 10 s.
 
 Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a free-training session with 10 shots ends, the user selects Discard session in the summary and then Undo discard in the toast "Session discarded" (E2E-01)
+- **THEN** the dialog "End of session summary" shows the practice total, the toast shows the Undo button, and after Undo the session is `ended` again
 
 #### Scenario: Summary shows metrics and group statistics
 - **WHEN** the user ends a session
 - **THEN** the summary shows metric averages and group statistics per series and for the session
 
 ### Requirement: FR-SES-005 Shot kinds and statuses, the out_of_window flag with the phase policy…
-The system SHALL satisfy this requirement: Shot kinds and statuses, the `out_of_window` flag with the phase policy (flag/zero/reject), and the sighter toggle in free training.
+The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag with the phase policy: `flag` keeps the score, `zero` counts 0 and keeps the real score, and `reject` creates no shot. In free training the sighter toggle SHALL mark the next shots as sighters.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a 25 m precision stage gets a shot at 190 s before the series window opens, with the policy `flag`, `zero` or `reject`
+- **THEN** with `flag` the shot has `out_of_window` and a sixth shot in the five-shot window has `out_of_window` and counts 9, with `zero` the shot has `out_of_window`, status valid, the counted values 0 and the real score 7, and with `reject` the engine creates no shot and counts one `out_of_window` rejection
+
+#### Scenario: Sighter toggle in free training
+- **WHEN** the user switches the sighter toggle on before a shot and off before the next shot in free training
+- **THEN** the first shot is sighter number 1 and the second is practice number 2, and in a match preset the toggle is refused
 
 #### Scenario: Excluded status is produced
 - **WHEN** the user excludes a shot from statistics
 - **THEN** the shot gets status excluded, it does not count in totals or statistics, it stays visible in the shot list, the user can include it again, and each change writes an audit entry
 
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
-The system SHALL satisfy this requirement: Undo, restore and delete with audit. Display renumbering.
+The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a free-training session has 12 shots, the user deletes shot 3, presses Undo and then restores shot 3
+- **THEN** the delete writes a `delete` audit entry, shot 3 has no number and shot 4 becomes number 3, Undo deletes shot 12, a second delete of shot 12 and a restore of a shot that is not deleted are refused, and after the restore shot 11 is number 11 again
 
 #### Scenario: Undo renumbers the next shot
 - **WHEN** a session has practice shots 1, 2 and 3, the user presses Undo, and the shooter fires one more shot
@@ -92,13 +120,13 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `oosst-spec/docs/0
 - **THEN** the button name contains the number that the row shows, and the button name of a deleted row identifies the shot without a display number
 
 ### Requirement: FR-SES-007 Series assignment and series totals
-The system SHALL satisfy this requirement: Series assignment and series totals.
+The engine SHALL give each shot a `series_index`: one series per window in windowed phases, else `floor((n−1)/series_size) + 1` over the valid shots of the phase. The engine SHALL make one series row with the totals for each series.
 
 Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a 10 m air pistol qualification gets 60 match shots after the sighting phase
+- **THEN** shot 11 has `series_index` 2 and `number_in_series` 1, there are 6 series rows of 10 shots, and the match phase ends by shot count
 
 #### Scenario: Series follow the session actor
 - **WHEN** the user deletes a shot in the first series of 10 shots
@@ -109,22 +137,26 @@ Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `oosst-spec/docs/0
 - **THEN** the statistics group the shots by the configured series size, as before
 
 ### Requirement: FR-SES-009 Crash recovery (RECOVERED status, no shot loss)
-The system SHALL satisfy this requirement: Crash recovery (RECOVERED status, no shot loss).
+After a crash, the station SHALL give the interrupted session the status `recovered` at the next start and SHALL keep every shot that it published before the crash.
 
 Priority: M (Must) · Milestone: M4 · Ref: 14 §10 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station process is killed with SIGKILL during a simulator session, in three rounds, and the station starts again
+- **THEN** each interrupted session has the status `recovered`, each shot published with `shot.created` is stored with the same score, the stored trace ends at most 1 s before the last published sample, and `PRAGMA integrity_check` gives `ok`
 
 ### Requirement: FR-SES-010 Session timer showing active time
-The system SHALL satisfy this requirement: Session timer showing active time.
+The Live view SHALL show the session time as the active time from the core (`elapsed_us`), which does not include pauses.
 
 Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the user pauses a running session for 1.5 s and then resumes it (E2E-05)
+- **THEN** `elapsed_us` and the shown session clock do not change during the pause, and `elapsed_us` increases again after Resume
+
+#### Scenario: Active time in the summary
+- **WHEN** a session was active for 4510 s and paused for 3600 s
+- **THEN** the session summary has the active time 4510 s and the paused time 3600 s
 
 ### Requirement: FR-SES-008 Session title, notes, tags and conditions
 The system SHALL satisfy this requirement: Session title, notes, tags and conditions.
