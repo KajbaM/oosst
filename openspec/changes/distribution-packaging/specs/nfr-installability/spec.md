@@ -11,7 +11,7 @@ Priority: M (Must) · Milestone: M9 · Ref: 14, 16 §2 · Origin: project owner 
 
 #### Scenario: Version
 - **WHEN** the user runs `oosst-station --version`
-- **THEN** it prints the release version and the core version, for example `oosst-station 1.0.0 (core 1.0.0)`
+- **THEN** it prints the release version, the core version and the library schema version, for example `oosst-station 1.0.0 (core 1.0.0, library schema 10)`
 
 ### Requirement: NFR-INST-007 Release artifacts per platform
 Each release SHALL publish, per supported platform, the artifacts of the packaging table (Linux: AppImage, `.deb`, `.tar.gz`; Windows: `.zip`, `.msi`), each with a SHA-256 checksum, an SBOM and the third-party licence notices.
@@ -27,7 +27,7 @@ Priority: M (Must) · Milestone: M9 · Ref: 20 M9 · Origin: project owner reque
 - **THEN** the install adds a desktop entry and an icon, and the removal keeps the data directory
 
 ### Requirement: NFR-INST-008 Upgrades keep the data and refuse downgrades
-A new version SHALL open the data directory of an older version, back up the database and migrate it. An older version SHALL refuse a newer database with a message that names both versions.
+A new version SHALL open the data directory of an older version, back up the database and migrate it. An older version SHALL refuse a newer database with a message that names the schema version of the database and the highest schema version that it reads.
 
 Priority: M (Must) · Milestone: M9 · Ref: 16 §2, A12 · Origin: project owner request, 2026-11-20
 
@@ -37,4 +37,4 @@ Priority: M (Must) · Milestone: M9 · Ref: 16 §2, A12 · Origin: project owner
 
 #### Scenario: Downgrade
 - **WHEN** version 1.0.0 starts on a database of version 1.1.0
-- **THEN** it does not open the database and shows "This data was written by OOSST 1.1.0. Install 1.1.0 or newer."
+- **THEN** it does not open the database and shows "The history database has schema version 11; this station reads versions up to 10. Install a newer station. No changes made" (the database stores its schema version, not the release that wrote it)

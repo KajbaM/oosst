@@ -262,7 +262,7 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
             "uptime_s": stats.started.elapsed().as_secs_f64(),
-            // Device groups on Linux (NFR-INST-006); null elsewhere.
+            // Device groups on Linux (NFR-INST-005); null elsewhere.
             "permissions": crate::permissions::linux(),
         },
         "session": session,

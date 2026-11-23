@@ -1,4 +1,4 @@
-//! Linux device permissions (NFR-INST-006, distribution-packaging decision
+//! Linux device permissions (NFR-INST-005, distribution-packaging decision
 //! 4). OOSST installs no udev rule: UVC cameras and ALSA devices belong to
 //! the `video` and `audio` groups. The diagnostic tells the user which
 //! group is missing and the exact command to join it. Pure parsing with
@@ -66,7 +66,7 @@ mod tests {
     const GROUPS: &str = "root:x:0:\naudio:x:29:pulse\nvideo:x:44:\nana:x:1000:\n";
 
     #[test]
-    fn nfr_inst_006_member_of_both_groups_needs_no_hint() {
+    fn nfr_inst_005_member_of_both_groups_needs_no_hint() {
         let value = check("Name:\toosst\nGroups:\t29 44 1000\n", GROUPS, "ana");
         assert_eq!(value["video"], true);
         assert_eq!(value["audio"], true);
@@ -74,7 +74,7 @@ mod tests {
     }
 
     #[test]
-    fn nfr_inst_006_missing_group_gives_the_command() {
+    fn nfr_inst_005_missing_group_gives_the_command() {
         let value = check("Groups:\t1000\n", GROUPS, "ana");
         assert_eq!(value["missing"], json!(["video", "audio"]));
         assert_eq!(

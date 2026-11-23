@@ -41,7 +41,7 @@ pub struct Options {
 pub enum Parsed {
     Run(Options),
     Help,
-    /// `--version` (NFR-INST-008).
+    /// `--version` (NFR-INST-006).
     Version,
 }
 

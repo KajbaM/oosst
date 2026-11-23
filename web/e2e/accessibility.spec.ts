@@ -77,21 +77,25 @@ test('M9 accessibility: the check finds an unnamed control', async ({ page }) =>
   expect(await unnamed(page)).toContain('button.probe-unnamed');
 });
 
-test('M9 accessibility: the keyboard reaches New session, shows the focus ring and opens the dialog', async ({
+test('M9 accessibility: the keyboard reaches the Settings tab, shows the focus ring and opens it', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByRole('tab', { name: 'Live' }).click();
   await page.locator('body').click({ position: { x: 2, y: 2 } });
+  // The tabs of the top bar are always present, also while a session runs.
   let found = false;
   for (let step = 0; step < 60 && !found; step += 1) {
     await page.keyboard.press('Tab');
-    found = await page.evaluate(() => (document.activeElement?.textContent ?? '').includes('New session'));
+    found = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute('role') === 'tab' &&
+        document.activeElement.textContent?.trim() === 'Settings',
+    );
   }
   expect(found).toBe(true);
   const outline = await page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineStyle);
   expect(outline).toBe('solid');
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('Session name')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Camera setup' })).toBeVisible();
 });
