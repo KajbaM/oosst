@@ -14,7 +14,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 - **THEN** the new trace starts at the first sample after the return, the replay stops, and the replay position is cleared
 
 ### Requirement: FR-PAR-002 Colour-interval model
-The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have the presets "OOSST default" and "classic". The option `display.trace_heading_ms` (default 0 = off, maximum 500) SHALL draw the newest part of the live trace at double width.
+The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have the presets "OOSST default" and "classic".
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
 

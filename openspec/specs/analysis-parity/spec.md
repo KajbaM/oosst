@@ -19,7 +19,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 - **THEN** the new trace starts at the first sample after the return, the replay stops, and the replay position is cleared
 
 ### Requirement: FR-PAR-002 Colour-interval model
-The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have the presets "OOSST default" and "classic". The option `display.trace_heading_ms` (default 0 = off, maximum 500) SHALL draw the newest part of the live trace at double width.
+The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have the presets "OOSST default" and "classic".
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
 
@@ -42,6 +42,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/doc
 #### Scenario: Invalid custom colours
 - **WHEN** a custom interval has begin_ms not below end_ms, or a colour that is not a hex colour
 - **THEN** the core validation refuses the colour model
+
+#### Scenario: Trace heading
+- **WHEN** `display.trace_heading_ms` is above 0 (default 0 = off, maximum 500)
+- **THEN** the newest part of the live trace of that length is drawn at double width
 
 ### Requirement: FR-PAR-003 Zoom shortcuts
 The Live view SHALL zoom to a ring with the number keys (1 to ring 1 … 9 to ring 9, 0 to ring 10), to a ring on a double-click on it, and to a rectangle with Shift + drag. A double-click on the background or Esc SHALL reset the zoom. The browser option "Smooth zoom" (`oosst.v1.view.live.smooth_zoom`, default on) SHALL animate the zoom change.
