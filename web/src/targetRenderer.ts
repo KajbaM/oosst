@@ -63,10 +63,14 @@ export function drawTargetFace(
       context.stroke();
     }
   }
-  if (target.id === 'issf_10m_air_rifle' || target.id === 'issf_50m_rifle') {
+  // The white centre dot comes from the definition (`white_center_dot`,
+  // docs/07 §3), with the 10-ring diameter as in the target print tool, so a
+  // custom target draws as defined.
+  const ten = target.rings.find((ring) => ring.score === 10);
+  if (target.white_center_dot && ten) {
     context.fillStyle = options.paper;
     context.beginPath();
-    context.arc(centerX, centerY, (target.inner_ten.reference_diameter_mm * scale) / 2, 0, Math.PI * 2);
+    context.arc(centerX, centerY, (ten.diameter_mm * scale) / 2, 0, Math.PI * 2);
     context.fill();
   }
 }

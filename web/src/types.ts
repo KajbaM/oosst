@@ -6,6 +6,8 @@ export interface Target {
   inner_ten: { reference_diameter_mm: number };
   card: { width_mm: number; height_mm: number };
   default_projectile_diameter_mm: number;
+  /** A white dot of the 10-ring size in the black (docs/07 §3). */
+  white_center_dot?: boolean;
 }
 
 export type ShotKind = 'match' | 'sighter' | 'practice' | 'calibration';
