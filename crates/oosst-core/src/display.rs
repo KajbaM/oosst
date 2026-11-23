@@ -148,7 +148,14 @@ impl DisplaySettings {
         if !["auto", "fixed"].contains(&self.speed_scale.as_str()) {
             return Err("Invalid speed scale");
         }
-        if !self.speed_max_rings_s.is_finite() || !(0.5..=100.0).contains(&self.speed_max_rings_s) {
+        // The range of `display.speed_max_rings_per_s` in the schema (A3).
+        if !self.speed_max_rings_s.is_finite()
+            || Settings::validate_leaf(
+                "display.speed_max_rings_per_s",
+                &serde_json::json!(self.speed_max_rings_s),
+            )
+            .is_err()
+        {
             return Err("Invalid speed color range");
         }
         if !self.max_trace_s.is_finite() || !(0.0..=MAX_TRACE_S_LIMIT).contains(&self.max_trace_s) {

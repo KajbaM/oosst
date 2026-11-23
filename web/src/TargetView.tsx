@@ -111,6 +111,7 @@ const pauseBounds = boundsAt('live.auto_replay.pause_ms');
 const speedPctBounds = boundsAt('live.auto_replay.speed_pct');
 const lineWidthBounds = boundsAt('display.trace_line_width_px');
 const headingBounds = boundsAt('display.trace_heading_ms');
+const speedBounds = boundsAt('display.speed_max_rings_per_s');
 const loopCodec = jsonCodec(
   (value): value is LoopWindow =>
     typeof value === 'object' &&
@@ -1190,13 +1191,14 @@ export default function TargetView({
                   aria-label={t('target.speedColorMaximumRings')}
                   data-setting-key="display.speed_max_rings_per_s"
                   type="number"
-                  min="0.5"
-                  max="100"
+                  min={speedBounds.min}
+                  max={speedBounds.max}
                   step="0.5"
                   value={display.speed_max_rings_s}
                   onChange={(event) => {
                     const value = Number(event.target.value);
-                    if (value >= 0.5 && value <= 100) setDisplay({ speed_max_rings_s: value });
+                    if (value >= speedBounds.min && value <= speedBounds.max)
+                      setDisplay({ speed_max_rings_s: value });
                   }}
                 />
               </label>
