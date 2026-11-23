@@ -6,55 +6,99 @@ Requirements for nfr reliability. Migrated from `oosst-spec/docs`. Narrative det
 ## Requirements
 
 ### Requirement: NFR-REL-001 No accepted shot is ever lost on crash or power loss after…
-The system SHALL satisfy this requirement: **No accepted shot is ever lost** on crash or power loss after `shot.created` is sent. Trace loss ≤ 1 s.
+The station SHALL commit each accepted shot to the library before it sends `shot.created`, so a crash or a power loss after `shot.created` loses no shot. A crash SHALL lose at most 1 s of trace.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station process is killed with SIGKILL while a simulator session records, at three different moments of the flush cycle, and the station starts again after each kill
+- **THEN** each interrupted session is `recovered`, each shot that the station published with `shot.created` is stored with the same `score_tenths`, the stored trace ends at most 1 s before the last published aim sample, each published sample inside the stored spans is stored with the same time and position, and `PRAGMA integrity_check` is `ok`
+
+#### Scenario: Durable commits
+- **WHEN** the station opens the library
+- **THEN** it sets `PRAGMA journal_mode=WAL` and `PRAGMA synchronous=FULL`, and it publishes nothing of a command that the library did not commit
 
 ### Requirement: NFR-REL-002 A 2-hour soak at 250 fps with 2 clients shows no degradation…
-The system SHALL satisfy this requirement: A 2-hour soak at 250 fps with 2 clients shows no degradation (`19-testing-and-quality.md` §2.7).
+A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7).
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the nightly workflow runs the ignored test `nfr_rel_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` at 250 fps with 2 WebSocket clients
+- **THEN** after the warm-up the resident memory grows by less than 50 MB, `camera.performance.pipeline_drops` is 0, the aim latency p95 at the end is at most 1.1 × the p95 at the start, and each client receives more than 50 aim messages per second and no `gap` message
 
 ### Requirement: NFR-REL-003 Camera and microphone disconnects are detected within 1 s
-The system SHALL satisfy this requirement: Camera and microphone disconnects are detected within 1 s. Recovery is automatic on reconnect, with controls re-applied.
+The station SHALL detect a camera or microphone disconnect within 1 s of the last data, SHALL show it in the diagnostics, SHALL open the device again automatically, and SHALL apply the stored camera controls again after the reopen.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the simulator injects a camera disconnect of 3 s during a camera session, after the user set the camera control Brightness to 200
+- **THEN** `camera.link.status` of `GET /api/v1/diagnostics` is `lost` with `last_detection_ms` at most 1000 and a `last_error` that contains "disconnected", then `connected` with `recoveries` 1, and Brightness is 200 again
+
+#### Scenario: Microphone disconnect
+- **WHEN** the simulator injects a microphone disconnect of 3 s
+- **THEN** `audio.link.status` is `lost` with `last_detection_ms` at most 1000, `audio.running` is false with an error that starts with "Microphone lost", and then the station runs the same microphone again with `recoveries` 1
+
+#### Scenario: Stalled microphone
+- **WHEN** the microphone delivers no audio for 2 s without an error
+- **THEN** the station marks it `lost` after 500 ms to 1000 ms with "Microphone lost: no audio for 500 ms", recovers it, and the session stays running through all faults
 
 ### Requirement: NFR-REL-004 A slow or disconnected client never affects the pipeline or other…
-The system SHALL satisfy this requirement: A slow or disconnected client never affects the pipeline or other clients. Gaps are always explicit.
+The station SHALL send each client from its own bounded queue. A slow or disconnected client SHALL NOT block the pipeline or delay the other clients. The station SHALL report each loss to a client with an explicit `gap` message.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** one client does not read while the hub ingests 1000 aim samples and a shot, with a client queue of 4096 bytes
+- **THEN** the other client receives `seq` 1 to 1000 and the shot without a gap, and the slow client receives `gap` with `reason` `slow_client`, `from_seq` 1 and the `dropped` count, then the newest aim samples and the shot
+
+#### Scenario: Drops are counted
+- **WHEN** the station drops messages of a slow client
+- **THEN** `dropped_events` and the `dropped` value of that client in the hub diagnostics are equal to the dropped count
+
+#### Scenario: Hub lag
+- **WHEN** the hub loses messages before it can number them
+- **THEN** it reserves a `seq` for the loss and sends each client `gap` with `reason` `hub_lagged` and the lost count
+
+#### Scenario: Disconnected client
+- **WHEN** a browser client is offline for 5 s and connects again (E2E-03)
+- **THEN** it receives contiguous aim sequences without a gap, or an explicit `gap` with `reason` `expired` when the replay buffer no longer holds the missed messages
 
 ### Requirement: NFR-REL-005 Corrupted or incompatible imports are rejected with a clear message,…
-The system SHALL satisfy this requirement: Corrupted or incompatible imports are rejected with a clear message, without partial writes (transactional import).
+The station SHALL check an imported file completely before it writes, SHALL refuse a corrupted or incompatible file with a message that says why, and SHALL leave the library and the settings unchanged after a refusal.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the user imports a session file that is not a database, an OOSST file without a session, or a file of a newer schema version with `POST /api/v1/history/import`
+- **THEN** the station answers 400 `invalid_args` with a message that starts with "Refused session file: " (for the newer file it tells the user to install a newer station), and the session list does not change
+
+#### Scenario: Session import is one transaction
+- **WHEN** the station accepts a session file
+- **THEN** it copies the session and all its rows in one transaction
+
+#### Scenario: Invalid settings file
+- **WHEN** the user imports a settings file with an invalid setting and an invalid preset, or with an unknown `schema`
+- **THEN** the station answers 400 `invalid_args` with each problem in `details.problems` (with the prefix `settings:`, `presets[0]:` or `schema:`), and the settings and the custom presets do not change
 
 ### Requirement: NFR-REL-006 Automatic daily database backup (7 kept)
-The system SHALL satisfy this requirement: Automatic daily database backup (7 kept). Restore works through the UI.
+The station SHALL write an automatic backup of the library each day, SHALL keep the newest 7 automatic backups, and SHALL let the owner restore a backup from the Data page.
 
 Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station starts, or it runs on a day that has no automatic backup
+- **THEN** it writes `backups/oosst-<UTC stamp>-auto.db` next to the library with `VACUUM INTO` within one hour, and logs a failed backup and tries again in the next hourly check
+
+#### Scenario: Seven automatic backups
+- **WHEN** the backup folder has 9 automatic backups and 1 manual backup
+- **THEN** the prune deletes the 2 oldest automatic backups and keeps the manual backup
+
+#### Scenario: Restore through the UI
+- **WHEN** the owner selects "Restore the backup of …" on the Data page and confirms the restore while no session is open
+- **THEN** the station writes a safety backup, the library has the content of the backup, and the page shows "The backup is restored."
+
+#### Scenario: Restore refused
+- **WHEN** a session is open, or the backup name is not a backup of the list (for example `../oosst.db`)
+- **THEN** the station answers 409, or 404, and the library does not change
