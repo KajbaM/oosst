@@ -178,7 +178,9 @@ pub fn check_file(path: &Path) -> Result<String, String> {
         .pragma_query_value(None, "application_id", |row| row.get(0))
         .map_err(error)?;
     if version == 0 || application != schema::APPLICATION_ID {
-        return Err(refused("not an OOSST session file"));
+        return Err(refused(
+            "not an OOSST session file. Select a .oosst file that the History Export menu made",
+        ));
     }
     schema::migrate(&mut connection, path, version)?;
     let ids: Vec<String> = connection
@@ -191,7 +193,7 @@ pub fn check_file(path: &Path) -> Result<String, String> {
     match ids.as_slice() {
         [id] => Ok(id.clone()),
         _ => Err(refused(&format!(
-            "the file has {} sessions, not 1",
+            "the file has {} sessions, not 1. Export the session again from History",
             ids.len()
         ))),
     }
