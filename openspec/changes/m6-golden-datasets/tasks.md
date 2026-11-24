@@ -15,7 +15,7 @@
 
 ## 4. Golden gate
 
-- [ ] 4.1 Add `cargo xtask golden` with the D5 comparison and run it from `cargo xtask ci`. Verify: a changed expected position fails the gate.
+- [x] 4.1 Add `cargo xtask golden` with the D5 comparison and run it from `cargo xtask ci`. Verify: a changed expected position fails the gate.
 - [ ] 4.2 Record `testdata/golden/synthetic_ap10_steady` with expected values from the scenario ground truth. Verify: `cargo xtask golden` passes.
 
 ## 5. Spec and docs

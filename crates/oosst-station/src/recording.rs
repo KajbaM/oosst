@@ -28,8 +28,12 @@ pub struct RecorderTap {
     samples: ArrayQueue<f32>,
     pub dropped_frames: AtomicU64,
     pub dropped_samples: AtomicU64,
-    /// Session time of the first sample and the sample rate.
-    audio_origin: OnceLock<(i64, u32)>,
+    /// Sample index of the first sample and the sample rate.
+    audio_first: OnceLock<(u64, u32)>,
+    /// Session time of the first sample. The worker maps it again every
+    /// 0.1 s, so the value follows the converged audio clock model.
+    audio_start_us: std::sync::atomic::AtomicI64,
+    audio_count: AtomicU64,
 }
 
 impl Default for RecorderTap {
@@ -39,7 +43,9 @@ impl Default for RecorderTap {
             samples: ArrayQueue::new(SAMPLE_QUEUE),
             dropped_frames: AtomicU64::new(0),
             dropped_samples: AtomicU64::new(0),
-            audio_origin: OnceLock::new(),
+            audio_first: OnceLock::new(),
+            audio_start_us: std::sync::atomic::AtomicI64::new(0),
+            audio_count: AtomicU64::new(0),
         }
     }
 }
@@ -52,13 +58,24 @@ impl RecorderTap {
         }
     }
 
-    /// Called by the audio worker for each sample in order. `origin` gives
-    /// the session time of this sample and the rate; it runs once.
-    pub fn push_sample(&self, value: f32, origin: impl FnOnce() -> (i64, u32)) {
-        self.audio_origin.get_or_init(origin);
+    /// Called by the audio worker for each sample in order, with its index
+    /// and the rate. `map` gives the session time of a sample index with the
+    /// current clock model; it runs for the first sample every 0.1 s.
+    pub fn push_sample(&self, value: f32, index: u64, rate: u32, map: impl FnOnce(u64) -> i64) {
+        let (first, rate) = *self.audio_first.get_or_init(|| (index, rate));
+        let count = self.audio_count.fetch_add(1, Ordering::Relaxed);
+        if count.is_multiple_of(u64::from(rate / 10).max(1)) {
+            self.audio_start_us.store(map(first), Ordering::Relaxed);
+        }
         if self.samples.force_push(value).is_some() {
             self.dropped_samples.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// Session time of the first sample and the rate, after the recording.
+    pub fn audio_origin(&self) -> Option<(i64, u32)> {
+        let (_, rate) = *self.audio_first.get()?;
+        Some((self.audio_start_us.load(Ordering::Relaxed), rate))
     }
 }
 
@@ -119,6 +136,7 @@ pub fn write_dataset(
     folder: &Path,
     duration: Duration,
     info: &RecordingInfo,
+    to_session_us: impl Fn(i64) -> i64,
 ) -> Result<Manifest, String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let mut frames = FrameWriter::create(&folder.join("frames.raw.zst"))?;
@@ -139,7 +157,10 @@ pub fn write_dataset(
     }
     drain(&mut frames, &mut samples)?;
     let count = frames.finish()?;
-    let (audio_start_us, audio_rate) = tap.audio_origin.get().copied().unwrap_or((0, 48_000));
+    // The audio worker maps sample indexes to the audio service clock; the
+    // frames use the session clock (A7).
+    let (audio_epoch_us, audio_rate) = tap.audio_origin().unwrap_or((0, 48_000));
+    let audio_start_us = to_session_us(audio_epoch_us);
     crate::dataset_io::write_flac(&folder.join("audio.flac"), &samples, audio_rate)?;
     let dropped_frames = tap.dropped_frames.load(Ordering::Relaxed);
     let dropped_samples = tap.dropped_samples.load(Ordering::Relaxed);
@@ -246,6 +267,27 @@ pub async fn record_raw(
             .unwrap_or(Value::Null),
         created_utc: crate::history::utc_from_unix_ms(now_ms),
     };
+    // Session time 0 as an instant, to map the audio clock (A7).
+    let (reply, origin) = tokio::sync::oneshot::channel();
+    state
+        .commands
+        .send(crate::Command::ClockOrigin(reply))
+        .await
+        .map_err(|_| "the session actor stopped".to_owned())?;
+    let session_origin = origin
+        .await
+        .map_err(|_| "the session actor stopped".to_owned())?
+        .ok_or("the session clock does not run")?;
+    let audio = std::sync::Arc::clone(&state.audio);
+    let to_session_us = move |epoch_us: i64| {
+        let at = audio.instant_at(epoch_us);
+        match at.checked_duration_since(session_origin) {
+            Some(after) => i64::try_from(after.as_micros()).unwrap_or(i64::MAX),
+            None => {
+                -i64::try_from(session_origin.duration_since(at).as_micros()).unwrap_or(i64::MAX)
+            }
+        }
+    };
     let tap = std::sync::Arc::new(RecorderTap::default());
     state
         .camera_settings
@@ -256,12 +298,14 @@ pub async fn record_raw(
         .recorder
         .store(Some(std::sync::Arc::clone(&tap)));
     let folder = record.out.clone();
+    let truth_folder = record.out.clone();
     let duration = Duration::from_secs_f64(record.duration_s);
     let writer_tap = std::sync::Arc::clone(&tap);
-    let result =
-        tokio::task::spawn_blocking(move || write_dataset(&writer_tap, &folder, duration, &info))
-            .await
-            .map_err(|error| error.to_string());
+    let result = tokio::task::spawn_blocking(move || {
+        write_dataset(&writer_tap, &folder, duration, &info, to_session_us)
+    })
+    .await
+    .map_err(|error| error.to_string());
     state.camera_settings.recorder.store(None);
     state.audio.recorder.store(None);
     // End the recording session; a refusal only leaves it running until exit.
@@ -275,7 +319,66 @@ pub async fn record_raw(
         )
         .await;
     }
-    result?
+    let manifest = result??;
+    // A synthetic recording also gets `truth.json`: the expected outputs
+    // from the scenario ground truth, not from the implementation (docs/19
+    // §3.2). It becomes `expected.json` of a golden dataset after review.
+    if let Some(simulator) = state.camera_settings.simulator() {
+        let origin = crate::sim::api::session_origin_us(&state, simulator)
+            .await
+            .ok_or("the session clock does not run")?;
+        let frames = crate::dataset_io::read_frames(&truth_folder.join("frames.raw.zst"))?;
+        let (first, last) = match (frames.first(), frames.last()) {
+            (Some(first), Some(last)) => (first.t_us, last.t_us),
+            _ => (0, 0),
+        };
+        let truth = truth_of(&simulator.truth(None), origin, first, last);
+        let text = serde_json::to_string_pretty(&truth).map_err(|error| error.to_string())?;
+        std::fs::write(truth_folder.join("truth.json"), text)
+            .map_err(|error| format!("truth.json: {error}"))?;
+    }
+    Ok(manifest)
+}
+
+/// The expected outputs of the own shots of a scenario that fall inside the
+/// recorded frames, on the dataset clock. A shot within 0.5 s of either
+/// end is left out: its decision depends on frames that the dataset may
+/// not hold.
+pub fn truth_of(
+    truth: &oosst_core::simulator::truth::GroundTruth,
+    session_origin_us: i64,
+    first_us: i64,
+    last_us: i64,
+) -> oosst_core::dataset::Expected {
+    let inside = |t_us: i64| t_us >= first_us + 500_000 && t_us <= last_us - 500_000;
+    let shots: Vec<_> = truth
+        .shots
+        .iter()
+        .filter(|shot| inside(shot.t_us - session_origin_us))
+        .collect();
+    oosst_core::dataset::Expected {
+        schema: oosst_core::dataset::EXPECTED_SCHEMA.to_owned(),
+        core_version: oosst_core::VERSION.to_owned(),
+        shots: shots
+            .iter()
+            .map(|shot| oosst_core::dataset::ExpectedShot {
+                t_us: shot.t_us - session_origin_us,
+                x_mm: shot.x_mm,
+                y_mm: shot.y_mm,
+                score_tenths: shot.score_tenths.unwrap_or(0),
+            })
+            .collect(),
+        sound_events: shots
+            .iter()
+            .map(|shot| oosst_core::dataset::ExpectedSound {
+                t_us: shot.onset_us - session_origin_us,
+                accepted: true,
+                reason: None,
+            })
+            .collect(),
+        episodes: 0,
+        tolerances: oosst_core::dataset::Tolerances::synthetic(),
+    }
 }
 
 /// `oosst-station replay <DIR> --emit <FILE>` (FR-DATA-009, docs/19 §3.2):
@@ -404,9 +507,15 @@ mod tests {
         }
         assert_eq!(tap.dropped_frames.load(Ordering::Relaxed), 3);
         assert_eq!(tap.frames.pop().map(|record| record.seq), Some(3));
-        tap.push_sample(0.5, || (1_000, 48_000));
-        tap.push_sample(0.25, || (9_999, 1));
-        assert_eq!(tap.audio_origin.get(), Some(&(1_000, 48_000)));
+        tap.push_sample(0.5, 100, 48_000, |index| index as i64 * 10);
+        tap.push_sample(0.25, 101, 1, |_| 9_999);
+        assert_eq!(tap.audio_origin(), Some((1_000, 48_000)));
+        // Every 4800 samples the first index is mapped again.
+        for index in 102..(100 + 4800) {
+            tap.push_sample(0.0, index, 48_000, |_| 0);
+        }
+        tap.push_sample(0.0, 4900, 48_000, |first| first as i64 * 10 + 7);
+        assert_eq!(tap.audio_origin(), Some((1_007, 48_000)));
     }
 
     #[test]
@@ -417,18 +526,19 @@ mod tests {
             tap.push_frame(record(seq));
         }
         for n in 0..4800 {
-            tap.push_sample((n as f32 / 4800.0) - 0.5, || (-2_000, 48_000));
+            tap.push_sample((n as f32 / 4800.0) - 0.5, n, 48_000, |_| -2_000);
         }
         let info = RecordingInfo {
             target_id: "issf_10m_air_pistol".to_owned(),
             created_utc: "2026-11-24T10:00:00Z".to_owned(),
             ..RecordingInfo::default()
         };
-        let manifest =
-            write_dataset(&tap, &folder, Duration::from_millis(50), &info).expect("dataset");
+        let manifest = write_dataset(&tap, &folder, Duration::from_millis(50), &info, |us| us + 5)
+            .expect("dataset");
         assert_eq!(manifest.frames, 10);
         assert!(manifest.complete);
-        assert_eq!(manifest.audio_start_us, -2_000);
+        // The audio clock maps to the session clock.
+        assert_eq!(manifest.audio_start_us, -1_995);
         let frames =
             crate::dataset_io::read_frames(&folder.join("frames.raw.zst")).expect("frames");
         assert_eq!(frames.len(), 10);

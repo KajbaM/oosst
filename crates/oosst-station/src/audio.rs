@@ -1152,12 +1152,12 @@ impl Worker {
         // `record-raw` (FR-DATA-009): the bounded tap never waits (A4).
         if let Some(tap) = queues.recorder.load().as_ref() {
             let processor = &self.processor;
-            tap.push_sample(sample.value, || {
-                (
-                    processor.onset_us(sample.index),
-                    u32::try_from(processor.rate).unwrap_or(48_000),
-                )
-            });
+            tap.push_sample(
+                sample.value,
+                sample.index,
+                u32::try_from(processor.rate).unwrap_or(48_000),
+                |index| processor.onset_us(index),
+            );
         }
         let found = self.processor.process(run, sample.value, sample.index);
         // `audio.env.v1` (FR-DATA-003): a full queue drops the oldest

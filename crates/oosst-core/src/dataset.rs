@@ -259,6 +259,87 @@ pub struct Expected {
     pub tolerances: Tolerances,
 }
 
+/// True when the score changes inside ±`tolerance_mm` of the distance of
+/// (x, y) from the centre (docs/19 §3.3 "not on a 0.1 boundary").
+pub fn near_boundary(target: &crate::Target, x_mm: f64, y_mm: f64, tolerance_mm: f64) -> bool {
+    let r = libm::hypot(x_mm, y_mm);
+    let (ux, uy) = if r > 0.0 {
+        (x_mm / r, y_mm / r)
+    } else {
+        (1.0, 0.0)
+    };
+    let score_at = |radius: f64| {
+        crate::score_shot(
+            target,
+            ux * radius,
+            uy * radius,
+            target.default_projectile_diameter_mm,
+        )
+        .map(|score| score.score_tenths)
+        .ok()
+    };
+    score_at((r - tolerance_mm).max(0.0)) != score_at(r + tolerance_mm)
+}
+
+/// The differences of a replay against `expected.json` (docs/19 §3.3):
+/// the same shot count; each shot within the time and position
+/// tolerances of `expected`; the score exact unless the expected position
+/// is within the position tolerance of a 0.1 boundary (then ±1 tenth);
+/// and the same sound decisions in order. An empty list passes.
+pub fn compare(
+    expected: &Expected,
+    actual: &Expected,
+    target: Option<&crate::Target>,
+) -> Vec<String> {
+    let tolerance = &expected.tolerances;
+    let mut out = Vec::new();
+    if expected.shots.len() != actual.shots.len() {
+        out.push(format!(
+            "{} shots where {} are expected",
+            actual.shots.len(),
+            expected.shots.len()
+        ));
+    }
+    for (index, (want, got)) in expected.shots.iter().zip(&actual.shots).enumerate() {
+        let number = index + 1;
+        let dt = (got.t_us - want.t_us).abs();
+        if dt > tolerance.shot_time_us {
+            out.push(format!("shot {number}: time differs by {dt} µs"));
+        }
+        let distance = libm::hypot(got.x_mm - want.x_mm, got.y_mm - want.y_mm);
+        // A NaN position (no aim point) is a difference too.
+        if distance.is_nan() || distance > tolerance.position_mm {
+            out.push(format!(
+                "shot {number}: position differs by {distance:.4} mm"
+            ));
+        }
+        let boundary = target.is_some_and(|target| {
+            near_boundary(target, want.x_mm, want.y_mm, tolerance.position_mm)
+        });
+        let score_diff = (i32::from(got.score_tenths) - i32::from(want.score_tenths)).abs();
+        if score_diff > i32::from(boundary) {
+            out.push(format!(
+                "shot {number}: score {} where {} is expected",
+                got.score_tenths, want.score_tenths
+            ));
+        }
+    }
+    let decisions = |events: &[ExpectedSound]| -> Vec<(bool, Option<String>)> {
+        events
+            .iter()
+            .map(|event| (event.accepted, event.reason.clone()))
+            .collect()
+    };
+    if decisions(&expected.sound_events) != decisions(&actual.sound_events) {
+        out.push(format!(
+            "sound decisions {:?} where {:?} are expected",
+            decisions(&actual.sound_events),
+            decisions(&expected.sound_events)
+        ));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,5 +429,78 @@ mod tests {
             expected
         );
         assert_eq!(Tolerances::real().position_mm, 0.1);
+    }
+
+    fn sample() -> Expected {
+        Expected {
+            schema: EXPECTED_SCHEMA.to_owned(),
+            core_version: String::new(),
+            shots: vec![ExpectedShot {
+                t_us: 1_000_000,
+                x_mm: 3.0,
+                y_mm: 4.0,
+                score_tenths: 102,
+            }],
+            sound_events: vec![ExpectedSound {
+                t_us: 999_000,
+                accepted: true,
+                reason: None,
+            }],
+            episodes: 0,
+            tolerances: Tolerances::synthetic(),
+        }
+    }
+
+    #[test]
+    fn fr_data_009_compare_uses_the_docs_19_tolerances() {
+        let expected = sample();
+        let mut actual = sample();
+        actual.shots[0].t_us += 500;
+        actual.shots[0].x_mm += 0.03;
+        actual.sound_events[0].t_us += 20_000;
+        assert!(compare(&expected, &actual, None).is_empty());
+        actual.shots[0].t_us += 1;
+        actual.shots[0].x_mm += 0.03;
+        actual.shots[0].score_tenths = 101;
+        let found = compare(&expected, &actual, None);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found[0].contains("time differs by 501"));
+        assert!(found[1].contains("position differs"));
+        assert!(found[2].contains("score 101 where 102"));
+        let mut missing = sample();
+        missing.shots.clear();
+        missing.sound_events[0].accepted = false;
+        missing.sound_events[0].reason = Some("not_aiming".to_owned());
+        let found = compare(&expected, &missing, None);
+        assert!(
+            found[0].contains("0 shots where 1 are expected"),
+            "{found:?}"
+        );
+        assert!(found[1].contains("sound decisions"), "{found:?}");
+    }
+
+    #[test]
+    fn fr_data_009_score_may_differ_by_one_tenth_only_near_a_boundary() {
+        let target = crate::Target::load(include_str!(
+            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+        ))
+        .expect("target");
+        // Far from a boundary at the centre: exact.
+        let mut expected = sample();
+        expected.shots[0].x_mm = 0.0;
+        expected.shots[0].y_mm = 0.0;
+        assert!(!near_boundary(&target, 0.0, 0.0, 0.05));
+        let mut actual = expected.clone();
+        actual.shots[0].score_tenths -= 1;
+        assert_eq!(compare(&expected, &actual, Some(&target)).len(), 1);
+        // On a decimal boundary: ±1 tenth passes.
+        let radius = (1..2000)
+            .map(|step| step as f64 * 0.01)
+            .find(|&r| near_boundary(&target, r, 0.0, 0.05))
+            .expect("a boundary");
+        expected.shots[0].x_mm = radius;
+        let mut actual = expected.clone();
+        actual.shots[0].score_tenths += 1;
+        assert!(compare(&expected, &actual, Some(&target)).is_empty());
     }
 }

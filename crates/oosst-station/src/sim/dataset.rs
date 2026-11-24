@@ -148,10 +148,6 @@ impl Playback {
             ("format", serde_json::json!(format)),
             ("resolution", serde_json::json!([first.width, first.height])),
             ("target_id", serde_json::json!(self.manifest.target_id)),
-            (
-                "exposure_us",
-                serde_json::json!(exposure.floor().max(1.0) as u32),
-            ),
             ("shots", serde_json::json!({"count": 0, "fire_mode": "dry"})),
             ("audio", serde_json::json!({"rate": self.rate})),
             (
@@ -160,6 +156,14 @@ impl Playback {
             ),
         ] {
             object.insert(key.to_owned(), value);
+        }
+        // A synthetic recording keeps its exposure; else the recorded one,
+        // or half a frame period.
+        if first.exposure_us > 0 || !object.contains_key("exposure_us") {
+            object.insert(
+                "exposure_us".to_owned(),
+                serde_json::json!(exposure.floor().max(1.0) as u32),
+            );
         }
         Ok(scenario.to_string())
     }

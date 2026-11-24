@@ -80,5 +80,17 @@ fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
         let distance = libm::hypot(a.x_mm - b.x_mm, a.y_mm - b.y_mm);
         assert!(distance <= first.tolerances.position_mm, "{a:?} vs {b:?}");
     }
+    // The replay finds the shots of the ground truth (`truth.json`) at their
+    // times (docs/19 §3.3: ±0.5 ms). The positions differ from the truth by
+    // about 0.35 mm, more than the 0.05 mm tolerance: `openspec/GAPS.md`
+    // records this, and the golden gate keeps the full comparison.
+    let truth = expected(&dataset.join("truth.json"));
+    assert_eq!(truth.shots.len(), first.shots.len(), "{truth:?}\n{first:?}");
+    for (want, got) in truth.shots.iter().zip(&first.shots) {
+        assert!(
+            (got.t_us - want.t_us).abs() <= truth.tolerances.shot_time_us,
+            "{want:?} vs {got:?}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&folder);
 }

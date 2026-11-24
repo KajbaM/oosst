@@ -10,6 +10,8 @@
 //!   machines.
 //! - `crosscheck` Native-versus-WASM cross-check (docs/20 M2, NFR-MAIN-006).
 //!   `ci` also runs it when `wasm-pack` and `node` are installed.
+//! - `golden` Replays `testdata/golden` and compares with `expected.json`
+//!   (FR-DATA-009, docs/19 §3). `ci` runs it.
 //! - `traceability [--list]` Requirement ids without a test (docs/19 §5,
 //!   NFR-MAIN-002). `ci` fails when the uncovered Must ids grow.
 
@@ -18,6 +20,7 @@ mod crosscheck;
 #[cfg(test)]
 mod defaults_check;
 mod docs_html;
+mod golden;
 mod links_check;
 mod names_check;
 mod package;
@@ -58,6 +61,7 @@ fn main() -> ExitCode {
             Some(tag) => release::release_check(&root, &tag),
             None => Err("usage: cargo xtask release-check <tag>".to_owned()),
         },
+        "golden" => golden::run(&root),
         "traceability" => {
             return traceability::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
@@ -65,7 +69,7 @@ fn main() -> ExitCode {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|traceability|version|release-check|package|licenses|sbom|docs>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|traceability|golden|version|release-check|package|licenses|sbom|docs>");
             return ExitCode::from(2);
         }
     };
@@ -124,6 +128,7 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     eprintln!("xtask: placeholder scenarios do not grow (NFR-MAIN-005)");
     placeholders::ratchet(root)?;
     traceability::ratchet(root)?;
+    golden::run(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");
     settings_check::check_schema(root)?;
     settings_check::check_appendix(root)?;
