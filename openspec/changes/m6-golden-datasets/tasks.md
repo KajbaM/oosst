@@ -20,4 +20,4 @@
 
 ## 5. Spec and docs
 
-- [ ] 5.1 Update docs/19 §3, `docs/dev/README.md` and AGENTS.md §7 commands; sync the FR-DATA-009 scenarios and lower `LIMIT`. Verify: `openspec validate --all --strict`, `cargo xtask links`.
+- [x] 5.1 Update docs/19 §3, `docs/dev/README.md` and AGENTS.md §7 commands; sync the FR-DATA-009 scenarios and lower `LIMIT`. Verify: `openspec validate --all --strict`, `cargo xtask links`.
