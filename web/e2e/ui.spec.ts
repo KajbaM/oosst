@@ -346,6 +346,8 @@ test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', 
   await expect.poll(zoomOf).toBeLessThan(1.5);
   // Double-click on the centre zooms to ring 10; outside the rings resets.
   await page.getByLabel('Zoom mode').selectOption('fit_scoring');
+  // The smooth zoom must end first: during it, the corner can be on ring 1.
+  await expect(canvas).toHaveAttribute('data-zoom-shown', '1');
   const box = await canvas.boundingBox();
   if (!box) throw new Error('canvas');
   await canvas.dblclick({ position: { x: 3, y: 3 } });

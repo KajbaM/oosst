@@ -157,6 +157,13 @@ test('FR-SIM-003 each simulator control posts its event and the station shows th
   await expect.poll(() => stateValue(page, 'samples_lost'), { timeout: 10_000 }).toBeGreaterThan(lost);
 
   // Neighbour shot and handling noise: the station rejects the sound.
+  // A sound in the refractory time after the previous sound is not a new
+  // candidate, so the next injection waits that time out.
+  const refractoryMs = (
+    (await (await request.get(`${base}/api/v1/settings/app`)).json()) as {
+      settings: { audio: { refractory_ms: number } };
+    }
+  ).settings.audio.refractory_ms;
   for (const [label, type, value] of [
     ['Neighbour shot', 'neighbour_shot', '-26'],
     ['Handling noise', 'handling_noise', '-20'],
@@ -166,6 +173,7 @@ test('FR-SIM-003 each simulator control posts its event and the station shows th
     const decision = await decisionAt(request, noise.event.t_s);
     expect(decision?.accepted, `${type}: ${decision?.reason}`).toBe(false);
     await expect(page.locator('[data-toast-key="trigger"]')).toContainText('Shot trigger rejected');
+    await page.waitForTimeout(refractoryMs + 200);
   }
   await expect.poll(() => stateValue(page, 'events')).toBe(6);
 });

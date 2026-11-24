@@ -108,7 +108,9 @@ export default function CalibrationSettings({
           <select
             data-setting-key="orientation.rotate"
             value={draft.rotate}
-            onChange={(event) => setDraft({ ...draft, rotate: Number(event.target.value) })}
+            onChange={(event) =>
+              setDraft((previous) => ({ ...previous, rotate: Number(event.target.value) }))
+            }
           >
             {ROTATIONS.map((rotate) => (
               <option key={rotate} value={rotate}>
@@ -122,7 +124,7 @@ export default function CalibrationSettings({
             type="checkbox"
             data-setting-key="orientation.mirror_h"
             checked={draft.mirror_h}
-            onChange={(event) => setDraft({ ...draft, mirror_h: event.target.checked })}
+            onChange={(event) => setDraft((previous) => ({ ...previous, mirror_h: event.target.checked }))}
           />
           {t('calibration.mirrorH')}
         </label>
@@ -131,7 +133,7 @@ export default function CalibrationSettings({
             type="checkbox"
             data-setting-key="orientation.mirror_v"
             checked={draft.mirror_v}
-            onChange={(event) => setDraft({ ...draft, mirror_v: event.target.checked })}
+            onChange={(event) => setDraft((previous) => ({ ...previous, mirror_v: event.target.checked }))}
           />
           {t('calibration.mirrorV')}
         </label>

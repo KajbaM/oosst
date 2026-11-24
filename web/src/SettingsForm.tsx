@@ -153,7 +153,8 @@ export default function SettingsForm({ group, choices = {} }: Props) {
           const id = `setting-${field.path.replace(/\./g, '-')}`;
           const text = draft[field.path] ?? '';
           const parsed = parseSetting(field, text);
-          const set = (value: string) => setDraft({ ...draft, [field.path]: value });
+          // A functional update: two quick changes must not lose the first one.
+          const set = (value: string) => setDraft((previous) => ({ ...previous, [field.path]: value }));
           const options = choices[field.path];
           let control;
           if (field.kind === 'boolean') {

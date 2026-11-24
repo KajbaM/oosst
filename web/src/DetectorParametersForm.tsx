@@ -120,7 +120,9 @@ export default function DetectorParameters() {
                     data-setting-key={field.path}
                     value={text}
                     aria-describedby={`${id}-help`}
-                    onChange={(event) => setDraft({ ...draft, [field.path]: event.target.value })}
+                    onChange={(event) =>
+                      setDraft((previous) => ({ ...previous, [field.path]: event.target.value }))
+                    }
                   >
                     {field.options.map((option) => (
                       <option key={option} value={option}>
@@ -140,7 +142,9 @@ export default function DetectorParameters() {
                     value={text}
                     aria-invalid={'error' in parsed}
                     aria-describedby={`${id}-help`}
-                    onChange={(event) => setDraft({ ...draft, [field.path]: event.target.value })}
+                    onChange={(event) =>
+                      setDraft((previous) => ({ ...previous, [field.path]: event.target.value }))
+                    }
                   />
                 )}
                 <small id={`${id}-help`}>

@@ -39,16 +39,20 @@ export default defineConfig({
   // their own simulator station with a camera session. Its shots pass the
   // aiming gate only with enough CPU time, so they run last, one file at a
   // time, when no other test runs.
+  // E2E-07 changes and resets every generic setting of the shared station.
+  // A parallel test that reads or writes the settings would see its values,
+  // so it runs alone, after the shared-station tests.
   projects: [
     {
       name: 'shared-station',
       testIgnore:
-        /(equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
+        /(settingsEffect|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
     },
+    { name: 'settings-effect', testMatch: /settingsEffect\.spec\.ts/, dependencies: ['shared-station'] },
     {
       name: 'equipment-switch',
       testMatch: /(equipment|presets|sessionMeta)\.spec\.ts/,
-      dependencies: ['shared-station'],
+      dependencies: ['settings-effect'],
     },
     // The signal test needs Web Audio without a user gesture (ADR-015).
     {

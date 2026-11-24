@@ -61,8 +61,9 @@ test('E2E-07 each generic settings form field changes the effective value', asyn
   await page.getByRole('tab', { name: 'Settings' }).click();
   const forms = page.locator('form.settings-form');
   await expect(forms.first()).toBeVisible();
+  // The forms render in steps after the settings load; wait for all of them.
+  await expect.poll(() => forms.count()).toBeGreaterThan(5);
   const count = await forms.count();
-  expect(count).toBeGreaterThan(5);
   const checked: string[] = [];
   for (let index = 0; index < count; index += 1) {
     const form = forms.nth(index);
