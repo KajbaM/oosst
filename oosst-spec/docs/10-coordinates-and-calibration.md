@@ -179,6 +179,8 @@ The live preview shows:
 - **Motion-blur estimate:** `blur_mm ≈ aim_speed_mm_s × exposure_s`. The assistant recommends an exposure time such that blur stays below 0.1 nominal mm at 50 mm/s, which means exposure ≤ 2 ms.
 - **Actual capture fps:** a warning if it is below the requested fps. This happens, for example, when auto-exposure priority lowers the frame rate.
 
+*Implementation (2026-11-24):* the camera vision worker measures the circle that the tracker holds every 25 frames (`oosst-core::vision::quality`). The edge width is the mean 10–90 % rise of 32 radial profiles (±6 px around the radius, 0.25 px steps, bilinear samples). The pixel area and the bilinear samples add a floor: a perfect edge reads about 1.3 px, and a Gaussian blur σ reads about √((2.563 σ)² + 1.28²) px, so the 2 px target means σ ≲ 0.6 px. The contrast uses the black inside 0.8 r and the background from 1.2 r to 1.5 r. The blur uses the driver exposure time at 50 mm/s. The wizard step shows the four checks with advice; it only advises, so Accept passes it without a parameter change.
+
 ### 6.3 Scale lock (FR-CAL-004)
 1. The user aims steadily at the target, with the circle fully inside the frame.
 2. The system collects ≥ 100 valid detections in ≥ 1 s.

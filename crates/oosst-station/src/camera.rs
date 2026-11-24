@@ -74,6 +74,8 @@ struct PipelineCounters {
     detection: arc_swap::ArcSwapOption<DetectionSnapshot>,
     /// Latest light modulation report of the vision worker (FR-PAR-011).
     pub(crate) flicker: arc_swap::ArcSwapOption<oosst_core::vision::flicker::FlickerReport>,
+    /// Latest image-quality metrics of the tracked circle (FR-CAL-003).
+    pub(crate) image_quality: arc_swap::ArcSwapOption<oosst_core::vision::quality::ImageQuality>,
     /// Nominal frame period of the opened mode, µs (0 before the open).
     period_us: AtomicI64,
     /// Delivered frames per second over the last 2 s (FR-CAP-012), as
@@ -171,6 +173,7 @@ impl Default for PipelineCounters {
             tracker: arc_swap::ArcSwapOption::empty(),
             detection: arc_swap::ArcSwapOption::empty(),
             flicker: arc_swap::ArcSwapOption::empty(),
+            image_quality: arc_swap::ArcSwapOption::empty(),
             period_us: AtomicI64::new(0),
             delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
             error: arc_swap::ArcSwapOption::empty(),
@@ -360,6 +363,8 @@ impl PipelineCounters {
             "rate": self.rate(warn_pct),
             // Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames.
             "flicker": self.flicker.load_full().map(|report| serde_json::json!(*report)),
+            // Sharpness, contrast and blur of the tracked circle (FR-CAL-003).
+            "image_quality": self.image_quality.load_full().map(|quality| serde_json::json!(*quality)),
             "error": self.error.load_full().map(|error| (*error).clone()),
         })
     }

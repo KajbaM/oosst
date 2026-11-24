@@ -8,8 +8,9 @@
 //!
 //! Each step starts from the parameters that the earlier steps accepted.
 //! A step that measures something gives a result; `accept` applies the
-//! result and goes to the next step. The image-quality step has no
-//! measurement in this version: it can only be skipped. The tap test also
+//! result and goes to the next step. The image-quality step only advises:
+//! the station measures the frames (docs/10 §6.2), and `accept` passes the
+//! step without a parameter change. The tap test also
 //! uses the audio onsets of the taps, and the zeroing step uses the
 //! calibration shots of the session.
 
@@ -373,7 +374,13 @@ impl Wizard {
                 self.advance(StepStatus::Passed);
                 Ok(())
             }
-            Some(WizardStep::ImageQuality) => Err(WizardError::NoResult),
+            // The image-quality step only advises (docs/10 §6.2): the
+            // station measures the frames, and accept passes the step
+            // without a parameter change (FR-CAL-003).
+            Some(WizardStep::ImageQuality) => {
+                self.advance(StepStatus::Passed);
+                Ok(())
+            }
         }
     }
 

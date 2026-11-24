@@ -958,6 +958,22 @@ fn stream_pipeline(
                     detector.request_debug(request);
                 }
                 let released = tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
+                // Image quality of the held circle in this frame (FR-CAL-003),
+                // with the flicker report every 25 frames.
+                if flicker_frames.is_multiple_of(25) {
+                    if let Some(held) = released.held {
+                        let quality = oosst_core::vision::quality::image_quality(
+                            &luma_frame,
+                            f64::from(held.u_px),
+                            f64::from(held.v_px),
+                            f64::from(held.r_px),
+                            frame.exposure_us.map(f64::from),
+                        );
+                        counters
+                            .image_quality
+                            .store(Some(std::sync::Arc::new(quality)));
+                    }
+                }
                 if let Some(frame) = debug_request.and_then(|_| detector.take_debug()) {
                     counters.debug.frames.fetch_add(1, Ordering::Relaxed);
                     let item = DebugItem {

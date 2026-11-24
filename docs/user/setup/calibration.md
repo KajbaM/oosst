@@ -12,7 +12,7 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 1. Click **Settings**, then go to the Calibration section.
 2. In **Steps**, keep **All steps in order**, then click **Start wizard**. The wizard shows the live preview and the first step.
 3. **Orientation:** move the muzzle to the right and hold it still, then move it up and hold it still. The wizard proposes the rotation and the mirror. Click **Accept**.
-4. **Image quality:** click **Skip step**. (This step comes in a later version.)
+4. **Image quality:** aim at the target. The wizard shows four checks: sharpness, contrast, motion blur and frame rate. If a check fails, follow its advice (for example, turn the focus ring until the edge width is as small as possible). Click **Accept**.
 5. **Scale lock:** aim at the target and hold the gun still for at least 1 s. The spread must be 2 % or less. Click **Accept**.
 6. **Roll:** sweep the muzzle left and right along a horizontal line for 3 to 5 s, then up and down along a vertical line. The wizard measures the tilt of the camera. Click **Accept**.
 7. **A/V tap test:** tap the barrel lightly 6 times, about 1 s apart, with the target in view. The wizard measures the delay between the sound and the image. Click **Accept** when the result passes.

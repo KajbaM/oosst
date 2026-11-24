@@ -81,6 +81,11 @@ fn fr_cal_007_wizard_chains_the_steps() {
     let mut visited = vec![WizardStep::Orientation];
     while let Some(step) = wizard.current_step() {
         visited.push(step);
+        if step == WizardStep::ImageQuality {
+            // The image-quality step only advises: accept passes it (FR-CAL-003).
+            wizard.accept().expect("image quality passes");
+            continue;
+        }
         assert_eq!(wizard.accept(), Err(WizardError::NoResult), "{step:?}");
         wizard.skip().expect("skip");
     }
@@ -89,7 +94,8 @@ fn fr_cal_007_wizard_chains_the_steps() {
     let view = wizard.view();
     let statuses: Vec<StepStatus> = view.steps.iter().map(|step| step.status).collect();
     assert_eq!(statuses[0], StepStatus::Passed);
-    assert!(statuses[1..]
+    assert_eq!(statuses[1], StepStatus::Passed);
+    assert!(statuses[2..]
         .iter()
         .all(|status| *status == StepStatus::Skipped));
     assert_eq!(wizard.params(), &base, "an upright camera needs no change");

@@ -181,7 +181,7 @@ test('FR-CAL-002 FR-CAL-007 wizard orientation step proposes the mirror and stor
   }
 });
 
-test('FR-CAL-007 chained wizard shows the image-quality placeholder, skips and stops without storage', async ({
+test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accepts them, skips and stops without storage', async ({
   page,
   request,
 }) => {
@@ -205,13 +205,18 @@ test('FR-CAL-007 chained wizard shows the image-quality placeholder, skips and s
     );
     await wizard.getByRole('button', { name: 'Skip step' }).click();
     const screen = wizard.getByRole('group', { name: 'Image quality' });
-    await expect(screen).toContainText(
-      'The image-quality checks (focus, exposure, contrast) are not available yet.',
-    );
     await expect(steps.getByRole('listitem').first()).toHaveText('Orientation · skipped');
-    await expect(wizard.getByRole('button', { name: 'Accept' })).toBeDisabled();
-    await expect(wizard.getByRole('button', { name: 'Do the step again' })).toBeDisabled();
-    await wizard.getByRole('button', { name: 'Skip step' }).click();
+    // The station measures the tracked circle of the simulated camera
+    // (FR-CAL-003, docs/10 §6.2).
+    const checks = screen.getByRole('list', { name: 'Image-quality checks' });
+    await expect(checks).toContainText('Sharpness: edge width', { timeout: 20_000 });
+    await expect(checks).toContainText('Contrast');
+    await expect(checks).toContainText('Motion blur at 50 mm/s');
+    await expect(checks).toContainText('Frame rate');
+    await expect(checks.getByRole('listitem')).toHaveCount(4);
+    // The step only advises: Accept passes it.
+    await wizard.getByRole('button', { name: 'Accept' }).click();
+    await expect(steps.getByRole('listitem').nth(1)).toHaveText('Image quality · passed');
     await expect(steps).toContainText('Scale lock · active');
     await expect(wizard.getByRole('group', { name: 'Scale lock' })).toContainText(
       'Aim at the target and hold the gun still for at least 1 s.',

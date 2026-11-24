@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Wand2, XCircle } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import type { CameraPerformance } from './types';
 import { t, type MessageKey } from './i18n';
 import './CalibrationWizard.css';
 
@@ -96,6 +97,70 @@ function Advice({ text }: { text: string }) {
   );
 }
 
+/**
+ * The image-quality step (FR-CAL-003, docs/10 §6.2): the station measures
+ * the sharpness, the contrast and the blur of the tracked circle and the
+ * delivered frame rate; this panel reads them from the camera performance.
+ */
+function ImageQualityPanel({ deviceId }: { deviceId: string }) {
+  const [performance, setPerformance] = useState<CameraPerformance | null>(null);
+  useEffect(() => {
+    if (!deviceId) return;
+    let active = true;
+    const load = () =>
+      requestJson<CameraPerformance | null>(
+        `/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/performance`,
+      )
+        .then((answer) => active && setPerformance(answer))
+        .catch(() => active && setPerformance(null));
+    void load();
+    const timer = window.setInterval(() => void load(), 500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [deviceId]);
+  const quality = performance?.image_quality;
+  if (!quality) return <p className="wizard-instruction">{t('wizard.imageQuality.waiting')}</p>;
+  const rate = performance?.rate;
+  return (
+    <>
+      <p className="wizard-instruction">{t('wizard.imageQuality.instruction')}</p>
+      <ul className="wizard-checks" aria-label={t('wizard.imageQuality.checks')}>
+        <Check
+          ok={quality.sharp}
+          label={t('wizard.imageQuality.sharpness', {
+            width: quality.edge_width_px == null ? '--' : quality.edge_width_px.toFixed(2),
+          })}
+        />
+        <Check
+          ok={quality.contrast_ok}
+          label={t('wizard.imageQuality.contrast', {
+            value: quality.contrast == null ? '--' : quality.contrast.toFixed(2),
+          })}
+        />
+        <Check
+          ok={quality.exposure_ok}
+          label={t('wizard.imageQuality.blur', {
+            blur: quality.blur_mm == null ? '--' : quality.blur_mm.toFixed(3),
+          })}
+        />
+        <Check
+          ok={!rate?.low}
+          label={t('wizard.imageQuality.fps', {
+            delivered: rate?.delivered_fps == null ? '--' : rate.delivered_fps.toFixed(1),
+            requested: rate?.requested_fps == null ? '--' : rate.requested_fps.toFixed(0),
+          })}
+        />
+      </ul>
+      {!quality.sharp && <Advice text={t('wizard.imageQuality.focusAdvice')} />}
+      {!quality.contrast_ok && <Advice text={t('wizard.imageQuality.contrastAdvice')} />}
+      {!quality.exposure_ok && <Advice text={t('wizard.imageQuality.exposureAdvice')} />}
+      {rate?.low && <Advice text={t('wizard.imageQuality.fpsAdvice')} />}
+    </>
+  );
+}
+
 /** The screen of the active step: instruction, measurements and pass/fail indicators. */
 /** The link of the scale-lock step to the lens calculator (FR-TOOL-004, docs/13 §7.5). */
 export function LensCalculatorLink() {
@@ -106,7 +171,7 @@ export function LensCalculatorLink() {
   );
 }
 
-function StepScreen({ view }: { view: WizardView }) {
+function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) {
   const waiting = <p className="wizard-waiting">{t('wizard.waiting', { samples: view.samples_used })}</p>;
   switch (view.current) {
     case 'orientation': {
@@ -138,7 +203,7 @@ function StepScreen({ view }: { view: WizardView }) {
       );
     }
     case 'image_quality':
-      return <p className="wizard-instruction">{t('wizard.imageQuality.placeholder')}</p>;
+      return <ImageQualityPanel deviceId={deviceId} />;
     case 'scale_lock': {
       const result = view.scale_lock;
       if (!result)
@@ -279,6 +344,9 @@ function StepScreen({ view }: { view: WizardView }) {
 /** True when the active step has a result that the user can accept. */
 function hasResult(view: WizardView): boolean {
   switch (view.current) {
+    // The image-quality step only advises: accept passes it (FR-CAL-003).
+    case 'image_quality':
+      return true;
     case 'orientation':
       return view.orientation !== null;
     case 'scale_lock':
@@ -424,7 +492,7 @@ export default function CalibrationWizard({
                 aria-label={t(`wizard.step.${view.current}` as MessageKey)}
               >
                 <h4>{t(`wizard.step.${view.current}` as MessageKey)}</h4>
-                <StepScreen view={view} />
+                <StepScreen view={view} deviceId={deviceId} />
               </div>
             )}
             {view.finished && (
@@ -451,7 +519,7 @@ export default function CalibrationWizard({
                   <button
                     className="button button-secondary"
                     type="button"
-                    disabled={busy || view.current === 'image_quality'}
+                    disabled={busy}
                     onClick={() => void send(`${PATH}/retry`, 'POST')}
                   >
                     {t('wizard.retry')}

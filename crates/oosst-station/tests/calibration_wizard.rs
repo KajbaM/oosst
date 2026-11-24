@@ -125,6 +125,10 @@ async fn fr_cal_007_wizard_start_without_a_session_creates_a_quick_zero_session(
     // Skip goes to the next step; stop ends the wizard and its phase.
     let skipped = request(port, "POST", &format!("{WIZARD}/skip"), None).await;
     assert_eq!(skipped["wizard"]["current"], "image_quality", "{skipped}");
+    // The image-quality step only advises: accept passes it (FR-CAL-003).
+    let accepted = request(port, "POST", &format!("{WIZARD}/accept"), None).await;
+    assert_eq!(accepted["wizard"]["current"], "scale_lock", "{accepted}");
+    // A step without a result refuses accept.
     let (status, body) = json_request(port, "POST", &format!("{WIZARD}/accept"), None).await;
     assert_eq!(status, 409, "{body}");
     let stopped = request(port, "DELETE", WIZARD, None).await;

@@ -29,6 +29,7 @@ pub mod luma;
 #[cfg(test)]
 mod pipeline_tests;
 pub mod prototype;
+pub mod quality;
 pub mod select;
 pub mod synth;
 #[cfg(test)]

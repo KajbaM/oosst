@@ -346,6 +346,15 @@ export interface CameraPerformance {
   rate?: CameraRate;
   /** Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames. */
   flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
+  /** Image quality of the tracked circle (FR-CAL-003); null before a detection. */
+  image_quality?: {
+    edge_width_px: number | null;
+    contrast: number | null;
+    blur_mm: number | null;
+    sharp: boolean;
+    contrast_ok: boolean;
+    exposure_ok: boolean;
+  } | null;
   /** Why the capture stopped, when it stopped with an error. */
   error?: string | null;
 }

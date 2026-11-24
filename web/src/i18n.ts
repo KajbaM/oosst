@@ -295,8 +295,22 @@ const en = {
   'wizard.orientation.proposal':
     'Proposal: rotation {rotate}° · mirror horizontally {mirrorH} · mirror vertically {mirrorV}',
   'wizard.orientation.noProposal': 'No orientation fits the two moves. Do the step again.',
-  'wizard.imageQuality.placeholder':
-    'The image-quality checks (focus, exposure, contrast) are not available yet. Skip this step.',
+  'wizard.imageQuality.waiting':
+    'Aim at the target. The station measures the image when it tracks the black circle.',
+  'wizard.imageQuality.instruction':
+    'Check the image. Accept when the checks pass, or improve the setup and watch the values change.',
+  'wizard.imageQuality.checks': 'Image-quality checks',
+  'wizard.imageQuality.sharpness': 'Sharpness: edge width {width} px (target below 2 px)',
+  'wizard.imageQuality.contrast': 'Contrast {value} (target above 0.35)',
+  'wizard.imageQuality.blur': 'Motion blur at 50 mm/s: {blur} mm (target 0.1 mm or less)',
+  'wizard.imageQuality.fps': 'Frame rate {delivered} of {requested} fps',
+  'wizard.imageQuality.focusAdvice': 'Turn the focus ring until the edge width is as small as possible.',
+  'wizard.imageQuality.contrastAdvice':
+    'Add light on the target, or raise the exposure or the gain a little.',
+  'wizard.imageQuality.exposureAdvice':
+    'Set the exposure time to 2 ms or less, and add light if the image gets dark.',
+  'wizard.imageQuality.fpsAdvice':
+    'Turn off auto-exposure priority, or lower the exposure time, so the camera keeps its frame rate.',
   'wizard.scale.instruction': 'Aim at the target and hold the gun still for at least 1 s.',
   'wizard.scale.report':
     '{samples} detections in {seconds} s · median radius {median} px · IQR {iqr} px · spread {spread} %',
