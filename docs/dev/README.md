@@ -41,10 +41,11 @@ npm --prefix web run dev
 ## Checks
 
 ```sh
-cargo xtask ci            # fmt, clippy (native and wasm32 core), tests, schema sync, names, placeholders, cargo-deny
-cargo xtask web           # prettier, eslint, typecheck, vitest
+cargo xtask ci            # fmt, clippy (native and wasm32 core), tests, schema sync, names, placeholders, traceability, cargo-deny
+cargo xtask web           # prettier, eslint, typecheck, vitest, web licences
 cargo xtask schema        # regenerate web/src/generated/settings.schema.json after a settings change
 cargo xtask placeholders  # requirements that still need concrete scenarios
+cargo xtask traceability  # requirement ids without a test (--list for the ids)
 npx --prefix web playwright install chromium
 npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a temporary library
 ```

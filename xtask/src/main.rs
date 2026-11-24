@@ -10,6 +10,8 @@
 //!   machines.
 //! - `crosscheck` Native-versus-WASM cross-check (docs/20 M2, NFR-MAIN-006).
 //!   `ci` also runs it when `wasm-pack` and `node` are installed.
+//! - `traceability [--list]` Requirement ids without a test (docs/19 §5,
+//!   NFR-MAIN-002). `ci` fails when the uncovered Must ids grow.
 
 mod bench;
 mod crosscheck;
@@ -23,6 +25,7 @@ mod placeholders;
 mod release;
 mod settings_check;
 mod third_party;
+mod traceability;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -55,11 +58,14 @@ fn main() -> ExitCode {
             Some(tag) => release::release_check(&root, &tag),
             None => Err("usage: cargo xtask release-check <tag>".to_owned()),
         },
+        "traceability" => {
+            return traceability::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
+        }
         "placeholders" => {
             return placeholders::run(&root, &std::env::args().skip(2).collect::<Vec<_>>())
         }
         _ => {
-            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|version|release-check|package|licenses|sbom|docs>");
+            eprintln!("usage: cargo xtask <ci|web|all|schema|coverage|bench|crosscheck|names|links|placeholders|traceability|version|release-check|package|licenses|sbom|docs>");
             return ExitCode::from(2);
         }
     };
@@ -117,6 +123,7 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     links_check::run(root)?;
     eprintln!("xtask: placeholder scenarios do not grow (NFR-MAIN-005)");
     placeholders::ratchet(root)?;
+    traceability::ratchet(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");
     settings_check::check_schema(root)?;
     settings_check::check_appendix(root)?;
