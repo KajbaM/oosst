@@ -6,13 +6,13 @@ Requirements for nfr latency. Migrated from `oosst-spec/docs`. Narrative detail 
 ## Requirements
 
 ### Requirement: NFR-LAT-001 Aim sample handed to client sockets
-The system SHALL satisfy this requirement: Aim sample handed to client sockets: **p95 ≤ 10 ms after frame arrival** at the host, and **p95 ≤ 25 ms after the mid-exposure capture time** at 100 fps. The optional spike delay adds one frame period.
+The station SHALL hand each aim sample to the client sockets with a p95 latency ≤ 10 ms after the frame arrival and ≤ 25 ms after the mid-exposure time at 100 fps. The spike look-ahead MAY add one frame period. Camera samples SHALL reach the session actor at least every 5 ms.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the release soak (`crates/oosst-station/tests/soak.rs`) runs a simulated camera session at 250 fps with two clients and reads `aim_latency_ms` from the diagnostics every 30 s
+- **THEN** the largest p95 is above 0 ms and at most 29 ms (25 ms plus one frame period of 4 ms)
 
 ### Requirement: NFR-LAT-002 Capture → rendered on the local display (measured by the protocol…
 The system SHALL satisfy this requirement: Capture → rendered on the **local** display (measured by the protocol clock sync): **p95 ≤ 50 ms**. On a coach device over Wi-Fi: p95 ≤ 120 ms.

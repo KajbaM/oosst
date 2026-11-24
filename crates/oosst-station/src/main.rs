@@ -1622,16 +1622,73 @@ pub(crate) async fn forward_camera_samples(
     aims
 }
 
+/// Camera samples go to the session actor every `INPUT_TICK`, so the
+/// forward wait adds at most 5 ms to the aim latency (NFR-LAT-001). The
+/// other input work (session snapshot, capture control, audio, shot
+/// decisions) runs every `HOUSEKEEPING_TICKS` ticks (20 ms).
+const INPUT_TICK: Duration = Duration::from_millis(5);
+const HOUSEKEEPING_TICKS: u64 = 4;
+
+/// Forwards the new camera samples and reports a stall as a tracking loss.
+async fn forward_and_watch(
+    state: &AppState,
+    id: &str,
+    target_id: &str,
+    cursor: &mut CameraCursor,
+    visible: &mut bool,
+) {
+    // The actor's aiming machine finds a tracking loss from the
+    // rejected samples. This loop reports a loss only when no
+    // sample arrives for `trace.gap_break_ms` (a stall).
+    let aims = forward_camera_samples(
+        &state.camera_settings,
+        &state.commands,
+        id,
+        target_id,
+        cursor,
+    )
+    .await;
+    if aims.samples.iter().any(|sample| sample.aim.is_some()) {
+        *visible = true;
+    }
+    let stalled = aims
+        .last_sample_at
+        .is_none_or(|at| at.elapsed() > aims.gap_break);
+    if *visible && stalled {
+        *visible = false;
+        let _ = state.commands.send(Command::TrackingLost).await;
+    }
+}
+
 async fn run_inputs(state: AppState) {
-    let mut ticker = time::interval(Duration::from_millis(20));
+    let mut ticker = time::interval(INPUT_TICK);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut decider = shot_decision::ShotDecider::default();
     let mut camera_cursor = CameraCursor::default();
     let mut camera_session = None;
     let mut camera_visible = false;
     let mut retry_at = Instant::now();
+    let mut tick = 0_u64;
+    // The camera that the last housekeeping tick forwards from, with the
+    // session target.
+    let mut forwarding: Option<(String, String)> = None;
     loop {
         ticker.tick().await;
+        let housekeeping = tick.is_multiple_of(HOUSEKEEPING_TICKS);
+        tick = tick.wrapping_add(1);
+        if !housekeeping {
+            if let Some((id, target_id)) = forwarding.as_ref() {
+                forward_and_watch(
+                    &state,
+                    id,
+                    target_id,
+                    &mut camera_cursor,
+                    &mut camera_visible,
+                )
+                .await;
+            }
+            continue;
+        }
         let (reply, result) = oneshot::channel();
         if state.commands.send(Command::Snapshot(reply)).await.is_err() {
             break;
@@ -1639,6 +1696,7 @@ async fn run_inputs(state: AppState) {
         let Ok(snapshot) = result.await else { break };
         let selected = state.camera_settings.snapshot().selected_device_id;
         let active = snapshot.status == "running" && snapshot.input_mode == "camera";
+        forwarding = None;
         if camera_session != snapshot.session_id {
             camera_session.clone_from(&snapshot.session_id);
             camera_cursor = CameraCursor::default();
@@ -1674,27 +1732,15 @@ async fn run_inputs(state: AppState) {
                         state.camera_settings.link.lost(id, &error, None);
                     }
                 }
-                // The actor's aiming machine finds a tracking loss from the
-                // rejected samples. This loop reports a loss only when no
-                // sample arrives for `trace.gap_break_ms` (a stall).
-                let aims = forward_camera_samples(
-                    &state.camera_settings,
-                    &state.commands,
+                forward_and_watch(
+                    &state,
                     id,
                     &snapshot.target_id,
                     &mut camera_cursor,
+                    &mut camera_visible,
                 )
                 .await;
-                if aims.samples.iter().any(|sample| sample.aim.is_some()) {
-                    camera_visible = true;
-                }
-                let stalled = aims
-                    .last_sample_at
-                    .is_none_or(|at| at.elapsed() > aims.gap_break);
-                if camera_visible && stalled {
-                    camera_visible = false;
-                    let _ = state.commands.send(Command::TrackingLost).await;
-                }
+                forwarding = Some((id.clone(), snapshot.target_id.clone()));
             }
         } else {
             state.camera_settings.stop_session_capture();

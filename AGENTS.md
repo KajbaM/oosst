@@ -20,7 +20,7 @@ Put each kind of knowledge in one place only. Link to it from other places; do n
 | Agent and contributor rules | this file |
 | User documentation | `docs/user/` (`user-documentation`) |
 
-A feature change that touches a requirement with the migration placeholder scenario ("the result satisfies the requirement text above") replaces it with concrete scenarios in the same change. Then lower `LIMIT` in `xtask/src/placeholders.rs`; `cargo xtask placeholders` lists the rest, and `cargo xtask ci` fails when the count grows.
+A feature change that touches a requirement with the migration placeholder scenario ("the result satisfies the requirement text above") replaces it with concrete scenarios in the same change. Then lower `LIMIT` in `xtask/src/placeholders.rs`; `cargo xtask placeholders` lists the rest, and `cargo xtask ci` fails when the count grows. An open change that modifies a requirement with concrete scenarios must not keep the placeholder scenario in its delta; `cargo xtask ci` fails then, because the archive would bring the placeholder back.
 
 ## OpenSpec workflow
 

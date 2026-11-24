@@ -2,7 +2,8 @@
 //! session at 250 fps with two connected clients. Resident memory grows by
 //! less than 50 MB and stays at most 300 MB (NFR-PERF-004), the pipeline
 //! drops no frame, and the aim latency does not accumulate (p95 at the end
-//! ≤ 1.1 × p95 at the start).
+//! ≤ 1.1 × p95 at the start). In a release build the aim latency p95 is at
+//! most 25 ms plus one frame period (NFR-LAT-001).
 //!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
@@ -28,6 +29,8 @@ const BASE: &str = concat!(
 const RSS_GROWTH_LIMIT_KB: u64 = 50 * 1024;
 /// Resident memory limit in steady state (NFR-PERF-004).
 const RSS_LIMIT_KB: u64 = 300 * 1024;
+/// Aim latency limit (NFR-LAT-001): 25 ms plus one frame period at 250 fps.
+const AIM_LATENCY_P95_LIMIT_MS: f64 = 29.0;
 
 fn folder() -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-soak-{}", uuid::Uuid::now_v7()));
@@ -136,8 +139,15 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         .map(|(aims, _)| aims.load(Ordering::Relaxed))
         .collect();
     let started = Instant::now();
+    // The largest aim latency p95 of the samples every 30 s. A sample
+    // without aim points in its window has no p95.
+    let mut p95_max = p95_start;
     while started.elapsed() < Duration::from_secs(seconds) {
         tokio::time::sleep(Duration::from_secs(30.min(seconds))).await;
+        let doc = diagnostics(port).await;
+        if let Some(p95) = doc["session"]["aim_latency_ms"]["p95"].as_f64() {
+            p95_max = p95_max.max(p95);
+        }
     }
 
     let end_doc = diagnostics(port).await;
@@ -149,7 +159,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         .as_u64()
         .unwrap_or(0);
     eprintln!(
-        "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms, drops {drops}"
+        "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms (max {p95_max:.2}), drops {drops}"
     );
     assert!(
         rss_end.saturating_sub(rss_start) < RSS_GROWTH_LIMIT_KB,
@@ -162,6 +172,15 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         rss_start.max(rss_end)
     );
     assert_eq!(drops, 0, "pipeline drops in track mode");
+    // NFR-LAT-001: p95 ≤ 25 ms after the mid-exposure time, plus one frame
+    // period (4 ms at 250 fps) for the spike look-ahead. A debug build is
+    // too slow for this limit, so only a release build checks it.
+    if !cfg!(debug_assertions) {
+        assert!(
+            p95_max > 0.0 && p95_max <= AIM_LATENCY_P95_LIMIT_MS,
+            "aim latency p95 {p95_max:.2} ms is not in (0, {AIM_LATENCY_P95_LIMIT_MS}] ms"
+        );
+    }
     // docs/19 §2.7: no accumulating latency, p95 at the end ≤ 1.1 × p95 at the start.
     assert!(
         p95_end <= p95_start * 1.1,

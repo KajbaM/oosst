@@ -45,12 +45,104 @@ pub fn placeholders(root: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
+/// The requirement blocks of a spec text by heading. A block ends at the
+/// next requirement or at the next `## ` section.
+fn blocks(text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut current: Option<(String, String)> = None;
+    for line in text.lines() {
+        let heading = line.strip_prefix("### Requirement: ");
+        if heading.is_some() || line.starts_with("## ") {
+            if let Some((name, body)) = current.take() {
+                out.insert(name, body);
+            }
+        }
+        if let Some(heading) = heading {
+            current = Some((heading.trim().to_owned(), String::new()));
+        } else if let Some((_, body)) = current.as_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    if let Some((name, body)) = current {
+        out.insert(name, body);
+    }
+    out
+}
+
+/// `(change, requirement)` of each MODIFIED block of an open change that
+/// still has the placeholder scenario while the main spec has concrete
+/// scenarios. Its archive would bring the placeholder back.
+pub fn stale_deltas(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let openspec = root.join("openspec");
+    let mut main = BTreeMap::new();
+    for (capability, _) in specs(&openspec.join("specs"))? {
+        let text =
+            std::fs::read_to_string(openspec.join("specs").join(&capability).join("spec.md"))
+                .map_err(|e| e.to_string())?;
+        main.insert(capability, blocks(&text));
+    }
+    let mut out = Vec::new();
+    let changes = openspec.join("changes");
+    let mut names: Vec<String> = std::fs::read_dir(&changes)
+        .map_err(|e| format!("{}: {e}", changes.display()))?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name != "archive")
+        .collect();
+    names.sort();
+    for change in names {
+        for (capability, path) in specs(&changes.join(&change).join("specs")).unwrap_or_default() {
+            let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            let Some(modified) = text.split("## MODIFIED Requirements").nth(1) else {
+                continue;
+            };
+            let modified = modified.split("\n## ").next().unwrap_or_default();
+            for (heading, body) in blocks(modified) {
+                let current = main.get(&capability).and_then(|spec| spec.get(&heading));
+                if body.contains(MARKER) && current.is_some_and(|text| !text.contains(MARKER)) {
+                    out.push((change.clone(), heading));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The capability folders of a `specs` folder with their `spec.md`.
+fn specs(folder: &Path) -> Result<Vec<(String, std::path::PathBuf)>, String> {
+    let mut out: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(folder)
+        .map_err(|e| format!("{}: {e}", folder.display()))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.join("spec.md").is_file())
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?.to_owned();
+            Some((name, path.join("spec.md")))
+        })
+        .collect();
+    out.sort();
+    Ok(out)
+}
+
 /// The most placeholder requirements CI accepts. Lower it in each change
 /// that replaces placeholders; never raise it (spec-consolidation 2.2).
-pub const LIMIT: usize = 25;
+pub const LIMIT: usize = 24;
 
 /// The CI gate: fails when the count is above [`LIMIT`].
 pub fn ratchet(root: &Path) -> Result<(), String> {
+    let stale = stale_deltas(root)?;
+    if !stale.is_empty() {
+        let list: Vec<String> = stale
+            .iter()
+            .map(|(change, requirement)| format!("{change}: {requirement}"))
+            .collect();
+        return Err(format!(
+            "open changes would bring placeholder scenarios back; copy the current scenarios into: {}",
+            list.join("; ")
+        ));
+    }
     let count = placeholders(root)?.len();
     if count > LIMIT {
         return Err(format!(
@@ -102,6 +194,35 @@ pub fn run(root: &Path, args: &[String]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nfr_main_005_finds_an_open_change_that_brings_a_placeholder_back() {
+        let root = std::env::temp_dir().join(format!("oosst-stale-{}", std::process::id()));
+        let main = root.join("openspec/specs/demo");
+        let change = root.join("openspec/changes/old/specs/demo");
+        std::fs::create_dir_all(&main).expect("main");
+        std::fs::create_dir_all(&change).expect("change");
+        std::fs::create_dir_all(root.join("openspec/changes/archive")).expect("archive");
+        std::fs::write(
+            main.join("spec.md"),
+            format!(
+                "## Requirements\n### Requirement: FR-A one\n#### Scenario: x\n- **THEN** concrete\n\
+                 ### Requirement: FR-B two\n#### Scenario: y\n- **THEN** {MARKER}\n"
+            ),
+        )
+        .expect("main spec");
+        std::fs::write(
+            change.join("spec.md"),
+            format!(
+                "## MODIFIED Requirements\n### Requirement: FR-A one\n#### Scenario: x\n- **THEN** {MARKER}\n\
+                 ### Requirement: FR-B two\n#### Scenario: y\n- **THEN** {MARKER}\n"
+            ),
+        )
+        .expect("delta");
+        let stale = stale_deltas(&root).expect("report");
+        assert_eq!(stale, vec![("old".to_owned(), "FR-A one".to_owned())]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn nfr_main_005_counts_each_placeholder_requirement_once() {
