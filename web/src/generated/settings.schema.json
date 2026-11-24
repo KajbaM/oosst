@@ -192,15 +192,6 @@
             "lambda": 0.5
           }
         },
-        "max_age_days": {
-          "default": 14,
-          "description": "A calibration older than this is old in the readiness checklist\n(FR-CAL-016, docs/13 §3).",
-          "format": "uint32",
-          "maximum": 365,
-          "minimum": 1,
-          "type": "integer",
-          "x-scope": "app"
-        },
         "mpi_shots": {
           "default": 5,
           "format": "uint32",
@@ -2218,7 +2209,6 @@
           "k": 3,
           "lambda": 0.5
         },
-        "max_age_days": 14,
         "mpi_shots": 5,
         "nudge_step_mm": 0.5,
         "reference_px": null,

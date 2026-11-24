@@ -23,3 +23,4 @@ FR-PRO-003 (readiness checklist) and FR-CAL-016 (calibration warnings) are M6 re
 ## Impact
 
 `crates/oosst-core/src/readiness.rs`, `crates/oosst-core/src/settings/`, `crates/oosst-station/src/readiness_api.rs`, `history/calibration.rs`, `access.rs`, `main.rs`, `web/src/ReadinessChecklist.tsx`, `web/src/readiness.ts`, `web/src/App.tsx`, the settings schema, appendix A, `docs/13` §3, `docs/17`, `docs/21` §8.
+- Correction (2026-11-24, same day): `ui.footer.calibration_age_warn_days` (default 14) already held this limit for the footer, so `calibration.max_age_days` is removed (A3) and the readiness check uses the footer key. The scenarios and `docs/21` A-RDY-3 name the footer key.

@@ -310,7 +310,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `oosst-spec/do
 - **THEN** the station lists the profiles, one profile, its versions in order and the current version, gives 404 for a target without a profile and 400 without a target
 
 ### Requirement: FR-CAL-016 Warn when calibration is old (> 14 days), the target changed, or the…
-The readiness check SHALL warn when the current calibration version is older than `calibration.max_age_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.
+The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 

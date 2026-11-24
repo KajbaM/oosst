@@ -174,7 +174,6 @@ const en = {
   'settings.field.calibration.default_scope.series': 'Current series',
   'settings.field.calibration.default_scope.session': 'Whole session',
   'settings.field.calibration.mpi_shots': 'Shots for the MPI zero',
-  'settings.field.calibration.max_age_days': 'Calibration age warning (days)',
   'settings.field.station.lane_name': 'Lane name',
   'settings.field.station.lane_number': 'Lane number',
   'settings.field.network.pairing_ttl_s': 'Pairing PIN lifetime (s)',

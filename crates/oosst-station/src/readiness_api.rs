@@ -112,7 +112,7 @@ pub async fn readiness(
         ));
     };
     let settings = state.app_settings.current();
-    let max_age_days = settings.calibration.max_age_days;
+    let max_age_days = settings.ui.footer.calibration_age_warn_days;
     let min_free_mb = settings.storage.min_free_mb;
     let camera = camera_item(&state);
     let microphone = microphone_item(&state);

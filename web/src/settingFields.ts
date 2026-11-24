@@ -203,7 +203,6 @@ export const SETTINGS_FORM_GROUPS = [
       'session.discard_undo_s',
       'calibration.default_scope',
       'calibration.mpi_shots',
-      'calibration.max_age_days',
     ],
   },
   {

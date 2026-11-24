@@ -12,7 +12,7 @@ use serde::Serialize;
 pub enum CalibrationWarning {
     /// The equipment has no calibration version for the target.
     Missing,
-    /// The current version is older than `calibration.max_age_days`.
+    /// The current version is older than `ui.footer.calibration_age_warn_days`.
     Old { age_days: u32 },
     /// The equipment has a calibration for another target, but not for this
     /// one: the target changed since the last calibration.

@@ -209,10 +209,6 @@ pub struct CalibrationSettings {
     pub default_scope: CalibrationScope,
     #[schemars(range(min = 3, max = 20), extend("x-scope" = "app"))]
     pub mpi_shots: u32,
-    /// A calibration older than this is old in the readiness checklist
-    /// (FR-CAL-016, docs/13 §3).
-    #[schemars(range(min = 1, max = 365), extend("x-scope" = "app"))]
-    pub max_age_days: u32,
     pub hole_detection: HoleDetectionSettings,
 }
 
@@ -228,7 +224,6 @@ impl Default for CalibrationSettings {
             nudge_step_mm: 0.5,
             default_scope: CalibrationScope::FromNow,
             mpi_shots: 5,
-            max_age_days: 14,
             hole_detection: HoleDetectionSettings::default(),
         }
     }

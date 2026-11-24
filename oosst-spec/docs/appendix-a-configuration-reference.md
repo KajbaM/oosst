@@ -63,7 +63,6 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `calibration.nudge_step_mm` | enum | 0.5 | 0.1, 0.25, 0.5, 1, 2 | Client | L |
 | `calibration.default_scope` | enum | `from_now` | from_now, series, session | App | L |
 | `calibration.mpi_shots` | int | 5 | 3–20 | App | L |
-| `calibration.max_age_days` | int | 14 | 1–365 | App | L |
 | `calibration.hole_detection.enabled` | bool | **false** | | Equip | L |
 | `calibration.hole_detection.lambda` | number | 0.5 | 0.1–1 | Equip | L |
 | `calibration.hole_detection.k` | int | 3 | 1–10 | Equip | L |
