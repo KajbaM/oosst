@@ -58,13 +58,17 @@ Priority: M (Must) · Milestone: M4 · Ref: 17 §3.5 · Origin: `oosst-spec/docs
 - **THEN** the station answers `not_implemented` for the sensor code and `invalid_frame` for the station code
 
 ### Requirement: FR-EXT-006 Device-manager UI pattern shared by camera, microphone and future…
-The system SHALL satisfy this requirement: Device-manager UI pattern shared by camera, microphone and future sensors.
+Settings → Devices SHALL show every source of the station as the same device card: connection state, battery and signal when the source reports them, errors, devices with transport and availability, streams with their rates, and the number of controls. A new source kind SHALL need no UI change.
 
 Priority: M (Must) · Milestone: M6 · Ref: 18 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station lists a connected camera with 2 controls and an `aim.v1` stream at 100 Hz, a lost microphone, and a sensor kind `heart_rate` with battery 81.6 % and signal 64 % (`web/e2e/deviceManager.spec.ts`)
+- **THEN** Settings → Devices shows three cards of the same pattern: the camera "Connected" with "aim.v1 at 100 Hz" and "2 controls", the microphone "Not connected" with its error, and the sensor with "Battery 82 % Signal 64 %" and "hr.v1, irregular"
+
+#### Scenario: Source list
+- **WHEN** the station answers `GET /api/v1/devices/sources` in simulator mode and with the native adapters (`crates/oosst-station/src/sources.rs`)
+- **THEN** each source gives its devices, status, controls and streams through the one adapter interface (FR-EXT-002)
 
 ### Requirement: FR-EXT-004 Generic timeline-lane component able to plot any numeric stream
 The web client SHALL have one timeline-lane component that plots any list of time-stamped numeric series, with a label, a unit, optional reference lines and optional time markers. Each History shot lane SHALL use this component.

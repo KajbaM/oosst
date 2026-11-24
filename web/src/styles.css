@@ -2901,3 +2901,42 @@ td {
 .summary-statistics {
   margin: 14px 0;
 }
+
+/* Settings > Devices: one card per input (FR-EXT-006, docs/18 §7). */
+.device-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.device-card {
+  padding: 8px 10px;
+  border: 1px solid var(--n-22);
+  border-radius: 3px;
+}
+.device-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.device-card h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.device-state[data-connected='true'] {
+  color: var(--lime);
+}
+.device-state[data-connected='false'] {
+  color: var(--c-orange-65);
+}
+.device-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+}
+.device-meters,
+.device-controls {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}

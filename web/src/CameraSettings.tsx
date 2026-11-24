@@ -17,6 +17,7 @@ import TargetLibrary from './TargetLibrary';
 import CameraPreview from './CameraPreview';
 import { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
+import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
@@ -488,6 +489,7 @@ export default function CameraSettings({
         </button>
       </header>
 
+      <DeviceManager />
       <TraceSettings />
       <TrackingSettings key={`tracking-${generation}`} />
       <DetectionSettings

@@ -136,6 +136,7 @@ Constraints:
 ## 7. UI implications (designed in v1, populated later)
 
 - **Settings → Devices:** a list of sources (camera, microphone, and later sensors) with status, battery, signal, controls and clock quality.
+  *Implementation (2026-11-24, FR-EXT-006):* Settings → Devices shows one card per source of `GET /api/v1/devices/sources`: the connection state, battery and signal when the source reports them, errors, the devices with their transport and availability, the streams with their rates, and the number of controls. A new source kind needs no UI change. The camera and microphone sections below keep the device selection and the control editing. Clock quality is not shown yet.
 - **Live views:** an optional widget area that shows any live stream's latest value or sparkline (for example "HR 72").
 - **Replay/Analysis:** a timeline lane per stream, aligned to the shot (§X6); per-shot metric cards; correlation of any metric with score.
 - **Privacy:** physiological data is local only. Exports offer "exclude physiological streams".
