@@ -47,7 +47,7 @@ pub fn placeholders(root: &Path) -> Result<Vec<(String, String)>, String> {
 
 /// The most placeholder requirements CI accepts. Lower it in each change
 /// that replaces placeholders; never raise it (spec-consolidation 2.2).
-pub const LIMIT: usize = 47;
+pub const LIMIT: usize = 34;
 
 /// The CI gate: fails when the count is above [`LIMIT`].
 pub fn ratchet(root: &Path) -> Result<(), String> {
