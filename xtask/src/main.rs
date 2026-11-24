@@ -139,7 +139,8 @@ fn web_gates(root: &Path) -> Result<(), String> {
     run(&web, npm, &["run", "format:check"])?;
     run(&web, npm, &["run", "lint"])?;
     run(&web, npm, &["run", "typecheck"])?;
-    run(&web, npm, &["test"])
+    run(&web, npm, &["test"])?;
+    third_party::web_licenses_check(root)
 }
 
 /// docs/20 M1 acceptance: `oosst-core` line coverage ≥ 85 %.

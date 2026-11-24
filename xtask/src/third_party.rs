@@ -183,6 +183,84 @@ pub fn licenses(root: &Path) -> Result<(), String> {
     }
 }
 
+/// The `allow` list of the `[licenses]` section of `deny.toml`. The web
+/// packages use the same list as the Rust crates (NFR-SEC-005).
+pub fn allowed_licenses(deny_toml: &str) -> BTreeSet<String> {
+    let section = deny_toml
+        .split("\n[licenses]")
+        .nth(1)
+        .unwrap_or_default()
+        .split("\n[")
+        .next()
+        .unwrap_or_default();
+    let list = section
+        .split("allow = [")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .unwrap_or_default();
+    list.lines()
+        .map(|line| line.split('#').next().unwrap_or_default())
+        .flat_map(|line| line.split(','))
+        .map(|item| item.trim().trim_matches('"').to_owned())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// True when an SPDX expression is allowed: one `OR` alternative has only
+/// allowed licences (each `AND` part, with its `WITH` exception).
+pub fn license_allowed(expression: &str, allowed: &BTreeSet<String>) -> bool {
+    let clean = expression.replace(['(', ')'], " ");
+    clean.split(" OR ").any(|alternative| {
+        alternative.split(" AND ").all(|part| {
+            allowed.contains(
+                part.split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .as_str(),
+            )
+        })
+    })
+}
+
+/// `cargo xtask web` gate (NFR-SEC-005): each production web package has a
+/// licence of the `deny.toml` allow list. `cargo deny check` does the same
+/// for the Rust crates.
+pub fn web_licenses_check(root: &Path) -> Result<(), String> {
+    let allowed = allowed_licenses(
+        &std::fs::read_to_string(root.join("deny.toml")).map_err(|e| e.to_string())?,
+    );
+    if allowed.is_empty() {
+        return Err("deny.toml has no [licenses] allow list".to_owned());
+    }
+    let lock: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("web/package-lock.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let packages = npm_components(&lock, |path| {
+        let text =
+            std::fs::read_to_string(root.join("web").join(path).join("package.json")).ok()?;
+        let value: Value = serde_json::from_str(&text).ok()?;
+        value["license"].as_str().map(str::to_owned)
+    });
+    let refused: Vec<String> = packages
+        .iter()
+        .filter(|item| !license_allowed(&item.license, &allowed))
+        .map(|item| format!("{} {} ({})", item.name, item.version, item.license))
+        .collect();
+    if refused.is_empty() {
+        eprintln!(
+            "xtask web licences: {} production web packages, all allowed",
+            packages.len()
+        );
+        Ok(())
+    } else {
+        Err(format!(
+            "web packages with a licence outside the deny.toml allow list: {}",
+            refused.join(", ")
+        ))
+    }
+}
+
 /// A CycloneDX 1.5 document of the components.
 pub fn sbom_document(version: &str, all: &[Component]) -> Value {
     let items: Vec<Value> = all
@@ -261,6 +339,29 @@ mod tests {
             .map(|c| c.name)
             .collect();
         assert_eq!(names, vec!["alpha", "beta"]);
+    }
+
+    #[test]
+    fn nfr_sec_005_web_licences_use_the_deny_allow_list() {
+        let deny = "[advisories]\nallow = [\"X\"]\n\n[licenses]\nversion = 2\nallow = [\n    \"MIT\",\n    \"Apache-2.0\", # note\n    \"Apache-2.0 WITH LLVM-exception\",\n]\n\n[bans]\n";
+        let allowed = allowed_licenses(deny);
+        assert_eq!(allowed.len(), 3, "{allowed:?}");
+        assert!(license_allowed("MIT", &allowed));
+        assert!(license_allowed("(MIT OR GPL-3.0)", &allowed));
+        assert!(license_allowed("MIT AND Apache-2.0", &allowed));
+        assert!(license_allowed("Apache-2.0 WITH LLVM-exception", &allowed));
+        assert!(!license_allowed("GPL-3.0", &allowed));
+        assert!(!license_allowed("MIT AND GPL-3.0", &allowed));
+        assert!(!license_allowed("UNKNOWN", &allowed));
+        assert!(!allowed.contains("X"), "only the [licenses] section counts");
+    }
+
+    #[test]
+    fn nfr_sec_005_repository_web_packages_pass() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        if root.join("web/node_modules").is_dir() {
+            web_licenses_check(&root).expect("web licences");
+        }
     }
 
     #[test]

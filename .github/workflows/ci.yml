@@ -27,7 +27,7 @@ jobs:
       # schema sync, commercial names, documentation links, placeholder
       # ratchet, cargo-deny.
       - run: cargo xtask ci
-      # docs/19 §1 web gates: prettier, eslint, typecheck, vitest.
+      # docs/19 §1 web gates: prettier, eslint, typecheck, vitest, web licences.
       - run: cargo xtask web
       # NFR-SEC-005: known vulnerabilities of the shipped web packages.
       - if: runner.os == 'Linux'
