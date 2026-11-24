@@ -49,6 +49,7 @@ mod presets;
 mod presets_api;
 mod protocol;
 mod readiness_api;
+mod recording;
 mod security;
 mod session_actor;
 mod session_api;
@@ -145,13 +146,14 @@ fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
     let defaults = oosst_core::settings::Settings::default();
-    let options = match cli::parse(
+    let (options, record) = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),
         std::env::var("OOSST_NO_TRAY").ok(),
         defaults.station.open_browser,
     ) {
-        Ok(cli::Parsed::Run(options)) => options,
+        Ok(cli::Parsed::Run(options)) => (options, None),
+        Ok(cli::Parsed::RecordRaw(options, record)) => (options, Some(record)),
         Ok(cli::Parsed::Version) => {
             println!(
                 "oosst-station {} (core {}, library schema {})",
@@ -322,6 +324,21 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
     tokio::spawn(perf::run(state.clone(), perf::PERIOD));
+    // `record-raw` (FR-DATA-009) records a dataset and exits without a server.
+    if let Some(record) = record {
+        let out = record.out.clone();
+        let manifest = recording::record_raw(state, record, options.simulate.as_deref())
+            .await
+            .map_err(anyhow::Error::msg)?;
+        println!(
+            "OOSST record-raw: {} frames, {} audio samples, complete {} -> {}",
+            manifest.frames,
+            manifest.audio["samples"],
+            manifest.complete,
+            out.display()
+        );
+        return Ok(());
+    }
 
     let lan_enabled = start_settings.network.lan_enabled;
     let listener = network::bind(

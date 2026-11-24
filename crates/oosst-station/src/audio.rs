@@ -371,6 +371,8 @@ pub struct AudioService {
     snippets_in: Arc<ArrayQueue<SnippetData>>,
     /// `audio.env.v1` records for the session store (FR-DATA-003).
     envelope: Arc<ArrayQueue<EnvelopeRecord>>,
+    /// The `record-raw` tap of the DSP worker (FR-DATA-009), or none.
+    pub recorder: Arc<arc_swap::ArcSwapOption<crate::recording::RecorderTap>>,
     /// The last 5 s of envelope records for the Microphone page
     /// (FR-SHOT-013). Only the input loop writes it, never the worker.
     envelope_tail: envelope_tail::EnvelopeTail,
@@ -427,6 +429,7 @@ impl AudioService {
             candidates: Arc::new(ArrayQueue::new(256)),
             snippets_in: Arc::new(ArrayQueue::new(SNIPPET_PENDING)),
             envelope: Arc::new(ArrayQueue::new(ENVELOPE_QUEUE)),
+            recorder: Arc::new(arc_swap::ArcSwapOption::empty()),
             envelope_tail: envelope_tail::EnvelopeTail::default(),
             snippets: RwLock::new(VecDeque::new()),
             decided: RwLock::new(VecDeque::new()),
@@ -1039,6 +1042,7 @@ impl AudioService {
             candidates: Arc::clone(&self.candidates),
             snippets: Arc::clone(&self.snippets_in),
             envelope: Arc::clone(&self.envelope),
+            recorder: Arc::clone(&self.recorder),
         };
         let ids = Arc::new(AtomicU64::new(
             self.next_id.fetch_add(1 << 32, Ordering::Relaxed),
@@ -1126,6 +1130,8 @@ struct WorkerQueues {
     candidates: Arc<ArrayQueue<SoundCandidate>>,
     snippets: Arc<ArrayQueue<SnippetData>>,
     envelope: Arc<ArrayQueue<EnvelopeRecord>>,
+    /// The `record-raw` tap (FR-DATA-009), or none.
+    recorder: Arc<arc_swap::ArcSwapOption<crate::recording::RecorderTap>>,
 }
 
 /// The DSP worker: drains the callback queues and runs the detector.
@@ -1143,6 +1149,16 @@ impl Worker {
         queues: &WorkerQueues,
         sample: &AudioSample,
     ) -> Result<(), String> {
+        // `record-raw` (FR-DATA-009): the bounded tap never waits (A4).
+        if let Some(tap) = queues.recorder.load().as_ref() {
+            let processor = &self.processor;
+            tap.push_sample(sample.value, || {
+                (
+                    processor.onset_us(sample.index),
+                    u32::try_from(processor.rate).unwrap_or(48_000),
+                )
+            });
+        }
         let found = self.processor.process(run, sample.value, sample.index);
         // `audio.env.v1` (FR-DATA-003): a full queue drops the oldest
         // record and counts it (A4, A10).

@@ -235,6 +235,7 @@ fn fr_data_003_worker_queues_envelope_records_and_counts_drops() {
         candidates: Arc::new(ArrayQueue::new(4)),
         snippets: Arc::new(ArrayQueue::new(1)),
         envelope: Arc::new(ArrayQueue::new(100)),
+        recorder: Arc::new(arc_swap::ArcSwapOption::empty()),
     };
     let mut worker = Worker {
         processor: SampleProcessor::new(&run, 48_000).expect("processor"),

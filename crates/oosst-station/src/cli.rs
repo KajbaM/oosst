@@ -22,6 +22,11 @@ OPTIONS:
     --simulate <SCENARIO.json>
                      Use the simulated camera and microphone of a scenario
                      file instead of the real devices (docs/19 §4).
+
+COMMANDS:
+    record-raw --out <DIR> --duration <SECONDS> [--target <ID>] [OPTIONS]
+                     Record the raw camera frames and the microphone into a
+                     golden dataset folder (docs/19 §3), then exit.
     -V, --version    Print the version and exit.
     -h, --help       Print this help.
 ";
@@ -37,9 +42,19 @@ pub struct Options {
     pub simulate: Option<std::path::PathBuf>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// `record-raw` (FR-DATA-009, docs/19 §3.2).
+#[derive(Debug, PartialEq)]
+pub struct RecordRaw {
+    pub out: std::path::PathBuf,
+    pub duration_s: f64,
+    pub target_id: String,
+}
+
+#[derive(Debug, PartialEq)]
 pub enum Parsed {
     Run(Options),
+    /// Record a dataset with the station options, then exit.
+    RecordRaw(Options, RecordRaw),
     Help,
     /// `--version` (NFR-INST-006).
     Version,
@@ -57,6 +72,56 @@ pub fn parse<I>(
 where
     I: IntoIterator<Item = OsString>,
 {
+    let mut args: Vec<OsString> = args.into_iter().collect();
+    if args.first().is_some_and(|first| first == "record-raw") {
+        args.remove(0);
+        let mut take = |flag: &str| -> Result<Option<String>, String> {
+            let Some(at) = args.iter().position(|arg| arg == flag) else {
+                return Ok(None);
+            };
+            args.remove(at);
+            if at >= args.len() {
+                return Err(format!("{flag} needs a value"));
+            }
+            args.remove(at)
+                .into_string()
+                .map(Some)
+                .map_err(|_| "arguments must be valid UTF-8".to_owned())
+        };
+        let out = take("--out")?.ok_or("record-raw needs --out <DIR>")?;
+        let duration = take("--duration")?.ok_or("record-raw needs --duration <SECONDS>")?;
+        let duration_s = duration
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite() && *value > 0.0 && *value <= 3600.0)
+            .ok_or_else(|| format!("--duration must be 0 to 3600 seconds, got `{duration}`"))?;
+        let target_id = take("--target")?.unwrap_or_else(|| "issf_10m_air_pistol".to_owned());
+        let record = RecordRaw {
+            out: std::path::PathBuf::from(out),
+            duration_s,
+            target_id,
+        };
+        return match parse_station(args, env_port, env_no_tray, false)? {
+            Parsed::Run(options) => Ok(Parsed::RecordRaw(
+                Options {
+                    open_browser: false,
+                    tray: false,
+                    ..options
+                },
+                record,
+            )),
+            other => Ok(other),
+        };
+    }
+    parse_station(args, env_port, env_no_tray, default_open)
+}
+
+fn parse_station(
+    args: Vec<OsString>,
+    env_port: Option<String>,
+    env_no_tray: Option<String>,
+    default_open: bool,
+) -> Result<Parsed, String> {
     let mut port = match env_port {
         Some(value) => Some(parse_port(&value, "OOSST_PORT")?),
         None => None,
@@ -166,6 +231,38 @@ mod tests {
             None,
             true,
         )
+    }
+
+    #[test]
+    fn fr_data_009_record_raw_parses_its_flags_and_the_station_options() {
+        let parsed = run(
+            &[
+                "record-raw",
+                "--simulate",
+                "s.json",
+                "--out",
+                "dir",
+                "--duration",
+                "2.5",
+            ],
+            None,
+        );
+        let Ok(Parsed::RecordRaw(options, record)) = parsed else {
+            panic!("{parsed:?}");
+        };
+        assert_eq!(record.out, std::path::PathBuf::from("dir"));
+        assert_eq!(record.duration_s, 2.5);
+        assert_eq!(record.target_id, "issf_10m_air_pistol");
+        assert_eq!(options.simulate, Some(std::path::PathBuf::from("s.json")));
+        assert!(!options.open_browser && !options.tray);
+        assert!(run(&["record-raw", "--duration", "2"], None).is_err());
+        assert!(run(&["record-raw", "--out", "d", "--duration", "0"], None).is_err());
+        assert!(run(&["record-raw", "--out", "d"], None).is_err());
+        assert!(run(
+            &["record-raw", "--out", "d", "--duration", "1", "--bad"],
+            None
+        )
+        .is_err());
     }
 
     #[test]

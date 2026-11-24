@@ -7,7 +7,7 @@
 
 ## 2. record-raw
 
-- [ ] 2.1 Add the raw taps with bounded queues and counters, the writer thread and the `record-raw` subcommand. Verify: an integration test records 3 s with `--simulate` and reads back every frame and the audio length.
+- [x] 2.1 Add the raw taps with bounded queues and counters, the writer thread and the `record-raw` subcommand. Verify: an integration test records 3 s with `--simulate` and reads back every frame and the audio length.
 
 ## 3. replay
 

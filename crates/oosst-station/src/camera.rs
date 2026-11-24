@@ -543,6 +543,8 @@ pub struct CameraSettingsStore {
     /// The current calibration versions of the current equipment profile
     /// (FR-CAL-015). Swapped in whole, read without waiting (A4).
     versions: arc_swap::ArcSwap<CalibrationVersions>,
+    /// The `record-raw` tap of the vision worker (FR-DATA-009), or none.
+    pub recorder: arc_swap::ArcSwapOption<crate::recording::RecorderTap>,
 }
 
 impl CameraSettingsStore {
@@ -598,6 +600,7 @@ impl CameraSettingsStore {
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
+            recorder: arc_swap::ArcSwapOption::empty(),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         };
@@ -660,6 +663,7 @@ impl CameraSettingsStore {
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
+            recorder: arc_swap::ArcSwapOption::empty(),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -691,6 +695,7 @@ impl CameraSettingsStore {
             settings: RwLock::new(settings),
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
+            recorder: arc_swap::ArcSwapOption::empty(),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         }
