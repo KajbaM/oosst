@@ -190,7 +190,7 @@ test.afterEach(async ({ page }) => {
   await page.goto('about:blank');
 });
 
-test('FR-UI-007 tablet coach layout without horizontal scroll and with 44 px targets', async ({
+test('FR-UI-007 NFR-USA-006 tablet coach layout without horizontal scroll and with 44 px targets', async ({
   browser,
 }, testInfo) => {
   test.setTimeout(90_000);

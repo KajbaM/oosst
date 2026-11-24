@@ -492,7 +492,7 @@ mod tests {
     /// FR-CAL-014 AT-CAL-07: a scale change from 2 to 4 px/mm with scope
     /// current series halves the series positions.
     #[tokio::test]
-    async fn fr_cal_014_at_cal_07_scale_change_recomputes_the_current_series() {
+    async fn fr_cal_014_fr_sco_009_at_cal_07_scale_change_recomputes_the_current_series() {
         at_cal_07("at-cal-07-scale", json!({"s_locked": 4.0}), |(x, y)| {
             (x / 2.0, y / 2.0)
         })
@@ -503,7 +503,7 @@ mod tests {
     /// the series positions: a_rot = (x·cos φ + y·sin φ, −x·sin φ + y·cos φ)
     /// (docs/10 §4.5, AT-CAL-04).
     #[tokio::test]
-    async fn fr_cal_014_at_cal_07_roll_change_recomputes_the_current_series() {
+    async fn fr_cal_014_fr_sco_009_at_cal_07_roll_change_recomputes_the_current_series() {
         let phi = 10.0_f64.to_radians();
         at_cal_07("at-cal-07-roll", json!({"roll_deg": 10.0}), |(x, y)| {
             (

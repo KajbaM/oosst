@@ -321,7 +321,7 @@ mod tests {
     /// shot and sample by the same delta, recomputes the scores, stores a
     /// `last_shot` version and writes an audit entry (docs/10 §6.7).
     #[tokio::test]
-    async fn fr_cal_011_correct_an_ended_session() {
+    async fn fr_cal_011_fr_sco_009_correct_an_ended_session() {
         let (path, store, writer, version) = ended_session("correct-session").await;
         let result = writer
             .correct_shot(SESSION.into(), request(12, CorrectionScope::Session))

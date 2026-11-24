@@ -95,7 +95,7 @@ test('FR-CAP-002 the mode picker shows the USB bandwidth and applies the suggest
   expect(settings.modes[camera]).toMatchObject({ interval_numerator: 4, interval_denominator: 100 });
 });
 
-test('E2E-08 simulated camera controls of every type render, set and read back', async ({
+test('E2E-08 FR-SET-002 simulated camera controls of every type render, set and read back', async ({
   page,
   request,
 }) => {

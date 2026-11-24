@@ -77,7 +77,7 @@ test('M9 accessibility: the check finds an unnamed control', async ({ page }) =>
   expect(await unnamed(page)).toContain('button.probe-unnamed');
 });
 
-test('M9 accessibility: the keyboard reaches the Settings tab, shows the focus ring and opens it', async ({
+test('NFR-USA-003 M9 accessibility: the keyboard reaches the Settings tab, shows the focus ring and opens it', async ({
   page,
 }) => {
   await page.goto('/');

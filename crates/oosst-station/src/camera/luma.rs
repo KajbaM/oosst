@@ -145,19 +145,19 @@ mod tests {
     }
 
     #[test]
-    fn fr_cap_004_station_luma_equals_core_luma_grey() {
+    fn fr_cap_004_nfr_port_003_station_luma_equals_core_luma_grey() {
         assert_station_equals_core("GREY", PixelFormat::Grey8, 7, 7 * 3);
         assert_station_equals_core("Y800", PixelFormat::Grey8, 5, 5 * 3);
     }
 
     #[test]
-    fn fr_cap_004_station_luma_equals_core_luma_y16() {
+    fn fr_cap_004_nfr_port_003_station_luma_equals_core_luma_y16() {
         // The bytes include values above 10 bits: the core saturates them.
         assert_station_equals_core("Y16 ", PixelFormat::y16_default(), 11, 11 * 3);
     }
 
     #[test]
-    fn fr_cap_004_station_luma_equals_core_luma_yuyv() {
+    fn fr_cap_004_nfr_port_003_station_luma_equals_core_luma_yuyv() {
         assert_station_equals_core("YUYV", PixelFormat::Yuyv, 11, 11 * 3);
     }
 
@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_cap_004_station_luma_equals_core_luma_nv12() {
+    fn fr_cap_004_nfr_port_003_station_luma_equals_core_luma_nv12() {
         // The Y plane and the interleaved chroma plane.
         assert_station_equals_core("NV12", PixelFormat::Nv12, 6, 6 * 3 + 6 * 2);
     }
@@ -179,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_cap_004_station_luma_equals_core_luma_mjpeg() {
+    fn fr_cap_004_nfr_port_003_station_luma_equals_core_luma_mjpeg() {
         let plane: Vec<u8> = (0..WIDTH * HEIGHT).map(|i| (i * 16) as u8).collect();
         let mut jpeg = Vec::new();
         jpeg_encoder::Encoder::new(&mut jpeg, 90)
@@ -198,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_cap_004_station_y16_uses_the_bit_depth_setting() {
+    fn fr_cap_004_nfr_port_003_station_y16_uses_the_bit_depth_setting() {
         let settings = oosst_core::settings::Settings::default()
             .apply_patch(&serde_json::json!({"camera": {"y16_bits": 12}}))
             .expect("settings");

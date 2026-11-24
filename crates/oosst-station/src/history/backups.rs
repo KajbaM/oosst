@@ -170,7 +170,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fr_set_009_backup_names_round_trip() {
+    fn fr_set_009_nfr_inst_003_backup_names_round_trip() {
         assert_eq!(stamp("2026-11-21T10:15:00.123Z"), "20261121T101500Z");
         let dir = std::env::temp_dir().join(format!("oosst-backup-names-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(dir.join("backups")).expect("folder");
@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_set_009_prune_keeps_seven_automatic_and_every_manual() {
+    fn fr_set_009_nfr_inst_003_prune_keeps_seven_automatic_and_every_manual() {
         let dir = std::env::temp_dir().join(format!("oosst-backup-prune-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(dir.join("backups")).expect("folder");
         for day in 1..=9 {

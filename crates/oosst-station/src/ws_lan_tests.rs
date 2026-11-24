@@ -109,7 +109,7 @@ async fn session_status(station: &Station) -> String {
 }
 
 #[tokio::test]
-async fn fr_net_001_remote_without_token_gets_401() {
+async fn fr_net_001_fr_net_008_remote_without_token_gets_401() {
     let station = remote_station("192.168.1.20:50000").await;
     let to = station.addr;
     let port = to.port();

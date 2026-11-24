@@ -252,7 +252,7 @@ async fn fr_cal_002_wizard_orientation_step_stores_a_wizard_version_from_now() {
 }
 
 #[tokio::test]
-async fn fr_cal_015_wizard_in_simulator_mode_does_not_store_to_the_default_library() {
+async fn fr_cal_015_nfr_inst_003_wizard_in_simulator_mode_does_not_store_to_the_default_library() {
     let folder = folder("default-library");
     let truth = json!({"rotate": 0, "mirror_h": true, "mirror_v": false});
     let scenario = right_up_scenario(&folder, &truth);

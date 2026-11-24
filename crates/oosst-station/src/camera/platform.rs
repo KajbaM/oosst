@@ -1814,7 +1814,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_set_004_d2_and_d3_parameters_reach_the_station_detector() {
+    fn fr_set_004_fr_det_013_d2_and_d3_parameters_reach_the_station_detector() {
         // D2: the edge points of the refinement follow `d2.rays`.
         let edge_count = |patch: serde_json::Value| {
             let app = oosst_core::settings::Settings::default()

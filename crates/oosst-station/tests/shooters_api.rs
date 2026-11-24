@@ -90,7 +90,7 @@ async fn fr_pro_001_shooters_are_created_edited_and_archived_over_rest() {
 }
 
 #[tokio::test]
-async fn fr_pro_001_invalid_shooter_input_is_refused_with_error_codes() {
+async fn fr_pro_001_fr_net_008_invalid_shooter_input_is_refused_with_error_codes() {
     let folder = folder("shooters-invalid");
     let station = start(&folder, &[]).await;
     let port = station.port;

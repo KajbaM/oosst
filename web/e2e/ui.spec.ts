@@ -262,7 +262,7 @@ test('FR-UI-002 view settings are per client under oosst.v1.view.*', async ({ pa
   await expect(page.getByLabel('Zoom mode')).toHaveValue('fit_black');
 });
 
-test('FR-UI-003 FR-PAR-003 shortcuts, help overlay and rebinding', async ({ page }) => {
+test('FR-UI-003 FR-PAR-003 NFR-USA-003 shortcuts, help overlay and rebinding', async ({ page }) => {
   await mockLive(page);
   await openLive(page);
   const canvas = page.locator('canvas.target-canvas');
@@ -517,7 +517,9 @@ test('NFR-PERF-005 live target drawing stays within 4 ms per frame', async ({ pa
   expect(stats.p95).toBeLessThanOrEqual(4);
 });
 
-test('FR-LIVE-003 last-shot card, series strip, Classic columns and score mode', async ({ page }) => {
+test('FR-LIVE-003 FR-SCO-010 last-shot card, series strip, Classic columns and score mode', async ({
+  page,
+}) => {
   const shots: Shot[] = [
     { number: 1, t_us: 4_000_000, x_mm: 3, y_mm: 0, score_int: 10, score_tenths: 104, inner_ten: false },
     { number: 2, t_us: 9_000_000, x_mm: -2, y_mm: -2, score_int: 10, score_tenths: 106, inner_ten: true },
@@ -557,7 +559,9 @@ test('FR-LIVE-003 last-shot card, series strip, Classic columns and score mode',
   await expect(card.locator('[data-total="series"]')).toHaveText('20');
 });
 
-test('FR-LIVE-004 distance mode shows the large score, series total and timer', async ({ page }) => {
+test('FR-LIVE-004 NFR-USA-002 distance mode shows the large score, series total and timer', async ({
+  page,
+}) => {
   const shots: Shot[] = [
     { number: 1, t_us: 4_000_000, x_mm: 1, y_mm: 1, score_int: 10, score_tenths: 105, inner_ten: true },
   ];

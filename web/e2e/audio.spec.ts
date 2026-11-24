@@ -10,7 +10,10 @@ interface AppDoc {
   };
 }
 
-test('FR-SHOT-004 noise floor, candidate dots and gate settings per fire mode', async ({ page, request }) => {
+test('FR-SHOT-004 FR-SET-003 noise floor, candidate dots and gate settings per fire mode', async ({
+  page,
+  request,
+}) => {
   const config = {
     device_id: 'default',
     threshold_dbfs: -30,

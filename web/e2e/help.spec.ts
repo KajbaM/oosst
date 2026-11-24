@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
  * Offline help (NFR-USA-008). The station serves the user guide from the
  * binary at `/help/`; each view has a Help link to its page.
  */
-test('NFR-USA-008 Help opens the calibration page of the offline guide from the Calibration view', async ({
+test('NFR-USA-008 NFR-SEC-002 Help opens the calibration page of the offline guide from the Calibration view', async ({
   page,
 }) => {
   await page.goto('/');

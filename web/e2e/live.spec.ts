@@ -8,7 +8,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
 
-test('FR-LIVE-001 creates a session and receives a scored simulated shot', async ({ page }) => {
+test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot', async ({ page }) => {
   const trace = new Map<number, string>();
   let shotMatchesTrace = false;
   page.on('websocket', (socket) =>
@@ -928,7 +928,7 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   expect(reset.settings.trace.gap_break_ms).toBe('auto');
 });
 
-test('FR-SET-004 D2 and D3 parameters are edited on the Detection page and read back', async ({
+test('FR-SET-004 FR-DET-013 D2 and D3 parameters are edited on the Detection page and read back', async ({
   page,
   request,
 }) => {
@@ -1634,7 +1634,7 @@ test('FR-SES-004 the end-of-session summary shows metric averages and group stat
   await expect(summary).toBeHidden();
 });
 
-test('E2E-04 FR-SES-006 undo, restore, delete and promote update totals and the audit log', async ({
+test('E2E-04 FR-SES-006 FR-LIVE-006 undo, restore, delete and promote update totals and the audit log', async ({
   page,
   request,
 }) => {
@@ -1803,7 +1803,7 @@ test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, req
   );
 });
 
-test('E2E-05 FR-SES-003 pause stops the timer and rejects shots with reason paused', async ({
+test('E2E-05 FR-SES-003 FR-SES-010 pause stops the timer and rejects shots with reason paused', async ({
   page,
   request,
 }) => {

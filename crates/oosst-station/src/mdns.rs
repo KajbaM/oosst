@@ -432,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_net_004_no_advertisement_while_local_only() {
+    fn fr_net_004_nfr_sec_002_no_advertisement_while_local_only() {
         let record = || service_record(&station(Some("Lane A"), Some("range-pc")), 8080);
         for (lan_enabled, mdns, reason) in [
             (false, true, "lan_off"),

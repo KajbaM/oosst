@@ -106,7 +106,7 @@ fn fr_data_001_history_refuses_unrelated_databases_without_modifying_them() {
 }
 
 #[test]
-fn nfr_data_001_newer_schema_versions_are_refused_without_changes() {
+fn nfr_data_001_nfr_inst_004_nfr_usa_005_newer_schema_versions_are_refused_without_changes() {
     let path = temp_path("newer");
     std::fs::write(&path, V1_FIXTURE).expect("fixture");
     let connection = Connection::open(&path).expect("database");
@@ -125,7 +125,7 @@ fn nfr_data_001_newer_schema_versions_are_refused_without_changes() {
 /// migrates to version 2 without data loss, and reads return what the
 /// version-1 code returned.
 #[test]
-fn nfr_data_001_v1_fixture_migrates_to_v2_without_data_loss() {
+fn nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data_loss() {
     let path = temp_path("migrate");
     std::fs::write(&path, V1_FIXTURE).expect("fixture");
     type Rows3 = Vec<(String, String, String)>;
@@ -687,7 +687,7 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
 /// FR-DATA-007: the recompute job re-derives scores, counted values,
 /// totals and metrics from stored data and stamps `computed_with`.
 #[tokio::test]
-async fn fr_data_007_recompute_rederives_scores_totals_and_metrics() {
+async fn fr_data_007_fr_sco_009_recompute_rederives_scores_totals_and_metrics() {
     let path = temp_path("recompute");
     let (store, writer) = HistoryStore::open(path.clone()).expect("database");
     // A stored score that the current core computes differently.

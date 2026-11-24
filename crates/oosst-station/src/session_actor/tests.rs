@@ -104,7 +104,7 @@ async fn fr_data_002_published_shots_are_already_committed_with_trace() {
 }
 
 #[tokio::test]
-async fn fr_data_002_storage_failure_pauses_without_publishing_uncommitted_shot() {
+async fn fr_data_002_nfr_usa_005_storage_failure_pauses_without_publishing_uncommitted_shot() {
     let (commands, receiver) = mpsc::channel(16);
     let (events, mut subscriber) = broadcast::channel(4096);
     let actor = tokio::spawn(run_actor_with_history(
@@ -493,7 +493,7 @@ fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
 }
 
 #[test]
-fn fr_cal_011_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
+fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_future_aim() {
     use oosst_core::correction::CorrectionScope;
     let (events, mut received) = broadcast::channel(256);
     let mut actor = Actor::new(events);

@@ -50,7 +50,7 @@ describe('FR-CAP-008 device loss banners', () => {
     expect(deviceBanners(doc(), false)).toEqual([]);
   });
 
-  it('shows the camera loss reason and that the station reconnects', () => {
+  it('NFR-USA-005 shows the camera loss reason and that the station reconnects', () => {
     const value = doc();
     value.camera.link = link('lost', 'Camera disconnected: the device node is gone', 2);
     expect(deviceBanners(value, false)).toEqual([
@@ -66,7 +66,7 @@ describe('FR-CAP-008 device loss banners', () => {
     });
   });
 
-  it('does not repeat the prefix of a microphone loss', () => {
+  it('NFR-USA-005 does not repeat the prefix of a microphone loss', () => {
     const value = doc();
     value.audio = {
       running: false,
@@ -91,7 +91,7 @@ describe('FR-CAP-008 device loss banners', () => {
 });
 
 describe('FR-CAP-012 low delivered frame rate', () => {
-  it('warns with the delivered and requested rates', () => {
+  it('NFR-USA-005 warns with the delivered and requested rates', () => {
     const value = doc();
     value.camera.performance = {
       ...performance,

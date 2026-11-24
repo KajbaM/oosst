@@ -528,7 +528,7 @@ mod tests {
     /// The classes that docs/17 §4.8 gives the pairing routes: each
     /// backticked `METHOD /path` of a line with `(owner)` or `(public)`.
     #[test]
-    fn fr_net_003_pairing_routes_match_docs_17() {
+    fn fr_net_003_fr_net_008_pairing_routes_match_docs_17() {
         let docs = include_str!("../../../oosst-spec/docs/17-api-and-protocol.md");
         let start = docs.find("### 4.8 Pairing").expect("§4.8");
         let section = &docs[start..start + docs[start..].find("\n## ").expect("next section")];
