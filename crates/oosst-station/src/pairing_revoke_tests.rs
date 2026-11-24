@@ -61,7 +61,7 @@ async fn fr_net_006_list_paired_clients() {
 }
 
 #[tokio::test]
-async fn fr_net_006_revoke_closes_the_sockets_and_refuses_the_token() {
+async fn fr_net_006_nfr_sec_004_revoke_closes_the_sockets_and_refuses_the_token() {
     let rig = rig().await;
     let coach = pair(&rig, "coach", "c-revoke").await;
     let viewer = pair(&rig, "viewer", "v-keep").await;

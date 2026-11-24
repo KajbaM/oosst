@@ -168,14 +168,16 @@ fn sources(root: &Path) -> (String, String) {
     (snake, written)
 }
 
-/// True when `text` has `word` with no letter, digit or `_`/`-` directly
-/// before or after it, so `FR-SCO-003` does not match `FR-SCO-0031`.
+/// True when `text` has `word` with no letter or digit directly before it
+/// and no digit directly after it. So `FR-SCO-003` does not match
+/// `NFR-SCO-003` or `FR-SCO-0031`, and a test name can join several ids
+/// (`fr_net_003_nfr_sec_004_…`).
 fn has_word(text: &str, word: &str) -> bool {
-    let joins = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     text.match_indices(word).any(|(at, _)| {
         let before = text[..at].chars().next_back();
         let after = text[at + word.len()..].chars().next();
-        !before.is_some_and(joins) && !after.is_some_and(|c| c.is_ascii_digit())
+        !before.is_some_and(|c| c.is_ascii_alphanumeric())
+            && !after.is_some_and(|c| c.is_ascii_digit())
     })
 }
 
@@ -199,7 +201,7 @@ pub fn uncovered(
 
 /// The most uncovered **Must** requirements CI accepts. Lower it when a
 /// change adds a test for one; never raise it.
-pub const LIMIT: usize = 38;
+pub const LIMIT: usize = 31;
 
 fn report(root: &Path) -> Result<(Vec<Requirement>, Vec<Requirement>), String> {
     let all = requirements(root)?;
@@ -285,13 +287,13 @@ mod tests {
             "### Requirement: FR-A-001 a\nPriority: M\n### Requirement: FR-A-002 b\nPriority: M\n\
              ### Requirement: FR-A-003 c\nPriority: S\n### Requirement: FR-A-004 d\nPriority: M\n",
         );
-        let snake = "fn fr_a_001_works() {}";
+        let snake = "fn fr_a_001_works() {}\nfn nfr_a_002_other() {}\nfn x_fr_a_003_joined() {}";
         let written = "test('FR-A-0031 not this one', ...)";
         let manual = "- [ ] FR-A-004 checked by hand";
         let missing: Vec<String> = uncovered(&all, snake, written, manual)
             .into_iter()
             .map(|r| r.id)
             .collect();
-        assert_eq!(missing, vec!["FR-A-002", "FR-A-003"]);
+        assert_eq!(missing, vec!["FR-A-002"]);
     }
 }

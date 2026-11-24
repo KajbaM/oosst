@@ -238,7 +238,7 @@ fn fr_net_002_other_epoch_is_a_gap_not_a_replay() {
 }
 
 #[test]
-fn fr_net_002_slow_client_drops_oldest_with_gap_without_affecting_others() {
+fn fr_net_002_nfr_rel_004_slow_client_drops_oldest_with_gap_without_affecting_others() {
     let hub = hub(HubConfig {
         client_queue_bytes: 4096,
         ..HubConfig::default()

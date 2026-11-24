@@ -207,7 +207,7 @@ async fn fr_data_005_export_import_identical_conflict_and_replace() {
 }
 
 #[tokio::test]
-async fn fr_data_005_refused_files_change_nothing() {
+async fn fr_data_005_nfr_rel_005_refused_files_change_nothing() {
     let b = folder("archive-refused");
     let station = start(&b, &[]).await;
     let port = station.port;

@@ -199,7 +199,7 @@ async fn run_and_kill(station: &mut Station, round: u32) -> (String, Seen) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn nfr_rel_001_sigkill_loses_no_published_shot_and_at_most_one_second_of_trace() {
+async fn nfr_rel_001_fr_ses_009_sigkill_loses_no_published_shot_and_at_most_one_second_of_trace() {
     let folder: PathBuf = std::env::temp_dir().join(format!("oosst-crash-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("folder");

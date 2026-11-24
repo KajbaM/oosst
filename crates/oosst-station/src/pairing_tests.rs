@@ -498,7 +498,7 @@ async fn fr_net_003_pairing_expires_after_the_ttl() {
 }
 
 #[tokio::test]
-async fn fr_net_003_token_is_stored_as_a_hash() {
+async fn fr_net_003_nfr_sec_004_token_is_stored_as_a_hash() {
     let rig = rig().await;
     let pin = pin_of(&start(&rig, "coach").await);
     rig.clock.advance(Duration::from_millis(1_234));

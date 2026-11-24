@@ -500,7 +500,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fr_net_001_default_binds_loopback_only() {
+    async fn fr_net_001_nfr_sec_001_default_binds_loopback_only() {
         let lan_enabled = Settings::default().network.lan_enabled;
         assert!(!lan_enabled, "LAN access is off by default");
         let listener = bind(lan_enabled, [0]).await.expect("bind");
