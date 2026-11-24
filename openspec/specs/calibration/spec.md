@@ -6,13 +6,13 @@ Requirements for calibration. Migrated from `oosst-spec/docs`. Narrative detail 
 ## Requirements
 
 ### Requirement: FR-CAL-001 Implement the complete detection → aim-point transform exactly as…
-The system SHALL satisfy this requirement: Implement the complete detection → aim-point transform exactly as specified, once, in the core.
+The core SHALL map each raw detection (u, v) to the aim point with one transform: the orientation, the optional lens correction, a_cam = ((u0 − u)/s, (v − v0)/s), the roll correction R(−φ) and then the zero Z. The station SHALL use this core transform for every aim sample and shot. The inverse transform SHALL give back the raw pixel.
 
 Priority: M (Must) · Milestone: M1 · Ref: 10 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core transforms raw points of a 640×480 frame at s = 2 px/mm with the default settings (`crates/oosst-core/src/geometry/mod.rs`)
+- **THEN** +10 px in u gives (−5, 0) mm, +10 px in v gives (0, +5) mm, roll 10° turns (10, 0) mm to (9.848, −1.736) mm within 0.0005 mm, and the zero (0.5, −0.25) mm added to (1, 1) mm gives (1.5, 0.75) mm
 
 #### Scenario: Station uses the complete transform
 - **WHEN** the simulator places the target +10 px in u with s = 2 px/mm, mirror_h true, roll 0 and zero 0
@@ -22,14 +22,22 @@ Priority: M (Must) · Milestone: M1 · Ref: 10 §4 · Origin: `oosst-spec/docs/0
 - **WHEN** the calibration has roll 10 degrees and a_cam is (10, 0) mm
 - **THEN** the station aim point is (9.848, -1.736) mm within 0.001 mm (AT-CAL-04)
 
+#### Scenario: Station scales the camera offset (AT-CAL-01, AT-CAL-03)
+- **WHEN** the camera path gets a target +10 px in u, and then +10 px in v, with a locked scale of 2 px/mm (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** every aim sample is (−5, 0) mm, and then (0, +5) mm, within 0.000001 mm
+
+#### Scenario: Inverse transform and calibrated centre
+- **WHEN** the zero is (2, 0) mm on a 640×480 frame at 2 px/mm, and a lens correction with k1 −0.05 and focal 600 px is added
+- **THEN** the raw pixel of the aim point (0, 0) is (323.5, 239.5), the lens round trip of (30, −20) mm is within 0.000001 mm, and a non-finite aim point is refused
+
 ### Requirement: FR-CAL-002 Orientation settings, and a wizard that auto-detects sign errors
-The system SHALL satisfy this requirement: Orientation settings, and a wizard that auto-detects sign errors.
+The orientation SHALL be `rotate` (0, 90, 180 or 270 degrees clockwise), `mirror_h` and `mirror_v`, applied to the raw pixels before the scale. Other rotations SHALL be refused. The orientation step of the wizard SHALL measure a move right and a move up, and SHALL propose the orientation that gives +x for right and +y for up.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core orients the raw point (100, 50) of a 640×480 frame (`crates/oosst-core/src/geometry/mod.rs`, T6 to T8)
+- **THEN** rotate 90 gives (429, 100) in a 480×640 frame, rotate 180 gives (539, 429) in a 640×480 frame, rotate 270 gives (50, 539) in a 480×640 frame, and rotate 45 is refused with `InvalidOrientation`
 
 #### Scenario: Wizard detects a mirrored axis
 - **WHEN** the simulated camera is mirrored horizontally and the user moves the muzzle to the right
@@ -38,6 +46,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `oosst-spec/docs/0
 #### Scenario: Wizard detects a rotation
 - **WHEN** the simulated camera is rotated 90 degrees and the user moves the muzzle right, then up
 - **THEN** the wizard proposes rotate 90 and the next check passes with +x then +y
+
+#### Scenario: Station stores the orientation from now
+- **WHEN** the station runs the orientation step on a mirrored simulated camera and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the proposal is the scenario orientation with `up_ok` true and `right_ok` false, a version with reason `wizard` becomes current, and its version event has a time above 0
+
+#### Scenario: Manual orientation change
+- **WHEN** a client sends `PATCH /api/v1/calibration-profiles/current` with rotate 90 and roll 5° at 1 px/mm (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** a `manual` version is stored, +10 px in u gives (10·sin 5°, 10·cos 5°) mm, rotate 45 or roll 45.5 is refused with 400, and a running session refuses the change with 409
+
+#### Scenario: Preview follows the orientation
+- **WHEN** the preview of a 640×480 frame has rotate 90 and roll 5° (`web/src/previewOrientation.test.ts`)
+- **THEN** the CSS transform is `rotate(95deg) scale(0.75, 0.75)`, and mirror_h with rotate 180 gives `rotate(180deg) scale(-1, 1)`
 
 ### Requirement: FR-CAL-003 Image-quality assistant
 The system SHALL satisfy this requirement: Image-quality assistant: sharpness, contrast, blur estimate, fps check.
@@ -49,13 +69,13 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `oosst-spec/do
 - **THEN** the result satisfies the requirement text above
 
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
-The system SHALL satisfy this requirement: Scale modes locked/auto/manual. Scale-lock wizard step with a stability report.
+The scale mode SHALL be `locked`, `auto` or `manual`. `locked` and `manual` SHALL use `s_locked`; `auto` SHALL use the running estimate, or refuse a transform without one. The scale-lock step SHALL set s_locked = median(r) / R_ref from the first window of at least 100 valid detections over at least 1 s, with R_ref half the black diameter, and SHALL report the radius spread.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core builds the aim transform of a 640×480 frame (`crates/oosst-core/src/geometry/params.rs`)
+- **THEN** `auto` without an estimate is refused with `InvalidScale`, `auto` with the estimate 1.5 px/mm uses 1.5 px/mm, and `locked` at 2.0 px/mm uses 2.0 px/mm and ignores the estimate 1.5 px/mm
 
 #### Scenario: Scale lock collects enough samples
 - **WHEN** the user runs the scale-lock step
@@ -65,14 +85,26 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `oosst-sp
 - **WHEN** the IQR of r divided by the median is above 2 %
 - **THEN** the report shows the spread and warns about unstable detection with advice on lighting or focus
 
+#### Scenario: Window limits
+- **WHEN** the step gets detections with r = 50 px at 500 fps, and then at 10 fps (`crates/oosst-core/src/wizard/tests.rs`)
+- **THEN** at 500 fps the result comes with the 501st detection after 1 000 000 µs, at 10 fps it comes with the 100th detection, a detection without a radius is not valid, s_locked is 50 / 29.75 px/mm, and accept stores mode `locked` with `r_ref_mm` 29.75
+
+#### Scenario: Spread limit
+- **WHEN** the radii spread evenly by ±1.5 %, and then by ±3 %
+- **THEN** the first spread is below 2 % and stable without a warning, the second spread is between 2 % and 4 % with a warning that contains "lighting" and "focus", and the warning does not block the result
+
+#### Scenario: Station scale lock and radius gate
+- **WHEN** the station runs the scale-lock step on a simulated camera at 2.0 px/mm and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** s_locked is 2.0 ± 0.02 px/mm with a measured IQR above 0, a `wizard` version stores mode `locked`, and the tracker radius gate becomes s_locked × 29.75 px
+
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
-The system SHALL satisfy this requirement: Roll wizard (PCA of a horizontal sweep, vertical verification).
+The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
 
 Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core gets sweeps of 200 points (`crates/oosst-core/src/geometry/mod.rs`)
+- **THEN** a sweep at 7° gives 7° ± 0.5°, a vertical sweep at 97° passes and at 110° fails, a sweep at −170° folds to 10° ± 0.5°, and 5 equal points give `NoPrincipalAxis`
 
 #### Scenario: Roll from a horizontal sweep
 - **WHEN** the simulator sweeps horizontally at 7 degrees roll for 3 to 5 s
@@ -82,14 +114,18 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `oosst-spec/do
 - **WHEN** the vertical sweep principal axis is outside 90 plus or minus 5 degrees
 - **THEN** the wizard rejects the result and asks the user to repeat
 
+#### Scenario: Station roll step
+- **WHEN** the station runs the roll step on the simulated 7° sweeps and the user accepts (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the roll is 7° ± 0.5°, `vertical_ok` is true with the axis within 90° ± 5°, and a `wizard` version stores that roll
+
 ### Requirement: FR-CAL-006 A/V tap-test wizard (median/MAD, acceptance criteria)
-The system SHALL satisfy this requirement: A/V tap-test wizard (median/MAD, acceptance criteria).
+The tap-test step SHALL find the video onset of each tap as the first time the displacement from the mean of the 200 ms before the tap exceeds max(6σ, 0.3 px), interpolated between frames. A sound less than 1 s after a tap SHALL not be a tap. The step SHALL store av_offset_us = median(t_video − t_audio), report the MAD, and accept only N ≥ 5 and MAD ≤ 3 ms.
 
 Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core gets the deltas 11.2, 12.0, 12.4, 11.8, 12.1 and 30.0 ms (`crates/oosst-core/src/geometry/mod.rs`, C3)
+- **THEN** `av_offset_us` is 12 050, the MAD is 300 µs and the result is accepted, 4 deltas are not accepted, and the deltas 0, 0, 5, 10 and 10 ms are not accepted
 
 #### Scenario: Tap test accepts a consistent offset
 - **WHEN** the simulator generates 6 taps with a 12 ms video delay and 1 ms jitter
@@ -99,27 +135,51 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `oosst-spec/docs
 - **WHEN** fewer than 5 taps are found or the MAD is above 3 ms
 - **THEN** the wizard does not store the offset and asks the user to repeat
 
+#### Scenario: Video onset between frames
+- **WHEN** frames at 100 fps show a still aim, and a move at 0.025 px/ms starts at 1.195 s (`crates/oosst-core/src/wizard/tests_tap.rs`)
+- **THEN** the video onset is 1.207 s ± 1 µs, with a baseline σ of 0.1 px it is 1.219 s ± 1 µs, and without a move or a baseline there is no onset
+
+#### Scenario: Taps are 1 s apart
+- **WHEN** a second sound comes 300 ms after a tap
+- **THEN** the step does not count it as a tap
+
+#### Scenario: Station takes sounds as taps
+- **WHEN** a sound arrives while the tap-test step runs in a camera session (`crates/oosst-station/src/session_actor/tests_storage.rs`)
+- **THEN** the session actor gives the sound to the step as a tap, not as a shot candidate
+
 ### Requirement: FR-CAL-007 A calibration wizard chaining all steps, each also runnable individually
-The system SHALL satisfy this requirement: A calibration wizard chaining all steps, each also runnable individually.
+The core wizard SHALL run orientation, image quality, scale lock, roll, A/V tap test and MPI zero in that order, with accept, retry and skip. Each step SHALL also run alone. The station SHALL run the wizard in a calibration phase of a camera session, and SHALL create a `quick_zero_then_free` session when no session runs.
 
 Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core wizard chains the steps, the orientation step passes and the user skips the other steps (`crates/oosst-core/src/wizard/tests.rs`)
+- **THEN** accept without a result is refused with `NoResult`, the steps come in the order above, the statuses are passed then skipped, an upright camera changes nothing, a skip after the end is refused with `Finished`, and each step alone has one step
 
 #### Scenario: Wizard chains the steps
 - **WHEN** the user starts the calibration wizard
 - **THEN** the wizard runs orientation, image quality, scale lock, roll, tap test and zeroing in that order, and each step can also run alone
 
+#### Scenario: Start without a session
+- **WHEN** a client starts the wizard and no session runs (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** a running camera session with preset `quick_zero_then_free` starts in a calibration phase with 6 steps, a second start gets 409, and stop returns the session to the free phase
+
+#### Scenario: Start during a session
+- **WHEN** a client starts the orientation step during a free-training camera session
+- **THEN** the same session enters a calibration phase with shot kind `calibration`, stop returns it to the free phase, and a match preset refuses the phase with `CalibrationNotAllowed` (`crates/oosst-core/src/session/tests_engine.rs`)
+
+#### Scenario: Simulator mode with the default library
+- **WHEN** the wizard runs in simulator mode with the default library (`crates/oosst-station/tests/calibration_wizard.rs`, `web/e2e/wizard.spec.ts`)
+- **THEN** the wizard shows the result, stores no version, and states that the result is not stored
+
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
-The system SHALL satisfy this requirement: MPI zeroing with N calibration shots (excluded from results).
+The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core step with 3 shots and the zero (0.5, −0.5) mm gets shots at (1, 1), (3, 1) and (2, 4) mm (`crates/oosst-core/src/wizard/tests_tap.rs`)
+- **THEN** the MPI is (2, 2) mm, the change is (−2, −2) mm, the new zero is (−1.5, −2.5) mm, and a fourth shot is not taken
 
 #### Scenario: MPI zero from calibration shots
 - **WHEN** the user fires 3 calibration shots at (1,1), (3,1) and (2,4) mm while aiming at the centre
@@ -129,40 +189,72 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs
 - **WHEN** a session contains calibration shots
 - **THEN** the shots do not count in totals, series, statistics or metrics
 
+#### Scenario: Large zero change
+- **WHEN** the step asks for 1 shot and gets 3 shots at (30, 0) mm on the 10 m air pistol target
+- **THEN** the step uses at least 3 shots, and the result is `large` with a warning, because the change is above the ring-8 radius of 24.0 mm
+
+#### Scenario: Station MPI zero
+- **WHEN** the station runs the zeroing step on the simulated shots of `cal_shots.json` (`crates/oosst-station/tests/calibration_wizard.rs`)
+- **THEN** the shot positions and the change (−2, −2) mm are within 0.1 mm, the `mpi` version zero is the old zero plus the change, the session summary has no series, and the History analysis has 0 shots
+
 ### Requirement: FR-CAL-011 Last-shot correction by clicking the true or desired position
-The system SHALL satisfy this requirement: Last-shot correction by clicking the true or desired position.
+A last-shot correction SHALL set Z_new = Z_old + (p_click − p_last), move the shots in its scope (`from_shot` default, `series`, `session`) by Δ and rescore them. In History, the correction of an ended session SHALL store a `last_shot` version for each version in scope, recompute the scores, write an audit entry and keep the live calibration.
 
 Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the last shot is at (3, −1) mm, the click is at (0, 0) mm and Z_old is (0.5, 0.5) mm (AT-CAL-05, `crates/oosst-core/src/correction.rs`)
+- **THEN** Z_new is (−2.5, 1.5) mm, Δ is (−3, +1) mm, and the moved shot at (0, 0) mm scores 109 tenths
 
 #### Scenario: Correct an ended session from History
 - **WHEN** the user corrects a shot of an ended session in History with scope whole session
 - **THEN** a new calibration version is stored, every shot of the session moves by the same delta, scores are recomputed and an audit entry is written
 
+#### Scenario: Live correction scopes
+- **WHEN** a live session has 3 shots at (3, −1) mm and the user moves the last shot to (0, 0) mm with scope `from_shot` (`crates/oosst-station/src/session_actor/tests.rs`)
+- **THEN** only shot 3 and its samples move and score 109 tenths, shot 2 keeps 105 tenths, later aims move by (−3, +1) mm, scope `session` moves every shot, and a non-finite click is refused
+
+#### Scenario: Ended session numbers
+- **WHEN** a click moves shot 12 of an ended session of 12 shots by −1 mm in x with scope `session` (`crates/oosst-station/src/history/correction.rs`)
+- **THEN** one `last_shot` version with the old version as parent and zero (−0.5, 0) mm is stored, every shot is at x 0 with 109 tenths, the total is 12 × 109 tenths, and the current version of the profile does not change
+
+#### Scenario: Running session is corrected only in Live
+- **WHEN** a client sends `POST /api/v1/sessions/{id}/correct-shot` for a running session (`web/e2e/live.spec.ts`)
+- **THEN** the station refuses the request with 409
+
 ### Requirement: FR-CAL-012 Manual nudge (configurable step) and numeric zero entry
-The system SHALL satisfy this requirement: Manual nudge (configurable step) and numeric zero entry.
+A nudge SHALL add step·dir to Z, with Up = (0, +step) and Right = (+step, 0), and a step from `calibration.nudge_step_mm` (0.1, 0.25, 0.5, 1 or 2; default 0.5). A numeric entry SHALL set Z within ±500 mm. Each change SHALL use the correction path with a scope, and in a camera session SHALL store a `nudge` or `manual` version.
 
 Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the zero is (1, −1) mm (`crates/oosst-core/src/correction.rs`)
+- **THEN** a nudge up of 0.5 mm gives (1, −0.5) mm, a nudge right of 2 mm gives (3, −1) mm, a step of 0.3 mm is refused with `InvalidStep`, the entry (−4, 2.5) mm is set, and an entry of 600 mm or NaN is refused with `InvalidCoordinate`
 
 #### Scenario: Nudge creates a version
 - **WHEN** the user nudges the zero by one step to the right
 - **THEN** zero x increases by calibration.nudge_step_mm and a calibration version with reason nudge is stored
 
+#### Scenario: Numeric entry creates a version
+- **WHEN** the user enters the zero (1, −1) mm in a camera session (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** a version with reason `manual` and zero (1, −1) mm becomes current
+
+#### Scenario: Zero change scope
+- **WHEN** a nudge up of 0.5 mm has scope `from_now`, and then a zero change moves the shot at (3, −1) mm with scope `session` (`crates/oosst-station/src/session_actor/tests.rs`)
+- **THEN** the recorded shot keeps its position after the nudge and later aims move by 0.5 mm, and after the session change the shot is at (0, 0) mm with 109 tenths
+
+#### Scenario: Nudge pad
+- **WHEN** the user opens the nudge pad with `k`, nudges up, selects step 2 and scope `series`, presses Shift+ArrowRight and enters (−1.25, 3) mm (`web/e2e/ui.spec.ts`)
+- **THEN** the current zero shows `0.00 / 0.50 mm`, then `2.00 / 0.50 mm`, then `-1.25 / 3.00 mm`, and the step is stored in `oosst.v1.view.calibration.nudge_step_mm`
+
 ### Requirement: FR-CAL-014 Retroactive application scope
-The system SHALL satisfy this requirement: Retroactive application scope: from now, current series, whole session. Recompute and audit.
+A zero change SHALL apply with scope `from_now` (default), `series` or `session`, and SHALL translate and rescore the shots and samples in scope. A change of the scale, roll, orientation or version of a stored session SHALL recompute the samples in scope from the raw detections. A session without raw detections SHALL allow only a zero correction. Each change SHALL write an audit entry.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the core plans a zero change of +0.5 mm in x after 13 shots in series of 10 (`crates/oosst-core/src/correction.rs`)
+- **THEN** `from_now` moves no recorded shot and the samples from the cut-off time, `series` starts at shot 11, `series` after 10 shots moves only samples from the cut-off time, and `session` starts at shot 1
 
 #### Scenario: Current-series scope recomputes from raw detections
 - **WHEN** the scale or roll changes with scope current series
@@ -172,14 +264,26 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `oosst-spec/docs
 - **WHEN** the user applies the previous calibration version with scope whole session
 - **THEN** positions and scores are equal to the values before the change
 
+#### Scenario: Scale and roll numbers (AT-CAL-07)
+- **WHEN** the scale of shot 12 of an ended session changes from 2 to 4 px/mm, or the roll changes to 10°, with scope `series` (`crates/oosst-station/src/history/recalibration.rs`)
+- **THEN** shots 11 and 12 and their samples get half of their positions, or the positions turned by −10°, within 0.00001 mm, shots 1 to 10 do not change, and one `manual` version and one audit entry are stored
+
+#### Scenario: Inverse recalibration restores the scores
+- **WHEN** random raw shots are recomputed with a new zero and roll in any scope, and then with the old transform (`crates/oosst-core/src/geometry/properties.rs`)
+- **THEN** shots out of scope do not change, and the positions and scores are equal to the original values
+
+#### Scenario: Session without raw detections
+- **WHEN** the user applies a roll of 2° in History to a session without raw detections (`web/e2e/recalibrate.spec.ts`)
+- **THEN** the panel states that only a zero correction is possible, and the station refuses the request with 409
+
 ### Requirement: FR-CAL-015 Calibration profiles per equipment × range setup, with immutable…
-The system SHALL satisfy this requirement: Calibration profiles per equipment × range setup, with immutable versions and history.
+A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the station adds a `wizard` version and then a `nudge` version for an unknown equipment and target pair (`crates/oosst-station/src/history/calibration.rs`)
+- **THEN** the pair gets one empty profile, the first version has no parent, the second has the first as parent and is current, both stay listed, the database refuses UPDATE and DELETE of a version, and an unknown equipment is refused
 
 #### Scenario: Every calibration change creates a version
 - **WHEN** orientation, scale, roll, zero, lens or reference pixel changes
@@ -192,6 +296,18 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `oosst-spec/do
 #### Scenario: Profile per equipment and range setup
 - **WHEN** a session starts with an equipment profile and a target
 - **THEN** the station loads the calibration profile for that equipment and target, and creates an empty one if none exists
+
+#### Scenario: Version change in a camera session
+- **WHEN** a `nudge` version replaces the first version at frame 30 of 60 in a camera session (`crates/oosst-station/src/ws_calibration_tests.rs`)
+- **THEN** the session has 2 version events, the first at t = 0, no aim chunk spans a change, both versions have samples, and the later shot resolves to the second version
+
+#### Scenario: Import at startup
+- **WHEN** the station settings file has a camera calibration with 2.5 px/mm and zero (1, −0.5) mm (`crates/oosst-station/tests/calibration_import.rs`)
+- **THEN** the first start stores an `import` version without a parent with a locked scale of 2.5 px/mm, and a second start with the same values adds no version
+
+#### Scenario: Profile endpoints
+- **WHEN** a client reads the calibration profile endpoints (`crates/oosst-station/src/calibration_api.rs`)
+- **THEN** the station lists the profiles, one profile, its versions in order and the current version, gives 404 for a target without a profile and 400 without a target
 
 ### Requirement: FR-CAL-016 Warn when calibration is old (> 14 days), the target changed, or the…
 The system SHALL satisfy this requirement: Warn when calibration is old (> 14 days), the target changed, or the scale is not locked.
