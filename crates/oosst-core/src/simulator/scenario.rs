@@ -117,6 +117,10 @@ pub struct Lighting {
     pub noise_sigma: f64,
     /// Optical blur, pixels (extension, default 1).
     pub blur_sigma: f64,
+    /// Light modulation frequency, Hz (extension, default 0: steady light).
+    pub flicker_hz: f64,
+    /// Light modulation amplitude, fraction of the brightness (extension).
+    pub flicker_amplitude: f64,
 }
 
 impl Default for Lighting {
@@ -127,6 +131,8 @@ impl Default for Lighting {
             gradient: 20.0,
             noise_sigma: 3.0,
             blur_sigma: 1.0,
+            flicker_hz: 0.0,
+            flicker_amplitude: 0.0,
         }
     }
 }

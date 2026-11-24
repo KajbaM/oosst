@@ -226,6 +226,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `ui.footer.tracking_warn_pct` | number | 98 | 50–100 | App | L |
 | `ui.footer.cpu_warn_pct` | int | 80 | 10–100 | App | L |
 | `ui.footer.calibration_age_warn_days` | int | 14 | 1–365 | App | L |
+| `ui.footer.flicker_warn_pct` | float | 2.0 | 0.5–20.0 | App | L |
 
 ## Tools (per client, `13-ui-ux-specification.md` §9)
 

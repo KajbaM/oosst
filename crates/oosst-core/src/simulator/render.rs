@@ -120,6 +120,8 @@ pub struct FrameRenderer {
     paper: f64,
     black: f64,
     blur_sigma: f64,
+    /// Light modulation (FR-PAR-011): frequency, Hz, and amplitude.
+    flicker: (f64, f64),
     exposure_us: i64,
     background: Vec<f64>,
     noise: Vec<f32>,
@@ -204,6 +206,7 @@ impl FrameRenderer {
             paper: light.paper,
             black: light.black,
             blur_sigma: light.blur_sigma,
+            flicker: (light.flicker_hz, light.flicker_amplitude),
             exposure_us: i64::from(scenario.exposure_us),
             background,
             noise,
@@ -298,6 +301,13 @@ impl FrameRenderer {
             plane.extend_from_slice(&self.background);
         }
         self.draw_disk(&mut plane, &centres);
+        let (flicker_hz, amplitude) = self.flicker;
+        if flicker_hz > 0.0 && amplitude != 0.0 {
+            // The light level at mid-exposure scales the whole image.
+            let phase = 2.0 * core::f64::consts::PI * flicker_hz * t_mid_us as f64 / 1e6;
+            let gain = 1.0 + amplitude * libm::sin(phase);
+            plane.iter_mut().for_each(|value| *value *= gain);
+        }
         self.quantise(&plane, index)
     }
 

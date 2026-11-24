@@ -69,6 +69,22 @@ describe('FR-PRO-003 FR-CAL-016 readiness lines', () => {
       bytes,
     );
     expect(lines.camera).toBe('Only 61 of 100 fps. Lower the frame rate or the exposure.');
+    const flicker = readinessLines(
+      readiness({
+        camera: {
+          status: 'warn',
+          device_id: 'cam',
+          link: 'connected',
+          requested_fps: 90,
+          delivered_fps: 90,
+          flicker: { light_hz: 100, alias_hz: 10, amplitude_pct: 4.96, warn: true },
+        },
+      }),
+      bytes,
+    );
+    expect(flicker.camera).toBe(
+      'The light flickers at 100 Hz (5.0 % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
+    );
     expect(lines.microphone).toBe('The microphone is lost. Connect it again.');
     expect(lines.disk).toBe(
       'Only 10 B free (minimum 1024 B). Free some space or export and delete old sessions.',

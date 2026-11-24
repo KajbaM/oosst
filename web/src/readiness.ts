@@ -16,6 +16,7 @@ export interface Readiness {
     link: string | null;
     requested_fps: number | null;
     delivered_fps: number | null;
+    flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
   };
   microphone: ReadinessItem & { device_id: string | null; link: string | null };
   calibration: ReadinessItem & {
@@ -39,17 +40,22 @@ export function readinessLines(
       ? t('readiness.camera.none')
       : camera.link === 'lost'
         ? t('readiness.camera.lost')
-        : camera.status === 'warn'
-          ? t('readiness.camera.lowFps', {
-              delivered: fps(camera.delivered_fps),
-              requested: fps(camera.requested_fps),
+        : camera.flicker?.warn
+          ? t('readiness.camera.flicker', {
+              hz: camera.flicker.light_hz,
+              pct: camera.flicker.amplitude_pct.toFixed(1),
             })
-          : camera.delivered_fps != null
-            ? t('readiness.camera.fps', {
+          : camera.status === 'warn'
+            ? t('readiness.camera.lowFps', {
                 delivered: fps(camera.delivered_fps),
                 requested: fps(camera.requested_fps),
               })
-            : t('readiness.camera.ready');
+            : camera.delivered_fps != null
+              ? t('readiness.camera.fps', {
+                  delivered: fps(camera.delivered_fps),
+                  requested: fps(camera.requested_fps),
+                })
+              : t('readiness.camera.ready');
   const microphoneLine =
     microphone.device_id == null
       ? t('readiness.microphone.none')

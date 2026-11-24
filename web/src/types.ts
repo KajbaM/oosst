@@ -344,6 +344,8 @@ export interface CameraPerformance {
   decode_errors: number;
   /** Requested and delivered rate (FR-CAP-012); absent in older stations. */
   rate?: CameraRate;
+  /** Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames. */
+  flicker?: { light_hz: number; alias_hz: number; amplitude_pct: number; warn: boolean } | null;
   /** Why the capture stopped, when it stopped with an error. */
   error?: string | null;
 }

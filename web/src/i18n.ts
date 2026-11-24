@@ -188,6 +188,7 @@ const en = {
   'settings.field.ui.footer.latency_warn_ms': 'Warn above this latency (ms)',
   'settings.field.ui.footer.cpu_warn_pct': 'Warn above this CPU load (%)',
   'settings.field.ui.footer.calibration_age_warn_days': 'Warn when the calibration is older than (days)',
+  'settings.field.ui.footer.flicker_warn_pct': 'Warn when the light flickers by more than (%)',
   'trace.spikeDelay': 'Delay each new aim point by one frame to remove spikes (this browser)',
   'app.integerScores': 'Integer scores',
   'app.integerScoresTitle': 'Show integer scores, not decimal scores (D)',
@@ -1873,6 +1874,8 @@ const en = {
   'readiness.camera.fps': '{delivered} of {requested} fps',
   'readiness.camera.lowFps': 'Only {delivered} of {requested} fps. Lower the frame rate or the exposure.',
   'readiness.camera.ready': 'Selected',
+  'readiness.camera.flicker':
+    'The light flickers at {hz} Hz ({pct} % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
   'readiness.microphone.none': 'No microphone is selected. Select one in Settings.',
   'readiness.microphone.lost': 'The microphone is lost. Connect it again.',
   'readiness.microphone.idle': 'The microphone does not deliver sound yet.',

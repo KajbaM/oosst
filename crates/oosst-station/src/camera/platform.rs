@@ -860,6 +860,10 @@ fn stream_pipeline(
             // The luma buffer of the next frame. It is the buffer of an
             // earlier frame when no reader holds that frame (A4).
             let mut spare_luma = Vec::new();
+            // Frame means for the flicker check (FR-PAR-011). The report is
+            // made every 25 frames; the mean uses every 8th pixel (A4).
+            let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
+            let mut flicker_frames = 0_u32;
             while running.load(Ordering::Acquire) || !captured.is_empty() {
                 let Some(frame) = captured.pop() else {
                     std::thread::park_timeout(Duration::from_millis(1));
@@ -934,6 +938,19 @@ fn stream_pipeline(
                     session_us(started_at, frame.arrived_at),
                 );
                 counters.count_frame_time(&time);
+                if let Some(mean) = oosst_core::vision::flicker::subsampled_mean(
+                    &luma,
+                    format.width as usize,
+                    format.height as usize,
+                    8,
+                ) {
+                    flicker.push(time.t_us, mean);
+                    flicker_frames = flicker_frames.wrapping_add(1);
+                    if flicker_frames.is_multiple_of(25) {
+                        let report = flicker.report(app.ui.footer.flicker_warn_pct);
+                        counters.flicker.store(report.map(std::sync::Arc::new));
+                    }
+                }
                 // One atomic read; no debug work without a client mode
                 // (FR-DET-012, A4).
                 let debug_request = demand.request();

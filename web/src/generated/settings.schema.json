@@ -952,6 +952,14 @@
           "minimum": 10,
           "type": "integer"
         },
+        "flicker_warn_pct": {
+          "default": 2.0,
+          "description": "Light modulation (percent of the mean brightness) at which the\nstation warns about flicker (FR-PAR-011, docs/06 §5.3).",
+          "format": "double",
+          "maximum": 20.0,
+          "minimum": 0.5,
+          "type": "number"
+        },
         "fps_warn_pct": {
           "default": 95,
           "format": "uint32",
@@ -2136,6 +2144,7 @@
           "default": {
             "calibration_age_warn_days": 14,
             "cpu_warn_pct": 80,
+            "flicker_warn_pct": 2.0,
             "fps_warn_pct": 95,
             "latency_warn_ms": 60,
             "tracking_warn_pct": 98.0
@@ -2555,6 +2564,7 @@
         "footer": {
           "calibration_age_warn_days": 14,
           "cpu_warn_pct": 80,
+          "flicker_warn_pct": 2.0,
           "fps_warn_pct": 95,
           "latency_warn_ms": 60,
           "tracking_warn_pct": 98.0

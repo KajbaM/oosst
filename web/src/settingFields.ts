@@ -243,6 +243,7 @@ export const SETTINGS_FORM_GROUPS = [
       'ui.footer.latency_warn_ms',
       'ui.footer.cpu_warn_pct',
       'ui.footer.calibration_age_warn_days',
+      'ui.footer.flicker_warn_pct',
     ],
   },
 ] as const;

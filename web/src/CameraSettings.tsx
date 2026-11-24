@@ -641,6 +641,14 @@ export default function CameraSettings({
             <span>{t('camera.driverGaps', { driver_gaps: pipelinePerformance.driver_gaps })}</span>
             <span>{t('camera.pipelineDrops', { pipeline_drops: pipelinePerformance.pipeline_drops })}</span>
             <span>{t('camera.decodeErrors', { decode_errors: pipelinePerformance.decode_errors })}</span>
+            {pipelinePerformance.flicker?.warn && (
+              <span className="rate-low" data-flicker-warning="">
+                {t('readiness.camera.flicker', {
+                  hz: pipelinePerformance.flicker.light_hz,
+                  pct: pipelinePerformance.flicker.amplitude_pct.toFixed(1),
+                })}
+              </span>
+            )}
           </div>
         )}
         <div className={`detection-result ${detection?.found ? 'detection-found' : ''}`} role="status">

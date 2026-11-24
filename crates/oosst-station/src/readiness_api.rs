@@ -61,14 +61,16 @@ fn camera_item(state: &AppState) -> Value {
     let selected = state.camera_settings.snapshot().selected_device_id;
     let link = state.camera_settings.link.snapshot();
     let link = serde_json::to_value(&link).unwrap_or(Value::Null);
-    let rate = selected
+    let performance = selected
         .as_deref()
         .and_then(|id| state.camera_settings.performance_for(id))
-        .map(|performance| performance["rate"].clone())
         .unwrap_or(Value::Null);
+    let rate = performance["rate"].clone();
+    // Flickering light (FR-PAR-011) is a warning, as a low frame rate is.
+    let flicker = performance["flicker"].clone();
     let status = if selected.is_none() || link["status"] == "lost" {
         "fail"
-    } else if rate["low"] == true {
+    } else if rate["low"] == true || flicker["warn"] == true {
         "warn"
     } else {
         "ok"
@@ -79,6 +81,7 @@ fn camera_item(state: &AppState) -> Value {
         "link": link["status"],
         "requested_fps": rate["requested_fps"],
         "delivered_fps": rate["delivered_fps"],
+        "flicker": flicker,
     })
 }
 

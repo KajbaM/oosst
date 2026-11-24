@@ -563,7 +563,9 @@ test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
   }
 });
 
-test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }) => {
+test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and shows the flicker warning', async ({
+  page,
+}) => {
   const deviceId = 'preview-fixture';
   const mode = { fourcc: 'MJPG', width: 640, height: 480, interval_numerator: 1, interval_denominator: 25 };
   const jpeg = await page.evaluate(() => {
@@ -664,6 +666,8 @@ test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }
         driver_gaps: 0,
         pipeline_drops: 0,
         decode_errors: 0,
+        // FR-PAR-011: the station found a flickering light.
+        flicker: { light_hz: 100, alias_hz: 25, amplitude_pct: 4.24, warn: true },
       },
     }),
   );
@@ -683,6 +687,9 @@ test('FR-CAP-003 keeps one decoded preview image until stopped', async ({ page }
   await expect(pipelinePerformance).toContainText('Vision 100.0 fps');
   await expect(pipelinePerformance).toContainText('Preview 25.0 fps');
   await expect(pipelinePerformance).toContainText('Pipeline drops 0');
+  await expect(pipelinePerformance.locator('[data-flicker-warning]')).toHaveText(
+    'The light flickers at 100 Hz (4.2 % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
+  );
   // The threshold applies only in Fixed mode and is saved to the station
   // settings without restarting the preview.
   await page.getByLabel('Threshold mode').selectOption('fixed');

@@ -536,6 +536,10 @@ pub struct FooterSettings {
     /// Calibration age (days) after which the UI warns (docs/13 §3).
     #[schemars(range(min = 1, max = 365))]
     pub calibration_age_warn_days: u32,
+    /// Light modulation (percent of the mean brightness) at which the
+    /// station warns about flicker (FR-PAR-011, docs/06 §5.3).
+    #[schemars(range(min = 0.5, max = 20.0))]
+    pub flicker_warn_pct: f64,
 }
 
 impl Default for FooterSettings {
@@ -546,6 +550,7 @@ impl Default for FooterSettings {
             tracking_warn_pct: 98.0,
             cpu_warn_pct: 80,
             calibration_age_warn_days: 14,
+            flicker_warn_pct: 2.0,
         }
     }
 }
