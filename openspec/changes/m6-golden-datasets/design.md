@@ -1,0 +1,36 @@
+# Design
+
+## Context
+
+docs/19 §3 defines the dataset folder, `record-raw` and `replay --emit`, and approval testing. The station already has a simulator source (`--simulate`) that feeds generated frames and audio into the real pipeline (FR-CAP-011). The architecture rules apply: the capture and audio threads never write files (A4), raw data is recorded and everything else is derived (A9), and every drop is counted (A10).
+
+## Decisions
+
+### D1 Format
+
+The folder follows docs/19 §3.1 exactly: `manifest.json`, `frames.raw.zst` (zstd stream of little-endian records `{i64 t_us, u64 seq, u32 w, u32 h, u8 fmt, u32 exposure_us, u32 len, u8[len] bytes}`), `audio.flac` and `expected.json`. The record codec is a pure function pair in `oosst-core` (no I/O); the station does the file and zstd work. `manifest.json` has `schema: "oosst.dataset.v1"` (A12).
+
+### D2 FLAC
+
+Audio is FLAC as docs/19 §3.1 says. The station adds a pure-Rust encoder and decoder crate with a licence of the `deny.toml` allow list. If no such crate passes `cargo deny`, the fallback is uncompressed WAV with a `docs/21` entry and an owner question; the manifest names the audio file, so the reader accepts both.
+
+### D3 record-raw
+
+`record-raw` opens the selected devices (or the simulated devices with `--simulate`) through the normal capture code. The camera capture thread and the audio callback push copies of the raw frames and periods into bounded queues (drop-oldest plus a counter, A4/A10). A writer thread encodes and writes them. The manifest stores the device identity, the mode, the controls, the calibration of the equipment and target, the scenario path for a synthetic recording, and the drop counters. A recording with drops is marked `complete: false`.
+
+### D4 replay
+
+A dataset source adapter plays the frames and the audio at their recorded times, in real time, into the same camera pipeline and audio service that live sessions use (A2: one implementation). `replay` starts a headless station on a loopback port, creates a camera session with the target and calibration of the manifest, waits until the dataset ends plus the follow-through window, and writes `expected.json`: shots (`t_us`, `x_mm`, `y_mm`, `score_tenths`), sound decisions (`t_us`, `accepted`, `reason`), the episode count, summary metrics, the core version and the docs/19 §3.3 tolerances. Real-time play keeps the timing rules of the live pipeline; datasets for CI stay short (≤ 20 s).
+
+### D5 Golden gate
+
+`cargo xtask golden` replays each dataset and compares: shot count exact, shot time ±0.5 ms, position ±0.05 mm (synthetic) or ±0.1 mm (real), score exact unless the position is within the tolerance of a 0.1 boundary, sound decisions exact. `cargo xtask ci` runs it in release mode when `testdata/golden` has a dataset. A dataset changes only through `replay --emit` with a human approval in the pull request (AGENTS.md rule 7).
+
+### D6 First dataset
+
+`testdata/golden/synthetic_ap10_steady/` is recorded with `record-raw --simulate` from a short scenario (10 shots, AP target). Its `expected.json` comes from the scenario ground truth (`/api/v1/simulator/truth`), not from the implementation (docs/19 §3.2).
+
+## Risks
+
+- Real-time replay makes the gate slow; keep CI datasets short.
+- Thread scheduling can change a borderline decision; the tolerances of docs/19 §3.3 absorb timing noise, and a flaky dataset goes to `openspec/GAPS.md` "Flaky tests".
