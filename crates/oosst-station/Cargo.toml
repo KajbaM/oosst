@@ -40,6 +40,10 @@ tokio = { workspace = true, features = ["signal"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 zstd = "0.13"
+# Golden dataset audio (FR-DATA-009, docs/19 §3.1): pure-Rust FLAC encoder
+# and decoder, Apache-2.0.
+flacenc = { version = "0.5", default-features = false }
+claxon = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Status tray indicator (NFR-INST-002, ADR-011).

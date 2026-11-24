@@ -34,3 +34,7 @@ A dataset source adapter plays the frames and the audio at their recorded times,
 
 - Real-time replay makes the gate slow; keep CI datasets short.
 - Thread scheduling can change a borderline decision; the tolerances of docs/19 §3.3 absorb timing noise, and a flaky dataset goes to `openspec/GAPS.md` "Flaky tests".
+
+## Notes
+
+- 2026-11-24: D2 uses `flacenc` 0.5 (no default features) and `claxon` 0.4, both Apache-2.0; `cargo deny check` passes. The WAV fallback is not needed.

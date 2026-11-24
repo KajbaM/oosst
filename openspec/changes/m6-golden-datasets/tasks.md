@@ -3,7 +3,7 @@
 ## 1. Format
 
 - [x] 1.1 Add the frame record codec and the manifest and expected types (pure, in `oosst-core`) with round-trip tests. Verify: `cargo test -p oosst-core dataset`.
-- [ ] 1.2 Add FLAC write and read in the station (D2), or the WAV fallback with a docs/21 entry. Verify: a round-trip test of 48 kHz samples.
+- [x] 1.2 Add FLAC write and read in the station (D2), or the WAV fallback with a docs/21 entry. Verify: a round-trip test of 48 kHz samples.
 
 ## 2. record-raw
 

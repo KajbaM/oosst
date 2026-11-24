@@ -28,6 +28,7 @@ mod calibration_sync;
 mod camera;
 mod cli;
 mod data_api;
+mod dataset_io;
 mod device_link;
 mod device_watch;
 mod diagnostics;
