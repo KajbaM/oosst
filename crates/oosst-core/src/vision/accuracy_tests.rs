@@ -1,5 +1,5 @@
 //! The docs/08 §10 accuracy table, row by row, for the default pipeline
-//! (M2 acceptance; docs/19 §2.3). The detectors are the ones that the
+//! (M2 acceptance, NFR-ACC-002; docs/19 §2.3). The detectors are the ones that the
 //! station builds: the default cascade of `LiveD1`, `D2` and `D3` from
 //! `Settings::default()`. The frames are 640×480 (docs/08 §9). Each row
 //! uses seeded random sub-pixel centres. The detector unit tests

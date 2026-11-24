@@ -342,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_sco_003_matches_all_spec_scoring_vectors() {
+    fn fr_sco_002_fr_sco_003_nfr_acc_004_match_all_spec_scoring_vectors() {
         let vectors: Vectors = serde_json::from_str(VECTORS).expect("valid scoring vectors");
         for vector in vectors.vectors {
             let target = target(&vector.target);

@@ -257,7 +257,7 @@ fn fr_sco_005_issf_10m_ar_qualification_keeps_decimal_totals_in_tenths() {
 }
 
 #[test]
-fn fr_mod_001_issf_50m_pistol_match_has_a_90_minute_limit() {
+fn fr_mod_001_nfr_acc_005_issf_50m_pistol_match_has_a_90_minute_limit() {
     let mut sim = Sim::new("issf_50m_pistol_qualification");
     sim.cmd(0, Command::Start);
     sim.tick(900 * S + 5400 * S);

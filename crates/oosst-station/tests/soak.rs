@@ -100,7 +100,7 @@ async fn client(port: u16, name: &str, aims: Arc<AtomicU64>, gaps: Arc<AtomicU64
 
 #[tokio::test]
 #[ignore = "soak; run in release with OOSST_SOAK_SECONDS"]
-async fn nfr_rel_soak_memory_drops_and_latency_stay_bounded() {
+async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     let seconds: u64 = std::env::var("OOSST_SOAK_SECONDS")
         .ok()
         .and_then(|value| value.parse().ok())

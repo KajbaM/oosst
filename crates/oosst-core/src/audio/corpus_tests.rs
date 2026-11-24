@@ -1,5 +1,5 @@
 //! Acceptance tests AT-SHOT-01…05 (docs/09 §11) and the synthetic audio
-//! corpora (docs/19 §2.4): every scenario runs the full streaming pipeline
+//! corpora (docs/19 §2.4, NFR-ACC-006): every scenario runs the full streaming pipeline
 //! (onset detector → features → gates) at 44.1 and 48 kHz and checks the
 //! expected decision of every candidate.
 
