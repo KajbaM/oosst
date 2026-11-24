@@ -206,6 +206,13 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `display.on_target_glow` | bool | true | | Client | L |
 | `display.distance_mode` | bool | false | | Client | L |
 | `display.signals` | enum | `play` (shooter display) / `visual` (others) | play, visual, mute | Client | L |
+| `display.paper_color` | string | `#edece5` | `#rrggbb`; target paper on the canvas | Client | L |
+| `display.show_rings` | bool | true | | Client | L |
+| `display.show_scores` | bool | false | Score labels next to the shots | Client | L |
+| `display.fade_colors` | bool | false | 100 ms colour change around time-colour boundaries | Client | L |
+| `display.speed_scale` | enum | `auto` | auto, fixed (0 to `display.speed_max_rings_per_s`) | Client | L |
+| `display.max_trace_s` | float | 0 (unlimited) | 0–120 s | Client | L |
+| `display.show_aap` | bool | true | Live average aiming point of the control window | Client | L |
 
 ## Preview and UI
 

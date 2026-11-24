@@ -26,7 +26,7 @@ pub struct DisplaySettings {
     pub fade_colors: bool,
     /// `auto`: the speed scale spans 0 to the fastest movement of the
     /// current trace; `fixed`: 0 to `speed_max_rings_s`.
-    pub speed_scale: String,
+    pub speed_scale: crate::settings::SpeedScale,
     pub speed_max_rings_s: f64,
     /// Which shot markers are drawn (`display.show_shots`). The old stored
     /// value `all` reads as `session`.
@@ -79,16 +79,16 @@ impl Default for DisplaySettings {
         let schema = crate::settings::DisplaySettings::default();
         Self {
             line_width: schema.trace_line_width_px,
-            show_scores: false,
-            show_rings: true,
-            paper_color: "#edece5".into(),
+            show_scores: schema.show_scores,
+            show_rings: schema.show_rings,
+            paper_color: schema.paper_color.clone(),
             color_mode: color_mode_name(schema.color_mode).into(),
-            fade_colors: false,
-            speed_scale: "auto".into(),
+            fade_colors: schema.fade_colors,
+            speed_scale: schema.speed_scale,
             speed_max_rings_s: schema.speed_max_rings_per_s,
             shot_scope: schema.show_shots,
-            max_trace_s: 0.0,
-            show_aap: true,
+            max_trace_s: schema.max_trace_s,
+            show_aap: schema.show_aap,
             show_mpi: false,
             palette: schema.palette,
             trace_colors: schema.trace_colors,
@@ -145,9 +145,6 @@ impl DisplaySettings {
         if !["time", "speed", "score", "group"].contains(&self.color_mode.as_str()) {
             return Err("Invalid trace color mode");
         }
-        if !["auto", "fixed"].contains(&self.speed_scale.as_str()) {
-            return Err("Invalid speed scale");
-        }
         // The range of `display.speed_max_rings_per_s` in the schema (A3).
         if !self.speed_max_rings_s.is_finite()
             || Settings::validate_leaf(
@@ -158,7 +155,11 @@ impl DisplaySettings {
         {
             return Err("Invalid speed color range");
         }
-        if !self.max_trace_s.is_finite() || !(0.0..=MAX_TRACE_S_LIMIT).contains(&self.max_trace_s) {
+        // The range of `display.max_trace_s` in the schema (A3).
+        if !self.max_trace_s.is_finite()
+            || Settings::validate_leaf("display.max_trace_s", &serde_json::json!(self.max_trace_s))
+                .is_err()
+        {
             return Err("Invalid maximum trace length");
         }
         if let Some(colors) = &self.trace_colors {
@@ -527,7 +528,7 @@ pub fn style_trace_with(
     center: (f64, f64),
     speed_max: Option<f64>,
 ) -> TraceRender {
-    let speed_max = if settings.speed_scale == "fixed" {
+    let speed_max = if settings.speed_scale == crate::settings::SpeedScale::Fixed {
         ring_width(target) * settings.speed_max_rings_s
     } else {
         speed_max.unwrap_or_else(|| trace_speed_max(&render))
@@ -705,7 +706,7 @@ mod tests {
     fn fr_live_002_fixed_speed_scale_uses_rings_per_second() {
         let settings = DisplaySettings {
             color_mode: "speed".into(),
-            speed_scale: "fixed".into(),
+            speed_scale: crate::settings::SpeedScale::Fixed,
             speed_max_rings_s: 25.0,
             ..Default::default()
         };
@@ -824,10 +825,6 @@ mod tests {
                 ..Default::default()
             },
             DisplaySettings {
-                speed_scale: "fast".into(),
-                ..Default::default()
-            },
-            DisplaySettings {
                 line_width: 0.5,
                 ..Default::default()
             },
@@ -886,6 +883,10 @@ mod display_page_tests {
         assert_eq!(stored.shot_marker, ShotMarker::FixedPx);
         assert_eq!(stored.trace_heading_ms, 200);
         // Out of the schema range or not a known value: the default.
+        let scale =
+            DisplaySettings::from_stored(&json!({"speed_scale": "fast", "max_trace_s": 121}));
+        assert_eq!(scale.speed_scale, DisplaySettings::default().speed_scale);
+        assert_eq!(scale.max_trace_s, DisplaySettings::default().max_trace_s);
         let bad =
             DisplaySettings::from_stored(&json!({"shot_marker": "huge", "trace_heading_ms": 501}));
         assert_eq!(bad.shot_marker, DisplaySettings::default().shot_marker);

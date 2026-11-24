@@ -437,6 +437,30 @@ pub struct DisplaySettings {
     pub distance_mode: bool,
     /// `null`: `play` on the shooter display, `visual` elsewhere.
     pub signals: Option<Signals>,
+    /// Colour of the target paper on the canvas (`#rrggbb`).
+    #[schemars(regex(pattern = r"^#[0-9a-fA-F]{6}$"))]
+    pub paper_color: String,
+    pub show_rings: bool,
+    /// Score labels next to the shot markers.
+    pub show_scores: bool,
+    /// Linear colour change of 100 ms around each time-colour boundary.
+    pub fade_colors: bool,
+    /// `auto`: the speed colours span the fastest movement of the trace;
+    /// `fixed`: 0 to `speed_max_rings_per_s`.
+    pub speed_scale: SpeedScale,
+    /// Longest drawn trace history in seconds; 0 = unlimited.
+    #[schemars(range(min = 0.0, max = 120.0))]
+    pub max_trace_s: f64,
+    /// The live average aiming point of the control window.
+    pub show_aap: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeedScale {
+    #[default]
+    Auto,
+    Fixed,
 }
 
 impl Default for DisplaySettings {
@@ -465,6 +489,13 @@ impl Default for DisplaySettings {
             on_target_glow: true,
             distance_mode: false,
             signals: None,
+            paper_color: "#edece5".into(),
+            show_rings: true,
+            show_scores: false,
+            fade_colors: false,
+            speed_scale: SpeedScale::Auto,
+            max_trace_s: 0.0,
+            show_aap: true,
         }
     }
 }

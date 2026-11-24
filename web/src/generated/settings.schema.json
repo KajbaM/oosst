@@ -681,6 +681,11 @@
           "default": false,
           "type": "boolean"
         },
+        "fade_colors": {
+          "default": false,
+          "description": "Linear colour change of 100 ms around each time-colour boundary.",
+          "type": "boolean"
+        },
         "ghost_previous": {
           "default": true,
           "type": "boolean"
@@ -703,6 +708,14 @@
           ],
           "type": "string"
         },
+        "max_trace_s": {
+          "default": 0.0,
+          "description": "Longest drawn trace history in seconds; 0 = unlimited.",
+          "format": "double",
+          "maximum": 120.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
         "on_target_glow": {
           "default": true,
           "type": "boolean"
@@ -710,6 +723,12 @@
         "palette": {
           "$ref": "#/$defs/Palette",
           "default": "default"
+        },
+        "paper_color": {
+          "default": "#edece5",
+          "description": "Colour of the target paper on the canvas (`#rrggbb`).",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
         },
         "scope": {
           "$ref": "#/$defs/DisplayScope",
@@ -731,9 +750,23 @@
           "$ref": "#/$defs/ShotMarker",
           "default": "true_calibre"
         },
+        "show_aap": {
+          "default": true,
+          "description": "The live average aiming point of the control window.",
+          "type": "boolean"
+        },
         "show_interpolated": {
           "$ref": "#/$defs/ShowInterpolated",
           "default": "dashed"
+        },
+        "show_rings": {
+          "default": true,
+          "type": "boolean"
+        },
+        "show_scores": {
+          "default": false,
+          "description": "Score labels next to the shot markers.",
+          "type": "boolean"
         },
         "show_shots": {
           "$ref": "#/$defs/ShowShots",
@@ -766,6 +799,11 @@
           "maximum": 30.0,
           "minimum": 1.0,
           "type": "number"
+        },
+        "speed_scale": {
+          "$ref": "#/$defs/SpeedScale",
+          "default": "auto",
+          "description": "`auto`: the speed colours span the fastest movement of the trace;\n`fixed`: 0 to `speed_max_rings_per_s`."
         },
         "spike_delay": {
           "default": true,
@@ -1670,6 +1708,13 @@
       ],
       "type": "string"
     },
+    "SpeedScale": {
+      "enum": [
+        "auto",
+        "fixed"
+      ],
+      "type": "string"
+    },
     "StationSettings": {
       "additionalProperties": false,
       "properties": {
@@ -2253,23 +2298,30 @@
       "default": {
         "color_mode": "time",
         "distance_mode": false,
+        "fade_colors": false,
         "ghost_previous": true,
         "group_overlay": [
           "mpi",
           "enclosing_circle"
         ],
         "language": "en",
+        "max_trace_s": 0.0,
         "on_target_glow": true,
         "palette": "default",
+        "paper_color": "#edece5",
         "scope": "series",
         "score_mode": null,
         "shot_marker": "true_calibre",
+        "show_aap": true,
         "show_interpolated": "dashed",
+        "show_rings": true,
+        "show_scores": false,
         "show_shots": "series",
         "signals": null,
         "smooth_zoom": true,
         "smoothing": "off",
         "speed_max_rings_per_s": 6.0,
+        "speed_scale": "auto",
         "spike_delay": true,
         "theme": "dark",
         "trace_color_preset": "oosst_default",

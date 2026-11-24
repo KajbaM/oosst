@@ -947,6 +947,7 @@ export default function TargetView({
           <input
             type="checkbox"
             checked={display.show_aap}
+            data-setting-key="display.show_aap"
             onChange={(event) => setDisplay({ show_aap: event.target.checked })}
           />
           {t('target.aap')}
@@ -1004,6 +1005,7 @@ export default function TargetView({
                 max="120"
                 step="0.5"
                 value={display.max_trace_s}
+                data-setting-key="display.max_trace_s"
                 onChange={(event) => {
                   const value = Number(event.target.value);
                   if (event.target.value !== '' && value >= 0 && value <= 120)
@@ -1087,6 +1089,7 @@ export default function TargetView({
               <input
                 type="checkbox"
                 checked={display.fade_colors}
+                data-setting-key="display.fade_colors"
                 onChange={(event) => setDisplay({ fade_colors: event.target.checked })}
               />
               {t('target.fadeBetweenColors')}
@@ -1175,6 +1178,7 @@ export default function TargetView({
                 <select
                   aria-label={t('target.speedScale')}
                   value={display.speed_scale}
+                  data-setting-key="display.speed_scale"
                   onChange={(event) =>
                     setDisplay({ speed_scale: event.target.value as DisplayPreferences['speed_scale'] })
                   }
@@ -1207,6 +1211,7 @@ export default function TargetView({
               <input
                 type="checkbox"
                 checked={display.show_scores}
+                data-setting-key="display.show_scores"
                 onChange={(event) => setDisplay({ show_scores: event.target.checked })}
               />
               {t('target.showScoresTarget')}
@@ -1215,6 +1220,7 @@ export default function TargetView({
               <input
                 type="checkbox"
                 checked={display.show_rings}
+                data-setting-key="display.show_rings"
                 onChange={(event) => setDisplay({ show_rings: event.target.checked })}
               />
               {t('target.showScoringRings')}
@@ -1225,6 +1231,7 @@ export default function TargetView({
                 aria-label={t('target.canvasPaperColor')}
                 type="color"
                 value={display.paper_color}
+                data-setting-key="display.paper_color"
                 onChange={(event) => setDisplay({ paper_color: event.target.value })}
               />
             </label>
