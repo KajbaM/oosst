@@ -46,6 +46,9 @@ cargo xtask web           # prettier, eslint, typecheck, vitest, web licences
 cargo xtask schema        # regenerate web/src/generated/settings.schema.json after a settings change
 cargo xtask placeholders  # requirements that still need concrete scenarios
 cargo xtask traceability  # requirement ids without a test (--list for the ids)
+cargo xtask golden        # replay testdata/golden and compare with expected.json (also in ci)
+cargo run -p oosst-station -- record-raw --out /tmp/ds --duration 15 --simulate testdata/scenarios/accuracy_ap10.json
+cargo run -p oosst-station -- replay /tmp/ds --emit /tmp/ds/actual.json
 npx --prefix web playwright install chromium
 npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a temporary library
 ```
