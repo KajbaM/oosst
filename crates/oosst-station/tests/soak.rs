@@ -1,7 +1,8 @@
 //! Soak test (docs/19 §2.7, docs/20 M4 and M9): a long simulated camera
 //! session at 250 fps with two connected clients. Resident memory grows by
-//! less than 50 MB, the pipeline drops no frame, and the aim latency does
-//! not accumulate (p95 at the end ≤ 1.1 × p95 at the start).
+//! less than 50 MB and stays at most 300 MB (NFR-PERF-004), the pipeline
+//! drops no frame, and the aim latency does not accumulate (p95 at the end
+//! ≤ 1.1 × p95 at the start).
 //!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
@@ -25,6 +26,8 @@ const BASE: &str = concat!(
 );
 /// Growth limit of the resident memory (docs/19 §2.7).
 const RSS_GROWTH_LIMIT_KB: u64 = 50 * 1024;
+/// Resident memory limit in steady state (NFR-PERF-004).
+const RSS_LIMIT_KB: u64 = 300 * 1024;
 
 fn folder() -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-soak-{}", uuid::Uuid::now_v7()));
@@ -152,6 +155,11 @@ async fn nfr_rel_soak_memory_drops_and_latency_stay_bounded() {
         rss_end.saturating_sub(rss_start) < RSS_GROWTH_LIMIT_KB,
         "resident memory grew by {} kB",
         rss_end.saturating_sub(rss_start)
+    );
+    assert!(
+        rss_start.max(rss_end) <= RSS_LIMIT_KB,
+        "resident memory {} kB is above {RSS_LIMIT_KB} kB",
+        rss_start.max(rss_end)
     );
     assert_eq!(drops, 0, "pipeline drops in track mode");
     // docs/19 §2.7: no accumulating latency, p95 at the end ≤ 1.1 × p95 at the start.

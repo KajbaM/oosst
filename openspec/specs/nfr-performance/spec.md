@@ -41,13 +41,17 @@ Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-function
 - **THEN** the result satisfies the requirement text above
 
 ### Requirement: NFR-PERF-004 Station resident memory ≤ 300 MB in steady state
-The system SHALL satisfy this requirement: Station resident memory ≤ **300 MB** in steady state. Growth ≤ 50 MB over a 2-hour session.
+The station SHALL keep its resident memory at or below 300 MB in steady state. The resident memory SHALL grow by 50 MB or less over a 2-hour session.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the soak (`crates/oosst-station/tests/soak.rs`) runs a simulated camera session at 250 fps with two clients, after a warm-up
+- **THEN** the resident memory (`VmRSS`) at the start and at the end of the soak is at most 307 200 kB, and it grows by less than 51 200 kB
+
+#### Scenario: Nightly 2-hour soak
+- **WHEN** the nightly workflow runs the soak with `OOSST_SOAK_SECONDS=7200` in release mode
+- **THEN** the same limits apply over the 2 hours
 
 ### Requirement: NFR-PERF-005 UI live-target rendering ≤ 4 ms per frame at 60 Hz on the reference…
 UI live-target rendering SHALL take ≤ 4 ms per frame at 60 Hz on the reference laptop, and SHALL give ≥ 30 fps on a 2019-class tablet. The trace layer SHALL append new points without a redraw of the whole trace in most frames.
