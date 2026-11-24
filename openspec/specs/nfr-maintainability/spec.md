@@ -66,13 +66,21 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **THEN** the result satisfies the requirement text above
 
 ### Requirement: NFR-MAIN-005 The spec in /docs is updated in the same pull request as the…
-The system SHALL satisfy this requirement: The spec in `/docs` is updated in the same pull request as the behaviour change.
+The spec (`openspec/specs/` and `oosst-spec/docs/`) SHALL be updated in the same pull request as the behaviour change. CI SHALL fail when the settings schema and appendix A disagree, when the command permissions and `17` §3.7 disagree, when the OpenSpec specs are not valid, and when the placeholder scenarios grow.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** `cargo xtask ci` runs its tests (`xtask/src/settings_check.rs`, `crates/oosst-station/src/access.rs`)
+- **THEN** `m0_appendix_a_matches_the_settings_schema` fails when a setting has another scope or apply value in appendix A or is missing from one side, and `fr_net_003_permission_table_matches_docs_17` fails when a command or its roles differ between `access::COMMANDS` and the `17` §3.7 table
+
+#### Scenario: The placeholder scenarios do not grow
+- **WHEN** the report counts the requirements with the placeholder scenario, and `cargo xtask ci` runs the ratchet (`xtask/src/placeholders.rs`)
+- **THEN** a requirement with two placeholder THEN lines counts once, a requirement with a concrete THEN line does not count, and the ratchet fails when the count is more than `LIMIT`
+
+#### Scenario: CI validates the OpenSpec specs
+- **WHEN** a pull request runs CI (`.github/workflows/ci.yml`, job `openspec`)
+- **THEN** the job runs `openspec validate --all --strict` and fails on a spec that is not valid
 
 ### Requirement: NFR-MAIN-006 Recomputation is deterministic
 The same inputs and the same core version SHALL give identical derived data on each platform, native and WASM, following the determinism rules in `14` §1, principle 8.

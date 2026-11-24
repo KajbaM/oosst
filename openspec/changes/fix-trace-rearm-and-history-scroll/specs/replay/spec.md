@@ -8,8 +8,8 @@ In History, Previous shot and Next shot SHALL scroll only the scroll area of the
 Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the user replays a shot, selects 0.1×, jumps to the shot and steps one sample forward
+- **THEN** the playhead is at the shot time plus one sample interval, the progressive trace ends at the playhead over the ghost, and the loop window (default −3 s … +1.5 s) repeats when loop is on
 
 #### Scenario: Next shot without the list
 - **WHEN** the user replays shot 3 of a saved session in History and presses Next shot or the next-shot key
