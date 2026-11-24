@@ -607,6 +607,10 @@ pub struct StorageSettings {
     pub compress: Compression,
     #[schemars(range(min = 100, max = 5000))]
     pub stream_flush_ms: u32,
+    /// Free space of the data folder below this is low in the readiness
+    /// checklist (FR-PRO-003, docs/13 §3).
+    #[schemars(range(min = 0, max = 1_000_000))]
+    pub min_free_mb: u32,
 }
 
 impl Default for StorageSettings {
@@ -616,6 +620,7 @@ impl Default for StorageSettings {
             chunk_target_ms: 1000,
             compress: Compression::Zstd,
             stream_flush_ms: 1000,
+            min_free_mb: 1024,
         }
     }
 }

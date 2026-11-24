@@ -57,3 +57,53 @@
   align-items: center;
   gap: 5px;
 }
+/* Readiness checklist before a session (FR-PRO-003, docs/13 §3). */
+.readiness-checklist {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--n-22);
+  border-radius: 3px;
+}
+.readiness-checklist h3 {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  color: var(--n-63);
+}
+.readiness-checklist ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.readiness-checklist li {
+  display: grid;
+  grid-template-columns: 18px minmax(80px, auto) minmax(64px, auto) 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.readiness-detail {
+  color: var(--n-63);
+}
+.readiness-icon {
+  display: grid;
+  place-items: center;
+}
+.readiness-icon[data-status='ok'] {
+  color: var(--lime);
+}
+.readiness-icon[data-status='warn'] {
+  color: var(--c-amber-50);
+}
+.readiness-icon[data-status='fail'] {
+  color: var(--c-orange-65);
+}
+@media (max-width: 640px) {
+  .readiness-checklist li {
+    grid-template-columns: 18px 1fr auto;
+  }
+  .readiness-detail {
+    grid-column: 2 / -1;
+  }
+}

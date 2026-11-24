@@ -137,6 +137,7 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/audio/fingerprint", O),
     ("DELETE", "/api/v1/audio/fingerprint/{fire_mode}", O),
     ("GET", "/api/v1/diagnostics", R),
+    ("GET", "/api/v1/readiness", R),
     ("GET", "/api/v1/settings", R),
     ("GET", "/api/v1/settings/schema", R),
     ("GET", "/api/v1/settings/app", R),

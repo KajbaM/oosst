@@ -143,3 +143,14 @@ Details of device identity, hot-plug and bandwidth that `04`, `09` §2, `13` §7
 | Q-CAP-5 | Low delivered frame rate (FR-CAP-012) | Delivered rate over the last 2 s of frame arrivals (at least 1 s of frames), compared with the nominal rate of the opened mode, against `ui.footer.fps_warn_pct` (default 95 %). | Verify |
 | Q-AUD-1 | Microphone preference and fallback (FR-CAP-009, `09` §2) | Input ids are `mic:<name>` (later equal names get `#2`, `#3`). `audio.device_id` = `null` (UI: `auto`): the camera's microphone, else the system default. The camera's microphone is the input whose sound card has the camera's USB vendor, product and serial, else the input whose name contains the camera's product name (4 characters or more). Monitor sources are never used. `default`: the system default input. A selected input that is not connected is lost: the station does not use a different microphone in its place, because a wrong microphone can detect the shots of other shooters. The selection is resolved again at each open. PipeWire or PulseAudio can move an open stream to another source when its device is removed; this is not detected yet. | Verify with the reference camera |
 | Q-CAP-6 | Re-apply of control values after a reopen (FR-CAP-007, `16` §4.7) | The stored values are the last values written in the current equipment profile (`16` §4.7a). Without a library, they are the last values written per camera in the station settings file. They are re-applied at every open and when a camera session opens: controls whose name contains "auto" first, then the others in id order, each write against the current control flags. Buttons are never stored. | Verify |
+
+## 8. Readiness checklist defaults (M6)
+
+Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` and `13` do not fix. The rules are in `oosst-core::readiness`.
+
+| ID | Item | Default | Status |
+|---|---|---|---|
+| A-RDY-1 | Where the checklist shows | The product has no Home view. The Live view shows the checklist when no session runs (no session, or the last session is `ended` or `recovered`), for the target of the last session. | Verify with the owner |
+| A-RDY-2 | "The target changed" (FR-CAL-016) | A calibration profile belongs to one equipment and one target. The target changed when the equipment has a calibration version for another target but none for this one. | Verify with the owner |
+| A-RDY-3 | Old calibration and low disk space | A calibration is old after `calibration.max_age_days` (default 14, `13` §3). Disk space is low below `storage.min_free_mb` (default 1024 MB) on the file system of the library. | Verify |
+| A-RDY-4 | Camera and microphone items | Camera: `fail` without a selected camera or when it is lost, `warn` when the delivered rate is low (Q-CAP-5), else `ok` (an idle camera opens for a session). Microphone: `ok` when it runs and is connected, `fail` when it is lost or none is selected, else `warn`. | Verify |

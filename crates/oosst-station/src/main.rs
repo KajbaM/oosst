@@ -47,6 +47,7 @@ mod permissions;
 mod presets;
 mod presets_api;
 mod protocol;
+mod readiness_api;
 mod security;
 mod session_actor;
 mod session_api;
@@ -587,6 +588,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             axum::routing::delete(audio_delete_fingerprint),
         )
         .route("/api/v1/diagnostics", get(diagnostics::diagnostics))
+        .route("/api/v1/readiness", get(readiness_api::readiness))
         .route("/api/v1/settings", get(settings))
         .route("/api/v1/settings/schema", get(settings_schema))
         .route(

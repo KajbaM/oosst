@@ -20,6 +20,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
+import ReadinessChecklist from './ReadinessChecklist';
 import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
@@ -1118,6 +1119,13 @@ export default function App() {
                 <dd className="summary-average">{average}</dd>
               </div>
             </dl>
+            {(!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') &&
+              snapshot.target_id && (
+                <ReadinessChecklist
+                  targetId={snapshot.target_id}
+                  onOpenSettings={sections.tab ? () => setView('settings') : undefined}
+                />
+              )}
             <div className="session-actions">
               {can('session.new') &&
               (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') ? (

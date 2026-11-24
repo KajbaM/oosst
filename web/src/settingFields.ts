@@ -203,6 +203,7 @@ export const SETTINGS_FORM_GROUPS = [
       'session.discard_undo_s',
       'calibration.default_scope',
       'calibration.mpi_shots',
+      'calibration.max_age_days',
     ],
   },
   {
@@ -233,7 +234,7 @@ export const SETTINGS_FORM_GROUPS = [
   },
   {
     id: 'storage',
-    paths: ['storage.compress', 'storage.chunk_target_ms', 'storage.stream_flush_ms'],
+    paths: ['storage.compress', 'storage.chunk_target_ms', 'storage.stream_flush_ms', 'storage.min_free_mb'],
   },
   {
     id: 'footer',

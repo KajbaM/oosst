@@ -423,6 +423,23 @@ impl HistoryStore {
         rows
     }
 
+    /// The targets for which the equipment has a calibration version
+    /// (FR-CAL-016), sorted.
+    pub fn calibrated_targets(&self, equipment_id: &str) -> Result<Vec<String>, String> {
+        let connection = self.reader()?;
+        let rows = connection
+            .prepare(
+                "SELECT DISTINCT target_id FROM calibration_profile
+                 WHERE equipment_id=?1 AND current_version_id IS NOT NULL ORDER BY target_id",
+            )
+            .map_err(error)?
+            .query_map([equipment_id], |row| row.get::<_, String>(0))
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error);
+        rows
+    }
+
     /// `{profile, version}` for the equipment and the target. `version` is
     /// `null` for an empty profile. `None` when no profile exists.
     pub fn calibration_current(

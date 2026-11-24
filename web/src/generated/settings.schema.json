@@ -192,6 +192,15 @@
             "lambda": 0.5
           }
         },
+        "max_age_days": {
+          "default": 14,
+          "description": "A calibration older than this is old in the readiness checklist\n(FR-CAL-016, docs/13 §3).",
+          "format": "uint32",
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer",
+          "x-scope": "app"
+        },
         "mpi_shots": {
           "default": 5,
           "format": "uint32",
@@ -1792,6 +1801,14 @@
           "$ref": "#/$defs/Compression",
           "default": "zstd"
         },
+        "min_free_mb": {
+          "default": 1024,
+          "description": "Free space of the data folder below this is low in the readiness\nchecklist (FR-PRO-003, docs/13 §3).",
+          "format": "uint32",
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "integer"
+        },
         "stream_flush_ms": {
           "default": 1000,
           "format": "uint32",
@@ -2201,6 +2218,7 @@
           "k": 3,
           "lambda": 0.5
         },
+        "max_age_days": 14,
         "mpi_shots": 5,
         "nudge_step_mm": 0.5,
         "reference_px": null,
@@ -2492,6 +2510,7 @@
         "backups_keep": 7,
         "chunk_target_ms": 1000,
         "compress": "zstd",
+        "min_free_mb": 1024,
         "stream_flush_ms": 1000
       }
     },

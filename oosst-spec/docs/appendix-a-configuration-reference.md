@@ -63,6 +63,7 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `calibration.nudge_step_mm` | enum | 0.5 | 0.1, 0.25, 0.5, 1, 2 | Client | L |
 | `calibration.default_scope` | enum | `from_now` | from_now, series, session | App | L |
 | `calibration.mpi_shots` | int | 5 | 3–20 | App | L |
+| `calibration.max_age_days` | int | 14 | 1–365 | App | L |
 | `calibration.hole_detection.enabled` | bool | **false** | | Equip | L |
 | `calibration.hole_detection.lambda` | number | 0.5 | 0.1–1 | Equip | L |
 | `calibration.hole_detection.k` | int | 3 | 1–10 | Equip | L |
@@ -260,3 +261,4 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `storage.chunk_target_ms` | int | 1000 | 100–10000 | App | L |
 | `storage.compress` | enum | `zstd` | none, zstd | App | L |
 | `storage.stream_flush_ms` | int | 1000 | 100–5000 | App | L |
+| `storage.min_free_mb` | int | 1024 | 0–1000000 | App | L |

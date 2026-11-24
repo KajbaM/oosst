@@ -113,6 +113,8 @@ The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v
 
   Each item links to its fix.
 
+- *Implementation (2026-11-24, FR-PRO-003, FR-CAL-016):* the Live view shows the checklist when no session runs (`docs/21` §8, A-RDY-1). The station decides each item (`GET /api/v1/readiness`, `17`). An item that is not ready tells the next step and has an "Open settings" button. The checklist reads the station again every 5 s.
+
 ## 4. New session dialog
 
 All fields are prefilled from the selected preset and the shooter's last session.
