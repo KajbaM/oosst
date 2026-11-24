@@ -11,7 +11,7 @@
 
 ## 3. replay
 
-- [ ] 3.1 Add the dataset source adapter and the `replay --emit` subcommand. Verify: an integration test replays the recording of 2.1 and emits the shots of the scenario.
+- [x] 3.1 Add the dataset source adapter and the `replay --emit` subcommand. Verify: an integration test replays the recording of 2.1 and emits the shots of the scenario.
 
 ## 4. Golden gate
 

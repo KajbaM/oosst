@@ -27,6 +27,9 @@ COMMANDS:
     record-raw --out <DIR> --duration <SECONDS> [--target <ID>] [OPTIONS]
                      Record the raw camera frames and the microphone into a
                      golden dataset folder (docs/19 §3), then exit.
+    replay <DIR> --emit <FILE> [OPTIONS]
+                     Play a dataset folder through the station pipeline and
+                     write its shots and sound decisions (docs/19 §3.2).
     -V, --version    Print the version and exit.
     -h, --help       Print this help.
 ";
@@ -50,8 +53,17 @@ pub struct RecordRaw {
     pub target_id: String,
 }
 
+/// `replay` (FR-DATA-009, docs/19 §3.2).
+#[derive(Debug, PartialEq)]
+pub struct Replay {
+    pub folder: std::path::PathBuf,
+    pub emit: std::path::PathBuf,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Parsed {
+    /// Play a dataset with the station options, then exit.
+    Replay(Options, Replay),
     Run(Options),
     /// Record a dataset with the station options, then exit.
     RecordRaw(Options, RecordRaw),
@@ -109,6 +121,33 @@ where
                     ..options
                 },
                 record,
+            )),
+            other => Ok(other),
+        };
+    }
+    if args.first().is_some_and(|first| first == "replay") {
+        args.remove(0);
+        if args.is_empty() || args[0].to_string_lossy().starts_with("--") {
+            return Err("replay needs a dataset folder".to_owned());
+        }
+        let folder = std::path::PathBuf::from(args.remove(0));
+        let at = args
+            .iter()
+            .position(|arg| arg == "--emit")
+            .ok_or("replay needs --emit <FILE>")?;
+        args.remove(at);
+        if at >= args.len() {
+            return Err("--emit needs a value".to_owned());
+        }
+        let emit = std::path::PathBuf::from(args.remove(at));
+        return match parse_station(args, env_port, env_no_tray, false)? {
+            Parsed::Run(options) => Ok(Parsed::Replay(
+                Options {
+                    open_browser: false,
+                    tray: false,
+                    ..options
+                },
+                Replay { folder, emit },
             )),
             other => Ok(other),
         };

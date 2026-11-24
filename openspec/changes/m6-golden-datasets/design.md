@@ -38,3 +38,4 @@ A dataset source adapter plays the frames and the audio at their recorded times,
 ## Notes
 
 - 2026-11-24: D2 uses `flacenc` 0.5 (no default features) and `claxon` 0.4, both Apache-2.0; `cargo deny check` passes. The WAV fallback is not needed.
+- 2026-11-24 (slice 3.1): the dataset source is a playback mode of the simulated devices (`sim/dataset.rs`), so replay uses the simulator plumbing for the session clock and the calibration. A synthetic recording keeps its scenario JSON in `manifest.scenario`; replay takes the scale and the camera geometry from it. A real recording gives the scale and the roll of `manifest.calibration`; the zero of a real calibration is not applied yet. Two replays of one dataset agree within the docs/19 §3.3 tolerances (`crates/oosst-station/tests/replay.rs`).

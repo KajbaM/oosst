@@ -146,14 +146,15 @@ fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
     let defaults = oosst_core::settings::Settings::default();
-    let (options, record) = match cli::parse(
+    let (options, record, replay) = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),
         std::env::var("OOSST_NO_TRAY").ok(),
         defaults.station.open_browser,
     ) {
-        Ok(cli::Parsed::Run(options)) => (options, None),
-        Ok(cli::Parsed::RecordRaw(options, record)) => (options, Some(record)),
+        Ok(cli::Parsed::Run(options)) => (options, None, None),
+        Ok(cli::Parsed::RecordRaw(options, record)) => (options, Some(record), None),
+        Ok(cli::Parsed::Replay(options, replay)) => (options, None, Some(replay)),
         Ok(cli::Parsed::Version) => {
             println!(
                 "oosst-station {} (core {}, library schema {})",
@@ -194,8 +195,15 @@ async fn main() -> anyhow::Result<()> {
     ));
 
     // Simulator mode replaces both devices (FR-CAP-011, docs/19 §4).
-    let simulator = match &options.simulate {
-        Some(path) => {
+    let simulator = match (&replay, &options.simulate) {
+        // `replay` plays a dataset through the simulated devices (FR-DATA-009).
+        (Some(replay), _) => {
+            let simulator =
+                sim::SimDevices::from_dataset(&replay.folder).map_err(anyhow::Error::msg)?;
+            println!("OOSST replay: dataset {}", replay.folder.display());
+            Some(simulator)
+        }
+        (None, Some(path)) => {
             let simulator = sim::SimDevices::load(path).map_err(anyhow::Error::msg)?;
             println!(
                 "OOSST simulator: scenario {} ({} shots)",
@@ -204,7 +212,7 @@ async fn main() -> anyhow::Result<()> {
             );
             Some(simulator)
         }
-        None => None,
+        (None, None) => None,
     };
     if let Some(simulator) = &simulator {
         commands
@@ -324,6 +332,19 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(run_inputs(state.clone()));
     tokio::spawn(device_watch::run(state.clone()));
     tokio::spawn(perf::run(state.clone(), perf::PERIOD));
+    // `replay` (FR-DATA-009) plays the dataset and exits without a server.
+    if let (Some(replay), Some(simulator)) = (replay, simulator.clone()) {
+        let expected = recording::replay(state, simulator, &replay.emit)
+            .await
+            .map_err(anyhow::Error::msg)?;
+        println!(
+            "OOSST replay: {} shots, {} sound decisions -> {}",
+            expected.shots.len(),
+            expected.sound_events.len(),
+            replay.emit.display()
+        );
+        return Ok(());
+    }
     // `record-raw` (FR-DATA-009) records a dataset and exits without a server.
     if let Some(record) = record {
         let out = record.out.clone();

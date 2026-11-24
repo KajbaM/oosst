@@ -21,6 +21,7 @@
 pub mod api;
 pub mod camera;
 pub mod controls;
+pub mod dataset;
 pub mod microphone;
 
 use crate::camera::{CameraCalibration, CameraDevice, CameraModeSetting};
@@ -84,6 +85,8 @@ pub struct SimDevices {
     /// Scenario events plus events injected at run time (FR-SIM-003).
     events: arc_swap::ArcSwap<Vec<Event>>,
     inject: Mutex<()>,
+    /// The recorded dataset of `replay` (FR-DATA-009), or none.
+    pub playback: Option<Arc<dataset::Playback>>,
 }
 
 impl SimDevices {
@@ -96,7 +99,24 @@ impl SimDevices {
         Self::new(scenario, path.to_path_buf())
     }
 
+    /// The devices of `replay`: they play a recorded dataset folder
+    /// (FR-DATA-009, docs/19 §3.2).
+    pub fn from_dataset(folder: &Path) -> Result<Arc<Self>, String> {
+        let playback = dataset::Playback::load(folder)?;
+        let scenario = Scenario::from_json(&playback.scenario_json()?)
+            .map_err(|error| format!("Dataset {}: {error}", folder.display()))?;
+        Self::with_playback(scenario, folder.to_path_buf(), Some(Arc::new(playback)))
+    }
+
     pub fn new(scenario: Scenario, path: PathBuf) -> Result<Arc<Self>, String> {
+        Self::with_playback(scenario, path, None)
+    }
+
+    fn with_playback(
+        scenario: Scenario,
+        path: PathBuf,
+        playback: Option<Arc<dataset::Playback>>,
+    ) -> Result<Arc<Self>, String> {
         let target_json = crate::target_data(&scenario.target_id)
             .ok_or_else(|| format!("Unknown scenario target {}", scenario.target_id))?;
         let target = oosst_core::Target::load(&target_json)
@@ -118,6 +138,7 @@ impl SimDevices {
             origin: Instant::now(),
             events,
             inject: Mutex::new(()),
+            playback,
         }))
     }
 

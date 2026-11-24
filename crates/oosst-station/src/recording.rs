@@ -238,7 +238,12 @@ pub async fn record_raw(
         audio: state.audio.status()["input"].clone(),
         target_id: record.target_id.clone(),
         calibration,
-        scenario: scenario.map_or(Value::Null, |path| json!(path.display().to_string())),
+        // A synthetic recording keeps its scenario: replay takes the camera
+        // geometry from it, and the ground truth comes from it (docs/19 §3.2).
+        scenario: scenario
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or(Value::Null),
         created_utc: crate::history::utc_from_unix_ms(now_ms),
     };
     let tap = std::sync::Arc::new(RecorderTap::default());
@@ -271,6 +276,107 @@ pub async fn record_raw(
         .await;
     }
     result?
+}
+
+/// `oosst-station replay <DIR> --emit <FILE>` (FR-DATA-009, docs/19 §3.2):
+/// plays the dataset through the simulated devices and the live pipeline,
+/// then writes the shots and the sound decisions. Times are on the dataset
+/// clock (the recorded frame times), so two replays compare directly.
+pub async fn replay(
+    state: crate::AppState,
+    simulator: std::sync::Arc<crate::sim::SimDevices>,
+    emit: &Path,
+) -> Result<oosst_core::dataset::Expected, String> {
+    use axum::response::IntoResponse;
+    let playback = simulator
+        .playback
+        .clone()
+        .ok_or("the station does not play a dataset")?;
+    let body = json!({
+        "title": "replay",
+        "target_id": playback.manifest.target_id,
+        "input_mode": "camera",
+    });
+    let request: crate::session_api::NewSessionRequest =
+        serde_json::from_value(body).map_err(|error| error.to_string())?;
+    let response = crate::session_api::new_session(
+        axum::extract::State(state.clone()),
+        axum::Extension(crate::access::Role::Owner),
+        axum::Json(request),
+    )
+    .await
+    .into_response();
+    if !response.status().is_success() {
+        return Err(format!(
+            "the replay session did not start: {}",
+            response.status()
+        ));
+    }
+    playback.arm();
+    // Wait for the end of the dataset plus the follow-through and the shot
+    // decisions.
+    loop {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if playback
+            .end_us()
+            .is_some_and(|end| simulator.now_us() > end + 2_500_000)
+        {
+            break;
+        }
+    }
+    let origin = crate::sim::api::session_origin_us(&state, &simulator)
+        .await
+        .ok_or("the session clock does not run")?;
+    let base = playback.base(simulator.now_us()).unwrap_or(0);
+    let to_dataset = |t_session: i64| t_session + origin - base + playback.t0_us;
+    let snapshot = serde_json::to_value(
+        crate::session_api::session(axum::extract::State(state.clone()))
+            .await
+            .map_err(|status| format!("session snapshot: {status}"))?
+            .0,
+    )
+    .map_err(|error| error.to_string())?;
+    let shots = snapshot["shots"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|shot| oosst_core::dataset::ExpectedShot {
+            t_us: to_dataset(shot["t_us"].as_i64().unwrap_or(0)),
+            x_mm: shot["x_mm"].as_f64().unwrap_or(f64::NAN),
+            y_mm: shot["y_mm"].as_f64().unwrap_or(f64::NAN),
+            score_tenths: u16::try_from(shot["score_tenths"].as_u64().unwrap_or(0)).unwrap_or(0),
+        })
+        .collect();
+    let sound_events = snapshot["sound_events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|event| oosst_core::dataset::ExpectedSound {
+            t_us: to_dataset(
+                event["t_onset_us"]
+                    .as_i64()
+                    .or_else(|| event["t_us"].as_i64())
+                    .unwrap_or(0),
+            ),
+            accepted: event["accepted"].as_bool().unwrap_or(false),
+            reason: event["reason"].as_str().map(str::to_owned),
+        })
+        .collect();
+    let expected = oosst_core::dataset::Expected {
+        schema: oosst_core::dataset::EXPECTED_SCHEMA.to_owned(),
+        core_version: oosst_core::VERSION.to_owned(),
+        shots,
+        sound_events,
+        episodes: 0,
+        tolerances: if playback.manifest.scenario.is_null() {
+            oosst_core::dataset::Tolerances::real()
+        } else {
+            oosst_core::dataset::Tolerances::synthetic()
+        },
+    };
+    let text = serde_json::to_string_pretty(&expected).map_err(|error| error.to_string())?;
+    std::fs::write(emit, text).map_err(|error| format!("{}: {error}", emit.display()))?;
+    Ok(expected)
 }
 
 #[cfg(test)]

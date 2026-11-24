@@ -27,7 +27,10 @@ fn simulator(state: &AppState) -> Result<&Arc<super::SimDevices>, (StatusCode, S
 }
 
 /// Scenario time of session time 0, µs, when a session clock runs.
-async fn session_origin_us(state: &AppState, simulator: &super::SimDevices) -> Option<i64> {
+pub(crate) async fn session_origin_us(
+    state: &AppState,
+    simulator: &super::SimDevices,
+) -> Option<i64> {
     let (reply, result) = oneshot::channel();
     state
         .commands

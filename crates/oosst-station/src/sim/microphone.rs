@@ -60,6 +60,17 @@ pub fn start(
     }
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
+    if let Some(playback) = simulator.playback.clone() {
+        let thread = std::thread::spawn(move || {
+            play_dataset(&simulator, &playback, &mut deliver, || {
+                stopped.load(Ordering::Acquire)
+            });
+        });
+        return Ok(SimMicrophone {
+            stop,
+            thread: Some(thread),
+        });
+    }
     let thread = std::thread::spawn(move || {
         let mut consumed = simulator.events().len();
         let mut script_changes = simulator.script_changes();
@@ -125,4 +136,37 @@ pub fn start(
         stop,
         thread: Some(thread),
     })
+}
+
+/// The dataset audio of `replay` (FR-DATA-009): periods at the dataset
+/// rate in real time, silence before the arm and after the end.
+fn play_dataset(
+    simulator: &SimDevices,
+    playback: &super::dataset::Playback,
+    deliver: &mut impl FnMut(&[f32], Instant),
+    stopped: impl Fn() -> bool,
+) {
+    let rate = f64::from(playback.rate.max(1));
+    let origin_us = simulator.now_us();
+    let mut block = vec![0.0_f32; PERIOD];
+    for period in 0_u64.. {
+        let first_us = origin_us as f64 + (period * PERIOD as u64) as f64 * 1e6 / rate;
+        let end_us = first_us + PERIOD as f64 * 1e6 / rate;
+        if !sleep_until(simulator.instant_at(libm::ceil(end_us) as i64), &stopped) {
+            return;
+        }
+        match playback.base(simulator.now_us()) {
+            Some(base) => {
+                for (k, sample) in block.iter_mut().enumerate() {
+                    *sample = playback.sample_at(base, first_us + k as f64 * 1e6 / rate);
+                }
+            }
+            None => block.fill(0.0),
+        }
+        simulator
+            .stats
+            .audio_periods
+            .fetch_add(1, Ordering::Relaxed);
+        deliver(&block, simulator.instant_at(libm::round(first_us) as i64));
+    }
 }

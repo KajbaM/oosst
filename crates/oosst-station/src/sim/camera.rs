@@ -120,6 +120,48 @@ struct SimCamera {
     last_arrival: Option<std::time::Instant>,
 }
 
+impl SimCamera {
+    /// The next recorded frame of a dataset (FR-DATA-009), at its time
+    /// after the playback base. Before the arm and after the last frame,
+    /// no frame arrives.
+    fn next_dataset_frame(
+        &mut self,
+        simulator: &SimDevices,
+        playback: &super::dataset::Playback,
+    ) -> Result<RawFrame, String> {
+        loop {
+            let (Some(base), Some(record)) = (
+                playback.base(simulator.now_us()),
+                playback.frames.get(self.next_index as usize),
+            ) else {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                continue;
+            };
+            let t_us = base + record.t_us - playback.t0_us;
+            let due = simulator.instant_at(t_us);
+            let now = std::time::Instant::now();
+            if due > now {
+                std::thread::sleep(due - now);
+            }
+            self.next_index += 1;
+            simulator
+                .stats
+                .frames_delivered
+                .fetch_add(1, Ordering::Relaxed);
+            return Ok(RawFrame {
+                bytes: record.bytes.clone(),
+                sequence: record.seq as u32,
+                stamp: Some(DriverStamp {
+                    t_us,
+                    point: ExposurePoint::Middle,
+                }),
+                exposure_us: (record.exposure_us > 0).then_some(record.exposure_us),
+                arrived_at: due.max(now),
+            });
+        }
+    }
+}
+
 impl FrameSource for SimCamera {
     fn format(&self) -> &SourceFormat {
         &self.format
@@ -127,6 +169,9 @@ impl FrameSource for SimCamera {
 
     fn next_frame(&mut self) -> Result<RawFrame, String> {
         let simulator = Arc::clone(&self.simulator);
+        if let Some(playback) = simulator.playback.clone() {
+            return self.next_dataset_frame(&simulator, &playback);
+        }
         let scenario = &simulator.scenario;
         let stats = &simulator.stats;
         loop {
