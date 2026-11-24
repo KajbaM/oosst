@@ -1979,6 +1979,55 @@ td {
   color: var(--muted);
   font-size: 11px;
 }
+/* Calibration profiles, current values and version diff (FR-SET-005). */
+.calibration-profiles {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.calibration-profiles label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calibration-current {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+}
+.calibration-current dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+.calibration-current dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.calibration-history {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 11px;
+}
+.calibration-history .link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.calibration-diff {
+  margin: 4px 0 8px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.calibration-diff th,
+.calibration-diff td {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+}
 .preview-debug-overlay {
   position: absolute;
   inset: 1px;

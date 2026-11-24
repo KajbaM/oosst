@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import CalibrationProfiles from './CalibrationProfiles';
 import CalibrationWizard from './CalibrationWizard';
 import { t } from './i18n';
 import {
@@ -42,12 +43,18 @@ export default function CalibrationSettings({
   const [error, setError] = useState('');
   // A stored wizard version loads the versions again.
   const [generation, setGeneration] = useState(0);
+  // The profile of the current equipment and target, and a counter of the
+  // loads, so the profile list reads a new version (FR-SET-005).
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
 
   async function load(current: CurrentCalibration | null) {
     const orientation = orientationOf(current?.version ?? null);
     setDraft(orientation);
     setRoll(String(orientation.roll_deg));
     onOrientation(orientation);
+    setProfileId(current?.profile.id ?? null);
+    setLoads((value) => value + 1);
     if (!current) return setVersions([]);
     const listed = await requestJson<{ versions: CalibrationVersion[] }>(
       `/api/v1/calibration-profiles/${encodeURIComponent(current.profile.id)}/versions`,
@@ -174,6 +181,7 @@ export default function CalibrationSettings({
           </li>
         ))}
       </ol>
+      <CalibrationProfiles selectedId={profileId} generation={loads} />
       {error && (
         <div className="settings-warning" role="alert">
           {error}
