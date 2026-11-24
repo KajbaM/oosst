@@ -34,6 +34,9 @@ pub struct RecorderTap {
     /// 0.1 s, so the value follows the converged audio clock model.
     audio_start_us: std::sync::atomic::AtomicI64,
     audio_count: AtomicU64,
+    /// The instant of time 0 of the camera pipeline clock; the frame times
+    /// count from it.
+    frames_origin: OnceLock<Instant>,
 }
 
 impl Default for RecorderTap {
@@ -46,13 +49,16 @@ impl Default for RecorderTap {
             audio_first: OnceLock::new(),
             audio_start_us: std::sync::atomic::AtomicI64::new(0),
             audio_count: AtomicU64::new(0),
+            frames_origin: OnceLock::new(),
         }
     }
 }
 
 impl RecorderTap {
-    /// Called by the vision worker. Never blocks.
-    pub fn push_frame(&self, record: FrameRecord) {
+    /// Called by the vision worker with the origin of its frame clock.
+    /// Never blocks.
+    pub fn push_frame(&self, origin: Instant, record: FrameRecord) {
+        self.frames_origin.get_or_init(|| origin);
         if self.frames.force_push(record).is_some() {
             self.dropped_frames.fetch_add(1, Ordering::Relaxed);
         }
@@ -136,14 +142,20 @@ pub fn write_dataset(
     folder: &Path,
     duration: Duration,
     info: &RecordingInfo,
-    to_session_us: impl Fn(i64) -> i64,
+    audio_to_session_us: impl Fn(i64) -> i64,
+    instant_to_session_us: impl Fn(Instant) -> i64,
 ) -> Result<Manifest, String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let mut frames = FrameWriter::create(&folder.join("frames.raw.zst"))?;
     let mut samples: Vec<f32> = Vec::new();
     let started = Instant::now();
+    // The frames count from the camera pipeline start; the dataset uses the
+    // session clock (A7).
     let drain = |frames: &mut FrameWriter, samples: &mut Vec<f32>| -> Result<(), String> {
-        while let Some(record) = tap.frames.pop() {
+        while let Some(mut record) = tap.frames.pop() {
+            if let Some(origin) = tap.frames_origin.get() {
+                record.t_us += instant_to_session_us(*origin);
+            }
             frames.write(&record)?;
         }
         while let Some(sample) = tap.samples.pop() {
@@ -160,7 +172,7 @@ pub fn write_dataset(
     // The audio worker maps sample indexes to the audio service clock; the
     // frames use the session clock (A7).
     let (audio_epoch_us, audio_rate) = tap.audio_origin().unwrap_or((0, 48_000));
-    let audio_start_us = to_session_us(audio_epoch_us);
+    let audio_start_us = audio_to_session_us(audio_epoch_us);
     crate::dataset_io::write_flac(&folder.join("audio.flac"), &samples, audio_rate)?;
     let dropped_frames = tap.dropped_frames.load(Ordering::Relaxed);
     let dropped_samples = tap.dropped_samples.load(Ordering::Relaxed);
@@ -279,15 +291,11 @@ pub async fn record_raw(
         .map_err(|_| "the session actor stopped".to_owned())?
         .ok_or("the session clock does not run")?;
     let audio = std::sync::Arc::clone(&state.audio);
-    let to_session_us = move |epoch_us: i64| {
-        let at = audio.instant_at(epoch_us);
-        match at.checked_duration_since(session_origin) {
-            Some(after) => i64::try_from(after.as_micros()).unwrap_or(i64::MAX),
-            None => {
-                -i64::try_from(session_origin.duration_since(at).as_micros()).unwrap_or(i64::MAX)
-            }
-        }
+    let session_of = move |at: Instant| match at.checked_duration_since(session_origin) {
+        Some(after) => i64::try_from(after.as_micros()).unwrap_or(i64::MAX),
+        None => -i64::try_from(session_origin.duration_since(at).as_micros()).unwrap_or(i64::MAX),
     };
+    let audio_to_session = move |epoch_us: i64| session_of(audio.instant_at(epoch_us));
     let tap = std::sync::Arc::new(RecorderTap::default());
     state
         .camera_settings
@@ -302,7 +310,14 @@ pub async fn record_raw(
     let duration = Duration::from_secs_f64(record.duration_s);
     let writer_tap = std::sync::Arc::clone(&tap);
     let result = tokio::task::spawn_blocking(move || {
-        write_dataset(&writer_tap, &folder, duration, &info, to_session_us)
+        write_dataset(
+            &writer_tap,
+            &folder,
+            duration,
+            &info,
+            audio_to_session,
+            session_of,
+        )
     })
     .await
     .map_err(|error| error.to_string());
@@ -503,7 +518,7 @@ mod tests {
     fn fr_data_009_full_queues_drop_the_oldest_and_count_it() {
         let tap = RecorderTap::default();
         for seq in 0..(FRAME_QUEUE as u64 + 3) {
-            tap.push_frame(record(seq));
+            tap.push_frame(Instant::now(), record(seq));
         }
         assert_eq!(tap.dropped_frames.load(Ordering::Relaxed), 3);
         assert_eq!(tap.frames.pop().map(|record| record.seq), Some(3));
@@ -523,7 +538,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
         let tap = RecorderTap::default();
         for seq in 0..10 {
-            tap.push_frame(record(seq));
+            tap.push_frame(Instant::now(), record(seq));
         }
         for n in 0..4800 {
             tap.push_sample((n as f32 / 4800.0) - 0.5, n, 48_000, |_| -2_000);
@@ -533,8 +548,15 @@ mod tests {
             created_utc: "2026-11-24T10:00:00Z".to_owned(),
             ..RecordingInfo::default()
         };
-        let manifest = write_dataset(&tap, &folder, Duration::from_millis(50), &info, |us| us + 5)
-            .expect("dataset");
+        let manifest = write_dataset(
+            &tap,
+            &folder,
+            Duration::from_millis(50),
+            &info,
+            |us| us + 5,
+            |_| 1_000,
+        )
+        .expect("dataset");
         assert_eq!(manifest.frames, 10);
         assert!(manifest.complete);
         // The audio clock maps to the session clock.
@@ -542,7 +564,8 @@ mod tests {
         let frames =
             crate::dataset_io::read_frames(&folder.join("frames.raw.zst")).expect("frames");
         assert_eq!(frames.len(), 10);
-        assert_eq!(frames[9], record(9));
+        // The frame times move to the session clock.
+        assert_eq!(frames[9].t_us, record(9).t_us + 1_000);
         let (audio, rate) =
             crate::dataset_io::read_flac(&folder.join("audio.flac")).expect("audio");
         assert_eq!((audio.len(), rate), (4800, 48_000));

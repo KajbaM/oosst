@@ -942,15 +942,18 @@ fn stream_pipeline(
                 // goes to the bounded recorder queue; it never waits (A4).
                 if let Some(tap) = settings.recorder.load().as_ref() {
                     if let Some(pixel) = oosst_core::dataset::FrameFormat::from_fourcc(fourcc) {
-                        tap.push_frame(oosst_core::dataset::FrameRecord {
-                            t_us: time.t_us,
-                            seq: sequence,
-                            width: format.width,
-                            height: format.height,
-                            format: pixel,
-                            exposure_us: frame.exposure_us.unwrap_or(0),
-                            bytes: frame.bytes.clone(),
-                        });
+                        tap.push_frame(
+                            started_at,
+                            oosst_core::dataset::FrameRecord {
+                                t_us: time.t_us,
+                                seq: sequence,
+                                width: format.width,
+                                height: format.height,
+                                format: pixel,
+                                exposure_us: frame.exposure_us.unwrap_or(0),
+                                bytes: frame.bytes.clone(),
+                            },
+                        );
                     }
                 }
                 if let Some(mean) = oosst_core::vision::flicker::subsampled_mean(
