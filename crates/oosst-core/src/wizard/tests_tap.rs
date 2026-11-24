@@ -11,6 +11,7 @@ use crate::Target;
 
 const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
 const TAPS: &str = include_str!("../../../../testdata/scenarios/cal_taps.json");
+const TAPS_8: &str = include_str!("../../../../testdata/scenarios/cal_taps_8.json");
 const BLACK_MM: f64 = 59.5;
 
 fn sample(t_us: i64, u: f64, v: f64) -> WizardSample {
@@ -67,7 +68,12 @@ fn fr_cal_006_video_onset_is_interpolated_between_frames() {
 /// The frames and the sound onsets of the tap scenario, with script time 0
 /// at `origin_us` of session time.
 fn tap_scenario(origin_us: i64) -> (Vec<WizardSample>, Vec<i64>, [u32; 2]) {
-    let scenario = Scenario::from_json(TAPS).expect("scenario");
+    scenario_taps(TAPS, origin_us)
+}
+
+/// The frames and the sound onsets of a tap scenario text.
+fn scenario_taps(text: &str, origin_us: i64) -> (Vec<WizardSample>, Vec<i64>, [u32; 2]) {
+    let scenario = Scenario::from_json(text).expect("scenario");
     let target = Target::load(AP).expect("target");
     let trajectory =
         Trajectory::new(&scenario, target.black.diameter_mm).with_script_origin(origin_us);
@@ -141,6 +147,31 @@ fn fr_cal_006_tap_test_accepts_a_consistent_offset() {
         assert!(wizard.is_finished());
         assert_eq!(wizard.params().av_offset_us, result.av_offset_us as i32);
         assert!(wizard.changed());
+    }
+}
+
+#[test]
+#[ignore = "AT-SHOT-06 fails: the threshold method of docs/09 §6.2 gives 12.63 ms; see openspec/GAPS.md"]
+fn at_shot_06_tap_test_with_8_taps_gives_the_offset_within_half_a_millisecond() {
+    // docs/09 §11 AT-SHOT-06: 8 synthetic taps, the video onset 12.0 ms after
+    // the audio onset with a jitter of up to 1 ms. The offset is 12.0 ± 0.5 ms
+    // at each frame phase.
+    for origin_us in [0, 1_000, 2_500, 3_700] {
+        let (samples, onsets, size) = scenario_taps(TAPS_8, origin_us);
+        assert_eq!(onsets.len(), 8);
+        let mut wizard = tap_wizard(size);
+        run_taps(&mut wizard, &samples, &onsets);
+        let result = wizard
+            .view()
+            .tap_test
+            .and_then(|view| view.result)
+            .expect("result");
+        assert_eq!(result.taps, 8);
+        assert!(
+            (result.av_offset_us - 12_000).abs() <= 500,
+            "origin {origin_us}: {result:?}"
+        );
+        assert!(result.accepted, "{result:?}");
     }
 }
 

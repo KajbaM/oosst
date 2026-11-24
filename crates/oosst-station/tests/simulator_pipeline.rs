@@ -21,6 +21,31 @@ use common::{json_request, start};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+const AP: &str = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+
+/// True when the score changes inside ±0.05 mm of the true distance from
+/// the centre (docs/19 §3.3).
+fn truth_near_boundary(truth: &Value) -> bool {
+    let target = oosst_core::Target::load(AP).expect("target");
+    let (x, y) = (
+        truth["x_mm"].as_f64().unwrap_or(0.0),
+        truth["y_mm"].as_f64().unwrap_or(0.0),
+    );
+    let r = libm::hypot(x, y);
+    let score_at = |radius: f64| {
+        let (ux, uy) = if r > 0.0 { (x / r, y / r) } else { (1.0, 0.0) };
+        oosst_core::score_shot(
+            &target,
+            ux * radius,
+            uy * radius,
+            target.default_projectile_diameter_mm,
+        )
+        .map(|score| score.score_tenths)
+        .ok()
+    };
+    score_at((r - 0.05).max(0.0)) != score_at(r + 0.05)
+}
+
 const SCENARIO: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/scenarios/accuracy_ap10.json"
@@ -122,9 +147,13 @@ async fn fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeli
         worst_dt = worst_dt.max(dt.abs());
         worst_mm = worst_mm.max(distance);
         let tenths = |value: &Value| value["score_tenths"].as_i64().unwrap_or(-100);
+        // docs/19 §3.3: the decimal score is exact when no 0.1 boundary is
+        // within the position tolerance (0.05 mm) of the true position.
+        let near_boundary = truth_near_boundary(truth);
         assert!(
-            (tenths(shot) - tenths(truth)).abs() <= 1,
-            "score {} vs truth {}",
+            tenths(shot) == tenths(truth)
+                || (near_boundary && (tenths(shot) - tenths(truth)).abs() <= 1),
+            "score {} vs truth {} (near a boundary: {near_boundary})",
             tenths(shot),
             tenths(truth)
         );

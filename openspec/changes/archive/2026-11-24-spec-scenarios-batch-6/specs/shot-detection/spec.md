@@ -1,0 +1,202 @@
+## MODIFIED Requirements
+
+### Requirement: FR-SHOT-001 Onset detection
+The station SHALL detect sound candidates with the core onset detector: a 2nd-order Butterworth high-pass at `audio.hp_hz`, a peak envelope with τ = 5 ms, a noise floor that is the 20th percentile of 10 ms frames over 2 s, and a trigger at `max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`. Gaps in the sample index SHALL be filled or restart the detector, and SHALL be counted.
+
+Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a 1000 Hz high-pass filters sines at 44.1 kHz and at 48 kHz
+- **THEN** the gain is −3.01 dB ± 0.05 dB at 1000 Hz, −24.1 dB ± 0.3 dB at 250 Hz, below −27 dB at 200 Hz and 0 dB ± 0.05 dB at 8000 Hz, and `audio.hp_hz` 0 passes the input unchanged
+
+#### Scenario: Envelope and noise floor
+- **WHEN** the envelope follows a sample of 0.5 and then 240 samples of silence at 48 kHz
+- **THEN** the envelope is 0.5 at once and 0.5 × e⁻¹ after 5 ms, and a 2 s bed of 80 % frames at −40 dBFS gives a noise floor of −40 dBFS that the 300 ms after a candidate do not change
+
+#### Scenario: Trigger follows the noise floor
+- **WHEN** a 4 kHz bed at −40 dBFS plays with `audio.abs_threshold_db` −60
+- **THEN** the trigger level is the noise floor + 20 dB, a click 15 dB above the bed gives no candidate, and a click 30 dB above the bed gives one candidate
+
+#### Scenario: Low-frequency thump (AT-SHOT-02)
+- **WHEN** a 200 Hz thump at −10 dBFS plays at 44.1 kHz or 48 kHz
+- **THEN** no candidate is accepted (reason `level` or `rise`), and with `audio.hp_hz` 0 the candidate is rejected with reason `rise`
+
+#### Scenario: Gaps are filled or restart the detector
+- **WHEN** the sample index jumps by 4000 samples, and later by 2 s during a candidate
+- **THEN** the first gap is filled with silence and the candidate completes, the second gap restarts the detector and aborts the candidate, and `gaps`, `gap_samples`, `restarts`, `aborted`, `stale` and `non_finite` count each case
+
+### Requirement: FR-SHOT-002 Sample-accurate onset refinement and the session-clock onset time
+The detector SHALL refine each onset to the first sample in [n_trig − 5 ms, n_peak] where |y| reaches `audio.onset_fraction` × the peak within 10 ms after the trigger. The station SHALL map the onset sample to the session clock with the audio clock model `t(n) = a + b·n`.
+
+Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a synthetic click with a 1 ms rise at −10 dBFS plays at a known sample in pink noise at −70 dBFS, at 44.1 kHz and at 48 kHz (AT-SHOT-01)
+- **THEN** the detector gives one candidate, its onset is at most 1 sample from the first sample where the high-passed waveform reaches 0.3 × the peak, and `peak_db` is −10 dB ± 0.6 dB
+
+#### Scenario: Re-arm after a candidate
+- **WHEN** two clicks at 0.3 amplitude play 20 000 samples apart at 48 kHz
+- **THEN** the detector gives two candidates, each onset is 0 to 4 samples after the click start, and the trigger and peak samples are not before the onset
+
+#### Scenario: Onset time on the session clock
+- **WHEN** the clock model gets 2400 periods of 256 samples with a 50 ppm crystal drift, ±1 ms callback jitter and a 30 ms stall every 100 periods
+- **THEN** the stalls are outliers, the fitted drift is 50 ppm ± 20 ppm, and the mapped time of a sample is within 100 µs of the true time
+
+### Requirement: FR-SHOT-003 Candidate feature extraction
+The detector SHALL compute the features of each candidate over [n0 − 5 ms, n0 + 60 ms]: `peak_db`, `rise_ms`, `decay_ms` (capped at the window end), `crest`, `bands_db` of 5 octave bands (a band above Nyquist is omitted), `centroid_hz`, `zcr` and `snr_db`. The spectrum SHALL be the power spectrum of the Hann-windowed, zero-padded window.
+
+Priority: M (Must) · Milestone: M3 · Ref: 09 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a 3 kHz tone of amplitude 0.5 with a 1 ms attack starts at the onset at 48 kHz, with a noise floor of −60 dBFS
+- **THEN** the window has 3120 samples with 240 before the onset, `peak_db` is 20·log10(0.5) ± 0.01 dB, `snr_db` is `peak_db` + 60, `rise_ms` is between 0.5 ms and 1.2 ms, `decay_ms` is above 58 ms and at most 60 ms, `centroid_hz` is 3000 Hz ± 200 Hz, and the 2–4 kHz band is above −0.5 dB
+
+#### Scenario: Impulse at a low sample rate
+- **WHEN** a single impulse of 0.8 is at the onset at 16 kHz
+- **THEN** `rise_ms` is 0, `decay_ms` is 11.5 ms ± 0.2 ms (20 dB below the peak), the 4–8 kHz band is present and the 8–16 kHz band is omitted
+
+#### Scenario: FFT
+- **WHEN** the core FFT transforms a test signal
+- **THEN** the result matches a direct DFT
+
+### Requirement: FR-SHOT-004 Gates G1–G7, configurable per fire mode, with the first failing…
+The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL be switched on or off per fire mode (G7 default: dry off, air off, cartridge on). The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
+
+Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a candidate with a rise of 6 ms arrives while the session is paused and the aim is not on the target, in fire mode air
+- **THEN** the reason is `paused`, the statuses of G2 and G4 are also `fail`, and with G1 off for air the reason is `rise` with a detail that contains "Rise 6.00 ms"
+
+#### Scenario: Clean shot
+- **WHEN** a clean candidate at −10 dBFS arrives in fire mode dry without accepted shots and without a fingerprint
+- **THEN** it is accepted with the statuses `pass` for G1 to G4, `skipped` for G5 and G6, and `off` for G7
+
+#### Scenario: Synthetic acceptance tests
+- **WHEN** the station decider gets a click with less than 300 ms of tracking (AT-SHOT-03), a click 120 ms after an accepted shot (AT-SHOT-05), and a click 15 dB below the median of the accepted shots after three accepted shots (AT-SHOT-04)
+- **THEN** the reasons are `not_aiming`, `refractory` and `relative_level`
+
+#### Scenario: Relative level margin
+- **WHEN** the median `peak_db` of the last 5 accepted shots is −10.5 dBFS
+- **THEN** a candidate 14.5 dB below the median is rejected with `relative_level`, a candidate 11 dB below is accepted (margin 12 dB), and with G5 off for dry the first candidate is accepted
+
+#### Scenario: Motion confirmation G7
+- **WHEN** a cartridge candidate has a steady aim (AT-SHOT-09), the target leaves the frame 8 ms after the shot (AT-SHOT-10), or a raw detection jumps faster than 300 mm/s in the confirmation window
+- **THEN** the first is rejected with `no_recoil` and G7 `fail`, and the other two are accepted with G7 `pass`
+
+#### Scenario: Presets
+- **WHEN** the user selects the `ultra_sensitive` preset, then `live_cartridge`, then `standard`
+- **THEN** `ultra_sensitive` forces G4 and G6 on and writes −50 dBFS, 12 dB and 5 ms, `live_cartridge` writes −20 dBFS, 800 ms and G7 on for each fire mode, and `standard` restores the default audio and shot settings
+
+#### Scenario: Fire mode comes from the session
+- **WHEN** the user starts a session with fire mode dry
+- **THEN** the session stores fire_mode dry and the gates use the dry-fire switches and fingerprint
+
+### Requirement: FR-SHOT-006 Decision timing within NFR-LAT-004
+The station SHALL decide a candidate when an aim sample with `t ≥ t_shot` arrives (with G7 on: `t ≥ t_shot + shot.confirm_window_ms`), or at the timeout `t_shot + max(interp_max, confirm_window if G7) + 50 ms`. It SHALL send `shot.created` at the decision and `shot.updated` after the post-shot window.
+
+Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a candidate has `t_shot` 1 000 000 µs with `interp_max` 25 ms and a confirmation window of 60 ms
+- **THEN** without G7 an aim sample at 1 004 000 µs decides at once and the timeout is 1 075 000 µs, and with G7 the decision needs an aim sample at 1 060 000 µs or the timeout at 1 110 000 µs
+
+#### Scenario: Timeout without the bracketing frame
+- **WHEN** the camera frames stop 10 ms before the shot at 30 fps
+- **THEN** the decider does not decide at the first poll, and after 150 ms it accepts the shot with `timing` `timeout` and `pos_approx` true
+
+#### Scenario: Bracketing frame present
+- **WHEN** a camera frame after the shot is present
+- **THEN** the decider decides at once with `timing` `aim_sample` and `pos_approx` false
+
+#### Scenario: Created and updated
+- **WHEN** the simulator session records a shot
+- **THEN** `shot.created` has the shot time and `followthrough_complete` false, and `shot.updated` comes after the post-shot window with `followthrough_complete` true and `followthrough_mm`
+
+#### Scenario: No camera session
+- **WHEN** a candidate arrives and no camera session runs
+- **THEN** the decision is immediate with reason `no_session`
+
+### Requirement: FR-SHOT-007 Shot time = onset + A/V offset + per-fire-mode delay
+The station SHALL compute the shot time as `t_shot = t_onset + av_offset_us + shot.delay_us[fire_mode]` with the core function `shot_time_us`. The A/V offset SHALL come from the current calibration version of the session target, or from the app setting when the target has no version. The fire mode SHALL be the fire mode of the session.
+
+Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a dry-fire candidate arrives with `av_offset_us` 14 000 and `shot.delay_us.dry` 1000
+- **THEN** the shot that the decider sends to the session actor is 15 000 µs ± 1 µs after the onset
+
+#### Scenario: Core shot time
+- **WHEN** `shot_time_us` gets an onset of 1 000 000 µs, an offset of 12 050 µs and a delay of −500 µs
+- **THEN** the result is 1 011 550 µs, and an overflow saturates at `i64::MAX`
+
+#### Scenario: Offset of the calibration version
+- **WHEN** the session target gets a calibration version with an A/V offset of 9 ms while the app setting is 14 ms
+- **THEN** later shots are 9000 µs ± 1 µs after their onset, and `t_shot_us` of the event is `onset_us` + 9000
+
+### Requirement: FR-SHOT-008 Shot position by interpolation of raw detections at the shot time
+The station SHALL interpolate the shot position at `t_shot` linearly between the bracketing valid raw detections (u, v) when they are at most `gap_break` apart, and SHALL then transform it. With a gap or one side only, it SHALL use the nearest valid sample within `interp_max` with `pos_approx`. With no valid sample within `interp_max`, the core result SHALL be `Unscored`.
+
+Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** valid samples are at (0, 0) at 100 ms and (1, 2) at 110 ms, with `gap_break` 40 ms and `interp_max` 25 ms
+- **THEN** a shot at 105 ms is at (0.5, 1.0) with weight 0.5, and a shot at 107.5 ms is at (0.75, 1.5) with weight 0.75 and the bracketing seqs 0 and 1
+
+#### Scenario: Gap and no sample
+- **WHEN** valid samples are at 100 ms and 200 ms
+- **THEN** a shot at 120 ms is `Approx` at the sample of 100 ms (`pos_approx`), and a shot at 150 ms is `Unscored`
+
+#### Scenario: Properties
+- **WHEN** a shot time is equal to a sample time, or is between two samples within `gap_break`
+- **THEN** the position is that sample with weight 0, or a point on the segment between the samples with a weight in [0, 1]
+
+#### Scenario: Camera history
+- **WHEN** the station finds the aim of a trigger 305 ms after the first of 41 frames at 10 ms intervals
+- **THEN** it interpolates between the frames 30 and 31 with weight 0.5 and `pos_approx` false, isolated rejected frames do not change the result, and a target lost 145 ms before the trigger gives "not visible"
+
+#### Scenario: No position
+- **WHEN** G4 is off and the target is not visible at the shot time
+- **THEN** the station rejects the candidate with `not_aiming`, because the session cannot store `unscored` shots yet (`21` Q-SHOT-6)
+
+#### Scenario: Interpolation record is persisted
+- **WHEN** the station stores a shot
+- **THEN** the shot row stores the bracketing frame seqs, the interpolation weight, pos_approx and timing_approx
+
+### Requirement: FR-SHOT-009 Store audio snippets of candidates (configurable)
+The station SHALL keep a 16-bit PCM snippet of [t_onset − 200 ms, t_onset + 400 ms] of each candidate as `audio.save_snippets` sets (`accepted+rejected` by default, `accepted` or `off`), SHALL store at most 300 rejected snippets per session, and SHALL count the snippets that the cap drops.
+
+Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a candidate is detected at 48 kHz
+- **THEN** its snippet has 9600 samples before and 19 200 samples after the onset as PCM16, the window is zero-padded near the stream start, and after 5 s the window is lost
+
+#### Scenario: Policy and cap
+- **WHEN** a camera session logs 301 rejected decisions with snippets under the default policy
+- **THEN** each decision is a sound event, the session keeps 300 snippets, `snippets_stored` is 300 and `snippets_capped` is 1, and with `accepted` the station keeps no rejected snippet
+
+#### Scenario: Snippet as WAV
+- **WHEN** a client reads the snippet of a candidate with `GET /api/v1/audio/snippets/{id}`
+- **THEN** the answer is a WAV file of the candidate at 48 000 Hz, and an unknown id gives 404
+
+### Requirement: FR-SHOT-013 Live audio meter
+The Settings view SHALL show a live audio meter with the level, the noise floor, the effective trigger level, a peak hold of 1.5 s with a reset button, and a dot for each recent decision coloured by decision with the reason in the tooltip. Under the meter it SHALL show a 5 s scrolling envelope plot.
+
+Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the audio status has a noise floor of −48 dBFS, a trigger level of −28 dBFS, one accepted decision and one decision rejected with `relative_level`
+- **THEN** the meter shows "Noise floor −48.0 dBFS" and "Trigger −28.0 dBFS" with their markers, and two dots: one accepted and one rejected with the reason in its title
+
+#### Scenario: Peak hold and reset
+- **WHEN** a transient at −6 dBFS is followed by quiet samples
+- **THEN** the peak hold keeps −6 dBFS for 1.5 s and then shows the quiet level, and "Reset peak" clears the peak hold and the maximum (409 without a running capture)
+
+#### Scenario: Live threshold
+- **WHEN** the user changes the threshold while the capture runs
+- **THEN** the station applies it without a restart of the capture, and refuses a value outside the schema range
+
+#### Scenario: Scrolling envelope plot
+- **WHEN** the Microphone page is open
+- **THEN** the meter shows a 5 s scrolling envelope with the noise floor, the threshold, peak-hold and candidate markers
