@@ -201,7 +201,7 @@ pub fn uncovered(
 
 /// The most uncovered **Must** requirements CI accepts. Lower it when a
 /// change adds a test for one; never raise it.
-pub const LIMIT: usize = 12;
+pub const LIMIT: usize = 11;
 
 fn report(root: &Path) -> Result<(Vec<Requirement>, Vec<Requirement>), String> {
     let all = requirements(root)?;
