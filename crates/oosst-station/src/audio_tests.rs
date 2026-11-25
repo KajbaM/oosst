@@ -275,3 +275,16 @@ fn fr_shot_013_taken_envelope_records_reach_the_live_tail() {
     service.stop();
     assert_eq!(service.envelope_json(None)["records"], json!([]));
 }
+
+/// NFR-LAT-003: the requested capture buffer (device periods) is at most
+/// 20 ms; the adapter adds no buffer, as each period goes to the worker
+/// queue at once.
+#[test]
+fn nfr_lat_003_requested_audio_buffer_is_at_most_20_ms() {
+    assert_eq!(
+        (super::CAPTURE_RATE, super::PERIOD_FRAMES, super::PERIODS),
+        (48_000, 256, 3)
+    );
+    assert_eq!(super::requested_buffer_us(), 16_000);
+    assert!(super::requested_buffer_us() <= 20_000);
+}

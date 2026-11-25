@@ -553,6 +553,8 @@ impl AudioService {
             "config":AudioConfig::from_settings(&run.config.device_id, run.config.fire_mode, &settings),
             "fire_mode":run.config.fire_mode,
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
+            // Requested device buffer (NFR-LAT-003).
+            "requested_buffer_us": requested_buffer_us(),
             "captured_samples":run.captured.load(Ordering::Relaxed),
             "dropped_samples":run.dropped.load(Ordering::Relaxed),
             "candidates":run.candidates.load(Ordering::Relaxed),
@@ -1274,6 +1276,17 @@ impl PeriodSink {
     }
 }
 
+/// Requested capture format (NFR-LAT-003): 3 periods of 256 frames at
+/// 48 kHz, so the device buffer holds 16 ms, below the 20 ms limit.
+pub const CAPTURE_RATE: u32 = 48_000;
+pub const PERIOD_FRAMES: u32 = 256;
+pub const PERIODS: u32 = 3;
+
+/// The requested device buffer, µs.
+pub fn requested_buffer_us() -> u64 {
+    u64::from(PERIOD_FRAMES * PERIODS) * 1_000_000 / u64::from(CAPTURE_RATE)
+}
+
 /// Opens the native input (not started) through miniaudio. The input is
 /// chosen by the preference and fallback rules (FR-CAP-009).
 fn open_native(
@@ -1298,8 +1311,9 @@ fn open_native(
     }
     config.capture_mut().set_format(Format::F32);
     config.capture_mut().set_channels(1);
-    config.set_sample_rate(48_000);
-    config.set_period_size_in_frames(256);
+    config.set_sample_rate(CAPTURE_RATE);
+    config.set_period_size_in_frames(PERIOD_FRAMES);
+    config.set_periods(PERIODS);
     // Host time of each period's first sample (docs/09 §2), for the clock
     // model. miniaudio gives no driver timestamp, so it is the callback
     // arrival time minus the period duration.
