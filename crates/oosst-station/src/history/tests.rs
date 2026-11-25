@@ -1873,3 +1873,61 @@ fn fr_sco_008_target_definition_migration() {
     drop(c);
     cleanup(&path);
 }
+
+/// NFR-PERF-007 (docs/05): a stored 90-minute session opens in Replay in
+/// 2 s or less: the session detail, the shot rows with their metrics and
+/// the trace of the first shot. The session has 100 Hz samples for
+/// 90 minutes and 60 shots, one per 90 s episode.
+#[tokio::test]
+async fn nfr_perf_007_ninety_minute_session_opens_within_two_seconds() {
+    let path = temp_path("ninety");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    const EPISODE_US: i64 = 90_000_000;
+    let mut shots = Vec::new();
+    let mut running = snapshot("ninety", "running", Vec::new());
+    for episode in 0..60_i64 {
+        let start = episode * EPISODE_US;
+        let points: Vec<_> = (0..9_000_i64)
+            .map(|i| {
+                let t_us = start + i * 10_000;
+                let x_mm = libm::sin(t_us as f64 / 700_000.0) * 3.0;
+                point(t_us, x_mm, (episode * 9_000 + i) as u64, start, i == 0)
+            })
+            .collect();
+        let t_shot = start + 60_000_000;
+        shots.push(ShotView {
+            episode_start_us: start,
+            ..legacy_shot(episode as usize + 1, t_shot, 0.5, 100)
+        });
+        running.shots.clone_from(&shots);
+        running.elapsed_us = start + EPISODE_US;
+        writer.save(running.clone(), points).await.expect("save");
+    }
+    running.status = "ended".into();
+    writer.save(running, Vec::new()).await.expect("end");
+
+    let started = std::time::Instant::now();
+    let detail = store.session("ninety").expect("detail").expect("session");
+    let metrics = store
+        .session_metrics("ninety", 1000)
+        .expect("metrics")
+        .expect("rows");
+    let first = store
+        .shot_with_control("ninety", 1, 1000)
+        .expect("shot")
+        .expect("first shot");
+    let opened = started.elapsed();
+    eprintln!("90-minute session opens in {opened:?}");
+    assert_eq!(
+        detail["snapshot"]["shots"].as_array().map(Vec::len),
+        Some(60)
+    );
+    assert_eq!(metrics["rows"].as_array().map(Vec::len), Some(60));
+    // The first episode up to the shot and the follow-through: 60 s+ at 100 Hz.
+    let points = first["points"].as_array().map_or(0, Vec::len);
+    assert!(points > 6_000, "{points} points");
+    assert!(opened <= std::time::Duration::from_secs(2), "{opened:?}");
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}

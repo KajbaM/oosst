@@ -72,13 +72,13 @@ Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-function
 - **THEN** `GET /` answers 200, and `GET /api/v1/diagnostics` shows the camera link and the audio link as `connected` at most 5 s after the start
 
 ### Requirement: NFR-PERF-007 Open a 90-minute session in Replay (summary, shots, first trace) ≤ 2 s
-The system SHALL satisfy this requirement: Open a 90-minute session in Replay (summary, shots, first trace) ≤ **2 s**.
+The station SHALL answer the reads that open a 90-minute session in Replay (session detail, shot rows with metrics, first shot with its trace) in 2 s or less in total.
 
 Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the library holds a session with 90 minutes of 100 Hz samples and 60 shots, one per 90 s episode (`crates/oosst-station/src/history/tests.rs`)
+- **THEN** the session detail with 60 shots, the 60 shot rows with metrics, and the first shot with more than 6000 trace points take 2 s or less together
 
 ### Requirement: NFR-PERF-008 WASM core bundle ≤ 1.5 MB (gzip)
 The WASM core bundle SHALL be at most 1.5 MB with gzip. The UI SHALL load in 2 s or less from the station on localhost.
