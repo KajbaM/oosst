@@ -19,6 +19,7 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 
+mod about_api;
 mod access;
 mod app_settings;
 mod archive_api;
@@ -610,6 +611,10 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
     };
     Router::new()
         .route("/api/v1/info", get(info))
+        .route("/api/v1/about", get(about_api::about))
+        .route("/api/v1/about/license", get(about_api::license))
+        .route("/api/v1/about/third-party", get(about_api::third_party))
+        .route("/api/v1/diagnostics/bundle", get(about_api::bundle))
         .route("/api/v1/network", get(network_api::info))
         .route("/api/v1/devices/audio", get(audio_devices))
         .route("/api/v1/audio", get(audio_status))

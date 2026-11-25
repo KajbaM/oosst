@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Activity, Clipboard, ClipboardCheck } from 'lucide-react';
+import { Activity, Clipboard, ClipboardCheck, Download } from 'lucide-react';
 import { core_version } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import {
@@ -15,6 +15,7 @@ import {
   type Assessment,
   type StationDiagnostics,
 } from './diagnostics';
+import AboutSection from './AboutSection';
 import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
 import { t } from './i18n';
@@ -85,7 +86,14 @@ const fixed = (value: number | undefined, digits = 1) =>
  * `simulatorControls`, a station with simulated devices also shows the
  * dev-mode simulator controls (FR-SIM-003).
  */
-export default function DiagnosticsView({ simulatorControls = false }: { simulatorControls?: boolean }) {
+export default function DiagnosticsView({
+  simulatorControls = false,
+  bundle = false,
+}: {
+  simulatorControls?: boolean;
+  /** The owner downloads the diagnostics bundle (FR-DATA-008). */
+  bundle?: boolean;
+}) {
   const [doc, setDoc] = useState<StationDiagnostics | null>(null);
   const [error, setError] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -146,6 +154,11 @@ export default function DiagnosticsView({ simulatorControls = false }: { simulat
               ? t('diagnostics.copyFailed')
               : t('diagnostics.copyDiagnostics')}
         </button>
+        {bundle && (
+          <a className="button button-secondary" href="/api/v1/diagnostics/bundle" download>
+            <Download size={15} /> {t('diagnostics.downloadBundle')}
+          </a>
+        )}
       </header>
       {error && (
         <div className="settings-warning" role="alert">
@@ -345,6 +358,7 @@ export default function DiagnosticsView({ simulatorControls = false }: { simulat
             <Row label={t('diagnostics.language')} value={browser.language} />
             <Row label={t('diagnostics.userAgent')} value={<code>{browser.user_agent}</code>} />
           </Section>
+          <AboutSection />
         </div>
       )}
     </main>

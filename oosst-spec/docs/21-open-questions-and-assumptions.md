@@ -161,3 +161,9 @@ Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` 
 | ID | Item | Default | Status |
 |---|---|---|---|
 | A-I18N-1 | Language selection (NFR-I18N-003) | English is the default. A catalogue file `web/src/locales/<code>.json` adds a language; the top bar shows the language select only when such a file exists, and the choice is the client view setting `oosst.v1.view.ui.language`. A missing message uses the English text. No Slovenian catalogue is shipped yet. | Verify with the owner |
+
+## 10. Release defaults
+
+| ID | Item | Default | Status |
+|---|---|---|---|
+| A-REL-1 | Source link of the About section (AGPL-3.0-or-later §13, FR-SET-010) | `Cargo.toml` `repository` of the workspace. It is empty, so the About section asks the user to get the source from the operator. | Owner: give the public repository URL before the first release |

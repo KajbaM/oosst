@@ -986,7 +986,7 @@ export default function App() {
       ) : view === 'tools' ? (
         <ToolsView />
       ) : view === 'diagnostics' ? (
-        <DiagnosticsView simulatorControls={can('sim.shot')} />
+        <DiagnosticsView simulatorControls={can('sim.shot')} bundle={sections.network} />
       ) : view === 'history' ? (
         <HistoryView
           initialSessionId={historySelection.id}

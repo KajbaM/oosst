@@ -122,6 +122,10 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("GET", "/", P),
     ("GET", "/{*path}", P),
     ("GET", "/api/v1/info", P),
+    // About and the licence texts are public (AGPL §13, FR-SET-010).
+    ("GET", "/api/v1/about", P),
+    ("GET", "/api/v1/about/license", P),
+    ("GET", "/api/v1/about/third-party", P),
     ("GET", "/api/v1/ws", R),
     ("GET", "/api/v1/devices/audio", R),
     ("GET", "/api/v1/audio", R),
@@ -138,6 +142,8 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("DELETE", "/api/v1/audio/fingerprint/{fire_mode}", O),
     ("GET", "/api/v1/diagnostics", R),
     ("GET", "/api/v1/readiness", R),
+    // The bundle has the settings and the client names (FR-DATA-008).
+    ("GET", "/api/v1/diagnostics/bundle", O),
     ("GET", "/api/v1/settings", R),
     ("GET", "/api/v1/settings/schema", R),
     ("GET", "/api/v1/settings/app", R),
