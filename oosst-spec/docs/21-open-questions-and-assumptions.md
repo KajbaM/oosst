@@ -155,3 +155,9 @@ Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` 
 | A-RDY-3 | Old calibration and low disk space | A calibration is old after `ui.footer.calibration_age_warn_days` (default 14, `13` §3; the footer uses the same value). Disk space is low below `storage.min_free_mb` (default 1024 MB) on the file system of the library. | Verify |
 | A-RDY-4 | Camera and microphone items | Camera: `fail` without a selected camera or when it is lost, `warn` when the delivered rate is low (Q-CAP-5), else `ok` (an idle camera opens for a session). Microphone: `ok` when it runs and is connected, `fail` when it is lost or none is selected, else `warn`. | Verify |
 | A-FLK-1 | Flicker warning limit (FR-PAR-011) | The light modulation of the frame means at 100 Hz or 120 Hz, at least 1 s and 32 frames in a 2 s window, warns at `ui.footer.flicker_warn_pct` (default 2 % of the mean brightness). | Verify with real lights |
+
+## 9. Language defaults
+
+| ID | Item | Default | Status |
+|---|---|---|---|
+| A-I18N-1 | Language selection (NFR-I18N-003) | English is the default. A catalogue file `web/src/locales/<code>.json` adds a language; the top bar shows the language select only when such a file exists, and the choice is the client view setting `oosst.v1.view.ui.language`. A missing message uses the English text. No Slovenian catalogue is shipped yet. | Verify with the owner |

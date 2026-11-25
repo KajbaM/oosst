@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 /**
  * Message catalogue (docs/13 §1, principle 8). English is the complete
  * catalogue. A message can hold `{name}` arguments, as in ICU
@@ -1894,6 +1895,8 @@ const en = {
   'devices.streamRate': '{kind} at {rate} Hz',
   'devices.streamIrregular': '{kind}, irregular',
   'devices.controls': '{count} controls',
+  'language.label': 'Language',
+  'language.en': 'English',
   'readiness.title': 'Readiness',
   'readiness.list': 'Readiness checklist',
   'readiness.camera': 'Camera',
@@ -2508,10 +2511,66 @@ export type MessageKey = keyof typeof en;
 /** A value for a `{name}` argument. It shows as a template literal shows it. */
 export type MessageValue = string | number | boolean | null | undefined;
 
+/**
+ * A language catalogue file `web/src/locales/<code>.json` (NFR-I18N-003):
+ * `{"code": "sl", "name": "Slovenščina", "messages": {"<key>": "<text>"}}`.
+ * A new language needs only its file; a key without a message falls back
+ * to English.
+ */
+export interface Catalogue {
+  code: string;
+  name: string;
+  messages: Record<string, string>;
+}
+
+/** The catalogue of one file, or null for a file of another shape. */
+export function parseCatalogue(value: unknown): Catalogue | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { code, name, messages } = value as Record<string, unknown>;
+  if (typeof code !== 'string' || !/^[a-z]{2,3}(-[A-Z]{2})?$/.test(code) || code === 'en') return null;
+  if (typeof name !== 'string' || name.trim() === '') return null;
+  if (typeof messages !== 'object' || messages === null) return null;
+  const known = Object.entries(messages as Record<string, unknown>).filter(
+    (entry): entry is [string, string] => hasMessage(entry[0]) && typeof entry[1] === 'string',
+  );
+  return { code, name, messages: Object.fromEntries(known) };
+}
+
+/** The catalogues of the files in `web/src/locales`, sorted by code. */
+export const CATALOGUES: Catalogue[] = Object.values(
+  import.meta.glob('./locales/*.json', { eager: true, import: 'default' }),
+)
+  .map(parseCatalogue)
+  .filter((catalogue): catalogue is Catalogue => catalogue !== null)
+  .sort((a, b) => a.code.localeCompare(b.code));
+
+/** The client view setting of the language (docs/13 §1). */
+export const LANGUAGE_KEY = 'oosst.v1.view.ui.language';
+
+let active: Catalogue | null = null;
+
+/** Selects a language of `catalogues`; another code selects English. */
+export function setLanguage(code: string, catalogues: readonly Catalogue[] = CATALOGUES): void {
+  active = catalogues.find((catalogue) => catalogue.code === code) ?? null;
+  if (typeof document !== 'undefined') document.documentElement.lang = active?.code ?? 'en';
+}
+
+/** The code of the active language. */
+export function currentLanguage(): string {
+  return active?.code ?? 'en';
+}
+
+try {
+  setLanguage(globalThis.localStorage?.getItem(LANGUAGE_KEY) ?? 'en');
+} catch {
+  // No storage (private window, preview): English.
+}
+
 /** Returns the message for `key` with each `{name}` replaced by its value. */
 export function t(key: MessageKey, values: Record<string, MessageValue> = {}): string {
   // A key that is not in the catalogue shows the key, never an empty string.
-  const message: string = Object.prototype.hasOwnProperty.call(en, key) ? en[key] : key;
+  const message: string =
+    active?.messages[key] ?? (Object.prototype.hasOwnProperty.call(en, key) ? en[key] : key);
   return message.replace(/\{(\w+)\}/g, (match: string, name: string) =>
     name in values ? String(values[name]) : match,
   );

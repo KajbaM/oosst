@@ -20,6 +20,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
+import LanguageSelect from './LanguageSelect';
 import ReadinessChecklist from './ReadinessChecklist';
 import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
@@ -925,6 +926,7 @@ export default function App() {
           <span className="topbar-divider" />
           <HelpLink page={view} label={t('help.short')} />
           <ThemeSelect />
+          <LanguageSelect />
           {streamStatus?.station && (
             <span className="lane-badge" aria-label={t('app.lane')} title={t('app.laneNameNumber')}>
               {laneLabel({ name: streamStatus.station.name, number: streamStatus.station.lane_number })}

@@ -58,3 +58,12 @@ npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a
 ## Hardware
 
 Real hardware is needed for the camera and microphone adapters, the calibration and the release acceptance (M6 and the release checklist). The simulator is for development and UI tests. On Linux, OOSST uses V4L2 cameras and the system audio inputs. Windows support is planned (`openspec/changes/windows-support`).
+
+## Add a language
+
+1. Copy the keys of the English catalogue (`en` in `web/src/i18n.ts`) that you translate into `web/src/locales/<code>.json`:
+   `{"code": "sl", "name": "Slovenščina", "messages": {"report.page": "Stran"}}`.
+2. Keep each `{name}` argument of the English message.
+3. Run `npm --prefix web test`. The catalogue test checks the keys and the arguments.
+
+No code changes: the top bar shows the language select when a catalogue exists, and a key without a message uses the English text (NFR-I18N-003).
