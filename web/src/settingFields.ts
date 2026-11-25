@@ -238,6 +238,7 @@ export const SETTINGS_FORM_GROUPS = [
       'network.pairing_ttl_s',
       'network.aim_replay_buffer_s',
       'network.client_queue_max_mb',
+      'preview.jpeg_quality',
       'coach.quick_tags',
     ],
   },

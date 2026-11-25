@@ -338,6 +338,7 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
                 fourcc: &selected_mode.fourcc,
                 y16_bits: settings.tracking.app.load().camera.y16_bits,
             },
+            preview_quality(settings),
         ) {
             Ok(frame) => return Ok(frame),
             Err(error) if error.starts_with("Camera returned an incomplete") => {
@@ -790,7 +791,12 @@ fn stream_pipeline(
         while !frames.is_closed() && counters.elapsed_us.load(Ordering::Acquire) == 0 {
             if let Some(frame) = counters.latest_frame.load_full() {
                 if frame.arrived_at.elapsed() <= Duration::from_millis(100) {
-                    let jpeg = encode_luma_jpeg(&frame.luma, frame.width, frame.height)?;
+                    let jpeg = encode_luma_jpeg(
+                        &frame.luma,
+                        frame.width,
+                        frame.height,
+                        preview_quality(settings),
+                    )?;
                     // A client that shares the running capture counts in
                     // `preview_sent` too, so diagnostics show each preview
                     // frame (FR-COACH-002).
@@ -1078,9 +1084,12 @@ fn stream_pipeline(
                 };
                 let jpeg = match frame {
                     PreviewFrame::Jpeg(bytes) => Ok(bytes),
-                    PreviewFrame::Luma(frame) => {
-                        encode_luma_jpeg(&frame.luma, frame.width, frame.height)
-                    }
+                    PreviewFrame::Luma(frame) => encode_luma_jpeg(
+                        &frame.luma,
+                        frame.width,
+                        frame.height,
+                        preview_quality(settings),
+                    ),
                 };
                 match jpeg {
                     Ok(jpeg) => {
@@ -1304,19 +1313,28 @@ fn scale_quality_warning(observation: &CameraCircleObservation) -> Option<String
     }
 }
 
-fn encode_preview_jpeg(frame: &[u8], geometry: &FrameGeometry<'_>) -> Result<Vec<u8>, String> {
+fn encode_preview_jpeg(
+    frame: &[u8],
+    geometry: &FrameGeometry<'_>,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
     if geometry.fourcc == "MJPG" {
         return Ok(frame.to_vec());
     }
     let luma = decode_luma(frame, geometry)?;
-    encode_luma_jpeg(&luma, geometry.width, geometry.height)
+    encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
 }
 
-fn encode_luma_jpeg(luma: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
+/// The JPEG quality of the preview (`preview.jpeg_quality`, apply `live`).
+fn preview_quality(settings: &CameraSettingsStore) -> u8 {
+    u8::try_from(settings.tracking.app.load().preview.jpeg_quality).unwrap_or(70)
+}
+
+fn encode_luma_jpeg(luma: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>, String> {
     let width = u16::try_from(width).map_err(|_| "Preview width exceeds JPEG limits")?;
     let height = u16::try_from(height).map_err(|_| "Preview height exceeds JPEG limits")?;
     let mut output = Vec::new();
-    jpeg_encoder::Encoder::new(&mut output, 70)
+    jpeg_encoder::Encoder::new(&mut output, quality)
         .encode(luma, width, height, jpeg_encoder::ColorType::Luma)
         .map_err(|error| format!("Could not encode camera preview: {error}"))?;
     Ok(output)
@@ -1990,8 +2008,26 @@ mod tests {
     }
 
     #[test]
+    fn fr_set_001_preview_jpeg_quality_follows_the_setting() {
+        // A noisy 64×64 image: a lower quality gives a smaller file.
+        let luma: Vec<u8> = (0..64 * 64_u32)
+            .map(|i| ((i.wrapping_mul(2_654_435_761) >> 24) & 0xFF) as u8)
+            .collect();
+        let low = encode_luma_jpeg(&luma, 64, 64, 30).expect("low");
+        let high = encode_luma_jpeg(&luma, 64, 64, 95).expect("high");
+        assert!(low.len() < high.len(), "{} vs {}", low.len(), high.len());
+        let store =
+            super::super::CameraSettingsStore::with_audio_test_history(std::time::Instant::now());
+        assert_eq!(super::preview_quality(&store), 70, "schema default");
+        let mut settings = oosst_core::settings::Settings::default();
+        settings.preview.jpeg_quality = 40;
+        store.tracking.app.store(std::sync::Arc::new(settings));
+        assert_eq!(super::preview_quality(&store), 40);
+    }
+
+    #[test]
     fn fr_cap_004_decodes_mjpeg_and_checks_frame_dimensions() {
-        let jpeg = encode_luma_jpeg(&[64; 64], 8, 8).expect("JPEG");
+        let jpeg = encode_luma_jpeg(&[64; 64], 8, 8, 70).expect("JPEG");
         let luma = decode_luma(&jpeg, &geometry(8, 8, 0, "MJPG")).expect("decoded luma");
         assert_eq!(luma.len(), 64);
         assert!(luma.iter().all(|value| value.abs_diff(64) <= 2));

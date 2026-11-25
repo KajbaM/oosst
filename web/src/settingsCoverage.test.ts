@@ -146,7 +146,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
     'The weights are one object setting (`x-leaf`). The generic settings form has no object editor yet (FR-SET-006).',
   ),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
-  'preview.jpeg_quality': gap(NOT_READ),
   'preview.max_fps': gap(NOT_READ),
   'preview.max_width': gap(NOT_READ),
   'shot.velocity_lead_ms': gap(NOT_READ),
