@@ -232,7 +232,7 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
   }
 });
 
-test('FR-CAL-004 wizard scale lock shows the IQR report and stores the locked scale', async ({
+test('FR-CAL-004 NFR-ACC-003 wizard scale lock shows the IQR report and the setup range, and stores the locked scale', async ({
   page,
   request,
 }) => {
@@ -253,6 +253,10 @@ test('FR-CAL-004 wizard scale lock shows the IQR report and stores the locked sc
     await expect(screen.getByRole('listitem').filter({ hasText: 'Spread 2 % or less' })).toContainText(
       'Pass',
     );
+    // NFR-ACC-003: the black disk is 59.5 mm × 2.0 px/mm = 119 px wide, inside 60–250 px.
+    const range = screen.getByRole('listitem').filter({ hasText: 'setup range 60–250 px' });
+    await expect(range).toContainText(/Black disk 11[89] px wide/);
+    await expect(range).toContainText('Pass');
     await acceptAndClose(wizard, 'wizard');
   } finally {
     await station.stop();

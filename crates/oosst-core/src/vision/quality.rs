@@ -14,6 +14,15 @@ pub const CONTRAST_MIN: f64 = 0.35;
 pub const BLUR_LIMIT_MM: f64 = 0.1;
 pub const REFERENCE_SPEED_MM_S: f64 = 50.0;
 
+/// The setup range of the black-disk diameter in the image, px (NFR-ACC-003,
+/// docs/06 §3).
+pub const SETUP_RANGE_PX: (f64, f64) = (60.0, 250.0);
+
+/// True when a black-disk diameter is inside [`SETUP_RANGE_PX`].
+pub fn in_setup_range(diameter_px: f64) -> bool {
+    diameter_px >= SETUP_RANGE_PX.0 && diameter_px <= SETUP_RANGE_PX.1
+}
+
 /// Radial profiles per circle.
 const RAYS: usize = 32;
 /// Half length of a profile around the edge, px.

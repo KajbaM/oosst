@@ -24,6 +24,10 @@ pub struct ScaleLockResult {
     pub duration_us: i64,
     /// [`UNSTABLE_ADVICE`] when the spread is more than 2 %.
     pub warning: Option<&'static str>,
+    /// Black-disk diameter, 2 × median radius, px.
+    pub diameter_px: f64,
+    /// The diameter is in the 60–250 px setup range (NFR-ACC-003).
+    pub in_range: bool,
 }
 
 /// The state of the scale-lock step.
@@ -54,10 +58,43 @@ impl ScaleLockStep {
                 .ok()
                 .map(|report| ScaleLockResult {
                     warning: (!report.stable).then_some(UNSTABLE_ADVICE),
+                    diameter_px: 2.0 * report.median_r_px,
+                    in_range: crate::vision::quality::in_setup_range(2.0 * report.median_r_px),
                     report,
                     duration_us,
                 });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn feed_radius(radius: f64) -> ScaleLockResult {
+        let mut step = ScaleLockStep::default();
+        for index in 0..120_i64 {
+            step.feed(
+                WizardSample {
+                    t_us: index * 10_000,
+                    raw_u_px: 320.0,
+                    raw_v_px: 240.0,
+                    r_px: radius,
+                },
+                59.5,
+            );
+        }
+        step.result().cloned().expect("result")
+    }
+
+    #[test]
+    fn nfr_acc_003_scale_lock_reports_the_diameter_and_the_setup_range() {
+        let inside = feed_radius(50.0);
+        assert_eq!(inside.diameter_px, 100.0);
+        assert!(inside.in_range);
+        assert!(!feed_radius(29.0).in_range);
+        assert!(!feed_radius(126.0).in_range);
+        assert!(feed_radius(125.0).in_range);
     }
 }

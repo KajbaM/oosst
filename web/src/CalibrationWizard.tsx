@@ -31,6 +31,9 @@ export interface WizardView {
     s_locked: number;
     stable: boolean;
     duration_us: number;
+    /** Black-disk diameter and the 60–250 px setup range (NFR-ACC-003). */
+    diameter_px: number;
+    in_range: boolean;
   } | null;
   roll_phase: 'horizontal' | 'vertical' | 'done' | null;
   roll: {
@@ -230,8 +233,13 @@ function StepScreen({ view, deviceId }: { view: WizardView; deviceId: string }) 
           </p>
           <ul className="wizard-checks">
             <Check ok={result.stable} label={t('wizard.scale.stable')} />
+            <Check
+              ok={result.in_range}
+              label={t('wizard.scale.range', { diameter: result.diameter_px.toFixed(0) })}
+            />
           </ul>
           {!result.stable && <Advice text={t('wizard.scale.unstable')} />}
+          {!result.in_range && <Advice text={t('wizard.scale.rangeAdvice')} />}
           <LensCalculatorLink />
         </>
       );

@@ -262,3 +262,27 @@ fn fr_det_005_accuracy_row_7_pellet_hole_inside_the_black_bias_at_most_0_05px() 
     );
     assert!(s.bias <= 0.05, "{s:?}");
 }
+
+#[test]
+fn nfr_acc_003_cascade_tracks_over_the_60_to_250_px_setup_range() {
+    // NFR-ACC-003: the black-disk diameter at both ends of the setup range
+    // (docs/06 §3), with the row-1 limit of 0.03 px RMS (docs/08 §10).
+    let settings = Settings::default();
+    for radius in [30.0, 125.0] {
+        let s = run(
+            || cascade(&settings),
+            Hints::default(),
+            CASCADE_BITS,
+            |seed| SynthParams {
+                r: radius,
+                ..base(seed)
+            },
+            |i| i,
+        );
+        assert!(s.rms <= 0.03, "r = {radius} px: {s:?}");
+    }
+    assert!(crate::vision::quality::in_setup_range(60.0));
+    assert!(crate::vision::quality::in_setup_range(250.0));
+    assert!(!crate::vision::quality::in_setup_range(59.9));
+    assert!(!crate::vision::quality::in_setup_range(250.1));
+}

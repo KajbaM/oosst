@@ -1294,10 +1294,10 @@ fn scale_quality_warning(observation: &CameraCircleObservation) -> Option<String
             "Detection confidence {:.2} is below the 0.50 tracking gate",
             observation.confidence
         ))
-    } else if !(60.0..=250.0).contains(&diameter_px) {
+    } else if !oosst_core::vision::quality::in_setup_range(diameter_px) {
+        let (low, high) = oosst_core::vision::quality::SETUP_RANGE_PX;
         Some(format!(
-            "Detected black disk is {:.0} px; 60-250 px is recommended",
-            diameter_px
+            "Detected black disk is {diameter_px:.0} px; {low:.0}-{high:.0} px is recommended"
         ))
     } else {
         None
@@ -1524,8 +1524,32 @@ fn control_value_json(value: ControlValue) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use super::{scale_quality_warning, CameraCircleObservation};
     use oosst_core::vision::flags;
     use std::sync::atomic::Ordering;
+
+    #[test]
+    fn nfr_acc_003_scale_lock_warns_outside_the_setup_range() {
+        let observation = |radius_px: f64, confidence: f64| CameraCircleObservation {
+            image_width: 640,
+            image_height: 480,
+            center_x_px: 320.0,
+            center_y_px: 240.0,
+            radius_px,
+            confidence,
+        };
+        assert_eq!(scale_quality_warning(&observation(50.0, 0.9)), None);
+        assert_eq!(
+            scale_quality_warning(&observation(20.0, 0.9)).as_deref(),
+            Some("Detected black disk is 40 px; 60-250 px is recommended")
+        );
+        assert_eq!(
+            scale_quality_warning(&observation(130.0, 0.9)).as_deref(),
+            Some("Detected black disk is 260 px; 60-250 px is recommended")
+        );
+        assert!(scale_quality_warning(&observation(50.0, 0.4))
+            .is_some_and(|warning| warning.contains("confidence 0.40")));
+    }
 
     #[test]
     fn fr_live_002_trace_settings_persist_and_reject_invalid_updates() {

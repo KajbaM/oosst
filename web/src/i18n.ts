@@ -316,6 +316,9 @@ const en = {
     '{samples} detections in {seconds} s · median radius {median} px · IQR {iqr} px · spread {spread} %',
   'wizard.scale.locked': 'Locked scale {scale} px/mm (R_ref {rref} mm)',
   'wizard.scale.stable': 'Spread 2 % or less',
+  'wizard.scale.range': 'Black disk {diameter} px wide (setup range 60–250 px)',
+  'wizard.scale.rangeAdvice':
+    'Move the camera, or change the lens or the zoom, so that the black disk is 60 to 250 px wide. The lens calculator gives the focal length.',
   'wizard.scale.unstable':
     'Unstable detection: the spread of the radius is more than 2 %. Improve the lighting or the focus, then do the step again.',
   'wizard.roll.horizontal':
