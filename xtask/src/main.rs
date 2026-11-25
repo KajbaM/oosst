@@ -16,6 +16,7 @@
 //!   NFR-MAIN-002). `ci` fails when the uncovered Must ids grow.
 
 mod bench;
+mod core_purity;
 mod crosscheck;
 #[cfg(test)]
 mod defaults_check;
@@ -128,6 +129,7 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     eprintln!("xtask: placeholder scenarios do not grow (NFR-MAIN-005)");
     placeholders::ratchet(root)?;
     traceability::ratchet(root)?;
+    core_purity::check(root)?;
     golden::run(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");
     settings_check::check_schema(root)?;
