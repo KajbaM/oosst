@@ -619,8 +619,9 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
             FourCC::new(&fourcc_bytes),
         ))
         .map_err(|error| format!("Could not open the saved camera mode: {error}"))?;
-    let mut stream = MmapStream::with_buffers(&device, BufferType::VideoCapture, 3)
-        .map_err(|error| format!("Could not start camera stream: {error}"))?;
+    let mut stream =
+        MmapStream::with_buffers(&device, BufferType::VideoCapture, buffer_count(settings))
+            .map_err(|error| format!("Could not start camera stream: {error}"))?;
     stream.set_timeout(FIRST_FRAME_TIMEOUT);
     let exposure = ExposurePoller::start(&device, &path);
     Ok(Box::new(V4l2Source {
@@ -1326,6 +1327,12 @@ fn encode_preview_jpeg(
     }
     let luma = decode_luma(frame, geometry)?;
     encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
+}
+
+/// The driver buffers of the capture stream (`camera.buffer_count`, applied
+/// at the next open).
+fn buffer_count(settings: &CameraSettingsStore) -> u32 {
+    settings.tracking.app.load().camera.buffer_count
 }
 
 /// `camera.reapply_on_open` (FR-CAP-007): write the stored control values
@@ -2037,6 +2044,12 @@ mod tests {
         settings.preview.jpeg_quality = 40;
         store.tracking.app.store(std::sync::Arc::new(settings));
         assert_eq!(super::preview_quality(&store), 40);
+        // `camera.buffer_count` sets the V4L2 buffers of the next open.
+        assert_eq!(super::buffer_count(&store), 4, "schema default");
+        let mut settings = oosst_core::settings::Settings::default();
+        settings.camera.buffer_count = 6;
+        store.tracking.app.store(std::sync::Arc::new(settings));
+        assert_eq!(super::buffer_count(&store), 6);
     }
 
     #[test]

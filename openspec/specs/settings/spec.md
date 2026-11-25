@@ -34,6 +34,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 - **WHEN** `preview.jpeg_quality` changes from the schema default 70 to 40 (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** the next encoded preview frame uses quality 40 (live), and a lower quality gives a smaller JPEG; an MJPEG camera frame goes to the preview as the camera sent it
 
+#### Scenario: Camera driver buffers
+- **WHEN** `camera.buffer_count` changes from the schema default 4 to 6 (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** the next V4L2 capture stream opens with 6 driver buffers
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 

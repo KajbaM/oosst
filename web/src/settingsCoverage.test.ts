@@ -125,7 +125,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'calibration.scale_ema_alpha': gap(NOT_READ),
   'calibration.scale_locked_px_per_mm': flow(SCALE),
   'calibration.scale_mode': flow(SCALE),
-  'camera.buffer_count': gap(NOT_READ),
   'camera.controls': flow(CAMERA_STORE),
   'camera.device_id': flow(CAMERA_STORE),
   'camera.format': flow(CAMERA_STORE),

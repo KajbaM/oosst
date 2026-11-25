@@ -193,6 +193,7 @@ export const SETTINGS_FORM_GROUPS = [
       'trace.interp_max_ms',
       'camera.y16_bits',
       'camera.reapply_on_open',
+      'camera.buffer_count',
     ],
   },
   {

@@ -158,6 +158,7 @@ const en = {
   'settings.field.trace.interp_max_ms': 'Longest interpolated gap (ms)',
   'settings.field.camera.y16_bits': 'Significant bits of a Y16 sample',
   'settings.field.camera.reapply_on_open': 'Write the stored camera controls when the camera opens',
+  'settings.field.camera.buffer_count': 'Camera driver buffers (at the next camera open)',
   'settings.field.trace.post_shot_ms': 'Follow-through after the shot (ms)',
   'settings.field.trace.trace_gap_ms': 'Gap that ends an aiming episode (ms)',
   'settings.field.trace.trace_min_duration_ms': 'Shortest stored episode without a shot (ms)',
