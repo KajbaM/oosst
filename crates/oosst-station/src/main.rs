@@ -1663,10 +1663,10 @@ pub(crate) async fn forward_camera_samples(
     aims
 }
 
-/// Camera samples go to the session actor every `INPUT_TICK`, so the
-/// forward wait adds at most 5 ms to the aim latency (NFR-LAT-001). The
-/// other input work (session snapshot, capture control, audio, shot
-/// decisions) runs every `HOUSEKEEPING_TICKS` ticks (20 ms).
+/// Camera samples and shot decisions run every `INPUT_TICK`, so the wait
+/// adds at most 5 ms to the aim latency (NFR-LAT-001) and to the shot
+/// latency (NFR-LAT-004). The session snapshot and the capture control run
+/// every `HOUSEKEEPING_TICKS` ticks (20 ms).
 const INPUT_TICK: Duration = Duration::from_millis(5);
 const HOUSEKEEPING_TICKS: u64 = 4;
 
@@ -1713,6 +1713,8 @@ async fn run_inputs(state: AppState) {
     // The camera that the last housekeeping tick forwards from, with the
     // session target.
     let mut forwarding: Option<(String, String)> = None;
+    // The snapshot, camera-session flag and camera of the last housekeeping tick.
+    let mut last: Option<(session_actor::Snapshot, bool, Option<String>)> = None;
     loop {
         ticker.tick().await;
         let housekeeping = tick.is_multiple_of(HOUSEKEEPING_TICKS);
@@ -1727,6 +1729,13 @@ async fn run_inputs(state: AppState) {
                     &mut camera_visible,
                 )
                 .await;
+            }
+            // Shot decisions every tick, with the snapshot of the last
+            // housekeeping tick (at most 15 ms old).
+            if let Some((snapshot, active, selected)) = last.as_ref() {
+                if !audio_step(&state, &mut decider, snapshot, *active, selected.as_deref()).await {
+                    return;
+                }
             }
             continue;
         }
@@ -1792,45 +1801,54 @@ async fn run_inputs(state: AppState) {
                 state.camera_settings.link.idle();
             }
         }
-        // Envelope records go to the session store (FR-DATA-003). The
-        // decider keeps a copy for the envelope windows (FR-SHOT-010).
-        let envelope = state.audio.take_envelope();
-        decider.observe_envelope(&envelope);
-        if !decider
-            .poll(&state, &snapshot, active, selected.as_deref())
+        if !audio_step(&state, &mut decider, &snapshot, active, selected.as_deref()).await {
+            return;
+        }
+        last = Some((snapshot, active, selected));
+    }
+}
+
+/// The audio part of the input loop, every tick (NFR-LAT-004): envelope
+/// records, shot decisions and snippets. False when the actor stopped.
+async fn audio_step(
+    state: &AppState,
+    decider: &mut shot_decision::ShotDecider,
+    snapshot: &session_actor::Snapshot,
+    active: bool,
+    selected: Option<&str>,
+) -> bool {
+    // Envelope records go to the session store (FR-DATA-003). The
+    // decider keeps a copy for the envelope windows (FR-SHOT-010).
+    let envelope = state.audio.take_envelope();
+    decider.observe_envelope(&envelope);
+    if !decider.poll(state, snapshot, active, selected).await {
+        return false;
+    }
+    // Snippets go to the session store (FR-SHOT-009).
+    for (candidate_id, rate, pcm) in state.audio.take_snippets() {
+        if state
+            .commands
+            .send(Command::AudioSnippet {
+                candidate_id,
+                rate,
+                pcm,
+            })
             .await
+            .is_err()
         {
-            return;
-        }
-        // Snippets go to the session store (FR-SHOT-009).
-        for (candidate_id, rate, pcm) in state.audio.take_snippets() {
-            if state
-                .commands
-                .send(Command::AudioSnippet {
-                    candidate_id,
-                    rate,
-                    pcm,
-                })
-                .await
-                .is_err()
-            {
-                return;
-            }
-        }
-        let envelope: Vec<_> = envelope
-            .into_iter()
-            .map(|entry| (state.audio.instant_at(entry.at_us), entry.record))
-            .collect();
-        if !envelope.is_empty()
-            && state
-                .commands
-                .send(Command::AudioEnvelope(envelope))
-                .await
-                .is_err()
-        {
-            return;
+            return false;
         }
     }
+    let envelope: Vec<_> = envelope
+        .into_iter()
+        .map(|entry| (state.audio.instant_at(entry.at_us), entry.record))
+        .collect();
+    envelope.is_empty()
+        || state
+            .commands
+            .send(Command::AudioEnvelope(envelope))
+            .await
+            .is_ok()
 }
 
 #[cfg(test)]
