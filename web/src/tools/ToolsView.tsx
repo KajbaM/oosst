@@ -1,7 +1,8 @@
-import { Calculator, Camera, Printer, Ruler } from 'lucide-react';
+import { Calculator, Camera, Printer, Ruler, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
+import LatencyTool from './LatencyTool';
 import LensTool from './LensTool';
 import TargetPrintTool from './print/TargetPrintTool';
 import ReducedDistanceTool from './ReducedDistanceTool';
@@ -28,7 +29,14 @@ interface AppSettings {
  * the selected tool. The selected tool is in the URL hash (`#tools/<id>`).
  * The tools send no station command, so every role can use them.
  */
-export default function ToolsView() {
+export default function ToolsView({
+  e2eP50Ms = null,
+  e2eP95Ms = null,
+}: {
+  /** The aim latency that this browser measures (docs/19 §7). */
+  e2eP50Ms?: number | null;
+  e2eP95Ms?: number | null;
+} = {}) {
   const [tool, setTool] = useState<ToolId>(() => toolFromHash(window.location.hash) ?? 'reduced');
   const [disciplines, setDisciplines] = useState<ToolDiscipline[]>([]);
   const [targets, setTargets] = useState<Record<string, ToolTarget>>({});
@@ -77,6 +85,7 @@ export default function ToolsView() {
     { id: 'reduced', label: t('tools.reduced.title'), icon: <Ruler size={15} /> },
     { id: 'lens', label: t('tools.lens.title'), icon: <Camera size={15} /> },
     { id: 'print', label: t('print.title'), icon: <Printer size={15} /> },
+    { id: 'latency', label: t('tools.latency.title'), icon: <Timer size={15} /> },
   ];
   const setup = { disciplines, discipline, setDisciplineId, target };
 
@@ -112,6 +121,8 @@ export default function ToolsView() {
           <ReducedDistanceTool {...setup} />
         ) : tool === 'lens' ? (
           <LensTool {...setup} equipment={equipment} />
+        ) : tool === 'latency' ? (
+          <LatencyTool e2eP50Ms={e2eP50Ms} e2eP95Ms={e2eP95Ms} />
         ) : (
           <TargetPrintTool {...setup} />
         )}

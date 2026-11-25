@@ -139,7 +139,7 @@ export function fieldError(key: string, value: number | string): string | null {
   return errors[0] ?? null;
 }
 
-export const TOOL_IDS = ['reduced', 'lens', 'print'] as const;
+export const TOOL_IDS = ['reduced', 'lens', 'print', 'latency'] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 
 /** The tool of a `#tools/<id>` hash, the first tool for an unknown id, or null. */

@@ -156,3 +156,32 @@
     min-height: 44px;
   }
 }
+
+/* Latency test (FR-TOOL-005): the disc jumps between two positions. */
+.latency-stage {
+  position: relative;
+  height: 220px;
+  margin: 12px 0;
+  border: 1px solid var(--n-22);
+  background: var(--n-90);
+}
+.latency-disc {
+  position: absolute;
+  top: 50%;
+  left: 25%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: var(--n-07);
+  transform: translate(-50%, -50%);
+}
+.latency-stage[data-position='right'] .latency-disc {
+  left: 75%;
+}
+.latency-stage:fullscreen {
+  height: 100vh;
+}
+.latency-stage:fullscreen .latency-disc {
+  width: 30vh;
+  height: 30vh;
+}

@@ -984,7 +984,7 @@ export default function App() {
       {view === 'settings' ? (
         <CameraSettings sections={{ ...sections, wizard: controlAccess.calibrationWizard }} />
       ) : view === 'tools' ? (
-        <ToolsView />
+        <ToolsView e2eP50Ms={streamStatus?.e2eP50Ms ?? null} e2eP95Ms={streamStatus?.e2eP95Ms ?? null} />
       ) : view === 'diagnostics' ? (
         <DiagnosticsView simulatorControls={can('sim.shot')} bundle={sections.network} />
       ) : view === 'history' ? (

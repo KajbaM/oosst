@@ -1923,6 +1923,23 @@ const en = {
   'about.thirdParty': 'Third-party components',
   'about.thirdPartyLink': 'Licences of the third-party components',
   'diagnostics.downloadBundle': 'Download diagnostics bundle',
+  'tools.latency.title': 'Latency test',
+  'tools.latency.step1':
+    'Put the camera on a tripod and point it at this screen. Open the Live view on a second screen or device.',
+  'tools.latency.step2':
+    'Click Start. The black disc jumps between two positions every 500 ms, and the trace follows it.',
+  'tools.latency.step3': 'Film this screen and the trace together with a phone at 240 frames per second.',
+  'tools.latency.step4':
+    'In the video, count the frames from a jump of the disc to the jump of the trace. Each frame is 4.2 ms. The target is 60 ms or less.',
+  'tools.latency.start': 'Start',
+  'tools.latency.stop': 'Stop',
+  'tools.latency.fullscreen': 'Full screen',
+  'tools.latency.stage': 'Jumping disc for the camera',
+  'tools.latency.jumps': 'Jumps',
+  'tools.latency.capture': 'Station: capture to sending (p95)',
+  'tools.latency.browser': 'This browser: capture to arrival (p50 / p95)',
+  'tools.latency.browserValue': '{p50} / {p95} ms',
+  'tools.latency.ms': '{value} ms',
   'readiness.title': 'Readiness',
   'readiness.list': 'Readiness checklist',
   'readiness.camera': 'Camera',

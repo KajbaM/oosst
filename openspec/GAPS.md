@@ -45,7 +45,7 @@ These items have no change yet.
 - FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `analysis.*`, `audio.channel_mode`, `calibration.hole_detection.*`, `calibration.reference_px`, `calibration.scale_ema_alpha`, `d4.enabled`, `display.shot_marker`, `display.theme`, `display.trace_heading_ms`, `lens.*`, `network.https`, `preview.max_fps`, `preview.max_width`, `shot.velocity_lead_ms`, `station.data_dir` and `station.portable`. Make the station use each key, then add its control.
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
 
-- AGPL §13 (ADR-008): the About section shows the licence and the source link from `Cargo.toml` `repository`, but `repository` is not set yet (`docs/21` A-REL-1): set it before the first release. FR-SET-010 still lacks the latency test (FR-TOOL-005).
+- AGPL §13 (ADR-008): the About section shows the licence and the source link from `Cargo.toml` `repository`, but `repository` is not set yet (`docs/21` A-REL-1): set it before the first release.
 
 ## Gaps moved to later milestones
 
