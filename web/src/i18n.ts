@@ -1179,6 +1179,7 @@ const en = {
   'unit.bValue': '{value} B',
   'unit.kibValue': '{value} KiB',
   'unit.mibValue': '{value} MiB',
+  'unit.gibValue': '{value} GiB',
   'app.sharedCoreInitializationFailed': 'Shared core initialization failed: {value}',
   'pair.webClient': 'Web client',
   'presetEditor.phaseDefault': 'Phase {number}',

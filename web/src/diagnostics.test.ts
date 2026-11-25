@@ -134,6 +134,8 @@ describe('FR-SET-010 diagnostics status badges', () => {
     expect(formatDuration(3725)).toBe('1 h 2 min');
     expect(formatDuration(65)).toBe('1 min 5 s');
     expect(formatBytes(4096)).toBe('4.0 KiB');
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MiB');
+    expect(formatBytes(372864.2 * 1024 * 1024)).toBe('364.1 GiB');
     expect(formatBytes(null)).toBe('--');
   });
 });

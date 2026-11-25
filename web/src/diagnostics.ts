@@ -306,5 +306,6 @@ export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return '--';
   if (bytes < 1024) return t('unit.bValue', { value: bytes });
   if (bytes < 1024 * 1024) return t('unit.kibValue', { value: (bytes / 1024).toFixed(1) });
-  return t('unit.mibValue', { value: (bytes / (1024 * 1024)).toFixed(1) });
+  if (bytes < 1024 ** 3) return t('unit.mibValue', { value: (bytes / (1024 * 1024)).toFixed(1) });
+  return t('unit.gibValue', { value: (bytes / 1024 ** 3).toFixed(1) });
 }
