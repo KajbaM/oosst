@@ -33,6 +33,8 @@ You select the camera and the microphone, see the target in the camera preview, 
 - Each dry-fire click shows one sound candidate, and the noise shows none.
 - The **Devices** section at the top of Settings shows a card for the camera and for the microphone. Each card says **Connected**.
 
+![The Devices section in Settings](../images/setup-devices.png)
+
 ## Next
 
 - [Calibrate](calibration.md) the camera to the target.

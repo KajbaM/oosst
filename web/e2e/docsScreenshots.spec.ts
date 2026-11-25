@@ -1,0 +1,87 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Screenshots of the user guide (docs/user/STYLE.md: simulator, 1280 px
+ * wide, PNG in docs/user/images). The test runs only with
+ * `DOCS_SCREENSHOTS=1`, because it writes into the repository:
+ * `DOCS_SCREENSHOTS=1 npx playwright test e2e/docsScreenshots.spec.ts --project shared-station --no-deps`.
+ */
+test.skip(!process.env.DOCS_SCREENSHOTS, 'set DOCS_SCREENSHOTS=1 to write the user-guide screenshots');
+
+const root = join(process.cwd(), '..');
+const images = join(root, 'docs', 'user', 'images');
+const binary = join(root, 'target', 'debug', 'oosst-station');
+const scenario = join(root, 'testdata', 'scenarios', 'basic_ap10.json');
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port')),
+      );
+    });
+  });
+}
+
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: join(images, name) });
+}
+
+test('user-guide screenshots from the simulator', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const folder = join(tmpdir(), `oosst-docs-${randomUUID()}`);
+  mkdirSync(folder, { recursive: true });
+  const port = await freePort();
+  const child: ChildProcess = spawn(
+    binary,
+    ['--no-open', '--no-tray', '--port', String(port), '--simulate', scenario],
+    {
+      env: {
+        ...process.env,
+        OOSST_HISTORY_PATH: join(folder, 'oosst.db'),
+        OOSST_SETTINGS_PATH: join(folder, 'settings.json'),
+        OOSST_APP_SETTINGS_PATH: join(folder, 'app.json'),
+      },
+      stdio: 'ignore',
+    },
+  );
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    await expect
+      .poll(async () => (await request.get(`${base}/api/v1/info`).catch(() => null))?.ok() ?? false, {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Live view before a session: the readiness list.
+    await page.goto(`${base}/`);
+    await expect(page.getByRole('region', { name: 'Readiness checklist' })).toBeVisible();
+    await shot(page, 'quick-start-02-readiness.png');
+
+    // The New session dialog.
+    await page.getByRole('button', { name: 'New session' }).click();
+    await expect(page.getByRole('form', { name: 'New session' })).toBeVisible();
+    await shot(page, 'quick-start-03-new-session.png');
+    await page.keyboard.press('Escape');
+
+    // Settings: the device cards.
+    await page.getByRole('tab', { name: 'Settings' }).click();
+    const devices = page.getByRole('region', { name: 'Devices' });
+    await expect(devices.locator('[data-source-kind]').first()).toBeVisible();
+    await devices.scrollIntoViewIfNeeded();
+    await shot(page, 'setup-devices.png');
+  } finally {
+    child.kill();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -167,7 +167,20 @@ pub fn body(markdown: &str) -> String {
             ));
         } else if trimmed.starts_with("- ") || ordered(trimmed).is_some() {
             let numbered = ordered(trimmed).is_some();
-            out.push_str(if numbered { "<ol>\n" } else { "<ul>\n" });
+            // A list that continues after an image or a paragraph keeps its
+            // numbers: `start` is the number of its first item.
+            let first: u32 = trimmed
+                .split('.')
+                .next()
+                .and_then(|number| number.parse().ok())
+                .unwrap_or(1);
+            if !numbered {
+                out.push_str("<ul>\n");
+            } else if first > 1 {
+                out.push_str(&format!("<ol start=\"{first}\">\n"));
+            } else {
+                out.push_str("<ol>\n");
+            }
             while index < lines.len() {
                 let item = lines[index].trim_start();
                 let text = if numbered {
@@ -299,6 +312,12 @@ mod tests {
         assert!(html.contains("<strong>Start</strong>"));
         assert!(html.contains("<img src=\"images/live.png\" alt=\"Live\">"));
         assert!(html.contains("<ol>\n<li>One.</li>\n<li>Two <code>x&lt;y</code>.</li>\n</ol>"));
+        // A list that continues after an image keeps its numbers.
+        let continued = body("1. One.\n\n   ![Shot](images/a.png)\n\n2. Two.\n");
+        assert!(
+            continued.contains("<ol start=\"2\">\n<li>Two.</li>"),
+            "{continued}"
+        );
         assert!(html.contains("<th>A</th><th>B</th>"));
         assert!(html.contains("<td>1</td><td>2</td>"));
     }
