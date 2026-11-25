@@ -31,6 +31,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 - The preview shows a sharp black circle, and **Find target** has a high confidence.
 - Each dry-fire click shows one sound candidate, and the noise shows none.
+- The **Devices** section at the top of Settings shows a card for the camera and for the microphone. Each card says **Connected**.
 
 ## Next
 

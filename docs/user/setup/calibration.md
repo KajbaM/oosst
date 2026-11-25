@@ -21,6 +21,8 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 
 If a step fails, click **Do the step again**. Each accepted step stores a new calibration version, so you can go back to an earlier version later.
 
+To see the versions, use **Calibration profile** in the Calibration section. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it.
+
 ## Check
 
 Shoot a few shots. The shot markers are where the holes are on the paper.
