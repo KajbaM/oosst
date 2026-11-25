@@ -109,9 +109,6 @@ const LENS_CALCULATOR =
 const LENS_CALIBRATION =
   'A control needs a lens calibration step that writes a calibration version (docs/10 §4.4, §8). ' +
   'That step does not exist yet. The default k1 = 0 turns the correction off.';
-const START =
-  'The station reads only the schema default and the command line (`--port`, `--open`, ' +
-  '`--no-open`), not the settings file.';
 
 /**
  * The schema keys without a UI control, each with its reason. A key moves
@@ -148,16 +145,12 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'metrics.release_quality_weights': gap(
     'The weights are one object setting (`x-leaf`). The generic settings form has no object editor yet (FR-SET-006).',
   ),
-  'network.aim_replay_buffer_s': gap(NOT_READ),
-  'network.client_queue_max_mb': gap(NOT_READ),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
   'preview.jpeg_quality': gap(NOT_READ),
   'preview.max_fps': gap(NOT_READ),
   'preview.max_width': gap(NOT_READ),
   'shot.velocity_lead_ms': gap(NOT_READ),
   'station.data_dir': gap(NOT_READ),
-  'station.open_browser': gap(START),
-  'station.port': gap(START),
   'station.portable': gap(NOT_READ),
 };
 

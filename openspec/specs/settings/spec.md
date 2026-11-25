@@ -26,6 +26,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 - **WHEN** the settings coverage test runs
 - **THEN** each key in the served settings schema has a UI control or a documented exemption, and the test fails for a key with neither
 
+#### Scenario: Stored start values and hub buffers
+- **WHEN** the stored app settings have `station.port`, `station.open_browser` false, `network.aim_replay_buffer_s` 60 and `network.client_queue_max_mb` 8, and the station starts without `--port` (`crates/oosst-station/tests/start_settings.rs`, `crates/oosst-station/src/hub_tests.rs`)
+- **THEN** the station answers on the stored port without opening a browser, the hub keeps 60 s of aim samples and 8 MB per client, and a later patch of `network.client_queue_max_mb` changes the client queue bound at once
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 

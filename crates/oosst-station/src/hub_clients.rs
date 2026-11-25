@@ -374,7 +374,7 @@ impl Hub {
             "hub_lag_occurrences": c.hub_lag_occurrences, "hub_lagged_events": c.hub_lagged_events,
             "retract_unmatched": c.retract_unmatched, "dropped_events": c.dropped, "gaps": c.gaps,
             "connections": c.connections, "held_provisional": inner.held.is_some(),
-            "client_queue_bytes": self.0.config.client_queue_bytes,
+            "client_queue_bytes": self.client_queue_bytes(),
             "channels": channels, "clients": clients})
     }
 }

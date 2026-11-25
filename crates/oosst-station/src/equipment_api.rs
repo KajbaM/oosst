@@ -159,6 +159,9 @@ pub async fn replace_app_settings(
 async fn publish(state: &AppState, settings: Arc<Settings>) {
     crate::logging::apply(settings.station.log_level);
     state
+        .hub
+        .set_client_queue_bytes((settings.network.client_queue_max_mb as usize) << 20);
+    state
         .camera_settings
         .tracking
         .app

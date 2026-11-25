@@ -541,3 +541,21 @@ fn fr_mod_004_new_session_clock_replaces_the_old_offset() {
     hub.ingest(aim(30_000, 0.0), at(5_042_000));
     assert_eq!(hub.session_offset_us(), Some(5_001_000));
 }
+
+#[test]
+fn fr_set_001_hub_buffers_come_from_the_settings_schema() {
+    let config = HubConfig::default();
+    assert_eq!(config.aim_retention, std::time::Duration::from_secs(120));
+    assert_eq!(config.aim_max_entries, 30_000);
+    assert_eq!(config.client_queue_bytes, 4 << 20);
+    let mut settings = oosst_core::settings::Settings::default();
+    settings.network.aim_replay_buffer_s = 60;
+    settings.network.client_queue_max_mb = 8;
+    let config = HubConfig::from_settings(&settings);
+    assert_eq!(config.aim_retention, std::time::Duration::from_secs(60));
+    assert_eq!(config.aim_max_entries, 15_000);
+    let hub = hub(config);
+    assert_eq!(hub.client_queue_bytes(), 8 << 20);
+    hub.set_client_queue_bytes(1 << 20);
+    assert_eq!(hub.client_queue_bytes(), 1 << 20);
+}

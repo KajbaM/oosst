@@ -147,7 +147,11 @@ fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     logging::init();
-    let defaults = oosst_core::settings::Settings::default();
+    // The stored app settings give the start values of `station.port` and
+    // `station.open_browser` (apply `restart`); the CLI and the environment
+    // win over them.
+    let app_settings = Arc::new(app_settings::AppSettingsStore::load());
+    let defaults = app_settings.current();
     let (options, record, replay) = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),
@@ -176,7 +180,7 @@ async fn main() -> anyhow::Result<()> {
     let (events, _) = broadcast::channel(2048);
     // The hub subscribes before any producer runs, so it sees every event.
     let stats = Arc::new(diagnostics::StationStats::new());
-    let hub = hub::Hub::new(hub::HubConfig::default(), Arc::clone(&stats));
+    let hub = hub::Hub::new(hub::HubConfig::from_settings(&defaults), Arc::clone(&stats));
     hub.spawn_pump(events.subscribe());
     let (history_store, history_writer) =
         history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
@@ -247,7 +251,6 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("loading trace settings")?
         .map_err(anyhow::Error::msg)?;
-    let app_settings = Arc::new(app_settings::AppSettingsStore::load());
     logging::apply(app_settings.current().station.log_level);
     // The daily backup keeps `storage.backups_keep` automatic backups.
     data_api::spawn_daily(Arc::clone(&history_store), Arc::clone(&app_settings));

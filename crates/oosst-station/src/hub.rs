@@ -52,6 +52,9 @@ const CLOCK_WINDOW_US: i64 = 2_000_000;
 /// retracted one frame later, docs/08 §6.2).
 const RETRACT_SEARCH: usize = 64;
 
+/// Longest hold of a provisional aim sample, ms (docs/08 §6.2).
+const SPIKE_HOLD_MS: u64 = 100;
+
 /// Buffer sizes (docs/17 §3.3, §6).
 #[derive(Clone, Debug)]
 pub struct HubConfig {
@@ -69,16 +72,27 @@ pub struct HubConfig {
     pub spike_hold: Duration,
 }
 
-impl Default for HubConfig {
-    fn default() -> Self {
+impl HubConfig {
+    /// The rings and the client queues of the settings (A3):
+    /// `network.aim_replay_buffer_s` (start) and `network.client_queue_max_mb`
+    /// (live, through [`Hub::set_client_queue_bytes`]). The `aim` ring holds
+    /// at most 250 samples per second of retention.
+    pub fn from_settings(settings: &oosst_core::settings::Settings) -> Self {
+        let seconds = u64::from(settings.network.aim_replay_buffer_s);
         Self {
-            aim_retention: Duration::from_secs(120),
-            aim_max_entries: 30_000,
+            aim_retention: Duration::from_secs(seconds),
+            aim_max_entries: usize::try_from(seconds * 250).unwrap_or(usize::MAX),
             other_max_entries: 1000,
             other_max_bytes: 8 << 20,
-            client_queue_bytes: 4 << 20,
-            spike_hold: Duration::from_millis(100),
+            client_queue_bytes: (settings.network.client_queue_max_mb as usize) << 20,
+            spike_hold: Duration::from_millis(SPIKE_HOLD_MS),
         }
+    }
+}
+
+impl Default for HubConfig {
+    fn default() -> Self {
+        Self::from_settings(&oosst_core::settings::Settings::default())
     }
 }
 
@@ -350,6 +364,8 @@ struct Inner {
 struct Shared {
     inner: Mutex<Inner>,
     config: HubConfig,
+    /// The client queue bound; `network.client_queue_max_mb` changes it live.
+    queue_limit: std::sync::atomic::AtomicUsize,
     epoch: String,
     started: Instant,
     stats: Arc<StationStats>,
@@ -397,6 +413,7 @@ impl Hub {
                 clock_session: None,
                 counters: Counters::default(),
             }),
+            queue_limit: std::sync::atomic::AtomicUsize::new(config.client_queue_bytes),
             config,
             epoch: uuid::Uuid::now_v7().to_string(),
             started: Instant::now(),
@@ -417,6 +434,20 @@ impl Hub {
 
     pub fn config(&self) -> &HubConfig {
         &self.0.config
+    }
+
+    /// Sets the per-client queue bound (`network.client_queue_max_mb`, live).
+    pub fn set_client_queue_bytes(&self, bytes: usize) {
+        self.0
+            .queue_limit
+            .store(bytes.max(1), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The per-client queue bound in bytes.
+    pub fn client_queue_bytes(&self) -> usize {
+        self.0
+            .queue_limit
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Station clock: µs since the hub started (monotonic).
@@ -697,7 +728,7 @@ impl Hub {
         };
         slot.queue.push_back(item);
         let mut dropped = 0;
-        while slot.queue_bytes > self.0.config.client_queue_bytes {
+        while slot.queue_bytes > self.client_queue_bytes() {
             let entry_at = |preview: bool| {
                 slot.queue.iter().position(|item| {
                     matches!(item, Outgoing::Entry(entry) if !preview || entry.ch == PREVIEW)
