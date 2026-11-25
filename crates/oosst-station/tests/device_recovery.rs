@@ -227,3 +227,61 @@ async fn nfr_rel_003_camera_and_microphone_disconnects_are_detected_and_recovere
     let session = get(port, "/api/v1/session").await;
     assert_eq!(session["status"], "running");
 }
+
+/// `camera.reapply_on_open` false (FR-CAP-007, FR-SET-001): after a reopen
+/// the camera keeps the values of the device; the stored value stays stored.
+#[tokio::test]
+async fn fr_cap_007_reapply_on_open_false_keeps_the_device_values() {
+    let folder = std::env::temp_dir().join(format!("oosst-no-reapply-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let port = station.port;
+    let (status, body) = json_request(
+        port,
+        "PATCH",
+        "/api/v1/settings/app",
+        Some(json!({"camera": {"reapply_on_open": false}})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let path = format!("/api/v1/devices/cameras/{CAMERA}/controls/{BRIGHTNESS}");
+    let (status, read_back) = json_request(port, "PUT", &path, Some(json!({"value": 200}))).await;
+    assert_eq!((status, read_back), (200, json!(200)));
+    let (status, session) = json_request(
+        port,
+        "POST",
+        "/api/v1/session",
+        Some(json!({"title": "No re-apply", "target_id": "issf_10m_air_pistol", "input_mode": "camera"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{session}");
+    wait_for(port, "camera", Duration::from_secs(15), |doc| {
+        doc["camera"]["link"]["status"] == "connected"
+    })
+    .await;
+    let (status, body) = json_request(
+        port,
+        "POST",
+        "/api/v1/simulator/events",
+        Some(json!({"type": "camera_disconnect", "t_s": 0.0, "duration_s": 2.0})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    wait_for(port, "camera loss", Duration::from_secs(5), |doc| {
+        doc["camera"]["link"]["status"] == "lost"
+    })
+    .await;
+    wait_for(port, "camera recovery", Duration::from_secs(10), |doc| {
+        doc["camera"]["link"]["status"] == "connected" && doc["camera"]["link"]["recoveries"] == 1
+    })
+    .await;
+    let controls = get(port, &format!("/api/v1/devices/cameras/{CAMERA}/controls")).await;
+    assert_ne!(
+        brightness(&controls),
+        json!(200),
+        "the device lost its value and the station did not write it again"
+    );
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}

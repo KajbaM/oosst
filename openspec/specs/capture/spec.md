@@ -144,6 +144,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `oosst-spec/docs
 - **WHEN** Brightness is 200 and the simulated camera disconnects for 3 s during a session (`crates/oosst-station/tests/device_recovery.rs`)
 - **THEN** Brightness is 200 again after the station opens the camera again
 
+#### Scenario: Re-apply can be switched off
+- **WHEN** `camera.reapply_on_open` is false, the stored brightness is 200, and the simulated camera loses power and opens again (`crates/oosst-station/tests/device_recovery.rs`)
+- **THEN** the camera keeps the value of the device (not 200), and the stored value stays stored
+
 ### Requirement: FR-CAP-008 Detect camera and microphone disconnects within 1 s
 The station SHALL detect the loss of the camera or the microphone within 1 s of the last data, also when the microphone stops without an error (500 ms watchdog). It SHALL show the loss with its reason in the diagnostics and in a banner, open the device again by itself, apply the stored camera controls again and keep the session running. A renumbered camera node SHALL keep its stored id.
 

@@ -131,7 +131,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'camera.format': flow(CAMERA_STORE),
   'camera.fps': flow(CAMERA_STORE),
   'camera.height': flow(CAMERA_STORE),
-  'camera.reapply_on_open': gap(NOT_READ),
   'camera.width': flow(CAMERA_STORE),
   'd4.enabled': gap(`The D4 template detector is not implemented (docs/08 §4.4). ${NOT_READ}`),
   'display.language': {

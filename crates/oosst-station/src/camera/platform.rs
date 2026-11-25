@@ -581,8 +581,11 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
     if let Some(simulator) = super::simulator_for(settings, id)? {
         let mode = settings.mode_for(id).unwrap_or_else(|| simulator.mode());
         let source = crate::sim::camera::open(simulator, &mode)?;
-        // The device forgets its values when it loses power (FR-CAP-007).
-        simulator.set_reapply_errors(super::devices::reapply_simulated(simulator, settings));
+        // The device forgets its values when it loses power (FR-CAP-007);
+        // `camera.reapply_on_open` false keeps the device values.
+        if reapply_on_open(settings) {
+            simulator.set_reapply_errors(super::devices::reapply_simulated(simulator, settings));
+        }
         return Ok(source);
     }
     let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
@@ -1325,6 +1328,12 @@ fn encode_preview_jpeg(
     encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
 }
 
+/// `camera.reapply_on_open` (FR-CAP-007): write the stored control values
+/// when the device opens.
+fn reapply_on_open(settings: &CameraSettingsStore) -> bool {
+    settings.tracking.app.load().camera.reapply_on_open
+}
+
 /// The JPEG quality of the preview (`preview.jpeg_quality`, apply `live`).
 fn preview_quality(settings: &CameraSettingsStore) -> u8 {
     u8::try_from(settings.tracking.app.load().preview.jpeg_quality).unwrap_or(70)
@@ -1346,7 +1355,12 @@ pub fn controls(id: &str, settings: &CameraSettingsStore) -> Result<Vec<CameraCo
     let saved_controls = settings.saved_controls(id);
     let specs = raw_controls(&device)?;
     let mut reapply_errors = BTreeMap::new();
-    for (control_id, saved_value) in super::controls::reapply_order(&specs, &saved_controls) {
+    let order = if reapply_on_open(settings) {
+        super::controls::reapply_order(&specs, &saved_controls)
+    } else {
+        Vec::new()
+    };
+    for (control_id, saved_value) in order {
         // Each write can change the flags of other controls (an auto mode
         // makes its manual value active), so read the descriptions again.
         let result = raw_controls(&device)

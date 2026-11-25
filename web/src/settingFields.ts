@@ -187,7 +187,13 @@ export const SETTINGS_FORM_GROUPS = [
   },
   {
     id: 'tracking',
-    paths: ['kf.q', 'tracking.acquire_downscale', 'trace.interp_max_ms', 'camera.y16_bits'],
+    paths: [
+      'kf.q',
+      'tracking.acquire_downscale',
+      'trace.interp_max_ms',
+      'camera.y16_bits',
+      'camera.reapply_on_open',
+    ],
   },
   {
     id: 'recording',
