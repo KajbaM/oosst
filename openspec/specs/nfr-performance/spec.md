@@ -32,13 +32,13 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **THEN** each budget is halved, and a p50 or a p95 above the halved budget fails the check with the stage name
 
 ### Requirement: NFR-PERF-003 Total station CPU ≤ 35 % of one core at 100 fps (MJPEG 640×480, audio…
-The system SHALL satisfy this requirement: Total station CPU ≤ **35 % of one core** at 100 fps (MJPEG 640×480, audio on, 2 connected clients, preview off).
+The station process SHALL use at most 35 % of one core at 100 fps (MJPEG 640×480, audio on, 2 connected clients, preview off).
 
 Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the nightly release run replays a 20 s MJPEG 640×480 dataset at 100 fps with audio through the live pipeline (`crates/oosst-station/tests/cpu.rs`)
+- **THEN** the user and system CPU time of the station process over 10 s is at most 35 % of the wall time
 
 ### Requirement: NFR-PERF-004 Station resident memory ≤ 300 MB in steady state
 The station SHALL keep its resident memory at or below 300 MB in steady state. The resident memory SHALL grow by 50 MB or less over a 2-hour session.
