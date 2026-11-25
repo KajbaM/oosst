@@ -229,11 +229,23 @@ export const SETTINGS_FORM_GROUPS = [
   },
   {
     id: 'station',
-    paths: ['station.lane_name', 'station.lane_number', 'network.pairing_ttl_s', 'coach.quick_tags'],
+    paths: [
+      'station.lane_name',
+      'station.lane_number',
+      'station.log_level',
+      'network.pairing_ttl_s',
+      'coach.quick_tags',
+    ],
   },
   {
     id: 'storage',
-    paths: ['storage.compress', 'storage.chunk_target_ms', 'storage.stream_flush_ms', 'storage.min_free_mb'],
+    paths: [
+      'storage.compress',
+      'storage.chunk_target_ms',
+      'storage.stream_flush_ms',
+      'storage.min_free_mb',
+      'storage.backups_keep',
+    ],
   },
   {
     id: 'footer',

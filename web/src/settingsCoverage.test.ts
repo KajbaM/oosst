@@ -156,11 +156,9 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'preview.max_width': gap(NOT_READ),
   'shot.velocity_lead_ms': gap(NOT_READ),
   'station.data_dir': gap(NOT_READ),
-  'station.log_level': gap(NOT_READ),
   'station.open_browser': gap(START),
   'station.port': gap(START),
   'station.portable': gap(NOT_READ),
-  'storage.backups_keep': gap(`Backups are not implemented. ${NOT_READ}`),
 };
 
 /** The keys of the controls that a field list makes, by module. */

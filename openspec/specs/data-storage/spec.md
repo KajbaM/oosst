@@ -165,6 +165,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `oosst-spec/docs
 - **WHEN** the library folder has more automatic backups than `storage.backups_keep` (`crates/oosst-station/src/history/backups.rs`)
 - **THEN** the prune keeps the newest seven automatic backups and every manual backup
 
+#### Scenario: The keep count is a setting
+- **WHEN** the prune runs with `storage.backups_keep` 3, then 0 (`crates/oosst-station/src/history/backups.rs`)
+- **THEN** it keeps the newest three automatic backups, then none; the default of the settings schema is 7
+
 ### Requirement: FR-DATA-008 Diagnostics bundle export
 The owner SHALL download a diagnostics bundle: one JSON file with the station diagnostics, the about data (versions, licence) and the app and camera settings.
 

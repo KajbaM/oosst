@@ -157,6 +157,7 @@ pub async fn replace_app_settings(
 /// Gives the effective settings to the vision worker, the audio service
 /// and the session actor.
 async fn publish(state: &AppState, settings: Arc<Settings>) {
+    crate::logging::apply(settings.station.log_level);
     state
         .camera_settings
         .tracking

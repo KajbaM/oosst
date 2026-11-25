@@ -62,7 +62,7 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<Value>, ApiError>
         "size_bytes": size,
         "sessions": count,
         "backups": backups::list(&path),
-        "keep_automatic": backups::KEEP_AUTOMATIC,
+        "keep_automatic": state.app_settings.current().storage.backups_keep,
     })))
 }
 
@@ -72,7 +72,11 @@ pub async fn backup(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
     let path = history.path().to_path_buf();
     history
         .writer()
-        .backup(path, "manual")
+        .backup(
+            path,
+            "manual",
+            state.app_settings.current().storage.backups_keep as usize,
+        )
         .await
         .map(Json)
         .map_err(writer_error)
@@ -134,7 +138,10 @@ pub async fn delete_sessions(
 /// Writes the daily automatic backup (docs/16 §8): one check now, then one
 /// each hour. A failed backup is logged and tried again in the next check
 /// (A10).
-pub fn spawn_daily(history: Arc<HistoryStore>) {
+pub fn spawn_daily(
+    history: Arc<HistoryStore>,
+    settings: Arc<crate::app_settings::AppSettingsStore>,
+) {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(3600));
         loop {
@@ -148,7 +155,8 @@ pub fn spawn_daily(history: Arc<HistoryStore>) {
             if backups::has_automatic_on(&path, &today) {
                 continue;
             }
-            match history.writer().backup(path, "auto").await {
+            let keep = settings.current().storage.backups_keep as usize;
+            match history.writer().backup(path, "auto", keep).await {
                 Ok(entry) => tracing::info!(name = %entry["name"], "daily backup written"),
                 Err(error) => tracing::error!(%error, "daily backup failed"),
             }

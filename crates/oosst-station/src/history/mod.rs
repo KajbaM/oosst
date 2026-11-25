@@ -261,7 +261,8 @@ enum Op {
     /// Import a checked session file: path, session id, replace (FR-DATA-005).
     Import(std::path::PathBuf, String, bool),
     /// Write a backup: library path, kind (FR-SET-009).
-    Backup(std::path::PathBuf, &'static str),
+    /// Library, kind, and the automatic backups to keep (FR-DATA-006).
+    Backup(std::path::PathBuf, &'static str, usize),
     /// Restore a backup: library path, backup name (FR-SET-009).
     Restore(std::path::PathBuf, String),
     /// Delete every stored session: library path (FR-SET-009).
@@ -639,8 +640,9 @@ impl HistoryWriter {
         &self,
         library: std::path::PathBuf,
         kind: &'static str,
+        keep: usize,
     ) -> Result<Value, String> {
-        self.send(Op::Backup(library, kind)).await
+        self.send(Op::Backup(library, kind, keep)).await
     }
 
     /// Restores the backup `name` after a safety backup (FR-SET-009).
@@ -870,10 +872,10 @@ impl Writer {
             Op::Import(path, id, replace) => {
                 archive::import(&mut self.connection, path, id, *replace)
             }
-            Op::Backup(library, kind) => {
+            Op::Backup(library, kind, keep) => {
                 let entry = backups::create(&self.connection, library, kind, &now_utc())?;
                 if *kind == "auto" {
-                    backups::prune(library)?;
+                    backups::prune(library, *keep)?;
                 }
                 Ok(entry)
             }

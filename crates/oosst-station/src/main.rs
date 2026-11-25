@@ -37,6 +37,7 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod logging;
 mod mdns;
 mod network;
 mod network_api;
@@ -145,7 +146,7 @@ fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt::init();
+    logging::init();
     let defaults = oosst_core::settings::Settings::default();
     let (options, record, replay) = match cli::parse(
         std::env::args_os().skip(1),
@@ -181,7 +182,6 @@ async fn main() -> anyhow::Result<()> {
         history::HistoryStore::open(history::default_path()).map_err(anyhow::Error::msg)?;
     // Custom targets resolve like built-ins (FR-SCO-008); a read error is
     // visible in the log and the built-ins still work (A10).
-    data_api::spawn_daily(Arc::clone(&history_store));
     if let Some(hint) = permissions::linux()["hint"].as_str() {
         tracing::warn!(%hint, "device groups missing");
     }
@@ -248,6 +248,9 @@ async fn main() -> anyhow::Result<()> {
         .context("loading trace settings")?
         .map_err(anyhow::Error::msg)?;
     let app_settings = Arc::new(app_settings::AppSettingsStore::load());
+    logging::apply(app_settings.current().station.log_level);
+    // The daily backup keeps `storage.backups_keep` automatic backups.
+    data_api::spawn_daily(Arc::clone(&history_store), Arc::clone(&app_settings));
     camera_settings.tracking.app.store(app_settings.current());
     commands
         .send(Command::GapBreak(gap_break_override(

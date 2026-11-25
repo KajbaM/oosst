@@ -276,3 +276,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `oosst-spec/doc
 #### Scenario: About routes
 - **WHEN** a client requests `GET /api/v1/about`, `/api/v1/about/license` and `/api/v1/about/third-party` (`crates/oosst-station/tests/about.rs`)
 - **THEN** the about data has the version, the core version, the library schema and the licence, the licence text is the AGPL, and the third-party text answers 200 only when the installation has `THIRD_PARTY_LICENSES.txt`, else 404
+
+#### Scenario: Log level applies at once
+- **WHEN** the owner changes `station.log_level` from `info` to `debug` in the Station settings form or with `PATCH /api/v1/settings/app` (`crates/oosst-station/tests/about.rs`)
+- **THEN** the station diagnostics show `log_level` `debug` at once, without a restart (apply `live`)

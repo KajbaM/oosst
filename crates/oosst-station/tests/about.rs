@@ -53,3 +53,28 @@ async fn fr_set_010_fr_data_008_about_licence_and_diagnostics_bundle() {
     drop(station);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// FR-SET-010: `station.log_level` applies at once (apply `live`).
+#[tokio::test]
+async fn fr_set_010_log_level_applies_live() {
+    let folder = std::env::temp_dir().join(format!("oosst-log-level-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("temporary folder");
+    let station = start(&folder, &[]).await;
+    let port = station.port;
+    let level = |doc: &serde_json::Value| doc["station"]["log_level"].clone();
+    let (_, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
+    assert_eq!(level(&doc), "info", "{}", doc["station"]);
+    let (status, body) = json_request(
+        port,
+        "PATCH",
+        "/api/v1/settings/app",
+        Some(serde_json::json!({"station": {"log_level": "debug"}})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let (_, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
+    assert_eq!(level(&doc), "debug", "{}", doc["station"]);
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
+}

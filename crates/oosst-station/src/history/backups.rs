@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The automatic backups that stay (docs/16 §8).
-pub const KEEP_AUTOMATIC: usize = 7;
 const PREFIX: &str = "oosst-";
 const KINDS: [&str; 3] = ["auto", "manual", "safety"];
 
@@ -102,12 +101,13 @@ pub fn create(
     entry(&path).ok_or_else(|| "The backup was not written".to_owned())
 }
 
-/// Deletes the automatic backups after the newest `KEEP_AUTOMATIC`.
-pub fn prune(library: &Path) -> Result<usize, String> {
+/// Deletes the automatic backups after the newest `keep`
+/// (`storage.backups_keep`, FR-DATA-006).
+pub fn prune(library: &Path, keep: usize) -> Result<usize, String> {
     let old: Vec<String> = list(library)
         .into_iter()
         .filter(|item| item["kind"] == "auto")
-        .skip(KEEP_AUTOMATIC)
+        .skip(keep)
         .filter_map(|item| item["name"].as_str().map(str::to_owned))
         .collect();
     for name in &old {
@@ -204,16 +204,41 @@ mod tests {
         )
         .expect("manual");
         let library = dir.join("oosst.db");
-        assert_eq!(prune(&library).expect("prune"), 2);
+        // The schema default of `storage.backups_keep` is 7.
+        let keep = oosst_core::settings::Settings::default()
+            .storage
+            .backups_keep as usize;
+        assert_eq!(keep, 7);
+        assert_eq!(prune(&library, keep).expect("prune"), 2);
         let items = list(&library);
         assert_eq!(
             items.iter().filter(|item| item["kind"] == "auto").count(),
-            KEEP_AUTOMATIC
+            keep
         );
         assert!(items.iter().any(|item| item["kind"] == "manual"));
         assert!(!items
             .iter()
             .any(|item| item["name"] == "oosst-20261101T000000Z-auto.db"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fr_data_006_prune_follows_storage_backups_keep() {
+        let dir = std::env::temp_dir().join(format!("oosst-backup-keep-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(dir.join("backups")).expect("folder");
+        for day in 1..=5 {
+            std::fs::write(
+                dir.join("backups")
+                    .join(format!("oosst-202611{day:02}T000000Z-auto.db")),
+                b"x",
+            )
+            .expect("auto");
+        }
+        let library = dir.join("oosst.db");
+        assert_eq!(prune(&library, 3).expect("prune"), 2);
+        assert_eq!(list(&library).len(), 3);
+        // 0 keeps no automatic backup.
+        assert_eq!(prune(&library, 0).expect("prune"), 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
