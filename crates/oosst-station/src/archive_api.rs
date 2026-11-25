@@ -49,10 +49,19 @@ fn file_name(title: &str) -> String {
     }
 }
 
-/// `GET /api/v1/history/sessions/{id}/export.oosst` (FR-DATA-004).
+#[derive(Deserialize, Default)]
+pub struct ExportQuery {
+    /// Physiological streams go into the file only on request (NFR-SEC-006).
+    #[serde(default)]
+    include_physiology: bool,
+}
+
+/// `GET /api/v1/history/sessions/{id}/export.oosst[?include_physiology=true]`
+/// (FR-DATA-004, NFR-SEC-006).
 pub async fn export(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
     let history = store(&state)?;
     let folder = job_folder("export")?;
@@ -66,7 +75,7 @@ pub async fn export(
                 .session(&id)?
                 .and_then(|detail| detail["snapshot"]["title"].as_str().map(str::to_owned))
                 .ok_or_else(|| "Session not found".to_owned())?;
-            archive::export(history.path(), &id, &out)?;
+            archive::export(history.path(), &id, &out, query.include_physiology)?;
             let bytes = std::fs::read(&out).map_err(|error| error.to_string())?;
             Ok((bytes, title))
         }

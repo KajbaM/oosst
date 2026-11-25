@@ -123,6 +123,13 @@ impl StreamKind {
     ///
     /// # Errors
     /// [`StreamError::UnknownKind`] if `id` is not registered.
+    /// True for a kind with the `physiology` tag (heart, respiration):
+    /// physiological data stays local unless the user opts in (NFR-SEC-006,
+    /// docs/18 §7).
+    pub fn is_physiology(self) -> bool {
+        self.tags().contains(&"physiology")
+    }
+
     pub fn from_id(id: &str) -> Result<Self, StreamError> {
         Self::ALL
             .into_iter()

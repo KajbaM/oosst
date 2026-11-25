@@ -130,7 +130,14 @@ fn copy(
 }
 
 /// Writes the session `id` of the library at `library` to a new file `out`.
-pub fn export(library: &Path, id: &str, out: &Path) -> Result<(), String> {
+/// Writes the session file. Streams of a physiology kind are left out
+/// unless `include_physiology` (NFR-SEC-006).
+pub fn export(
+    library: &Path,
+    id: &str,
+    out: &Path,
+    include_physiology: bool,
+) -> Result<(), String> {
     let mut connection = Connection::open(out).map_err(error)?;
     schema::migrate(&mut connection, out, 0)?;
     connection
@@ -161,6 +168,23 @@ pub fn export(library: &Path, id: &str, out: &Path) -> Result<(), String> {
     transaction
         .execute("UPDATE main.session SET discard_after_utc=NULL", [])
         .map_err(error)?;
+    if !include_physiology {
+        for kind in oosst_core::stream::StreamKind::ALL
+            .into_iter()
+            .filter(|kind| kind.is_physiology())
+        {
+            transaction
+                .execute(
+                    "DELETE FROM main.stream_chunk WHERE stream_id IN
+                     (SELECT id FROM main.stream WHERE kind=?1)",
+                    [kind.id()],
+                )
+                .map_err(error)?;
+            transaction
+                .execute("DELETE FROM main.stream WHERE kind=?1", [kind.id()])
+                .map_err(error)?;
+        }
+    }
     transaction.commit().map_err(error)?;
     connection
         .execute("DETACH DATABASE src", [])

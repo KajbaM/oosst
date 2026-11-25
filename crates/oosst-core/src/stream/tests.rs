@@ -587,3 +587,15 @@ proptest! {
         let _ = SysPerfRecord::decode_chunk(&chunk[..cut.index(chunk.len())]);
     }
 }
+
+#[test]
+fn nfr_sec_006_physiology_kinds_are_marked() {
+    let marked: Vec<&str> = StreamKind::ALL
+        .into_iter()
+        .filter(|kind| kind.is_physiology())
+        .map(StreamKind::id)
+        .collect();
+    assert!(marked.contains(&"hr.bpm.v1"), "{marked:?}");
+    assert!(marked.contains(&"resp.v1"), "{marked:?}");
+    assert!(!marked.contains(&"aim.v1"), "{marked:?}");
+}

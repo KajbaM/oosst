@@ -330,3 +330,64 @@ async fn e2e_10_export_delete_import_gives_identical_data() {
     let (_, traces_after) = json_request(port, "GET", &traces_path, None).await;
     assert_eq!(traces_after, traces_before);
 }
+
+/// NFR-SEC-006 (docs/18 §7): a session file leaves out physiological
+/// streams unless the export asks for them.
+#[tokio::test]
+async fn nfr_sec_006_export_leaves_out_physiology_streams_unless_asked() {
+    let a = folder("archive-physiology");
+    let station = start(&a, &["--simulate", SHOTS]).await;
+    let port = station.port;
+    let id = record(port).await;
+    // A heart-rate stream of a future sensor, with one chunk.
+    let library = rusqlite::Connection::open(a.join("oosst.db")).expect("library");
+    library
+        .execute(
+            "INSERT INTO stream(id,session_id,kind,source_json,layout,rate_hz,meta_json,clock_json,created_utc)
+             VALUES ('hr-1',?1,'hr.bpm.v1','{}','u16',1.0,'{}','{}','2026-11-25T10:00:00Z')",
+            [&id],
+        )
+        .expect("stream");
+    library
+        .execute(
+            "INSERT INTO stream_chunk(stream_id,chunk_index,t0_us,t1_us,n,codec,data)
+             VALUES ('hr-1',0,0,1000000,1,'raw',x'4800')",
+            [],
+        )
+        .expect("chunk");
+    drop(library);
+    let kinds = |file: &[u8], name: &str| -> Vec<String> {
+        let path = a.join(name);
+        std::fs::write(&path, file).expect("file");
+        let connection = rusqlite::Connection::open(&path).expect("open file");
+        let mut statement = connection
+            .prepare("SELECT kind FROM stream ORDER BY kind")
+            .expect("query");
+        statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("kinds")
+    };
+    let export = |query: &'static str| {
+        let id = id.clone();
+        async move {
+            let (status, head, file) = raw(
+                port,
+                "GET",
+                &format!("/api/v1/history/sessions/{id}/export.oosst{query}"),
+                &[],
+            )
+            .await;
+            assert_eq!(status, 200, "{head}");
+            file
+        }
+    };
+    let plain = kinds(&export("").await, "plain.oosst");
+    assert!(plain.contains(&"aim.v1".to_owned()), "{plain:?}");
+    assert!(!plain.contains(&"hr.bpm.v1".to_owned()), "{plain:?}");
+    let opted = kinds(&export("?include_physiology=true").await, "opted.oosst");
+    assert!(opted.contains(&"hr.bpm.v1".to_owned()), "{opted:?}");
+    drop(station);
+    let _ = std::fs::remove_dir_all(&a);
+}
