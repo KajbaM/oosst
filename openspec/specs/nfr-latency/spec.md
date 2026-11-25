@@ -15,13 +15,13 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 - **THEN** the largest p95 is above 0 ms and at most 29 ms (25 ms plus one frame period of 4 ms)
 
 ### Requirement: NFR-LAT-002 Capture → rendered on the local display (measured by the protocol…
-The system SHALL satisfy this requirement: Capture → rendered on the **local** display (measured by the protocol clock sync): **p95 ≤ 50 ms**. On a coach device over Wi-Fi: p95 ≤ 120 ms.
+The p95 time from the capture time of an aim sample to its arrival at the local browser, measured with the ping/pong clock sync, SHALL be at most 50 ms; on a coach device over Wi-Fi at most 120 ms. The browser SHALL report it as `e2e_p95_ms` in `client.perf`.
 
 Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a browser opens the live view of a simulator station with a camera session, alone on the test machine (`web/e2e/wizard.spec.ts`)
+- **THEN** the station diagnostics show the `e2e_p95_ms` of the client, and it is above 0 and at most 50 ms
 
 ### Requirement: NFR-LAT-003 Audio input buffering (device and adapter) ≤ 20 ms
 The station SHALL request an audio input buffer of at most 20 ms (device periods) and SHALL add no buffer in the adapter: each period goes to the worker queue in the device callback. The audio status SHALL report the requested buffer.

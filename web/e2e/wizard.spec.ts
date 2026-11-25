@@ -615,3 +615,42 @@ test('FR-MOD-008 swap dialog re-locks the scale, and Skip continues without a sc
     await station.stop();
   }
 });
+
+// NFR-LAT-002 (docs/05): the browser measures the age of each aim sample on
+// arrival with the ping/pong clock sync (FR-NET-005) and reports its p95 in
+// `client.perf`. The test runs here, in the serial project, so no other
+// test loads the machine.
+test('NFR-LAT-002 the live view gets aim samples within 50 ms p95', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const station = await startStation(request, (folder) =>
+    writeScenario(folder, light(readScenario('accuracy_ap10.json'))),
+  );
+  try {
+    const created = await request.post(`${station.base}/api/v1/session`, {
+      data: { title: 'Latency', target_id: 'issf_10m_air_pistol', input_mode: 'camera' },
+    });
+    expect(created.ok()).toBe(true);
+    await page.goto(`${station.base}/`);
+    let p95 = Number.NaN;
+    await expect
+      .poll(
+        async () => {
+          const doc = (await (await request.get(`${station.base}/api/v1/diagnostics`)).json()) as {
+            stream: { hub: { clients: { perf?: { e2e_p95_ms?: number } }[] } };
+          };
+          const reported = doc.stream.hub.clients
+            .map((client) => client.perf?.e2e_p95_ms)
+            .find((value) => typeof value === 'number');
+          if (reported !== undefined) p95 = reported;
+          return reported !== undefined;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    test.info().annotations.push({ type: 'e2e_p95_ms', description: String(p95) });
+    expect(p95).toBeGreaterThan(0);
+    expect(p95).toBeLessThanOrEqual(50);
+  } finally {
+    await station.stop();
+  }
+});
