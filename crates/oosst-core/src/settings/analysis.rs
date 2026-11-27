@@ -268,22 +268,30 @@ pub enum Palette {
 pub enum TraceColorPreset {
     #[default]
     OosstDefault,
-    Classic,
     Custom,
 }
 
-/// Reads `oosst_default`, `classic` and `custom`. A legacy value that ends
-/// in `_classic` (it named a commercial trainer, NFR-MAIN-007) reads as
-/// `classic`, so stored settings keep working (A12).
+impl TraceColorPreset {
+    /// True for a stored value of the removed `classic` preset: `classic`,
+    /// or a legacy value that ends in `_classic` (it named a commercial
+    /// trainer, NFR-MAIN-007). Such a value loads as `oosst_default`
+    /// (FR-PAR-002, docs/21 Q-UX-2).
+    pub fn is_removed_classic(value: &str) -> bool {
+        value == "classic" || value.ends_with("_classic")
+    }
+}
+
+/// Reads `oosst_default` and `custom`. A stored value of the removed
+/// `classic` preset reads as `oosst_default`, so stored settings keep
+/// working (A12, FR-PAR-002). The station logs this migration (A10).
 impl<'de> Deserialize<'de> for TraceColorPreset {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        const VARIANTS: &[&str] = &["oosst_default", "classic", "custom"];
+        const VARIANTS: &[&str] = &["oosst_default", "custom"];
         let value = String::deserialize(deserializer)?;
         match value.as_str() {
             "oosst_default" => Ok(Self::OosstDefault),
-            "classic" => Ok(Self::Classic),
             "custom" => Ok(Self::Custom),
-            legacy if legacy.ends_with("_classic") => Ok(Self::Classic),
+            removed if Self::is_removed_classic(removed) => Ok(Self::OosstDefault),
             other => Err(serde::de::Error::unknown_variant(other, VARIANTS)),
         }
     }

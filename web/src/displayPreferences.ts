@@ -71,26 +71,31 @@ export function useDisplayPreferences() {
   return [settings, update] as const;
 }
 
-/** Time-colour preset: OOSST default, classic or the custom intervals of `display.trace_colors`. */
-export type TracePalette = 'oosst' | 'classic' | 'custom';
+/**
+ * Time-colour preset: OOSST default or the custom intervals of
+ * `display.trace_colors`. The `classic` preset is removed (docs/21 Q-UX-2).
+ */
+export type TracePalette = 'oosst' | 'custom';
 const PRESETS: Record<string, TracePalette> = {
   oosst_default: 'oosst',
-  classic: 'classic',
   custom: 'custom',
 };
 // The default comes from `display.trace_color_preset` (A3). PRESETS maps
 // each value of that schema enum.
 const DEFAULT_PALETTE: TracePalette = PRESETS[defaultAt<string>('display.trace_color_preset')];
-// `oosst.v1.view.live.trace_palette`.
-const readPalette = (): TracePalette => {
+/**
+ * Reads `oosst.v1.view.live.trace_palette`. An unknown value, for example
+ * the removed `classic`, reads as the station default (FR-PAR-002).
+ */
+export const readTracePalette = (): TracePalette => {
   const stored = readRaw('live', 'trace_palette');
-  return stored === 'classic' || stored === 'oosst' || stored === 'custom' ? stored : DEFAULT_PALETTE;
+  return stored === 'oosst' || stored === 'custom' ? stored : DEFAULT_PALETTE;
 };
 /** Time-colour preset, shared by Live and History. */
 export function useTracePalette() {
-  const [palette, setPalette] = useState(readPalette);
+  const [palette, setPalette] = useState(readTracePalette);
   useEffect(() => {
-    const update = () => setPalette(readPalette());
+    const update = () => setPalette(readTracePalette());
     window.addEventListener('oosst-trace-palette', update);
     window.addEventListener('storage', update);
     return () => {
@@ -115,7 +120,7 @@ export type ColorChoice = TracePalette | Exclude<DisplayPreferences['color_mode'
  */
 export function nextColorChoice(current: ColorChoice, hasCustom: boolean): ColorChoice {
   const cycle: ColorChoice[] = hasCustom
-    ? ['oosst', 'classic', 'custom', 'speed', 'score', 'group']
-    : ['oosst', 'classic', 'speed', 'score', 'group'];
+    ? ['oosst', 'custom', 'speed', 'score', 'group']
+    : ['oosst', 'speed', 'score', 'group'];
   return cycle[(cycle.indexOf(current) + 1) % cycle.length];
 }

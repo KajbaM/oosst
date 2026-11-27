@@ -20,12 +20,10 @@ export function useRecordedEpisode({
   sessionId,
   number,
   target,
-  classic,
 }: {
   sessionId: string | null;
   number: number | null;
   target: object | null;
-  classic: boolean;
 }) {
   const [episode, setEpisode] = useState<EpisodeDetail | null>(null);
   const [trace, setTrace] = useState<TraceRender | null>(null);
@@ -49,7 +47,7 @@ export function useRecordedEpisode({
         loaded.configure_target_json(targetJson);
         loaded.load_episode_json(JSON.stringify(detail.points));
         model.current = loaded;
-        setTrace(JSON.parse(loaded.render_json(classic)) as TraceRender);
+        setTrace(JSON.parse(loaded.render_json()) as TraceRender);
         setEpisode(detail);
       })
       .catch((reason: unknown) => {
@@ -60,6 +58,6 @@ export function useRecordedEpisode({
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [sessionId, number, targetJson, classic]);
+  }, [sessionId, number, targetJson]);
   return { episode, trace, model, error };
 }

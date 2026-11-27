@@ -29,7 +29,7 @@ fn target(id: &str) -> Target {
 fn canvas(target: &Target) -> (f64, f64) {
     let mut trace = LiveTrace::default();
     trace.configure_target(target);
-    let render = trace.render(false);
+    let render = trace.render();
     (render.canvas_half_width_mm, render.canvas_half_height_mm)
 }
 

@@ -279,8 +279,9 @@ test('FR-UI-003 FR-PAR-003 NFR-USA-003 shortcuts, help overlay and rebinding', a
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_9');
   await page.keyboard.press('g');
   await expect(canvas).toHaveAttribute('data-group-overlay', /mpi/);
+  // Without custom intervals, C goes from the OOSST default to the speed mode.
   await page.keyboard.press('c');
-  await expect(page.getByLabel('Trace colors')).toHaveValue('classic');
+  await expect(page.getByLabel('Trace colors')).toHaveValue('speed');
   await page.keyboard.press('s');
   await expect(canvas).toHaveAttribute('data-shot-scope', /series|session/);
   await page.keyboard.press('Shift+?');
@@ -886,14 +887,10 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   const oosst = await pixelCount(page, [colors.red, colors.magenta]);
   expect(oosst[0]).toBeGreaterThan(0);
   expect(oosst[1]).toBeGreaterThan(0);
-  // classic: red after the shot, no magenta; blue band from −0.2 s.
-  await page.getByLabel('Trace colors').selectOption('classic');
-  await expect(canvas).not.toHaveAttribute('data-trace-colors', /#d83bd2/);
-  const classic = await pixelCount(page, [colors.red, colors.magenta, colors.blue]);
-  expect(classic[0]).toBeGreaterThan(oosst[0]);
-  expect(classic[1]).toBe(0);
-  expect(classic[2]).toBeGreaterThan(0);
-  await expect(page.getByLabel('Trace color legend')).toContainText('-0.2 to 0 s');
+  await expect(page.getByLabel('Trace color legend')).toContainText('-0.25 to 0 s');
+  await expect(page.getByLabel('Trace color legend')).toContainText('After +1 s');
+  // "OOSST default" is the only preset (docs/21 Q-UX-2).
+  await expect(page.getByLabel('Trace colors').locator('option[value="classic"]')).toHaveCount(0);
 });
 
 const storedDisplay = (page: Page) =>

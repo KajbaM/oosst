@@ -110,4 +110,4 @@ Priority: M (Must) · Milestone: M9 · Ref: AGENTS.md · Origin: project owner r
 
 #### Scenario: Old stored setting
 - **WHEN** a client loads stored settings with the old time-colour preset value (`<brand>_classic`)
-- **THEN** the station reads it as `classic` and saves `classic` from then on
+- **THEN** the station reads it as `oosst_default` (the `classic` preset is removed, `21` Q-UX-2) and saves `oosst_default` from then on

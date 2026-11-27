@@ -177,10 +177,10 @@ impl DisplaySettings {
     }
 
     /// The time colour model: the custom colours when set, else the preset
-    /// (`classic`), in the colour-vision-safe palette when selected.
-    pub fn time_colors(&self, classic: bool, control_us: i64) -> TimeColorModel {
+    /// "OOSST default", in the colour-vision-safe palette when selected.
+    pub fn time_colors(&self, control_us: i64) -> TimeColorModel {
         let model = self.trace_colors.as_ref().map_or_else(
-            || TimeColorModel::preset(classic, control_us),
+            || TimeColorModel::preset(control_us),
             TimeColorModel::custom,
         );
         match self.palette {
@@ -374,10 +374,8 @@ pub(crate) fn ring_width(target: &Target) -> f64 {
 
 struct ColorContext<'a> {
     shot: Option<i64>,
-    // Only the test helper `color` reads the preset choice and the control
-    // time. `style_trace_with` uses its time colour model instead.
-    #[cfg_attr(not(test), allow(dead_code))]
-    classic: bool,
+    // Only the test helper `color` reads the control time.
+    // `style_trace_with` uses its time colour model instead.
     #[cfg_attr(not(test), allow(dead_code))]
     control_us: i64,
     settings: &'a DisplaySettings,
@@ -388,9 +386,7 @@ struct ColorContext<'a> {
 
 #[cfg(test)]
 fn color(point: TracePoint, speed: f64, context: &ColorContext<'_>) -> String {
-    let model = context
-        .settings
-        .time_colors(context.classic, context.control_us);
+    let model = context.settings.time_colors(context.control_us);
     color_with(point, speed, context, &model)
 }
 
@@ -508,11 +504,10 @@ pub fn style_trace(
     render: TraceRender,
     settings: &DisplaySettings,
     target: &Target,
-    classic: bool,
     center: (f64, f64),
     speed_max: Option<f64>,
 ) -> TraceRender {
-    let colors = settings.time_colors(classic, render.control_us);
+    let colors = settings.time_colors(render.control_us);
     style_trace_with(render, settings, target, &colors, center, speed_max)
 }
 
@@ -540,7 +535,6 @@ pub fn style_trace_with(
     };
     let context = ColorContext {
         shot: render.shot_t_us,
-        classic: false,
         control_us: render.control_us,
         settings,
         target,
@@ -623,14 +617,7 @@ mod tests {
     }
 
     fn styled(trace: &LiveTrace, settings: &DisplaySettings) -> TraceRender {
-        style_trace(
-            trace.render(false),
-            settings,
-            &target(),
-            false,
-            (0.0, 0.0),
-            None,
-        )
+        style_trace(trace.render(), settings, &target(), (0.0, 0.0), None)
     }
 
     #[test]
@@ -690,12 +677,11 @@ mod tests {
         assert!((render.gradient.expect("legend").max - 10.0).abs() < 1e-6);
         assert_eq!(render.segments[50].color, "#e5383b");
         // Replay keeps the complete trace's scale via the override.
-        let full_max = trace_speed_max(&hold_then_move().render(false));
+        let full_max = trace_speed_max(&hold_then_move().render());
         let replay = style_trace(
-            hold_then_move().render_at(false, 300_000),
+            hold_then_move().render_at(300_000),
             &settings,
             &target(),
-            false,
             (0.0, 0.0),
             Some(full_max),
         );
@@ -809,7 +795,6 @@ mod tests {
             0.0,
             &ColorContext {
                 shot: Some(2_000_000),
-                classic: false,
                 control_us: 1_000_000,
                 settings: &fade,
                 target: &target(),
@@ -846,10 +831,9 @@ mod tests {
         ghost.advance(3_500_000);
         ghost.push(0.0, 0.0, 3_600_000, 3);
         let styled = style_trace(
-            ghost.render(false),
+            ghost.render(),
             &DisplaySettings::default(),
             &target(),
-            false,
             (0.0, 0.0),
             None,
         );

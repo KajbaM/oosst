@@ -10,7 +10,7 @@ These items are **not yet decided** or **not verified**. For each, the spec defi
 |---|---|---|---|
 | Q-LIC-1 | Which licence? | Decided 2026-11-11: **AGPL-3.0-or-later** (ADR-008, `LICENSE`). | Closed |
 | Q-UX-1 | Visual design direction | Tokens and guidelines in `13` §12; to be refined with real screens | Open |
-| Q-UX-2 | Default trace colour preset | "OOSST default" (user brief: blue from −0.25 s, red 0…+1 s, magenta after). Alternative: "classic" (blue from −0.2 s, red after). | Decided 2026-11-27 (project owner): "OOSST default" is the only preset. The "classic" preset is redundant and is removed (change `remove-classic-trace-preset`). |
+| Q-UX-2 | Default trace colour preset | "OOSST default" (user brief: blue from −0.25 s, red 0…+1 s, magenta after). Alternative: "classic" (blue from −0.2 s, red after). | Closed 2026-11-27 (project owner): "OOSST default" is the only preset. The "classic" preset is redundant and is removed (change `remove-classic-trace-preset`). |
 | Q-MET-1 | DA definition default | `center_to_shot` (user brief and classic wording); `aap_to_shot` is always available as `aap_dev` | Closed 2026-11-27 (project owner accepted the default) |
 | Q-MET-2 | Centre of the "absolute ten" (10a0) | `mpi_session` (recomputed as shots are added) | Closed 2026-11-27 (project owner accepted the default) |
 | Q-MET-3 | Aiming-zone start for T | `card` (classic: "from entering the target") | Closed 2026-11-27 (project owner accepted the default) |

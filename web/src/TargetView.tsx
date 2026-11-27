@@ -66,7 +66,7 @@ interface Props {
   target: Target | null;
   trace: TraceRender | null;
   shots: Shot[];
-  renderReplay: (at: number, classic: boolean) => TraceRender | null;
+  renderReplay: (at: number) => TraceRender | null;
   recorded?: boolean;
   selectedShotNumber?: number | null;
   renderStyled?: (
@@ -74,7 +74,6 @@ interface Props {
     at: number | null,
     centerX: number,
     centerY: number,
-    classic: boolean,
   ) => TraceRender | null;
   externalPlayhead?: number | null;
   /** Called with the replay playhead time (µs) or `null` (FR-REP-003). */
@@ -242,7 +241,6 @@ export default function TargetView({
   const correcting = useRef(false);
   const [display, setDisplay] = useDisplayPreferences();
   const [palette, setPalette] = useTracePalette();
-  const classic = palette === 'classic';
   const [canvasSize, setCanvasSize] = useState(520);
   const [series, setSeries] = useState(0);
   const [pickedShot, setPickedShot] = useState(0);
@@ -368,8 +366,8 @@ export default function TargetView({
     [display, palette],
   );
   const displayTrace =
-    renderStyled?.(styleSettings, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0, classic) ??
-    (playhead === null ? trace : (renderReplay(playhead, classic) ?? trace));
+    renderStyled?.(styleSettings, playhead, group.mpi_x_mm ?? 0, group.mpi_y_mm ?? 0) ??
+    (playhead === null ? trace : (renderReplay(playhead) ?? trace));
   const colorChoice: ColorChoice = display.color_mode === 'time' ? palette : display.color_mode;
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
 
@@ -500,7 +498,7 @@ export default function TargetView({
       setDisplay({ shot_scope: display.shot_scope === 'series' ? 'session' : 'series' });
     else if (action === 'color_cycle') {
       const next = nextColorChoice(colorChoice, display.trace_colors !== null);
-      if (next === 'oosst' || next === 'classic' || next === 'custom') {
+      if (next === 'oosst' || next === 'custom') {
         setPalette(next);
         setDisplay({ color_mode: 'time' });
       } else setDisplay({ color_mode: next });
@@ -857,16 +855,13 @@ export default function TargetView({
             value={colorChoice}
             onChange={(event) => {
               const value = event.target.value;
-              if (value === 'oosst' || value === 'classic' || value === 'custom') {
+              if (value === 'oosst' || value === 'custom') {
                 setPalette(value);
                 // A new custom preset starts from the OOSST default intervals.
                 const seed =
                   value === 'custom' && !display.trace_colors
                     ? (JSON.parse(
-                        preset_trace_colors_json(
-                          false,
-                          Math.round((trace?.control_us ?? controlDefaultUs) / 1000),
-                        ),
+                        preset_trace_colors_json(Math.round((trace?.control_us ?? controlDefaultUs) / 1000)),
                       ) as DisplayPreferences['trace_colors'])
                     : display.trace_colors;
                 setDisplay({ color_mode: 'time', trace_colors: seed });
@@ -874,7 +869,6 @@ export default function TargetView({
             }}
           >
             <option value="oosst">{t('target.timeOosst')}</option>
-            <option value="classic">{t('target.timeClassic')}</option>
             <option value="custom">{t('target.traceColorsCustom')}</option>
             <option value="speed">{t('target.movementSpeed')}</option>
             <option value="score">{t('target.scoreZone')}</option>

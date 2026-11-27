@@ -1981,7 +1981,6 @@
     "TraceColorPreset": {
       "enum": [
         "oosst_default",
-        "classic",
         "custom"
       ],
       "type": "string"

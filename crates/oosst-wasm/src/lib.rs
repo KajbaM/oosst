@@ -160,8 +160,8 @@ impl LiveTrace {
             self.inner.observe_absence(t_us as i64);
         }
     }
-    pub fn replay_json(&self, classic: bool, playhead_us: f64) -> Result<String, JsValue> {
-        serde_json::to_string(&self.inner.render_at(classic, playhead_us as i64))
+    pub fn replay_json(&self, playhead_us: f64) -> Result<String, JsValue> {
+        serde_json::to_string(&self.inner.render_at(playhead_us as i64))
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
     /// Applies a broadcast shot correction: samples at or after `from_us`
@@ -210,8 +210,8 @@ impl LiveTrace {
         }
     }
 
-    pub fn render_json(&self, classic: bool) -> Result<String, JsValue> {
-        serde_json::to_string(&self.inner.render(classic))
+    pub fn render_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.inner.render())
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
@@ -219,7 +219,6 @@ impl LiveTrace {
         &self,
         target_json: &str,
         settings_json: &str,
-        classic: bool,
         center_x: f64,
         center_y: f64,
         playhead_us: f64,
@@ -231,7 +230,7 @@ impl LiveTrace {
         settings.validate().map_err(JsValue::from_str)?;
         // The custom colours, the palette and the smoothing come from the
         // settings (FR-PAR-002, FR-DET-011); the core draws the segments.
-        let colors = settings.time_colors(classic, self.inner.control_us());
+        let colors = settings.time_colors(self.inner.control_us());
         let full = self.inner.render_with(&colors, settings.smoothing);
         let (render, speed_max) = if playhead_us.is_finite() && playhead_us >= 0.0 {
             // Replay keeps the complete trace's speed scale.
@@ -255,13 +254,12 @@ impl LiveTrace {
     }
 }
 
-/// The colour intervals of a preset as a `display.trace_colors` value: the
-/// start of a custom preset (FR-PAR-002). `classic` selects "classic
-/// classic"; `control_ms` is the control time C.
+/// The colour intervals of the preset "OOSST default" as a
+/// `display.trace_colors` value: the start of a custom preset (FR-PAR-002).
+/// `control_ms` is the control time C.
 #[wasm_bindgen]
-pub fn preset_trace_colors_json(classic: bool, control_ms: u32) -> Result<String, JsValue> {
-    let model =
-        oosst_core::time_colors::TimeColorModel::preset(classic, i64::from(control_ms) * 1000);
+pub fn preset_trace_colors_json(control_ms: u32) -> Result<String, JsValue> {
+    let model = oosst_core::time_colors::TimeColorModel::preset(i64::from(control_ms) * 1000);
     serde_json::to_string(&model.to_settings())
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
@@ -1068,12 +1066,11 @@ mod tests {
         let points = r#"[{"x_mm":0,"y_mm":0,"t_us":0,"seq":1,"break_before":true},{"x_mm":10,"y_mm":0,"t_us":100000,"seq":2,"break_before":false}]"#;
         trace.load_recorded_json(points, 50_000.0).expect("load");
         let render: serde_json::Value =
-            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+            serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["points"], 2);
         assert_eq!(render["finished"], true);
         let replay: serde_json::Value =
-            serde_json::from_str(&trace.replay_json(false, 50_000.0).expect("replay"))
-                .expect("JSON");
+            serde_json::from_str(&trace.replay_json(50_000.0).expect("replay")).expect("JSON");
         assert_eq!(replay["head"]["x_mm"], 5.0);
     }
     #[test]
@@ -1083,14 +1080,14 @@ mod tests {
         trace.push_sample(1.0, 0.0, 33_333.0, 2.0);
         trace.observe_shot(33_333.0);
         let render: serde_json::Value =
-            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+            serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["shot_t_us"], 33_333);
         assert_eq!(render["head_color"], "#ed3939");
         trace.end_episode();
         trace.observe_absence(50_000.0);
         trace.push_sample(2.0, 0.0, 1_550_000.0, 3.0);
         let render: serde_json::Value =
-            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+            serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["points"], 1);
         assert_eq!(render["shot_t_us"], serde_json::Value::Null);
     }
@@ -1206,7 +1203,7 @@ mod tests {
         trace.push_sample(3.0, -1.0, 0.0, 1.0);
         trace.translate_from(-3.0, 1.0, f64::NAN);
         let render: serde_json::Value =
-            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+            serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["head"]["x_mm"], 0.0);
     }
     #[test]
@@ -1232,7 +1229,7 @@ mod tests {
             trace.push_sample(index as f64, 0.0, t_us, index as f64 + 1.0);
         }
         let render: serde_json::Value =
-            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+            serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["segments"][1]["interpolated"], false);
         assert_eq!(render["segments"][2]["interpolated"], true);
     }
@@ -1243,7 +1240,7 @@ mod tests {
         trace.push_sample_flags(0.0, 0.0, 0.0, 1.0, 1.0);
         trace.push_sample_flags(1.0, 0.0, 30_000.0, 2.0, f64::from(0x1001_u16));
         let render: serde_json::Value =
-            serde_json::from_str(&trace.render_json(false).expect("render")).expect("JSON");
+            serde_json::from_str(&trace.render_json().expect("render")).expect("JSON");
         assert_eq!(render["segments"][0]["interpolated"], true);
     }
 

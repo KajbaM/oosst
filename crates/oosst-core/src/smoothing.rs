@@ -107,7 +107,7 @@ mod tests {
 
     /// The polyline vertices of rendered segments, with a new run at each break.
     fn vertices(trace: &LiveTrace, smoothing: Smoothing) -> Vec<(f64, f64, i64)> {
-        let render = trace.render_with(&TimeColorModel::preset(false, 1_000_000), smoothing);
+        let render = trace.render_with(&TimeColorModel::preset(1_000_000), smoothing);
         let mut out: Vec<(f64, f64, i64)> = Vec::new();
         for segment in &render.segments {
             let from = (segment.from.x_mm, segment.from.y_mm, segment.from.t_us);

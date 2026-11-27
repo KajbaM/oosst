@@ -369,9 +369,13 @@ test('FR-LIVE-002 trace lifecycle and shot colors', async ({ page }, testInfo) =
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('trace-mobile.png'), fullPage: true });
-  await page.getByLabel('Trace colors').selectOption('classic');
-  await expect(canvas).not.toHaveAttribute('data-trace-colors', /#d83bd2/);
-  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.trace_palette'))).toBe('classic');
+  // The `classic` preset is removed (docs/21 Q-UX-2). The custom preset
+  // starts from the OOSST default intervals and is saved per client.
+  const traceColors = page.getByLabel('Trace colors');
+  await expect(traceColors.locator('option[value="classic"]')).toHaveCount(0);
+  await traceColors.selectOption('custom');
+  await expect(canvas).toHaveAttribute('data-trace-colors', /#d83bd2/);
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.trace_palette'))).toBe('custom');
   send(aim(71));
   await expect(canvas).toHaveAttribute('data-trace-points', '71');
   await expect(canvas).toHaveAttribute('data-trace-first-us', '0');
@@ -471,7 +475,7 @@ test('FR-LIVE-002 trace lifecycle and shot colors', async ({ page }, testInfo) =
   await expect(canvas).toHaveAttribute('data-trace-colors', '#ed3939');
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await page.reload();
-  await expect(page.getByLabel('Trace colors')).toHaveValue('classic');
+  await expect(page.getByLabel('Trace colors')).toHaveValue('custom');
   await expect(page.getByLabel('Ghost trace', { exact: true })).toBeChecked();
   await expect(page.getByLabel('Auto replay', { exact: true })).not.toBeChecked();
   await expect(page.getByLabel('Replay speed')).toHaveValue('2');

@@ -69,7 +69,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 
 | Conventional term | OOSST | Status |
 |---|---|---|
-| Colours: green before; yellow from −1 s; **blue from −0.2 s** (software default; one manual says 0.3 s); red after the shot. Each colour is editable; extra intervals can be added. | **Configurable colour-interval model** (FR-PAR-002) with presets **"OOSST default"** (user brief: yellow −1 s, blue −0.25 s, red 0…+1 s, magenta after) and **"classic"** (yellow −1 s, blue −0.2 s, red after) | v1 |
+| Colours: green before; yellow from −1 s; **blue from −0.2 s** (software default; one manual says 0.3 s); red after the shot. Each colour is editable; extra intervals can be added. | **Configurable colour-interval model** (FR-PAR-002) with one preset, **"OOSST default"** (user brief: yellow −1 s, blue −0.25 s, red 0…+1 s, magenta after; `21` Q-UX-2). The custom intervals can make the reference bands (blue from −0.2 s, red after). | v1 |
 | "Trace heading" marker: red, last 0.1 s | Option `display.trace_heading_ms` (FR-PAR-002) | v1 |
 | Zoom with number keys 1–9/0 to a ring; double-click a ring; right-click resets; rubber-band zoom; smooth zoom | FR-PAR-003 plus zoom modes (FR-LIVE-001) | v1 |
 | "All traces" overlay | FR-PAR-004 | v1 |
@@ -136,7 +136,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 | ID | Requirement | Prio | MS | Ref |
 |---|---|---|---|---|
 | FR-PAR-001 | **Auto-replay after shot:** after the post-shot window plus `live.auto_replay.pause_ms` (default 1000), replay the shot's trace in the Live target at `live.auto_replay.speed_pct` (default 100 %). It can be interrupted by a new aiming episode. On by default in the Live view. | M | M5 | 13 §5.1 |
-| FR-PAR-002 | **Colour-interval model:** before-shot colour, after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour} relative to the shot. Presets "OOSST default" and "classic". Optional trace-heading highlight of the last `display.trace_heading_ms` (default 0 = off; classic style 100 ms). | M | M5 | 13 §10.2 |
+| FR-PAR-002 | **Colour-interval model:** before-shot colour, after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour} relative to the shot. One preset, "OOSST default" (`21` Q-UX-2). Optional trace-heading highlight of the last `display.trace_heading_ms` (default 0 = off; classic style 100 ms). | M | M5 | 13 §10.2 |
 | FR-PAR-003 | Zoom shortcuts: number keys zoom to rings (1 → ring 1 … 9 → ring 9, 0 → ring 10). Double-click a ring to zoom to it. Rubber-band zoom. Reset with double-click on the background or Esc. "Smooth zoom" animation option. | S | M5 | 13 §5.1 |
 | FR-PAR-004 | **All traces** view: overlay the traces of all shots in a scope (series, phase, session, selection), each aligned at its own shot point or in absolute coordinates. | M | M8 | 13 §6.1 |
 | FR-PAR-005 | scope graphs: Distance (R, X, Y), Coordination, Shift, Speed, Intervals, Probability, with scope-averaged curves. | M (Probability S) | M8 | 11 §5 |

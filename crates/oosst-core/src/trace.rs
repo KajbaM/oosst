@@ -172,19 +172,15 @@ fn default_control_us() -> i64 {
     i64::from(crate::metrics::default_control_ms()) * 1000
 }
 
-pub fn time_color(t_us: i64, shot_t_us: Option<i64>, classic: bool) -> String {
-    time_color_with(t_us, shot_t_us, classic, default_control_us())
+pub fn time_color(t_us: i64, shot_t_us: Option<i64>) -> String {
+    time_color_with(t_us, shot_t_us, default_control_us())
 }
 
-/// Time colour of a preset with the yellow band starting at the control
-/// interval C (`control_us`) before the shot (FR-LIVE-002, docs/13).
-pub fn time_color_with(
-    t_us: i64,
-    shot_t_us: Option<i64>,
-    classic: bool,
-    control_us: i64,
-) -> String {
-    TimeColorModel::preset(classic, control_us)
+/// Time colour of the preset "OOSST default" with the yellow band starting
+/// at the control interval C (`control_us`) before the shot (FR-LIVE-002,
+/// FR-PAR-002, docs/13).
+pub fn time_color_with(t_us: i64, shot_t_us: Option<i64>, control_us: i64) -> String {
+    TimeColorModel::preset(control_us)
         .color_at(t_us, shot_t_us)
         .to_owned()
 }
@@ -632,11 +628,8 @@ impl LiveTrace {
         }
     }
 
-    pub fn render(&self, classic: bool) -> TraceRender {
-        self.render_with(
-            &TimeColorModel::preset(classic, self.control_us()),
-            Smoothing::Off,
-        )
+    pub fn render(&self) -> TraceRender {
+        self.render_with(&TimeColorModel::preset(self.control_us()), Smoothing::Off)
     }
 
     /// Renders the trace with a time colour model (FR-PAR-002) and the
@@ -738,9 +731,9 @@ impl LiveTrace {
         }
     }
 
-    pub fn render_at(&self, classic: bool, playhead_us: i64) -> TraceRender {
+    pub fn render_at(&self, playhead_us: i64) -> TraceRender {
         self.render_at_with(
-            &TimeColorModel::preset(classic, self.control_us()),
+            &TimeColorModel::preset(self.control_us()),
             Smoothing::Off,
             playhead_us,
         )
@@ -806,7 +799,7 @@ mod tests {
             .expect("episode");
         assert_eq!(trace.shot_t_us(), None);
         assert_eq!(trace.points().len(), 50);
-        let render = trace.render(false);
+        let render = trace.render();
         assert!(render.finished);
         assert_eq!(render.shot_t_us, None);
         // The same checks as a recorded shot.
@@ -830,7 +823,7 @@ mod tests {
         trace.push(0.0, 0.0, 3_600_000, 3);
         trace.translate_from(1.0, 1.0, None);
         assert_eq!(trace.points()[0].x_mm, 1.0);
-        let ghost = trace.render(false).ghost_segments;
+        let ghost = trace.render().ghost_segments;
         assert_eq!(ghost[0].from.x_mm, 1.0);
         trace.translate_from(f64::NAN, 0.0, None);
         assert_eq!(trace.points()[0].x_mm, 1.0);
@@ -844,24 +837,24 @@ mod tests {
         for (index, t_us) in [0, 10_000, 20_000, 40_000, 50_000].into_iter().enumerate() {
             trace.push(index as f64, 0.0, t_us, index as u64 + 1);
         }
-        let render = trace.render(false);
+        let render = trace.render();
         let flags: Vec<_> = render.segments.iter().map(|s| s.interpolated).collect();
         assert_eq!(flags, [false, false, true, false]);
         // Replay keeps the flag on the clipped segment.
-        let replay = trace.render_at(false, 30_000);
+        let replay = trace.render_at(30_000);
         assert!(replay.segments.last().expect("segment").interpolated);
         // A single connected pair has nothing to compare with.
         let mut pair = LiveTrace::default();
         pair.push(0.0, 0.0, 0, 1);
         pair.push(1.0, 0.0, 20_000, 2);
-        assert!(!pair.render(false).segments[0].interpolated);
+        assert!(!pair.render().segments[0].interpolated);
         // A gap longer than `trace.interp_max_ms` (2.5 periods) but shorter
         // than the gap break stays connected and is not interpolated.
         let mut long = LiveTrace::default();
         for (index, t_us) in [0, 10_000, 20_000, 50_000, 60_000].into_iter().enumerate() {
             long.push(index as f64, 0.0, t_us, index as u64 + 1);
         }
-        let render = long.render(false);
+        let render = long.render();
         assert_eq!(render.segments.len(), 4);
         assert!(render.segments.iter().all(|segment| !segment.interpolated));
     }
@@ -875,7 +868,7 @@ mod tests {
         trace.push_flagged(1.0, 0.0, 30_000, 2, VALID | INTERP_JOIN);
         trace.push_flagged(2.0, 0.0, 40_000, 3, VALID);
         let flags: Vec<_> = trace
-            .render(false)
+            .render()
             .segments
             .iter()
             .map(|s| s.interpolated)
@@ -885,7 +878,7 @@ mod tests {
         let mut broken = LiveTrace::default();
         broken.push_flagged(0.0, 0.0, 0, 1, VALID);
         broken.push_flagged(1.0, 0.0, 500_000, 2, VALID | INTERP_JOIN);
-        assert!(broken.render(false).segments.is_empty());
+        assert!(broken.render().segments.is_empty());
         assert!(!broken.points()[1].interpolated_join);
     }
 
@@ -915,12 +908,10 @@ mod tests {
             (2_000_000, "#ed3939"),
             (3_000_000, "#d83bd2"),
         ] {
-            assert_eq!(time_color(at, shot, false), color);
+            assert_eq!(time_color(at, shot), color);
         }
-        assert_eq!(time_color(1_799_999, shot, true), "#f2c230");
-        assert_eq!(time_color(1_800_000, shot, true), "#2687ed");
-        assert_eq!(time_color(4_000_000, shot, true), "#ed3939");
-        assert_eq!(time_color(4_000_000, None, false), "#29a34a");
+        assert_eq!(time_color(4_000_000, shot), "#d83bd2");
+        assert_eq!(time_color(4_000_000, None), "#29a34a");
     }
 
     #[test]
@@ -929,7 +920,7 @@ mod tests {
         trace.push(0.0, 0.0, 1_740_000, 1);
         trace.push(2.0, 0.0, 1_760_000, 2);
         trace.shot(2_000_000);
-        let render = trace.render(false);
+        let render = trace.render();
         assert_eq!(render.segments.len(), 2);
         assert_eq!(render.segments[0].color, "#f2c230");
         assert_eq!(render.segments[1].color, "#2687ed");
@@ -945,28 +936,28 @@ mod tests {
             trace.push(index as f64, 0.0, index * 50_000, index as u64 + 1);
         }
         trace.shot(2_000_000);
-        let render = trace.render(false);
+        let render = trace.render();
         for color in ["#29a34a", "#f2c230", "#2687ed", "#ed3939", "#d83bd2"] {
             assert!(render.segments.iter().any(|segment| segment.color == color));
         }
         assert_eq!(render.points, 71);
         trace.push(71.0, 0.0, 3_550_000, 72);
-        let render = trace.render(false);
+        let render = trace.render();
         assert_eq!(render.points, 71);
         assert_eq!(render.shot_t_us, Some(2_000_000));
         assert_eq!(render.phase, "waiting_for_exit");
         trace.set_target_radius(100.0);
         trace.push(110.0, 0.0, 3_600_000, 73);
         trace.push(110.0, 0.0, 5_100_000, 74);
-        assert_eq!(trace.render(false).phase, "waiting_for_return");
+        assert_eq!(trace.render().phase, "waiting_for_return");
         trace.push(50.0, 0.0, 5_150_000, 75);
-        let render = trace.render(false);
+        let render = trace.render();
         assert_eq!(render.points, 1);
         assert_eq!(render.ghost_points, 71);
         assert_eq!(render.shot_t_us, None);
         trace.shot(5_150_000);
         trace.advance(6_700_000);
-        assert_eq!(trace.render(false).ghost_points, 0);
+        assert_eq!(trace.render().ghost_points, 0);
     }
 
     #[test]
@@ -977,16 +968,16 @@ mod tests {
         trace.push(1.0, 0.0, 30_000, 2);
         trace.push(20.0, 0.0, 60_000, 3);
         trace.push(20.0, 0.0, 90_000, 4);
-        let held = trace.render(false);
+        let held = trace.render();
         assert_eq!(held.points, 2);
         assert_eq!(held.ghost_points, 0);
         trace.push(0.0, 0.0, 120_000, 5);
-        assert_eq!(trace.render(false).points, 3);
+        assert_eq!(trace.render().points, 3);
         trace.push(20.0, 0.0, 150_000, 6);
         trace.push(20.0, 0.0, 1_650_000, 7);
-        assert_eq!(trace.render(false).points, 3);
+        assert_eq!(trace.render().points, 3);
         trace.push(0.0, 0.0, 1_700_000, 8);
-        let next = trace.render(false);
+        let next = trace.render();
         assert_eq!(next.points, 1);
         assert_eq!(next.ghost_points, 3);
     }
@@ -998,9 +989,9 @@ mod tests {
         trace.push(10.0, 0.0, 100_000, 2);
         trace.shot(100_000);
         trace.advance(1_700_000);
-        let replay = trace.render_at(false, 50_000);
+        let replay = trace.render_at(50_000);
         assert_eq!(replay.head.expect("head").x_mm, 5.0);
-        assert_eq!(trace.render(false).head.expect("held head").x_mm, 10.0);
+        assert_eq!(trace.render().head.expect("held head").x_mm, 10.0);
         assert!(!trace.can_shoot_at(2_000_000));
         trace.observe_absence(2_000_000);
         trace.advance(3_500_000);
@@ -1027,16 +1018,16 @@ mod tests {
         trace.advance(2_000_000);
         trace.push(scoring_radius * 1.1, 0.0, 2_100_000, 2);
         trace.push(edge * 0.9, edge * 0.9, 4_000_000, 3);
-        assert_eq!(trace.render(false).phase, "waiting_for_exit");
+        assert_eq!(trace.render().phase, "waiting_for_exit");
         trace.push(edge + 1.0, 0.0, 4_100_000, 4);
         trace.push(0.0, 0.0, 5_000_000, 5);
         assert!(!trace.can_shoot_at(5_000_000));
         trace.push(0.0, edge + 1.0, 5_100_000, 6);
         trace.push(0.0, edge + 1.0, 6_599_999, 7);
-        assert_eq!(trace.render(false).phase, "outside_dwell");
+        assert_eq!(trace.render().phase, "outside_dwell");
         trace.push(0.0, 0.0, 6_600_000, 8);
         assert!(trace.can_shoot_at(6_600_000));
-        assert_eq!(trace.render(false).ghost_points, 1);
+        assert_eq!(trace.render().ghost_points, 1);
     }
 
     /// A trace with a shot at 0 s whose post-shot window has ended.
@@ -1101,8 +1092,8 @@ mod tests {
         assert_eq!(trace.held_runs()[1].start_us, 3_600_000);
         assert_eq!(points(&trace, 1), [(3_600_000, true)]);
         // The live render does not draw the held samples.
-        assert_eq!(trace.render(false).points, 1);
-        assert_eq!(trace.render(false).phase, "waiting_for_exit");
+        assert_eq!(trace.render().points, 1);
+        assert_eq!(trace.render().phase, "waiting_for_exit");
         // FR-CAL-014: a correction moves the held samples in scope.
         trace.translate_from(2.0, 1.0, Some(2_500_000));
         let run = &trace.held_runs()[0].points;
@@ -1148,13 +1139,13 @@ mod tests {
         trace.shot(0);
         trace.observe_absence(2_000_000);
         trace.advance(3_999_999);
-        assert_eq!(trace.render(false).phase, "outside_dwell");
+        assert_eq!(trace.render().phase, "outside_dwell");
         trace.advance(4_000_000);
-        assert_eq!(trace.render(false).phase, "waiting_for_return");
+        assert_eq!(trace.render().phase, "waiting_for_return");
         trace.push(0.0, 0.0, 4_100_000, 2);
         assert!(trace.can_shoot_at(4_100_000));
         trace.reset();
-        assert_eq!(trace.render(false).outside_required_us, 2_000_000);
+        assert_eq!(trace.render().outside_required_us, 2_000_000);
     }
 
     #[test]
@@ -1181,16 +1172,16 @@ mod tests {
         trace.push(1.0, 0.0, 33_333, 2);
         trace.break_path();
         trace.push(2.0, 0.0, 66_666, 3);
-        assert_eq!(trace.render(false).segments.len(), 1);
+        assert_eq!(trace.render().segments.len(), 1);
         trace.push(3.0, 0.0, 99_999, 5);
-        assert_eq!(trace.render(false).segments.len(), 1);
+        assert_eq!(trace.render().segments.len(), 1);
         trace.end_episode();
-        assert_eq!(trace.render(false).points, 4);
+        assert_eq!(trace.render().points, 4);
         trace.push(4.0, 0.0, 133_332, 6);
-        assert_eq!(trace.render(false).points, 1);
+        assert_eq!(trace.render().points, 1);
         trace.push(5.0, 0.0, 1_700_000, 7);
-        assert_eq!(trace.render(false).points, 2);
+        assert_eq!(trace.render().points, 2);
         trace.reset();
-        assert_eq!(trace.render(false).points, 0);
+        assert_eq!(trace.render().points, 0);
     }
 }

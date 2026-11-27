@@ -18,7 +18,7 @@ beforeAll(() => {
 });
 
 const STORAGE_KEY = 'oosst.v1.view.target.display';
-const seed = () => JSON.parse(preset_trace_colors_json(false, 1000)) as TraceColors;
+const seed = () => JSON.parse(preset_trace_colors_json(1000)) as TraceColors;
 
 /** The editor wired to the saved display settings, as in the target view. */
 function Harness({ cvd = false }: { cvd?: boolean }) {

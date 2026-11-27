@@ -53,7 +53,6 @@ import './LiveChrome.css';
 import { boolCodec, useViewSetting } from './viewSettings';
 import ThemeSelect from './ThemeSelect';
 import HelpLink from './HelpLink';
-import { useTracePalette } from './displayPreferences';
 import LiveGraphs from './LiveGraphs';
 import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
@@ -159,7 +158,6 @@ export default function App() {
   const [capturingKey, setCapturingKey] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [traceTrackingPct, setTraceTrackingPct] = useState<number | null>(null);
-  const [palette] = useTracePalette();
   const [liveMetrics, setLiveMetrics] = useState<MetricCollection | null>(null);
   const [liveMetricsError, setLiveMetricsError] = useState('');
   const [snapshot, setSnapshot] = useState(defaultSnapshot);
@@ -170,8 +168,6 @@ export default function App() {
   const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs' | 'composite'>('shots');
   // Shot placement correction: the corrected position of the last shot.
   const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
-  const paletteRef = useRef(palette);
-  paletteRef.current = palette;
   const traceRef = useRef<LiveTrace | null>(null);
   const refreshRef = useRef<() => void>(() => {});
   const shotsRef = useRef<Shot[]>([]);
@@ -285,7 +281,7 @@ export default function App() {
     const computeView = () => {
       frame = 0;
       if (!active) return;
-      const render = JSON.parse(liveTrace.render_json(paletteRef.current === 'classic')) as TraceRender;
+      const render = JSON.parse(liveTrace.render_json()) as TraceRender;
       const shot =
         render.shot_t_us === null
           ? undefined
@@ -493,10 +489,6 @@ export default function App() {
     }
     refreshRef.current();
   }, [analysisPreferences.control_ms]);
-
-  useEffect(() => {
-    refreshRef.current();
-  }, [palette]);
 
   // Deleted shots keep their row but leave the target and statistics.
   const activeShots = useMemo(
@@ -761,21 +753,20 @@ export default function App() {
     trace,
     shots: activeShots,
     live: liveView?.live ?? null,
-    renderStyled: (settings, at, x, y, classic) =>
+    renderStyled: (settings, at, x, y) =>
       traceRef.current && target
         ? (JSON.parse(
             traceRef.current.render_styled_json(
               JSON.stringify(target),
               JSON.stringify(settings),
-              classic,
               x,
               y,
               at ?? -1,
             ),
           ) as TraceRender)
         : null,
-    renderReplay: (at, classic) =>
-      traceRef.current ? (JSON.parse(traceRef.current.replay_json(classic, at)) as TraceRender) : null,
+    renderReplay: (at) =>
+      traceRef.current ? (JSON.parse(traceRef.current.replay_json(at)) as TraceRender) : null,
     sampleTimes,
   };
   const shotTableProps: CoachPanelContext['shotTable'] = {

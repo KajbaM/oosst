@@ -1417,7 +1417,6 @@ const en = {
   'target.targetViewControls': 'Target view controls',
   'target.traceColors': 'Trace colors',
   'target.timeOosst': 'Time · OOSST',
-  'target.timeClassic': 'Time · classic',
   'target.movementSpeed': 'Movement speed',
   'target.scoreZone': 'Score zone',
   'target.distanceGroupCenter': 'Distance from group center',

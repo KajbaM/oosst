@@ -39,7 +39,6 @@ interface Request {
   shotNumber: number | null;
   target: Target | null;
   controlMs: number;
-  classic: boolean;
   /** A new value reads the shot again (a changed shot or a new recording). */
   revision: string | number;
 }
@@ -49,7 +48,7 @@ interface Request {
  * Gives the shot detail, the rendered trace, the AAP of the control window,
  * the model and the error of the last read.
  */
-export function useRecordedShot({ sessionId, shotNumber, target, controlMs, classic, revision }: Request) {
+export function useRecordedShot({ sessionId, shotNumber, target, controlMs, revision }: Request) {
   const [shot, setShot] = useState<ShotDetail | null>(null);
   const [trace, setTrace] = useState<TraceRender | null>(null);
   const [live, setLive] = useState<LiveMetrics | null>(null);
@@ -78,7 +77,7 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, clas
         setLive(
           JSON.parse(loaded.live_metrics_json(0, 0, shot.shot.x_mm, shot.shot.y_mm)) as LiveMetrics | null,
         );
-        const render = JSON.parse(loaded.render_json(classic)) as TraceRender;
+        const render = JSON.parse(loaded.render_json()) as TraceRender;
         if (!shot.complete) {
           render.finished = false;
           render.phase = 'tracking';
@@ -94,7 +93,7 @@ export function useRecordedShot({ sessionId, shotNumber, target, controlMs, clas
       if (model.current === loaded) model.current = null;
       loaded?.free();
     };
-  }, [sessionId, shotNumber, targetJson, classic, controlMs, revision]);
+  }, [sessionId, shotNumber, targetJson, controlMs, revision]);
   return { shot, trace, live, model, error };
 }
 
@@ -104,21 +103,19 @@ export function recordedRenderers(
   target: Target,
 ): Pick<ComponentProps<typeof TargetView>, 'renderStyled' | 'renderReplay' | 'sampleTimes'> {
   return {
-    renderStyled: (settings, at, x, y, classicColors) =>
+    renderStyled: (settings, at, x, y) =>
       model.current
         ? (JSON.parse(
             model.current.render_styled_json(
               JSON.stringify(target),
               JSON.stringify(settings),
-              classicColors,
               x,
               y,
               at ?? -1,
             ),
           ) as TraceRender)
         : null,
-    renderReplay: (at, classicColors) =>
-      model.current ? (JSON.parse(model.current.replay_json(classicColors, at)) as TraceRender) : null,
+    renderReplay: (at) => (model.current ? (JSON.parse(model.current.replay_json(at)) as TraceRender) : null),
     sampleTimes: () => (model.current ? (JSON.parse(model.current.sample_times_json()) as number[]) : []),
   };
 }

@@ -35,14 +35,7 @@ function vertices(render: TraceRender): Row[] {
 function styled(model: LiveTrace, smoothing: 'off' | 'one_euro'): TraceRender {
   const settings = JSON.parse(display_settings_json('')) as Record<string, unknown>;
   return JSON.parse(
-    model.render_styled_json(
-      JSON.stringify(apTarget),
-      JSON.stringify({ ...settings, smoothing }),
-      false,
-      0,
-      0,
-      -1,
-    ),
+    model.render_styled_json(JSON.stringify(apTarget), JSON.stringify({ ...settings, smoothing }), 0, 0, -1),
   ) as TraceRender;
 }
 
@@ -59,7 +52,7 @@ describe('FR-LIVE-002 FR-DET-011 trace smoothing', () => {
     const raw = vertices(styled(model, 'off'));
     expect(raw).toEqual(fixture.samples);
     expect(raw).not.toEqual(fixture.smoothed);
-    expect(vertices(JSON.parse(model.render_json(false)) as TraceRender)).toEqual(fixture.samples);
+    expect(vertices(JSON.parse(model.render_json()) as TraceRender)).toEqual(fixture.samples);
     model.free();
   });
 });

@@ -15,7 +15,7 @@ fn target() -> Target {
 
 /// Styles the trace as the WASM `render_styled_json` does.
 fn styled(trace: &LiveTrace, settings: &DisplaySettings) -> TraceRender {
-    let colors = settings.time_colors(false, trace.control_us());
+    let colors = settings.time_colors(trace.control_us());
     style_trace_with(
         trace.render_with(&colors, settings.smoothing),
         settings,

@@ -81,7 +81,7 @@ Requirement area prefixes:
 - Live view: target renderer, incremental trace renderer, colour modes, gaps and dashes, shot markers, last-shot card, shot table, series strip, session controls.
 - New session dialog.
 - Replay basics: shot replay with ghost, transport, distance lane.
-- Classic live features: **auto-replay after shot** (FR-PAR-001), **colour-interval model** with the OOSST-default and classic presets (FR-PAR-002), **preview mode** (FR-PAR-008), zoom-to-ring shortcuts (FR-PAR-003).
+- Classic live features: **auto-replay after shot** (FR-PAR-001), **colour-interval model** with the "OOSST default" preset and custom intervals (FR-PAR-002), **preview mode** (FR-PAR-008), zoom-to-ring shortcuts (FR-PAR-003).
 - Per-client view settings. i18n scaffolding (English catalogue).
 
 **Areas:** FR-UI, FR-LIVE, FR-REP (basic), FR-SES (UI), FR-PAR-001/002/003/008.

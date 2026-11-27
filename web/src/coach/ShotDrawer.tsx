@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import AnalysisGraphs from '../AnalysisGraphs';
 import { formatMetric, metricDefinitions, useAnalysisPreferences } from '../analysisPreferences';
-import { useTracePalette } from '../displayPreferences';
 import { t } from '../i18n';
 import { notesByShot } from '../notes';
 import { recordedRenderers, useRecordedShot } from '../recordedShot';
@@ -31,7 +30,6 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
   const { snapshot, target, shotAccess: access } = context;
   const shot = snapshot.shots.find((item) => item.number === selection.shot);
   const [preferences] = useAnalysisPreferences();
-  const [palette] = useTracePalette();
   const [scoreMode] = useScoreMode();
   const [seekAt, setSeekAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +46,6 @@ export default function ShotDrawer({ context, selection }: CoachPanelProps) {
     shotNumber: shot?.number ?? null,
     target,
     controlMs: preferences.control_ms,
-    classic: palette === 'classic',
     revision,
   });
   const notes = useMemo(

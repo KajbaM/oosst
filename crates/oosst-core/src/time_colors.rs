@@ -3,8 +3,9 @@
 //!
 //! The model has a before-shot colour, an after-shot colour and an ordered
 //! list of intervals relative to the shot time. A later interval wins where
-//! intervals overlap. The presets "OOSST default" and "classic" and a
-//! custom `display.trace_colors` value all use this model.
+//! intervals overlap. The preset "OOSST default" and a custom
+//! `display.trace_colors` value both use this model. The core has one
+//! preset (docs/21 Q-UX-2).
 
 use crate::settings::{ColorInterval, Settings, TraceColors};
 use crate::trace::LegendEntry;
@@ -53,13 +54,7 @@ pub struct TimeColorModel {
 }
 
 /// Start of the blue "release" band before the shot, in µs.
-fn release_band_us(classic: bool) -> i64 {
-    if classic {
-        -200_000
-    } else {
-        -250_000
-    }
-}
+const RELEASE_BAND_US: i64 = -250_000;
 
 /// Seconds formatted without a trailing `.0` ("1", "2.5").
 pub(crate) fn seconds_label(us: i64) -> String {
@@ -125,21 +120,18 @@ pub fn validate_trace_colors(colors: &TraceColors) -> Result<(), &'static str> {
 }
 
 impl TimeColorModel {
-    /// Preset "OOSST default" (`classic = false`) or "classic"
-    /// (`classic = true`) for the control time C (`control_us`).
-    pub fn preset(classic: bool, control_us: i64) -> Self {
-        let release = release_band_us(classic);
-        let mut intervals = vec![
-            TimeInterval::new(-control_us, release, YELLOW),
-            TimeInterval::new((-control_us).max(release), 0, BLUE),
-        ];
-        if !classic {
-            intervals.push(TimeInterval::new(0, 1_000_000, RED));
-        }
+    /// Preset "OOSST default" for the control time C (`control_us`)
+    /// (FR-PAR-002, docs/13 §10.2).
+    pub fn preset(control_us: i64) -> Self {
+        let release = RELEASE_BAND_US;
         Self {
             before: GREEN.into(),
-            after: if classic { RED } else { MAGENTA }.into(),
-            intervals,
+            after: MAGENTA.into(),
+            intervals: vec![
+                TimeInterval::new(-control_us, release, YELLOW),
+                TimeInterval::new((-control_us).max(release), 0, BLUE),
+                TimeInterval::new(0, 1_000_000, RED),
+            ],
         }
     }
 
@@ -291,7 +283,7 @@ mod tests {
 
     #[test]
     fn fr_par_002_presets_follow_the_documented_intervals() {
-        let oosst = TimeColorModel::preset(false, 1_000_000);
+        let oosst = TimeColorModel::preset(1_000_000);
         let shot = Some(2_000_000);
         for (at, color) in [
             (999_999, GREEN),
@@ -305,12 +297,8 @@ mod tests {
             assert_eq!(oosst.color_at(at, shot), color, "at {at}");
         }
         assert_eq!(oosst.color_at(3_000_000, None), GREEN);
-        let classic = TimeColorModel::preset(true, 1_000_000);
-        assert_eq!(classic.color_at(1_799_999, shot), YELLOW);
-        assert_eq!(classic.color_at(1_800_000, shot), BLUE);
-        assert_eq!(classic.color_at(9_000_000, shot), RED);
         // A control time shorter than the release band: green up to −C.
-        let short = TimeColorModel::preset(false, 200_000);
+        let short = TimeColorModel::preset(200_000);
         assert_eq!(short.color_at(1_790_000, shot), GREEN);
         assert_eq!(short.color_at(1_800_000, shot), BLUE);
         assert_eq!(short.boundaries(), vec![-200_000, 0, 1_000_000]);
@@ -329,9 +317,20 @@ mod tests {
                 "After +1 s"
             ]
         );
+    }
+
+    #[test]
+    fn fr_par_002_one_preset_oosst_default() {
+        // The `classic` preset is removed (docs/21 Q-UX-2): the core has one
+        // preset, and it has no flag.
+        let model = TimeColorModel::preset(1_000_000);
+        let shot = Some(2_000_000);
+        assert_eq!(model.color_at(1_750_000, shot), BLUE);
+        assert_eq!(model.color_at(1_749_999, shot), YELLOW);
+        assert_eq!(model.color_at(9_000_000, shot), MAGENTA);
         assert_eq!(
-            classic.legend().last().map(|entry| entry.label.clone()),
-            Some("After".into())
+            model.legend().last().map(|entry| entry.label.clone()),
+            Some("After +1 s".into())
         );
     }
 
@@ -361,8 +360,7 @@ mod tests {
     #[test]
     fn fr_par_002_cvd_palette_maps_every_colour_into_the_palette() {
         for model in [
-            TimeColorModel::preset(false, 1_000_000),
-            TimeColorModel::preset(true, 1_000_000),
+            TimeColorModel::preset(1_000_000),
             TimeColorModel::custom(&custom()),
         ] {
             let safe = model.cvd_safe();
@@ -374,7 +372,7 @@ mod tests {
             }
         }
         // The five preset colours stay five different colours.
-        let safe = TimeColorModel::preset(false, 1_000_000).cvd_safe();
+        let safe = TimeColorModel::preset(1_000_000).cvd_safe();
         let mut colors: Vec<&str> = safe
             .legend()
             .iter()

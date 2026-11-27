@@ -54,7 +54,6 @@ import type { MetricCollection } from './analysisPreferences';
 import type { AimPoint, Shot, ShotKind, Snapshot, Target } from './types';
 import { recordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
-import { useTracePalette } from './displayPreferences';
 import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
 import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
@@ -240,8 +239,6 @@ export default function HistoryView({
   const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
   const [disciplineNames, setDisciplineNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [shooterNames, setShooterNames] = useState<ReadonlyMap<string, string>>(new Map());
-  const [palette] = useTracePalette();
-  const classic = palette === 'classic';
   const [scoreMode] = useScoreMode();
   // Shot navigation (FR-REP-002): the replay state of the current shot, the
   // replay mode for the next shot, and the row to scroll into view.
@@ -398,7 +395,6 @@ export default function HistoryView({
     shotNumber,
     target: detail?.target ?? null,
     controlMs: preferences.control_ms,
-    classic,
     revision: `${recordingRevision}:${reload}`,
   });
   const { shot, trace, live: recordedLive, model } = recorded;
@@ -406,7 +402,6 @@ export default function HistoryView({
     sessionId,
     number: episodeNumber,
     target: detail?.target ?? null,
-    classic,
   });
   useEffect(() => {
     setEpisodeNumber(null);

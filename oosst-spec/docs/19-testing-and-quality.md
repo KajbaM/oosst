@@ -71,7 +71,7 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
 | E2E-14 | Neighbour-shot and handling-noise scenario: only own shots accepted, reasons shown |
 | E2E-15 | Preview mode: tracking runs and the trace is shown; simulated shots are rejected with reason `preview` |
 | E2E-16 | Auto-replay after a shot starts after the configured pause, and is interrupted by a new aiming episode |
-| E2E-17 | Trace colour presets ("OOSST default", "classic", custom interval) recolour the last second at the shot (visual regression) |
+| E2E-17 | The trace colour preset "OOSST default" and a custom interval recolour the last second at the shot (visual regression). The "Trace colors" select offers only "OOSST default", the custom intervals and the colour modes (`21` Q-UX-2). |
 
 ### 2.7 Soak and performance
 - **Soak:** a 2-hour simulated session at 250 fps with two clients connected. Resident memory growth < 50 MB. No dropped frames in track mode. No accumulating latency (p95 at the end ≤ 1.1 × p95 at the start).

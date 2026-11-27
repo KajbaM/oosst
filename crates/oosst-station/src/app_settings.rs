@@ -144,10 +144,32 @@ impl AppSettingsStore {
 }
 
 /// Removes the retired keys of a settings document and logs each one with
-/// its old value (A10, A12; `oosst_core::settings::RETIRED_KEYS`).
+/// its old value (A10, A12; `oosst_core::settings::RETIRED_KEYS`). Also
+/// logs the removed values that the core reads as a new value.
 pub(crate) fn log_retired(source: &str, document: &mut Value) {
     for (key, value) in oosst_core::settings::strip_retired(document) {
         tracing::info!(source, key, %value, "removed a retired setting");
+    }
+    log_migrated_values(source, document);
+}
+
+/// Logs a stored value of the removed `classic` trace colour preset. The
+/// core is pure and reads the value as `oosst_default` without a log
+/// (FR-PAR-002, docs/21 Q-UX-2, A10). The next save writes `oosst_default`.
+fn log_migrated_values(source: &str, document: &Value) {
+    let key = "display.trace_color_preset";
+    if let Some(old) = document
+        .pointer("/display/trace_color_preset")
+        .and_then(Value::as_str)
+        .filter(|value| oosst_core::settings::TraceColorPreset::is_removed_classic(value))
+    {
+        tracing::info!(
+            source,
+            key,
+            old,
+            new = "oosst_default",
+            "migrated a removed setting value"
+        );
     }
 }
 
@@ -247,6 +269,69 @@ mod tests {
         let saved = std::fs::read_to_string(&path).unwrap();
         assert!(!saved.contains("velocity_lead_ms"), "{saved}");
         assert!(saved.contains("\"confirm_window_ms\": 80"), "{saved}");
+    }
+
+    /// A writer that keeps the log output of one test (A10 checks).
+    #[derive(Clone, Default)]
+    struct LogCapture(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogCapture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Q-UX-2 (FR-PAR-002, A10): a stored `classic` trace colour preset
+    /// loads as `oosst_default`, the station logs the migration once, and
+    /// the next save writes `oosst_default`.
+    #[test]
+    fn fr_par_002_classic_preset_loads_as_default_and_logs_the_migration() {
+        let path = temp_path("settings.v1.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            json!({"schema": FILE_SCHEMA, "settings": {
+                "display": {"trace_color_preset": "classic"}
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        let capture = LogCapture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let store = tracing::subscriber::with_default(subscriber, || {
+            AppSettingsStore::load_from(path.clone())
+        });
+        assert!(store.load_error().is_none(), "{:?}", store.load_error());
+        assert_eq!(
+            store.current().display.trace_color_preset,
+            oosst_core::settings::TraceColorPreset::OosstDefault
+        );
+        let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        let entries: Vec<&str> = log
+            .lines()
+            .filter(|line| line.contains("migrated a removed setting value"))
+            .collect();
+        assert_eq!(entries.len(), 1, "{log}");
+        assert!(entries[0].contains("display.trace_color_preset"), "{log}");
+        assert!(entries[0].contains("classic"), "{log}");
+        assert!(entries[0].contains("oosst_default"), "{log}");
+        store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved["settings"]["display"]["trace_color_preset"],
+            "oosst_default"
+        );
     }
 
     /// The equipment layer overrides the app layer, and the file keeps

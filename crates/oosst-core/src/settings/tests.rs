@@ -408,16 +408,21 @@ fn fr_tool_001_print_keys_have_client_scope_defaults_and_ranges() {
 fn nfr_main_007_legacy_classic_preset_value_still_loads() {
     // The legacy value was `<brand>_classic`; build it so that the brand
     // name does not appear in the source (NFR-MAIN-007).
+    // The `classic` preset is removed (docs/21 Q-UX-2): the legacy value
+    // and a plain `classic` load as `oosst_default` (FR-PAR-002).
     let legacy = format!("{}_classic", ["sc", "att"].concat());
-    let settings: Settings =
-        serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": legacy}}))
-            .expect("legacy");
-    assert_eq!(
-        settings.display.trace_color_preset,
-        TraceColorPreset::Classic
-    );
-    let saved = serde_json::to_value(&settings).expect("json");
-    assert_eq!(saved["display"]["trace_color_preset"], "classic");
+    for stored in [legacy.as_str(), "classic"] {
+        let settings: Settings =
+            serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": stored}}))
+                .expect("legacy");
+        assert_eq!(
+            settings.display.trace_color_preset,
+            TraceColorPreset::OosstDefault,
+            "{stored}"
+        );
+        let saved = serde_json::to_value(&settings).expect("json");
+        assert_eq!(saved["display"]["trace_color_preset"], "oosst_default");
+    }
     let unknown: Result<Settings, _> =
         serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": "neon"}}));
     assert!(unknown.is_err());

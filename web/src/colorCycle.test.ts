@@ -11,12 +11,12 @@ function cycle(start: ColorChoice, hasCustom: boolean): ColorChoice[] {
 
 describe('FR-UI-003 FR-PAR-002 colour cycle shortcut', () => {
   it('fr_ui_003_c_cycles_the_presets_and_modes_without_custom_intervals', () => {
-    expect(cycle('oosst', false)).toEqual(['oosst', 'classic', 'speed', 'score', 'group']);
+    expect(cycle('oosst', false)).toEqual(['oosst', 'speed', 'score', 'group']);
   });
 
   it('fr_par_002_c_includes_the_custom_preset_when_custom_intervals_exist', () => {
-    expect(cycle('oosst', true)).toEqual(['oosst', 'classic', 'custom', 'speed', 'score', 'group']);
-    expect(nextColorChoice('classic', true)).toBe('custom');
+    expect(cycle('oosst', true)).toEqual(['oosst', 'custom', 'speed', 'score', 'group']);
+    expect(nextColorChoice('oosst', true)).toBe('custom');
     expect(nextColorChoice('custom', true)).toBe('speed');
   });
 });
