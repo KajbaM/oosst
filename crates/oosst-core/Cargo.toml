@@ -13,7 +13,7 @@ serde_json.workspace = true
 schemars.workspace = true
 # A15: all randomness is a seeded ChaCha8Rng; no OS entropy (wasm-safe).
 rand_chacha = { version = "0.9", default-features = false }
-rand_core = { version = "0.9", default-features = false }
+rand_core = { version = "0.10", default-features = false }
 
 [dev-dependencies]
 proptest = "1"
