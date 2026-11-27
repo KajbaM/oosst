@@ -19,7 +19,7 @@ jobs:
     # Q-PLAT-2: Windows is deferred; its job reports portability but does not block.
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       # Builds the WASM package the UI imports, then the UI the station embeds.
       - run: npm --prefix web run build
@@ -47,7 +47,7 @@ jobs:
   openspec:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,7 +57,7 @@ jobs:
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-changelog')
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # A pull request that changes code also changes CHANGELOG.md
