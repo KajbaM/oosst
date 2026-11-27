@@ -77,6 +77,11 @@ Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `oosst-spec/docs
 - **WHEN** the user selects the lens calculator link in the scale-lock step of the calibration wizard
 - **THEN** the app opens the lens calculator in the Tools view
 
+#### Scenario: Lens of the equipment profile
+- **WHEN** the user sets focal length 8 mm and pixel pitch 0.003 mm in "Lens of this profile" of Settings → Equipment profiles (`web/e2e/lensProfile.spec.ts`)
+- **THEN** the current profile stores `lens.focal_mm` 8 and `lens.pixel_pitch_mm` 0.003, and the lens calculator starts with the focal length 8 mm and the pixel pitch 3 µm
+
+
 ### Requirement: FR-TOOL-001 Target print
 The system SHALL have a target print tool. It SHALL draw the target of a discipline at the print scale k of the Reduced distance tool, or at a k that the user enters, on A4, A3, Letter or a custom paper size. Each export SHALL have a true 100 mm ruler, a 100 nominal-mm ruler, centre marks and a footer. The tool SHALL export PDF and SVG at true size.
 

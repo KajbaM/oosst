@@ -49,11 +49,11 @@ export default defineConfig({
     {
       name: 'shared-station',
       testIgnore:
-        /(settingsEffect|previewLimits|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
+        /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
     },
     {
       name: 'settings-effect',
-      testMatch: /(settingsEffect|previewLimits)\.spec\.ts/,
+      testMatch: /(settingsEffect|previewLimits|lensProfile)\.spec\.ts/,
       dependencies: ['shared-station'],
     },
     {

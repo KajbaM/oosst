@@ -9,6 +9,7 @@ import {
   useEquipment,
 } from './equipment';
 import { t } from './i18n';
+import SettingsForm from './SettingsForm';
 import type { EquipmentProfile, GunType } from './types';
 import './ShooterProfiles.css';
 import './EquipmentProfiles.css';
@@ -256,6 +257,8 @@ export default function EquipmentProfiles() {
         </ul>
       )}
 
+      {/* The lens of the current profile: start values of the lens calculator (FR-TOOL-004). */}
+      <SettingsForm group="lens" />
       {error && (
         <div className="settings-warning" role="alert">
           {error}

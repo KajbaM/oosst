@@ -99,6 +99,10 @@ const en = {
   'settings.group.tracking': 'Tracking filter and camera format',
   'settings.group.recording': 'Trace recording',
   'settings.group.audioInput': 'Stereo input',
+  'settings.group.lens': 'Lens of this profile',
+  'settings.field.lens.focal_mm': 'Focal length (mm; the start value of the lens calculator)',
+  'settings.field.lens.pixel_pitch_mm':
+    'Pixel pitch of the sensor (mm; the start value of the lens calculator)',
   'settings.field.audio.channel_mode': 'Channel of a stereo input',
   'settings.field.audio.channel_mode.max': 'The louder channel (last 2 s)',
   'settings.field.audio.channel_mode.mix': 'The mean of both channels',

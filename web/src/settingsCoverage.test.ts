@@ -105,8 +105,6 @@ const CAMERA_STORE =
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Camera preview, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
-const LENS_CALCULATOR =
-  'Only the lens calculator uses this value. The lens calculator is not implemented (docs/13 §9).';
 const LENS_CALIBRATION =
   'A control needs a lens calibration step that writes a calibration version (docs/10 §4.4, §8). ' +
   'That step does not exist yet. The default k1 = 0 turns the correction off.';
@@ -136,10 +134,8 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
     kind: 'fixed',
     reason: 'The only permitted value is `en`. A choice with one value is a placeholder (A11).',
   },
-  'lens.focal_mm': gap(LENS_CALCULATOR),
   'lens.focal_px': gap(LENS_CALIBRATION),
   'lens.k1': gap(LENS_CALIBRATION),
-  'lens.pixel_pitch_mm': gap(LENS_CALCULATOR),
   'metrics.release_quality_weights': gap(
     'The weights are one object setting (`x-leaf`). The generic settings form has no object editor yet (FR-SET-006).',
   ),

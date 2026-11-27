@@ -197,6 +197,10 @@ export const SETTINGS_FORM_GROUPS = [
     ],
   },
   {
+    id: 'lens',
+    paths: ['lens.focal_mm', 'lens.pixel_pitch_mm'],
+  },
+  {
     id: 'audioInput',
     paths: ['audio.channel_mode'],
   },
