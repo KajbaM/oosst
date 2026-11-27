@@ -263,6 +263,7 @@ Storage encoding: `16-data-model-and-storage.md`.
 - Preview frames are produced **only while a client subscribes**.
   - Downscaled to ≤ 640 px wide, JPEG quality 70, at ≤ `preview.max_fps` (default 25).
   - Encoded on a separate low-priority thread from a copy of the latest luma. The vision thread is **never** blocked by preview work.
+  - *Implementation (2026-11-27, FR-SET-001):* `preview.max_fps` and `preview.max_width` are limits of each client (scope client). The client sends them as query parameters of the MJPEG stream (`17` §3.5.3). The station sends at most `max_fps` frames per second. It reduces a frame wider than `max_width` with an integer k × k box mean, k = ⌈width / max_width⌉ (`crates/oosst-station/src/camera/preview.rs`). An MJPEG camera frame that is not wider than the limit goes to the client as the camera sent it; a wider MJPEG frame goes as the reduced luma (grey).
 - **Overlay data is sent as vectors**, never burned into the image. The client draws the overlay over the preview:
   - Detected circle.
   - ROI.

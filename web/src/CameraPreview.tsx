@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import PreviewDebugOverlay, { type DebugView } from './PreviewDebugOverlay';
+import { previewQuery, usePreviewLimits } from './previewLimits';
 import {
   fetchCurrentCalibration,
   orientationOf,
@@ -70,6 +71,8 @@ export default function CameraPreview({
   const transform = applied
     ? previewTransform(applied, frameSize?.width ?? 4, frameSize?.height ?? 3)
     : undefined;
+  // The preview limits of this browser (FR-SET-001): a change opens a new stream.
+  const limits = usePreviewLimits();
   const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const element = image.current;
@@ -84,7 +87,7 @@ export default function CameraPreview({
         <img
           ref={image}
           className="camera-preview-image"
-          src={`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview`}
+          src={`/api/v1/devices/cameras/${encodeURIComponent(deviceId)}/preview${previewQuery(limits)}`}
           alt={alt}
           onError={onError}
         />

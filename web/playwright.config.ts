@@ -41,14 +41,21 @@ export default defineConfig({
   // time, when no other test runs.
   // E2E-07 changes and resets every generic setting of the shared station.
   // A parallel test that reads or writes the settings would see its values,
-  // so it runs alone, after the shared-station tests.
+  // so it runs alone, after the shared-station tests. The preview limit test
+  // starts its own station with a 640 × 480 simulated camera. Its CPU load
+  // can make the smooth zoom of a parallel test skip its steps, so it runs
+  // in that project too.
   projects: [
     {
       name: 'shared-station',
       testIgnore:
-        /(settingsEffect|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
+        /(settingsEffect|previewLimits|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
     },
-    { name: 'settings-effect', testMatch: /settingsEffect\.spec\.ts/, dependencies: ['shared-station'] },
+    {
+      name: 'settings-effect',
+      testMatch: /(settingsEffect|previewLimits)\.spec\.ts/,
+      dependencies: ['shared-station'],
+    },
     {
       name: 'equipment-switch',
       testMatch: /(equipment|presets|sessionMeta)\.spec\.ts/,

@@ -20,6 +20,7 @@ pub(crate) mod frame_time;
 mod luma;
 #[cfg(target_os = "linux")]
 mod nodes;
+pub(crate) mod preview;
 mod source;
 #[cfg(target_os = "linux")]
 pub(crate) mod sysfs;

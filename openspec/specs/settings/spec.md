@@ -38,6 +38,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 - **WHEN** `camera.buffer_count` changes from the schema default 4 to 6 (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** the next V4L2 capture stream opens with 6 driver buffers
 
+#### Scenario: Preview limits of this browser
+- **WHEN** this browser sets `preview.max_fps` 10 and `preview.max_width` 320 in Settings → Camera (`crates/oosst-station/tests/preview_limits.rs`, `web/e2e/previewLimits.spec.ts`)
+- **THEN** the preview stream sends at most 10 frames per second, each at most 320 px wide; `max_width` 5000 gives 400; a client that shares the capture keeps its stream when the first client leaves
+
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 

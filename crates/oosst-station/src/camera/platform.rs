@@ -5,6 +5,7 @@ use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::debug::{DebugItem, DebugOutput};
 use super::frame_time::{frame_time, v4l2_stamp};
 use super::luma::{decode_luma, decode_luma_into, FrameGeometry};
+use super::preview::{downscale_luma, PreviewLimits};
 use super::{
     CameraCalibration, CameraCircleObservation, CameraControl, CameraDevice, CameraModeSetting,
     CameraSettingsStore, DetectionSnapshot, FrameSource, LatestLumaFrame, RawFrame, SourceFormat,
@@ -351,8 +352,13 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
     Err("Camera did not return a complete frame after eight captures".to_owned())
 }
 
-fn advance_preview_deadline(deadline: Duration, captured_at: Duration) -> Duration {
-    let interval = Duration::from_millis(40);
+/// The next preview time: `interval` (`preview.max_fps`) after the last
+/// one, or after `captured_at` when the capture stalled.
+fn advance_preview_deadline(
+    deadline: Duration,
+    captured_at: Duration,
+    interval: Duration,
+) -> Duration {
     let next = deadline + interval;
     if next <= captured_at {
         captured_at + interval
@@ -649,8 +655,9 @@ pub fn stream_preview(
     id: &str,
     settings: &CameraSettingsStore,
     frames: tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+    limits: PreviewLimits,
 ) -> Result<(), String> {
-    stream_pipeline(id, settings, frames, false, None)
+    stream_pipeline(id, settings, frames, false, None, limits)
 }
 
 pub fn ensure_session_capture(
@@ -673,7 +680,14 @@ pub fn ensure_session_capture(
     std::thread::spawn(move || {
         let (sender, receiver) = tokio::sync::mpsc::channel(2);
         drop(receiver);
-        if let Err(error) = stream_pipeline(&id, &settings, sender, true, Some(&ready)) {
+        if let Err(error) = stream_pipeline(
+            &id,
+            &settings,
+            sender,
+            true,
+            Some(&ready),
+            PreviewLimits::default(),
+        ) {
             let _ = ready.try_send(Err(error.clone()));
             tracing::warn!(camera=id, %error, "Session camera capture failed");
         }
@@ -770,6 +784,7 @@ fn stream_pipeline(
     frames: tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
     session_capture: bool,
     ready: Option<&std::sync::mpsc::SyncSender<Result<(), String>>>,
+    limits: PreviewLimits,
 ) -> Result<(), String> {
     let starting = settings
         .capture_start
@@ -795,11 +810,12 @@ fn stream_pipeline(
         while !frames.is_closed() && counters.elapsed_us.load(Ordering::Acquire) == 0 {
             if let Some(frame) = counters.latest_frame.load_full() {
                 if frame.arrived_at.elapsed() <= Duration::from_millis(100) {
-                    let jpeg = encode_luma_jpeg(
+                    let jpeg = encode_limited_jpeg(
                         &frame.luma,
                         frame.width,
                         frame.height,
                         preview_quality(settings),
+                        limits,
                     )?;
                     // A client that shares the running capture counts in
                     // `preview_sent` too, so diagnostics show each preview
@@ -809,7 +825,12 @@ fn stream_pipeline(
                     }
                 }
             }
-            std::thread::park_timeout(Duration::from_millis(40));
+            std::thread::park_timeout(limits.interval());
+        }
+        // The capture that this client shared stopped (its owner left)
+        // while this client still reads: this client starts the capture.
+        if !frames.is_closed() {
+            return stream_pipeline(id, settings, frames, false, None, limits);
         }
         return Ok(());
     }
@@ -1042,7 +1063,9 @@ fn stream_pipeline(
                     height: format.height,
                     arrived_at: frame.arrived_at,
                 });
-                let preview_frame = if fourcc == "MJPG" {
+                // An MJPEG frame goes to the preview as the camera sent it
+                // when it is not wider than the client limit.
+                let preview_frame = if fourcc == "MJPG" && format.width <= limits.max_width {
                     PreviewFrame::Jpeg(frame.bytes)
                 } else {
                     PreviewFrame::Luma(std::sync::Arc::clone(&latest))
@@ -1082,17 +1105,18 @@ fn stream_pipeline(
                 debug_output.publish(now, demand, &counters.debug, |item| {
                     settings.calibrated_centres(id, item.width, item.height)
                 });
-                next_preview_at = advance_preview_deadline(next_preview_at, now);
+                next_preview_at = advance_preview_deadline(next_preview_at, now, limits.interval());
                 let Some(frame) = preview.pop().filter(|_| open) else {
                     continue;
                 };
                 let jpeg = match frame {
                     PreviewFrame::Jpeg(bytes) => Ok(bytes),
-                    PreviewFrame::Luma(frame) => encode_luma_jpeg(
+                    PreviewFrame::Luma(frame) => encode_limited_jpeg(
                         &frame.luma,
                         frame.width,
                         frame.height,
                         preview_quality(settings),
+                        limits,
                     ),
                 };
                 match jpeg {
@@ -1166,6 +1190,9 @@ fn stream_pipeline(
         }
         capture_result
     });
+    // Close the device before the end mark: a preview client that shared
+    // this capture then opens the device again (see the shared branch).
+    drop(source);
     let elapsed_s = started_at.elapsed().as_secs_f64();
     counters
         .elapsed_us
@@ -1344,6 +1371,23 @@ fn reapply_on_open(settings: &CameraSettingsStore) -> bool {
 /// The JPEG quality of the preview (`preview.jpeg_quality`, apply `live`).
 fn preview_quality(settings: &CameraSettingsStore) -> u8 {
     u8::try_from(settings.tracking.app.load().preview.jpeg_quality).unwrap_or(70)
+}
+
+/// A preview JPEG of a luma frame, reduced to the client width limit
+/// (`preview.max_width`).
+fn encode_limited_jpeg(
+    luma: &[u8],
+    width: u32,
+    height: u32,
+    quality: u8,
+    limits: PreviewLimits,
+) -> Result<Vec<u8>, String> {
+    let factor = limits.factor(width);
+    if factor == 1 {
+        return encode_luma_jpeg(luma, width, height, quality);
+    }
+    let (small, small_w, small_h) = downscale_luma(luma, width, height, factor);
+    encode_luma_jpeg(&small, small_w, small_h, quality)
 }
 
 fn encode_luma_jpeg(luma: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>, String> {
@@ -1990,8 +2034,11 @@ mod tests {
     }
 
     use super::{advance_preview_deadline, decode_luma, encode_luma_jpeg, push_latest};
-    use super::{session_instant, session_us, FrameGeometry};
+    use super::{encode_limited_jpeg, session_instant, session_us, FrameGeometry, PreviewLimits};
     use std::time::Duration;
+
+    /// The interval of the schema default `preview.max_fps` 25.
+    const FORTY_MS: Duration = Duration::from_millis(40);
 
     fn geometry(width: u32, height: u32, stride: u32, fourcc: &str) -> FrameGeometry<'_> {
         FrameGeometry {
@@ -2080,7 +2127,7 @@ mod tests {
                 let captured_at = Duration::from_micros(frame_index * 1_000_000 / capture_fps);
                 if captured_at >= deadline {
                     previews += 1;
-                    deadline = advance_preview_deadline(deadline, captured_at);
+                    deadline = advance_preview_deadline(deadline, captured_at, FORTY_MS);
                 }
             }
             assert_eq!(previews, 250, "capture rate {capture_fps}");
@@ -2088,8 +2135,47 @@ mod tests {
     }
 
     #[test]
+    fn fr_set_001_preview_cadence_follows_the_client_max_fps() {
+        let limits = PreviewLimits {
+            max_fps: 10,
+            max_width: 640,
+        };
+        let mut deadline = Duration::ZERO;
+        let mut previews = 0;
+        for frame_index in 0..1000_u64 {
+            let captured_at = Duration::from_micros(frame_index * 10_000);
+            if captured_at >= deadline {
+                previews += 1;
+                deadline = advance_preview_deadline(deadline, captured_at, limits.interval());
+            }
+        }
+        assert_eq!(previews, 100, "10 s at 100 fps capture, 10 fps preview");
+    }
+
+    #[test]
+    fn fr_set_001_preview_jpeg_respects_the_client_max_width() {
+        let luma = vec![128_u8; 1280 * 960];
+        let size = |jpeg: &[u8]| {
+            let image = image::load_from_memory(jpeg).expect("jpeg");
+            (image.width(), image.height())
+        };
+        let wide = PreviewLimits {
+            max_fps: 25,
+            max_width: 1920,
+        };
+        let narrow = PreviewLimits {
+            max_fps: 25,
+            max_width: 640,
+        };
+        let full = encode_limited_jpeg(&luma, 1280, 960, 70, wide).expect("full");
+        assert_eq!(size(&full), (1280, 960));
+        let small = encode_limited_jpeg(&luma, 1280, 960, 70, narrow).expect("small");
+        assert_eq!(size(&small), (640, 480));
+    }
+
+    #[test]
     fn fr_cap_003_preview_cadence_resets_after_capture_stall() {
-        let deadline = advance_preview_deadline(Duration::ZERO, Duration::from_secs(5));
+        let deadline = advance_preview_deadline(Duration::ZERO, Duration::from_secs(5), FORTY_MS);
         assert_eq!(deadline, Duration::from_millis(5040));
     }
 }

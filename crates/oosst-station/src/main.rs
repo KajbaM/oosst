@@ -1281,11 +1281,27 @@ async fn camera_performance(State(state): State<AppState>, Path(id): Path<String
     )
 }
 
-async fn camera_preview(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+/// The preview limits of one client (`preview.max_fps`, `preview.max_width`,
+/// scope client; FR-SET-001, docs/08 §8.2).
+#[derive(Deserialize)]
+struct PreviewQuery {
+    max_fps: Option<u32>,
+    max_width: Option<u32>,
+}
+
+async fn camera_preview(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<PreviewQuery>,
+) -> Response {
+    let limits = match camera::preview::PreviewLimits::from_query(query.max_fps, query.max_width) {
+        Ok(limits) => limits,
+        Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
+    };
     let (frames, mut receiver) = mpsc::channel::<Result<Vec<u8>, String>>(2);
     let settings = Arc::clone(&state.camera_settings);
     tokio::task::spawn_blocking(move || {
-        if let Err(error) = camera::stream_preview(&id, &settings, frames.clone()) {
+        if let Err(error) = camera::stream_preview(&id, &settings, frames.clone(), limits) {
             tracing::warn!(camera = id, %error, "Camera pipeline failed");
             let _ = frames.try_send(Err(error));
         }

@@ -15,6 +15,7 @@ import DataSettings from './DataSettings';
 import ScoringMetricsSettings from './ScoringMetricsSettings';
 import TargetLibrary from './TargetLibrary';
 import CameraPreview from './CameraPreview';
+import { PreviewLimitFields } from './previewLimits';
 import { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
 import DeviceManager from './DeviceManager';
@@ -617,6 +618,7 @@ export default function CameraSettings({
         ) : (
           <div className="camera-preview-empty">{t('camera.previewOffStartingBriefly')}</div>
         )}
+        <PreviewLimitFields />
         {pipelinePerformance && (
           <div
             className="device-detail-row camera-performance"

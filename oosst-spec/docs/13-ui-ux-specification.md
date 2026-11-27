@@ -40,6 +40,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `history.scope` | Scope filters of the History session list: `discipline`, `mode` (preset id), `from` and `to` (local days, `YYYY-MM-DD`; empty = no filter) (§6) | all empty |
 | `tools.discipline`, `tools.practice_distance_m`, `tools.eye_offset_m`, `tools.eye_height_m`, `tools.lens.pixel_pitch_um`, `tools.lens.black_px`, `tools.print.*` | Inputs of the Tools view (§9). A value that the schema refuses stays on the page with a message and is not stored. | `tools.*` |
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
+| `preview.max_fps`, `preview.max_width` | Preview limits of this browser: frames per second and width in px of the camera preview. Settings → Camera has the controls below the preview. A change opens a new preview stream (`08` §8.2). | `preview.max_fps`, `preview.max_width` |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 
 The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.

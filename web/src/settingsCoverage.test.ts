@@ -9,6 +9,7 @@ import { PARAMETER_FIELDS } from './detectorParameters';
 import { hasMessage } from './i18n';
 import { SETTINGS_FORM_GROUPS } from './settingFields';
 import schema from './generated/settings.schema.json';
+import { PREVIEW_LIMIT_KEYS } from './previewLimits';
 import { TRACKING_FIELDS } from './TrackingSettings';
 import { TOOL_NUMBER_KEYS } from './tools/toolFields';
 
@@ -144,8 +145,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
     'The weights are one object setting (`x-leaf`). The generic settings form has no object editor yet (FR-SET-006).',
   ),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
-  'preview.max_fps': gap(NOT_READ),
-  'preview.max_width': gap(NOT_READ),
   'shot.velocity_lead_ms': gap(NOT_READ),
   'station.data_dir': gap(NOT_READ),
   'station.portable': gap(NOT_READ),
@@ -156,6 +155,7 @@ const DYNAMIC_CONTROLS: Record<string, () => string[]> = {
   'AudioDetectionPanel.tsx': () => detectionFields().map((field) => `${field.group}.${field.key}`),
   'DetectorParametersForm.tsx': () => PARAMETER_FIELDS.map((field) => field.path),
   'SettingsForm.tsx': () => SETTINGS_FORM_GROUPS.flatMap((group) => [...group.paths]),
+  'previewLimits.tsx': () => [...PREVIEW_LIMIT_KEYS],
   'TrackingSettings.tsx': () => TRACKING_FIELDS.map((field) => `${field.group}.${field.key}`),
   'tools/toolFields.tsx': () => [...TOOL_NUMBER_KEYS],
 };

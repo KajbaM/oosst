@@ -45,6 +45,7 @@ pub fn stream_preview(
     _id: &str,
     _settings: &CameraSettingsStore,
     _frames: tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+    _limits: super::preview::PreviewLimits,
 ) -> Result<(), String> {
     Err("Camera preview is not implemented for this platform yet".to_owned())
 }

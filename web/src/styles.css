@@ -1579,6 +1579,24 @@ td {
   flex-wrap: wrap;
   margin-left: 0;
 }
+.preview-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 12px;
+}
+.preview-limit-field {
+  display: grid;
+  gap: 4px;
+  color: var(--n-62);
+  font-size: 11px;
+}
+.preview-limit-field input {
+  width: 110px;
+}
+.preview-limit-field input[aria-invalid='true'] {
+  border-color: var(--c-orange-56);
+}
 .settings-warning {
   display: flex;
   align-items: flex-start;
