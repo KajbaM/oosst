@@ -1758,21 +1758,19 @@ mod tests {
             .get("not-a-connected-camera")
             .expect("pipeline")
             .clone();
-        for index in 0..41 {
-            counters.history[index].store(Some(std::sync::Arc::new(
-                super::super::TimedDetection {
-                    at: started + std::time::Duration::from_millis(index as u64 * 10),
-                    sample: super::super::valid_test_sample(
-                        index as u64,
-                        47.5 + index as f64 - 30.0,
-                        47.5,
-                        20.0,
-                    ),
-                    interpolated_join: false,
-                    width: 96,
-                    height: 96,
-                },
-            )));
+        for (index, slot) in counters.history.iter().enumerate().take(41) {
+            slot.store(Some(std::sync::Arc::new(super::super::TimedDetection {
+                at: started + std::time::Duration::from_millis(index as u64 * 10),
+                sample: super::super::valid_test_sample(
+                    index as u64,
+                    47.5 + index as f64 - 30.0,
+                    47.5,
+                    20.0,
+                ),
+                interpolated_join: false,
+                width: 96,
+                height: 96,
+            })));
         }
         let at = |ms: u64| started + std::time::Duration::from_millis(ms);
         let trigger = |ms: u64| settings.aim_at("not-a-connected-camera", "test", at(ms));
@@ -1811,17 +1809,15 @@ mod tests {
             .expect_err("G4")
             .contains("continuous tracking"));
         let valid_until = |last: usize| {
-            for index in 0..41 {
+            for (index, slot) in counters.history.iter().enumerate().take(41) {
                 if index <= last {
-                    counters.history[index].store(Some(std::sync::Arc::new(
-                        super::super::TimedDetection {
-                            at: at(index as u64 * 10),
-                            sample: super::super::valid_test_sample(index as u64, 47.5, 47.5, 20.0),
-                            interpolated_join: false,
-                            width: 96,
-                            height: 96,
-                        },
-                    )));
+                    slot.store(Some(std::sync::Arc::new(super::super::TimedDetection {
+                        at: at(index as u64 * 10),
+                        sample: super::super::valid_test_sample(index as u64, 47.5, 47.5, 20.0),
+                        interpolated_join: false,
+                        width: 96,
+                        height: 96,
+                    })));
                 } else {
                     rejected(index);
                 }
