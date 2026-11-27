@@ -167,3 +167,4 @@ Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` 
 | ID | Item | Default | Status |
 |---|---|---|---|
 | A-REL-1 | Source link of the About section (AGPL-3.0-or-later §13, FR-SET-010) | `Cargo.toml` `repository` of the workspace. It is empty, so the About section asks the user to get the source from the operator. | Owner: give the public repository URL before the first release |
+| A-PORT-1 | Portable mode and library folder (docs/16 §2, NFR-INST-003, `station.portable`, `station.data_dir`) | `--portable` or a file `portable` beside the program keeps the settings and the library in `data/` beside the program. `station.portable` in the stored settings moves only the library there, so the user can turn it off again. `station.data_dir` moves the library and wins over the portable folder. The `OOSST_*_PATH` variables win over all. For an AppImage, "beside the program" is the folder of the AppImage file. | Verify with the owner |

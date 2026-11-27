@@ -29,6 +29,14 @@ On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install
 
 Settings → **Data** shows the location of the library and its backups.
 
+## Keep OOSST on a USB drive (portable use)
+
+1. Put the AppImage in a folder on the drive.
+2. In the same folder, make an empty file with the name `portable`: `touch portable`.
+3. Start the AppImage. OOSST keeps the settings and the library in the folder `data/` beside the AppImage.
+
+To keep only the library in another folder, set **Library folder** in Settings → **Data storage**, then start OOSST again.
+
 ## Uninstall
 
 1. Delete the AppImage file, or remove the package: `sudo apt remove oosst`.

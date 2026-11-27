@@ -37,6 +37,7 @@ mod disciplines;
 mod equipment_api;
 mod history;
 mod hub;
+mod locations;
 mod logging;
 mod mdns;
 mod network;
@@ -150,8 +151,34 @@ async fn main() -> anyhow::Result<()> {
     // The stored app settings give the start values of `station.port` and
     // `station.open_browser` (apply `restart`); the CLI and the environment
     // win over them.
-    let app_settings = Arc::new(app_settings::AppSettingsStore::load());
+    // The storage locations (docs/16 §2): the full portable mode selects
+    // the settings folder; the stored `station.portable` and
+    // `station.data_dir` select the library folder (apply `restart`).
+    // An AppImage runs from a read-only mount; `APPIMAGE` is the path of
+    // the AppImage file, so its folder is the folder beside the program.
+    let exe_dir = std::env::var_os("APPIMAGE")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_exe().ok())
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
+    let (os_config, os_data) = locations::os_folders();
+    let inputs = locations::Inputs {
+        flag: locations::has_flag(std::env::args_os().skip(1)),
+        exe_dir: exe_dir.as_deref(),
+        os_config: &os_config,
+        os_data: &os_data,
+    };
+    let (config_dir, _) = locations::config_dir(&inputs);
+    let app_settings = Arc::new(app_settings::AppSettingsStore::load_in(&config_dir));
     let defaults = app_settings.current();
+    let resolved = locations::resolve(&inputs, &defaults.station);
+    tracing::info!(
+        config = %resolved.config_dir.display(),
+        library = %resolved.data_dir.display(),
+        portable = resolved.portable,
+        source = ?resolved.library_source,
+        "storage locations"
+    );
+    locations::init(resolved);
     let (options, record, replay) = match cli::parse(
         std::env::args_os().skip(1),
         std::env::var("OOSST_PORT").ok(),

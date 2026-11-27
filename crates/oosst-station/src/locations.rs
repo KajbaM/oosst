@@ -1,0 +1,228 @@
+//! Storage locations (docs/16 §2, NFR-INST-007; `station.portable`,
+//! `station.data_dir`; assumption A-PORT-1 of docs/21).
+//!
+//! - Full portable mode: `--portable`, or a file named `portable` beside the
+//!   executable. The settings files and the library go to `data/` beside
+//!   the executable.
+//! - `station.portable` in the stored app settings: the library goes to
+//!   `data/` beside the executable; the settings stay in the OS folder, so
+//!   the user can turn the setting off again.
+//! - `station.data_dir`: the library goes to this folder. It wins over the
+//!   portable library folder.
+//!
+//! The `OOSST_HISTORY_PATH`, `OOSST_SETTINGS_PATH` and
+//! `OOSST_APP_SETTINGS_PATH` overrides win over all of these (tests).
+//! The station resolves the locations once at start (apply `restart`).
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Why the library is where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibrarySource {
+    /// The OS data folder.
+    Os,
+    /// `data/` beside the executable (portable mode or `station.portable`).
+    Portable,
+    /// `station.data_dir`.
+    DataDir,
+}
+
+/// The resolved folders of one station run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Locations {
+    /// Folder of `settings.v1.json` and `station-settings.v1.json`.
+    pub config_dir: PathBuf,
+    /// Folder of `oosst.db` (and `backups/` next to it).
+    pub data_dir: PathBuf,
+    /// True in the full portable mode (flag or marker file).
+    pub portable: bool,
+    pub library_source: LibrarySource,
+}
+
+/// The OS folders: `$XDG_CONFIG_HOME/oosst` and `$XDG_DATA_HOME/oosst`.
+pub fn os_folders() -> (PathBuf, PathBuf) {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".config")))
+        .unwrap_or_else(std::env::temp_dir);
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".local/share")))
+        .unwrap_or_else(std::env::temp_dir);
+    (config.join("oosst"), data.join("oosst"))
+}
+
+/// The inputs of [`resolve`].
+pub struct Inputs<'a> {
+    /// `--portable` is on the command line.
+    pub flag: bool,
+    /// The folder of the executable, if known.
+    pub exe_dir: Option<&'a Path>,
+    pub os_config: &'a Path,
+    pub os_data: &'a Path,
+}
+
+/// True when the command line has `--portable`.
+pub fn has_flag(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
+    args.into_iter().any(|arg| arg == "--portable")
+}
+
+/// The settings folder: `data/` beside the executable in the full portable
+/// mode, else the OS folder.
+pub fn config_dir(inputs: &Inputs<'_>) -> (PathBuf, bool) {
+    let portable_dir = inputs.exe_dir.map(|dir| dir.join("data"));
+    let marker = inputs
+        .exe_dir
+        .is_some_and(|dir| dir.join("portable").is_file());
+    match portable_dir {
+        Some(dir) if inputs.flag || marker => (dir, true),
+        _ => (inputs.os_config.to_path_buf(), false),
+    }
+}
+
+/// The locations for the inputs and the stored `station` settings.
+pub fn resolve(inputs: &Inputs<'_>, station: &oosst_core::settings::StationSettings) -> Locations {
+    let (config_dir, portable) = config_dir(inputs);
+    let portable_dir = inputs.exe_dir.map(|dir| dir.join("data"));
+    let chosen = station
+        .data_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty());
+    let (data_dir, library_source) = match (chosen, &portable_dir) {
+        (Some(dir), _) => (PathBuf::from(dir), LibrarySource::DataDir),
+        (None, Some(dir)) if portable || station.portable => (dir.clone(), LibrarySource::Portable),
+        _ => (inputs.os_data.to_path_buf(), LibrarySource::Os),
+    };
+    Locations {
+        config_dir,
+        data_dir,
+        portable,
+        library_source,
+    }
+}
+
+static LOCATIONS: OnceLock<Locations> = OnceLock::new();
+
+/// Sets the locations of this run. Only the first call has an effect.
+pub fn init(locations: Locations) {
+    let _ = LOCATIONS.set(locations);
+}
+
+/// The locations of this run; the OS folders before [`init`].
+pub fn current() -> Locations {
+    LOCATIONS.get().cloned().unwrap_or_else(|| {
+        let (config_dir, data_dir) = os_folders();
+        Locations {
+            config_dir,
+            data_dir,
+            portable: false,
+            library_source: LibrarySource::Os,
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oosst_core::settings::StationSettings;
+
+    fn folder(name: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("oosst-locations-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("folder");
+        path
+    }
+
+    #[test]
+    fn nfr_inst_007_os_folders_by_default() {
+        let exe = folder("default");
+        let inputs = Inputs {
+            flag: false,
+            exe_dir: Some(&exe),
+            os_config: Path::new("/os/config"),
+            os_data: Path::new("/os/data"),
+        };
+        let found = resolve(&inputs, &StationSettings::default());
+        assert_eq!(found.config_dir, PathBuf::from("/os/config"));
+        assert_eq!(found.data_dir, PathBuf::from("/os/data"));
+        assert!(!found.portable);
+        assert_eq!(found.library_source, LibrarySource::Os);
+    }
+
+    #[test]
+    fn nfr_inst_007_flag_or_marker_file_is_the_full_portable_mode() {
+        let exe = folder("marker");
+        let inputs = |flag| Inputs {
+            flag,
+            exe_dir: Some(&exe),
+            os_config: Path::new("/os/config"),
+            os_data: Path::new("/os/data"),
+        };
+        let found = resolve(&inputs(true), &StationSettings::default());
+        assert_eq!(found.config_dir, exe.join("data"));
+        assert_eq!(found.data_dir, exe.join("data"));
+        assert!(found.portable);
+        assert!(!resolve(&inputs(false), &StationSettings::default()).portable);
+        std::fs::write(exe.join("portable"), "").expect("marker");
+        let found = resolve(&inputs(false), &StationSettings::default());
+        assert!(found.portable);
+        assert_eq!(found.library_source, LibrarySource::Portable);
+        assert!(has_flag(["--simulate".into(), "--portable".into()]));
+        assert!(!has_flag(["--port".into(), "8080".into()]));
+    }
+
+    #[test]
+    fn fr_set_001_station_portable_moves_only_the_library() {
+        let exe = folder("setting");
+        let inputs = Inputs {
+            flag: false,
+            exe_dir: Some(&exe),
+            os_config: Path::new("/os/config"),
+            os_data: Path::new("/os/data"),
+        };
+        let station = StationSettings {
+            portable: true,
+            ..StationSettings::default()
+        };
+        let found = resolve(&inputs, &station);
+        assert_eq!(found.config_dir, PathBuf::from("/os/config"));
+        assert_eq!(found.data_dir, exe.join("data"));
+        assert!(!found.portable);
+        assert_eq!(found.library_source, LibrarySource::Portable);
+    }
+
+    #[test]
+    fn fr_set_001_station_data_dir_wins_over_the_portable_library() {
+        let exe = folder("data-dir");
+        let inputs = Inputs {
+            flag: true,
+            exe_dir: Some(&exe),
+            os_config: Path::new("/os/config"),
+            os_data: Path::new("/os/data"),
+        };
+        let station = StationSettings {
+            data_dir: Some("/srv/oosst".to_owned()),
+            ..StationSettings::default()
+        };
+        let found = resolve(&inputs, &station);
+        assert_eq!(found.data_dir, PathBuf::from("/srv/oosst"));
+        assert_eq!(found.config_dir, exe.join("data"));
+        assert_eq!(found.library_source, LibrarySource::DataDir);
+        // An empty text is the OS default.
+        let blank = StationSettings {
+            data_dir: Some("  ".to_owned()),
+            ..StationSettings::default()
+        };
+        let inputs = Inputs {
+            flag: false,
+            ..inputs
+        };
+        assert_eq!(resolve(&inputs, &blank).library_source, LibrarySource::Os);
+    }
+}

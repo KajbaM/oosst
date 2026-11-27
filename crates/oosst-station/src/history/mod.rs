@@ -713,12 +713,10 @@ pub fn default_path() -> PathBuf {
 /// The user's default library, without the `OOSST_HISTORY_PATH` override.
 /// Simulator mode stores calibration versions only in another library
 /// (docs/10 §8).
+/// Its folder follows the portable mode and `station.data_dir`
+/// (`locations.rs`, docs/16 §2).
 pub fn default_library_path() -> PathBuf {
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
-        .unwrap_or_else(std::env::temp_dir);
-    data.join("oosst/oosst.db")
+    crate::locations::current().data_dir.join("oosst.db")
 }
 
 fn error(error: impl std::fmt::Display) -> String {

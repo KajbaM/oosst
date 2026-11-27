@@ -191,6 +191,8 @@ const en = {
   'settings.field.station.log_level.trace': 'Trace',
   'settings.field.station.port': 'Port (after a restart)',
   'settings.field.station.open_browser': 'Open the browser at the start (after a restart)',
+  'settings.field.station.data_dir': 'Library folder (empty: the system folder; after a restart)',
+  'settings.field.station.portable': 'Keep the library beside the program in data/ (after a restart)',
   'settings.field.network.aim_replay_buffer_s': 'Aim history for reconnecting clients (s, after a restart)',
   'settings.field.network.client_queue_max_mb': 'Send queue per client (MB)',
   'settings.field.preview.jpeg_quality': 'Camera preview JPEG quality',

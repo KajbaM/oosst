@@ -261,6 +261,8 @@ export const SETTINGS_FORM_GROUPS = [
       'storage.stream_flush_ms',
       'storage.min_free_mb',
       'storage.backups_keep',
+      'station.data_dir',
+      'station.portable',
     ],
   },
   {

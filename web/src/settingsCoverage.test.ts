@@ -145,8 +145,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   ),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
   'shot.velocity_lead_ms': gap(NOT_READ),
-  'station.data_dir': gap(NOT_READ),
-  'station.portable': gap(NOT_READ),
 };
 
 /** The keys of the controls that a field list makes, by module. */

@@ -19,6 +19,9 @@ OPTIONS:
     --tray           Show the status tray icon on a Linux desktop (default).
     --no-tray        Do not show the status tray icon. Also set by
                      OOSST_NO_TRAY=1.
+    --portable       Keep the settings and the library in data/ beside the
+                     executable (docs/16 §2). A file named \"portable\" beside
+                     the executable does the same.
     --simulate <SCENARIO.json>
                      Use the simulated camera and microphone of a scenario
                      file instead of the real devices (docs/19 §4).
@@ -181,6 +184,8 @@ fn parse_station(
             "--no-open" => open_browser = false,
             "--tray" => tray = true,
             "--no-tray" => tray = false,
+            // Resolved before the settings load (`locations.rs`).
+            "--portable" => {}
             "--simulate" => {
                 let value = args
                     .next()

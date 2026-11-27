@@ -1365,11 +1365,9 @@ fn settings_path() -> PathBuf {
     if let Some(path) = std::env::var_os("OOSST_SETTINGS_PATH") {
         return PathBuf::from(path);
     }
-    let config_dir = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .unwrap_or_else(std::env::temp_dir);
-    config_dir.join("oosst").join("station-settings.v1.json")
+    crate::locations::current()
+        .config_dir
+        .join("station-settings.v1.json")
 }
 
 #[derive(Serialize)]

@@ -44,8 +44,10 @@ pub struct AppSettingsStore {
 }
 
 impl AppSettingsStore {
-    pub fn load() -> Self {
-        Self::load_from(default_path())
+    /// Loads `settings.v1.json` of the settings folder `config_dir`, or the
+    /// `OOSST_APP_SETTINGS_PATH` override.
+    pub fn load_in(config_dir: &std::path::Path) -> Self {
+        Self::load_from(default_path(config_dir))
     }
 
     /// Loads `path`. A missing file gives defaults; an unreadable or invalid
@@ -168,16 +170,11 @@ fn write_atomically(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::rename(&temporary, path).map_err(|e| e.to_string())
 }
 
-fn default_path() -> PathBuf {
+fn default_path(config_dir: &std::path::Path) -> PathBuf {
     if let Some(path) = std::env::var_os("OOSST_APP_SETTINGS_PATH") {
         return PathBuf::from(path);
     }
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .unwrap_or_else(std::env::temp_dir)
-        .join("oosst")
-        .join("settings.v1.json")
+    config_dir.join("settings.v1.json")
 }
 
 #[cfg(test)]
