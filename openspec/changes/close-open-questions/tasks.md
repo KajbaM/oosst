@@ -16,6 +16,6 @@
 
 ## 3. Follow-up changes
 
-- [ ] 3.1 Propose `remove-classic-trace-preset` (Q-UX-2).
-- [ ] 3.2 Propose `remove-velocity-lead` (Q-PAR-1).
-- [ ] 3.3 Propose `import-as-copy` (Q-DATA-12).
+- [x] 3.1 Propose `remove-classic-trace-preset` (Q-UX-2).
+- [x] 3.2 Propose `remove-velocity-lead` (Q-PAR-1).
+- [x] 3.3 Propose `import-as-copy` (Q-DATA-12).
