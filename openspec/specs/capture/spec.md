@@ -77,6 +77,11 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `oosst-spec/docs/0
 - **WHEN** the capture thread pushes 100 frames into a queue of 3 that nobody reads (`crates/oosst-station/src/camera/platform.rs`)
 - **THEN** each push after the third reports a drop without a wait, and the queue holds the frames 97, 98 and 99
 
+#### Scenario: Frame arrival latency
+- **WHEN** frames with a driver timestamp arrive 4 ms and 5 ms after their frame time, and a frame without a driver timestamp arrives (`crates/oosst-station/src/camera/frame_time.rs`, `crates/oosst-station/src/perf.rs`)
+- **THEN** the arrival histogram counts the two timed frames in the 0.5 ms bins 8 and 10 and not the third, and the `perf` channel sends `lat_arrival_ms` with p50 and p95 over the last 5 s
+
+
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
 The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A frame with bad geometry or another format SHALL be refused.
 

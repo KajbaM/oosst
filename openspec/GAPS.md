@@ -36,7 +36,6 @@ Do these items on real devices or on the reference laptop. The simulator cannot 
 
 These items have no change yet.
 
-- FR-CAP-003: the station does not report the difference between arrival time and frame time. Add its mean and maximum to diagnostics, so the hardware check can measure it. The station `perf` channel sends `lat_arrival_ms` as `null` until then.
 - A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags (docs/16 §5). Raw pixels of the stored samples are kept since `calibration-versions` group 4.
 - FR-REP-002: in History, a selected shot can show the replay slider at the start with the shot not visible. The owner saw it with the "series" shot scope on 2026-11-16, with auto-replay off. The cause is not known; the owner investigates. Related: a promoted shot of a session before `fix-trace-rearm-and-history-scroll` loads the previous shot's trace, which ends before the shot time.
 - FR-EXT-002, docs/18 §2: the `SourceAdapter` trait has discover, status, controls and stream descriptors only. Capture open, start and stop stay in the camera pipeline and `AudioService`. Move them behind the trait with a non-blocking stream sink, so adapters are the only way data enters the station.

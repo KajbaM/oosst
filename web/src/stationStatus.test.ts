@@ -56,6 +56,10 @@ describe('FR-NET-005 FR-UI-001 footer reads the station perf channel', () => {
     expect(footer.lat.label).toBe('lat');
     expect(footer.lat.value).toBe('21/34 ms');
     expect(footer.lat.level).toBe('warn');
+    // FR-CAP-003: the frame arrival latency is in the title when the station sends it.
+    expect(footer.lat.title).not.toContain('Frame arrival');
+    const withArrival = items({ ...perf, lat_arrival_ms: { p50: 3.5, p95: 6, samples: 400 } });
+    expect(withArrival.lat.title).toContain('Frame arrival after the frame time: 3.5 / 6.0 ms.');
     expect(footer.cpu.value).toBe('85%');
     expect(footer.cpu.level).toBe('warn');
   });

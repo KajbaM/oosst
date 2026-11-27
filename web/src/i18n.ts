@@ -1259,6 +1259,7 @@ const en = {
   'status.ms': '{p50}/{p95} ms',
   'status.pipelineLatencyFrameTime':
     'Pipeline latency from the frame time to the station output (p50 / p95) over the last 5 s',
+  'status.arrivalLatency': 'Frame arrival after the frame time: {p50} / {p95} ms.',
   'status.vision': 'vision',
   'unit.msValue': '{value} ms',
   'status.meanVisionProcessingTime': 'Mean vision processing time per frame (pipeline latency)',

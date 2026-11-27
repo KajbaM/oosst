@@ -40,6 +40,40 @@ struct LatestLumaFrame {
     arrived_at: Instant,
 }
 
+/// The bin width of the arrival latency histogram, µs.
+pub(crate) const ARRIVAL_BIN_US: u64 = 500;
+/// Bins of 0.5 ms; the last bin holds 31.5 ms and more.
+pub(crate) const ARRIVAL_BINS: usize = 64;
+
+/// A lock-free histogram of the frame arrival latency (FR-CAP-003). The
+/// vision thread records into it without a lock or an allocation (A4).
+struct ArrivalHistogram {
+    bins: [AtomicU64; ARRIVAL_BINS],
+}
+
+impl Default for ArrivalHistogram {
+    fn default() -> Self {
+        Self {
+            bins: std::array::from_fn(|_| AtomicU64::new(0)),
+        }
+    }
+}
+
+impl ArrivalHistogram {
+    /// Records one latency; a negative latency goes to the first bin.
+    fn record(&self, latency_us: i64) {
+        let bin = usize::try_from(latency_us.max(0) as u64 / ARRIVAL_BIN_US).unwrap_or(usize::MAX);
+        self.bins[bin.min(ARRIVAL_BINS - 1)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn counts(&self) -> Vec<u64> {
+        self.bins
+            .iter()
+            .map(|bin| bin.load(Ordering::Relaxed))
+            .collect()
+    }
+}
+
 struct PipelineCounters {
     session_capture: AtomicBool,
     history: Vec<arc_swap::ArcSwapOption<TimedDetection>>,
@@ -68,6 +102,9 @@ struct PipelineCounters {
     /// Frames timed by the driver timestamp without the mid-exposure
     /// correction: the exposure time is not known (FR-CAP-003, A10).
     exposure_unknown: AtomicU64,
+    /// Arrival time minus frame time of the frames with a driver time
+    /// (FR-CAP-003): cumulative counts per bin.
+    arrival_latency: ArrivalHistogram,
     /// Latest tracker counters (gating, spikes, drops), for diagnostics.
     tracker: arc_swap::ArcSwapOption<oosst_core::vision::TrackerCounters>,
     /// The scale hints of the current tracker configuration: expected
@@ -174,6 +211,7 @@ impl Default for PipelineCounters {
             last_driver_timestamp_us: AtomicI64::new(0),
             timestamp_fallbacks: AtomicU64::new(0),
             exposure_unknown: AtomicU64::new(0),
+            arrival_latency: ArrivalHistogram::default(),
             tracker: arc_swap::ArcSwapOption::empty(),
             detection: arc_swap::ArcSwapOption::empty(),
             flicker: arc_swap::ArcSwapOption::empty(),
@@ -291,7 +329,13 @@ pub(crate) fn valid_test_sample(seq: u64, u: f64, v: f64, r: f64) -> oosst_core:
 impl PipelineCounters {
     /// Counts a frame time that is not the mid-exposure driver time
     /// (FR-CAP-003, A10).
-    fn count_frame_time(&self, time: &frame_time::FrameTime) {
+    /// Counts the timestamp fallbacks, and records the arrival latency of a
+    /// frame with a driver time. `arrival_us` is the arrival time on the
+    /// session clock.
+    fn count_frame_time(&self, time: &frame_time::FrameTime, arrival_us: i64) {
+        if time.source != frame_time::FrameTimeSource::Arrival {
+            self.arrival_latency.record(arrival_us - time.t_us);
+        }
         if !time.fallback() {
             return;
         }
@@ -361,6 +405,8 @@ impl PipelineCounters {
             "last_processed_sequence": self.last_processed_sequence.load(Ordering::Relaxed),
             "last_driver_timestamp_us": self.last_driver_timestamp_us.load(Ordering::Relaxed),
             "timestamp_fallbacks": self.timestamp_fallbacks.load(Ordering::Relaxed),
+            "arrival_latency_bin_us": ARRIVAL_BIN_US,
+            "arrival_latency_bins": self.arrival_latency.counts(),
             "exposure_unknown": self.exposure_unknown.load(Ordering::Relaxed),
             "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
             "debug": self.debug.to_json(),

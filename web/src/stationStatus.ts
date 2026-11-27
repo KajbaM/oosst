@@ -274,13 +274,18 @@ export function footerItems(input: FooterInput): FooterItem[] {
           : 'ok';
   if (camera) {
     const latency = perf?.lat_capture_ms;
+    // FR-CAP-003: the frame arrival minus the frame time (driver and USB).
+    const arrival = perf?.lat_arrival_ms;
+    const arrivalText = arrival
+      ? ` ${t('status.arrivalLatency', { p50: arrival.p50.toFixed(1), p95: arrival.p95.toFixed(1) })}`
+      : '';
     if (latency) {
       items.push({
         key: 'lat',
         label: t('status.lat'),
         value: t('status.ms', { p50: latency.p50.toFixed(0), p95: latency.p95.toFixed(0) }),
         level: latencyLevel(latency.p95),
-        title: t('status.pipelineLatencyFrameTime'),
+        title: `${t('status.pipelineLatencyFrameTime')}${arrivalText}`,
       });
     } else {
       const ms = performance ? performance.processing_mean_us / 1000 : null;

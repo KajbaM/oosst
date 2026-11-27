@@ -227,22 +227,31 @@ mod tests {
         ));
         // The pipeline counts each fallback in the diagnostics (A10).
         let counters = super::super::PipelineCounters::default();
-        counters.count_frame_time(&frame_time(None, None, Some(ORIGIN_US), 104_000));
-        counters.count_frame_time(&frame_time(
-            stamp(100_000, end),
-            None,
-            Some(ORIGIN_US),
+        counters.count_frame_time(&frame_time(None, None, Some(ORIGIN_US), 104_000), 104_000);
+        counters.count_frame_time(
+            &frame_time(stamp(100_000, end), None, Some(ORIGIN_US), 104_000),
             104_000,
-        ));
-        counters.count_frame_time(&frame_time(
-            stamp(100_000, end),
-            Some(2_000),
-            Some(ORIGIN_US),
+        );
+        counters.count_frame_time(
+            &frame_time(stamp(100_000, end), Some(2_000), Some(ORIGIN_US), 104_000),
             104_000,
-        ));
+        );
         let snapshot = counters.snapshot(80.0);
         assert_eq!(snapshot["timestamp_fallbacks"], 1);
         assert_eq!(snapshot["exposure_unknown"], 1);
+        // The arrival latency of the two frames with a driver time: 4 ms
+        // (uncorrected) and 5 ms (mid-exposure 99 ms), in bins of 0.5 ms.
+        // The frame timed by its arrival is not counted.
+        assert_eq!(snapshot["arrival_latency_bin_us"], 500);
+        let bins = snapshot["arrival_latency_bins"].as_array().expect("bins");
+        assert_eq!(bins.len(), 64);
+        assert_eq!((bins[8].clone(), bins[10].clone()), (1.into(), 1.into()));
+        assert_eq!(
+            bins.iter()
+                .filter_map(serde_json::Value::as_u64)
+                .sum::<u64>(),
+            2
+        );
     }
 
     #[test]

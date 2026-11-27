@@ -1,0 +1,34 @@
+## MODIFIED Requirements
+
+### Requirement: FR-CAP-003 Capture frames with driver timestamps corrected to mid-exposure, with…
+The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
+
+Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the tracker gets frames with the times and sequence numbers (0, 0), (10 000, 1), (5 000, 2), (20 000, 5), (40 000, 5) and (50 000, 6) µs (`crates/oosst-core/src/vision/tracker_tests.rs`)
+- **THEN** the sample times are 0, 10 000, 20 000, 30 000, 40 000 and 50 000 µs, the third and fourth samples have the flag `TS_REPAIRED`, and the counters are 2 repaired times, 2 dropped frames and 1 sequence anomaly
+
+#### Scenario: Frame time is the mid-exposure driver time
+- **WHEN** a camera buffer carries a driver timestamp with an end-of-exposure source flag and the exposure time is 2 ms
+- **THEN** the frame time on the session clock is the driver timestamp minus 1 ms
+
+#### Scenario: Missing driver timestamp is visible
+- **WHEN** a camera buffer has no usable driver timestamp
+- **THEN** the station uses the arrival time, sets a timestamp-fallback flag on the frame and counts the fallback in diagnostics
+
+#### Scenario: Timestamp sources and limits
+- **WHEN** the station times buffers that arrive at 104 000 µs (`crates/oosst-station/src/camera/frame_time.rs`)
+- **THEN** an end stamp at 100 000 µs with 2 ms exposure gives 99 000 µs, a start stamp gives 101 000 µs, a mid-exposure stamp gives 100 000 µs, a start stamp with 20 ms exposure gives 104 000 µs, an unknown or zero exposure gives 100 000 µs with the flag, a stamp absent, unmapped, older than 1 s, later than the arrival or zero gives 104 000 µs, and the counters `timestamp_fallbacks` and `exposure_unknown` are 1 each
+
+#### Scenario: V4L2 timestamp flags
+- **WHEN** the station reads the V4L2 buffer flags (`crates/oosst-station/src/camera/frame_time.rs`)
+- **THEN** a monotonic stamp with the start-of-exposure source is a start stamp, a monotonic stamp without a source flag is an end stamp, and an unknown clock, a copied stamp, a zero stamp or an unknown source gives no driver stamp
+
+#### Scenario: Full queue drops the oldest frame
+- **WHEN** the capture thread pushes 100 frames into a queue of 3 that nobody reads (`crates/oosst-station/src/camera/platform.rs`)
+- **THEN** each push after the third reports a drop without a wait, and the queue holds the frames 97, 98 and 99
+
+#### Scenario: Frame arrival latency
+- **WHEN** frames with a driver timestamp arrive 4 ms and 5 ms after their frame time, and a frame without a driver timestamp arrives (`crates/oosst-station/src/camera/frame_time.rs`, `crates/oosst-station/src/perf.rs`)
+- **THEN** the arrival histogram counts the two timed frames in the 0.5 ms bins 8 and 10 and not the third, and the `perf` channel sends `lat_arrival_ms` with p50 and p95 over the last 5 s

@@ -370,7 +370,7 @@ A valid announcement and a sensor frame get `error` `not_implemented`. Other cli
   - `cap_fps`, `proc_fps`: captured and processed frames per second of the selected camera over the last 5 s. The value is `null` without a camera and in the first message.
   - `drops`: dropped frames over the last 60 s. These are driver gaps, pipeline drops, decode errors, backpressure drops, preview errors and frames that the tracker did not get. `drops_total` is the count since the camera pipeline started.
   - `lat_capture_ms` `{p50, p95, samples}`: the time from the frame time to the `aim` message of the session actor, over the last 5 s of camera samples. The value is `null` without camera samples.
-  - `lat_arrival_ms`: always `null`. The station does not keep the arrival time of each frame yet.
+  - `lat_arrival_ms`: the arrival time minus the frame time of the frames with a driver timestamp, over the last 5 s: `{p50, p95, samples}` (*2026-11-27*, FR-CAP-003). The vision thread counts each frame in a lock-free histogram of 64 bins of 0.5 ms (the last bin holds 31.5 ms and more; the camera performance document has `arrival_latency_bins` and `arrival_latency_bin_us`). A percentile is the upper edge of its bin. `null` when no frame in the window has a driver timestamp.
   - `cpu_pct`: the CPU time of the station process over the last second, in percent of one core. The value is `null` on platforms other than Linux and in the first message.
   - `tracking` `{valid, expected, pct}`: tracking quality over the last 10 s (FR-TRK-005). It is valid tracker samples over processed tracker frames. The value is `null` without a camera.
 - When the camera pipeline starts again, its counters go back to zero. The windows then start again.

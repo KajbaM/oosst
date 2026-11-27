@@ -85,6 +85,32 @@ impl LatencyWindow {
     }
 }
 
+/// The median and the 95th percentile of a histogram with bins of
+/// `bin_us`, ms. A percentile is the upper edge of its bin, so the value is
+/// never below the true one. `None` without counts.
+pub fn histogram_latency(counts: &[u64], bin_us: u64) -> Option<Latency> {
+    let total: u64 = counts.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let rank = |fraction: f64| {
+        let wanted = (fraction * total as f64).ceil().max(1.0) as u64;
+        let mut seen = 0;
+        for (index, count) in counts.iter().enumerate() {
+            seen += count;
+            if seen >= wanted {
+                return (index as u64 + 1) as f64 * bin_us as f64 / 1000.0;
+            }
+        }
+        counts.len() as f64 * bin_us as f64 / 1000.0
+    };
+    Some(Latency {
+        p50: rank(0.5),
+        p95: rank(0.95),
+        samples: usize::try_from(total).unwrap_or(usize::MAX),
+    })
+}
+
 /// The cumulative camera counters of one tick.
 #[derive(Clone, Copy, Debug)]
 struct Counters {
@@ -96,6 +122,8 @@ struct Counters {
     /// Valid tracker samples and processed tracker frames.
     valid: u64,
     tracked: u64,
+    /// The cumulative arrival latency histogram (FR-CAP-003).
+    arrival: [u64; crate::camera::ARRIVAL_BINS],
 }
 
 impl Counters {
@@ -120,6 +148,18 @@ impl Counters {
                 + count(tracker, "dropped_frames"),
             valid: count(tracker, "valid"),
             tracked: count(tracker, "processed"),
+            arrival: {
+                let mut bins = [0; crate::camera::ARRIVAL_BINS];
+                for (bin, value) in bins.iter_mut().zip(
+                    performance["arrival_latency_bins"]
+                        .as_array()
+                        .into_iter()
+                        .flatten(),
+                ) {
+                    *bin = value.as_u64().unwrap_or(0);
+                }
+                bins
+            },
         })
     }
 
@@ -199,14 +239,24 @@ impl PerfWindow {
                 newest.tracked - base.tracked,
             )
         });
+        // Frame arrival minus frame time over the rate window (FR-CAP-003).
+        let arrival = newest.and_then(|newest| {
+            let base = self.baseline(&newest, RATE_WINDOW)?;
+            let delta: Vec<u64> = newest
+                .arrival
+                .iter()
+                .zip(base.arrival)
+                .map(|(now, before)| now.saturating_sub(before))
+                .collect();
+            histogram_latency(&delta, crate::camera::ARRIVAL_BIN_US)
+        });
         json!({
             "cap_fps": rate(|counters| counters.captured),
             "proc_fps": rate(|counters| counters.processed),
             "drops": drops,
             "drops_total": newest.map(|newest| newest.drops),
             "lat_capture_ms": latency,
-            // The station does not keep the frame arrival time per sample yet.
-            "lat_arrival_ms": null,
+            "lat_arrival_ms": arrival,
             "cpu_pct": cpu_pct,
             "tracking": tracking,
         })
@@ -372,6 +422,36 @@ mod tests {
             none["cap_fps"].is_null() && none["drops"].is_null(),
             "{none}"
         );
+    }
+
+    #[test]
+    fn fr_cap_003_arrival_latency_from_the_histogram_window() {
+        // Upper bin edges: 60 frames in bin 4 (2.0–2.5 ms), 40 in bin 9.
+        let mut counts = vec![0_u64; 64];
+        counts[4] = 60;
+        counts[9] = 40;
+        let latency = histogram_latency(&counts, 500).expect("latency");
+        assert_eq!((latency.p50, latency.p95, latency.samples), (2.5, 5.0, 100));
+        assert!(histogram_latency(&[0; 64], 500).is_none());
+
+        // The perf message takes the difference over the 5 s rate window.
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let with_bins = |captured: u64, bin: usize, count: u64| {
+            let mut doc = performance(captured, 0, 0, 0);
+            let mut bins = vec![0_u64; 64];
+            bins[bin] = count;
+            // Old frames in bin 30 stay in the cumulative counts.
+            bins[30] = 500;
+            doc["arrival_latency_bins"] = json!(bins);
+            doc
+        };
+        let mut window = PerfWindow::default();
+        let first = window.message(at(0), Some(&with_bins(0, 6, 0)), None, None);
+        assert!(first["lat_arrival_ms"].is_null(), "{first}");
+        let next = window.message(at(1), Some(&with_bins(100, 6, 100)), None, None);
+        assert_eq!(next["lat_arrival_ms"]["p50"], 3.5, "{next}");
+        assert_eq!(next["lat_arrival_ms"]["samples"], 100);
     }
 
     #[test]

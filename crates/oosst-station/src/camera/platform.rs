@@ -964,13 +964,9 @@ fn stream_pipeline(
                 let sequence = u64::from(frame.sequence);
                 // Mid-exposure driver time, else the arrival time with the
                 // fallback counted (FR-CAP-003).
-                let time = frame_time(
-                    frame.stamp,
-                    frame.exposure_us,
-                    driver_origin_us,
-                    session_us(started_at, frame.arrived_at),
-                );
-                counters.count_frame_time(&time);
+                let arrival_us = session_us(started_at, frame.arrived_at);
+                let time = frame_time(frame.stamp, frame.exposure_us, driver_origin_us, arrival_us);
+                counters.count_frame_time(&time, arrival_us);
                 // `record-raw` (FR-DATA-009): a copy of the frame as captured
                 // goes to the bounded recorder queue; it never waits (A4).
                 if let Some(tap) = settings.recorder.load().as_ref() {
