@@ -4,6 +4,7 @@
 //! decision timing rule. Everything here is pure (A1); the station feeds
 //! samples, host timestamps and camera context.
 
+pub mod channels;
 pub mod clock;
 pub mod context;
 pub mod dsp;

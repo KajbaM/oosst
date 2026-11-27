@@ -32,6 +32,8 @@ mic ─▶ capture adapter ─▶ ring buffer (5 s) ─▶ high-pass ─▶ enve
 | Processing | System audio effects (AGC, noise suppression, echo cancellation) must be **off** where the OS or API allows it. |
 | Timestamps | Each period carries the host-clock capture time of its first sample: cpal `InputCallbackInfo::timestamp().capture`, ALSA `snd_pcm_status` htimestamp, or WASAPI `GetBuffer` QPC position. |
 
+*Implementation (2026-11-27, FR-CAP-010):* the station opens the native input with 2 channels; miniaudio copies a mono input to both. The audio callback runs `oosst_core::audio::channels::ChannelSelector`. `max` sums the squares of each channel in blocks of 0.1 s and takes the channel with the larger sum over the last 20 blocks (2 s). The choice changes only at a block end, and a tie keeps the lower channel. `mix` takes the mean of the channels. The mode is read from the settings for each callback, so a change applies at once. The audio status has `input_channels`, `channel_mode` and `selected_channel`; Settings → Microphone shows the choice of a stereo input. The simulated microphone is mono.
+
 ### 2.1 Audio clock model
 The adapter maintains a linear mapping from sample index n to the session clock:
 

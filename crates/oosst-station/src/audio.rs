@@ -24,9 +24,9 @@ mod input;
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
 use oosst_core::audio::{
-    clock::ClockStats, fingerprint::Fingerprint, onset::DetectorStats, peak_dbfs, AudioClock,
-    Candidate, Features, FireMode, OnsetConfig, OnsetDetector, PeakHold, SnippetStatus,
-    ThresholdSettings, PEAK_HOLD_WINDOW_US,
+    channels::ChannelSelector, clock::ClockStats, fingerprint::Fingerprint, onset::DetectorStats,
+    peak_dbfs, AudioClock, Candidate, Features, FireMode, OnsetConfig, OnsetDetector, PeakHold,
+    SnippetStatus, ThresholdSettings, PEAK_HOLD_WINDOW_US,
 };
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde::{Deserialize, Serialize};
@@ -210,6 +210,10 @@ struct AudioRun {
     opened: AtomicBool,
     /// µs after `epoch` of the newest audio (for the detection time).
     last_data_us: AtomicI64,
+    /// Channels of the opened input and the channel that `audio.channel_mode`
+    /// `max` uses (docs/09 §2). The simulated microphone has 1 channel.
+    input_channels: AtomicU32,
+    selected_channel: AtomicU32,
 }
 
 impl AudioRun {
@@ -244,6 +248,8 @@ impl AudioRun {
             input: RwLock::new(None),
             opened: AtomicBool::new(false),
             last_data_us: AtomicI64::new(i64::MIN),
+            input_channels: AtomicU32::new(1),
+            selected_channel: AtomicU32::new(0),
         }
     }
 }
@@ -553,6 +559,11 @@ impl AudioService {
             "config":AudioConfig::from_settings(&run.config.device_id, run.config.fire_mode, &settings),
             "fire_mode":run.config.fire_mode,
             "sample_rate":run.sample_rate.load(Ordering::Relaxed), "channels":1,
+            // The stereo-to-mono step (docs/09 §2): the input channels,
+            // the mode and the channel that `max` uses.
+            "input_channels":run.input_channels.load(Ordering::Relaxed),
+            "channel_mode":settings.audio.channel_mode,
+            "selected_channel":run.selected_channel.load(Ordering::Relaxed),
             // Requested device buffer (NFR-LAT-003).
             "requested_buffer_us": requested_buffer_us(),
             "captured_samples":run.captured.load(Ordering::Relaxed),
@@ -1281,6 +1292,9 @@ impl PeriodSink {
 pub const CAPTURE_RATE: u32 = 48_000;
 pub const PERIOD_FRAMES: u32 = 256;
 pub const PERIODS: u32 = 3;
+/// Mono frames per stereo-to-mono step in the audio callback. The buffer is
+/// allocated before the device starts.
+const MONO_CHUNK: usize = 1024;
 
 /// The requested device buffer, µs.
 pub fn requested_buffer_us() -> u64 {
@@ -1310,23 +1324,41 @@ fn open_native(
         config.capture_mut().set_device_id(Some(device));
     }
     config.capture_mut().set_format(Format::F32);
-    config.capture_mut().set_channels(1);
+    // Two channels: a stereo input gives both, and miniaudio copies a mono
+    // input to both. The callback makes one channel with
+    // `audio.channel_mode` (docs/09 §2).
+    config.capture_mut().set_channels(2);
     config.set_sample_rate(CAPTURE_RATE);
     config.set_period_size_in_frames(PERIOD_FRAMES);
     config.set_periods(PERIODS);
     // Host time of each period's first sample (docs/09 §2), for the clock
     // model. miniaudio gives no driver timestamp, so it is the callback
     // arrival time minus the period duration.
+    let mut selector = ChannelSelector::new(CAPTURE_RATE);
+    let mut mono = vec![0.0_f32; MONO_CHUNK];
+    let channel_run = Arc::clone(run);
     config.set_data_callback(move |device, _output, input| {
         let values = input.as_samples::<f32>();
+        let channels = (device.capture().channels() as usize).max(1);
         let rate = u64::from(device.sample_rate().max(1));
         let arrived = Instant::now();
-        let first_at = arrived
-            .checked_sub(Duration::from_nanos(
-                values.len() as u64 * 1_000_000_000 / rate,
-            ))
+        let frames = values.len() / channels;
+        let mut first_at = arrived
+            .checked_sub(Duration::from_nanos(frames as u64 * 1_000_000_000 / rate))
             .unwrap_or(arrived);
-        sink.push(values, first_at);
+        // `ArcSwap::load` takes no lock (A4).
+        let mode = channel_run.settings.load().audio.channel_mode;
+        for chunk in values.chunks(MONO_CHUNK * channels) {
+            let written = selector.mono_into(chunk, channels, mode, &mut mono);
+            sink.push(&mono[..written], first_at);
+            first_at += Duration::from_nanos(written as u64 * 1_000_000_000 / rate);
+        }
+        channel_run
+            .selected_channel
+            .store(selector.selected() as u32, Ordering::Relaxed);
+        channel_run
+            .input_channels
+            .store(channels as u32, Ordering::Relaxed);
     });
     let stop_run = Arc::clone(run);
     config.set_stop_callback(move |_device| {

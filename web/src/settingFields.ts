@@ -197,6 +197,10 @@ export const SETTINGS_FORM_GROUPS = [
     ],
   },
   {
+    id: 'audioInput',
+    paths: ['audio.channel_mode'],
+  },
+  {
     id: 'recording',
     paths: ['trace.post_shot_ms', 'trace.trace_gap_ms', 'trace.trace_min_duration_ms', 'trace.store_nonshot'],
   },

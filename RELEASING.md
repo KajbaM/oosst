@@ -28,6 +28,7 @@ Do the hardware checklist of [docs/19 §8](oosst-spec/docs/19-testing-and-qualit
 | Install and first run | Follow `docs/user/install/linux.md` on a clean machine. The browser opens OOSST. |
 | Quick start | A person who has not used OOSST follows `docs/user/quick-start.md` without help. |
 | Upgrade | Install over the previous release; the library migrates and keeps all sessions. |
+| Stereo microphone | Open a stereo input. Speak near one side: Settings → Microphone shows "STEREO · CHANNEL n" of that side within 2 s. Set "Channel of a stereo input" to the mean: it shows "2 CHANNELS MIXED". A dry-fire shot is detected in both modes (`audio.channel_mode`, docs/09 §2). |
 
 ## Hardware matrix
 

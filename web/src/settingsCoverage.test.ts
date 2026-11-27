@@ -116,7 +116,6 @@ const LENS_CALIBRATION =
  * out of this list when a control for it is added (the test refuses both).
  */
 const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
-  'audio.channel_mode': gap(NOT_READ),
   'calibration.hole_detection.enabled': gap(`Hole detection is not implemented. ${NOT_READ}`),
   'calibration.hole_detection.k': gap(`Hole detection is not implemented. ${NOT_READ}`),
   'calibration.hole_detection.lambda': gap(`Hole detection is not implemented. ${NOT_READ}`),

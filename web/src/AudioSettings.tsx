@@ -8,6 +8,7 @@ import EnvelopePlot from './EnvelopePlot';
 import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
+import SettingsForm from './SettingsForm';
 
 interface AudioInput {
   id: string;
@@ -36,6 +37,10 @@ interface AudioStatus {
   running: boolean;
   config: AudioConfig;
   sample_rate?: number;
+  /** The stereo-to-mono step (docs/09 §2). */
+  input_channels?: number;
+  channel_mode?: 'max' | 'mix';
+  selected_channel?: number;
   level_dbfs?: number;
   peak_hold_dbfs?: number;
   peak_hold_window_ms?: number;
@@ -392,6 +397,13 @@ export default function AudioSettings() {
         </div>
         <strong>{t('unit.dbfsValue', { value: formatDbfs(level) })}</strong>
         <span>{t('audio.hzMono', { rate: status?.sample_rate ?? 0 })}</span>
+        {status?.running && (status.input_channels ?? 1) > 1 && (
+          <span data-testid="audio-channel-choice">
+            {status.channel_mode === 'mix'
+              ? t('audio.channelsMixed', { channels: status.input_channels ?? 2 })
+              : t('audio.channelLouder', { channel: (status.selected_channel ?? 0) + 1 })}
+          </span>
+        )}
       </div>
       <div className="audio-candidate-track" aria-label={t('audio.soundCandidates')}>
         {dots.map((dot) => (
@@ -490,6 +502,7 @@ export default function AudioSettings() {
           reloadConfig.current = true;
         }}
       />
+      <SettingsForm group="audioInput" />
       {(error || status?.error) && (
         <div className="settings-warning" role="alert">
           {error || status?.error}

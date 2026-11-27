@@ -207,6 +207,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `oosst-spec/docs
 - **WHEN** the audio worker gets periods stamped 2 ms late with ±0.3 ms jitter (`crates/oosst-station/src/audio_tests.rs`)
 - **THEN** sample 48 000 maps to 1 002 000 µs within 50 µs, and the published residual is below 400 µs
 
+#### Scenario: Stereo input to one channel
+- **WHEN** a stereo input has a louder right channel, and `audio.channel_mode` is `max` or `mix` (`crates/oosst-core/src/audio/channels.rs`, `RELEASING.md`)
+- **THEN** `max` uses the right channel after the first 0.1 s block and follows the higher RMS of the last 2 s; `mix` uses the mean; a mono input passes unchanged; the audio status shows the input channels, the mode and the selected channel
+
 ### Requirement: FR-CAP-011 Simulator camera and microphone devices driven by scenario files
 With `--simulate <scenario.json>` the station SHALL replace the cameras and the microphones with one simulated camera `oosst-sim-camera` and one simulated microphone `oosst-sim-microphone`, driven by the scenario file. Real devices SHALL be hidden. The simulated devices SHALL feed the real pipeline, SHALL take mode and control changes, and SHALL accept injected faults.
 

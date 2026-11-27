@@ -10,7 +10,7 @@ interface AppDoc {
   };
 }
 
-test('FR-SHOT-004 FR-SET-003 noise floor, candidate dots and gate settings per fire mode', async ({
+test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate settings per fire mode', async ({
   page,
   request,
 }) => {
@@ -25,6 +25,10 @@ test('FR-SHOT-004 FR-SET-003 noise floor, candidate dots and gate settings per f
     running: true,
     config,
     sample_rate: 48000,
+    // FR-CAP-010: a stereo input; `max` uses the louder second channel.
+    input_channels: 2,
+    channel_mode: 'max',
+    selected_channel: 1,
     level_dbfs: -60,
     peak_hold_dbfs: -12,
     max_dbfs: -12,
@@ -53,6 +57,10 @@ test('FR-SHOT-004 FR-SET-003 noise floor, candidate dots and gate settings per f
   await page.route('**/api/v1/audio', (route) => route.fulfill({ json: status }));
   await page.goto('/');
   await page.getByRole('tab', { name: 'Settings' }).click();
+
+  // FR-CAP-010 (docs/09 §2): the channel choice of the stereo input.
+  await expect(page.getByTestId('audio-channel-choice')).toHaveText('STEREO · CHANNEL 2');
+  await expect(page.getByLabel('Channel of a stereo input')).toBeVisible();
 
   // docs/09 §9: noise floor, effective trigger and candidate dots.
   await expect(page.getByTestId('audio-noise-floor-marker')).toBeAttached();
