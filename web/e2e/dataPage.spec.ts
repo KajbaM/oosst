@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
  * so the shared library keeps its sessions; the station behaviour has its
  * own test (`crates/oosst-station/tests/data_page.rs`).
  */
-test('FR-SET-009 data page shows backups, backs up, restores and deletes after confirmation', async ({
+test('FR-SET-009 NFR-REL-006 data page shows backups, backs up, restores and deletes after confirmation', async ({
   page,
 }) => {
   const writes: string[] = [];

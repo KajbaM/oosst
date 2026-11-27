@@ -265,7 +265,7 @@ async function scheduledCues(page: Page): Promise<Map<string, { stationUs: numbe
   return new Map(items.map((item) => [item.key, { stationUs: item.stationUs, epochMs: item.epochMs }]));
 }
 
-test('FR-MOD-004 two clients schedule one cue within 20 ms', async ({ browser, request }) => {
+test('FR-MOD-004 NFR-LAT-006 two clients schedule one cue within 20 ms', async ({ browser, request }) => {
   test.setTimeout(90_000);
   const preset = await importPreset(request, 'Short cues', [shortCueSeries]);
   const contexts = await Promise.all([browser.newContext(), browser.newContext()]);

@@ -10,9 +10,9 @@ The system SHALL satisfy this requirement: A first-time user completes hardware 
 
 Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
 
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+#### Scenario: First setup by a new user
+- **WHEN** a person who has not used OOSST connects the camera and the microphone and completes the calibration wizard with the in-app texts only (`RELEASING.md`, check "First setup")
+- **THEN** the person is done in 20 minutes or less, and the tester notes each step with a stop of more than 1 minute
 
 ### Requirement: NFR-USA-002 The Live view in Distance mode is readable at 3 m
 The Live view in Distance mode SHALL be readable at 3 m. The last score SHALL use digits of 72 px or larger on a 15″ 1080p screen.

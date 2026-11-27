@@ -927,7 +927,9 @@ test('FR-LIVE-002 FR-DET-011 trace smoothing redraws the trace from the core', a
   await expect(canvas).toHaveAttribute('data-trace-points', '151');
 });
 
-test('E2E-17 custom colour-interval preset and the CVD palette recolour the trace', async ({ page }) => {
+test('E2E-17 NFR-USA-004 custom colour-interval preset and the CVD palette recolour the trace', async ({
+  page,
+}) => {
   // The mock sends on the socket of the current page, also after the reload.
   const mock = await mockLive(page);
   await openLive(page);

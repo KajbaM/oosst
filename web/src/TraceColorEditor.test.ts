@@ -127,7 +127,7 @@ describe('FR-PAR-002 custom colour-interval editor', () => {
     expect(saved()).toBeUndefined();
   });
 
-  it('fr_par_002_the_cvd_palette_offers_only_safe_colours', async () => {
+  it('fr_par_002_nfr_usa_004_the_cvd_palette_offers_only_safe_colours', async () => {
     await render(true);
     const options = Array.from(container.querySelectorAll('datalist option')).map((item) =>
       item.getAttribute('value'),

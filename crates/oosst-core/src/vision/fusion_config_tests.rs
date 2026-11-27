@@ -239,7 +239,7 @@ fn fr_det_005_every_fusion_configuration_finds_a_synthetic_disk() {
 }
 
 #[test]
-fn fr_det_005_stats_count_runs_hits_and_time_and_reset() {
+fn fr_det_005_fr_det_014_stats_count_runs_hits_and_time_and_reset() {
     let image = blank();
     let frame = image.frame();
     let d3 = candidate(Method::D3, 12.0, 13.0, 5.0, 0.7);

@@ -206,7 +206,7 @@ fn fr_shot_004_at_shot_05_second_click_within_refractory() {
 /// (thumps, rustle and a reload click while not aiming). Only own shots
 /// are accepted; every other candidate has its reason.
 #[test]
-fn fr_shot_004_corpus_session_with_neighbours_and_handling() {
+fn fr_shot_004_nfr_acc_007_corpus_session_with_neighbours_and_handling() {
     for rate in RATES {
         let mut signal = synth::pink_noise(rate, 32.0, -60.0, 10);
         let mut own = Vec::new();
@@ -344,7 +344,7 @@ fn fr_shot_001_corpus_noise_bed_adapts_the_threshold() {
 /// Corpus: a fingerprint trained on 5 own shots rejects a neighbour of the
 /// same level but a different sound (G6), even with G5 off.
 #[test]
-fn fr_shot_005_corpus_fingerprint_rejects_a_different_sound() {
+fn fr_shot_005_nfr_acc_007_corpus_fingerprint_rejects_a_different_sound() {
     for rate in RATES {
         let mut training = synth::pink_noise(rate, 6.0, -65.0, 15);
         for k in 0..5 {

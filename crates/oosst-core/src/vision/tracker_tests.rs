@@ -415,7 +415,7 @@ fn fr_det_009_one_frame_impostor_30px_away_never_appears_in_output() {
 }
 
 #[test]
-fn fr_det_008_each_gate_rejects_with_its_reason_flag() {
+fn fr_det_008_fr_det_014_each_gate_rejects_with_its_reason_flag() {
     let mut run = Run::new(config(LOCKED, true));
     let track = |run: &mut Run, n: usize| {
         for _ in 0..n {

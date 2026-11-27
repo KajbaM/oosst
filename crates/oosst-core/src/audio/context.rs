@@ -307,7 +307,7 @@ mod tests {
 
     /// AT-SHOT-09: a bang without recoil motion (neighbour) → no_recoil.
     #[test]
-    fn fr_shot_004_at_shot_09_no_recoil_without_motion() {
+    fn fr_shot_004_nfr_acc_007_at_shot_09_no_recoil_without_motion() {
         let samples = steady(200_000);
         let evidence = motion_evidence(&samples, 0, params());
         assert!(!evidence.confirmed(), "{evidence:?}");
@@ -320,7 +320,7 @@ mod tests {
     /// AT-SHOT-10: recoil throws the target out of the frame 8 ms after
     /// t_shot → accepted by G7 condition (b).
     #[test]
-    fn fr_shot_004_at_shot_10_target_leaving_the_frame_confirms_recoil() {
+    fn fr_shot_004_nfr_acc_007_at_shot_10_target_leaving_the_frame_confirms_recoil() {
         // Frames at −500..0 ms valid; from 8 ms on the frames are rejected
         // (no candidate) or not delivered at all.
         let mut samples = steady(0);

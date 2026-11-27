@@ -111,7 +111,7 @@ fn fr_par_002_custom_interval_recolours_the_samples_before_the_shot() {
 }
 
 #[test]
-fn fr_par_002_cvd_palette_colours_every_mode_from_the_safe_palette() {
+fn fr_par_002_nfr_usa_004_cvd_palette_colours_every_mode_from_the_safe_palette() {
     for (mode, trace_colors) in [
         ("time", None),
         ("time", Some(custom())),
@@ -154,7 +154,7 @@ fn fr_par_002_cvd_palette_colours_every_mode_from_the_safe_palette() {
 }
 
 #[test]
-fn fr_live_002_on_target_glow_only_inside_the_ten_zone() {
+fn fr_live_002_fr_live_008_on_target_glow_only_inside_the_ten_zone() {
     let mut trace = LiveTrace::default();
     trace.push(0.0, 0.0, 0, 1);
     trace.push(0.5, 0.0, 10_000, 2);

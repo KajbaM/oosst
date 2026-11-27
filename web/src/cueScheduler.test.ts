@@ -65,7 +65,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('cue scheduler (FR-MOD-004, docs/12 §3.3)', () => {
-  it('fr_mod_004_cue_time_uses_the_clock_offset', () => {
+  it('fr_mod_004_nfr_lat_006_cue_time_uses_the_clock_offset', () => {
     // docs/17 §3.9: client time = t_us + session_offset_us − offset.
     expect(sessionToClientMs(2_000_000, 500_000, 1_000_000)).toBe(1500);
     const { stream, pong, setNow } = connectedStream(() => undefined);
@@ -87,7 +87,7 @@ describe('cue scheduler (FR-MOD-004, docs/12 §3.3)', () => {
     stream.stop();
   });
 
-  it('fr_mod_004_cue_is_rescheduled_when_the_offset_changes', () => {
+  it('fr_mod_004_nfr_lat_006_cue_is_rescheduled_when_the_offset_changes', () => {
     let scheduler: CueScheduler | null = null;
     const { stream, pong, now } = connectedStream(() => scheduler?.clockChanged());
     pong(1_000_000, 2_000_000, 20_000, 500_000);

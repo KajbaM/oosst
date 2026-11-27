@@ -1902,7 +1902,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_set_004_detection_snapshot_reports_the_chosen_methods_and_their_cost() {
+    fn fr_set_004_fr_det_014_detection_snapshot_reports_the_chosen_methods_and_their_cost() {
         let mut luma = vec![220u8; 96 * 96];
         for row in 0..96i32 {
             for column in 0..96i32 {

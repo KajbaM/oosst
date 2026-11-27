@@ -44,7 +44,7 @@ async fn action(port: u16, name: &str) -> (u16, Value) {
 }
 
 #[tokio::test]
-async fn fr_set_009_fr_data_006_backup_delete_restore_and_open_session_refusal() {
+async fn fr_set_009_fr_data_006_nfr_rel_006_backup_delete_restore_and_open_session_refusal() {
     let folder = folder("data-page");
     let station = start(&folder, &["--simulate", SHOTS]).await;
     let port = station.port;

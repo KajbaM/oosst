@@ -1248,7 +1248,9 @@ test('FR-DET-005 detection methods panel round-trips the detector settings', asy
   });
 });
 
-test('FR-SET-004 detection methods panel shows the measured cost per detector', async ({ page }) => {
+test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per detector', async ({
+  page,
+}) => {
   const deviceId = 'detection-cost-fixture';
   await page.route('**/api/v1/settings', (route) =>
     route.fulfill({

@@ -73,7 +73,7 @@ function luminance(value: string): number {
 }
 
 describe('FR-UI-006 text contrast', () => {
-  it('fr_ui_006_text_tokens_reach_4_5_to_1_in_both_themes', () => {
+  it('fr_ui_006_nfr_usa_004_text_tokens_reach_4_5_to_1_in_both_themes', () => {
     const theme = readFileSync(join(here, 'theme.css'), 'utf8');
     const styles = readFileSync(join(here, 'styles.css'), 'utf8');
     const aliases = new Map(

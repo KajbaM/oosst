@@ -187,7 +187,8 @@ mod tests {
     }
 
     #[test]
-    fn fr_set_009_fr_data_006_nfr_inst_003_prune_keeps_seven_automatic_and_every_manual() {
+    fn fr_set_009_fr_data_006_nfr_inst_003_nfr_rel_006_prune_keeps_seven_automatic_and_every_manual(
+    ) {
         let dir = std::env::temp_dir().join(format!("oosst-backup-prune-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(dir.join("backups")).expect("folder");
         for day in 1..=9 {
