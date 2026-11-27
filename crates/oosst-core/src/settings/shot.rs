@@ -206,9 +206,6 @@ pub struct ShotSettings {
     pub confirm_speed_mm_s: f64,
     pub gates: FireModeGates,
     pub delay_us: FireModeDelays,
-    /// Ballistic lead ("ballistic lead coefficient", Q-PAR-1); 0 = off.
-    #[schemars(range(min = 0.0, max = 50.0))]
-    pub velocity_lead_ms: f64,
 }
 
 impl Default for ShotSettings {
@@ -219,7 +216,6 @@ impl Default for ShotSettings {
             confirm_speed_mm_s: 300.0,
             gates: FireModeGates::default(),
             delay_us: FireModeDelays::default(),
-            velocity_lead_ms: 0.0,
         }
     }
 }

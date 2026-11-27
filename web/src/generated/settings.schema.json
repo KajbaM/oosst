@@ -1669,14 +1669,6 @@
           "maximum": 5000,
           "minimum": 0,
           "type": "integer"
-        },
-        "velocity_lead_ms": {
-          "default": 0.0,
-          "description": "Ballistic lead (\"ballistic lead coefficient\", Q-PAR-1); 0 = off.",
-          "format": "double",
-          "maximum": 50.0,
-          "minimum": 0.0,
-          "type": "number"
         }
       },
       "type": "object",
@@ -2487,8 +2479,7 @@
             "G7": false
           }
         },
-        "min_tracking_before_ms": 300,
-        "velocity_lead_ms": 0.0
+        "min_tracking_before_ms": 300
       }
     },
     "station": {

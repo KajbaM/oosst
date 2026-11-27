@@ -137,7 +137,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'lens.focal_px': gap(LENS_CALIBRATION),
   'lens.k1': gap(LENS_CALIBRATION),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
-  'shot.velocity_lead_ms': gap(NOT_READ),
 };
 
 /** The keys of the controls that a field list makes, by module. */

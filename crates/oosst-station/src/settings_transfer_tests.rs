@@ -93,3 +93,15 @@ fn fr_set_011_device_ids_stay_on_their_computer() {
     let plan = plan_ok(&file, &base);
     assert_eq!(plan.diff, json!({}));
 }
+
+/// Q-PAR-1: an exported file with the retired `shot.velocity_lead_ms`
+/// imports with its other values (A12).
+#[test]
+fn fr_set_011_import_with_a_retired_key_keeps_the_other_values() {
+    let plan = plan_ok(
+        &json!({"shot": {"velocity_lead_ms": 12.0, "confirm_window_ms": 80}}),
+        &Settings::default(),
+    );
+    assert_eq!(plan.diff["shot"]["confirm_window_ms"], 80);
+    assert!(!plan.diff.to_string().contains("velocity_lead_ms"));
+}

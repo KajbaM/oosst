@@ -422,3 +422,34 @@ fn nfr_main_007_legacy_classic_preset_value_still_loads() {
         serde_json::from_value(serde_json::json!({"display": {"trace_color_preset": "neon"}}));
     assert!(unknown.is_err());
 }
+
+/// Q-PAR-1 (2026-11-27): `shot.velocity_lead_ms` is retired. A document with
+/// it loads after `strip_retired`; the schema no longer lists it (A12).
+#[test]
+fn fr_set_001_retired_keys_are_stripped_and_not_in_the_schema() {
+    let mut document = serde_json::json!({
+        "shot": {"velocity_lead_ms": 12.0, "confirm_window_ms": 80},
+        "kf": {"q": 40.0}
+    });
+    let removed = strip_retired(&mut document);
+    assert_eq!(
+        removed,
+        vec![("shot.velocity_lead_ms".to_owned(), serde_json::json!(12.0))]
+    );
+    assert_eq!(
+        document,
+        serde_json::json!({"shot": {"confirm_window_ms": 80}, "kf": {"q": 40.0}})
+    );
+    let settings = Settings::default().apply_patch(&document).expect("valid");
+    assert_eq!(settings.shot.confirm_window_ms, 80);
+    // Without the key, nothing changes.
+    let mut plain = serde_json::json!({"kf": {"q": 40.0}});
+    assert!(strip_retired(&mut plain).is_empty());
+    assert_eq!(plain, serde_json::json!({"kf": {"q": 40.0}}));
+    assert!(strip_retired(&mut serde_json::json!(null)).is_empty());
+    // The schema has no velocity lead.
+    assert!(!Settings::schema().to_string().contains("velocity_lead_ms"));
+    // Without the strip, the key is refused (deny_unknown_fields).
+    let unstripped = serde_json::json!({"shot": {"velocity_lead_ms": 12.0}});
+    assert!(Settings::default().apply_patch(&unstripped).is_err());
+}

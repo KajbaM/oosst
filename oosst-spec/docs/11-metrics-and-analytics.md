@@ -150,8 +150,8 @@ Implementation rules (`core.release`):
 - `shift_best_tenths` is the best decimal score in integer tenths (A16). A tie goes to the Δ nearest to 0. Without a scored point, both shift values are `null`.
 - `release_quality` uses the weights of `metrics.release_quality_weights` and the ring width w of the shot's target.
 
-### 3.3 Ballistic lead (optional, "ballistic lead coefficient")
-Some commercial trainers can shift the simulated impact along the barrel velocity at the release (a "ballistic lead coefficient", default 12, unit not documented). OOSST offers `shot.velocity_lead_ms` (default **0**, off): `P_impact = P_s + v(t_s) · lead`. When it is non-zero, both P_s and P_impact are stored, and scoring uses P_impact. This is open question Q-PAR-1.
+### 3.3 Ballistic lead ("ballistic lead coefficient")
+Some commercial trainers have a "ballistic lead coefficient" (default 12, unit not documented). It is the time from the click to the pellet exit: the lock time and the barrel time (Q-PAR-1, decided 2026-11-27). OOSST models this time with `shot.delay_us.<fire_mode>`: the shot position is the recorded trace at the click time plus the delay (`09` §6.1). FR-PAR-014 changes the delay after the session. There is no separate lead setting: the former lead setting is removed, and the station removes it from a stored settings document.
 
 ### 3.4 Non-shot episodes (holds without a shot)
 For every stored non-shot episode, the §3.1 metrics are computed over its last C ms (and over its whole duration). Its duration is also reported. The *hold drill* preset (`12` §5) uses these.

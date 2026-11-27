@@ -86,7 +86,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 | Advice: re-calibrate rather than correct if the group is outside ring 8 | Warning when the correction exceeds the ring-8 radius (FR-PAR-012) | v1 |
 | "Coincide grouping with the centre of the target" | Display toggle "Centre on MPI" (FR-REP-006) and MPI zeroing (FR-CAL-010) | v1 |
 | Shot-moment time shift (what-if) | `shot.delay_us`, plus the Shift graph (FR-PAR-005) | v1 |
-| F coefficient (ballistic lead, default 12) | `shot.velocity_lead_ms` (optional, default off) (FR-PAR-013) | v1 (C) |
+| F coefficient (ballistic lead, default 12) | `shot.delay_us.<fire_mode>`: the click-to-exit time with the recorded trace (FR-PAR-014, Q-PAR-1) | v1 |
 | Bullet dispersion (what-if) | Probability graph σ_ammo (FR-PAR-005) | v1 (S) |
 
 ## 7. Analysis graphs
@@ -147,7 +147,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 | FR-PAR-010 | Target print option **"plain black disc"** (no ring lines or numbers inside the black area), recommended for detection robustness. Ring lines outside the black stay optional. | M | M8 | 13 §9 |
 | FR-PAR-011 | Expose the camera's power-line-frequency control. Detect brightness modulation (frame-to-frame mean-intensity oscillation at 100/120 Hz aliases) and warn about flickering light. | S | M6 | 06 §5.3 |
 | FR-PAR-012 | Warn when a correction moves shots by more than the ring-8 scoring radius: suggest re-running calibration instead. | S | M6 | 10 §6.6 |
-| FR-PAR-013 | Optional ballistic velocity lead (`shot.velocity_lead_ms`, default 0). | C | M8 | 11 §3.3 |
+| FR-PAR-013 | *Removed 2026-11-27 (Q-PAR-1):* the ballistic lead is the click-to-exit time, which `shot.delay_us` models (FR-PAR-014). | — | — | 11 §3.3 |
 | FR-PAR-014 | Shift what-if per session: `shot.delay_us` adjustable after the fact, with recompute and audit. | S | M8 | 09 §6.1 |
 | FR-PAR-015 | PDF report with selectable sections: all shots on one target, general info, series with shot details, each graph. | S | M8 | 13 §8 |
 | FR-PAR-019 | Station **lane / firing-point** name and number, shown in the UI and stored with sessions (prepares for multi-station). | S | M7 | 14 §7 |

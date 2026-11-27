@@ -155,7 +155,6 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `metrics.speed_smoothing_ms` | int | 20 | 0–100 | Session | L |
 | `metrics.followthrough_ms` | int | 500 | 100–1500 | Session | L |
 | `metrics.release_quality_weights` | object | `11` §3.2 | | App | L |
-| `shot.velocity_lead_ms` | number | 0 (off) | 0–50 | Equip | L |
 | `analysis.probability.sigma_ammo_mm` | number | 0 | 0–20 | Client | L |
 | `analysis.probability.samples` | int | 10000 | 1000–100000 | Client | L |
 | `analysis.moving_average_window` | int | 5 | 2–20 | Client | L |

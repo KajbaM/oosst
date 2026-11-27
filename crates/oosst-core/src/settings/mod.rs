@@ -249,6 +249,34 @@ fn split(
 /// Applies an RFC 7386 merge patch to `target` without validation. An
 /// object patch on a value that is not an object starts from an empty
 /// object, so the patch leaves no `null` members.
+/// Settings keys that a former schema had (A12). A stored document can
+/// still have them; [`strip_retired`] removes them before the parse, so the
+/// other values of the document stay valid.
+/// - `shot.velocity_lead_ms`: removed by the Q-PAR-1 decision (2026-11-27);
+///   `shot.delay_us` models the click-to-exit time.
+pub const RETIRED_KEYS: &[&str] = &["shot.velocity_lead_ms"];
+
+/// Removes each [`RETIRED_KEYS`] key from a settings document (or patch)
+/// and returns the removed keys with their values, in the list order. The
+/// caller logs them (A10).
+pub fn strip_retired(document: &mut Value) -> Vec<(String, Value)> {
+    let mut removed = Vec::new();
+    for key in RETIRED_KEYS {
+        let Some((parent, last)) = key.rsplit_once('.') else {
+            continue;
+        };
+        let pointer = format!("/{}", parent.replace('.', "/"));
+        if let Some(value) = document
+            .pointer_mut(&pointer)
+            .and_then(Value::as_object_mut)
+            .and_then(|object| object.remove(last))
+        {
+            removed.push(((*key).to_owned(), value));
+        }
+    }
+    removed
+}
+
 pub fn merge_patch(target: &mut Value, patch: &Value) {
     let Value::Object(patch) = patch else {
         *target = patch.clone();

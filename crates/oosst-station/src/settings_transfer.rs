@@ -240,7 +240,9 @@ fn plan(
     let diff = match file.get("settings") {
         Some(settings @ Value::Object(_)) => {
             // The file is a full layer over the defaults (forward compatible).
-            match Settings::default().apply_patch(&with_local(settings.clone(), &base_value)) {
+            let mut settings = settings.clone();
+            crate::app_settings::log_retired("settings import", &mut settings);
+            match Settings::default().apply_patch(&with_local(settings, &base_value)) {
                 Ok(next) => merge_diff(
                     &base_value,
                     &serde_json::to_value(next).unwrap_or(Value::Null),

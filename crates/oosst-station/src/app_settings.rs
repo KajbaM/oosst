@@ -134,6 +134,8 @@ impl AppSettingsStore {
             .write
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut layer = layer;
+        log_retired("equipment layer", &mut layer);
         let next = Arc::new(self.base.load().apply_patch(&layer)?);
         self.equipment.store(Arc::new(layer));
         self.current.store(Arc::clone(&next));
@@ -141,8 +143,17 @@ impl AppSettingsStore {
     }
 }
 
+/// Removes the retired keys of a settings document and logs each one with
+/// its old value (A10, A12; `oosst_core::settings::RETIRED_KEYS`).
+pub(crate) fn log_retired(source: &str, document: &mut Value) {
+    for (key, value) in oosst_core::settings::strip_retired(document) {
+        tracing::info!(source, key, %value, "removed a retired setting");
+    }
+}
+
 fn parse(text: &str) -> Result<Settings, String> {
-    let file: SettingsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut file: SettingsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    log_retired("settings file", &mut file.settings);
     if file.schema != FILE_SCHEMA {
         return Err(format!(
             "unsupported settings schema `{}` (expected `{FILE_SCHEMA}`)",
@@ -202,6 +213,40 @@ mod tests {
         assert_eq!(*reopened.current(), *updated);
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved["schema"], FILE_SCHEMA);
+    }
+
+    /// Q-PAR-1: a stored file and an equipment layer with the retired
+    /// `shot.velocity_lead_ms` load with their other values (A12), and the
+    /// next save writes the file without the key.
+    #[test]
+    fn fr_set_001_retired_key_loads_and_is_removed_on_save() {
+        let path = temp_path("settings.v1.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            json!({"schema": FILE_SCHEMA, "settings": {
+                "shot": {"velocity_lead_ms": 12.0, "confirm_window_ms": 80}
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        let store = AppSettingsStore::load_from(path.clone());
+        assert!(store.load_error().is_none(), "{:?}", store.load_error());
+        assert_eq!(store.current().shot.confirm_window_ms, 80);
+        let effective = store
+            .set_equipment_layer(
+                json!({"shot": {"velocity_lead_ms": 5.0}, "d1": {"threshold": 70}}),
+            )
+            .unwrap();
+        assert_eq!(effective.d1.threshold, 70);
+        assert!(!store
+            .equipment_layer()
+            .to_string()
+            .contains("velocity_lead_ms"));
+        store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("velocity_lead_ms"), "{saved}");
+        assert!(saved.contains("\"confirm_window_ms\": 80"), "{saved}");
     }
 
     /// The equipment layer overrides the app layer, and the file keeps
