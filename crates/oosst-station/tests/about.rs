@@ -18,6 +18,8 @@ async fn fr_set_010_fr_data_008_about_licence_and_diagnostics_bundle() {
     assert_eq!(status, 200, "{about}");
     assert_eq!(about["license"], "AGPL-3.0-or-later");
     assert_eq!(about["version"], env!("CARGO_PKG_VERSION"));
+    // AGPL-3.0-or-later §13 source link (docs/21 A-REL-1).
+    assert_eq!(about["repository"], "https://github.com/KajbaM/oosst");
     assert!(
         about["core_version"].is_string() && about["library_schema"].is_number(),
         "{about}"
