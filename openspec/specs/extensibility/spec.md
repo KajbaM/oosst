@@ -31,6 +31,11 @@ Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `oosst-spec/docs/0
 - **WHEN** the station lists inputs
 - **THEN** the camera, audio and simulator sources each answer discover, status, controls and stream descriptors through the same adapter interface
 
+#### Scenario: Microphone presence without capture
+- **WHEN** no capture runs and the presence check runs with the simulated microphone, then during a microphone disconnect window (`crates/oosst-station/src/audio_tests.rs`)
+- **THEN** the audio device link has the microphone present, then not present, and the device id of the selected microphone
+
+
 ### Requirement: FR-EXT-003 Analyzer registry
 The core SHALL compute each per-shot metric with an analyzer of one analyzer registry, and each registered metric definition SHALL name the analyzer that produces it.
 

@@ -90,6 +90,23 @@ pub fn devices_json(camera: Option<&DeviceIdentity>) -> Result<Value, String> {
     Ok(json!(devices))
 }
 
+/// True when the input of `device_id` is connected (FR-EXT-002): the
+/// preference rules find an input or the system default for it. The input
+/// is not opened.
+pub fn present(device_id: &str, camera: Option<&DeviceIdentity>) -> Result<bool, String> {
+    let context = Context::new(&[], None).map_err(|error| error.to_string())?;
+    let listed = list(&context)?;
+    Ok(!matches!(
+        choose_microphone(
+            MicSelection::parse(Some(device_id)),
+            &listed.ids,
+            &listed.infos,
+            camera,
+        ),
+        MicChoice::Missing
+    ))
+}
+
 /// Applies the preference and fallback rules to `device_id`. A selected
 /// input that is not connected is an error: the station does not use a
 /// different microphone in its place (docs/21 Q-AUD-1).

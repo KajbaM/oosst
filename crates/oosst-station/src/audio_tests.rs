@@ -288,3 +288,31 @@ fn nfr_lat_003_requested_audio_buffer_is_at_most_20_ms() {
     assert_eq!(super::requested_buffer_us(), 16_000);
     assert!(super::requested_buffer_us() <= 20_000);
 }
+
+/// FR-EXT-002: the presence check finds the selected microphone without
+/// capture, and a disconnect shows as not present.
+#[test]
+fn fr_ext_002_microphone_presence_without_capture() {
+    let scenario = oosst_core::simulator::scenario::Scenario::from_json(include_str!(
+        "../../../testdata/scenarios/basic_ap10.json"
+    ))
+    .expect("scenario");
+    let simulator =
+        crate::sim::SimDevices::new(scenario, "basic_ap10.json".into()).expect("devices");
+    let audio = AudioService::with_simulator(Arc::clone(&simulator));
+    assert_eq!(audio.link.snapshot().present, None);
+    audio.check_presence();
+    let link = audio.link.snapshot();
+    assert_eq!(link.present, Some(true));
+    assert_eq!(link.device_id.as_deref(), Some(crate::sim::MICROPHONE_ID));
+    simulator
+        .inject(
+            oosst_core::simulator::scenario::Event::MicrophoneDisconnect {
+                t_s: 0.0,
+                duration_s: 30.0,
+            },
+        )
+        .expect("disconnect");
+    audio.check_presence();
+    assert_eq!(audio.link.snapshot().present, Some(false));
+}

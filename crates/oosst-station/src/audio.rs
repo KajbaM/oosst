@@ -394,6 +394,8 @@ pub struct AudioService {
     simulator: Option<Arc<crate::sim::SimDevices>>,
     /// Connection state of the microphone (FR-CAP-008).
     pub link: Arc<crate::device_link::DeviceLink>,
+    /// The last error of the presence check (logged once per change).
+    presence_error: Mutex<Option<String>>,
     /// Identity of the selected camera, for the camera microphone
     /// preference (FR-CAP-009). The device watcher updates it.
     pub camera: Arc<arc_swap::ArcSwapOption<oosst_core::devices::identity::DeviceIdentity>>,
@@ -411,6 +413,43 @@ impl AudioService {
         Self {
             simulator: Some(simulator),
             ..Self::new()
+        }
+    }
+
+    /// Checks that the selected microphone is connected, without opening it,
+    /// and sets the presence of the device link (FR-EXT-002, FR-CAP-008).
+    /// So a missing microphone shows also when no capture runs. A failed
+    /// device listing leaves the presence as it is and is logged once.
+    pub fn check_presence(&self) {
+        let selected = self
+            .settings()
+            .audio
+            .device_id
+            .clone()
+            .unwrap_or_else(|| "auto".to_owned());
+        let result = match &self.simulator {
+            Some(simulator) => Ok((
+                crate::sim::MICROPHONE_ID.to_owned(),
+                simulator.microphone_connected(),
+            )),
+            None => input::present(&selected, self.camera.load().as_deref())
+                .map(|present| (selected, present)),
+        };
+        let mut last = self
+            .presence_error
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match result {
+            Ok((id, present)) => {
+                *last = None;
+                self.link.set_present(Some(&id), present);
+            }
+            Err(error) => {
+                if last.as_deref() != Some(error.as_str()) {
+                    tracing::warn!(%error, "Could not list the audio inputs");
+                }
+                *last = Some(error);
+            }
         }
     }
 
@@ -448,6 +487,7 @@ impl AudioService {
             accepted_features: RwLock::new(BTreeMap::new()),
             simulator: None,
             link: Arc::new(crate::device_link::DeviceLink::default()),
+            presence_error: Mutex::new(None),
             camera: Arc::new(arc_swap::ArcSwapOption::empty()),
             wanted: Mutex::new(None),
             next_retry: Mutex::new(Instant::now()),

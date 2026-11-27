@@ -7,6 +7,9 @@
 //!   camera is therefore detected within 1 s, also when no capture runs.
 //! - Every 250 ms it lets the audio service open a lost microphone again
 //!   (one attempt per second).
+//! - Every 1 s it checks that the selected microphone is present, without
+//!   opening it (FR-EXT-002), so a missing microphone shows also when no
+//!   capture runs.
 //!
 //! The camera capture itself is opened again by the input loop
 //! (`run_inputs`) while a camera session runs.
@@ -19,6 +22,8 @@ use tokio::time::{self, MissedTickBehavior};
 pub const CAMERA_POLL: Duration = Duration::from_millis(500);
 /// Interval of the microphone supervisor check.
 pub const MICROPHONE_POLL: Duration = Duration::from_millis(250);
+/// Interval of the microphone presence check.
+pub const MICROPHONE_PRESENCE_POLL: Duration = Duration::from_secs(1);
 
 /// Runs the camera and microphone watchers until the station stops.
 pub async fn run(state: AppState) {
@@ -33,6 +38,16 @@ pub async fn run(state: AppState) {
             }
             let audio = Arc::clone(&audio);
             let _ = tokio::task::spawn_blocking(move || audio.supervise()).await;
+        }
+    });
+    let presence = Arc::clone(&state.audio);
+    tokio::spawn(async move {
+        let mut ticker = time::interval(MICROPHONE_PRESENCE_POLL);
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            ticker.tick().await;
+            let audio = Arc::clone(&presence);
+            let _ = tokio::task::spawn_blocking(move || audio.check_presence()).await;
         }
     });
     let mut ticker = time::interval(CAMERA_POLL);
