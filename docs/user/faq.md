@@ -31,3 +31,7 @@ Yes, if your camera can focus at that distance. The Tools view has a reduced-dis
 ## Does OOSST send my data to the internet?
 
 No. OOSST works without internet and sends nothing. See [Safety and privacy](safety.md).
+
+## Can I keep OOSST on a USB drive?
+
+Yes. Put an empty file with the name `portable` next to the program. OOSST then keeps the settings and your sessions in the folder `data/` next to the program. See [Install OOSST on Linux](install/linux.md#keep-oosst-on-a-usb-drive-portable-use).
