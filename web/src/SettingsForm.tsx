@@ -42,7 +42,26 @@ function optionLabel(field: SettingField, option: string): string {
   return option === '' ? t('settings.form.none') : option;
 }
 
+/** The parts of a `numbers` draft; an invalid draft gives no parts. */
+function parsedObject(text: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The label of one part of a `numbers` field, with its schema default. */
+function partLabel(field: SettingField, part: string): string {
+  const key = `settings.field.${field.path}.${part}`;
+  const name = hasMessage(key) ? t(key) : part;
+  const fallback = (field.default as Record<string, unknown> | null)?.[part];
+  return t('settings.form.part', { name, default: String(fallback ?? '') });
+}
+
 function hint(field: SettingField): string {
+  if (field.kind === 'numbers') return t('settings.form.partsHint');
   const fallback = field.default === null ? t('settings.form.none') : String(field.default);
   const shown = field.kind === 'list' && Array.isArray(field.default) ? field.default.join(', ') : fallback;
   return field.min !== undefined && field.max !== undefined
@@ -188,6 +207,39 @@ export default function SettingsForm({ group, choices = {} }: Props) {
                   </option>
                 ))}
               </select>
+            );
+          } else if (field.kind === 'numbers') {
+            // An object of numbers (`x-leaf`): one input per part, one value for the patch.
+            const current = parsedObject(text);
+            control = (
+              <fieldset id={id} className="setting-numbers" data-setting-key={field.path}>
+                {field.parts.map((part) => {
+                  const partId = `${id}-${part}`;
+                  const shown = current[part];
+                  return (
+                    <span key={part} className="setting-number-part">
+                      <label htmlFor={partId}>{partLabel(field, part)}</label>
+                      <input
+                        id={partId}
+                        className="numeric-control"
+                        type="number"
+                        step="any"
+                        value={shown === undefined ? '' : String(shown)}
+                        aria-invalid={'errors' in parsed}
+                        onChange={(event) => {
+                          const value = event.target.value.trim();
+                          set(
+                            JSON.stringify({
+                              ...current,
+                              [part]: value === '' || !Number.isFinite(Number(value)) ? value : Number(value),
+                            }),
+                          );
+                        }}
+                      />
+                    </span>
+                  );
+                })}
+              </fieldset>
             );
           } else if (field.kind === 'auto') {
             const auto = text === 'auto';

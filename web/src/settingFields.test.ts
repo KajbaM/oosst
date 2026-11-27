@@ -74,6 +74,35 @@ describe('generic settings form fields (FR-SET-001)', () => {
     expect(patch).toEqual({ ui: { footer: { cpu_warn_pct: 70, fps_warn_pct: 90 } } });
   });
 
+  it('fr_set_001_object_of_numbers_is_one_field_with_parts', () => {
+    const field = settingField('metrics.release_quality_weights');
+    expect(field.kind).toBe('numbers');
+    expect(field.parts).toEqual([
+      'a',
+      'a_cap',
+      'aapdev',
+      'aapdev_cap',
+      'inward',
+      'mr',
+      'mr_cap',
+      'v',
+      'v_cap',
+    ]);
+    const weights = defaultAt<Record<string, number>>('metrics.release_quality_weights');
+    const station = { metrics: { release_quality_weights: weights } };
+    const draft = formDraft([field], station);
+    expect(formPatch([field], station, draft)).toEqual({});
+    const changed = JSON.stringify({ ...weights, v: 3 });
+    // The whole object goes in the patch (`x-leaf`).
+    expect(formPatch([field], station, { [field.path]: changed })).toEqual({
+      metrics: { release_quality_weights: { ...weights, v: 3 } },
+    });
+    // A part that is not a number is refused by the core validator.
+    const bad = JSON.stringify({ ...weights, v: 'x' });
+    expect('errors' in parseSetting(field, bad)).toBe(true);
+    expect(formPatch([field], station, { [field.path]: bad })).toBeNull();
+  });
+
   it('fr_set_001_each_group_field_accepts_its_default', () => {
     for (const path of SETTINGS_FORM_GROUPS.flatMap((group) => [...group.paths])) {
       const field = settingField(path);

@@ -193,7 +193,8 @@ test('FR-SET-006 metrics and analysis settings forms change the History charts',
   });
   await page.goto('/');
   await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('form', { name: 'Metrics' }).locator('[data-setting-key]')).toHaveCount(7);
+  // Seven metric keys and the release-quality weights (one object setting).
+  await expect(page.getByRole('form', { name: 'Metrics' }).locator('[data-setting-key]')).toHaveCount(8);
   const analysisForm = page.getByRole('form', { name: 'Analysis' });
   await analysisForm.locator('[data-setting-key="analysis.min_n_correlation"]').fill('3');
   await analysisForm.getByRole('button', { name: 'Apply' }).click();

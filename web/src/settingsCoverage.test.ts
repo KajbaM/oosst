@@ -136,9 +136,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   },
   'lens.focal_px': gap(LENS_CALIBRATION),
   'lens.k1': gap(LENS_CALIBRATION),
-  'metrics.release_quality_weights': gap(
-    'The weights are one object setting (`x-leaf`). The generic settings form has no object editor yet (FR-SET-006).',
-  ),
   'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
   'shot.velocity_lead_ms': gap(NOT_READ),
 };

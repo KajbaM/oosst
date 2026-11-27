@@ -83,3 +83,24 @@ test('E2E-07 each generic settings form field changes the effective value', asyn
   // The forms cover many keys; the list shows which.
   expect(checked.length).toBeGreaterThan(20);
 });
+
+test('FR-SET-006 release quality weights are one object setting with a field per weight', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const form = page.getByRole('form', { name: 'Metrics' });
+  const weights = form.locator('[data-setting-key="metrics.release_quality_weights"]');
+  await expect(weights.getByRole('spinbutton')).toHaveCount(9);
+  await weights.getByLabel('Speed weight (default 6)').fill('3');
+  await form.getByRole('button', { name: 'Apply' }).click();
+  await expect(form.getByRole('status')).toBeVisible();
+  const effective = (await settings(page)) as {
+    metrics: { release_quality_weights: Record<string, number> };
+  };
+  expect(effective.metrics.release_quality_weights).toMatchObject({ v: 3, v_cap: 30, inward: 5 });
+  await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+  await expect(form.getByRole('status')).toBeVisible();
+  const reset = (await settings(page)) as { metrics: { release_quality_weights: Record<string, number> } };
+  expect(reset.metrics.release_quality_weights.v).toBe(6);
+});

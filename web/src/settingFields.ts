@@ -7,7 +7,7 @@ import { defaultAt, enumAt, resolveSchema, settingAt, type SchemaNode } from './
  * the generated settings schema (A3). The core validator in WASM checks
  * each value (A2), and the station checks each patch again.
  */
-export type SettingKind = 'boolean' | 'integer' | 'number' | 'enum' | 'auto' | 'text' | 'list';
+export type SettingKind = 'boolean' | 'integer' | 'number' | 'enum' | 'auto' | 'text' | 'list' | 'numbers';
 
 export interface SettingField {
   /** Dotted settings key, for example `kf.q`. */
@@ -22,6 +22,8 @@ export interface SettingField {
   /** The values of an `enum` field are numbers. */
   numeric: boolean;
   default: unknown;
+  /** The property names of a `numbers` field: an object leaf of numbers (`x-leaf`). */
+  parts: string[];
 }
 
 function typeOf(node: SchemaNode | undefined): string[] {
@@ -38,19 +40,26 @@ export function settingField(path: string): SettingField {
   const numericVariant = variants.find((option) => typeof option?.minimum === 'number');
   const auto = variants.some((option) => (option as { const?: unknown } | undefined)?.const === 'auto');
   const types = typeOf(node);
-  const kind: SettingKind = auto
-    ? 'auto'
-    : options.length > 0
-      ? 'enum'
-      : types.includes('boolean')
-        ? 'boolean'
-        : types.includes('array')
-          ? 'list'
-          : types.includes('integer')
-            ? 'integer'
-            : types.includes('number')
-              ? 'number'
-              : 'text';
+  const properties = Object.entries(node?.properties ?? {});
+  const numbers =
+    types.includes('object') &&
+    properties.length > 0 &&
+    properties.every(([, property]) => typeOf(resolveSchema(property)).includes('number'));
+  const kind: SettingKind = numbers
+    ? 'numbers'
+    : auto
+      ? 'auto'
+      : options.length > 0
+        ? 'enum'
+        : types.includes('boolean')
+          ? 'boolean'
+          : types.includes('array')
+            ? 'list'
+            : types.includes('integer')
+              ? 'integer'
+              : types.includes('number')
+                ? 'number'
+                : 'text';
   const bounds = auto ? numericVariant : node;
   return {
     path,
@@ -61,6 +70,7 @@ export function settingField(path: string): SettingField {
     nullable,
     numeric: enumAt<unknown>(path).some((value) => typeof value === 'number'),
     default: defaultAt<unknown>(path),
+    parts: numbers ? properties.map(([name]) => name) : [],
   };
 }
 
@@ -68,6 +78,7 @@ export function settingField(path: string): SettingField {
 export function fieldText(field: SettingField, value: unknown): string {
   if (value === null || value === undefined) return '';
   if (field.kind === 'list' && Array.isArray(value)) return value.join(', ');
+  if (field.kind === 'numbers') return JSON.stringify(value);
   return String(value);
 }
 
@@ -95,6 +106,13 @@ export function fieldValue(field: SettingField, text: string): unknown {
       return trimmed === '' ? null : Number(trimmed);
     case 'text':
       return trimmed === '' && field.nullable ? null : trimmed;
+    case 'numbers':
+      // The draft is the JSON text of the object; the validator reports a bad part.
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return text;
+      }
   }
 }
 
@@ -230,6 +248,7 @@ export const SETTINGS_FORM_GROUPS = [
       'metrics.ten_a_center',
       'metrics.s2_window_ms',
       'metrics.speed_smoothing_ms',
+      'metrics.release_quality_weights',
     ],
   },
   {

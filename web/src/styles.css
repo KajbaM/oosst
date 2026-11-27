@@ -2325,6 +2325,19 @@ td {
   align-items: center;
   gap: 8px;
 }
+.setting-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.setting-number-part {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+}
 .tracking-actions {
   display: flex;
   flex-wrap: wrap;
