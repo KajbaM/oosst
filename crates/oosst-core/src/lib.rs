@@ -365,6 +365,24 @@ mod tests {
         }
     }
 
+    /// Appendix B.2: points where a floating-point `floor` of the decimal
+    /// formula gives one tenth too little. The integer micrometre scoring
+    /// (docs/07 §4.2) gives the correct tenths.
+    #[test]
+    fn fr_sco_003_nfr_acc_004_b2_floating_point_traps() {
+        // The trap is real: the double formula is 30.999999999999996.
+        let naive = libm::floor((10.0 + (2.5 - 19.75) / 2.5) * 10.0);
+        assert_eq!(naive, 30.0);
+        for (id, d_mm, tenths) in [
+            ("issf_10m_air_rifle", 19.75, 31),
+            ("issf_10m_air_rifle", 21.0, 26),
+            ("issf_10m_air_pistol", 63.2, 31),
+        ] {
+            let score = score_shot(&target(id), d_mm, 0.0, 4.5).expect("valid inputs");
+            assert_eq!(score.score_tenths, tenths, "{id} at {d_mm} mm");
+        }
+    }
+
     #[test]
     fn fr_coach_004_ring_limit_is_the_last_distance_of_the_score() {
         for id in [

@@ -10,5 +10,5 @@
 ## 2. Acceptance
 - [x] 2.1 E2E-10 passes (`crates/oosst-station/tests/session_archive.rs`, `e2e_10_export_delete_import_gives_identical_data`).
 - [ ] 2.2 PDF and print verified at 100 % scale with a ruler.
-- [ ] 2.3 Metric values match the reference computations (Appendix B metric vectors).
+- [x] 2.3 Metric values match the reference computations (Appendix B metric vectors). Audit: `audit-appendix-b.md` (2026-11-27).
 - [ ] 2.4 The `03` parity checklist is complete for every v1 item.

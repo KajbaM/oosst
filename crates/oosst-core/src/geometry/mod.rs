@@ -143,6 +143,7 @@ mod tests {
         let theta = direction_deg(-1.0, 0.0);
         assert!((theta - 270.0).abs() < EPS);
         assert_eq!(Arrow8::from_direction_deg(theta), Arrow8::Left);
+        assert_eq!(Arrow8::from_direction_deg(theta).symbol(), '←');
         assert_eq!(clock_position(theta), 9);
         assert_eq!(clock_position(direction_deg(0.0, 1.0)), 12);
     }
