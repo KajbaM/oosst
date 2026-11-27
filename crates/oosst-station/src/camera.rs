@@ -18,6 +18,9 @@ mod devices;
 pub(crate) mod frame_time;
 #[cfg(target_os = "linux")]
 mod luma;
+// Only the V4L2 adapter opens a camera without a saved mode yet.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) mod mode_choice;
 #[cfg(target_os = "linux")]
 mod nodes;
 pub(crate) mod preview;

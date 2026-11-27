@@ -43,6 +43,11 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs
 - **WHEN** the Camera setup page shows the simulated GREY 160×120 camera at 100 fps on a 12 Mbit/s link (`web/e2e/devices.spec.ts`)
 - **THEN** the note shows "Bandwidth about 1.9 MB/s of 1.0 MB/s (12 Mbit/s USB link)" and "not enough USB bandwidth", the button "Use GREY 160×120 at 25 fps" changes it to "Bandwidth about 0.5 MB/s", and "Apply mode" shows "Active: GREY 160×120 · 25.0 fps" and stores the interval 4/100
 
+#### Scenario: Start mode without a saved mode
+- **WHEN** a camera without a saved mode reports MJPEG 640×480 at 100 fps only and YUYV at 30 fps, with the schema defaults of `camera.*` (`crates/oosst-station/src/camera/mode_choice.rs`)
+- **THEN** the station opens MJPEG 640×480 at 100 fps; with GREY present it takes GREY at its highest rate; a wanted `camera.format` that the device has wins; a camera without modes gives the error "The camera reports no capture mode"
+
+
 ### Requirement: FR-CAP-003 Capture frames with driver timestamps corrected to mid-exposure, with…
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
 

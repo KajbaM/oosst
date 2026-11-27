@@ -1,0 +1,26 @@
+## MODIFIED Requirements
+
+### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
+The station SHALL list the formats, resolutions and frame rates of the camera and SHALL apply the selected mode. Each mode SHALL show its USB bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link speed, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit SHALL show a lower mode, and a stream refused for bandwidth SHALL name it.
+
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the core estimates the bandwidth of camera modes (`crates/oosst-core/src/devices/bandwidth.rs`)
+- **THEN** YUYV 640×480 at 30 fps is 18 432 000 B/s, GREY 640×480 at 100 fps is 30 720 000 B/s, MJPG 1280×720 at 30 fps is 13 824 000 B/s, the USB 2.0 budget is 24 576 000 B/s, the USB 1.1 budget is 1 023 000 B/s, and on a 480 Mbit/s link YUYV 640×480 at 15 fps is `ok`, YUYV 800×600 at 25 fps is `tight` and GREY 640×480 at 100 fps is `insufficient`, and an unknown link speed gives `unknown`
+
+#### Scenario: Suggested lower mode
+- **WHEN** GREY 640×480 at 100 fps does not fit a 480 Mbit/s link (`crates/oosst-core/src/devices/bandwidth.rs`)
+- **THEN** the suggestion is the same resolution at the highest rate that fits: MJPG 640×480 at 100 fps when the camera has it, else GREY 640×480 at 60 fps, and no suggestion comes when the mode fits or the link speed is unknown
+
+#### Scenario: Station mode list and bandwidth error
+- **WHEN** the station annotates the modes of a GREY 640×480 camera on a 480 Mbit/s link and opens it at 100 fps (`crates/oosst-station/src/camera/bandwidth.rs`, `crates/oosst-station/src/sim/mod.rs`)
+- **THEN** the list shows the budget 24.58 MB/s, the estimate 30.72 MB/s, the level `insufficient` and the suggested 50 fps, the open fails with "Not enough USB bandwidth for GREY 640×480 at 100 fps (about 30.7 MB/s needed, 24.6 MB/s available on this USB link). Select a lower mode: GREY 640×480 at 50 fps.", and the 50 fps mode opens with a frame period of 20 000 µs
+
+#### Scenario: Mode picker applies the lower mode
+- **WHEN** the Camera setup page shows the simulated GREY 160×120 camera at 100 fps on a 12 Mbit/s link (`web/e2e/devices.spec.ts`)
+- **THEN** the note shows "Bandwidth about 1.9 MB/s of 1.0 MB/s (12 Mbit/s USB link)" and "not enough USB bandwidth", the button "Use GREY 160×120 at 25 fps" changes it to "Bandwidth about 0.5 MB/s", and "Apply mode" shows "Active: GREY 160×120 · 25.0 fps" and stores the interval 4/100
+
+#### Scenario: Start mode without a saved mode
+- **WHEN** a camera without a saved mode reports MJPEG 640×480 at 100 fps only and YUYV at 30 fps, with the schema defaults of `camera.*` (`crates/oosst-station/src/camera/mode_choice.rs`)
+- **THEN** the station opens MJPEG 640×480 at 100 fps; with GREY present it takes GREY at its highest rate; a wanted `camera.format` that the device has wins; a camera without modes gives the error "The camera reports no capture mode"

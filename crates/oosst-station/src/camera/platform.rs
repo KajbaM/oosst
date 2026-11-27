@@ -288,13 +288,10 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
     if let Some(simulator) = super::simulator_for(settings, id)? {
         return crate::sim::camera::preview_jpeg(simulator);
     }
-    let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
-        fourcc: "MJPG".to_owned(),
-        width: 640,
-        height: 480,
-        interval_numerator: 1,
-        interval_denominator: 30,
-    });
+    let selected_mode = match settings.mode_for(id) {
+        Some(mode) => mode,
+        None => default_mode(id, settings)?,
+    };
     let selected_mode = set_mode(id, &selected_mode, settings)?;
     let path = node_path(id, settings)?;
     let device = Device::with_path(&path).map_err(|error| open_error(&path, error))?;
@@ -581,6 +578,14 @@ impl FrameSource for V4l2Source {
     }
 }
 
+/// The start mode of a camera without a saved mode: a mode that the
+/// device reports, chosen with the `camera.*` schema keys (FR-CAP-002, A3).
+fn default_mode(id: &str, settings: &CameraSettingsStore) -> Result<CameraModeSetting, String> {
+    let report = modes(id, settings)?;
+    super::mode_choice::choose(&report, &settings.tracking.app.load().camera)
+        .ok_or_else(|| "The camera reports no capture mode".to_owned())
+}
+
 /// Opens the device in its saved mode: the simulator camera in
 /// simulator mode, else the V4L2 node.
 fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn FrameSource>, String> {
@@ -594,13 +599,10 @@ fn open_source(id: &str, settings: &CameraSettingsStore) -> Result<Box<dyn Frame
         }
         return Ok(source);
     }
-    let selected_mode = settings.mode_for(id).unwrap_or(CameraModeSetting {
-        fourcc: "MJPG".to_owned(),
-        width: 640,
-        height: 480,
-        interval_numerator: 1,
-        interval_denominator: 30,
-    });
+    let selected_mode = match settings.mode_for(id) {
+        Some(mode) => mode,
+        None => default_mode(id, settings)?,
+    };
     let selected_mode = set_mode(id, &selected_mode, settings)?;
     let node = find_node(id, settings)?;
     if let Err(error) = settings.refresh_identity(id, &node.identity) {
