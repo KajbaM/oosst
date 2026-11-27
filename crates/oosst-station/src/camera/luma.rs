@@ -69,26 +69,45 @@ pub(super) fn decode_luma_into(
             out,
         )
         .map_err(incomplete),
-        FrameFormat::Mjpeg => {
-            let decoded = image::load_from_memory(bytes)
-                .map_err(|error| format!("Could not decode camera frame: {error}"))?
-                .into_luma8();
-            if decoded.width() != geometry.width || decoded.height() != geometry.height {
-                return Err("Camera JPEG dimensions do not match selected mode".to_owned());
-            }
-            extract_luma_into(
-                &RawFrame {
-                    width: geometry.width,
-                    height: geometry.height,
-                    stride: geometry.width,
-                    format: PixelFormat::Grey8,
-                    data: decoded.as_raw(),
-                },
-                out,
-            )
-            .map_err(incomplete)
-        }
+        // The luma (Y) plane only: the decoder skips the colour conversion
+        // and writes into the reused buffer (NFR-PERF-002, docs/08 §2).
+        FrameFormat::Mjpeg => decode_mjpeg_luma_into(bytes, geometry, out),
     }
+}
+
+/// The Y plane of a Motion JPEG frame into `out` (its capacity is reused).
+fn decode_mjpeg_luma_into(
+    bytes: &[u8],
+    geometry: &FrameGeometry<'_>,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
+    let options = zune_core::options::DecoderOptions::default()
+        .jpeg_set_out_colorspace(zune_core::colorspace::ColorSpace::Luma);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(
+        zune_core::bytestream::ZCursor::new(bytes),
+        options,
+    );
+    let failed =
+        |error: zune_jpeg::errors::DecodeErrors| format!("Could not decode camera frame: {error}");
+    decoder.decode_headers().map_err(failed)?;
+    let (width, height) = decoder
+        .dimensions()
+        .ok_or_else(|| "Could not decode camera frame: no image size".to_owned())?;
+    if u32::try_from(width).ok() != Some(geometry.width)
+        || u32::try_from(height).ok() != Some(geometry.height)
+    {
+        return Err("Camera JPEG dimensions do not match selected mode".to_owned());
+    }
+    let size = decoder
+        .output_buffer_size()
+        .ok_or_else(|| "Could not decode camera frame: no output size".to_owned())?;
+    if size != width * height {
+        return Err(
+            "Could not decode camera frame: the luma output is not one byte per pixel".to_owned(),
+        );
+    }
+    out.resize(size, 0);
+    decoder.decode_into(out).map_err(failed)
 }
 
 /// Like [`decode_luma_into`], with a new buffer. For one-shot frames only.
@@ -195,6 +214,45 @@ mod tests {
             .into_luma8();
         let station = decode_luma(&jpeg, &geometry("MJPG", 0, Y16_DEFAULT_BITS)).expect("luma");
         assert_eq!(station, core(PixelFormat::Grey8, WIDTH, decoded.as_raw()));
+    }
+
+    #[test]
+    fn fr_cap_004_nfr_perf_002_colour_mjpeg_gives_the_y_plane() {
+        // A YCbCr 4:2:2 JPEG as a UVC camera sends it: a smooth, nearly
+        // grey image like a paper target. The station keeps the Y plane,
+        // which is within the JPEG error of the source luma.
+        let (w, h) = (32_u32, 16_u32);
+        let source: Vec<[u8; 3]> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let grey = (40 + x * 5 + y * 3) as u8;
+                [grey.saturating_add(6), grey, grey.saturating_sub(4)]
+            })
+            .collect();
+        let rgb: Vec<u8> = source.iter().flatten().copied().collect();
+        let mut jpeg = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 95);
+        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_2);
+        encoder
+            .encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb)
+            .expect("JPEG");
+        let size = FrameGeometry {
+            width: w,
+            height: h,
+            ..geometry("MJPG", 0, Y16_DEFAULT_BITS)
+        };
+        let station = decode_luma(&jpeg, &size).expect("luma");
+        assert_eq!(station.len(), (w * h) as usize);
+        for (y, [r, g, b]) in station.iter().zip(&source) {
+            let luma = 0.299 * f64::from(*r) + 0.587 * f64::from(*g) + 0.114 * f64::from(*b);
+            assert!((f64::from(*y) - luma).abs() <= 3.0, "{y} vs {luma}");
+        }
+        // A frame of another size is refused.
+        let wider = FrameGeometry {
+            width: w + 2,
+            ..size
+        };
+        assert!(decode_luma(&jpeg, &wider).is_err());
     }
 
     #[test]

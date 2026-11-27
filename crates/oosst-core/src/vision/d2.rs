@@ -114,11 +114,23 @@ pub struct D2Fit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct D2 {
     settings: D2Settings,
+    /// The unit direction (cos θ, sin θ) of each ray, computed once.
+    directions: Vec<(f64, f64)>,
 }
 
 impl D2 {
     pub fn new(settings: D2Settings) -> Self {
-        Self { settings }
+        let n_rays = settings.rays.max(1);
+        let directions = (0..n_rays)
+            .map(|k| {
+                let theta = core::f64::consts::TAU * f64::from(k) / f64::from(n_rays);
+                (libm::cos(theta), libm::sin(theta))
+            })
+            .collect();
+        Self {
+            settings,
+            directions,
+        }
     }
 
     /// D2 configured from the `d2.*` settings (docs/08 §11).
@@ -256,10 +268,8 @@ impl D2 {
         let mut steps = Vec::with_capacity(n_rays as usize);
         let mut profile = Vec::with_capacity(geometry.samples);
         let mut derivative = Vec::with_capacity(geometry.samples);
-        let mut scratch = Vec::new();
-        for k in 0..n_rays {
-            let theta = core::f64::consts::TAU * f64::from(k) / f64::from(n_rays);
-            let dir = (libm::cos(theta), libm::sin(theta));
+        let mut scratch = RayScratch::default();
+        for &dir in &self.directions {
             profile.clear();
             let mut first = None;
             for i in 0..geometry.samples {
@@ -309,8 +319,13 @@ impl D2 {
         start: usize,
         geometry: &RayGeometry,
         derivative: &mut Vec<f64>,
-        scratch: &mut Vec<f64>,
+        buffers: &mut RayScratch,
     ) -> RayOutcome {
+        let RayScratch {
+            values: scratch,
+            peaks,
+            edge_like,
+        } = buffers;
         let n = profile.len();
         let m = geometry.kernel_half;
         if n < start + 2 * m + 5 {
@@ -339,7 +354,7 @@ impl D2 {
         let derivative: &[f64] = derivative;
         let min_gradient = self.settings.min_gradient;
         // Local maxima of the outward derivative inside the band.
-        let mut peaks: Vec<(usize, f64)> = Vec::new();
+        peaks.clear();
         let mut k = lo;
         while k <= hi {
             let d = derivative[k];
@@ -361,8 +376,8 @@ impl D2 {
             return RayOutcome::Weak;
         }
         // Step height: light-side low quantile minus dark-side median.
-        let mut edge_like: Vec<(usize, f64, f64)> = Vec::with_capacity(peaks.len());
-        for &(k, d) in &peaks {
+        edge_like.clear();
+        for &(k, d) in peaks.iter() {
             let Some(inner_from) = k.checked_sub(geometry.guard + geometry.inner) else {
                 continue;
             };
@@ -623,6 +638,15 @@ impl RayGeometry {
     fn s(&self, i: usize) -> f64 {
         self.s0 + i as f64 * STEP_PX
     }
+}
+
+/// Buffers of [`D2::edge_on_ray`], reused for every ray of a pass, so a
+/// pass allocates them once.
+#[derive(Default)]
+struct RayScratch {
+    values: Vec<f64>,
+    peaks: Vec<(usize, f64)>,
+    edge_like: Vec<(usize, f64, f64)>,
 }
 
 /// The sampling area: ROI ∩ frame, as the continuous range where bilinear

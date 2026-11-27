@@ -26,7 +26,7 @@ Do these items on real devices or on the reference laptop. The simulator cannot 
 - FR-SHOT-006: NFR-LAT-004 latency measurement.
 - NFR-ACC-001: golden datasets from real devices.
 - NFR-PERF-001: 250 fps for 10 minutes on the reference laptop.
-- NFR-PERF-002: vision time per frame. Not met (marginal) on the development machine.
+- NFR-PERF-002: vision time per frame. Not met (marginal) on the development machine. On 2026-11-27 (`taskset -c 2 cargo xtask bench`, f = 0.574): `luma_mjpeg` p50 488 µs against 459 µs and `track_detection` p50 296 µs against 287 µs; the other stages and `end_to_end_track` pass. Run times vary by about 5 % between runs on this hybrid CPU. Measure on the reference laptop.
 - NFR-PERF-005: render time on the reference laptop and a 2019 tablet.
 - NFR-REL-001: power-cut test.
 - NFR-LAT-002: a coach device over Wi-Fi (120 ms); the e2e check measures the local browser on loopback, at the arrival of each sample.

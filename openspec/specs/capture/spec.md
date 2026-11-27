@@ -103,6 +103,11 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `oosst-spec/docs/0
 - **WHEN** the station decodes an 8×8 MJPEG frame of value 64 and bad frames (`crates/oosst-station/src/camera/platform.rs`, `crates/oosst-station/src/camera/luma.rs`)
 - **THEN** the 64 luma values are within 2 of 64, a wrong frame size, a cut JPEG, an RGB3 frame and a Y16 bit depth of 7 are refused, and the station reuses its luma buffer without a new allocation
 
+#### Scenario: Colour MJPEG gives the Y plane
+- **WHEN** the station decodes a YCbCr 4:2:2 MJPEG frame of a nearly grey image (`crates/oosst-station/src/camera/luma.rs`)
+- **THEN** it writes only the Y plane into the reused buffer, each value is within 3 of the source luma, and a frame of another size than the selected mode is refused
+
+
 ### Requirement: FR-CAP-005 Enumerate all camera controls (type, min, max, step, default,…
 The station SHALL list all controls of the camera with id, name, type, minimum, maximum, step, default, current value, menu items and flags, on Linux V4L2 and Windows KS. The types SHALL be `int`, `bool`, `menu`, `int_menu`, `button` and `bitmask`; other types SHALL be `unsupported`. A read-only or inactive control SHALL show why it cannot change.
 

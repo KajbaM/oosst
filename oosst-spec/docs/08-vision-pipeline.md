@@ -38,7 +38,7 @@ Rules:
 | Y16 | `y8 = y16 >> (bits − 8)`, where bits is the setting `camera.y16_bits` (default 10 → shift 2). Values above the declared depth saturate at 255. |
 | YUYV / UYVY | Take every Y byte (stride 2) |
 | NV12 / I420 | Use the Y plane |
-| MJPEG | Decode **luma only** (grayscale decode, for example libjpeg-turbo `TJPF_GRAY` or an equivalent Rust decoder). Budget ≤ 1.5 ms at 640×480. |
+| MJPEG | Decode **luma only** (grayscale decode, for example libjpeg-turbo `TJPF_GRAY` or an equivalent Rust decoder). Budget ≤ 1.5 ms at 640×480. *Implementation (2026-11-27):* the station decodes with zune-jpeg and the luma output colour space into the reused frame buffer (`camera/luma.rs`). Before, it decoded RGB and converted it to luma. |
 
 Colour cameras are supported through the same path: only luma is used.
 

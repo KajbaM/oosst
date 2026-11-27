@@ -119,16 +119,26 @@ pub fn encode_mjpeg_colour(luma: &[u8], quality: u8) -> Vec<u8> {
     out
 }
 
-/// MJPEG → luma as the station does it (`image` 0.25 decodes with
-/// zune-jpeg); only the luma plane is produced (docs/08 §2).
-pub fn decode_mjpeg(jpeg: &[u8]) -> Vec<u8> {
+/// MJPEG → luma as the station does it (`camera/luma.rs`): zune-jpeg with
+/// a luma output, into a reused buffer (docs/08 §2).
+pub fn decode_mjpeg_into(jpeg: &[u8], out: &mut Vec<u8>) {
     let options = zune_core::options::DecoderOptions::default()
         .jpeg_set_out_colorspace(zune_core::colorspace::ColorSpace::Luma);
     let mut decoder = zune_jpeg::JpegDecoder::new_with_options(
         zune_core::bytestream::ZCursor::new(jpeg),
         options,
     );
-    decoder.decode().expect("jpeg decode")
+    decoder.decode_headers().expect("jpeg headers");
+    let size = decoder.output_buffer_size().expect("jpeg size");
+    out.resize(size, 0);
+    decoder.decode_into(out).expect("jpeg decode");
+}
+
+/// Like [`decode_mjpeg_into`], with a new buffer.
+pub fn decode_mjpeg(jpeg: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    decode_mjpeg_into(jpeg, &mut out);
+    out
 }
 
 /// One raw camera frame in an uncompressed format, built from a luma plane.

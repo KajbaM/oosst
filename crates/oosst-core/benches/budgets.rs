@@ -120,6 +120,7 @@ fn main() {
     let raw = raw_images(&frames[0]);
     let calib_image = calibration_image();
     let mut calib_scratch = Vec::new();
+    let mut mjpeg_out = Vec::new();
 
     let mut luma_mjpeg = Stage::new(
         "luma_mjpeg",
@@ -203,7 +204,8 @@ fn main() {
             }
         }
         luma_mjpeg.time(keep, || {
-            black_box(decode_mjpeg(black_box(&jpegs[next()])));
+            decode_mjpeg_into(black_box(&jpegs[next()]), &mut mjpeg_out);
+            black_box(&mjpeg_out);
         });
         let mut format = 0;
         luma_raw.time(keep, || {
