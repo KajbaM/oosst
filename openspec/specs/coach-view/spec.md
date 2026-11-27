@@ -14,6 +14,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.2 · Origin: `oosst-spec/docs
 - **WHEN** the user opens the Composite tab, selects the scope "Session" and turns on the MPI, enclosing circle, extreme spread and R50 overlays
 - **THEN** the target shows every valid shot of the session with the four overlays from the core group values, and the G key shows the same overlays on the live target
 
+#### Scenario: Centre on MPI
+- **WHEN** the composite shows shots at (0, 0) and (4, 0) and the user checks "Centre on MPI" (`web/e2e/ui.spec.ts`)
+- **THEN** the drawing has the MPI at the target centre, the shown MPI x is 0, the MPI value stays 2.0 and the enclosing circle stays 4.0, and the choice is kept for this browser
+
 ### Requirement: FR-COACH-001 Configurable panel grid with Tablet and Wide presets, saved per client
 The system SHALL satisfy this requirement: Configurable panel grid with Tablet and Wide presets, saved per client.
 

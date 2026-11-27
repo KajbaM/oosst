@@ -41,6 +41,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `tools.discipline`, `tools.practice_distance_m`, `tools.eye_offset_m`, `tools.eye_height_m`, `tools.lens.pixel_pitch_um`, `tools.lens.black_px`, `tools.print.*` | Inputs of the Tools view (§9). A value that the schema refuses stays on the page with a message and is not stored. | `tools.*` |
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
 | `preview.max_fps`, `preview.max_width` | Preview limits of this browser: frames per second and width in px of the camera preview. Settings → Camera has the controls below the preview. A change opens a new preview stream (`08` §8.2). | `preview.max_fps`, `preview.max_width` |
+| `composite.center_mpi` | "Centre on MPI" of the composite: the drawing moves the group so its MPI is at the target centre (§6.3) | off |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 
 The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
@@ -187,7 +188,7 @@ Actions: **Start**, Cancel.
 | F2 | Distance mode |
 | Alt+N | New session |
 | Ctrl+O | Open a session (Replay) |
-| Ctrl+P | Print / PDF report |
+| Ctrl+P | Print / PDF report (*2026-11-27:* in History it opens the PDF report dialog of the open session; in other views the browser keeps the key) |
 | F11 | Fullscreen (browser) |
 | Esc | Close overlay / reset zoom |
 | ? | Help |
@@ -354,7 +355,7 @@ Tabs (shortcuts Alt+1…Alt+9; `11` §5):
 
 Trend and Score-by-aiming-time charts are also available. Every graph supports **Compare with model** (FR-PAR-006).
 
-- **Composite** with scope (series n, all match shots, sighters, custom selection, date range across sessions) and overlays as in §5.2. "Centre on MPI" is a display-only toggle (classic "coincide grouping with the centre").
+- **Composite** with scope (series n, all match shots, sighters, custom selection, date range across sessions) and overlays as in §5.2. "Centre on MPI" is a display-only toggle (classic "coincide grouping with the centre"). *Implementation (2026-11-27):* the composite panel has the check box "Centre on MPI" (view setting `composite.center_mpi`). The shots and the group overlays are drawn moved by −MPI; the scores and the statistics keep their values.
 - *Implementation (2026-11-20, FR-PAR-007, FR-MET-005, FR-MET-007):* the History statistics panel has a scope select: the session, one series, one phase, or the shots ticked for the compare. Every value uses only the valid shots of the scope. The panel shows each docs/11 §4 value; the series and phase tables show the ring counts and the mean of each visible metric; the trend chart has a metric select.
 - **Statistics tables:**
   - Per series and session: total, average, X count, count per ring.

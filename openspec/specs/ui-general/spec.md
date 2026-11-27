@@ -56,6 +56,10 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 - **WHEN** the user presses F11
 - **THEN** the UI toggles full screen, and the help overlay lists the binding
 
+#### Scenario: Ctrl+P opens the PDF report
+- **WHEN** a session is open in History and the user presses Ctrl+P (`web/e2e/sessionExport.spec.ts`, `web/src/shortcuts.test.ts`)
+- **THEN** the PDF report dialog opens; the help overlay lists Ctrl+P for the report, and in another view the key keeps its browser action
+
 ### Requirement: FR-UI-004 Banners and toasts (devices, calibration, storage, version mismatch)
 The UI SHALL show a banner for each persistent condition (a lost device, an old calibration, a storage error, a version mismatch) and a toast for each event (a rejected trigger, a pairing event).
 

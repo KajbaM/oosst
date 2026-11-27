@@ -306,4 +306,10 @@ test('FR-PAR-015 History downloads a PDF report with the selected sections', asy
   expect(
     await page.evaluate(() => localStorage.getItem('oosst.v1.view.history.report_sections')),
   ).not.toContain('graphs');
+  // FR-UI-003: Ctrl+P in History opens the same dialog.
+  await page.locator('body').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('Control+P');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
 });

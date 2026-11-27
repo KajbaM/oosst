@@ -321,8 +321,8 @@ test('FR-UI-003 F11 toggles full screen and the help overlay lists it', async ({
   const row = help.locator('[data-action="fullscreen"]');
   await expect(row).toContainText('Full screen');
   await expect(row.locator('kbd')).toHaveText('F11');
-  // Ctrl+P stays free for the PDF report (M8).
-  await expect(help.locator('kbd', { hasText: 'Ctrl+P' })).toHaveCount(0);
+  // Ctrl+P opens the PDF report in History (docs/13 §5.1).
+  await expect(help.locator('[data-action="print_report"] kbd')).toHaveText('Ctrl+P');
 });
 
 test('FR-LIVE-001 FR-PAR-003 zoom modes, auto zoom and double-click on a ring', async ({ page }) => {
@@ -583,7 +583,18 @@ test('FR-LIVE-004 NFR-USA-002 distance mode shows the large score, series total 
   await expect(panel).toHaveCount(0);
 });
 
-test('FR-LIVE-007 FR-CAL-012 nudge pad sends steps, scope and numeric zero', async ({ page }) => {
+test('FR-UI-003 Alt+N opens the new session form and Ctrl+O opens History', async ({ page }) => {
+  await mockLive(page, { status: 'ended' });
+  await openLive(page);
+  await page.locator('body').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('Control+O');
+  await expect(page.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+N');
+  await expect(page.getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('form', { name: 'New session' })).toBeVisible();
+});
+
+test('FR-LIVE-007 FR-CAL-012 FR-PAR-012 nudge pad sends steps, scope and numeric zero', async ({ page }) => {
   const shots: Shot[] = [
     { number: 1, t_us: 4_000_000, x_mm: 1, y_mm: 1, score_int: 10, score_tenths: 105, inner_ten: true },
   ];
@@ -609,7 +620,8 @@ test('FR-LIVE-007 FR-CAL-012 nudge pad sends steps, scope and numeric zero', asy
       dy_mm: next.y - zero.y,
       zero_x_mm: next.x,
       zero_y_mm: next.y,
-      large: false,
+      // The station flags a change beyond the ring-8 radius (FR-PAR-012); 10 mm here.
+      large: Math.hypot(next.x - zero.x, next.y - zero.y) > 10,
     };
     zero = next;
     await route.fulfill({
@@ -641,11 +653,18 @@ test('FR-LIVE-007 FR-CAL-012 nudge pad sends steps, scope and numeric zero', asy
   await expect(pad.getByLabel('Current zero')).toHaveText('-1.25 / 3.00 mm');
   expect(requests[2].change).toEqual({ kind: 'set', x_mm: -1.25, y_mm: 3 });
   await expect(page.getByRole('status', { name: 'Zero changed' })).toContainText('-1.25');
+  // FR-PAR-012: a change beyond the ring-8 radius warns that the mount can have moved.
+  await pad.getByLabel('Zero X (mm)').fill('20');
+  await pad.getByLabel('Zero Y (mm)').fill('3');
+  await pad.getByRole('button', { name: 'Set zero' }).click();
+  await expect(page.getByRole('status', { name: 'Zero changed' })).toContainText(
+    'Large zero change (21.3 mm). The mount can have moved: do the calibration again.',
+  );
   await pad.getByRole('button', { name: 'Close nudge pad' }).click();
   await expect(pad).toHaveCount(0);
 });
 
-test('FR-COACH-003 composite scopes and group overlays', async ({ page }) => {
+test('FR-COACH-003 composite scopes, group overlays and centre on MPI', async ({ page }) => {
   const positions: [number, number][] = [
     [0, 0],
     [4, 0],
@@ -684,6 +703,14 @@ test('FR-COACH-003 composite scopes and group overlays', async ({ page }) => {
   await composite.getByRole('button', { name: '2', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-shots', '2');
   await expect(composite.locator('[data-stat="mec"]')).toHaveText('4.0');
+  // "Centre on MPI" moves only the drawing: the MPI (2, 0) is drawn at the centre.
+  await composite.getByLabel('Centre on MPI').check();
+  await expect(canvas).toHaveAttribute('data-center-mpi', 'true');
+  await expect(canvas).toHaveAttribute('data-mpi-x', '2');
+  await expect(canvas).toHaveAttribute('data-shown-mpi-x', '0');
+  await expect(composite.locator('[data-stat="mec"]')).toHaveText('4.0');
+  await composite.getByLabel('Centre on MPI').uncheck();
+  await expect(canvas).toHaveAttribute('data-center-mpi', 'false');
   await composite.getByLabel('Composite scope').selectOption('series');
   await expect(canvas).toHaveAttribute('data-shots', '7');
   // The same overlay set draws on the live target with the group toggle.

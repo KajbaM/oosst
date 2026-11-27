@@ -17,6 +17,7 @@ import {
 } from './exports';
 import { t } from './i18n';
 import ReportDialog from './report/ReportDialog';
+import { useShortcutAction } from './shortcuts';
 import { defaultAt } from './settingsSchema';
 import { statisticsShots } from './shotNumbers';
 import type { Target } from './types';
@@ -50,6 +51,10 @@ export default function SessionExport({
 }) {
   const { snapshot } = session;
   const [reporting, setReporting] = useState(false);
+  // Ctrl+P in History opens the PDF report of this session (FR-UI-003, docs/13 §5.1).
+  useShortcutAction((action) => {
+    if (action === 'print_report') setReporting(true);
+  });
   async function traces(): Promise<TraceAnswer[]> {
     const numbers =
       shotNumber !== null ? [shotNumber] : statisticsShots(snapshot.shots).map((shot) => shot.number);

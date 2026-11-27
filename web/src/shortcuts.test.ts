@@ -44,8 +44,8 @@ describe('FR-UI-003 full-screen shortcut', () => {
     expect(actionFor(bindings, 'F11')).toBeNull();
   });
 
-  it('fr_ui_003_ctrl_p_stays_free_for_the_pdf_report', () => {
-    expect(actionFor(defaultBindings(), 'Ctrl+P')).toBeNull();
+  it('fr_ui_003_ctrl_p_opens_the_pdf_report', () => {
+    expect(actionFor(defaultBindings(), 'Ctrl+P')).toBe('print_report');
   });
 
   it('fr_ui_003_toggle_enters_and_leaves_full_screen', async () => {

@@ -40,6 +40,7 @@ export type ShortcutAction =
   | 'distance_mode'
   | 'new_session'
   | 'open_session'
+  | 'print_report'
   | 'step_back'
   | 'step_forward'
   | 'back_100'
@@ -105,6 +106,13 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'preview', group: 'Session', label: t('shortcuts.previewModeOff'), keys: ['V'] },
   { action: 'new_session', group: 'Session', label: t('shortcuts.newSession'), keys: ['Alt+N'] },
   { action: 'open_session', group: 'Session', label: t('shortcuts.openSessionHistory'), keys: ['Ctrl+O'] },
+  {
+    action: 'print_report',
+    group: 'Session',
+    label: t('shortcuts.printReport'),
+    keys: ['Ctrl+P'],
+    view: 'history',
+  },
   {
     action: 'calibration_panel',
     group: 'Calibration',

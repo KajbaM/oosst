@@ -13,7 +13,7 @@ import {
   type GroupOverlayKind,
 } from './targetRenderer';
 import type { Shot, Target } from './types';
-import { enumCodec, jsonCodec, useViewSetting } from './viewSettings';
+import { boolCodec, enumCodec, jsonCodec, useViewSetting } from './viewSettings';
 import { fitZoom } from './zoom';
 import './CompositeView.css';
 import { t } from './i18n';
@@ -78,6 +78,25 @@ export default function CompositeView({ shots, target }: Props) {
     () => JSON.parse(group_summary_json(JSON.stringify(scoped))) as GroupGeometry,
     [scoped],
   );
+  // "Centre on MPI" (docs/13 §6.3): a display-only shift of the group so
+  // its MPI is at the target centre. Scores and the stats do not change.
+  const [centerMpi, setCenterMpi] = useViewSetting('composite', 'center_mpi', boolCodec, false);
+  const shifted = centerMpi && typeof group.mpi_x_mm === 'number' && typeof group.mpi_y_mm === 'number';
+  const shown = useMemo(
+    () =>
+      shifted
+        ? scoped.map((shot) => ({
+            ...shot,
+            x_mm: shot.x_mm - (group.mpi_x_mm ?? 0),
+            y_mm: shot.y_mm - (group.mpi_y_mm ?? 0),
+          }))
+        : scoped,
+    [scoped, group, shifted],
+  );
+  const shownGroup = useMemo(
+    () => (shifted ? (JSON.parse(group_summary_json(JSON.stringify(shown))) as GroupGeometry) : group),
+    [shown, group, shifted],
+  );
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
   useEffect(() => {
@@ -89,10 +108,10 @@ export default function CompositeView({ shots, target }: Props) {
     const outer = Math.max(...target.rings.map((ring) => ring.diameter_mm));
     const view = { centerX: 400, centerY: 400, scale: (520 / outer) * fitZoom(target, 'fit_black') };
     drawTargetFace(context, target, view, { paper: '#edece5', showRings: true });
-    drawGroupOverlay(context, view, group, scoped, overlaySet);
-    drawShots(context, view, target, scoped, { highlight: null });
+    drawGroupOverlay(context, view, shownGroup, shown, overlaySet);
+    drawShots(context, view, target, shown, { highlight: null });
     drawCentre(context, view);
-  }, [target, scoped, group, overlaySet]);
+  }, [target, shown, shownGroup, overlaySet]);
   return (
     <section className="composite-view" aria-label={t('composite.composite')}>
       <div className="composite-controls">
@@ -135,6 +154,14 @@ export default function CompositeView({ shots, target }: Props) {
             {LABELS[overlay]}
           </label>
         ))}
+        <label className="composite-toggle">
+          <input
+            type="checkbox"
+            checked={centerMpi}
+            onChange={(event) => setCenterMpi(event.target.checked)}
+          />
+          {t('composite.centerOnMpi')}
+        </label>
       </div>
       {scope === 'custom' && (
         <div className="composite-picks" role="group" aria-label={t('composite.selectedShots')}>
@@ -164,6 +191,8 @@ export default function CompositeView({ shots, target }: Props) {
           data-shots={scoped.length}
           data-overlays={[...overlays].sort().join(',')}
           data-mpi-x={group.mpi_x_mm ?? ''}
+          data-shown-mpi-x={shownGroup.mpi_x_mm ?? ''}
+          data-center-mpi={shifted}
           data-mec-r={group.enclosing_circle?.r_mm ?? ''}
           data-es-pair={group.extreme_spread_pair?.join(',') ?? ''}
         />

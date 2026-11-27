@@ -630,6 +630,58 @@ fn fr_met_002_mv19_s2_window() {
     near(&metrics_at_end(&points, &params), "s2_mm_s", 8.0, 0.2);
 }
 
+/// docs/03 §3 parity: `p10_5`, `p10a5` (zone d ≤ S10 − 0.5·w, AR 1.25 mm)
+/// and `L250` (trace length over W[−250, 0]) give their values.
+#[test]
+fn fr_met_001_p10_5_p10a5_and_l250_values() {
+    // Stationary at 1 mm: inside the 10.5 zone (1.25 mm).
+    let inside = metrics_at_end(
+        &trace_before_shot(2, |_| (1.0, 0.0)),
+        &MetricParams::default(),
+    );
+    assert_eq!(inside.number("p10_5"), Some(100.0));
+    assert_eq!(inside.number("p10a5"), Some(100.0));
+    // Stationary at 2 mm: inside 10.0 (2.5 mm), outside 10.5.
+    let points = trace_before_shot(2, |_| (2.0, 0.0));
+    let outside = metrics_at_end(&points, &MetricParams::default());
+    assert_eq!(outside.number("p10_0"), Some(100.0));
+    assert_eq!(outside.number("p10_5"), Some(0.0));
+    assert_eq!(outside.number("p10a5"), Some(0.0));
+    // With the 10a centre at the aim point, p10a5 is 100.
+    let last = points.last().expect("points");
+    let centred = shot_metrics(
+        &points,
+        &target(),
+        &AnalysisShot {
+            x_mm: 2.0,
+            y_mm: 0.0,
+            score_int: 10,
+            score_tenths: 102,
+            inner_ten: false,
+        },
+        last.t_us,
+        None,
+        (2.0, 0.0),
+        &MetricParams::default(),
+    );
+    assert_eq!(centred.number("p10a5"), Some(100.0));
+    assert_eq!(centred.number("p10_5"), Some(0.0));
+    // Half and half: the last second at 1 mm, the second before at 2 mm.
+    let split = metrics_at_end(
+        &trace_before_shot(3, |t| (if t < -0.5 { 2.0 } else { 1.0 }, 0.0)),
+        &MetricParams::default(),
+    );
+    near(&split, "p10_5", 50.0, 1.0);
+    // L250 at 10 mm/s: 2.5 mm in the last 250 ms.
+    let moving = trace_before_shot(2, |t| (if t < -0.4 { 0.0 } else { 10.0 * (t + 0.4) }, 0.0));
+    near(
+        &metrics_at_end(&moving, &MetricParams::default()),
+        "l250_mm",
+        2.5,
+        0.1,
+    );
+}
+
 #[test]
 fn fr_met_002_params_copy_every_metric_setting() {
     use crate::settings::{AimingZone, DaMode, TenACenter};
