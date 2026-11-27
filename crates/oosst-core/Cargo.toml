@@ -23,7 +23,7 @@ zune-core = "0.5"
 zune-jpeg = "0.5"
 # docs/19 §2.7 benchmarks; `benches/budgets.rs` is the docs/08 §9 budget
 # gate run by `cargo xtask bench`.
-criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]
 name = "vision"
