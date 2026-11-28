@@ -29,6 +29,8 @@ pub enum ControlKind {
 }
 
 impl ControlKind {
+    // Only the V4L2 adapter reads control types.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn from_v4l2(kind: u32) -> Self {
         match kind {
             1 => ControlKind::Integer,

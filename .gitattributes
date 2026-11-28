@@ -1,0 +1,3 @@
+# Check out text files with LF on every platform, so golden data, schema
+# files and hashes match on Windows too (Q-PLAT-2).
+* text=auto eol=lf

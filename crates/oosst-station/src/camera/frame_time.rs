@@ -5,6 +5,8 @@
 //! adapter and the simulator camera supply the inputs.
 
 /// The point of the exposure that a driver timestamp marks.
+// Only the V4L2 adapter makes `Start` and `End` stamps.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExposurePoint {
     Start,
@@ -104,18 +106,23 @@ pub fn frame_time(
 }
 
 /// `V4L2_BUF_FLAG_TIMESTAMP_MASK`: the clock of the buffer timestamp.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const V4L2_TIMESTAMP_MASK: u32 = 0x0000_e000;
 /// `V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC`: the timestamp is CLOCK_MONOTONIC.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const V4L2_TIMESTAMP_MONOTONIC: u32 = 0x0000_2000;
 /// `V4L2_BUF_FLAG_TSTAMP_SRC_MASK`: the point of the exposure.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const V4L2_TSTAMP_SRC_MASK: u32 = 0x0007_0000;
 /// `V4L2_BUF_FLAG_TSTAMP_SRC_SOE`: start of exposure. The value 0 is
 /// `V4L2_BUF_FLAG_TSTAMP_SRC_EOF`, end of frame.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const V4L2_TSTAMP_SRC_SOE: u32 = 0x0001_0000;
 
 /// The driver stamp of a V4L2 buffer from its flags and timestamp. Only a
 /// CLOCK_MONOTONIC timestamp is usable: the station maps that clock to the
 /// session clock. A zero timestamp means that the driver set none.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn v4l2_stamp(flags: u32, sec: i64, usec: i64) -> Option<DriverStamp> {
     if flags & V4L2_TIMESTAMP_MASK != V4L2_TIMESTAMP_MONOTONIC || (sec == 0 && usec == 0) {
         return None;

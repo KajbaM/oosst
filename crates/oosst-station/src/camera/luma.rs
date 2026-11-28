@@ -111,6 +111,8 @@ fn decode_mjpeg_luma_into(
 }
 
 /// Like [`decode_luma_into`], with a new buffer. For one-shot frames only.
+// Only the V4L2 single-frame preview decodes one-shot frames.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(super) fn decode_luma(bytes: &[u8], geometry: &FrameGeometry<'_>) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     decode_luma_into(bytes, geometry, &mut out)?;

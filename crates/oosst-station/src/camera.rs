@@ -16,7 +16,6 @@ pub(crate) mod controls;
 pub(crate) mod debug;
 mod devices;
 pub(crate) mod frame_time;
-#[cfg(target_os = "linux")]
 mod luma;
 // Only the V4L2 adapter opens a camera without a saved mode yet.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -1455,12 +1454,17 @@ pub struct CameraControl {
     pub reapply_error: Option<String>,
 }
 
-#[cfg(target_os = "linux")]
 mod platform;
 
+/// The platform camera adapter: V4L2 on Linux (docs/14 §8.1).
+#[cfg(target_os = "linux")]
+#[path = "camera/v4l2.rs"]
+mod native;
+
+/// The platform camera adapter of other platforms (docs/21 Q-PLAT-2).
 #[cfg(not(target_os = "linux"))]
-#[path = "camera/platform_other.rs"]
-mod platform;
+#[path = "camera/native_other.rs"]
+mod native;
 
 /// Whether the camera is connected now, and its identity (connected, or
 /// stored). Reads only sysfs and `/dev`; it does not open the device
