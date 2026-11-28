@@ -34,7 +34,7 @@ jobs:
       - run: cargo xtask licenses
       - run: cargo xtask package linux
       - run: cargo xtask sbom
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
