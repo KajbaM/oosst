@@ -53,6 +53,7 @@ This document describes the system's components, runtime structure, data flows, 
 | **oosst-core** | Domain logic: `targets`, `scoring`, `geometry` (transforms), `vision` (D1–D4, fusion, gating), `tracking` (aiming state machine, Kalman), `audio` (filters, onset, features, fingerprint, gates), `sync` (clock models, interpolation), `metrics`, `stats`, `session` (state machine, modes, timers as pure functions of time), `streams` (encoders/decoders), `sim` (synthetic generators), `settings` (schema and defaults) | No I/O, no threads, no global state. Deterministic, using f64 math and stable iteration order. Compiles for native and `wasm32-unknown-unknown`. |
 | **oosst-wasm** | wasm-bindgen wrapper exposing selected core APIs to TypeScript | Built as an npm-style package consumed by oosst-web |
 | **oosst-station** | Native app: adapters, pipeline threads, session actor host, storage, server, discovery, CLI | One executable with the web UI embedded |
+| **oosst-codec** | Non-generic JPEG encoding for the station (preview frames, simulated MJPEG camera) | Built optimised in dev builds (ADR-018) |
 | **oosst-web** | User interface | TypeScript, React, Vite (see ADR) |
 | **Tools** | `oosst-station replay` (runs recorded raw data through the pipeline), `oosst-station sim` (simulator), `oosst-station bench` | Subcommands of the station binary |
 
@@ -209,6 +210,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 /crates/oosst-core/         ← pure domain library (+ unit/property tests, benches)
 /crates/oosst-wasm/         ← wasm-bindgen wrapper
 /crates/oosst-station/      ← native app (adapters, runtime, server, storage, CLI)
+/crates/oosst-codec/        ← JPEG encoding of the station, optimised in dev builds
 /web/                       ← oosst-web (TypeScript/React/Vite), imports oosst-wasm
 /data/targets/*.json        ← built-in target definitions (from this spec)
 /data/presets/*.json        ← built-in session mode presets

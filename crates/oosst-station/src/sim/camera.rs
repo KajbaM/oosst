@@ -135,13 +135,8 @@ pub fn preview_jpeg(simulator: &Arc<SimDevices>) -> Result<Vec<u8>, String> {
 }
 
 fn encode_jpeg(luma: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>, String> {
-    let width = u16::try_from(width).map_err(|_| "Simulated frame is too wide for JPEG")?;
-    let height = u16::try_from(height).map_err(|_| "Simulated frame is too high for JPEG")?;
-    let mut output = Vec::new();
-    jpeg_encoder::Encoder::new(&mut output, quality)
-        .encode(luma, width, height, jpeg_encoder::ColorType::Luma)
-        .map_err(|error| format!("Could not encode the simulated frame: {error}"))?;
-    Ok(output)
+    oosst_codec::encode_luma(luma, width, height, quality)
+        .map_err(|error| format!("Simulated frame: {error}"))
 }
 
 /// The capture side of the simulated camera: it receives the frames of the

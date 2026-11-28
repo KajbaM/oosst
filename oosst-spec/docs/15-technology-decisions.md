@@ -400,3 +400,23 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Consequences:**
 - The licence list has the SPDX expression of each component, not the full licence texts. A later release can add the texts.
 - The Windows packages (zip, msi) come with `windows-support`.
+
+## ADR-018 - JPEG encoding in its own optimised crate
+
+**Status:** Accepted (2026-11-28, CI repair, FR-CAP-011, A4).
+
+**Context:** The dev profile builds third-party crates and `oosst-core` at `opt-level` 3 and the other workspace crates at `opt-level` 0, for debugging. The encoder of `jpeg-encoder` is generic over its writer, so Rust compiles it in the crate that names the writer type. In `oosst-station` at `opt-level` 0, one 640×480 grey frame took about 6 ms instead of about 1.3 ms. The simulated 100 fps MJPEG camera then fell behind on the CI runners: the flicker, record-raw and archive tests saw 45 to 74 fps.
+
+**Decision:** The crate `oosst-codec` has non-generic JPEG functions (`encode_luma`). The station calls them for the preview frames and the simulated camera. The workspace `Cargo.toml` builds `oosst-codec` at `opt-level` 3 in dev builds. The other workspace crates stay at `opt-level` 0.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| A small crate with non-generic wrappers, optimised in dev builds | **Selected**: the station stays at `opt-level` 0 for debugging |
+| `opt-level` 1 for `oosst-station` in dev builds | Rejected: worse debugging for all station code |
+| JPEG encoding in `oosst-core` | Rejected: a new dependency in the pure core (A1) |
+
+**Consequences:**
+- New generic codec code that runs per frame goes into `oosst-codec`.
+- Debug assertions and overflow checks stay on in `oosst-codec`.

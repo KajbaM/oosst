@@ -818,13 +818,8 @@ pub(super) fn encode_luma_jpeg(
     height: u32,
     quality: u8,
 ) -> Result<Vec<u8>, String> {
-    let width = u16::try_from(width).map_err(|_| "Preview width exceeds JPEG limits")?;
-    let height = u16::try_from(height).map_err(|_| "Preview height exceeds JPEG limits")?;
-    let mut output = Vec::new();
-    jpeg_encoder::Encoder::new(&mut output, quality)
-        .encode(luma, width, height, jpeg_encoder::ColorType::Luma)
-        .map_err(|error| format!("Could not encode camera preview: {error}"))?;
-    Ok(output)
+    oosst_codec::encode_luma(luma, width, height, quality)
+        .map_err(|error| format!("Camera preview: {error}"))
 }
 #[cfg(test)]
 mod tests {

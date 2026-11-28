@@ -1336,6 +1336,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
+name = "oosst-codec"
+version = "0.1.0"
+dependencies = [
+ "jpeg-encoder",
+]
+
+[[package]]
 name = "oosst-core"
 version = "0.1.0"
 dependencies = [
@@ -1378,6 +1385,7 @@ dependencies = [
  "miniz_oxide",
  "om-fork-ep-miniaudio-sys",
  "om-fork-miniaudio",
+ "oosst-codec",
  "oosst-core",
  "qrcode",
  "rusqlite",
