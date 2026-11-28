@@ -75,7 +75,9 @@ async fn fr_cal_016_fr_pro_003_calibration_and_disk_items() {
 
     // Disk: the free space of the library folder against storage.min_free_mb.
     let disk = &ready["disk"];
-    let free = disk["free_bytes"].as_u64().expect("free bytes on Linux");
+    let free = disk["free_bytes"]
+        .as_u64()
+        .expect("free bytes on Linux and Windows");
     assert!(free > 0, "{disk}");
     assert_eq!(disk["min_free_bytes"], 1024 * 1024 * 1024_u64);
     let expected = if free < 1024 * 1024 * 1024 {

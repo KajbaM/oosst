@@ -330,6 +330,10 @@ export default function TargetView({
   const autoReplayTimer = useRef<number | undefined>(undefined);
   // A new episode or a stop invalidates animation frames that are already queued.
   const playId = useRef(0);
+  // True from a new episode until the next start of a replay. The play loop
+  // can run once more in the commit of the new episode, while `playing` is
+  // still true; it must not move the playhead then (E2E-16).
+  const interrupted = useRef(false);
   const first = trace?.first_t_us ?? 0;
   const last = trace?.last_t_us ?? first;
   const shotUs = trace?.shot_t_us ?? null;
@@ -466,6 +470,7 @@ export default function TargetView({
     if (playing) setPlaying(false);
     else if (canReplay) {
       if (playhead === null || playhead >= loopEnd()) setPlayhead(loopStart());
+      interrupted.current = false;
       setPlaying(true);
     }
   }
@@ -545,6 +550,7 @@ export default function TargetView({
   // A new episode interrupts any replay at once (E2E-16).
   useEffect(() => {
     playId.current += 1;
+    interrupted.current = true;
     setPlayhead(null);
     setPlaying(false);
     setAutoPlaying(false);
@@ -554,6 +560,7 @@ export default function TargetView({
   useEffect(() => {
     if (!autoReplay || !canReplay || shotUs == null) return;
     autoReplayTimer.current = window.setTimeout(() => {
+      interrupted.current = false;
       setPlayhead(first);
       setAutoPlaying(true);
       setPlaying(true);
@@ -566,6 +573,7 @@ export default function TargetView({
     if (!autoPlay || !canReplay) return;
     cancelAutoReplay();
     setAutoPlaying(false);
+    interrupted.current = false;
     setPlayhead(loopStart());
     setPlaying(true);
     // Start once for each loaded trace: the loop window is read at that time.
@@ -583,7 +591,7 @@ export default function TargetView({
     let started = performance.now();
     let frame = 0;
     const step = (now: number) => {
-      if (id !== playId.current) return;
+      if (id !== playId.current || interrupted.current) return;
       let at = origin + (now - started) * 1000 * playSpeed;
       if (at >= end) {
         if (loopActive && !autoPlaying) {

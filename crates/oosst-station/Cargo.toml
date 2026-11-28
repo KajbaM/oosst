@@ -52,6 +52,10 @@ zstd = "0.13"
 flacenc = { version = "0.5", default-features = false }
 claxon = "0.4"
 
+[target.'cfg(windows)'.dependencies]
+# Free disk space of the library folder (FR-PRO-003 readiness).
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # Status tray indicator (NFR-INST-002, ADR-011).
 ksni = "0.3.7"

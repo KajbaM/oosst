@@ -63,6 +63,17 @@ async function mockStation(page: Page, role: 'owner' | 'viewer', permissions: st
   await page.route(`**/api/v1/sessions/${snapshot.session_id}/annotations`, (route) =>
     route.fulfill({ json: [] }),
   );
+  // The layout fixture does not depend on the history errors that earlier
+  // tests leave on the shared station: they add a storage banner.
+  await page.route('**/api/v1/diagnostics', async (route) => {
+    const response = await route.fetch();
+    const doc = (await response.json()) as { history?: { errors?: number; last_error?: string | null } };
+    if (doc.history) {
+      doc.history.errors = 0;
+      doc.history.last_error = null;
+    }
+    await route.fulfill({ response, json: doc });
+  });
   await page.routeWebSocket('**/api/v1/ws', (socket) => {
     socket.onMessage((message) => {
       const hello = JSON.parse(String(message)) as { type: string };

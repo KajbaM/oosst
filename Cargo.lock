@@ -1391,6 +1391,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "v4l",
+ "windows-sys 0.61.2",
  "zstd",
  "zune-core",
  "zune-jpeg",

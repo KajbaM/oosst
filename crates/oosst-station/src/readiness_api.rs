@@ -44,7 +44,32 @@ pub fn free_bytes(path: &Path) -> Option<u64> {
     Some(stats.f_bavail as u64 * stats.f_frsize as u64)
 }
 
-#[cfg(not(unix))]
+/// Free bytes of the volume that holds `path` (Windows); `None` when the
+/// station cannot read it.
+#[cfg(windows)]
+pub fn free_bytes(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    let folder = if path.is_dir() { path } else { path.parent()? };
+    let name: Vec<u16> = folder
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut available = 0_u64;
+    // SAFETY: `name` is a NUL-terminated UTF-16 path, `available` is
+    // writable, and the API accepts null for the two other outputs.
+    let result = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            name.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (result != 0).then_some(available)
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn free_bytes(_path: &Path) -> Option<u64> {
     None
 }

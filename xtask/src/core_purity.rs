@@ -97,7 +97,13 @@ pub fn problems(core: &Path) -> Vec<String> {
             let line = line.split("//").next().unwrap_or_default();
             for pattern in FORBIDDEN {
                 if line.contains(pattern) {
-                    let shown = path.strip_prefix(core).unwrap_or(path).display();
+                    // Forward slashes on every platform, so the report and
+                    // its test do not depend on the OS.
+                    let shown = path
+                        .strip_prefix(core)
+                        .unwrap_or(path)
+                        .to_string_lossy()
+                        .replace('\\', "/");
                     out.push(format!("{shown}:{}: uses `{pattern}`", number + 1));
                 }
             }
