@@ -36,6 +36,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: cargo xtask coverage
       - run: npx --prefix web playwright install --with-deps chromium
+      # Build the station first. The Playwright web server starts it with
+      # `cargo run` and waits 120 s only, which a cold build exceeds.
+      - run: cargo build -p oosst-station
       - run: npm --prefix web run e2e
       - if: failure()
         uses: actions/upload-artifact@v4

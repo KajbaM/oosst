@@ -121,7 +121,8 @@ fn rust_gates(root: &Path) -> Result<(), String> {
             "warnings",
         ],
     )?;
-    run(root, "cargo", &["test", "--workspace"])?;
+    // Run every test binary, so one CI run reports all failures.
+    run(root, "cargo", &["test", "--workspace", "--no-fail-fast"])?;
     eprintln!("xtask: no commercial product names (NFR-MAIN-007)");
     names_check::run(root)?;
     eprintln!("xtask: documentation links (NFR-USA-007)");
