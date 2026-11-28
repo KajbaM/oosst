@@ -7,7 +7,7 @@
 //! The station resolves the id each time it opens the input, so a
 //! reconnected microphone is found again by its name.
 
-use miniaudio::{Context, DeviceId};
+use miniaudio::{Context, DeviceId, DeviceIdAndName, RawContext};
 use oosst_core::devices::identity::{
     audio_input_ids, choose_microphone, AudioInputInfo, DeviceIdentity, MicChoice, MicReason,
     MicSelection,
@@ -35,17 +35,48 @@ struct Listed {
     devices: Vec<DeviceId>,
 }
 
+/// The names and ids of the capture devices. `Context::with_capture_devices`
+/// makes a slice from a null pointer when the system has no audio device at
+/// all, which is undefined behaviour and aborts a debug build. This function
+/// checks the pointer first.
+fn capture_devices(context: &Context) -> Result<(Vec<String>, Vec<DeviceId>), String> {
+    let raw: &RawContext = context;
+    let mut infos: *mut miniaudio_sys::ma_device_info = std::ptr::null_mut();
+    let mut count: miniaudio_sys::ma_uint32 = 0;
+    // SAFETY: `RawContext` is `repr(transparent)` over an initialised
+    // `ma_context`, and miniaudio locks the context for the call. The
+    // playback outputs may be null.
+    let result = unsafe {
+        miniaudio_sys::ma_context_get_devices(
+            std::ptr::from_ref(raw).cast_mut().cast(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut infos,
+            &mut count,
+        )
+    };
+    if i64::from(result) != i64::from(miniaudio_sys::MA_SUCCESS) {
+        return Err(format!(
+            "Could not list the audio inputs (miniaudio result {result})"
+        ));
+    }
+    if infos.is_null() || count == 0 {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    // SAFETY: miniaudio returned `count` initialised device infos at `infos`.
+    // They stay valid until the next device list of this context, and this
+    // function copies them first. `DeviceIdAndName` is `repr(transparent)`
+    // over `ma_device_info`.
+    let inputs =
+        unsafe { std::slice::from_raw_parts(infos.cast::<DeviceIdAndName>(), count as usize) };
+    Ok(inputs
+        .iter()
+        .map(|input| (input.name().to_owned(), input.id().clone()))
+        .unzip())
+}
+
 fn list(context: &Context) -> Result<Listed, String> {
-    let mut names = Vec::new();
-    let mut devices = Vec::new();
-    context
-        .with_capture_devices(|inputs| {
-            for input in inputs {
-                names.push(input.name().to_owned());
-                devices.push(input.id().clone());
-            }
-        })
-        .map_err(|error| error.to_string())?;
+    let (names, devices) = capture_devices(context)?;
     let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
     let ids = audio_input_ids(&borrowed);
     #[cfg(target_os = "linux")]

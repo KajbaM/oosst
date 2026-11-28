@@ -97,7 +97,14 @@ async fn fr_data_002_published_shots_are_already_committed_with_trace() {
     );
     assert!(!recorded["points"].as_array().expect("trace").is_empty());
     send_action(&commands, "session.end").await.expect("ended");
-    drop(commands);
+    // Shutdown closes the writer connection before the actor stops. Windows
+    // cannot remove a database file that a connection still holds.
+    let (reply, closed) = oneshot::channel();
+    commands
+        .send(Command::Shutdown(reply))
+        .await
+        .expect("shutdown");
+    closed.await.expect("shutdown reply").expect("closed");
     actor.await.expect("actor stops");
     drop(store);
     std::fs::remove_file(path).expect("cleanup");

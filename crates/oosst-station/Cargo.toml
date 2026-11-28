@@ -32,6 +32,9 @@ miniz_oxide = "0.8"
 # QR code of the pairing URL as SVG, no image crates (FR-NET-003, ADR-013).
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 miniaudio = { package = "om-fork-miniaudio", version = "0.12.2" }
+# The raw device list: `Context::with_capture_devices` makes a slice from a
+# null pointer when the system has no audio device (src/audio/input.rs).
+miniaudio-sys = { package = "om-fork-ep-miniaudio-sys", version = "2.6.2", default-features = false }
 oosst-core = { path = "../oosst-core" }
 rust-embed = "8"
 rusqlite = { version = "0.41", features = ["bundled", "backup"] }

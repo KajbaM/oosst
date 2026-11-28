@@ -1376,6 +1376,7 @@ dependencies = [
  "mdns-sd",
  "mime_guess",
  "miniz_oxide",
+ "om-fork-ep-miniaudio-sys",
  "om-fork-miniaudio",
  "oosst-core",
  "qrcode",
