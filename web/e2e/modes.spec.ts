@@ -299,7 +299,8 @@ test('FR-MOD-004 NFR-LAT-006 two clients schedule one cue within 20 ms', async (
     // The cue time is the session time of the cue on the station clock.
     expect(Number.isFinite(one.stationUs) && one.stationUs > 0, key).toBe(true);
   }
-  await action(request, 'session.end');
+  // Cleanup: the timed series can end the session before this point.
+  await request.post('/api/v1/session/action', { data: { name: 'session.end' } });
   await Promise.all(contexts.map((context) => context.close()));
 });
 

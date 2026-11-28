@@ -145,9 +145,27 @@ fn check_control_ms(control_ms: u32) -> Result<(), (StatusCode, String)> {
         .map_err(|message| (StatusCode::BAD_REQUEST, message))
 }
 
+/// Sets the Windows timer resolution of this process to 1 ms. The default
+/// of 15.6 ms makes every short timed wait (a 1 ms park, a tokio timer) last
+/// up to 15.6 ms, which delays the shot decision and the sample forwarding
+/// (A4, NFR-LAT-004). Windows 10 2004 and newer apply it to this process
+/// only.
+#[cfg(windows)]
+fn raise_timer_resolution() {
+    // SAFETY: `timeBeginPeriod` takes a plain integer and has no
+    // preconditions; the station never calls `timeEndPeriod`, the setting
+    // ends with the process.
+    let result = unsafe { windows_sys::Win32::Media::timeBeginPeriod(1) };
+    if result != 0 {
+        tracing::warn!(result, "Could not set the 1 ms timer resolution");
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     logging::init();
+    #[cfg(windows)]
+    raise_timer_resolution();
     // The stored app settings give the start values of `station.port` and
     // `station.open_browser` (apply `restart`); the CLI and the environment
     // win over them.
