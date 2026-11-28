@@ -13,16 +13,27 @@
 //! - auto-exposure priority (a control): half the mode rate (FR-CAP-012);
 //! - USB bandwidth (`camera.usb_speed_mbps`): a mode above the budget does
 //!   not start, as the V4L2 driver refuses it with `ENOSPC` (FR-CAP-002).
+//!
+//! The sensor renders and encodes the frames on its own thread, as camera
+//! hardware does. The capture thread only receives them, so the MJPEG
+//! encoder does not use the time budget of the capture thread (A4).
 
 use super::SimDevices;
 use crate::camera::frame_time::{DriverStamp, ExposurePoint};
 use crate::camera::{CameraModeSetting, FrameSource, RawFrame, SourceFormat};
 use oosst_core::simulator::render::frame_draws;
 use oosst_core::simulator::scenario::{in_fault, FaultDevice, PixelFormat};
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 
 /// Frames behind schedule before the camera skips to the current frame.
 const LATE_FRAMES: i64 = 3;
+
+/// Frames that the sensor thread can deliver before the capture thread
+/// takes them, like the buffers of a driver.
+const QUEUED_FRAMES: usize = 2;
 
 /// Scenario time of the mid-exposure of frame `index`, µs.
 fn frame_time_us(fps: f64, index: u64) -> i64 {
@@ -67,19 +78,44 @@ pub fn open(
         ));
     }
     let next_index = (frame_index_at(scenario.fps, simulator.now_us()) / divider + 1) * divider;
-    Ok(Box::new(SimCamera {
+    let format = SourceFormat {
+        width: mode.width,
+        height: mode.height,
+        stride: scenario.format.stride(mode.width),
+        fourcc: mode.fourcc.clone(),
+        period_us: libm::round(scenario.frame_period_us() * divider as f64) as i64,
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut sensor = SimSensor {
         simulator: Arc::clone(simulator),
-        format: SourceFormat {
-            width: mode.width,
-            height: mode.height,
-            stride: scenario.format.stride(mode.width),
-            fourcc: mode.fourcc.clone(),
-            period_us: libm::round(scenario.frame_period_us() * divider as f64) as i64,
-        },
+        width: format.width,
+        height: format.height,
         divider,
         next_index,
         sequence: 0,
         last_arrival: None,
+        stop: Arc::clone(&stop),
+    };
+    let (sender, frames) = std::sync::mpsc::sync_channel(QUEUED_FRAMES);
+    let thread = std::thread::Builder::new()
+        .name("sim-camera".to_owned())
+        .spawn(move || {
+            while !sensor.stop.load(Ordering::Relaxed) {
+                let frame = sensor.next_frame();
+                let failed = frame.is_err();
+                // A closed channel means that the camera closed.
+                if sender.send(frame).is_err() || failed {
+                    break;
+                }
+            }
+        })
+        .map_err(|error| format!("Could not start the simulated camera: {error}"))?;
+    Ok(Box::new(SimCamera {
+        simulator: Arc::clone(simulator),
+        format,
+        frames: Some(frames),
+        stop,
+        thread: Some(thread),
     }))
 }
 
@@ -108,9 +144,34 @@ fn encode_jpeg(luma: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<
     Ok(output)
 }
 
+/// The capture side of the simulated camera: it receives the frames of the
+/// sensor thread.
 struct SimCamera {
     simulator: Arc<SimDevices>,
     format: SourceFormat,
+    frames: Option<std::sync::mpsc::Receiver<Result<RawFrame, String>>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for SimCamera {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        // Closing the channel ends a send that waits for a free buffer.
+        drop(self.frames.take());
+        if let Some(thread) = self.thread.take() {
+            if thread.join().is_err() {
+                tracing::warn!("The simulated camera thread stopped with a panic");
+            }
+        }
+    }
+}
+
+/// The sensor of the simulated camera. It runs on its own thread.
+struct SimSensor {
+    simulator: Arc<SimDevices>,
+    width: u32,
+    height: u32,
     /// Scenario frames per mode frame (1, 2 or 4).
     divider: u64,
     /// The next scenario frame index to deliver.
@@ -118,9 +179,11 @@ struct SimCamera {
     /// The driver sequence number of the next frame. Drops make it jump.
     sequence: u32,
     last_arrival: Option<std::time::Instant>,
+    /// Set when the camera closes.
+    stop: Arc<AtomicBool>,
 }
 
-impl SimCamera {
+impl SimSensor {
     /// The next recorded frame of a dataset (FR-DATA-009), at its time
     /// after the playback base. Before the arm and after the last frame,
     /// no frame arrives.
@@ -134,6 +197,9 @@ impl SimCamera {
                 playback.base(simulator.now_us()),
                 playback.frames.get(self.next_index as usize),
             ) else {
+                if self.stop.load(Ordering::Relaxed) {
+                    return Err("Simulated camera closed".to_owned());
+                }
                 std::thread::sleep(std::time::Duration::from_millis(20));
                 continue;
             };
@@ -167,6 +233,21 @@ impl FrameSource for SimCamera {
         &self.format
     }
 
+    fn next_frame(&mut self) -> Result<RawFrame, String> {
+        self.frames
+            .as_ref()
+            .and_then(|frames| frames.recv().ok())
+            .unwrap_or_else(|| Err("Simulated camera stopped".to_owned()))
+    }
+
+    /// The driver clock of the simulated camera is the scenario time.
+    fn driver_origin_us(&self, origin: std::time::Instant) -> Option<i64> {
+        Some(self.simulator.scenario_us(origin))
+    }
+}
+
+impl SimSensor {
+    /// Renders and encodes the next frame at its time (FR-CAP-011).
     fn next_frame(&mut self) -> Result<RawFrame, String> {
         let simulator = Arc::clone(&self.simulator);
         if let Some(playback) = simulator.playback.clone() {
@@ -222,13 +303,10 @@ impl FrameSource for SimCamera {
                 .renderer
                 .render(&simulator.trajectory(), t_us, index);
             let bytes = match scenario.format {
-                PixelFormat::Mjpeg => encode_jpeg(
-                    &luma,
-                    self.format.width,
-                    self.format.height,
-                    scenario.mjpeg_quality,
-                )?,
-                format => format.pack(&luma, self.format.width, self.format.height),
+                PixelFormat::Mjpeg => {
+                    encode_jpeg(&luma, self.width, self.height, scenario.mjpeg_quality)?
+                }
+                format => format.pack(&luma, self.width, self.height),
             };
             let mut arrived_at = simulator.instant_at(t_us + jitter_us);
             if let Some(last) = self.last_arrival {
@@ -248,11 +326,6 @@ impl FrameSource for SimCamera {
                 arrived_at,
             });
         }
-    }
-
-    /// The driver clock of the simulated camera is the scenario time.
-    fn driver_origin_us(&self, origin: std::time::Instant) -> Option<i64> {
-        Some(self.simulator.scenario_us(origin))
     }
 }
 
