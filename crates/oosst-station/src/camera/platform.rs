@@ -551,14 +551,31 @@ fn stream_pipeline(
         let mut previous_sequence: Option<u32> = None;
         let mut rate = oosst_core::devices::rate::RateMeter::default();
         let mut last_arrival: Option<std::time::Instant> = None;
+        let mut last_read: Option<std::time::Instant> = None;
         let capture_result = loop {
             if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
                 break Ok(());
+            }
+            // The time outside `next_frame` since the last read (A10).
+            let read_at = std::time::Instant::now();
+            if let Some(last) = last_read {
+                let gap =
+                    u64::try_from(read_at.duration_since(last).as_micros()).unwrap_or(u64::MAX);
+                counters.max_read_gap_us.fetch_max(gap, Ordering::Relaxed);
             }
             let frame = match source.next_frame() {
                 Ok(frame) => frame,
                 Err(error) => break Err(error),
             };
+            let read_done = std::time::Instant::now();
+            if last_read.is_none() {
+                let first = u64::try_from(read_done.duration_since(started_at).as_micros())
+                    .unwrap_or(u64::MAX);
+                counters
+                    .first_frame_us
+                    .store(first.max(1), Ordering::Relaxed);
+            }
+            last_read = Some(read_done);
             if last_arrival.is_none() && selected {
                 settings.link.connected(id);
             }

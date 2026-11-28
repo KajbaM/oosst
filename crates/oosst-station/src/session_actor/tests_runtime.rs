@@ -414,6 +414,26 @@ fn fr_shot_006_created_at_decision_updated_after_follow_through_and_mpi_patch() 
 }
 
 #[test]
+fn fr_shot_006_session_end_completes_the_open_follow_through() {
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    let first = oosst_core::simulator_cycle(0).shot_us;
+    run_simulator(&mut actor, first + 200_000);
+    actor.sync_snapshot();
+    assert!(!actor.snapshot.shots[0].followthrough_complete);
+    let _ = events(&mut rx);
+    act(&mut actor, "session.end").expect("end");
+    actor.sync_snapshot();
+    // Tracking stops at the end, so the stored ended session is final.
+    assert!(actor.snapshot.shots[0].followthrough_complete);
+    let sent = events(&mut rx);
+    assert!(sent
+        .iter()
+        .any(|e| e.kind == "shot.updated" && e.data["followthrough_complete"] == true));
+    actor.tick();
+    assert!(!events(&mut rx).iter().any(|e| e.kind == "shot.updated"));
+}
+
+#[test]
 fn fr_trk_002_fr_trk_004_shot_episodes_end_after_the_post_shot_window() {
     let (mut actor, mut rx) = simulator_actor(&default_target());
     run_simulator(&mut actor, oosst_core::simulator_cycle(2).end_us);

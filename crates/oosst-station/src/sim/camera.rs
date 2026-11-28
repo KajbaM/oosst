@@ -273,6 +273,8 @@ impl SimSensor {
             {
                 // The thread fell behind: skip to the current frame. The
                 // sequence jump shows as driver drops (A10).
+                let late = u64::try_from(simulator.scenario_us(now) - t_us).unwrap_or(0);
+                stats.max_late_us.fetch_max(late, Ordering::Relaxed);
                 let current = frame_index_at(scenario.fps, simulator.scenario_us(now));
                 let skipped = current.saturating_sub(index) / step;
                 stats.frames_late.fetch_add(skipped, Ordering::Relaxed);
@@ -299,6 +301,7 @@ impl SimSensor {
             } else {
                 0
             };
+            let render_started = std::time::Instant::now();
             let luma = simulator
                 .renderer
                 .render(&simulator.trajectory(), t_us, index);
@@ -308,6 +311,8 @@ impl SimSensor {
                 }
                 format => format.pack(&luma, self.width, self.height),
             };
+            let frame_us = u64::try_from(render_started.elapsed().as_micros()).unwrap_or(u64::MAX);
+            stats.max_frame_us.fetch_max(frame_us, Ordering::Relaxed);
             let mut arrived_at = simulator.instant_at(t_us + jitter_us);
             if let Some(last) = self.last_arrival {
                 arrived_at = arrived_at.max(last + std::time::Duration::from_micros(1));

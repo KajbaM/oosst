@@ -547,6 +547,17 @@ impl Actor {
     /// `shot.updated` after the post-shot window (FR-SHOT-006, FR-TRK-004):
     /// the follow-through is recorded and its metrics are added.
     pub(crate) fn complete_followthrough(&mut self) {
+        self.complete_followthrough_of(false);
+    }
+
+    /// Completes every open follow-through with the samples that it has.
+    /// Tracking stops when the session ends, so no sample can arrive later,
+    /// and the stored ended session does not change after the end.
+    pub(crate) fn complete_followthrough_at_end(&mut self) {
+        self.complete_followthrough_of(true);
+    }
+
+    fn complete_followthrough_of(&mut self, all: bool) {
         let window = post_shot_us();
         let due: Vec<usize> = self
             .snapshot
@@ -555,7 +566,7 @@ impl Actor {
             .enumerate()
             .filter(|(_, shot)| !shot.followthrough_complete)
             .filter(|(_, shot)| {
-                self.last_aim_us >= shot.t_us + window
+                all || self.last_aim_us >= shot.t_us + window
                     || self.clock_us >= shot.t_us + window + 1_000_000
             })
             .map(|(index, _)| index)

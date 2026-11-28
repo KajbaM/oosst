@@ -463,6 +463,7 @@ impl Actor {
                 self.drop_wizard();
                 self.trace_gate.end_episode();
                 self.end_episode(t_us, EpisodeEndReason::SessionEnd);
+                self.complete_followthrough_at_end();
             }
             SessionStatus::Cancelled | SessionStatus::Deleted => {
                 // Cancel (CREATED) and a committed discard delete the

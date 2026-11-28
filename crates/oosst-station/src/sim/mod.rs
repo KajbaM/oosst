@@ -58,6 +58,10 @@ pub struct SimStats {
     pub frames_dropped: AtomicU64,
     /// Frames skipped because the simulator thread was late.
     pub frames_late: AtomicU64,
+    /// Longest render and encode time of one frame, µs.
+    pub max_frame_us: AtomicU64,
+    /// Largest lateness of a frame before the camera skipped, µs.
+    pub max_late_us: AtomicU64,
     pub camera_disconnects: AtomicU64,
     /// Open microphone inputs stopped by a `microphone_disconnect` fault.
     pub microphone_disconnects: AtomicU64,
@@ -419,6 +423,8 @@ impl SimDevices {
                 "frames_delivered": stats.frames_delivered.load(Ordering::Relaxed),
                 "frames_dropped": stats.frames_dropped.load(Ordering::Relaxed),
                 "frames_late": stats.frames_late.load(Ordering::Relaxed),
+                "max_frame_us": stats.max_frame_us.load(Ordering::Relaxed),
+                "max_late_us": stats.max_late_us.load(Ordering::Relaxed),
                 "disconnects": stats.camera_disconnects.load(Ordering::Relaxed),
                 "half_rate": self.controls.half_rate(),
             },

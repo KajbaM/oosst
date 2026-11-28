@@ -126,6 +126,11 @@ struct PipelineCounters {
     /// Samples that the vision thread overwrote in the history ring before
     /// the input loop forwarded them to the session actor (A10).
     forward_overruns: AtomicU64,
+    /// Time from the device open to the first frame, µs (0 before it).
+    first_frame_us: AtomicU64,
+    /// Longest time between two frame reads of the capture thread, µs. A
+    /// long pause makes the driver drop frames (A10).
+    max_read_gap_us: AtomicU64,
     /// Debug channel counters (FR-DET-012).
     debug: debug::DebugCounters,
 }
@@ -219,6 +224,8 @@ impl Default for PipelineCounters {
             delivered_fps_bits: AtomicU64::new(f64::NAN.to_bits()),
             error: arc_swap::ArcSwapOption::empty(),
             forward_overruns: AtomicU64::new(0),
+            first_frame_us: AtomicU64::new(0),
+            max_read_gap_us: AtomicU64::new(0),
             debug: debug::DebugCounters::default(),
         }
     }
@@ -408,6 +415,8 @@ impl PipelineCounters {
             "arrival_latency_bins": self.arrival_latency.counts(),
             "exposure_unknown": self.exposure_unknown.load(Ordering::Relaxed),
             "forward_overruns": self.forward_overruns.load(Ordering::Relaxed),
+            "first_frame_us": self.first_frame_us.load(Ordering::Relaxed),
+            "max_read_gap_us": self.max_read_gap_us.load(Ordering::Relaxed),
             "debug": self.debug.to_json(),
             "rate": self.rate(warn_pct),
             // Light modulation of the last 2 s (FR-PAR-011); null before 1 s of frames.
