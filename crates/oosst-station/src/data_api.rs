@@ -8,6 +8,7 @@
 //!   every stored session after a safety backup; 409 while a session is open.
 
 use crate::history::{backups, HistoryStore};
+use crate::session_actor::{Command, LibraryJob};
 use crate::shooters_api::{blocking, store, ApiError};
 use crate::AppState;
 use axum::{extract::State, http::StatusCode, Json};
@@ -95,11 +96,16 @@ pub async fn restore(
     refuse_open_session(&state).await?;
     let history = store(&state)?;
     let path = history.path().to_path_buf();
-    let answer = history
-        .writer()
-        .restore_backup(path, request.name)
-        .await
-        .map_err(writer_error)?;
+    let answer = library_job(
+        &state,
+        &history,
+        LibraryJob::Restore {
+            library: path,
+            name: request.name,
+        },
+    )
+    .await
+    .map_err(writer_error)?;
     // Custom targets of the restored library resolve at once (FR-SCO-008).
     let reload = history.clone();
     blocking(move || crate::targets_api::load_registry(&reload)).await?;
@@ -127,12 +133,33 @@ pub async fn delete_sessions(
     refuse_open_session(&state).await?;
     let history = store(&state)?;
     let path = history.path().to_path_buf();
-    history
-        .writer()
-        .delete_sessions(path)
+    library_job(&state, &history, LibraryJob::DeleteSessions(path))
         .await
         .map(Json)
         .map_err(writer_error)
+}
+
+/// Runs a library job on the session actor, so it closes the ended session
+/// that it holds (A5). Without a history writer in the actor, the job runs
+/// on the writer of `history`.
+async fn library_job(
+    state: &AppState,
+    history: &HistoryStore,
+    job: LibraryJob,
+) -> Result<Value, String> {
+    let (reply, result) = tokio::sync::oneshot::channel();
+    let command = Command::LibraryJob {
+        job: job.clone(),
+        reply,
+    };
+    let held = match state.commands.send(command).await {
+        Ok(()) => result.await.ok().flatten(),
+        Err(_) => None,
+    };
+    match held {
+        Some(result) => result,
+        None => job.run(history.writer()).await,
+    }
 }
 
 /// Writes the daily automatic backup (docs/16 §8): one check now, then one

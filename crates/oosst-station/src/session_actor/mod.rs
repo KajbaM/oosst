@@ -255,6 +255,14 @@ pub enum Command {
         job: StoredJob,
         reply: oneshot::Sender<Option<Result<Value, String>>>,
     },
+    /// A job on the whole library (FR-SET-009). The actor runs it, then
+    /// closes the ended session that it holds, so its next save cannot
+    /// write that session again. The reply is `None` when the actor has no
+    /// history writer: the caller then runs the job on the writer.
+    LibraryJob {
+        job: LibraryJob,
+        reply: oneshot::Sender<Option<Result<Value, String>>>,
+    },
     /// An annotation change (FR-COACH-005). `session_id: None` is the
     /// session that the actor holds (the `annotation.*` commands). The
     /// reply is `None` when the actor does not hold `session_id`: the
@@ -285,6 +293,28 @@ pub enum Command {
         request: WizardRequest,
         reply: oneshot::Sender<Result<WizardReply, String>>,
     },
+}
+
+/// A job on the whole library (FR-SET-009, docs/16 §8).
+#[derive(Clone, Debug)]
+pub enum LibraryJob {
+    /// Delete every stored session after a safety backup.
+    DeleteSessions(std::path::PathBuf),
+    /// Restore the backup `name` after a safety backup.
+    Restore {
+        library: std::path::PathBuf,
+        name: String,
+    },
+}
+
+impl LibraryJob {
+    /// Runs the job on the history writer.
+    pub async fn run(self, writer: &history::HistoryWriter) -> Result<Value, String> {
+        match self {
+            LibraryJob::DeleteSessions(library) => writer.delete_sessions(library).await,
+            LibraryJob::Restore { library, name } => writer.restore_backup(library, name).await,
+        }
+    }
 }
 
 /// A History job on a stored session (FR-CAL-011, FR-CAL-014,
@@ -785,6 +815,26 @@ async fn run_stored_job(
     Ok(result)
 }
 
+/// Runs a library job, then closes the ended session that the actor holds.
+/// Without the close, the next periodic save writes the deleted or replaced
+/// session again (FR-SET-009).
+async fn run_library_job(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+    job: LibraryJob,
+) -> Result<Value, String> {
+    commit_history(actor, Some(writer), saved).await?;
+    let result = job.run(writer).await?;
+    if matches!(actor.snapshot.status.as_str(), "ended" | "recovered") {
+        actor.close_session();
+        actor.publish_pending = true;
+        saved.snapshot = actor.snapshot.clone();
+        saved.engine = None;
+    }
+    Ok(result)
+}
+
 pub async fn run_actor_with_history(
     mut commands: mpsc::Receiver<Command>,
     events: broadcast::Sender<ServerEvent>,
@@ -944,6 +994,15 @@ pub async fn run_actor_with_history(
                     let result = match writer.as_ref().filter(|_| held) {
                         Some(writer) => {
                             Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
+                        }
+                        None => None,
+                    };
+                    let _ = reply.send(result);
+                }
+                Some(Command::LibraryJob { job, reply }) => {
+                    let result = match writer.as_ref() {
+                        Some(writer) => {
+                            Some(run_library_job(&mut actor, writer, &mut saved, job).await)
                         }
                         None => None,
                     };

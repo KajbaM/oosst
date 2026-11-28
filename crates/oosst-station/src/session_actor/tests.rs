@@ -110,6 +110,79 @@ async fn fr_data_002_published_shots_are_already_committed_with_trace() {
     std::fs::remove_file(path).expect("cleanup");
 }
 
+/// Runs `job` through the actor after an ended session with one shot,
+/// waits past one periodic save, and returns the stored session count.
+async fn sessions_after_library_job(job: impl FnOnce(std::path::PathBuf) -> LibraryJob) -> usize {
+    let path =
+        std::env::temp_dir().join(format!("oosst-actor-library-{}.db", uuid::Uuid::now_v7()));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (commands, receiver) = mpsc::channel(16);
+    let (events, _subscriber) = broadcast::channel(4096);
+    let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
+    let (reply, result) = oneshot::channel();
+    commands
+        .send(Command::NewSession {
+            spec: spec("Library job", &default_target(), "simulator"),
+            reply,
+        })
+        .await
+        .expect("new session");
+    result.await.expect("reply").expect("created");
+    send_action(&commands, "sim.shot").await.expect("accepted");
+    send_action(&commands, "session.end").await.expect("ended");
+    assert_eq!(
+        store
+            .sessions()
+            .expect("list")
+            .as_array()
+            .map_or(0, Vec::len),
+        1
+    );
+    let (reply, result) = oneshot::channel();
+    commands
+        .send(Command::LibraryJob {
+            job: job(path.clone()),
+            reply,
+        })
+        .await
+        .expect("library job");
+    result
+        .await
+        .expect("reply")
+        .expect("the actor has a writer")
+        .expect("job done");
+    // The periodic save runs every `storage.stream_flush_ms` (1000 ms).
+    time::sleep(Duration::from_millis(1300)).await;
+    let count = store
+        .sessions()
+        .expect("list")
+        .as_array()
+        .map_or(0, Vec::len);
+    let (reply, closed) = oneshot::channel();
+    commands
+        .send(Command::Shutdown(reply))
+        .await
+        .expect("shutdown");
+    closed.await.expect("shutdown reply").expect("closed");
+    actor.await.expect("actor stops");
+    drop(store);
+    let folder = path.parent().map(std::path::Path::to_path_buf);
+    let _ = std::fs::remove_file(&path);
+    if let Some(folder) = folder {
+        let _ = std::fs::remove_dir_all(folder.join("backups"));
+    }
+    count
+}
+
+#[tokio::test]
+async fn fr_set_009_delete_all_closes_the_held_ended_session() {
+    // Without the close, the next periodic save wrote the session again.
+    assert_eq!(
+        sessions_after_library_job(LibraryJob::DeleteSessions).await,
+        0
+    );
+}
+
 #[tokio::test]
 async fn fr_data_002_nfr_usa_005_storage_failure_pauses_without_publishing_uncommitted_shot() {
     let (commands, receiver) = mpsc::channel(16);

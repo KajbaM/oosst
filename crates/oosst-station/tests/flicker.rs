@@ -24,8 +24,10 @@ fn scenario(folder: &std::path::Path, hz: f64, amplitude: f64) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The flicker report of a camera session, once it has one.
-async fn flicker_of(folder_name: &str, hz: f64, amplitude: f64) -> (Value, Value) {
+/// The flicker report of a camera session, once it has one, the camera
+/// readiness item, and the camera and simulator diagnostics for failure
+/// messages.
+async fn flicker_of(folder_name: &str, hz: f64, amplitude: f64) -> (Value, Value, Value) {
     let folder = std::env::temp_dir().join(format!(
         "oosst-flicker-{folder_name}-{}",
         std::process::id()
@@ -50,7 +52,11 @@ async fn flicker_of(folder_name: &str, hz: f64, amplitude: f64) -> (Value, Value
                 None,
             )
             .await;
-            return (report, ready["camera"].clone());
+            let context = json!({
+                "performance": doc["camera"]["performance"],
+                "simulator": doc["simulator"],
+            });
+            return (report, ready["camera"].clone(), context);
         }
         assert!(Instant::now() < deadline, "no flicker report: {doc}");
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -60,7 +66,7 @@ async fn flicker_of(folder_name: &str, hz: f64, amplitude: f64) -> (Value, Value
 #[tokio::test]
 async fn fr_par_011_flickering_light_warns_and_steady_light_does_not() {
     // 120 Hz light at 100 fps oscillates at 20 Hz in the frame means.
-    let (report, camera) = flicker_of("120", 120.0, 0.05).await;
+    let (report, camera, context) = flicker_of("120", 120.0, 0.05).await;
     assert_eq!(report["light_hz"], 120.0, "{report}");
     assert!(
         (report["alias_hz"].as_f64().unwrap_or(0.0) - 20.0).abs() < 0.5,
@@ -69,14 +75,14 @@ async fn fr_par_011_flickering_light_warns_and_steady_light_does_not() {
     let amplitude = report["amplitude_pct"].as_f64().unwrap_or(0.0);
     assert!((3.0..=6.0).contains(&amplitude), "{report}");
     assert_eq!(report["warn"], true);
-    assert_eq!(camera["status"], "warn", "{camera}");
+    assert_eq!(camera["status"], "warn", "{camera} {context}");
     assert_eq!(camera["flicker"]["warn"], true);
 
-    let (steady, camera) = flicker_of("steady", 0.0, 0.0).await;
+    let (steady, camera, context) = flicker_of("steady", 0.0, 0.0).await;
     assert_eq!(steady["warn"], false, "{steady}");
     assert!(
         steady["amplitude_pct"].as_f64().unwrap_or(9.0) < 2.0,
         "{steady}"
     );
-    assert_ne!(camera["status"], "warn", "{camera}");
+    assert_ne!(camera["status"], "warn", "{camera} {context}");
 }
