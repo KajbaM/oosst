@@ -77,7 +77,16 @@ impl FlickerDetector {
         if mean < 1.0 {
             return None;
         }
-        let rate_hz = (n - 1) as f64 * 1e6 / (last - first) as f64;
+        // The median frame interval gives the camera frame rate. A mean
+        // rate would be too low when frames are dropped.
+        let mut intervals: Vec<i64> = self
+            .samples
+            .iter()
+            .zip(self.samples.iter().skip(1))
+            .map(|(&(a, _), &(b, _))| b - a)
+            .collect();
+        intervals.sort_unstable();
+        let rate_hz = 1e6 / intervals[intervals.len() / 2] as f64;
         LIGHT_HZ
             .iter()
             .map(|&light_hz| {
@@ -151,6 +160,23 @@ mod tests {
         let report = run(250.0, 2.0, 120.0, 0.03).report(2.0).expect("report");
         assert_eq!(report.light_hz, 120.0);
         assert!((report.amplitude_pct - 3.0).abs() < 0.2, "{report:?}");
+    }
+
+    #[test]
+    fn fr_par_011_dropped_frames_keep_the_alias() {
+        // 100 fps with every eighth frame dropped: the mean rate is 87.5 fps,
+        // but the frame interval stays 10 ms, so 120 Hz shows at 20 Hz.
+        let full = run(100.0, 2.0, 120.0, 0.05);
+        let mut detector = FlickerDetector::default();
+        for (index, &(t_us, mean)) in full.samples.iter().enumerate() {
+            if index % 8 != 3 {
+                detector.push(t_us, mean);
+            }
+        }
+        let report = detector.report(2.0).expect("report");
+        assert_eq!(report.light_hz, 120.0);
+        assert!((report.alias_hz - 20.0).abs() < 0.01, "{report:?}");
+        assert!((report.amplitude_pct - 5.0).abs() < 0.5, "{report:?}");
     }
 
     #[test]
