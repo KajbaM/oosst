@@ -339,7 +339,7 @@ pub async fn record_raw(
     // from the scenario ground truth, not from the implementation (docs/19
     // §3.2). It becomes `expected.json` of a golden dataset after review.
     if let Some(simulator) = state.camera_settings.simulator() {
-        let origin = crate::sim::api::session_origin_us(&state, simulator)
+        let origin = crate::sim::api::session_origin_us_waiting(&state, simulator)
             .await
             .ok_or("the session clock does not run")?;
         let frames = crate::dataset_io::read_frames(&truth_folder.join("frames.raw.zst"))?;
@@ -442,7 +442,7 @@ pub async fn replay(
             break;
         }
     }
-    let origin = crate::sim::api::session_origin_us(&state, &simulator)
+    let origin = crate::sim::api::session_origin_us_waiting(&state, &simulator)
         .await
         .ok_or("the session clock does not run")?;
     let base = playback.base(simulator.now_us()).unwrap_or(0);

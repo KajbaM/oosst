@@ -132,10 +132,25 @@ async fn fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeli
 
     let session = get(port, "/api/v1/session").await;
     let shots = session["shots"].as_array().expect("shots").clone();
+    // The decision of each sound, for a failure message (docs/09 §5.3).
+    let decisions: Vec<Value> = session["sound_events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|event| {
+            serde_json::json!([
+                event["t_us"],
+                event["accepted"],
+                event["reason"],
+                event["message"]
+            ])
+        })
+        .collect();
+    let planned_us: Vec<&Value> = planned.iter().map(|shot| &shot["t_us"]).collect();
     assert_eq!(
         shots.len(),
         planned.len(),
-        "one shot per planned shot: {shots:?}"
+        "one shot per planned shot; planned at {planned_us:?}; decisions {decisions:?}"
     );
     let (mut worst_dt, mut worst_mm) = (0_i64, 0.0_f64);
     for (shot, truth) in shots.iter().zip(&planned) {

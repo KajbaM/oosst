@@ -44,6 +44,21 @@ pub(crate) async fn session_origin_us(
     Some(simulator.scenario_us(origin))
 }
 
+/// [`session_origin_us`] for the offline commands (`record-raw`,
+/// `replay`): it asks again for up to 5 s. The actor answers in order, so a
+/// slow history commit can delay one answer past 250 ms on a busy machine.
+pub(crate) async fn session_origin_us_waiting(
+    state: &AppState,
+    simulator: &super::SimDevices,
+) -> Option<i64> {
+    for _ in 0..20 {
+        if let Some(origin) = session_origin_us(state, simulator).await {
+            return Some(origin);
+        }
+    }
+    None
+}
+
 pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let Some(simulator) = state.camera_settings.simulator() else {
         return Json(json!({"active": false}));
