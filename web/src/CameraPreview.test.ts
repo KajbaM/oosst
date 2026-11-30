@@ -33,6 +33,13 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
   });
 
   const oriented = () => host.querySelector<HTMLElement>('.camera-preview-oriented')?.style.transform;
+  // The transform as the DOM serializes it: jsdom writes `scale(1, 1)` as
+  // `scale(1)`. The exact strings are in previewOrientation.test.ts.
+  const serialized = (transform: string) => {
+    const probe = document.createElement('div');
+    probe.style.transform = transform;
+    return probe.style.transform;
+  };
 
   it('fr_coach_002_preview_applies_the_calibration_orientation', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(current), { status: 200 }));
@@ -51,7 +58,7 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
       '/api/v1/calibration-profiles/current?target_id=issf_10m_air_pistol',
     );
     // Mirror first, then the quarter turn and the roll; the quarter turn fits 120 / 160.
-    expect(oriented()).toBe('rotate(91.5deg) scale(-0.75, 0.75)');
+    expect(oriented()).toBe(serialized('rotate(91.5deg) scale(-0.75, 0.75)'));
     // Camera settings gives its orientation: the preview uses it and reads nothing.
     fetchMock.mockClear();
     await act(async () => {
@@ -64,7 +71,7 @@ describe('FR-COACH-002 camera preview orientation (docs/10 §3)', () => {
       );
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(oriented()).toBe('rotate(180deg) scale(1, 1)');
+    expect(oriented()).toBe(serialized('rotate(180deg) scale(1, 1)'));
   });
 
   it('fr_coach_002_frame_size_comes_from_the_mode_or_the_calibration', () => {
