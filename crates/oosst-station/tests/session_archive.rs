@@ -391,3 +391,322 @@ async fn nfr_sec_006_export_leaves_out_physiology_streams_unless_asked() {
     drop(station);
     let _ = std::fs::remove_dir_all(&a);
 }
+
+/// A stored session whose file conflicts with it: the file has one
+/// annotation, one more attachment and a rescore audit entry; the stored
+/// session has one more annotation.
+struct CopyCase {
+    station: common::Station,
+    folder: PathBuf,
+    id: String,
+    file: Vec<u8>,
+    metrics: Value,
+    traces_path: String,
+    traces: Value,
+}
+
+async fn annotate(port: u16, id: &str, text: &str) {
+    let (status, note) = json_request(
+        port,
+        "POST",
+        &format!("/api/v1/sessions/{id}/annotations"),
+        Some(json!({"shot_number": 1, "text": text})),
+    )
+    .await;
+    assert_eq!(status, 201, "{note}");
+}
+
+async fn annotations(port: u16, id: &str) -> Vec<Value> {
+    let (status, body) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/sessions/{id}/annotations"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    body.as_array().expect("annotations").clone()
+}
+
+async fn copy_case(name: &str) -> CopyCase {
+    let folder = folder(name);
+    let station = start(&folder, &["--simulate", SHOTS]).await;
+    let port = station.port;
+    let id = record(port).await;
+    annotate(port, &id, "flinch").await;
+    let library = rusqlite::Connection::open(folder.join("oosst.db")).expect("library");
+    library
+        .execute(
+            "INSERT INTO attachment(id,session_id,kind,t_us,mime,meta_json,data)
+             VALUES (?1,?2,'photo',0,'image/png','{}',x'89504e47')",
+            [uuid::Uuid::now_v7().to_string(), id.clone()],
+        )
+        .expect("attachment");
+    // A rescore entry names its session (docs/16 §7: the copy maps it).
+    library
+        .execute(
+            "INSERT INTO audit_entry(id,session_id,ref,created_utc,actor,action,payload_json)
+             VALUES (?1,?2,'recompute:0','2026-11-27T10:00:00Z','station','rescore',
+             json_object('session_id',?2,'shots',3))",
+            [uuid::Uuid::now_v7().to_string(), id.clone()],
+        )
+        .expect("audit entry");
+    drop(library);
+    let (_, metrics) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}/metrics"),
+        None,
+    )
+    .await;
+    let (_, detail) =
+        json_request(port, "GET", &format!("/api/v1/history/sessions/{id}"), None).await;
+    let numbers: Vec<String> = detail["snapshot"]["shots"]
+        .as_array()
+        .expect("shots")
+        .iter()
+        .filter_map(|shot| shot["number"].as_u64().map(|n| n.to_string()))
+        .collect();
+    let traces_path = format!("/traces?shots={}", numbers.join(","));
+    let (_, traces) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}{traces_path}"),
+        None,
+    )
+    .await;
+    let (status, head, file) = raw(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{id}/export.oosst"),
+        &[],
+    )
+    .await;
+    assert_eq!(status, 200, "{head}");
+    // The stored session changes after the export.
+    annotate(port, &id, "late note").await;
+    let (status, answer) = import(port, &file, "").await;
+    assert_eq!(status, 409, "{answer}");
+    CopyCase {
+        station,
+        folder,
+        id,
+        file,
+        metrics,
+        traces_path,
+        traces,
+    }
+}
+
+/// FR-DATA-005 (docs/16 §7, Q-DATA-12): `on_conflict=copy` adds the
+/// session of the file as a new session; the stored session stays.
+#[tokio::test]
+async fn fr_data_005_import_as_copy() {
+    let case = copy_case("archive-copy").await;
+    let port = case.station.port;
+    let id = case.id.as_str();
+    let shots = shot_count(port, id).await;
+    let (status, answer) = import(port, &case.file, "?on_conflict=copy").await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["status"], "copied", "{answer}");
+    let copy = answer["id"].as_str().expect("new id").to_owned();
+    assert_ne!(copy, id);
+    assert!(uuid::Uuid::parse_str(&copy).is_ok(), "{copy}");
+
+    // The stored session does not change.
+    assert_eq!(annotations(port, id).await.len(), 2);
+    assert_eq!(shot_count(port, id).await, shots);
+
+    // The copy has the content of the file under the new id.
+    let (status, detail) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{copy}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["snapshot"]["session_id"], copy.as_str());
+    assert_eq!(detail["snapshot"]["title"], "Archive");
+    assert_eq!(shot_count(port, &copy).await, shots);
+    let (_, metrics) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{copy}/metrics"),
+        None,
+    )
+    .await;
+    assert_eq!(metrics, case.metrics);
+    let (_, traces) = json_request(
+        port,
+        "GET",
+        &format!("/api/v1/history/sessions/{copy}{}", case.traces_path),
+        None,
+    )
+    .await;
+    assert_eq!(traces, case.traces);
+    let (status, copy_shots) =
+        json_request(port, "GET", &format!("/api/v1/sessions/{copy}/shots"), None).await;
+    assert_eq!(status, 200, "{copy_shots}");
+    let notes = annotations(port, &copy).await;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0]["text"], "flinch");
+    assert_eq!(notes[0]["shot_id"], copy_shots[0]["id"]);
+
+    let library = rusqlite::Connection::open(case.folder.join("oosst.db")).expect("library");
+    let attachments = |id: &str| -> i64 {
+        library
+            .query_row(
+                "SELECT count(*) FROM attachment WHERE session_id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .expect("attachments")
+    };
+    assert!(attachments(id) >= 1);
+    assert_eq!(attachments(&copy), attachments(id));
+    let source: String = library
+        .query_row(
+            "SELECT json_extract(payload_json,'$.source_id') FROM audit_entry
+             WHERE session_id=?1 AND action='import_copy'",
+            [&copy],
+            |row| row.get(0),
+        )
+        .expect("import_copy audit entry");
+    assert_eq!(source, id);
+    let (status, audit) =
+        json_request(port, "GET", &format!("/api/v1/sessions/{copy}/audit"), None).await;
+    assert_eq!(status, 200, "{audit}");
+    assert!(
+        audit
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["action"] == "import_copy")),
+        "{audit}"
+    );
+    drop(library);
+    drop(case.station);
+    let _ = std::fs::remove_dir_all(&case.folder);
+}
+
+/// The ids of the session `id` and of every row with its `session_id`.
+fn session_ids(library: &rusqlite::Connection, id: &str) -> Vec<String> {
+    let mut ids = vec![id.to_owned()];
+    for table in tables_with(library, "session_id") {
+        if !columns_of(library, &table).contains(&"id".to_owned()) {
+            continue;
+        }
+        let mut statement = library
+            .prepare(&format!("SELECT id FROM \"{table}\" WHERE session_id=?1"))
+            .expect("ids");
+        let rows = statement
+            .query_map([id], |row| row.get::<_, String>(0))
+            .expect("rows");
+        ids.extend(rows.map(|row| row.expect("id")));
+    }
+    ids
+}
+
+fn columns_of(library: &rusqlite::Connection, table: &str) -> Vec<String> {
+    let mut statement = library
+        .prepare("SELECT name FROM pragma_table_info(?1)")
+        .expect("columns");
+    let rows = statement
+        .query_map([table], |row| row.get::<_, String>(0))
+        .expect("rows");
+    rows.map(|row| row.expect("column")).collect()
+}
+
+fn tables_with(library: &rusqlite::Connection, column: &str) -> Vec<String> {
+    let mut statement = library
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+        .expect("tables");
+    let tables: Vec<String> = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .expect("rows")
+        .map(|row| row.expect("table"))
+        .collect();
+    tables
+        .into_iter()
+        .filter(|table| columns_of(library, table).contains(&column.to_owned()))
+        .collect()
+}
+
+/// The text of every column of every row of the session `id`: the session
+/// row, the rows with its `session_id` and their metrics and chunks.
+fn session_text(library: &rusqlite::Connection, id: &str) -> Vec<(String, String)> {
+    let mut parts = vec![("session".to_owned(), "id=?1".to_owned())];
+    for table in tables_with(library, "session_id") {
+        // The `import_copy` entry names the source session on purpose.
+        let filter = if table == "audit_entry" {
+            "session_id=?1 AND action!='import_copy'"
+        } else {
+            "session_id=?1"
+        };
+        parts.push((table, filter.to_owned()));
+    }
+    parts.push((
+        "shot_metric".to_owned(),
+        "shot_id IN (SELECT id FROM shot WHERE session_id=?1)".to_owned(),
+    ));
+    parts.push((
+        "stream_chunk".to_owned(),
+        "stream_id IN (SELECT id FROM stream WHERE session_id=?1)".to_owned(),
+    ));
+    let mut out = Vec::new();
+    for (table, filter) in parts {
+        for column in columns_of(library, &table) {
+            let mut statement = library
+                .prepare(&format!(
+                    "SELECT \"{column}\" FROM \"{table}\" WHERE {filter} AND typeof(\"{column}\")='text'"
+                ))
+                .expect("text");
+            let rows = statement
+                .query_map([id], |row| row.get::<_, String>(0))
+                .expect("rows");
+            out.extend(rows.map(|row| (format!("{table}.{column}"), row.expect("text"))));
+        }
+    }
+    out
+}
+
+/// FR-DATA-005 (Q-DATA-12, design decision 3): no text or JSON column of
+/// the copy holds an id of the source session.
+#[tokio::test]
+async fn fr_data_005_copy_shares_no_ids() {
+    let case = copy_case("archive-copy-ids").await;
+    let port = case.station.port;
+    let (status, answer) = import(port, &case.file, "?on_conflict=copy").await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["status"], "copied", "{answer}");
+    let copy = answer["id"].as_str().expect("new id").to_owned();
+    let library = rusqlite::Connection::open(case.folder.join("oosst.db")).expect("library");
+    let old = session_ids(&library, &case.id);
+    assert!(old.len() > 10, "{old:?}");
+    let text = session_text(&library, &copy);
+    assert!(text.len() > 10, "{text:?}");
+    for (column, value) in &text {
+        for id in &old {
+            assert!(!value.contains(id.as_str()), "{column} holds {id}: {value}");
+        }
+    }
+    drop(library);
+    drop(case.station);
+    let _ = std::fs::remove_dir_all(&case.folder);
+}
+
+/// FR-DATA-005: an `on_conflict` value other than `replace` or `copy` is
+/// refused and changes nothing.
+#[tokio::test]
+async fn fr_data_005_invalid_conflict_choice() {
+    let case = copy_case("archive-copy-invalid").await;
+    let port = case.station.port;
+    let (_, before) = json_request(port, "GET", "/api/v1/history/sessions", None).await;
+    let (status, answer) = import(port, &case.file, "?on_conflict=merge").await;
+    assert_eq!(status, 400, "{answer}");
+    assert_eq!(answer["error"]["code"], "invalid_args");
+    let (_, after) = json_request(port, "GET", "/api/v1/history/sessions", None).await;
+    assert_eq!(before, after);
+    assert_eq!(annotations(port, &case.id).await.len(), 2);
+    drop(case.station);
+    let _ = std::fs::remove_dir_all(&case.folder);
+}

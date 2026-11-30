@@ -258,8 +258,9 @@ enum Op {
     TargetUpdate(String, String, String),
     /// Delete a custom target (FR-SCO-008).
     TargetDelete(String),
-    /// Import a checked session file: path, session id, replace (FR-DATA-005).
-    Import(std::path::PathBuf, String, bool),
+    /// Import a checked session file: path, session id, conflict choice
+    /// (FR-DATA-005).
+    Import(std::path::PathBuf, String, archive::OnConflict),
     /// Write a backup: library path, kind (FR-SET-009).
     /// Library, kind, and the automatic backups to keep (FR-DATA-006).
     Backup(std::path::PathBuf, &'static str, usize),
@@ -665,9 +666,9 @@ impl HistoryWriter {
         &self,
         path: std::path::PathBuf,
         id: String,
-        replace: bool,
+        on_conflict: archive::OnConflict,
     ) -> Result<Value, String> {
-        self.send(Op::Import(path, id, replace)).await
+        self.send(Op::Import(path, id, on_conflict)).await
     }
 
     /// Stores a paired client with the hash of its token (FR-NET-003).
@@ -867,8 +868,8 @@ impl Writer {
                 custom_targets::update(&self.connection, id, name, json)
             }
             Op::TargetDelete(id) => custom_targets::delete(&self.connection, id),
-            Op::Import(path, id, replace) => {
-                archive::import(&mut self.connection, path, id, *replace)
+            Op::Import(path, id, on_conflict) => {
+                archive::import(&mut self.connection, path, id, *on_conflict)
             }
             Op::Backup(library, kind, keep) => {
                 let entry = backups::create(&self.connection, library, kind, &now_utc())?;

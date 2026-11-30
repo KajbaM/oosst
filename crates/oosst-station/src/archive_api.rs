@@ -2,9 +2,11 @@
 //! FR-REP-007; docs/16 §7, docs/17 §4.4).
 //!
 //! - `GET /api/v1/history/sessions/{id}/export.oosst`: the session file.
-//! - `POST /api/v1/history/import[?on_conflict=replace]` with the file as
-//!   the body: 200 `{status: imported|replaced|identical, id}`, 409
-//!   `conflict` with `details {id, stored, file}`, 400 for a refused file.
+//! - `POST /api/v1/history/import[?on_conflict=replace|copy]` with the file
+//!   as the body: 200 `{status: imported|replaced|copied|identical, id}`,
+//!   409 `conflict` with `details {id, stored, file}`, 400 for a refused
+//!   file or another `on_conflict` value. `copied` gives the new session id
+//!   (Q-DATA-12).
 
 use crate::history::archive;
 use crate::shooters_api::{blocking, store, ApiError};
@@ -114,14 +116,15 @@ pub async fn import(
     Query(query): Query<ImportQuery>,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let replace = match query.on_conflict.as_deref() {
-        None => false,
-        Some("replace") => true,
+    let on_conflict = match query.on_conflict.as_deref() {
+        None => archive::OnConflict::Ask,
+        Some("replace") => archive::OnConflict::Replace,
+        Some("copy") => archive::OnConflict::Copy,
         Some(other) => {
             return Err(ApiError::new(
                 StatusCode::BAD_REQUEST,
                 "invalid_args",
-                format!("on_conflict must be replace, not {other}"),
+                format!("on_conflict must be replace or copy, not {other}"),
             ))
         }
     };
@@ -138,7 +141,7 @@ pub async fn import(
         .map_err(|error| ApiError::internal(error.to_string()))?
     };
     let result = match checked {
-        Ok(id) => history.writer().import_session(path, id, replace).await,
+        Ok(id) => history.writer().import_session(path, id, on_conflict).await,
         Err(message) => Err(message),
     };
     let _ = std::fs::remove_dir_all(&folder);

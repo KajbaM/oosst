@@ -9,9 +9,13 @@ interface Conflict {
   incoming: { title: string; started_utc: string };
 }
 
+/** The conflict choice of a repeated import (docs/17 `on_conflict`). */
+type Choice = 'replace' | 'copy';
+
 /**
  * Import of a `.oosst` session file (FR-DATA-005, docs/16 §7). A session
- * with the same id and other content asks Replace or Cancel.
+ * with the same id and other content asks Replace, Copy or Cancel
+ * (Q-DATA-12). Copy imports the file as a new session and selects it.
  */
 export default function SessionImport({ onImported }: { onImported: (id: string) => void }) {
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -19,12 +23,12 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function send(file: File, replace: boolean) {
+  async function send(file: File, choice?: Choice) {
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`/api/v1/history/import${replace ? '?on_conflict=replace' : ''}`, {
+      const response = await fetch(`/api/v1/history/import${choice ? `?on_conflict=${choice}` : ''}`, {
         method: 'POST',
         headers: { ...authHeaders(), 'Content-Type': 'application/octet-stream' },
         body: file,
@@ -42,7 +46,15 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
       if (!response.ok) throw new Error(text);
       const answer = JSON.parse(text) as { status: string; id: string };
       setConflict(null);
-      setMessage(t(answer.status === 'identical' ? 'sessionImport.identical' : 'sessionImport.imported'));
+      setMessage(
+        t(
+          answer.status === 'identical'
+            ? 'sessionImport.identical'
+            : answer.status === 'copied'
+              ? 'sessionImport.copied'
+              : 'sessionImport.imported',
+        ),
+      );
       onImported(answer.id);
     } catch (reason) {
       setError(t('sessionImport.error', { message: errorProblems(reason) }));
@@ -64,7 +76,7 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (file) void send(file, false);
+            if (file) void send(file);
           }}
         />
       </label>
@@ -90,9 +102,17 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
           </button>
           <button
             type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => void send(conflict.file, 'copy')}
+          >
+            {t('sessionImport.copy')}
+          </button>
+          <button
+            type="button"
             className="button button-primary"
             disabled={busy}
-            onClick={() => void send(conflict.file, true)}
+            onClick={() => void send(conflict.file, 'replace')}
           >
             {t('sessionImport.replace')}
           </button>

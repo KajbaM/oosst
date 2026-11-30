@@ -91,7 +91,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `oosst-spec/docs/0
 - **THEN** a time more than 500 µs off, a position more than the tolerance off, a score off by more than 1 tenth near a 0.1 boundary (exact elsewhere), or other sound decisions each give a difference that names the shot, and the gate fails with the dataset name
 
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
-The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and a different session with the same id is replaced only after the user confirms it.
+The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
 
 Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
@@ -105,7 +105,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/0
 
 #### Scenario: Conflict
 - **WHEN** the user imports a file of a session that the library has with other content
-- **THEN** the station answers 409 `conflict` with both titles and start times, and the History view asks "Replace" or "Cancel"; Replace imports again with `on_conflict=replace` and the stored session is replaced
+- **THEN** the station answers 409 `conflict` with both titles and start times, and the History view asks "Replace", "Copy" or "Cancel"; Replace imports again with `on_conflict=replace` and the stored session is replaced; Cancel changes nothing
 
 #### Scenario: Refused file
 - **WHEN** the file is not an OOSST library, has a newer schema version, or does not hold exactly one session
@@ -114,6 +114,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/0
 #### Scenario: Transaction
 - **WHEN** a write fails in the middle of an import
 - **THEN** the library has none of the rows of the file
+
+#### Scenario: Import as copy
+- **WHEN** the user selects "Copy" in the conflict prompt, and the client imports again with `on_conflict=copy`
+- **THEN** the station answers `"status": "copied"` with the new session id, the History list has the stored session unchanged and a new session with the shots, traces, metrics, annotations and attachments of the file, no row of the new session has an id of the stored session, and the new session has an audit entry that names the id of the source session
+
+#### Scenario: Invalid conflict choice
+- **WHEN** a client imports with an `on_conflict` value other than `replace` or `copy`
+- **THEN** the station answers 400 `invalid_args` and the library does not change
 
 ### Requirement: FR-DATA-004 Exports
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.

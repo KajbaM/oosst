@@ -18,7 +18,7 @@ Replace deletes `main.aim_sample` and `main.session` (cascade) first. All ids ar
 | `shot_metric.shot_id` | `shot` |
 | `stream_chunk.stream_id` | `stream` |
 
-The natural unique keys (`shot(session_id, number)` and others) stay valid, because `session_id` changes for every row. Some JSON columns embed the session id: the `detail_json` of audit entries written by `exclusion.rs`, `kind.rs` and `recompute.rs`. `candidate_id` in `sound_event.detail_json` is an audio candidate id, not a row id.
+The natural unique keys (`shot(session_id, number)` and others) stay valid, because `session_id` changes for every row. Some JSON columns embed the session id: the `payload_json` of audit entries written by `exclusion.rs`, `kind.rs` and `recompute.rs`. `candidate_id` in `sound_event.detail_json` is an audio candidate id, not a row id.
 
 ## Goals / Non-Goals
 
@@ -35,7 +35,7 @@ The natural unique keys (`shot(session_id, number)` and others) stay valid, beca
 
 2. **One column list, two paths.** The replace and the new-session paths keep `INSERT … SELECT *`. The copy path builds its column list from `PRAGMA table_info` and maps the reference columns from one constant table (`ID_COLUMNS`) next to `GRANDCHILDREN`. A test fails when a table gets a column that ends in `_id` and is not in `ID_COLUMNS` or in a list of library references (`shooter_id`, `equipment_id`, `target_id`, `calibration_profile_id`, `calib_version_id`, `version_id`, `profile_id`). This keeps a later schema change from making a copy that points into the source session.
 
-3. **JSON columns.** For `audit_entry.detail_json`, the copy path replaces a top-level `session_id` with the new id (`json_set`). A test copies a session and checks that no text column and no JSON column of the new rows contains any old id of the session.
+3. **JSON columns.** For `audit_entry.payload_json` and `session.snapshot_json` (the snapshot names its session), the copy path replaces a top-level `session_id` with the new id (`json_set`). A test copies a session and checks that no text column and no JSON column of the new rows contains any old id of the session.
 
 4. **Audit entry and title.** The copy keeps the title of the source. The History list shows the start time next to the title, so the two sessions are distinct. The copy gets the audit entry `import_copy` with `{"source_id": <old id>}`, so a user can see where it came from. Alternative: add " (copy)" to the title. Rejected: the station stores no localised text.
 

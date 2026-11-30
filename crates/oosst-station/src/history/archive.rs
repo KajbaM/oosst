@@ -4,7 +4,8 @@
 //! session with its rows and its dependencies (shooter, equipment profile,
 //! calibration profile with versions, custom target). Export copies the
 //! rows with `ATTACH`. Import checks the file, then adds the rows in one
-//! transaction on the writer connection.
+//! transaction on the writer connection. An import as a copy gives the
+//! session and each of its rows a new id (`21` Q-DATA-12).
 
 use super::{error, schema};
 use rusqlite::types::ValueRef;
@@ -29,6 +30,61 @@ const GRANDCHILDREN: [(&str, &str); 2] = [
         "stream_id IN (SELECT id FROM {s}.stream WHERE session_id=?1)",
     ),
 ];
+
+/// Columns that hold the id of a row of the same session: `(table,
+/// column)`; `*` matches every table. The `id` column of a session row is
+/// mapped too. A copy maps these columns to the new ids (docs/16 §7).
+const ID_COLUMNS: [(&str, &str); 11] = [
+    ("*", "session_id"),
+    ("shot", "series_id"),
+    ("shot", "episode_id"),
+    ("shot", "sound_event_id"),
+    ("series", "phase_id"),
+    ("episode", "shot_id"),
+    ("sound_event", "shot_id"),
+    ("sound_event", "snippet_attachment_id"),
+    ("annotation", "shot_id"),
+    ("shot_metric", "shot_id"),
+    ("stream_chunk", "stream_id"),
+];
+
+/// Columns that refer to library rows or to catalogue ids, not to rows of
+/// the session. A copy keeps them.
+const LIBRARY_REFERENCES: [&str; 8] = [
+    "shooter_id",
+    "equipment_id",
+    "target_id",
+    "calibration_profile_id",
+    "calib_version_id",
+    "version_id",
+    "profile_id",
+    "discipline_id",
+];
+
+/// JSON columns with a top-level `session_id`: `(table, column)`. A copy
+/// writes the new session id into them.
+const JSON_SESSION_ID: [(&str, &str); 2] = [
+    ("session", "snapshot_json"),
+    ("audit_entry", "payload_json"),
+];
+
+/// The conflict choice of an import (FR-DATA-005, docs/16 §7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnConflict {
+    /// A different stored session gives the `conflict` answer.
+    Ask,
+    /// The file overwrites the stored session.
+    Replace,
+    /// The file becomes a new session with new ids (Q-DATA-12).
+    Copy,
+}
+
+fn is_id_column(table: &str, column: &str) -> bool {
+    column == "id"
+        || ID_COLUMNS
+            .iter()
+            .any(|(t, c)| (*t == "*" || *t == table) && *c == column)
+}
 
 /// Dependencies of a session: `(table, filter)`.
 const DEPENDENCIES: [(&str, &str); 5] = [
@@ -305,24 +361,28 @@ fn heading(connection: &Connection, schema_name: &str, id: &str) -> Result<Value
 }
 
 /// Imports the checked file `path` with the session `id` (FR-DATA-005).
-/// Returns `{status: imported|replaced|identical|conflict, id, …}`.
+/// Returns `{status: imported|replaced|copied|identical|conflict, id, …}`.
 pub fn import(
     connection: &mut Connection,
     path: &Path,
     id: &str,
-    replace: bool,
+    on_conflict: OnConflict,
 ) -> Result<Value, String> {
     connection
         .execute("ATTACH DATABASE ?1 AS src", [path.to_string_lossy()])
         .map_err(error)?;
-    let result = import_attached(connection, id, replace);
+    let result = import_attached(connection, id, on_conflict);
     let detached = connection.execute("DETACH DATABASE src", []).map_err(error);
     let value = result?;
     detached?;
     Ok(value)
 }
 
-fn import_attached(connection: &mut Connection, id: &str, replace: bool) -> Result<Value, String> {
+fn import_attached(
+    connection: &mut Connection,
+    id: &str,
+    on_conflict: OnConflict,
+) -> Result<Value, String> {
     let exists = connection
         .query_row("SELECT 1 FROM main.session WHERE id=?1", [id], |_| Ok(()))
         .optional()
@@ -332,7 +392,7 @@ fn import_attached(connection: &mut Connection, id: &str, replace: bool) -> Resu
         if digest(connection, "main", id)? == digest(connection, "src", id)? {
             return Ok(json!({"status": "identical", "id": id}));
         }
-        if !replace {
+        if on_conflict == OnConflict::Ask {
             return Ok(json!({
                 "status": "conflict",
                 "id": id,
@@ -341,13 +401,14 @@ fn import_attached(connection: &mut Connection, id: &str, replace: bool) -> Resu
             }));
         }
     }
+    let as_copy = exists && on_conflict == OnConflict::Copy;
     let transaction = connection
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(error)?;
     transaction
         .execute_batch("PRAGMA defer_foreign_keys=ON;")
         .map_err(error)?;
-    if exists {
+    if exists && !as_copy {
         transaction
             .execute("DELETE FROM main.aim_sample WHERE session_id=?1", [id])
             .map_err(error)?;
@@ -364,18 +425,177 @@ fn import_attached(connection: &mut Connection, id: &str, replace: bool) -> Resu
         };
         copy(&transaction, "src", "main", table, &filter, id)?;
     }
-    copy(&transaction, "src", "main", "session", "id=?1", id)?;
-    for table in session_tables(&transaction, "src")? {
+    let new_id = if as_copy {
+        let new_id = fill_id_map(&transaction, id)?;
+        insert_session_rows(&transaction, id, copy_mapped)?;
+        add_copy_entry(&transaction, &new_id, id)?;
+        transaction
+            .execute_batch("DROP TABLE temp.id_map;")
+            .map_err(error)?;
+        new_id
+    } else {
+        insert_session_rows(&transaction, id, |connection, table, filter, id| {
+            copy(connection, "src", "main", table, filter, id)
+        })?;
+        id.to_owned()
+    };
+    transaction.commit().map_err(error)?;
+    let status = match (exists, as_copy) {
+        (_, true) => "copied",
+        (true, false) => "replaced",
+        (false, false) => "imported",
+    };
+    Ok(json!({"status": status, "id": new_id}))
+}
+
+/// Inserts the session row of `src`, its child rows and their grandchild
+/// rows with `insert(connection, table, filter, id)`.
+fn insert_session_rows(
+    connection: &Connection,
+    id: &str,
+    insert: impl Fn(&Connection, &str, &str, &str) -> Result<usize, String>,
+) -> Result<(), String> {
+    insert(connection, "session", "id=?1", id)?;
+    for table in session_tables(connection, "src")? {
         let filter = if table == "calibration_event" {
             "session_id=?1 AND version_id IN (SELECT id FROM main.calibration_version)"
         } else {
             "session_id=?1"
         };
-        copy(&transaction, "src", "main", &table, filter, id)?;
+        insert(connection, &table, filter, id)?;
     }
     for (table, filter) in GRANDCHILDREN {
-        copy(&transaction, "src", "main", table, filter, id)?;
+        insert(connection, table, &filter.replace("{s}", "src"), id)?;
     }
-    transaction.commit().map_err(error)?;
-    Ok(json!({"status": if exists { "replaced" } else { "imported" }, "id": id}))
+    Ok(())
 }
+
+/// Fills `temp.id_map(old, new)` with a new UUID v7 for the session `id`
+/// of `src` and for each row id of its session tables (Q-DATA-12). Returns
+/// the new session id.
+fn fill_id_map(connection: &Connection, id: &str) -> Result<String, String> {
+    connection
+        .execute_batch("CREATE TEMP TABLE id_map(old TEXT PRIMARY KEY, new TEXT NOT NULL UNIQUE);")
+        .map_err(error)?;
+    let mut old = vec![id.to_owned()];
+    for table in session_tables(connection, "src")? {
+        if !columns(connection, "src", &table)?
+            .iter()
+            .any(|name| name == "id")
+        {
+            continue;
+        }
+        let ids: Vec<String> = connection
+            .prepare(&format!("SELECT id FROM src.{table} WHERE session_id=?1"))
+            .map_err(error)?
+            .query_map([id], |row| row.get(0))
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error)?;
+        old.extend(ids);
+    }
+    let mut insert = connection
+        .prepare("INSERT INTO temp.id_map(old, new) VALUES(?1, ?2)")
+        .map_err(error)?;
+    for old in &old {
+        insert
+            .execute([old.as_str(), uuid::Uuid::now_v7().to_string().as_str()])
+            .map_err(error)?;
+    }
+    connection
+        .query_row("SELECT new FROM temp.id_map WHERE old=?1", [id], |row| {
+            row.get(0)
+        })
+        .map_err(error)
+}
+
+/// Copies the rows of `src.table` that match `filter` to `main.table` with
+/// each id column mapped through `temp.id_map` (docs/16 §7).
+fn copy_mapped(
+    connection: &Connection,
+    table: &str,
+    filter: &str,
+    id: &str,
+) -> Result<usize, String> {
+    let source = columns(connection, "src", table)?;
+    let shared: Vec<String> = columns(connection, "main", table)?
+        .into_iter()
+        .filter(|name| source.contains(name))
+        .collect();
+    if shared.is_empty() {
+        return Ok(0);
+    }
+    // A reference column in neither list could point into the source.
+    if let Some(name) = shared.iter().find(|name| {
+        name.ends_with("_id")
+            && !is_id_column(table, name)
+            && !LIBRARY_REFERENCES.contains(&name.as_str())
+    }) {
+        return Err(format!(
+            "Copy import: {table}.{name} is not in ID_COLUMNS or LIBRARY_REFERENCES"
+        ));
+    }
+    let map = |value: &str| {
+        format!("COALESCE((SELECT m.new FROM temp.id_map m WHERE m.old={value}),{value})")
+    };
+    let values: Vec<String> = shared
+        .iter()
+        .map(|name| {
+            let column = format!("s.\"{}\"", name.replace('"', "\"\""));
+            if is_id_column(table, name) {
+                map(&column)
+            } else if JSON_SESSION_ID.contains(&(table, name.as_str())) {
+                let old = format!("json_extract({column},'$.session_id')");
+                format!(
+                    "CASE WHEN json_valid({column}) AND json_type({column},'$.session_id')='text' \
+                     THEN json_set({column},'$.session_id',{}) ELSE {column} END",
+                    map(&old)
+                )
+            } else {
+                column
+            }
+        })
+        .collect();
+    connection
+        .execute(
+            &format!(
+                "INSERT INTO main.{table}({}) SELECT {} FROM src.{table} AS s WHERE {filter}",
+                quoted(&shared),
+                values.join(",")
+            ),
+            [id],
+        )
+        .map_err(error)
+}
+
+/// Adds the `import_copy` audit entry `{source_id}` to the copy `new_id`.
+fn add_copy_entry(connection: &Connection, new_id: &str, source_id: &str) -> Result<(), String> {
+    // A copy of a copy has the entry of the source already.
+    let jobs: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM main.audit_entry WHERE session_id=?1 AND ref LIKE 'import_copy:%'",
+            [new_id],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    connection
+        .execute(
+            &format!(
+                "INSERT INTO main.audit_entry(id,session_id,ref,created_utc,actor,action,payload_json)
+                VALUES(?1,?2,?3,{},'station','import_copy',?4)",
+                schema::NOW_UTC
+            ),
+            params![
+                uuid::Uuid::now_v7().to_string(),
+                new_id,
+                format!("import_copy:{jobs}"),
+                json!({ "source_id": source_id }).to_string()
+            ],
+        )
+        .map_err(error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "archive_tests.rs"]
+mod tests;

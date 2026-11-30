@@ -230,9 +230,10 @@ test('FR-DATA-005 History exports a session file and imports it with the conflic
     }),
   );
   await page.route(/\/api\/v1\/history\/import/, (route) => {
-    const replace = new URL(route.request().url()).searchParams.get('on_conflict') === 'replace';
-    calls.push(replace ? 'replace' : 'first');
-    if (!replace)
+    const choice = new URL(route.request().url()).searchParams.get('on_conflict');
+    calls.push(choice ?? 'first');
+    if (choice === 'copy') return route.fulfill({ json: { status: 'copied', id: 'compare-b' } });
+    if (choice !== 'replace')
       return route.fulfill({
         status: 409,
         json: {
@@ -259,19 +260,38 @@ test('FR-DATA-005 History exports a session file and imports it with the conflic
   ]);
   expect(download.suggestedFilename()).toBe('Compare_fixture_A-session.oosst');
   expect(readFileSync(await download.path()).equals(file)).toBe(true);
-  // Import: the conflict asks Replace or Cancel.
-  await page.getByLabel('Import session file').setInputFiles({
-    name: 'session.oosst',
-    mimeType: 'application/vnd.sqlite3',
-    buffer: file,
-  });
+  // Import: the conflict asks Replace, Copy or Cancel (Q-DATA-12).
+  const importFile = () =>
+    page.getByLabel('Import session file').setInputFiles({
+      name: 'session.oosst',
+      mimeType: 'application/vnd.sqlite3',
+      buffer: file,
+    });
+  await importFile();
   const prompt = page.getByRole('dialog', { name: 'Session conflict' });
   await expect(prompt).toContainText('Stored: Renamed');
   await expect(prompt).toContainText('File: Compare fixture A');
+  await expect(prompt.getByRole('button')).toHaveText(['Cancel', 'Copy', 'Replace']);
   await prompt.getByRole('button', { name: 'Replace' }).click();
   await expect(prompt).toHaveCount(0);
-  await expect(page.locator('.session-import [role="status"]')).toHaveText('The session file is imported.');
+  const status = page.locator('.session-import [role="status"]');
+  await expect(status).toHaveText('The session file is imported.');
   expect(calls).toEqual(['first', 'replace']);
+  // Copy imports the file as a new session and selects it.
+  await importFile();
+  await prompt.getByRole('button', { name: 'Copy' }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(status).toHaveText('The session file is imported as a new session.');
+  await expect(page.getByRole('button', { name: /Compare fixture B/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(calls).toEqual(['first', 'replace', 'first', 'copy']);
+  // Cancel changes nothing.
+  await importFile();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(prompt).toHaveCount(0);
+  expect(calls).toEqual(['first', 'replace', 'first', 'copy', 'first']);
 });
 
 test('FR-PAR-015 History downloads a PDF report with the selected sections', async ({ page }) => {

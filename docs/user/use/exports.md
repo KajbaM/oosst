@@ -14,7 +14,7 @@ The **Export** menu in the header of a History session saves the session in thes
 
 ## Import a session file
 
-In History, click **Import session file** and select the `.oosst` file. If the library has the same session with other content, OOSST asks **Replace** or **Cancel**.
+In History, click **Import session file** and select the `.oosst` file. If the library has the same session with other content, OOSST asks **Replace**, **Copy** or **Cancel**. **Copy** keeps the stored session and imports the file as a new session.
 
 ## Settings and backups
 
