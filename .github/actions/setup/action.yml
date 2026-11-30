@@ -3,7 +3,7 @@ description: Node 22, Rust stable with the wasm32 target, caches, wasm-pack and 
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
         cache: npm

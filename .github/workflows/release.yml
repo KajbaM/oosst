@@ -11,7 +11,7 @@ jobs:
   check:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       # The tag equals the workspace version, and CHANGELOG.md has its section.
       - run: cargo xtask release-check "${GITHUB_REF_NAME}"
@@ -20,7 +20,7 @@ jobs:
     needs: check
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: npm --prefix web run build
       - run: cargo xtask ci
@@ -34,7 +34,7 @@ jobs:
       - run: cargo xtask licenses
       - run: cargo xtask package linux
       - run: cargo xtask sbom
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
@@ -48,8 +48,8 @@ jobs:
     needs: build-linux
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: linux
           path: dist

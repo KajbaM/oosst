@@ -17,3 +17,21 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - Data page: automatic daily backups (7 kept), backup now, restore and delete all sessions.
 - Tools: reduced-distance, height and lens calculators, and a target print tool.
 - User guide in `docs/user/`.
+- Import of a conflicting `.oosst` session as a copy with new ids (Replace, Copy or Cancel).
+
+### Changed
+
+- The camera pipeline and the simulated camera run on every platform; the V4L2 adapter is Linux-only.
+- The simulated camera renders and encodes its frames on its own thread.
+- JPEG encoding is in the new crate `oosst-codec`, built optimised in dev builds (ADR-018).
+- The station sets a 1 ms timer resolution on Windows.
+- Updated dependencies: `rand_core` and `rand_chacha` 0.10 (the same random streams), `criterion` 0.8, `jsdom` 31, `prettier` 3.10, `typescript-eslint` 8.74, the GitHub actions `checkout`, `setup-node`, `upload-artifact` (v7) and `download-artifact` (v8).
+
+### Fixed
+
+- After "delete all sessions" or a backup restore, the held ended session was written to the library again.
+- A shot whose follow-through was open at the session end changed the stored session after the end.
+- A new aiming episode could leave the replay playhead on the new trace.
+- The flicker alias used the mean frame rate, which dropped frames made too low.
+- Free disk space on Windows was not read.
+- A system without audio devices made the audio device list read a null pointer.
