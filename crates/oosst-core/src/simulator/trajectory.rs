@@ -22,7 +22,7 @@ use super::script::Script;
 use super::{ease_in, ease_out};
 use crate::AimPosition;
 use rand_chacha::ChaCha8Rng;
-use rand_core::{RngCore, SeedableRng};
+use rand_core::{Rng, SeedableRng};
 use serde::Serialize;
 use std::f64::consts::{PI, TAU};
 

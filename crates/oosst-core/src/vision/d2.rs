@@ -17,7 +17,7 @@ use super::debug::{DebugRequest, DetectorDebug};
 use super::types::{Candidate, Detector, Hints, LumaFrame, Method, Quality, Roi};
 use crate::settings::{D2Settings, FixedRadius, Settings};
 use rand_chacha::ChaCha8Rng;
-use rand_core::{RngCore, SeedableRng};
+use rand_core::{Rng, SeedableRng};
 
 /// Profile sampling step along each ray (docs/08 §4.2 step 2).
 const STEP_PX: f64 = 0.5;

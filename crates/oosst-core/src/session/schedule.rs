@@ -11,7 +11,7 @@ use super::preset::{
     DEFAULT_LOAD_TO_START_S,
 };
 use rand_chacha::ChaCha8Rng;
-use rand_core::{RngCore, SeedableRng};
+use rand_core::{Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 
 /// One shooting window. For `series` and `final_series` a window is one

@@ -6,7 +6,7 @@ use super::window::max_gap;
 use super::{shift_curve, timeline, TimelinePoint};
 use crate::{score_shot, trace::TracePoint, Target};
 use rand_chacha::ChaCha8Rng;
-use rand_core::{RngCore, SeedableRng};
+use rand_core::{Rng, SeedableRng};
 use serde::Serialize;
 
 /// The scope graph window around the shot and its step (docs/11 §5).

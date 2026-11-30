@@ -27,7 +27,7 @@
 
 use crate::{AimPosition, Target};
 use rand_chacha::ChaCha8Rng;
-use rand_core::{RngCore, SeedableRng};
+use rand_core::{Rng, SeedableRng};
 use std::f64::consts::{PI, TAU};
 
 /// Length of one simulated shot cycle.

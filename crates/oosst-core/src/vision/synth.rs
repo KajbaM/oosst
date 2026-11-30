@@ -7,7 +7,7 @@
 //! The same parameters always give the same bytes (A15).
 
 use rand_chacha::ChaCha8Rng;
-use rand_core::{RngCore, SeedableRng};
+use rand_core::{Rng, SeedableRng};
 
 /// Supersampling factor per axis (docs/19 §2.3).
 const SUPERSAMPLE: u32 = 16;

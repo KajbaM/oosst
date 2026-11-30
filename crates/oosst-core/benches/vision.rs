@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use oosst_core::settings::{DetectorId, DetectorSettings, Fusion, Settings};
 use oosst_core::vision::d1::{D1Scratch, D1};
 use oosst_core::vision::d2::D2;
@@ -14,6 +14,7 @@ use oosst_core::vision::d3::D3;
 use oosst_core::vision::live_d1::LiveD1;
 use oosst_core::vision::luma::extract_luma_into;
 use oosst_core::vision::Detector;
+use std::hint::black_box;
 
 fn luma_extraction(c: &mut Criterion) {
     let frame = base_frame();

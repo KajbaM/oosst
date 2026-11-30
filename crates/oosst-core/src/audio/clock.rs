@@ -261,7 +261,7 @@ fn median(values: &mut [f64]) -> f64 {
 mod tests {
     use super::*;
     use rand_chacha::ChaCha8Rng;
-    use rand_core::{RngCore, SeedableRng};
+    use rand_core::{Rng, SeedableRng};
 
     fn jitter(rng: &mut ChaCha8Rng, amplitude_us: f64) -> f64 {
         (f64::from(rng.next_u32()) / f64::from(u32::MAX) * 2.0 - 1.0) * amplitude_us

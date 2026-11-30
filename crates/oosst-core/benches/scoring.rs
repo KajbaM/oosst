@@ -5,9 +5,10 @@
 mod common;
 
 use common::*;
-use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use oosst_core::score_shot;
 use oosst_core::stream::{decode_chunks, AimRecord};
+use std::hint::black_box;
 
 fn scoring(c: &mut Criterion) {
     let target = air_rifle();

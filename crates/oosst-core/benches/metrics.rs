@@ -5,10 +5,11 @@
 mod common;
 
 use common::*;
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use oosst_core::analysis::AnalysisShot;
 use oosst_core::metrics::{shot_metrics, MetricParams};
 use oosst_core::trace::TracePoint;
+use std::hint::black_box;
 
 fn shot_metrics_2s(c: &mut Criterion) {
     let target = air_rifle();
