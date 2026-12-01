@@ -67,9 +67,9 @@ static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Records a session of the 3 scripted shots of `cal_shots.json` and ends
 /// it. Returns its id. The tests compare the shots of the file with the
 /// stored shots, so the helper waits until each scripted shot has a
-/// decision and at least one shot is stored. A busy machine can reject a
-/// shot for a short tracking gap (Windows CI); that is not a subject of
-/// these tests.
+/// decision, with its audio snippet, and at least one shot is stored. A
+/// busy machine can reject a shot for a short tracking gap (Windows CI);
+/// that is not a subject of these tests.
 async fn record(port: u16) -> String {
     let body =
         json!({"title": "Archive", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
@@ -81,7 +81,11 @@ async fn record(port: u16) -> String {
         let (_, session) = json_request(port, "GET", "/api/v1/session", None).await;
         let decided = session["sound_events"].as_array().map_or(0, Vec::len);
         let shots = session["shots"].as_array().map_or(0, Vec::len);
-        if decided >= 3 && shots >= 1 {
+        // The audio snippet of a decision comes some 100 ms later. With the
+        // default settings each decision stores one; ending before the last
+        // one stores it after the end, and the stored session changes.
+        let snippets = session["snippets_stored"].as_u64().unwrap_or(0);
+        if decided >= 3 && shots >= 1 && snippets >= decided as u64 {
             break;
         }
         if Instant::now() >= deadline {
