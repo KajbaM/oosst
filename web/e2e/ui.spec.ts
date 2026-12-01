@@ -862,9 +862,13 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   }
   await expect(canvas).toHaveAttribute('data-trace-points', '201');
   // Before the shot the whole trace has the before-shot colour.
-  let [green, yellow, blue] = await pixelCount(page, [colors.green, colors.yellow, colors.blue]);
+  const [green, yellowBefore, blueBefore] = await pixelCount(page, [
+    colors.green,
+    colors.yellow,
+    colors.blue,
+  ]);
   expect(green).toBeGreaterThan(0);
-  expect(yellow + blue).toBe(0);
+  expect(yellowBefore + blueBefore).toBe(0);
   const [x_mm, y_mm] = wiggle(200);
   mock.send({
     type: 'shot',
@@ -875,7 +879,7 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   // At the shot the last second turns yellow and blue at once.
   await expect(canvas).toHaveAttribute('data-trace-shot-us', '2000000');
   await expect(canvas).toHaveAttribute('data-trace-colors', '#29a34a,#f2c230,#2687ed');
-  [green, yellow, blue] = await pixelCount(page, [colors.green, colors.yellow, colors.blue]);
+  const [, yellow, blue] = await pixelCount(page, [colors.green, colors.yellow, colors.blue]);
   expect(yellow).toBeGreaterThan(0);
   expect(blue).toBeGreaterThan(0);
   for (let index = 201; index <= 340; index++) {

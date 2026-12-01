@@ -147,7 +147,7 @@ test('FR-COACH-008 calibration panel nudge, last-shot correction and MPI zero', 
   }
 
   // A second client shows the shots of the session.
-  let corrected: LiveSession | null = null;
+  let corrected: LiveSession | null;
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
   try {

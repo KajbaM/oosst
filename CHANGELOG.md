@@ -26,6 +26,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - JPEG encoding is in the new crate `oosst-codec`, built optimised in dev builds (ADR-018).
 - The station sets a 1 ms timer resolution on Windows.
 - Updated dependencies: `rand_core` and `rand_chacha` 0.10 (the same random streams), `criterion` 0.8, `jsdom` 31, `prettier` 3.10, `typescript-eslint` 8.74, the GitHub actions `checkout`, `setup-node`, `upload-artifact` (v7) and `download-artifact` (v8).
+- Updated dependencies: React 19, `lucide-react` 1.x, ESLint 10 with `eslint-plugin-react-hooks` 7 (the React Compiler rules stay off, see `openspec/GAPS.md`), `rusqlite` 0.43, `base64` 0.23, `mdns-sd` 0.22, `rust-embed` 8.14, `arc-swap` 1.9.5.
 
 ### Fixed
 

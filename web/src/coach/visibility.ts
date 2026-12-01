@@ -6,7 +6,7 @@ import { useEffect, useState, type RefObject } from 'react';
  * only while this is true (FR-COACH-002, FR-COACH-004). A hidden panel is
  * not mounted, and leaving the Coach view unmounts each panel.
  */
-export function useOnScreen(ref: RefObject<Element>): boolean {
+export function useOnScreen(ref: RefObject<Element | null>): boolean {
   const [intersecting, setIntersecting] = useState(false);
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState !== 'hidden');
   useEffect(() => {

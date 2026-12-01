@@ -1,5 +1,5 @@
 import { Calculator, Camera, Printer, Ruler, Timer } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type JSX, useEffect, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
 import LatencyTool from './LatencyTool';
