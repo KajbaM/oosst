@@ -442,4 +442,5 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Consequences:**
 - `windows` (MIT or Apache-2.0) is a Windows-only dependency. `cargo deny check` must pass when the station adds it.
 - Release builds use the MSVC toolchain. The `x86_64-pc-windows-gnu` target is for local checks on Linux only.
-- Timing results in a virtual machine are not valid for NFR-LAT or NFR-PERF; the release checklist runs on a real Windows PC.
+- The adapter supports Windows 10 22H2 and Windows 11 (NFR-PORT-001). It uses no API that only Windows 11 has.
+- Timing results in a virtual machine are not valid for NFR-LAT or NFR-PERF; the release checklist runs on real PCs with Windows 10 and Windows 11.

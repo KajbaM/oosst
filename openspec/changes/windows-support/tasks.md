@@ -4,13 +4,13 @@
 
 - [ ] 1.1 Write the design: the Windows API crates (`windows` or `nokhwa`/`cpal` backends), the adapter boundaries, the threading model (A4), and the ADR. Verify: review.
   - Draft (2026-12-01): `design.md` and ADR-019 (Proposed). Waits for the owner review.
-- [ ] 1.2 Set up the local Windows test loop (design decision 8): `mingw-w64` for the cross clippy and link, Wine for test smoke runs, and a Windows 11 VM script in `tools/windows-vm/` with USB passthrough of the camera and the microphone. Verify: the cross clippy passes; the VM runs `cargo xtask ci`.
+- [ ] 1.2 Set up the local Windows test loop (design decision 8): `mingw-w64` for the cross clippy and link, Wine for test smoke runs, and a VM script in `tools/windows-vm/` for Windows 10 22H2 and Windows 11, with USB passthrough of the camera and the microphone. Verify: the cross clippy passes; both VMs run `cargo xtask ci`.
 
 ## 2. Adapters
 
 - [ ] 2.0 Write the tests first for `camera/mf_model.rs` (formats, USB identity from the symbolic link, exposure log2 units, QPC time units, the control table), then implement it. Verify: the tests pass in the Linux `cargo test`.
-- [ ] 2.1 Media Foundation camera adapter with format negotiation and KS controls (design decisions 2 to 5). Verify: tests pass on windows-latest CI (with a virtual camera where available) and on a real UVC camera (manual).
-- [ ] 2.2 Verify WASAPI capture through miniaudio (design decision 6): period, stop callback, loss after 500 ms, reopen every 1 s. Add the camera microphone match if the name match is not enough. Verify: tests pass on CI and on a real microphone (manual).
+- [ ] 2.1 Media Foundation camera adapter with format negotiation and KS controls (design decisions 2 to 5). Verify: tests pass on windows-latest CI (with a virtual camera where available) and on a real UVC camera on Windows 10 and Windows 11 (manual).
+- [ ] 2.2 Verify WASAPI capture through miniaudio (design decision 6): period, stop callback, loss after 500 ms, reopen every 1 s. Add the camera microphone match if the name match is not enough. Verify: tests pass on CI and on a real microphone on Windows 10 and Windows 11 (manual).
 - [ ] 2.3 Device enumeration and hot-plug. Verify: E2E-13 passes on Windows with the simulator and a manual unplug test passes.
 
 ## 3. Platform

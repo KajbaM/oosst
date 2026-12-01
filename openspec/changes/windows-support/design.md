@@ -13,6 +13,7 @@ Measured on 2026-12-01:
 ## Goals / Non-goals
 
 Goals:
+- Windows 10 and Windows 11, x64 (NFR-PORT-001). The minimum is Windows 10 22H2 (build 19045). The adapters use no API that Windows 11 adds; a Windows 11-only feature needs a runtime check and a Windows 10 path.
 - A Media Foundation camera adapter behind the existing seam (`camera/native` functions and the `FrameSource` trait), with KS controls.
 - Verified WASAPI capture through miniaudio, with the same loss and reopen rules as on Linux.
 - Correct Windows folders.
@@ -77,10 +78,10 @@ The `windows` crate is large, so the station enables only the needed features. `
 
 1. Linux, every edit: `cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings` (needs `mingw-w64` for the linker and `dlltool`). The pure `mf_model` tests run in the normal Linux `cargo test`.
 2. Linux, smoke: build the `x86_64-pc-windows-gnu` test binaries and run them with Wine (`CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`). Wine is not used for camera results: its Media Foundation capture is not reliable.
-3. Windows 11 VM on QEMU/KVM (UEFI, `swtpm`, `qemu-xhci`), with USB passthrough of the camera and the microphone. The VM runs the MSVC toolchain, `cargo xtask ci`, `cargo xtask web`, the e2e suite and the manual device checks. The VM start script is in `tools/windows-vm/`.
+3. Two VMs on QEMU/KVM (`qemu-xhci`, USB passthrough of the camera and the microphone): Windows 10 22H2 and Windows 11 (UEFI and `swtpm`). Each VM runs the MSVC toolchain, `cargo xtask ci`, `cargo xtask web`, the e2e suite and the manual device checks. The Windows 10 VM is the main development VM, because it is the older API level; the Windows 11 VM confirms each batch. The VM start script is in `tools/windows-vm/`.
 4. CI on `windows-latest` (MSVC) confirms once per batch (memory rule: no trial and error on CI).
 
-Timing results in the VM are not valid for NFR-LAT or NFR-PERF. The release checklist (docs/19 §8) runs on a real Windows PC.
+Timing results in the VM are not valid for NFR-LAT or NFR-PERF. The release checklist (docs/19 §8) runs on real PCs with Windows 10 and Windows 11.
 
 ## Risks / Trade-offs
 
@@ -88,6 +89,8 @@ Timing results in the VM are not valid for NFR-LAT or NFR-PERF. The release chec
 - [MJPEG sample buffers are not contiguous] → Copy with `ConvertToContiguousBuffer` once per frame; measure the cost against NFR-PERF-002.
 - [USB passthrough limits the frame rate in the VM] → Use the VM for function, not for 250 fps checks.
 - [The `windows` crate adds build time] → Enable only the needed features; the crate is a Windows-only dependency.
+- [A Windows 10 camera driver gives no `MFSampleExtension_DeviceTimestamp`] → The sample time fallback of decision 3 applies; the device checks run on both Windows versions.
+- [Windows 10 has no Microsoft security updates for home users after the end of the extended updates (2026-10-13)] → The station still supports it (owner decision 2026-12-01); the user guide states the supported versions.
 - [Two Windows toolchains (GNU for local checks, MSVC for CI and release)] → Release builds use MSVC only. The GNU target is for local checks.
 
 ## Open questions
