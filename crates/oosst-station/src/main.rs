@@ -1665,20 +1665,18 @@ fn target_data(id: &str) -> Option<std::borrow::Cow<'static, str>> {
 fn builtin_target(id: &str) -> Option<&'static str> {
     match id {
         "issf_10m_air_pistol" => Some(include_str!(
-            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+            "../../../data/targets/issf_10m_air_pistol.json"
         )),
         "issf_10m_air_rifle" => Some(include_str!(
-            "../../../oosst-spec/data/targets/issf_10m_air_rifle.json"
+            "../../../data/targets/issf_10m_air_rifle.json"
         )),
         "issf_25m_precision_pistol" => Some(include_str!(
-            "../../../oosst-spec/data/targets/issf_25m_precision_pistol.json"
+            "../../../data/targets/issf_25m_precision_pistol.json"
         )),
         "issf_25m_rapid_fire_pistol" => Some(include_str!(
-            "../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json"
+            "../../../data/targets/issf_25m_rapid_fire_pistol.json"
         )),
-        "issf_50m_rifle" => Some(include_str!(
-            "../../../oosst-spec/data/targets/issf_50m_rifle.json"
-        )),
+        "issf_50m_rifle" => Some(include_str!("../../../data/targets/issf_50m_rifle.json")),
         _ => None,
     }
 }

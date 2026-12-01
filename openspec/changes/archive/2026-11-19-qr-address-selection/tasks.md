@@ -20,7 +20,7 @@
 
 ## 4. Docs
 
-- [x] 4.1 Update `oosst-spec/docs/17-api-and-protocol.md` §4.8 (QR host rule, new `GET /api/v1/network` fields, rank order), `13-ui-ux-specification.md` Network row, `14-system-architecture.md` §9, and add ADR-016 to `15-technology-decisions.md`. Verify: each statement agrees with the code.
+- [x] 4.1 Update `docs/design/17-api-and-protocol.md` §4.8 (QR host rule, new `GET /api/v1/network` fields, rank order), `13-ui-ux-specification.md` Network row, `14-system-architecture.md` §9, and add ADR-016 to `15-technology-decisions.md`. Verify: each statement agrees with the code.
 
 ## 5. Verification
 

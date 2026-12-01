@@ -3,7 +3,7 @@
 ### Requirement: NFR-PORT-003 Any UVC camera with MJPEG, YUYV, GREY, NV12 or Y16 output works…
 The station SHALL get the luma plane of camera frames in the formats MJPEG, YUYV, GREY, NV12 and Y16 (`06-hardware-and-physical-setup.md`) through the one core luma extractor, and SHALL refuse a frame of another format with a clear message.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station decodes a V4L2 frame with the FourCC `MJPG`, `YUYV`, `GREY`, `NV12` or `Y16 `
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-PORT-004 Linux arm64 and macOS builds are possible (no platform assumptions in…
 `oosst-core` SHALL have no platform assumption: it SHALL compile for `wasm32-unknown-unknown` and give the same results there as natively. The station SHALL keep platform code behind `cfg(target_os)`, with a fallback adapter for a platform without a native adapter. Linux arm64 and macOS are not release targets.
 
-Priority: C (Could) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: C (Could) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask ci` runs

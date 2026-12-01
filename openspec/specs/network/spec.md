@@ -1,14 +1,14 @@
 # Network Specification
 
 ## Purpose
-Requirements for network. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for network. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-NET-002 WebSocket protocol with per-client sequence-numbered channels, replay…
 The station SHALL number the messages of each WebSocket channel with its own sequence, SHALL send each client the same sequence, SHALL replay missed messages from a buffer on resume, and SHALL report each lost range with an explicit `gap` message.
 
-Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** two clients receive the `aim` channel at different read rates
@@ -49,7 +49,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-NET-009 Origin check on WebSocket upgrades and state-changing requests
 The station SHALL refuse with 403 each request whose `Host` header does not name the station, and each WebSocket upgrade or state-changing request whose `Origin` is not the station origin or a configured origin.
 
-Priority: M (Must) · Milestone: M4 · Ref: 14 §9 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 14 §9 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a request has `Host` `attacker.example`, or a `POST` or a WebSocket upgrade has `Origin` `http://evil.example`
@@ -70,7 +70,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 14 §9 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-NET-005 Client–station clock sync (ping/pong)
 The station SHALL answer each `ping` with a `pong` that has the client time and the station receive and send times, and SHALL store the latency report `client.perf` of each client in the diagnostics.
 
-Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends `ping` with an id and `t0`
@@ -91,7 +91,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `oosst-spec/docs
 ### Requirement: FR-NET-008 REST API per 17 §4
 The station SHALL serve the REST API of `17` §4 under `/api/v1`. A client that is not on the loopback address SHALL need a client token, except for the public routes (UI files, `GET /api/v1/info`, pairing). Each error SHALL use the matching HTTP status and the body `{"error":{"code","message","details"}}`.
 
-Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends invalid shooter bodies to `POST /api/v1/shooters`, and asks for an unknown shooter id (`crates/oosst-station/tests/shooters_api.rs`)
@@ -108,7 +108,7 @@ Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `oosst-spec/d
 ### Requirement: FR-NET-001 Local-only binding by default
 The system SHALL satisfy this requirement: Local-only binding by default. LAN access toggle.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Default is local only
 - **WHEN** the station starts with `network.lan_enabled` false
@@ -125,7 +125,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-NET-003 Pairing with PIN or QR code
 The system SHALL satisfy this requirement: Pairing with PIN or QR code. The owner chooses the role (coach/viewer). PIN attempt limit and rate limiting. Owner is never granted remotely.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Owner starts pairing
 - **WHEN** the owner presses "Add device" and chooses `coach`
@@ -174,7 +174,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-NET-004 mDNS advertisement
 The system SHALL satisfy this requirement: mDNS advertisement. LAN URL and QR code display.
 
-Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Advertisement while LAN access is on
 - **WHEN** `network.lan_enabled` and `network.mdns` are true
@@ -199,7 +199,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `oosst-spec/docs
 ### Requirement: FR-NET-006 List and revoke paired clients
 The system SHALL satisfy this requirement: List and revoke paired clients.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: List
 - **WHEN** the owner calls `GET /api/v1/pairing/clients`

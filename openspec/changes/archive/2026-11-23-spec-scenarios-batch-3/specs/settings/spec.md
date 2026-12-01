@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-001 Settings UI validated by the served JSON Schema
 The settings forms SHALL take the fields, ranges and defaults from the generated settings JSON Schema, which is equal to the schema that the station serves at `/api/v1/settings/schema`, SHALL check each input with the core validator before they send it, and each schema key SHALL have a UI control or a documented exemption (coverage test).
 
-Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user opens the "D1 · threshold blob" form, types an even opening kernel, then types valid values and selects Apply
@@ -24,7 +24,7 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the simulated camera of `testdata/scenarios/e2e_devices.json` is selected and the user opens Settings (E2E-08)
@@ -41,7 +41,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-003 Microphone page (meter, thresholds, gates, fingerprint, event log, A/V)
 The Settings page SHALL have a microphone section with the input device, the level meter with the noise floor and trigger lines, the 5 s envelope, the threshold, the refractory time and the A/V offset, the gates per fire mode, "Learn my shot" and the recent trigger decisions.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station audio status has a noise floor of −48 dBFS, a trigger of −28 dBFS, one accepted and one rejected event and 2 training shots of the fire mode `air`, and the user opens Settings
@@ -54,7 +54,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-004 Detection page (methods, fusion, parameters, debug preview, stats)
 The Settings page SHALL have a detection section with the fusion and method choice, the detector parameters, the debug preview and the measured cost of each detector.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects Cascade, Single detector or Consensus and the methods in the "Detection methods" panel

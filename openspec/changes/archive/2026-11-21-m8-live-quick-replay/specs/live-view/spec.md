@@ -3,7 +3,7 @@
 ### Requirement: FR-LIVE-009 Quick replay of the last shot (overlay)
 The live target SHALL replay the trace of the last shot on request, on the live target itself, without leaving the live view.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Space replays the last shot
 - **WHEN** a shot has a trace and the user presses Space in the live view

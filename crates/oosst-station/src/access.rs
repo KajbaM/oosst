@@ -473,7 +473,7 @@ mod tests {
     /// of the first column, with the roles of the last column. A name
     /// that starts with `.` replaces the last part of the first name.
     fn docs_commands() -> BTreeMap<String, BTreeSet<&'static str>> {
-        let docs = include_str!("../../../oosst-spec/docs/17-api-and-protocol.md");
+        let docs = include_str!("../../../docs/design/17-api-and-protocol.md");
         let start = docs.find("### 3.7 Commands").expect("§3.7");
         let section = &docs[start..start + docs[start..].find("\n### ").expect("next section")];
         let mut rows = BTreeMap::new();
@@ -535,7 +535,7 @@ mod tests {
     /// backticked `METHOD /path` of a line with `(owner)` or `(public)`.
     #[test]
     fn fr_net_003_fr_net_008_pairing_routes_match_docs_17() {
-        let docs = include_str!("../../../oosst-spec/docs/17-api-and-protocol.md");
+        let docs = include_str!("../../../docs/design/17-api-and-protocol.md");
         let start = docs.find("### 4.8 Pairing").expect("§4.8");
         let section = &docs[start..start + docs[start..].find("\n## ").expect("next section")];
         let mut checked = BTreeSet::new();

@@ -1,6 +1,6 @@
 # M0–M6 open gaps
 
-This file lists the M0–M6 gaps that no OpenSpec change covers yet. Status was checked against the code on 2026-11-09. Evidence from before the migration stays in `oosst-spec/docs/traceability.md`.
+This file lists the M0–M6 gaps that no OpenSpec change covers yet. Status was checked against the code on 2026-11-09. Evidence from before the migration stays in `docs/design/traceability.md`.
 
 ## Gaps covered by changes
 

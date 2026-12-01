@@ -47,4 +47,4 @@ None.
 - `crates/oosst-core/src/audio`: what-if over stored gate inputs. `crates/oosst-core/src/session`: no new rules.
 - `crates/oosst-station/src`: history migration (`annotation` table, fingerprints per equipment profile), session actor (`annotation.*`, `session.update`, `calib.mpi_zero`, reject with `manual_reject`), audio service (gate inputs and envelope of recent events), REST (`/annotations`, `PATCH /sessions/{id}`, what-if).
 - `web/src`: Coach view, panel grid, panels, shot drawer, responsive CSS and touch zoom.
-- `oosst-spec/docs`: 09 §5.1, §5.3; 13 §1.1, §5.2, §11; 16 §4.3; 17 §3.5, §3.9, §4.3, §4.4; appendix A (`coach.quick_tags`).
+- `docs/design`: 09 §5.1, §5.3; 13 §1.1, §5.2, §11; 16 §4.3; 17 §3.5, §3.9, §4.3, §4.4; appendix A (`coach.quick_tags`).

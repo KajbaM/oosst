@@ -161,7 +161,7 @@ mod tests {
     use crate::geometry::mpi_zero_delta;
     use crate::{AimPosition, Target};
 
-    const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+    const AP: &str = include_str!("../../../../data/targets/issf_10m_air_pistol.json");
     const HORIZONTAL: &str =
         include_str!("../../../../testdata/scenarios/cal_sweep_horizontal.json");
     const VERTICAL: &str = include_str!("../../../../testdata/scenarios/cal_sweep_vertical.json");

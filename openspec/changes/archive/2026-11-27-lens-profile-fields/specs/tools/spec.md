@@ -3,7 +3,7 @@
 ### Requirement: FR-TOOL-004 Lens/FOV calculator
 The system SHALL have a lens calculator. For a discipline, a practice distance, an eye offset, a pixel pitch and an image width, it SHALL calculate the focal length from a wanted black diameter in px, or the black diameter in px from a focal length. It SHALL show the scale in px per nominal mm and the horizontal field of view in nominal mm.
 
-Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Focal length from the black diameter
 - **WHEN** the user selects 10 m Air Pistol at 5.0 m with an eye offset of 0.7 m, a pixel pitch of 3.0 µm, an image width of 640 px and a wanted black Ø of 100 px

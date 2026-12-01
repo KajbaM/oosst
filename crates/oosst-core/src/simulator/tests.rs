@@ -5,7 +5,7 @@ use crate::trace::LiveTrace;
 const TICK_US: i64 = 33_333;
 
 fn targets() -> Vec<Target> {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../oosst-spec/data/targets");
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/targets");
     let mut paths: Vec<_> = std::fs::read_dir(dir)
         .expect("targets directory")
         .map(|entry| entry.expect("entry").path())

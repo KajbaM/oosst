@@ -3,7 +3,7 @@
 ### Requirement: FR-SES-008 Session title, notes, tags and conditions
 The system SHALL satisfy this requirement: Session title, notes, tags and conditions.
 
-Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Metadata at session start
 - **WHEN** the user enters a title, notes, tags and conditions in the New session dialog and starts the session
@@ -24,7 +24,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-SES-011 Change a shot's kind after the fact (audit)
 The system SHALL satisfy this requirement: Change a shot's kind after the fact (audit).
 
-Priority: S (Should) · Milestone: M7 · Ref: 12 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Sighter to match during a session
 - **WHEN** the user changes a sighter to a match shot in the shot detail drawer

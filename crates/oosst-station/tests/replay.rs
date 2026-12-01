@@ -85,7 +85,7 @@ fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
     let truth = expected(&dataset.join("truth.json"));
     assert_eq!(truth.shots.len(), first.shots.len(), "{truth:?}\n{first:?}");
     let target = oosst_core::Target::load(include_str!(
-        "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+        "../../../data/targets/issf_10m_air_pistol.json"
     ))
     .expect("target");
     let differences = oosst_core::dataset::compare(&truth, first, Some(&target));

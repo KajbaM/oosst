@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import apTarget from '../../oosst-spec/data/targets/issf_10m_air_pistol.json';
+import apTarget from '../../data/targets/issf_10m_air_pistol.json';
 import fixture from '../../testdata/display/trace_smoothing.json';
 import { LiveTrace, display_settings_json, initSync } from '../pkg/oosst_wasm';
 import type { TraceRender } from './types';

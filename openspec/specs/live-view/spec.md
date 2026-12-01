@@ -1,14 +1,14 @@
 # Live View Specification
 
 ## Purpose
-Requirements for live view. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for live view. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-LIVE-001 Live target rendered exactly from its definition, with zoom modes
 The Live view SHALL draw the target card, the black and the ring circles from the diameters of the target definition, and SHALL offer the zoom modes `fit_card`, `fit_scoring`, `fit_black` (default), `fit_9` and `auto`, plus a manual zoom.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects the zoom modes `fit_card`, `fit_scoring`, `fit_black` and `auto` on the 10 m air pistol target
@@ -29,7 +29,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `oosst-s
 ### Requirement: FR-LIVE-002 Incremental live trace with colour modes, explicit gaps and dashed…
 The Live view SHALL draw the live trace one sample at a time with the selected colour mode, SHALL break the trace at a pause, a tracking loss or a sequence gap, SHALL draw interpolated pieces dashed, solid or hidden, and SHALL keep the trace until the next episode starts. The ghost trace option SHALL show the previous trace.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** 41 aim samples arrive, a shot at 2.0 s follows, 30 more samples arrive, and the aim then stays outside the canvas for `trace.outside_hold_ms` (1500 ms) and comes back
@@ -58,7 +58,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/doc
 ### Requirement: FR-LIVE-003 Last-shot card, series strip and classic-column shot table (column…
 The Live view SHALL show a last-shot card with the score, the inner-ten badge, the direction and the aiming time, a series strip with the series total, and a shot table with the Classic columns. Each browser SHALL store its column choice in `oosst.v1.view.live.columns`.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the live session has the shots 10.4 and 10.6 (inner ten), and the metrics of shot 2 have the aiming time 4.2 s
@@ -79,7 +79,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `oosst-sp
 ### Requirement: FR-LIVE-004 Distance mode for reading from the shooting position
 The Live view SHALL have a distance mode (F2 or the Distance mode button) that shows the last score at 72 px or larger, the series total and the timer, with the target canvas at 60 % or more of the screen width and no page scroll.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the last shot is 10.5 at the elapsed time 65 s on a 1600 × 900 screen and the user presses F2
@@ -88,7 +88,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-LIVE-006 Controls
 The Live view SHALL show the session controls that the session state allows: Start and Cancel in CREATED, Undo shot, Sighters on/off, Preview, Next phase, Pause session or Resume, and End session.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects Pause session, Resume and End session in a running free-training session
@@ -105,7 +105,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-LIVE-007 Calibration nudge pad
 The Live view SHALL have a calibration nudge pad (shortcut K) that moves the zero by the selected step in four directions, sets a numeric zero, and sends the change with the selected scope to `POST /api/v1/session/zero`.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses K, selects "Nudge up", sets the step 2 mm and the scope `series`, presses Shift+ArrowRight, then enters the zero −1.25 / 3 mm and selects "Set zero"
@@ -118,7 +118,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-LIVE-008 On-target glow and running aiming-time counter
 The Live view SHALL show the on-target glow (option `display.on_target_glow`) while the aim point is inside the 10.0 zone, and the live control window SHALL show the running aiming time "Aiming T" from the core live metrics.
 
-Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the aim point moves within ±1 mm of the centre of the 10 m air pistol target, then moves to (20, 5) mm, and the user then clears "On-target glow"
@@ -131,7 +131,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/do
 ### Requirement: FR-LIVE-005 Phase and timer display with signals
 The system SHALL satisfy this requirement: Phase and timer display with signals.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Countdown with tenths
 - **WHEN** a timed phase has less than 10 s left
@@ -152,7 +152,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-LIVE-009 Quick replay of the last shot (overlay)
 The live target SHALL replay the trace of the last shot on request, on the live target itself, without leaving the live view.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Space replays the last shot
 - **WHEN** a shot has a trace and the user presses Space in the live view

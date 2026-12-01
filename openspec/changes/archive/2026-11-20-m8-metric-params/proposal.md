@@ -40,6 +40,6 @@ None.
 - `crates/oosst-station/src/session_actor/shots.rs`: metrics from the session settings and the new centres.
 - `crates/oosst-station/src/history/` (`mod.rs`, `recompute.rs`): metrics from the stored session settings and the new centres.
 - `web/src/settingsCoverage.test.ts`: a new reason for the `metrics.*` exemptions.
-- `oosst-spec/docs/11` §2.1–§2.3, §5, §7.
+- `docs/design/11` §2.1–§2.3, §5, §7.
 - `openspec/changes/m8-analytics-history-exports-tools`: its `metrics` delta loses FR-MET-002 and FR-MET-006.
 - Saved sessions keep their stored metric values until a read or a recompute. History recomputes metrics on read, so a session saved with non-default modes shows values for those modes. No data migration.

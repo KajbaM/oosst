@@ -41,5 +41,5 @@ None.
 - `crates/oosst-core/src/settings`: new `tools.*` client keys.
 - `crates/oosst-wasm/src/lib.rs`: new JSON exports.
 - `web/src/App.tsx`: the Tools tab. New `web/src/tools/` components, i18n strings and tests.
-- `oosst-spec/docs/06`, `10`, `13`, appendix A.
+- `docs/design/06`, `10`, `13`, appendix A.
 - `openspec/changes/m8-analytics-history-exports-tools`: its `specs/tools/spec.md` loses FR-TOOL-002, FR-TOOL-003 and FR-TOOL-004.

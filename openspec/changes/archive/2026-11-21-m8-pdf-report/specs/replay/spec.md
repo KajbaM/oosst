@@ -3,7 +3,7 @@
 ### Requirement: FR-REP-007 Exports from Replay (CSV, PNG/SVG, PDF, .oosst)
 The History (replay) view SHALL offer every session export of FR-DATA-004 from its Export menu.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Export menu in the History session view
 - **WHEN** the user opens a saved session in History

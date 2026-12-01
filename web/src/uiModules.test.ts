@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import apTarget from '../../oosst-spec/data/targets/issf_10m_air_pistol.json';
+import apTarget from '../../data/targets/issf_10m_air_pistol.json';
 import { defaultAt, enumAt, settingAt } from './settingsSchema';
 import { actionFor, comboFromEvent, defaultBindings, resolveBindings } from './shortcuts';
 import { appendStart } from './targetRenderer';

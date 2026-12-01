@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-010 Target print option "plain black disc" (no ring lines or numbers…
 The target print tool SHALL have the style "plain black disc". In this style the black area is one solid disc, with no ring lines, numbers, white dot or aiming lines inside it. Ring lines outside the black area SHALL be an option. "Plain black disc" SHALL be the default style, because it makes detection more robust.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Plain black disc is the default
 - **WHEN** a client opens the target print tool for the first time

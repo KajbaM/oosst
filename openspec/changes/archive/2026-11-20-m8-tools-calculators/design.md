@@ -4,7 +4,7 @@ See `proposal.md` for the reason.
 
 Current state:
 - `crates/oosst-core/src/geometry/calibration.rs` has `print_scale`, `mounting_height_mm`, `expected_px_per_mm` and `field_of_view_mm`. Only the test `fr_tool_002_003_004_reduced_distance_formulas_match_docs_10_example` calls them. `oosst-wasm` does not export them.
-- `oosst-spec/data/disciplines.json` has `nominal_distance_m`, `center_height_m` and `target_id` for each discipline. The target files have the ring diameters, the black diameter and the card size.
+- `data/disciplines.json` has `nominal_distance_m`, `center_height_m` and `target_id` for each discipline. The target files have the ring diameters, the black diameter and the card size.
 - `web/src/App.tsx` has the views `live`, `coach`, `settings`, `history` and `diagnostics`. docs/13 §2 shows a Tools tab between History and Settings.
 - The calibration wizard has the step `scale_lock` (`web/src/CalibrationWizard.tsx`). docs/13 §7.5 wants a link from it to the lens calculator.
 - `settingsCoverage.test.ts` makes sure that a control uses each settings key (A10, A11).

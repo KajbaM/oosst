@@ -3,7 +3,7 @@
 ### Requirement: FR-HIST-001 Per-shooter session list with filters (discipline, mode, date)
 The History session list SHALL filter by shooter, discipline, session mode and date range, alone or together.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Shooter filter
 - **WHEN** the user selects the shooter "Ana" in the History scope group
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-HIST-002 Progress charts
 History SHALL show the score average or the mean of any metric versus the date, one point per session, ISO week or month, for the sessions of the History filters.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Grouping by week
 - **WHEN** sessions on Monday 2026-11-02 (average 9.8), Wednesday 2026-11-04 (average 10.2) and Monday 2026-11-09 (average 10.0) are grouped by week
@@ -29,7 +29,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `oosst-spec/docs
 ### Requirement: FR-HIST-003 Personal bests per discipline and preset
 History SHALL show, for each discipline and preset, the best total of a complete session, the best series and the best average per 10 shots, with the date and the session.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Bests
 - **WHEN** two 60-shot qualifications of the preset "ISSF AP qualification" total 570.4 and 575.1, with the best series 98.6 in the first
@@ -38,7 +38,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `oosst-spec/docs
 ### Requirement: FR-HIST-004 Training-volume calendar (shots per day)
 History SHALL show the shots per day as a calendar heat map for the last 26 weeks, and the share of dry and live shots.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Shots per day
 - **WHEN** two sessions on 2026-11-02 have 40 and 20 shots and one session on 2026-11-04 has 30 shots

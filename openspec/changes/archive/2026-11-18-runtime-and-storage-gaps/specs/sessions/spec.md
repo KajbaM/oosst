@@ -3,7 +3,7 @@
 ### Requirement: FR-SES-005 Shot kinds and statuses, the out_of_window flag with the phase policy…
 The system SHALL satisfy this requirement: Shot kinds and statuses, the `out_of_window` flag with the phase policy (flag/zero/reject), and the sighter toggle in free training.
 
-Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

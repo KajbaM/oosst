@@ -2,7 +2,7 @@
 
 ## Why
 
-The project owner decided Q-DATA-12 on 2026-11-27 (`oosst-spec/docs/21`): the `.oosst` import conflict prompt offers Replace, Copy or Cancel. Now it offers Replace or Cancel only. A user who gets back a changed copy of a session (for example after a coach annotated it) must lose one of the two versions.
+The project owner decided Q-DATA-12 on 2026-11-27 (`docs/design/21`): the `.oosst` import conflict prompt offers Replace, Copy or Cancel. Now it offers Replace or Cancel only. A user who gets back a changed copy of a session (for example after a coach annotated it) must lose one of the two versions.
 
 ## What Changes
 
@@ -37,4 +37,4 @@ None.
 - `crates/oosst-station/src/archive_api.rs` (`ImportQuery`, answer), `crates/oosst-station/src/history/archive.rs` (`import_attached`), `history/mod.rs` (`Op::Import` argument).
 - `crates/oosst-station/tests/session_archive.rs`.
 - `web/src/SessionImport.tsx`, `web/src/i18n.ts`, `web/e2e/sessionExport.spec.ts`.
-- `oosst-spec/docs/13`, `16`, `17`, `21`.
+- `docs/design/13`, `16`, `17`, `21`.

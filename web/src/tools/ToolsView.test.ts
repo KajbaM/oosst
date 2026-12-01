@@ -14,7 +14,7 @@ declare global {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const data = (name: string) => readFileSync(resolve(here, '../../../oosst-spec/data', name), 'utf8');
+const data = (name: string) => readFileSync(resolve(here, '../../../data', name), 'utf8');
 
 function respond(body: string) {
   return Promise.resolve(new Response(body, { status: 200 }));

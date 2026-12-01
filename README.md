@@ -23,7 +23,7 @@ OOSST is a free, open training system for sport shooting. A small camera on your
 
 ## Status
 
-OOSST is approaching its 1.0 release. The roadmap is in [`oosst-spec/docs/20-roadmap-and-milestones.md`](oosst-spec/docs/20-roadmap-and-milestones.md).
+OOSST is approaching its 1.0 release. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md).
 
 ## For developers
 
@@ -32,4 +32,4 @@ OOSST is approaching its 1.0 release. The roadmap is in [`oosst-spec/docs/20-roa
 
 ## Licence
 
-OOSST is free software under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See [`LICENSE`](LICENSE) and ADR-008 in [`oosst-spec/docs/15-technology-decisions.md`](oosst-spec/docs/15-technology-decisions.md).
+OOSST is free software under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See [`LICENSE`](LICENSE) and ADR-008 in [`docs/design/15-technology-decisions.md`](docs/design/15-technology-decisions.md).

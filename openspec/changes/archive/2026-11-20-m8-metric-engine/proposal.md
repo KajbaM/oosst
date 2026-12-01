@@ -38,6 +38,6 @@ None.
 - `crates/oosst-core/src/metrics/`: the `core.hold` analyzer gets the new hold metrics, and a new `core.release` analyzer computes the release metrics. The registry gets the new definitions. A new pure function computes the episode hold metrics. `MetricParams` gets the release-quality weights.
 - `crates/oosst-station/src/history/`: the episode rows get a `metrics` object.
 - Live metrics (`oosst_core::live`) run every analyzer. The sway spectrum adds work on each live update. The design limits that cost.
-- `oosst-spec/docs/11` §2.6, §3.1, §3.2, §3.4, §7 and `oosst-spec/docs/17` (episodes endpoint).
+- `docs/design/11` §2.6, §3.1, §3.2, §3.4, §7 and `docs/design/17` (episodes endpoint).
 - `openspec/changes/m8-analytics-history-exports-tools`: its `metrics` delta loses FR-MET-003 and FR-MET-008. Its task 1.1 names this change.
 - No new dependency. No data migration: metrics are derived (A9), and history recomputes them on read.

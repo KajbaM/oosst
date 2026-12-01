@@ -42,5 +42,5 @@ None.
 - `crates/oosst-station/src`: `main.rs` (bind), `security.rs` (LAN hosts, owner rule), new `pairing` module, `ws.rs` (hello token, role, permissions), REST middleware (bearer token), history migration (`paired_client` table), mDNS service, `session_api.rs` (role check), session row (`settings_json` lane).
 - New dependencies: an mDNS library, a QR encoder, a SHA-256 hash and a network-interface list. ADR in docs/15.
 - `web/src`: Network page, pairing page for a remote browser, role badge, toasts, permission-based controls.
-- `oosst-spec/docs`: 13 §2, §7.4; 14 §9; 15 (ADRs); 16 §4; 17 §1, §2, §3.2, §3.9, §4.8; appendix A.
+- `docs/design`: 13 §2, §7.4; 14 §9; 15 (ADRs); 16 §4; 17 §1, §2, §3.2, §3.9, §4.8; appendix A.
 - Can start after `runtime-and-storage-gaps` is archived. Independent of `m7-modes-presets` and `m7-coach-view`, except the last task of group 9.

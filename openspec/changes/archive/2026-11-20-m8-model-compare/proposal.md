@@ -32,4 +32,4 @@ None.
 
 - `crates/oosst-station`: the shot-delay history job and route (owner access), the snapshot field `shot_delay_us`.
 - `web/src/`: the model select and series in `ScopeGraphs.tsx`, the shot delay control in `HistoryView`, the access control entry, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/09` §6.1, `docs/13` §6.3 and `docs/17`.
+- `docs/design/09` §6.1, `docs/13` §6.3 and `docs/17`.

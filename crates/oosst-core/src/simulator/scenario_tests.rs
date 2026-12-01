@@ -19,7 +19,7 @@ const BASIC: &str = include_str!("../../../../testdata/scenarios/basic_ap10.json
 const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
 const E2E: &str = include_str!("../../../../testdata/scenarios/e2e_disconnect.json");
 const DEVICES: &str = include_str!("../../../../testdata/scenarios/e2e_devices.json");
-const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+const AP: &str = include_str!("../../../../data/targets/issf_10m_air_pistol.json");
 
 fn target() -> Target {
     Target::load(AP).expect("target")

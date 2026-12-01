@@ -3,7 +3,7 @@
 ### Requirement: FR-UI-006 Dark and light themes
 The UI SHALL have a dark theme and a light theme with the same semantics, with every colour of the style sheets defined once as a design token, and SHALL keep the colour-vision-safe trace palette.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §12 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §12 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Theme select
 - **WHEN** the user selects "Light" in the Theme select of the top bar

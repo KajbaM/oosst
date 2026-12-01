@@ -3,7 +3,7 @@
 ### Requirement: FR-LIVE-005 Phase and timer display with signals
 The system SHALL satisfy this requirement: Phase and timer display with signals.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Countdown with tenths
 - **WHEN** a timed phase has less than 10 s left

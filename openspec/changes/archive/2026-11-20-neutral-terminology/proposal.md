@@ -8,11 +8,11 @@ The repository names commercial products: one commercial trainer brand (about 31
 
 - Replace every commercial product name with neutral, descriptive terms in:
   - specs (`openspec/specs`, open and archived changes), including requirement titles and the capability named after the brand, which becomes `analysis-parity`;
-  - narrative docs (`oosst-spec/docs`), including the feature-parity document, renamed to `03-analysis-feature-set.md` and the research sources (appendix C);
+  - narrative docs (`docs/design`), including the feature-parity document, renamed to `03-analysis-feature-set.md` and the research sources (appendix C);
   - code: identifiers, comments, i18n keys, UI strings, test names and e2e files (for example the brand-named graphs panel becomes `ScopeGraphs`, "<brand> columns" becomes "Classic columns").
 - The settings enum value `display.trace_colors` preset `<brand>_classic` becomes `classic`. Stored values keep working through a serde alias and a settings migration note (A12).
 - Add a CI check (`cargo xtask names`) that fails when a name of a deny list appears in tracked files.
-- The frozen snapshots `oosst-spec/docs/04`, `05` and `traceability.md` are also edited. The project owner asked for this on 2026-11-20; it is the only exception to the frozen-snapshot rule, and AGENTS.md records it.
+- The frozen snapshots `docs/design/04`, `05` and `traceability.md` are also edited. The project owner asked for this on 2026-11-20; it is the only exception to the frozen-snapshot rule, and AGENTS.md records it.
 
 Requirement ids: NFR-MAIN-007 (new). The FR-PAR-* ids stay; their titles and texts change.
 

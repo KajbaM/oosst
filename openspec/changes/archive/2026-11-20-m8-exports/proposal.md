@@ -35,4 +35,4 @@ None in this change. The umbrella `m8-analytics-history-exports-tools` gets conc
 
 - `crates/oosst-core/src/export.rs` (new), `crates/oosst-wasm` (three `*_json` exports).
 - `web/src/`: export module, Export menu in `HistoryView.tsx`, SVG target writer that reuses `tools/print/svgWriter.ts`, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §6.3 and `docs/16` §7 (implementation notes). No station change and no data format change of the store.
+- `docs/design/13` §6.3 and `docs/16` §7 (implementation notes). No station change and no data format change of the store.

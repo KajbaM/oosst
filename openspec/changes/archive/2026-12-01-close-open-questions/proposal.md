@@ -2,7 +2,7 @@
 
 ## Why
 
-`oosst-spec/docs/21` has many items with the status Open or Verify. Most of them have a default that the code implements and the tests check. The project owner reviewed the items of sections 1, 2, 7, 8, 9 and 10 on 2026-11-27, one at a time. This change records the decisions.
+`docs/design/21` has many items with the status Open or Verify. Most of them have a default that the code implements and the tests check. The project owner reviewed the items of sections 1, 2, 7, 8, 9 and 10 on 2026-11-27, one at a time. This change records the decisions.
 
 ## What Changes
 
@@ -31,5 +31,5 @@ None.
 
 ## Impact
 
-- `oosst-spec/docs/21-open-questions-and-assumptions.md`
+- `docs/design/21-open-questions-and-assumptions.md`
 - `Cargo.toml`, the `Cargo.toml` of every workspace crate (`repository.workspace = true`; a build that `cargo xtask` starts sees the xtask package variables), `crates/oosst-station/tests/about.rs`

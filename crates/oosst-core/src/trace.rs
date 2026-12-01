@@ -1002,7 +1002,7 @@ mod tests {
     #[test]
     fn fr_live_002_rearm_requires_continuous_time_outside_entire_rectangular_canvas() {
         let target: crate::Target = serde_json::from_str(include_str!(
-            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+            "../../../data/targets/issf_10m_air_pistol.json"
         ))
         .expect("target");
         let mut trace = LiveTrace::default();

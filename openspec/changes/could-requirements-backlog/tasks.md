@@ -7,5 +7,5 @@
 ## Workflow follow-up
 
 - When a feature change builds a requirement, move its ADDED block into that change and replace the placeholder scenario with concrete scenarios.
-- A requirement that the owner removes leaves this change; record the reason in `oosst-spec/docs/21`.
+- A requirement that the owner removes leaves this change; record the reason in `docs/design/21`.
 - Archive this change when it holds no requirement.

@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-006 Compare with model
 History SHALL let the user select another saved session as a model, and SHALL show the model's scope curves (all its valid shots) as a second series on the Distance, Coordination, Shift and Speed graphs.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Model overlay
 - **WHEN** the user selects the session "Best qualification" as the model on the Distance graph
@@ -20,7 +20,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-014 Shift what-if per session
 The station SHALL change the shot delay of a stored session after the fact: each audio shot moves by the change of the delay, its position comes from the stored samples at the new time, and the scores, totals and metrics are derived again with an audit entry per changed shot.
 
-Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Delay change moves the shots
 - **WHEN** a stored session used a delay of 0 µs and the owner sets 20 000 µs

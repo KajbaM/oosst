@@ -2,7 +2,7 @@
 
 ## Why
 
-The project owner decided Q-UX-2 on 2026-11-27 (`oosst-spec/docs/21`): "OOSST default" is the only trace colour preset. The "classic" preset (blue from −0.2 s, red after the shot) is redundant. A user who wants other bands can make them with the custom colour intervals.
+The project owner decided Q-UX-2 on 2026-11-27 (`docs/design/21`): "OOSST default" is the only trace colour preset. The "classic" preset (blue from −0.2 s, red after the shot) is redundant. A user who wants other bands can make them with the custom colour intervals.
 
 ## What Changes
 
@@ -38,4 +38,4 @@ None.
 - `crates/oosst-station`: the migration log entry when the settings load.
 - `web/src`: `displayPreferences.ts`, `TargetView.tsx`, `App.tsx`, `HistoryView.tsx`, `recordedShot.ts`, `recordedEpisode.ts`, `coach/ShotDrawer.tsx`, `i18n.ts`, the generated settings schema, and the tests `colorCycle.test.ts`, `TraceColorEditor.test.ts`.
 - `web/e2e`: `live.spec.ts`, `ui.spec.ts`.
-- Docs: `oosst-spec/docs/03`, `13`, `19`, `21`, appendix A.
+- Docs: `docs/design/03`, `13`, `19`, `21`, appendix A.

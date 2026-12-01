@@ -3,7 +3,7 @@
 ### Requirement: NFR-MAIN-003 Defaults defined once (settings schema)
 The system SHALL satisfy this requirement: Defaults defined once (settings schema). No duplicated constants in UI code.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

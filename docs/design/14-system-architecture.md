@@ -206,7 +206,10 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 ## 12. Repository layout (monorepo)
 ```
 /README.md, /AGENTS.md, /LICENSE
-/docs/                      ← this specification (kept up to date with the code)
+/docs/design/               ← this specification (kept up to date with the code)
+/docs/user/                 ← user guide (also the offline in-app help)
+/docs/dev/                  ← developer guide
+/openspec/                  ← normative requirements (specs) and changes in flight
 /crates/oosst-core/         ← pure domain library (+ unit/property tests, benches)
 /crates/oosst-wasm/         ← wasm-bindgen wrapper
 /crates/oosst-station/      ← native app (adapters, runtime, server, storage, CLI)
@@ -214,6 +217,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 /web/                       ← oosst-web (TypeScript/React/Vite), imports oosst-wasm
 /data/targets/*.json        ← built-in target definitions (from this spec)
 /data/presets/*.json        ← built-in session mode presets
+/schemas/                   ← JSON Schemas of the data files
 /testdata/                  ← small golden datasets in-repo; large ones fetched by script
 /tools/                     ← scripts (dataset recording, release, lint helpers)
 /.github/workflows/         ← CI (Windows + Linux), release packaging

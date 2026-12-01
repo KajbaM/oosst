@@ -1,14 +1,14 @@
 # Nfr Portability Specification
 
 ## Purpose
-Requirements for nfr portability. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for nfr portability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: NFR-PORT-001 Station runs on Windows 10/11 x64 and Linux x86-64 (Ubuntu 22.04+,…
 The system SHALL satisfy this requirement: Station runs on **Windows 10/11 x64** and **Linux x86-64** (Ubuntu 22.04+, Debian 12+, Fedora 39+; glibc ≥ 2.35).
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -17,7 +17,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-PORT-002 Station UI fully works in current Chrome and Edge (last 2 versions)
 The system SHALL satisfy this requirement: Station UI fully works in current **Chrome and Edge** (last 2 versions). Viewing (live, replay) works in current **Firefox** and **Safari** (iPadOS 17+).
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -26,7 +26,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-PORT-003 Any UVC camera with MJPEG, YUYV, GREY, NV12 or Y16 output works…
 The station SHALL get the luma plane of camera frames in the formats MJPEG, YUYV, GREY, NV12 and Y16 (`06-hardware-and-physical-setup.md`) through the one core luma extractor, and SHALL refuse a frame of another format with a clear message.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station decodes a V4L2 frame with the FourCC `MJPG`, `YUYV`, `GREY`, `NV12` or `Y16 `
@@ -39,7 +39,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-PORT-004 Linux arm64 and macOS builds are possible (no platform assumptions in…
 `oosst-core` SHALL have no platform assumption: it SHALL compile for `wasm32-unknown-unknown` and give the same results there as natively. The station SHALL keep platform code behind `cfg(target_os)`, with a fallback adapter for a platform without a native adapter. Linux arm64 and macOS are not release targets.
 
-Priority: C (Could) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: C (Could) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask ci` runs
@@ -56,7 +56,7 @@ Priority: C (Could) · Milestone: - · Origin: `oosst-spec/docs/05-non-functiona
 ### Requirement: NFR-PORT-005 Exported .oosst files open on any supported OS and, later, in…
 An exported `.oosst` file SHALL be a self-contained SQLite file that opens on each supported OS and, later, in the browser-only analysis mode. A station that imports it SHALL get the same session data: snapshot, target, shots, traces and metrics.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** station A exports a session with 3 simulated shots and station B, with another data folder, imports the file (`crates/oosst-station/tests/session_archive.rs`)

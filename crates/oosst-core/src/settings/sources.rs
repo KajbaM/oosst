@@ -1,4 +1,4 @@
-//! Source layer of each setting (FR-SET-012, `oosst-spec/docs/14` §6).
+//! Source layer of each setting (FR-SET-012, `docs/design/14` §6).
 
 use std::collections::BTreeMap;
 

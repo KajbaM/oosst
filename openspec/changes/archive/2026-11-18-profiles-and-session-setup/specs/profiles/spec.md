@@ -3,7 +3,7 @@
 ### Requirement: FR-PRO-001 Shooter profiles (create, edit, archive)
 The system SHALL satisfy this requirement: Shooter profiles (create, edit, archive).
 
-Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-PRO-002 Equipment profiles (camera, detection, audio, fingerprints,…
 The system SHALL satisfy this requirement: Equipment profiles (camera, detection, audio, fingerprints, projectile override).
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

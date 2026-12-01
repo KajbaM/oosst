@@ -21,7 +21,7 @@
 
 ## 4. Docs
 
-- [x] 4.1 `13` §1 (`live.trace_palette` values), §10.2 (one preset; a note that custom intervals can reproduce blue from −200 ms and red after; the C-key cycle), `03` rows FR-PAR-002 and the colours row, `19` E2E-17, appendix A `display.trace_color_preset` values. Verify: `grep -rn '"classic"\|classic\b' oosst-spec/docs` shows no trace-preset hit outside `04`, `05`, `traceability.md` and `21`.
+- [x] 4.1 `13` §1 (`live.trace_palette` values), §10.2 (one preset; a note that custom intervals can reproduce blue from −200 ms and red after; the C-key cycle), `03` rows FR-PAR-002 and the colours row, `19` E2E-17, appendix A `display.trace_color_preset` values. Verify: `grep -rn '"classic"\|classic\b' docs/design` shows no trace-preset hit outside `04`, `05`, `traceability.md` and `21`.
 - [x] 4.2 Set `21` Q-UX-2 to Closed. Verify: the row reads Closed with the date.
 
 ## 5. Gates

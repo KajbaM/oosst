@@ -3,7 +3,7 @@
 ### Requirement: NFR-I18N-001 All user-visible strings are in a message catalogue (ICU MessageFormat)
 The web UI SHALL take each user-visible string from the message catalogue in `web/src/i18n.ts`, with named `{name}` arguments, and the English catalogue SHALL be complete.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the catalogue test parses each source module of `web/src` (not tests, not `generated/`, not `i18n.ts`)

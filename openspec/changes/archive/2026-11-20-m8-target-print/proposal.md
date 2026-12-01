@@ -41,6 +41,6 @@ None. `m8-tools-calculators` adds the `tools` capability. Archive it first.
 - `crates/oosst-core/src/geometry/reduced.rs` (from `m8-tools-calculators`): a pure page layout function for tiles and copies. `oosst-wasm`: its JSON export.
 - New `web/src/tools/print/`: the drawing list, the SVG writer, the PDF writer and the Target print tool. i18n strings and tests.
 - `crates/oosst-core/src/settings`: new `tools.print.*` client keys. Appendix A.
-- `oosst-spec/docs/13` §9 and §10.1 (print line width), docs/06 §5.1.
+- `docs/design/13` §9 and §10.1 (print line width), docs/06 §5.1.
 - `openspec/changes/m8-analytics-history-exports-tools`: its specs lose FR-TOOL-001 and FR-PAR-010.
 - M8 acceptance 2.2 (print verified at 100 % with a ruler) needs this change and a manual print.

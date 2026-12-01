@@ -41,5 +41,5 @@ None.
 - `crates/oosst-station/src/session_actor/shots.rs` and `episodes.rs`: run lookup and episode for `shot.promote`.
 - `web/src/HistoryView.tsx`, `web/src/styles.css`: list-only scroll.
 - Tests: core unit tests, session actor tests, `web/e2e/history.spec.ts`.
-- Docs: `oosst-spec/docs/08` §7, `09` §5.3, `13` §6.1, `16` §5.3, ADR-014 in `15`.
+- Docs: `docs/design/08` §7, `09` §5.3, `13` §6.1, `16` §5.3, ADR-014 in `15`.
 - Storage: no schema change. The `aim.v1` stream gets more samples: the held runs.

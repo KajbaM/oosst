@@ -34,4 +34,4 @@ None.
 - `crates/oosst-station/src/camera/platform.rs`, `camera.rs`, `main.rs` (camera to actor forwarding), `session_actor`, `hub.rs`, `ws.rs`, `protocol.rs`.
 - `crates/oosst-core/src/settings` (Y16 bit depth, D2 and D3 keys if missing).
 - `web/src`: live trace renderer, preview overlay, `DetectionSettings.tsx`.
-- Protocol: new optional fields on `aim`, provisional samples, debug messages. Update `oosst-spec/docs/17-api-and-protocol.md` in the same change.
+- Protocol: new optional fields on `aim`, provisional samples, debug messages. Update `docs/design/17-api-and-protocol.md` in the same change.

@@ -3,7 +3,7 @@
 ### Requirement: FR-LIVE-003 Last-shot card, series strip and classic-column shot table (column…
 The system SHALL satisfy this requirement: Last-shot card, series strip and classic-column shot table (column choice per client).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

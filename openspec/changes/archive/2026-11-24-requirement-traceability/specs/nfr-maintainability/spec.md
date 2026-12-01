@@ -3,7 +3,7 @@
 ### Requirement: NFR-MAIN-002 Line coverage of oosst-core ≥ 85 %
 The line coverage of `oosst-core` SHALL be at least 85 %. Every requirement SHALL have an automated test or a manual check in the release checklist (docs/19 §5). CI SHALL report the requirements without a test and SHALL fail when the number of such **Must** requirements grows.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the CI workflow runs on Linux (`.github/workflows/ci.yml`)

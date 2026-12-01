@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-003 Zoom shortcuts
 The system SHALL satisfy this requirement: Zoom shortcuts: number keys zoom to rings (1 → ring 1 … 9 → ring 9, 0 → ring 10). Double-click a ring to zoom to it. Rubber-band zoom. Reset with double-click on the background or Esc. "Smooth zoom" animation option.
 
-Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -16,7 +16,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/do
 ### Requirement: FR-PAR-002 Colour-interval model
 The system SHALL satisfy this requirement: **Colour-interval model:** before-shot colour, after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour} relative to the shot. Presets "OOSST default" and "classic". Optional trace-heading highlight of the last `display.trace_heading_ms` (default 0 = off; classic style 100 ms).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

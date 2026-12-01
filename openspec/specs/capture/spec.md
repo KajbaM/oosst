@@ -1,14 +1,14 @@
 # Capture Specification
 
 ## Purpose
-Requirements for capture. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for capture. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-CAP-001 Enumerate UVC cameras (name, vendor:product, serial/bus) and select…
 The station SHALL list each UVC camera with its name, USB vendor:product, serial number, USB port, interface index and link speed. It SHALL select a camera by a stable id that does not use the device node number. It SHALL find the stored camera again by vendor:product and serial number, or by port when the camera has no serial number. It SHALL not guess between two equal cameras.
 
-Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station reads a test sysfs tree with the camera node `video0` of serial number `SN0001` on port 3-2 (`crates/oosst-station/src/camera/sysfs.rs`)
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the formats, resolutions and frame rates of the camera and SHALL apply the selected mode. Each mode SHALL show its USB bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link speed, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit SHALL show a lower mode, and a stream refused for bandwidth SHALL name it.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core estimates the bandwidth of camera modes (`crates/oosst-core/src/devices/bandwidth.rs`)
@@ -51,7 +51,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAP-003 Capture frames with driver timestamps corrected to mid-exposure, with…
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the tracker gets frames with the times and sequence numbers (0, 0), (10 000, 1), (5 000, 2), (20 000, 5), (40 000, 5) and (50 000, 6) µs (`crates/oosst-core/src/vision/tracker_tests.rs`)
@@ -85,7 +85,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
 The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A frame with bad geometry or another format SHALL be refused.
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core extracts the luma of small frames with padded rows (`crates/oosst-core/src/vision/luma.rs`)
@@ -111,7 +111,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAP-005 Enumerate all camera controls (type, min, max, step, default,…
 The station SHALL list all controls of the camera with id, name, type, minimum, maximum, step, default, current value, menu items and flags, on Linux V4L2 and Windows KS. The types SHALL be `int`, `bool`, `menu`, `int_menu`, `button` and `bitmask`; other types SHALL be `unsupported`. A read-only or inactive control SHALL show why it cannot change.
 
-Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the Camera setup page opens on the simulated camera (`web/e2e/devices.spec.ts`, E2E-08)
@@ -124,7 +124,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAP-006 Set controls live with read-back verification and per-control debounce
 The station SHALL check a control value against the type, range, step, menu items and bitmask of the control, and SHALL refuse a write to a read-only or inactive control. It SHALL write the value and return the read-back value. The UI SHALL debounce the changes of each control on its own and SHALL show a read-back value that differs from the request.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station checks values for controls (`crates/oosst-station/src/camera/controls.rs`)
@@ -137,7 +137,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAP-007 Persist control values in the equipment profile
 The station SHALL store the camera control values in the current equipment profile, and SHALL not store buttons. On every camera (re)open and at session start it SHALL apply the stored values of the current profile in a defined order: automatic-mode controls first, then the other controls, each group in id order. A control change SHALL go into the current profile only.
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** Brightness 200, Auto Exposure 1 and exposure 20 are set on the simulated camera, "Restore Defaults" is pressed, and the device then loses its values (`crates/oosst-station/src/camera/devices.rs`)
@@ -166,7 +166,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAP-008 Detect camera and microphone disconnects within 1 s
 The station SHALL detect the loss of the camera or the microphone within 1 s of the last data, also when the microphone stops without an error (500 ms watchdog). It SHALL show the loss with its reason in the diagnostics and in a banner, open the device again by itself, apply the stored camera controls again and keep the session running. A renumbered camera node SHALL keep its stored id.
 
-Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the simulated camera and then the simulated microphone disconnect for 3 s during a camera session, and then the audio stops for 2 s (`crates/oosst-station/tests/device_recovery.rs`)
@@ -187,7 +187,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `oosst-spec/docs/
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
 The station SHALL list the audio inputs with the stable ids `mic:<name>` (duplicates numbered `#2` and up) and SHALL open the selected input. With the selection `auto` (the default) it SHALL prefer the microphone of the selected camera, found by USB identity or by name, else the system default. It SHALL never replace a lost selected input with another input.
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the inputs are "Monitor of WN Camera", "Built-in Audio Analog Stereo" and "WN Camera Mono" (`crates/oosst-core/src/devices/identity.rs`)
@@ -204,7 +204,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** 2400 periods of 256 samples at 44 100 Hz and 48 000 Hz have a 50 ppm crystal error, ±1 ms jitter and a 30 ms stall every 100 periods (`crates/oosst-core/src/audio/clock.rs`)
@@ -229,7 +229,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAP-011 Simulator camera and microphone devices driven by scenario files
 With `--simulate <scenario.json>` the station SHALL replace the cameras and the microphones with one simulated camera `oosst-sim-camera` and one simulated microphone `oosst-sim-microphone`, driven by the scenario file. Real devices SHALL be hidden. The simulated devices SHALL feed the real pipeline, SHALL take mode and control changes, and SHALL accept injected faults.
 
-Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station runs `testdata/scenarios/accuracy_ap10.json` with a camera session (`crates/oosst-station/tests/simulator_pipeline.rs`)
@@ -250,7 +250,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAP-012 Warn when the delivered fps < 95 % of the requested fps (for example…
 The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL warn when the rate is below `ui.footer.fps_warn_pct` (default 95 %) of the requested rate. The warning SHALL be a banner with both rates and advice on auto-exposure priority, and it SHALL clear when the rate recovers.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core meter gets frames 33 333 µs apart, then 66 667 µs apart (`crates/oosst-core/src/devices/rate.rs`)

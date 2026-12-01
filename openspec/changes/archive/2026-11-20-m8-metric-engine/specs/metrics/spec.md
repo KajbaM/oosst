@@ -3,7 +3,7 @@
 ### Requirement: FR-MET-003 Extended stability, release and follow-through metrics
 The system SHALL compute, for each shot, the hold metrics of docs/11 §3.1 over W[−C, 0] relative to the AAP, and the release metrics of docs/11 §3.2 at the shot time. Each metric SHALL be in the metric registry with its key, name, unit, decimals and help. A metric without enough valid samples SHALL be `null`.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Hold ellipse, spread and sway frequency (MV10)
 - **WHEN** the aim moves as x = 3 cos(2π·4·t) mm, y = sin(2π·4·t) mm for 2 s at 100 Hz before the shot, with C = 1000 ms
@@ -46,7 +46,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `oosst-spec/docs
 ### Requirement: FR-MET-008 Hold metrics for non-shot episodes
 The system SHALL compute, for each stored non-shot episode, the hold metrics of docs/11 §3.1 over its last C ms and over its whole duration, and its duration. C SHALL be the control time of the last recompute of the session, or the schema default when there is none. `GET /api/v1/sessions/{id}/episodes` SHALL return these values with each episode.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Last C ms and whole duration (MV15)
 - **WHEN** a stored non-shot episode lasts 3 s, with the aim on a circle of radius 2 mm for 2 s and then on a circle of radius 1 mm for 1 s (period 1 s), and C = 1000 ms

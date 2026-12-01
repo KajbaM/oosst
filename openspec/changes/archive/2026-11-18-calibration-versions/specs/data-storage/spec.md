@@ -3,7 +3,7 @@
 ### Requirement: FR-DATA-001 SQLite library with versioned schema and tested migrations
 The system SHALL satisfy this requirement: SQLite library with versioned schema and tested migrations.
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-DATA-007 Recompute job for derived data, with a version stamp
 The system SHALL satisfy this requirement: Recompute job for derived data, with a version stamp.
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

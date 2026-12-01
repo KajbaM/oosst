@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-005 Calibration page (profiles, versions, wizard, manual edit)
 Settings → Calibration SHALL show every calibration profile (equipment and target), the current values of the selected profile, its version history with the changes of each version against its parent, the manual orientation and roll edit, and the calibration wizard for the owner.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station has two profiles of one camera, and the air pistol profile has the versions `wizard` and then `nudge` (`web/e2e/calibrationProfiles.spec.ts`)

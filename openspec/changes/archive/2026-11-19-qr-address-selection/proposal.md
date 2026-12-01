@@ -35,5 +35,5 @@ None.
 - `crates/oosst-core/src/settings/devices.rs`: new key `network.qr_host` and its validation.
 - `crates/oosst-station/src/network.rs`, `security.rs`, `network_api.rs`, `pairing_api.rs`: rank order and QR host rule.
 - `web/src/NetworkSettings.tsx`, `web/src/i18n.ts`, `web/src/generated/settings.schema.json`.
-- Docs: `oosst-spec/docs/17-api-and-protocol.md` §4.8, `13-ui-ux-specification.md` Network row, `14-system-architecture.md` §9, `appendix-a-configuration-reference.md`, new ADR-016 in `15-technology-decisions.md`.
+- Docs: `docs/design/17-api-and-protocol.md` §4.8, `13-ui-ux-specification.md` Network row, `14-system-architecture.md` §9, `appendix-a-configuration-reference.md`, new ADR-016 in `15-technology-decisions.md`.
 - M7 acceptance: task 2.4 of `m7-modes-coach-network` waits for this change.

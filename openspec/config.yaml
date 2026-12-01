@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   OOSST: open-source optical shooting trainer (Rust core, station, WASM, React web UI).
   The root AGENTS.md has all project rules (A1-A16, workflow, conventions) and the home of each kind of knowledge.
-  Read the specs of the capabilities you touch and the oosst-spec/docs sections they reference, not whole documents.
+  Read the specs of the capabilities you touch and the docs/design sections they reference, not whole documents.
   Requirement ids look like FR-CAP-001 or NFR-PERF-001. Put the id in each requirement title. Test names carry the id (fr_cap_001_...).
   Write all English text in ASD-STE100 Simplified Technical English. Use no commercial product names (NFR-MAIN-007).
 rules:
@@ -13,9 +13,9 @@ rules:
   specs:
     - Start each requirement title with its id (FR-XXX-NNN or NFR-XXX-NNN).
     - Write at least one concrete WHEN/THEN scenario per new or changed requirement.
-    - When a change refines behavior described in oosst-spec/docs, update that document in the same change.
+    - When a change refines behavior described in docs/design, update that document in the same change.
   design:
-    - Record an architecture decision as a new ADR in oosst-spec/docs/15-technology-decisions.md.
+    - Record an architecture decision as a new ADR in docs/design/15-technology-decisions.md.
   tasks:
     - Write the test task before the implementation task.
     - Keep one change at or below about 800 changed lines.

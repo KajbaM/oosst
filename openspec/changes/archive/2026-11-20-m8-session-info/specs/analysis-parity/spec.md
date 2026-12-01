@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-007 Session info panel with all fields of 11 §4 (session info…
 History SHALL show a session info panel with every value of docs/11 §4 for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: All fields
 - **WHEN** the user opens the info panel of a session with valid shots and metrics

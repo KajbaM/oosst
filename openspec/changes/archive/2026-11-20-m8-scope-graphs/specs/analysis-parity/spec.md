@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-005 scope graphs
 History SHALL show, for the shots of the statistics scope, the scope graphs Distance (mean R, X, Y), Coordination, Shift, Speed, Intervals and Probability, with scope-averaged curves and estimates from the core (docs/11 §5).
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Mean distance curve
 - **WHEN** two shots are each stationary for 2 s before the shot, one at (1, 0) mm and one at (3, 0) mm

@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-011 Expose the camera's power-line-frequency control
 The camera settings SHALL expose the power-line-frequency control of the camera. The station SHALL detect a brightness modulation of the frame means at 100 Hz or 120 Hz and SHALL warn when its amplitude is at least `ui.footer.flicker_warn_pct` (default 2 %) of the mean brightness.
 
-Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a simulated light modulates by 5 % at 120 Hz and a camera session runs at 100 fps (`crates/oosst-station/tests/flicker.rs`)

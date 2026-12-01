@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import apTarget from '../../oosst-spec/data/targets/issf_10m_air_pistol.json';
+import apTarget from '../../data/targets/issf_10m_air_pistol.json';
 import { initSync } from '../pkg/oosst_wasm';
 import HistoryView from './HistoryView';
 import { adjacentShot } from './shotNumbers';

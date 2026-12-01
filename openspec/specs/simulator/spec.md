@@ -1,14 +1,14 @@
 # Simulator Specification
 
 ## Purpose
-Requirements for simulator. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for simulator. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-SIM-001 Scenario-driven simulator
 The simulator SHALL take a scenario file (`--simulate <scenario.json>`) and SHALL give the aim trajectory, the camera frames, the microphone audio, the shots and the fault events as deterministic functions of the scenario and the scenario time.
 
-Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the simulator builds the trajectory of the bundled scenario `basic_ap10.json` two times
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-SIM-002 Ground-truth export for tests
 The station SHALL give the ground truth of the running scenario as an `oosst.sim.truth.v1` document at `GET /api/v1/simulator/truth`, with the planned shots, the sounds, the events, the A/V offset, the session origin and, on request, the sampled aim path.
 
-Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a test reads `GET /api/v1/simulator/truth` of the `basic_ap10.json` scenario
@@ -58,7 +58,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-SIM-003 Dev-mode simulator controls in the UI (trigger shot, inject noise,…
 The UI SHALL give the owner of a simulator station controls to fire a simulated shot, inject a neighbour shot or handling noise, and inject a camera disconnect, a microphone disconnect, an audio dropout or a clock jump.
 
-Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the owner presses "Simulate shot" in a running simulator session

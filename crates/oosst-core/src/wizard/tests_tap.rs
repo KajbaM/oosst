@@ -9,7 +9,7 @@ use crate::simulator::sound::scheduled_sounds;
 use crate::simulator::trajectory::Trajectory;
 use crate::Target;
 
-const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+const AP: &str = include_str!("../../../../data/targets/issf_10m_air_pistol.json");
 const TAPS: &str = include_str!("../../../../testdata/scenarios/cal_taps.json");
 const TAPS_8: &str = include_str!("../../../../testdata/scenarios/cal_taps_8.json");
 const BLACK_MM: f64 = 59.5;

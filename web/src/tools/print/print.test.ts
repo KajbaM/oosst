@@ -16,7 +16,7 @@ import { pdfDocument } from './pdfWriter';
 import { svgDocument } from './svgWriter';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const targetsDir = resolve(here, '../../../../oosst-spec/data/targets');
+const targetsDir = resolve(here, '../../../../data/targets');
 const target = (id: string) =>
   JSON.parse(readFileSync(resolve(targetsDir, `${id}.json`), 'utf8')) as PrintTarget;
 const allTargets = readdirSync(targetsDir).map((name) => target(name.replace(/\.json$/, '')));

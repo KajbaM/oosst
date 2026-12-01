@@ -2,7 +2,7 @@
 
 ## Context
 
-- About 310 occurrences of one commercial trainer brand in 86 tracked files (2026-11-20): `oosst-spec/docs`, `web/src`, specs and archives, code comments, one settings enum value (`<brand>_classic`), four file names, i18n keys (`<brand>.*`) and a capability folder. `cargo xtask names` lists them.
+- About 310 occurrences of one commercial trainer brand in 86 tracked files (2026-11-20): `docs/design`, `web/src`, specs and archives, code comments, one settings enum value (`<brand>_classic`), four file names, i18n keys (`<brand>.*`) and a capability folder. `cargo xtask names` lists them.
 - Eight other vendor or product names appear in docs/00, docs/01, docs/03 §11, docs/11 and appendix C.
 - AGENTS.md freezes `docs/04`, `docs/05` and `traceability.md`.
 - This change's own documents use `<brand>` and "vendor" in place of the names.

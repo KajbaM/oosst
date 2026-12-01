@@ -1,14 +1,14 @@
 # Metrics Specification
 
 ## Purpose
-Requirements for metrics. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for metrics. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-MET-001 Classic per-shot metrics
 The core SHALL compute the classic per-shot metrics (T, 10.0, 10a0, 10.5, S1, S2, DA, L and the others of docs/11 §2) for each shot from its trace, over the control time before the shot.
 
-Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a shot has a trace that is stationary at the target centre for the whole control time
@@ -21,7 +21,7 @@ Priority: M (Must) · Milestone: M1/M8 · Ref: 11 §2 · Origin: `oosst-spec/doc
 ### Requirement: FR-MET-004 Group statistics (MPI, ES, MR, R50, SD x/y, minimum enclosing circle)…
 The core SHALL compute the group statistics (MPI, extreme spread, mean radius, R50, SD x and y, minimum enclosing circle) for any scope of valid shots.
 
-Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a scope has four valid shots at (5, 0), (−5, 0), (0, 5) and (0, −5) mm
@@ -34,7 +34,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-MET-009 Metric registry (key, name, unit, format, help) driving UI columns…
 The core SHALL describe each metric in one registry (key, name, short name, unit, decimals, help), and the UI SHALL build its metric columns, selectors and charts from that registry only.
 
-Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the UI reads `metric_definitions_json` from the core
@@ -43,7 +43,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-MET-003 Extended stability, release and follow-through metrics
 The system SHALL compute, for each shot, the hold metrics of docs/11 §3.1 over W[−C, 0] relative to the AAP, and the release metrics of docs/11 §3.2 at the shot time. Each metric SHALL be in the metric registry with its key, name, unit, decimals and help. A metric without enough valid samples SHALL be `null`.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Hold ellipse, spread and sway frequency (MV10)
 - **WHEN** the aim moves as x = 3 cos(2π·4·t) mm, y = sin(2π·4·t) mm for 2 s at 100 Hz before the shot, with C = 1000 ms
@@ -86,7 +86,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3 · Origin: `oosst-spec/docs
 ### Requirement: FR-MET-008 Hold metrics for non-shot episodes
 The system SHALL compute, for each stored non-shot episode, the hold metrics of docs/11 §3.1 over its last C ms and over its whole duration, and its duration. C SHALL be the control time of the last recompute of the session, or the schema default when there is none. `GET /api/v1/sessions/{id}/episodes` SHALL return these values with each episode.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Last C ms and whole duration (MV15)
 - **WHEN** a stored non-shot episode lasts 3 s, with the aim on a circle of radius 2 mm for 2 s and then on a circle of radius 1 mm for 1 s (period 1 s), and C = 1000 ms
@@ -103,7 +103,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §3.4 · Origin: `oosst-spec/do
 ### Requirement: FR-MET-002 Configurable control time and windows
 The system SHALL compute shot metrics with the `metrics.*` values of the session settings, and SHALL implement each option of docs/11 §2.1–§2.3. History reads and the recompute job SHALL use the values of the stored session settings, with the control time of the request or of the last recompute.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Aiming zone options (MV16)
 - **WHEN** on the AR target the aim is at (500, 0) mm from −12 s, at (60, 0) from −10 s, at (28, 0) from −8 s and at (0, 0) from −6 s to the shot
@@ -137,7 +137,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-MET-006 Correlation analysis between any two metrics
 The system SHALL compute, for two lists of paired values, n, the Pearson correlation r, the least-squares slope and intercept, and the two-sided p-value of r (t-test with df = n − 2). The values other than n SHALL be `null` when n is below the minimum n (`analysis.min_n_correlation`, default 5) or when a list has no variance. The UI SHALL read these values from the core through WASM.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Reference vector (MV8)
 - **WHEN** x = [1, 2, 3, 4, 5] and y = [2, 4, 5, 4, 5] with a minimum n of 5
@@ -162,7 +162,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-MET-010 Metrics for a brushed time window in the timeline
 For a time window that the user brushes on a lane, the system SHALL show the mean distance from the centre, the share of covered time in the 10.0 zone, the mean speed and the path length, computed by the core with the rules of docs/11 §1. The target SHALL highlight the trace in the window.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Circular hold (MV20)
 - **WHEN** the aim follows MV3 (a circle of radius 1 mm, period 1 s) and the window is W[−1000, 0]
@@ -185,7 +185,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.2 · Origin: `oosst-spec/do
 ### Requirement: FR-MET-005 Series and session aggregates (mean, SD) of every metric
 The core SHALL give, for the session, for each series and for each phase, the number of shots, the mean and the sample SD of every finite numeric metric of the shots, and the count of shots per ring. The History statistics SHALL show them.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Series metric aggregates
 - **WHEN** series 1 has shots with `aiming_time_s` 4, 6 and 8, and series 2 has shots with `aiming_time_s` 5 and 7
@@ -206,7 +206,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-MET-007 Sequence and trend analysis (moving average, first vs second half, by…
 The core SHALL give, for the score and for any metric, the values versus the shot number with a trailing moving average (`analysis.moving_average_window`, default 5), the cumulative average, and the first-half and second-half means. The statistics SHALL also split the shots by phase (FR-MET-005).
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Metric trend
 - **WHEN** the metric trend of `s1_mm_s` is computed for the values 10, 12, 14, 16, 18, 20 with a window of 5

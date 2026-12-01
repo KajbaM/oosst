@@ -3,7 +3,7 @@
 ### Requirement: FR-CAL-016 Warn when calibration is old (> 14 days), the target changed, or the…
 The readiness check SHALL warn when the current calibration version is older than `calibration.max_age_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.
 
-Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core checks a version of 15 days with the scale mode `auto` and a limit of 14 days (`crates/oosst-core/src/readiness.rs`)

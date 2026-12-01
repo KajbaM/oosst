@@ -3,7 +3,7 @@
 ### Requirement: FR-DET-009 Spike suppression with one-frame look-ahead, plus the protocol…
 The system SHALL satisfy this requirement: Spike suppression with one-frame look-ahead, plus the protocol retract or display delay.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-010 Gap handling
 The system SHALL satisfy this requirement: Gap handling: polyline break, interpolation for metrics only, flags.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-012 Debug outputs on demand
 The system SHALL satisfy this requirement: Debug outputs on demand: overlay vectors, edge points, mask thumbnails.
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §8.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §8.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

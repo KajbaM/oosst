@@ -3,7 +3,7 @@
 ### Requirement: NFR-SEC-005 Dependency vulnerability and licence audit in CI
 CI SHALL fail when a Rust crate has a known vulnerability, is yanked, or has a licence outside the `deny.toml` allow list (`cargo deny check`). CI SHALL fail when a production web package has a known vulnerability (`npm audit --omit=dev`) or a licence outside the same allow list.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the CI workflow runs on Linux (`.github/workflows/ci.yml`)

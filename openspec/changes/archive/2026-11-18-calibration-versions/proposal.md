@@ -32,5 +32,5 @@ None.
 - `crates/oosst-station/src/camera.rs` (transform calls), `zero.rs`, `session_actor`, `history` (schema, migration, recompute), `sessions_api.rs`.
 - `crates/oosst-core/src/geometry` and `correction.rs` (already have the math; may need a version timeline type).
 - `web/src`: `ShotCorrection.tsx`, `HistoryView.tsx`.
-- REST: new calibration profile and version endpoints. Update `oosst-spec/docs/17-api-and-protocol.md`.
+- REST: new calibration profile and version endpoints. Update `docs/design/17-api-and-protocol.md`.
 - Database: schema version increases by one.

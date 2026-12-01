@@ -2,7 +2,7 @@
 
 ## Why
 
-The project owner decided Q-PAR-1 on 2026-11-27 (`oosst-spec/docs/21`). The "ballistic lead coefficient" of commercial trainers is the time from the click to the pellet exit (lock time and barrel time). `shot.delay_us.<fire_mode>` models this time already, with the recorded trace at the later time (`09` §6.1), and FR-PAR-014 changes it after the session. The setting `shot.velocity_lead_ms` is a second model of the same time. No part of the product reads it, so it is an ignored setting (A10, `openspec/GAPS.md`).
+The project owner decided Q-PAR-1 on 2026-11-27 (`docs/design/21`). The "ballistic lead coefficient" of commercial trainers is the time from the click to the pellet exit (lock time and barrel time). `shot.delay_us.<fire_mode>` models this time already, with the recorded trace at the later time (`09` §6.1), and FR-PAR-014 changes it after the session. The setting `shot.velocity_lead_ms` is a second model of the same time. No part of the product reads it, so it is an ignored setting (A10, `openspec/GAPS.md`).
 
 ## What Changes
 
@@ -35,4 +35,4 @@ None. FR-PAR-013 is not in `openspec/specs/`. The change removes it from the del
 - `crates/oosst-station/src/app_settings.rs` (file load, equipment layer, import).
 - `web/src/generated/settings.schema.json`, `web/src/settingsCoverage.test.ts`.
 - `openspec/changes/m8-analytics-history-exports-tools/specs/analysis-parity/spec.md`, `openspec/GAPS.md`.
-- `oosst-spec/docs/03`, `11`, `21`, appendix A.
+- `docs/design/03`, `11`, `21`, appendix A.

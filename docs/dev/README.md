@@ -6,8 +6,8 @@ This guide is for people who build, test and change OOSST. The user guide is in 
 
 - Rules for contributors and AI agents: [`AGENTS.md`](../../AGENTS.md).
 - Requirements (SHALL and scenarios): [`openspec/specs/`](../../openspec/specs/). Work in flight: [`openspec/changes/`](../../openspec/changes/).
-- Design, formulas, algorithms and test vectors: [`oosst-spec/docs/`](../../oosst-spec/docs/).
-- Roadmap: [`oosst-spec/docs/20-roadmap-and-milestones.md`](../../oosst-spec/docs/20-roadmap-and-milestones.md). Known gaps: [`openspec/GAPS.md`](../../openspec/GAPS.md).
+- Design, formulas, algorithms and test vectors: [`docs/design/`](../../docs/design/).
+- Roadmap: [`docs/design/20-roadmap-and-milestones.md`](../../docs/design/20-roadmap-and-milestones.md). Known gaps: [`openspec/GAPS.md`](../../openspec/GAPS.md).
 
 ## Build and run from source
 

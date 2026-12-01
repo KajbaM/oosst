@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 #[schemars(extend("x-scope" = "client", "x-apply" = "live"))]
 pub struct ToolsSettings {
-    /// A discipline id of `oosst-spec/data/disciplines.json`.
+    /// A discipline id of `data/disciplines.json`.
     #[schemars(length(min = 1, max = 64), extend("x-format" = "id"))]
     pub discipline: String,
     /// Practice distance from the muzzle to the target face, m. It must

@@ -3,7 +3,7 @@
 ### Requirement: FR-SHOT-005 "Learn my shot" fingerprint training and similarity scoring
 The system SHALL satisfy this requirement: "Learn my shot" fingerprint training and similarity scoring.
 
-Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Training from accepted shots
 - **WHEN** the user runs "Learn my shot" with 5 to 10 accepted shots of one fire mode
@@ -20,7 +20,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `oosst-spec/do
 ### Requirement: FR-SHOT-010 Sound event log with decisions, reasons and a waveform
 The system SHALL satisfy this requirement: Sound event log with decisions, reasons and a waveform.
 
-Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Decision with reason and features
 - **WHEN** the station decides a sound candidate during a session
@@ -33,7 +33,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-SHOT-011 Promote a rejected event to a shot
 The system SHALL satisfy this requirement: Promote a rejected event to a shot; reject an accepted shot. Audit entries.
 
-Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Promote
 - **WHEN** a client runs `shot.promote` with the id of a rejected sound event
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-SHOT-012 What-if re-evaluation of recent events with modified thresholds
 The system SHALL satisfy this requirement: What-if re-evaluation of recent events with modified thresholds.
 
-Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: What-if with a changed relative margin
 - **WHEN** the user sets `audio.rel_margin_db` to a new value in the what-if panel

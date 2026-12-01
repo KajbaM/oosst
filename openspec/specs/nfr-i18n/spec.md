@@ -1,14 +1,14 @@
 # Nfr I18N Specification
 
 ## Purpose
-Requirements for nfr i18n. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for nfr i18n. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: NFR-I18N-001 All user-visible strings are in a message catalogue (ICU MessageFormat)
 The web UI SHALL take each user-visible string from the message catalogue in `web/src/i18n.ts`, with named `{name}` arguments, and the English catalogue SHALL be complete.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the catalogue test parses each source module of `web/src` (not tests, not `generated/`, not `i18n.ts`)
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-I18N-002 Locale-aware number and date formats
 The system SHALL satisfy this requirement: Locale-aware number and date formats. Units are always metric.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -34,7 +34,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-I18N-003 Adding a language needs no code changes (catalogue file only)
 A language SHALL be added with one catalogue file `web/src/locales/<code>.json` and no code change. A message that the catalogue does not have SHALL use the English text. Each browser SHALL select its language (`oosst.v1.view.ui.language`). Slovenian is planned.
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a catalogue `{code: "xx", messages: {"report.page": "Stran", "readiness.disk.free": "{free} prosto"}}` is the active language (`web/src/i18nLanguages.test.ts`)
@@ -47,7 +47,7 @@ Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-function
 ### Requirement: NFR-I18N-004 Voice cues come as per-language clip sets, with speech synthesis as…
 The system SHALL satisfy this requirement: Voice cues come as per-language clip sets, with speech synthesis as the fallback.
 
-Priority: C (Could) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: C (Could) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

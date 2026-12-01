@@ -3,7 +3,7 @@
 ### Requirement: NFR-MAIN-001 All domain logic lives in oosst-core (pure, deterministic, no unsafe)
 The domain rules SHALL be in `oosst-core`. The core SHALL forbid `unsafe` code, SHALL compile for `wasm32-unknown-unknown`, and SHALL have no I/O dependency. The station and the UI (through `oosst-wasm`) SHALL call the core for domain rules.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask ci` runs

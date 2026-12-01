@@ -3,7 +3,7 @@
 ### Requirement: FR-UI-003 Configurable keyboard shortcuts and a help overlay
 The UI SHALL have keyboard shortcuts with default bindings, a help overlay that lists them, and an editor in the overlay that changes a binding for this browser.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses `?`, selects "Change shortcut: Cycle zoom modes" and presses `x`

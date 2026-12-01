@@ -9,11 +9,11 @@ use proptest::prelude::*;
 const EPS: f64 = 1e-9;
 
 const TARGETS: [&str; 5] = [
-    include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json"),
-    include_str!("../../../../oosst-spec/data/targets/issf_10m_air_rifle.json"),
-    include_str!("../../../../oosst-spec/data/targets/issf_25m_precision_pistol.json"),
-    include_str!("../../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json"),
-    include_str!("../../../../oosst-spec/data/targets/issf_50m_rifle.json"),
+    include_str!("../../../../data/targets/issf_10m_air_pistol.json"),
+    include_str!("../../../../data/targets/issf_10m_air_rifle.json"),
+    include_str!("../../../../data/targets/issf_25m_precision_pistol.json"),
+    include_str!("../../../../data/targets/issf_25m_rapid_fire_pistol.json"),
+    include_str!("../../../../data/targets/issf_50m_rifle.json"),
 ];
 
 fn target(index: usize) -> Target {

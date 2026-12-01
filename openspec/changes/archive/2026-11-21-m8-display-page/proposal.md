@@ -32,4 +32,4 @@ None in this change (FR-SET-006 stays in the umbrella).
 
 - `crates/oosst-core/src/display.rs` and its tests.
 - `web/src/displayPreferences.ts`, `TargetView.tsx`, i18n, `settingsCoverage.test.ts`, Playwright test.
-- `oosst-spec/docs/13` §5.1 / §7.4 and `docs/21`.
+- `docs/design/13` §5.1 / §7.4 and `docs/21`.

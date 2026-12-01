@@ -3,7 +3,7 @@
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and a different session with the same id is replaced only after the user confirms it.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: New session
 - **WHEN** the user imports a `.oosst` file of a session that the library does not have

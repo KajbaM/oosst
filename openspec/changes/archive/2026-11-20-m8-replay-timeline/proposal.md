@@ -39,4 +39,4 @@ None.
 - `crates/oosst-core/src/metrics`: `window_metrics`. `crates/oosst-wasm`: `window_metrics_json`.
 - `crates/oosst-station/src/history/mod.rs`: the shot detail gets `audio`.
 - `web/src/`: a new `TimelineLanes.tsx` and lane data module; `AnalysisGraphs.tsx` uses the lanes for the per-shot charts; `TargetView.tsx` reports its playhead and draws the brush highlight; `HistoryView.tsx` wiring; i18n strings; Vitest and Playwright tests.
-- `oosst-spec/docs/13` §6.2 and `docs/17` (shot detail `audio`).
+- `docs/design/13` §6.2 and `docs/17` (shot detail `audio`).

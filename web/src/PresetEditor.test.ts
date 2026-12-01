@@ -25,7 +25,7 @@ beforeAll(() => {
   initSync({ module: readFileSync(resolve(__dirname, '../pkg/oosst_wasm_bg.wasm')) });
 });
 
-const presetDir = resolve(__dirname, '../../oosst-spec/data/presets');
+const presetDir = resolve(__dirname, '../../data/presets');
 const load = (id: string) => JSON.parse(readFileSync(resolve(presetDir, `${id}.json`), 'utf8')) as JsonObject;
 
 /** A preset with a phase of each window type, signals and notes. */

@@ -3,7 +3,7 @@
 ### Requirement: FR-DET-001 D1
 D1 SHALL find dark blobs with a fixed, Otsu (default, hysteresis 3, EMA 0.2) or adaptive threshold, a morphological close and open, and area, circularity and eccentricity filters. It SHALL give the sub-pixel centre from weighted moments with filled holes and plane background levels. It SHALL flag a border blob and halve its confidence.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** D1 runs on 24 seeded sub-pixel centres of the base disk (r 50 px, blur σ 1 px, noise σ 4 levels) in a 200×200 frame (`crates/oosst-core/src/vision/d1/tests.rs`)
@@ -28,7 +28,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-002 D2
 D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale it SHALL fit only the centre. A partial disk with a free radius SHALL not give a valid result.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** D2 refines 24 seeded base disks (r 50 px, blur σ 1 px, noise σ 4 levels) in 160×160 frames from an estimate up to 3 px off with a radius up to 2 px off (`crates/oosst-core/src/vision/d2_tests.rs`)
@@ -49,7 +49,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-003 D3
 D3 SHALL vote Sobel edge pixels toward the darker side into a centre accumulator on a frame downscaled by `tracking.acquire_downscale`, and SHALL pick the best radius for the top `d3.max_peaks` peaks. It SHALL keep only candidates whose interior is darker than the annulus by `d3.min_contrast`. The cascade SHALL use D3 when D1 finds nothing.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §4.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §4.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** D3 searches 20 seeded disks of radius 30 to 90 px in 640×480 frames without hints (`crates/oosst-core/src/vision/d3_tests.rs`)
@@ -66,7 +66,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-005 Fusion modes single, cascade and consensus
 The fused detector SHALL support `single` (only `detector.primary`), `cascade` (D1, else D3, refined by D2; `cascade_refine` and `cascade_fallback` switch the stages off) and `consensus` (median, outlier cut, inverse-variance mean). Each output SHALL carry the method bitmask. It SHALL count runs, hits, use and time per method.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the default cascade (`LiveD1`, D2, D3 from the default settings) runs the `08` §10 rows on 20 seeded 640×480 frames (`crates/oosst-core/src/vision/accuracy_tests.rs`)
@@ -91,7 +91,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-DET-006 Candidate scoring when several blobs qualify
 When several candidates qualify, the detector SHALL select the highest score 0.4·confidence + 0.3·size_score + 0.3·proximity_score. The proximity score SHALL be 0.5 without a prediction and SHALL use the candidate radius as the scale without `r_expected`. Equal scores SHALL keep the detector order.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the score parts are computed (`crates/oosst-core/src/vision/select.rs`)
@@ -108,7 +108,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-DET-007 Acquire, track and re-acquire search modes with a predicted ROI
 The tracker SHALL search the full frame in acquire mode and a square ROI of side 2·`tracking.roi_factor`·r_expected around the constant-velocity Kalman prediction in track mode. When track mode fails it SHALL search the full frame of the same frame. It SHALL return to acquire mode after `tracking.acquire_after_ms` without a valid sample.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 20 px disk moves 3 px and 1.5 px per frame at 100 fps, then leaves the frame, then appears at (250, 60) (`crates/oosst-core/src/vision/tracker_tests.rs`)
@@ -121,7 +121,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §3 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-DET-008 Validity gates (confidence, radius, jump), with reasons recorded
 A fused detection SHALL be valid only when its confidence is at least `gate.min_confidence`, its radius is within `gate.radius_pct` of r_expected (locked scale only), and its jump from the prediction is at most max(`gate.jump_px`, `gate.v_max_mm_s`·Δt·s). A rejected sample SHALL keep its reason flags and SHALL have no position.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a tracker with a locked scale (r_expected 20 px, 2 px/mm, 40 px jump per 10 ms frame) gets confidence 0.3, radius 24 px, a 45 px jump, no candidate, and radius 30 px with confidence 0.1 (`crates/oosst-core/src/vision/tracker_tests.rs`)
@@ -142,7 +142,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-009 Spike suppression with one-frame look-ahead, plus the protocol…
 With `gate.spike_filter` on, the tracker SHALL hold each valid sample one frame. It SHALL mark the sample a spike when it lies more than J from the midpoint of its neighbours and the neighbours are closer than J, with J = max(3 px, 4 × median step). The station SHALL give each client the delayed sample or a provisional sample plus `aim.retract`.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the aim moves 0.5 px per frame and one frame is 30 px off the path, inside the 40 px jump allowance (`crates/oosst-core/src/vision/tracker_tests.rs`)
@@ -167,7 +167,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-010 Gap handling
 The tracker SHALL break the trace polyline when valid samples are more than `trace.gap_break_ms` apart (auto: max(40 ms, 3.5 frame periods)). It SHALL flag a join across a gap of at most `trace.interp_max_ms` (auto: 2.5 frame periods) for dashed drawing. Metrics SHALL fill only such gaps, by linear interpolation, with the flag `INTERPOLATED`.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** at 100 fps the tracker gets a 20 ms gap after frame 5 and a 30 ms gap after frame 7 (`crates/oosst-core/src/vision/tracker_tests.rs`)
@@ -192,7 +192,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-011 Optional client-side display smoothing (One-Euro), never applied to…
 The client SHALL offer One-Euro display smoothing (`display.smoothing`, default off; minimum cutoff 8 Hz, β 0.02) from the core through WASM. The filter SHALL be causal and SHALL start again at each path break. It SHALL change only the drawn path, never the raw, stored or scored samples.
 
-Priority: S (Should) · Milestone: M5 · Ref: 08 §6.5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M5 · Ref: 08 §6.5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core renders a trace with fast tremor and one path break with `one_euro` and with `off` (`crates/oosst-core/src/smoothing.rs`)
@@ -209,7 +209,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 08 §6.5 · Origin: `oosst-spec/do
 ### Requirement: FR-DET-012 Debug outputs on demand
 The station SHALL make debug data only on a client request: per-frame vectors (ROI, prediction, candidates per method, fused circle, method bits, calibrated centre), D2 edge points with their inlier state, and a D1 mask PNG thumbnail at most 5 fps, encoded outside the vision thread. Without a request it SHALL do no debug work.
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §8.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §8.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the default cascade runs with `DebugRequest::ALL` (`crates/oosst-core/src/vision/debug_tests.rs`)
@@ -238,7 +238,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §8.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-DET-013 All detection parameters adjustable live, with immediate effect
 Each detection parameter of `08` §11 SHALL have a Settings control that takes its range and default from the settings schema. The station SHALL use a changed value from the next frame without a restart and SHALL keep the tracking state. The detection counters SHALL restart only when the detection settings change.
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station builds its detector from changed settings (`crates/oosst-station/src/camera/platform.rs`)
@@ -255,7 +255,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `oosst-spec/docs/
 ### Requirement: FR-DET-014 Per-method live results (centre, radius, confidence, time) and…
 Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disk and gave the result. It SHALL show the rejection counters by reason. The station SHALL report the counters of the fused detector and of the tracker gates.
 
-Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station performance data reports 200 detection calls with 640 µs per call, D1 that ran in 200 calls at 210 µs, D3 that ran in 20 calls at 1500 µs, and 80 % of the new frames that fail the confidence gate (`web/e2e/live.spec.ts`)

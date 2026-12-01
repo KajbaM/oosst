@@ -1,4 +1,4 @@
-//! Built-in disciplines (`oosst-spec/data/disciplines.json`, docs/16 §4.3
+//! Built-in disciplines (`data/disciplines.json`, docs/16 §4.3
 //! `discipline_id`; FR-SES-001, FR-SCO-006). A discipline gives the default
 //! target and the projectile diameter of a session.
 //!
@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 
-const DATA: &str = include_str!("../../../oosst-spec/data/disciplines.json");
+const DATA: &str = include_str!("../../../data/disciplines.json");
 
 /// The discipline fields that the station uses.
 #[derive(Clone, Debug, Deserialize)]

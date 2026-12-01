@@ -3,7 +3,7 @@
 ### Requirement: FR-LIVE-001 Live target rendered exactly from its definition, with zoom modes
 The system SHALL satisfy this requirement: Live target rendered exactly from its definition, with zoom modes.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `oosst-s
 ### Requirement: FR-LIVE-002 Incremental live trace with colour modes, explicit gaps and dashed…
 The system SHALL satisfy this requirement: Incremental live trace with colour modes, explicit gaps and dashed interpolation. It persists until the next episode. Optional ghost.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

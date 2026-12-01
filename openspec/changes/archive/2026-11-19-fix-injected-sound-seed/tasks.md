@@ -13,7 +13,7 @@
 
 ## 2. Docs
 
-- [x] 2.1 State the seed rule in `oosst-spec/docs/19-testing-and-quality.md` §4.3 and at `POST /api/v1/simulator/events` in `17-api-and-protocol.md`. Verify: each statement agrees with the code.
+- [x] 2.1 State the seed rule in `docs/design/19-testing-and-quality.md` §4.3 and at `POST /api/v1/simulator/events` in `17-api-and-protocol.md`. Verify: each statement agrees with the code.
 
 ## 3. Verification
 

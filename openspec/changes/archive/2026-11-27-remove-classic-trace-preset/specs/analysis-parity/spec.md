@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-002 Colour-interval model
 The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have one preset, "OOSST default". A stored preset value `classic` SHALL load as "OOSST default" (`21` Q-UX-2).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core colours a trace with the shot at 2.0 s and the control time 1 s with the "OOSST default" preset

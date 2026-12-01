@@ -26,4 +26,4 @@ None.
 
 ## Impact
 
-- `web/e2e/ui.spec.ts`, `oosst-spec/docs/13` §5.1. No code change.
+- `web/e2e/ui.spec.ts`, `docs/design/13` §5.1. No code change.

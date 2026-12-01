@@ -9,7 +9,7 @@ const PERIOD_US: i64 = 10_000;
 
 fn target() -> Target {
     serde_json::from_str(include_str!(
-        "../../../../oosst-spec/data/targets/issf_10m_air_rifle.json"
+        "../../../../data/targets/issf_10m_air_rifle.json"
     ))
     .expect("target")
 }

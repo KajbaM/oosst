@@ -14,7 +14,7 @@ declare global {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const data = (name: string) => readFileSync(resolve(here, '../../../../oosst-spec/data', name), 'utf8');
+const data = (name: string) => readFileSync(resolve(here, '../../../../data', name), 'utf8');
 
 /** Sets the value of a controlled input or select the way a user does. */
 function type(input: HTMLInputElement | HTMLSelectElement, value: string) {

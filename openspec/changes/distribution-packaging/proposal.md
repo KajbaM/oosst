@@ -37,4 +37,4 @@ None.
 
 - `xtask`: `package`, `licenses`, `sbom` commands. `packaging/` folder: desktop file, icons, deb control files, WiX source.
 - `crates/oosst-station`: `--version`, first-run group diagnostic on Linux, downgrade refusal.
-- `oosst-spec/docs/15` (ADR), `docs/16` §2 (paths per package), user guide install pages (`user-documentation`).
+- `docs/design/15` (ADR), `docs/16` §2 (paths per package), user guide install pages (`user-documentation`).

@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-010 About and diagnostics (versions, licences, log level, bundle, latency…
 The Diagnostics view SHALL have an About section with the versions, the licence with its text, the source of this version (AGPL-3.0-or-later §13), and the third-party licences when installed, and SHALL offer the diagnostics bundle (FR-DATA-008), the log level and the latency test.
 
-Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client opens the Diagnostics view (`web/e2e/about.spec.ts`)

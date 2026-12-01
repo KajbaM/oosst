@@ -6,11 +6,11 @@ Measured on 2026-11-20:
 
 | Item | Count |
 |---|---|
-| Narrative docs in `oosst-spec/docs` | 26 |
+| Narrative docs in `docs/design` | 26 |
 | Capabilities / requirements in `openspec/specs` | 31 / 236 |
 | Requirements with the placeholder scenario | 181 |
 | Agent instruction files | 3 (+ `openspec/config.yaml` context) |
-| Code references to `oosst-spec/data` or `schemas` | 38 files |
+| Code references to `data` or `schemas` | 38 files |
 
 ## Decisions
 

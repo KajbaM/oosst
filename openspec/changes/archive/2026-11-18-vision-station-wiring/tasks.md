@@ -22,7 +22,7 @@ Each numbered group is one pull request of at most about 800 changed lines.
 - [x] 3.1 Add hub and WebSocket tests `fr_det_009_*` for both `spike_delay` modes, with a scripted one-frame spike. Verify: they fail first.
 - [x] 3.2 Send the held sample as provisional from the camera thread, then the classified sample or a retraction. Verify: tests 3.1 pass.
 - [x] 3.3 Make the web client remove a retracted provisional sample from the live trace. Verify: vitest `fr_det_009_retracted_sample_is_removed`.
-- [x] 3.4 Delete the "live streams do not contain provisional samples yet" note in `oosst-spec/docs/17-api-and-protocol.md`. Verify: doc review.
+- [x] 3.4 Delete the "live streams do not contain provisional samples yet" note in `docs/design/17-api-and-protocol.md`. Verify: doc review.
 
 ## 4. Debug channel (FR-DET-012)
 

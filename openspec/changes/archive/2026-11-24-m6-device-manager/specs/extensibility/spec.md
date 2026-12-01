@@ -3,7 +3,7 @@
 ### Requirement: FR-EXT-006 Device-manager UI pattern shared by camera, microphone and future…
 Settings → Devices SHALL show every source of the station as the same device card: connection state, battery and signal when the source reports them, errors, devices with transport and availability, streams with their rates, and the number of controls. A new source kind SHALL need no UI change.
 
-Priority: M (Must) · Milestone: M6 · Ref: 18 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 18 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station lists a connected camera with 2 controls and an `aim.v1` stream at 100 Hz, a lost microphone, and a sensor kind `heart_rate` with battery 81.6 % and signal 64 % (`web/e2e/deviceManager.spec.ts`)

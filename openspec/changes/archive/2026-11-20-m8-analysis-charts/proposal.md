@@ -35,4 +35,4 @@ None.
 
 - `crates/oosst-core/src/metrics/stats.rs`: `histogram` and `bucket_means`. `crates/oosst-wasm`: `histogram_json`, `bucket_means_json`.
 - `web/src/`: `AnalysisCharts.tsx` and a chart data module, the History panel, the settings coverage of `analysis.min_n_correlation` and `analysis.aiming_time_bucket_s` (now read), i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/11` §5 and `docs/13` §6.3.
+- `docs/design/11` §5 and `docs/13` §6.3.

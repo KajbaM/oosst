@@ -63,7 +63,7 @@ Settings → Network shows a `<select data-setting-key="network.qr_host">` under
 
 ### D6. ADR
 
-ADR-016 in `oosst-spec/docs/15-technology-decisions.md` records D1 and D3.
+ADR-016 in `docs/design/15-technology-decisions.md` records D1 and D3.
 
 ## Risks / Trade-offs
 

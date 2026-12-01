@@ -9,7 +9,7 @@ import { brushMetrics, fullRange, historyLanes, panRange, zoomRange, type ShotAu
 
 const here = dirname(fileURLToPath(import.meta.url));
 const target = JSON.parse(
-  readFileSync(resolve(here, '../../oosst-spec/data/targets/issf_10m_air_rifle.json'), 'utf8'),
+  readFileSync(resolve(here, '../../data/targets/issf_10m_air_rifle.json'), 'utf8'),
 ) as object;
 
 beforeAll(() => {

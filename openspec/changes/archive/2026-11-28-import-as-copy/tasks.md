@@ -20,7 +20,7 @@
 
 ## 4. Docs
 
-- [x] 4.1 Update `16` §7 (Replace, Copy, Cancel; the id map; the audit entry), `17` (the import route: `on_conflict` = `replace` | `copy`, the answer `copied`), `13` (the History import text) and `21` Q-DATA-12 (status Closed). Verify: `grep -n "Replace or Cancel\|Replace\" or \"Cancel" oosst-spec/docs/1[367]*` is empty.
+- [x] 4.1 Update `16` §7 (Replace, Copy, Cancel; the id map; the audit entry), `17` (the import route: `on_conflict` = `replace` | `copy`, the answer `copied`), `13` (the History import text) and `21` Q-DATA-12 (status Closed). Verify: `grep -n "Replace or Cancel\|Replace\" or \"Cancel" docs/design/1[367]*` is empty.
 
 ## 5. Gates
 

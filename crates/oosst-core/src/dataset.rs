@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn fr_data_009_score_may_differ_by_one_tenth_only_near_a_boundary() {
         let target = crate::Target::load(include_str!(
-            "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+            "../../../data/targets/issf_10m_air_pistol.json"
         ))
         .expect("target");
         // Far from a boundary at the centre: exact.

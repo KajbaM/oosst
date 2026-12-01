@@ -3,7 +3,7 @@
 ### Requirement: FR-REP-001 Session selection
 The system SHALL satisfy this requirement: Session selection: locked to the running session by default, with a browse switch; otherwise any session.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

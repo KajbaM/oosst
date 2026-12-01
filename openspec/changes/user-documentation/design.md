@@ -2,7 +2,7 @@
 
 ## Context
 
-- Developer and agent docs: `oosst-spec/docs` (narrative, ADRs), `openspec/` (requirements, changes), `AGENTS.md` files.
+- Developer and agent docs: `docs/design` (narrative, ADRs), `openspec/` (requirements, changes), `AGENTS.md` files.
 - The station embeds `web/dist` with rust-embed and serves it.
 - The root has an untracked `faq.md` draft by the owner.
 

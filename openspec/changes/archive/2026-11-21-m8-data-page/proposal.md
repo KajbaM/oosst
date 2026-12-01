@@ -33,4 +33,4 @@ None.
 
 - `crates/oosst-station`: rusqlite feature `backup`; a backups module in `history/`; writer ops; a data API module; access rows; a periodic task; tests.
 - `web/src/`: `DataSettings.tsx`, i18n, Playwright test.
-- `oosst-spec/docs/16` §8, `docs/17`, `docs/13` §7.4.
+- `docs/design/16` §8, `docs/17`, `docs/13` §7.4.

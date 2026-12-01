@@ -3,7 +3,7 @@
 ### Requirement: FR-MET-004 Group statistics (MPI, ES, MR, R50, SD x/y, minimum enclosing circle)…
 The system SHALL satisfy this requirement: Group statistics (MPI, ES, MR, R50, SD x/y, minimum enclosing circle) for any scope.
 
-Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 11 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

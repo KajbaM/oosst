@@ -30,4 +30,4 @@ None.
 ## Impact
 
 - `crates/oosst-core/src/settings/` (`leaf_sources`), `crates/oosst-station/src/main.rs` (the two answers), `web/src/SettingsForm.tsx`, i18n, tests.
-- `oosst-spec/docs/14` §6, `docs/17` §4.2 and `docs/13` §7.4.
+- `docs/design/14` §6, `docs/17` §4.2 and `docs/13` §7.4.

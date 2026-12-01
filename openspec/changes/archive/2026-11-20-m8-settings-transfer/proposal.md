@@ -32,4 +32,4 @@ None.
 
 - `crates/oosst-station/src/`: a settings transfer module with the two handlers, `AppSettingsStore::replace`, access table rows, tests.
 - `web/src/`: `SettingsTransfer.tsx`, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/16` §7 and `docs/17` (the two routes), `docs/13` §7 (the section). No core change and no stored format change.
+- `docs/design/16` §7 and `docs/17` (the two routes), `docs/13` §7 (the section). No core change and no stored format change.

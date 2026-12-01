@@ -8,7 +8,7 @@ use crate::trace::LiveTrace;
 
 fn target() -> Target {
     serde_json::from_str(include_str!(
-        "../../../oosst-spec/data/targets/issf_10m_air_pistol.json"
+        "../../../data/targets/issf_10m_air_pistol.json"
     ))
     .expect("target")
 }

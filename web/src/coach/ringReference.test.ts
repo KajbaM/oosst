@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import apTarget from '../../../oosst-spec/data/targets/issf_10m_air_pistol.json';
-import arTarget from '../../../oosst-spec/data/targets/issf_10m_air_rifle.json';
+import apTarget from '../../../data/targets/issf_10m_air_pistol.json';
+import arTarget from '../../../data/targets/issf_10m_air_rifle.json';
 import { initSync } from '../../pkg/oosst_wasm';
 import { ringReferenceDistances } from './ringReference';
 

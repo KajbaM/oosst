@@ -38,4 +38,4 @@ None.
 
 - `crates/oosst-station`: the traces route, its access row (read), and a history query.
 - `web/src/`: an overlay data module, `TargetView` (an `overlays` prop), `ShotTable` (an optional compare tick column), `HistoryView` (the overlay controls), i18n strings, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §6.1 and `docs/17` (the traces route).
+- `docs/design/13` §6.1 and `docs/17` (the traces route).

@@ -33,4 +33,4 @@ None.
 
 - `crates/oosst-core/src/session_stats.rs`: series and phase metric aggregates, ring counts per series and phase, `metric_trend`. `crates/oosst-wasm`: `metric_trend_json`.
 - `web/src/SessionStats.tsx` and a small scope module: the scope choice, the §4 fields, the series and phase tables, the metric trend chart. i18n strings, Vitest and Playwright tests.
-- `oosst-spec/docs/11` §4 and §5, `docs/13` §6.3.
+- `docs/design/11` §4 and §5, `docs/13` §6.3.

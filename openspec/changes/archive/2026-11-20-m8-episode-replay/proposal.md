@@ -34,4 +34,4 @@ None.
 - `crates/oosst-core/src/trace.rs`: `load_recorded_episode`. `crates/oosst-wasm`: `load_episode_json`.
 - `crates/oosst-station`: the episode route, its access row (read) and the history query.
 - `web/src/`: an episode panel, an episode loader hook, `HistoryView` wiring, i18n strings, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §6.1 and `docs/17`.
+- `docs/design/13` §6.1 and `docs/17`.

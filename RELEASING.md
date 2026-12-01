@@ -21,7 +21,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 
 ## Release checklist
 
-Do the hardware checklist of [docs/19 §8](oosst-spec/docs/19-testing-and-quality.md) with the artifacts of the draft release. Also do these release-only checks:
+Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md) with the artifacts of the draft release. Also do these release-only checks:
 
 | Check | How |
 |---|---|

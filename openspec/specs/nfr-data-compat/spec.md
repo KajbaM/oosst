@@ -1,14 +1,14 @@
 # Nfr Data Compat Specification
 
 ## Purpose
-Requirements for nfr data compat. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for nfr data compat. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: NFR-DATA-001 Schema versioned (user_version)
 The library database SHALL record its schema version in `PRAGMA user_version`, SHALL migrate only forward in numbered steps, and each migration SHALL be tested with the fixture databases of the earlier versions.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the version-1 fixture `testdata/storage/history-v1.db` or the version-2 fixture `testdata/storage/history-v2.db`
@@ -21,7 +21,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-DATA-002 Within a major version, newer apps read older .oosst files
 Within a major version, the station SHALL read an older `.oosst` file or library: it SHALL migrate it to the current schema version without data loss. The station SHALL refuse a file, a library or a stream chunk of a newer version without a change, with a message that tells the user to install a newer station or update OOSST.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the version-1 library fixture; a `.oosst` file has the same schema and the same migrations (`crates/oosst-station/src/history/tests.rs`)
@@ -38,7 +38,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-DATA-003 Storage ≤ 50 MB per 90-minute session with default settings
 The recorded streams of a 90-minute session with the default settings SHALL take 50 MB or less.
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the chunk writers record 90 minutes of aim records at 250 fps, the audio envelope at its nominal rate and one system performance record each second, with the default `storage.chunk_target_ms`

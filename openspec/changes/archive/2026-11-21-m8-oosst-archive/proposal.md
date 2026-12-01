@@ -35,4 +35,4 @@ None.
 
 - `crates/oosst-station/src/history/` (an archive module: export with `ATTACH`, import with checks and one transaction), routes and access rows, tests.
 - `web/src/`: the Export menu entry, the import control and the conflict prompt in History, i18n, Playwright test.
-- `oosst-spec/docs/16` §7, `docs/17` §4.4, `docs/21` (Q-DATA-12).
+- `docs/design/16` §7, `docs/17` §4.4, `docs/21` (Q-DATA-12).

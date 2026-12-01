@@ -1,14 +1,14 @@
 # Nfr Reliability Specification
 
 ## Purpose
-Requirements for nfr reliability. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for nfr reliability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: NFR-REL-001 No accepted shot is ever lost on crash or power loss after…
 The station SHALL commit each accepted shot to the library before it sends `shot.created`, so a crash or a power loss after `shot.created` loses no shot. A crash SHALL lose at most 1 s of trace.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station process is killed with SIGKILL while a simulator session records, at three different moments of the flush cycle, and the station starts again after each kill
@@ -21,7 +21,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-REL-002 A 2-hour soak at 250 fps with 2 clients shows no degradation…
 A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7).
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the nightly workflow runs the ignored test `nfr_rel_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` at 250 fps with 2 WebSocket clients
@@ -30,7 +30,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-REL-003 Camera and microphone disconnects are detected within 1 s
 The station SHALL detect a camera or microphone disconnect within 1 s of the last data, SHALL show it in the diagnostics, SHALL open the device again automatically, and SHALL apply the stored camera controls again after the reopen.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the simulator injects a camera disconnect of 3 s during a camera session, after the user set the camera control Brightness to 200
@@ -47,7 +47,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-REL-004 A slow or disconnected client never affects the pipeline or other…
 The station SHALL send each client from its own bounded queue. A slow or disconnected client SHALL NOT block the pipeline or delay the other clients. The station SHALL report each loss to a client with an explicit `gap` message.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** one client does not read while the hub ingests 1000 aim samples and a shot, with a client queue of 4096 bytes
@@ -68,7 +68,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-REL-005 Corrupted or incompatible imports are rejected with a clear message,…
 The station SHALL check an imported file completely before it writes, SHALL refuse a corrupted or incompatible file with a message that says why, and SHALL leave the library and the settings unchanged after a refusal.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user imports a session file that is not a database, an OOSST file without a session, or a file of a newer schema version with `POST /api/v1/history/import`
@@ -85,7 +85,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-REL-006 Automatic daily database backup (7 kept)
 The station SHALL write an automatic backup of the library each day, SHALL keep the newest 7 automatic backups, and SHALL let the owner restore a backup from the Data page.
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station starts, or it runs on a day that has no automatic backup

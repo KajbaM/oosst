@@ -3,7 +3,7 @@
 ### Requirement: NFR-LAT-006 Signal cues (voice, beep, light) synchronised across clients within…
 Each client SHALL schedule a `signal.cue` at its session time on its own clock with the ping/pong clock offset. The scheduled start of a beep and of a light frame SHALL agree across clients within ±20 ms. Voice cues have a lower accuracy, because the start delay of speech synthesis is not under client control (ADR-015).
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** two browser clients show the live view while a session with a preset of short cues runs (`web/e2e/modes.spec.ts`)

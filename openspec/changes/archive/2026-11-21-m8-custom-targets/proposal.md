@@ -30,4 +30,4 @@ None in this change (FR-SCO-008 moves in `m8-target-editor`).
 
 - `crates/oosst-station/src/`: history schema migration and `target_definition` rows, a target registry module, a targets API module, access rows, the 11 `target_data` call sites (return type), tests.
 - `crates/oosst-wasm` (`validate_target_json`).
-- `oosst-spec/docs/16` §4, `docs/17` §4.3.
+- `docs/design/16` §4, `docs/17` §4.3.

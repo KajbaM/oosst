@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-012 Show each setting's effective value and source layer
 The system SHALL show for each setting its effective value and the layer that gives the value: the built-in default, the app settings or the current equipment profile.
 
-Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Default value
 - **WHEN** no layer sets `metrics.followthrough_ms`

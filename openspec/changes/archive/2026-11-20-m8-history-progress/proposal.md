@@ -33,4 +33,4 @@ None.
 - `crates/oosst-station/src/history/`: the progress query and route (read access), the list fields.
 - `crates/oosst-core`: a `progress` module; `crates/oosst-wasm`: `progress_json`, `personal_bests_json`, `training_volume_json`.
 - `web/src/`: the shooter filter, `ProgressPanel.tsx` and a data module, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/11` §6, `docs/13` §6, `docs/17`.
+- `docs/design/11` §6, `docs/13` §6, `docs/17`.

@@ -887,7 +887,7 @@ mod tests {
     }
     #[test]
     fn fr_par_005_wasm_scope_curves_and_probability() {
-        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json");
+        let target = include_str!("../../../data/targets/issf_10m_air_rifle.json");
         let points: Vec<serde_json::Value> = (0..=300)
             .map(|i| serde_json::json!({"x_mm": 1.0, "y_mm": 0.0, "t_us": i * 10_000, "seq": i, "break_before": i == 0}))
             .collect();
@@ -951,7 +951,7 @@ mod tests {
         let points: Vec<serde_json::Value> = (0..=200)
             .map(|i| serde_json::json!({"x_mm": 0.0, "y_mm": 0.0, "t_us": i * 10_000, "seq": i, "break_before": i == 0}))
             .collect();
-        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json");
+        let target = include_str!("../../../data/targets/issf_10m_air_rifle.json");
         let answer: serde_json::Value = serde_json::from_str(&super::window_metrics_json(
             &serde_json::to_string(&points).expect("points"),
             target,
@@ -1100,7 +1100,7 @@ mod tests {
                 .expect("json"),
             "null"
         );
-        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+        let target = include_str!("../../../data/targets/issf_10m_air_pistol.json");
         trace.configure_target_json(target).expect("target");
         trace.set_control_ms(500).expect("control");
         for index in 0..=100 {
@@ -1169,7 +1169,7 @@ mod tests {
     }
     #[test]
     fn fr_cal_011_wasm_correction_preview_matches_the_core_planner() {
-        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+        let target = include_str!("../../../data/targets/issf_10m_air_pistol.json");
         let shots = r#"[{"number":1,"episode_start_us":0,"t_us":4000000,"x_mm":3,"y_mm":-1},
             {"number":2,"episode_start_us":10000000,"t_us":14000000,"x_mm":3,"y_mm":-1}]"#;
         let preview: serde_json::Value = serde_json::from_str(
@@ -1274,7 +1274,7 @@ mod tests {
 
     #[test]
     fn fr_mod_005_wasm_validator_and_timeline_preview() {
-        let preset = include_str!("../../../oosst-spec/data/presets/drill_shot_after_beep.json");
+        let preset = include_str!("../../../data/presets/drill_shot_after_beep.json");
         let valid: serde_json::Value =
             serde_json::from_str(&super::validate_preset_json(preset)).expect("JSON");
         assert_eq!(valid, serde_json::json!({ "ok": true, "problems": [] }));
@@ -1321,7 +1321,7 @@ mod tests {
 
     #[test]
     fn fr_sco_003_wasm_wrapper_uses_core_scorer() {
-        let target = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+        let target = include_str!("../../../data/targets/issf_10m_air_pistol.json");
         let score = score_json(target, 0.0, 0.0, 4.5).expect("valid AP score");
         assert!(score.contains("\"score_tenths\":109"));
     }

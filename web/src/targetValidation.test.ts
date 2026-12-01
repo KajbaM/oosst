@@ -14,7 +14,7 @@ beforeAll(() => {
 describe('FR-SCO-008 target validation in the core', () => {
   it('fr_sco_008_core_accepts_a_target_and_refuses_a_bad_one', () => {
     const text = readFileSync(
-      resolve(here, '../../oosst-spec/data/targets/issf_10m_air_pistol.json'),
+      resolve(here, '../../data/targets/issf_10m_air_pistol.json'),
       'utf8',
     );
     const document = JSON.parse(text) as { id: string; name: string; black: { diameter_mm: number } };

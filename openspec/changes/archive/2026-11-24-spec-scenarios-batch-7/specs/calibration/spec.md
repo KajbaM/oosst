@@ -3,7 +3,7 @@
 ### Requirement: FR-CAL-001 Implement the complete detection → aim-point transform exactly as…
 The core SHALL map each raw detection (u, v) to the aim point with one transform: the orientation, the optional lens correction, a_cam = ((u0 − u)/s, (v − v0)/s), the roll correction R(−φ) and then the zero Z. The station SHALL use this core transform for every aim sample and shot. The inverse transform SHALL give back the raw pixel.
 
-Priority: M (Must) · Milestone: M1 · Ref: 10 §4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 10 §4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core transforms raw points of a 640×480 frame at s = 2 px/mm with the default settings (`crates/oosst-core/src/geometry/mod.rs`)
@@ -28,7 +28,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 10 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAL-002 Orientation settings, and a wizard that auto-detects sign errors
 The orientation SHALL be `rotate` (0, 90, 180 or 270 degrees clockwise), `mirror_h` and `mirror_v`, applied to the raw pixels before the scale. Other rotations SHALL be refused. The orientation step of the wizard SHALL measure a move right and a move up, and SHALL propose the orientation that gives +x for right and +y for up.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core orients the raw point (100, 50) of a 640×480 frame (`crates/oosst-core/src/geometry/mod.rs`, T6 to T8)
@@ -57,7 +57,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
 The scale mode SHALL be `locked`, `auto` or `manual`. `locked` and `manual` SHALL use `s_locked`; `auto` SHALL use the running estimate, or refuse a transform without one. The scale-lock step SHALL set s_locked = median(r) / R_ref from the first window of at least 100 valid detections over at least 1 s, with R_ref half the black diameter, and SHALL report the radius spread.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core builds the aim transform of a 640×480 frame (`crates/oosst-core/src/geometry/params.rs`)
@@ -86,7 +86,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `oosst-sp
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The roll step SHALL set φ = atan2(e_y, e_x) of the major eigenvector of the a_cam samples of a horizontal sweep, folded into (−45°, 45°]. It SHALL then check that the principal axis of a vertical sweep after the roll correction is within 90° ± 5°, and SHALL refuse accept when the check fails.
 
-Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core gets sweeps of 200 points (`crates/oosst-core/src/geometry/mod.rs`)
@@ -107,7 +107,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `oosst-spec/do
 ### Requirement: FR-CAL-006 A/V tap-test wizard (median/MAD, acceptance criteria)
 The tap-test step SHALL find the video onset of each tap as the first time the displacement from the mean of the 200 ms before the tap exceeds max(6σ, 0.3 px), interpolated between frames. A sound less than 1 s after a tap SHALL not be a tap. The step SHALL store av_offset_us = median(t_video − t_audio), report the MAD, and accept only N ≥ 5 and MAD ≤ 3 ms.
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core gets the deltas 11.2, 12.0, 12.4, 11.8, 12.1 and 30.0 ms (`crates/oosst-core/src/geometry/mod.rs`, C3)
@@ -136,7 +136,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAL-007 A calibration wizard chaining all steps, each also runnable individually
 The core wizard SHALL run orientation, image quality, scale lock, roll, A/V tap test and MPI zero in that order, with accept, retry and skip. Each step SHALL also run alone. The station SHALL run the wizard in a calibration phase of a camera session, and SHALL create a `quick_zero_then_free` session when no session runs.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core wizard chains the steps, the orientation step passes and the user skips the other steps (`crates/oosst-core/src/wizard/tests.rs`)
@@ -161,7 +161,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The MPI zero step SHALL collect `calibration.mpi_shots` calibration shots (default 5, range 3 to 20) and SHALL set Z_new = Z_old + (P_aim − MPI). Accept SHALL store a version with reason `mpi`. A zero change above the ring-8 radius SHALL give a warning. Calibration shots SHALL have kind `calibration` and SHALL not count in totals, series, statistics or metrics.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core step with 3 shots and the zero (0.5, −0.5) mm gets shots at (1, 1), (3, 1) and (2, 4) mm (`crates/oosst-core/src/wizard/tests_tap.rs`)
@@ -186,7 +186,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAL-011 Last-shot correction by clicking the true or desired position
 A last-shot correction SHALL set Z_new = Z_old + (p_click − p_last), move the shots in its scope (`from_shot` default, `series`, `session`) by Δ and rescore them. In History, the correction of an ended session SHALL store a `last_shot` version for each version in scope, recompute the scores, write an audit entry and keep the live calibration.
 
-Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the last shot is at (3, −1) mm, the click is at (0, 0) mm and Z_old is (0.5, 0.5) mm (AT-CAL-05, `crates/oosst-core/src/correction.rs`)
@@ -211,7 +211,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAL-012 Manual nudge (configurable step) and numeric zero entry
 A nudge SHALL add step·dir to Z, with Up = (0, +step) and Right = (+step, 0), and a step from `calibration.nudge_step_mm` (0.1, 0.25, 0.5, 1 or 2; default 0.5). A numeric entry SHALL set Z within ±500 mm. Each change SHALL use the correction path with a scope, and in a camera session SHALL store a `nudge` or `manual` version.
 
-Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the zero is (1, −1) mm (`crates/oosst-core/src/correction.rs`)
@@ -236,7 +236,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 10 §6.6 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAL-014 Retroactive application scope
 A zero change SHALL apply with scope `from_now` (default), `series` or `session`, and SHALL translate and rescore the shots and samples in scope. A change of the scale, roll, orientation or version of a stored session SHALL recompute the samples in scope from the raw detections. A session without raw detections SHALL allow only a zero correction. Each change SHALL write an audit entry.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core plans a zero change of +0.5 mm in x after 13 shots in series of 10 (`crates/oosst-core/src/correction.rs`)
@@ -265,7 +265,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `oosst-spec/docs
 ### Requirement: FR-CAL-015 Calibration profiles per equipment × range setup, with immutable…
 A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station adds a `wizard` version and then a `nudge` version for an unknown equipment and target pair (`crates/oosst-station/src/history/calibration.rs`)

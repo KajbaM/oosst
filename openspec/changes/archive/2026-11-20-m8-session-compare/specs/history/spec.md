@@ -3,7 +3,7 @@
 ### Requirement: FR-HIST-005 Side-by-side comparison of two sessions
 History SHALL compare the open session with a second saved session: the session info values of docs/11 §4 and the mean of each visible metric of both sessions, with the difference, computed by the core. The user SHALL be able to use the second session as the model of the scope graphs.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Values side by side
 - **WHEN** session A has 10 valid shots with the total 98.5 and session B has 10 valid shots with the total 95.0, and the user selects B in the Compare panel of A

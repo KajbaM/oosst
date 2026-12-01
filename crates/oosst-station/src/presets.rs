@@ -10,59 +10,59 @@ use serde_json::{json, Value};
 const BUILT_IN: [(&str, &str); 14] = [
     (
         "free_training",
-        include_str!("../../../oosst-spec/data/presets/free_training.json"),
+        include_str!("../../../data/presets/free_training.json"),
     ),
     (
         "quick_zero_then_free",
-        include_str!("../../../oosst-spec/data/presets/quick_zero_then_free.json"),
+        include_str!("../../../data/presets/quick_zero_then_free.json"),
     ),
     (
         "issf_10m_ap_qualification",
-        include_str!("../../../oosst-spec/data/presets/issf_10m_ap_qualification.json"),
+        include_str!("../../../data/presets/issf_10m_ap_qualification.json"),
     ),
     (
         "issf_10m_ar_qualification",
-        include_str!("../../../oosst-spec/data/presets/issf_10m_ar_qualification.json"),
+        include_str!("../../../data/presets/issf_10m_ar_qualification.json"),
     ),
     (
         "issf_10m_final",
-        include_str!("../../../oosst-spec/data/presets/issf_10m_final.json"),
+        include_str!("../../../data/presets/issf_10m_final.json"),
     ),
     (
         "issf_25m_pistol_precision_stage",
-        include_str!("../../../oosst-spec/data/presets/issf_25m_pistol_precision_stage.json"),
+        include_str!("../../../data/presets/issf_25m_pistol_precision_stage.json"),
     ),
     (
         "issf_25m_pistol_rapid_stage",
-        include_str!("../../../oosst-spec/data/presets/issf_25m_pistol_rapid_stage.json"),
+        include_str!("../../../data/presets/issf_25m_pistol_rapid_stage.json"),
     ),
     (
         "issf_25m_pistol_full",
-        include_str!("../../../oosst-spec/data/presets/issf_25m_pistol_full.json"),
+        include_str!("../../../data/presets/issf_25m_pistol_full.json"),
     ),
     (
         "issf_25m_rapid_fire_single_target",
-        include_str!("../../../oosst-spec/data/presets/issf_25m_rapid_fire_single_target.json"),
+        include_str!("../../../data/presets/issf_25m_rapid_fire_single_target.json"),
     ),
     (
         "issf_25m_standard_pistol",
-        include_str!("../../../oosst-spec/data/presets/issf_25m_standard_pistol.json"),
+        include_str!("../../../data/presets/issf_25m_standard_pistol.json"),
     ),
     (
         "issf_50m_pistol_qualification",
-        include_str!("../../../oosst-spec/data/presets/issf_50m_pistol_qualification.json"),
+        include_str!("../../../data/presets/issf_50m_pistol_qualification.json"),
     ),
     (
         "drill_shot_after_beep",
-        include_str!("../../../oosst-spec/data/presets/drill_shot_after_beep.json"),
+        include_str!("../../../data/presets/drill_shot_after_beep.json"),
     ),
     (
         "drill_hold_no_shot",
-        include_str!("../../../oosst-spec/data/presets/drill_hold_no_shot.json"),
+        include_str!("../../../data/presets/drill_hold_no_shot.json"),
     ),
     (
         "drill_duel_cycles",
-        include_str!("../../../oosst-spec/data/presets/drill_duel_cycles.json"),
+        include_str!("../../../data/presets/drill_duel_cycles.json"),
     ),
 ];
 

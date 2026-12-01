@@ -3,7 +3,7 @@
 ### Requirement: FR-UI-001 Top bar and footer contents with warning thresholds
 The system SHALL satisfy this requirement: Top bar and footer contents with warning thresholds.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-UI-004 Banners and toasts (devices, calibration, storage, version mismatch)
 The system SHALL satisfy this requirement: Banners and toasts (devices, calibration, storage, version mismatch).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

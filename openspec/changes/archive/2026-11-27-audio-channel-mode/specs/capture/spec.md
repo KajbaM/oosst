@@ -3,7 +3,7 @@
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §2.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** 2400 periods of 256 samples at 44 100 Hz and 48 000 Hz have a 50 ppm crystal error, ±1 ms jitter and a 30 ms stall every 100 periods (`crates/oosst-core/src/audio/clock.rs`)

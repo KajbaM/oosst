@@ -3,7 +3,7 @@
 ### Requirement: FR-SHOT-004 Gates G1–G7, configurable per fire mode, with the first failing…
 The system SHALL satisfy this requirement: Gates G1–G7, configurable per fire mode, with the first failing reason recorded.
 
-Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

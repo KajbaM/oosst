@@ -1,14 +1,14 @@
 # Nfr Accuracy Specification
 
 ## Purpose
-Requirements for nfr accuracy. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for nfr accuracy. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: NFR-ACC-001 Shot-time error after A/V calibration
 The shot-time error after A/V calibration SHALL be p95 ≤ 3 ms against ground truth (synthetic and golden datasets). The synthetic regression tests SHALL hold each shot time within ±0.5 ms of the ground truth (`19` §3.3).
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station runs `accuracy_ap10.json` with `--simulate` (GREY 640×480 at 100 fps, dry-fire clicks at −12 dBFS, audio offset 0 ms) and records a camera session
@@ -21,7 +21,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-ACC-002 Detection accuracy per 08-vision-pipeline.md §10 (for example ≤ 0.03…
 The default detection cascade SHALL meet each accuracy row of `08` §10 on synthetic 640×480 frames, for example a centre RMS error ≤ 0.03 px for a full disk of r = 50 px.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core accuracy tests render 20 seeded sub-pixel centres of a full disk with r = 50 px, blur σ = 1 px and noise σ = 4 levels
@@ -38,7 +38,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-ACC-003 The system works over the setup range of 60–250 px black-circle…
 Detection SHALL meet the accuracy of `08` §10 row 1 over the setup range of 60–250 px black-disk diameter. The scale lock of the camera page and of the calibration wizard SHALL report the diameter and SHALL warn outside the range.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the default cascade detects 20 seeded synthetic disks of r = 30 px and of r = 125 px (`crates/oosst-core/src/vision/accuracy_tests.rs`)
@@ -55,10 +55,10 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-ACC-004 Scoring is exactly equal to the test vectors…
 The core scorer SHALL give exactly the integer score, the score in tenths and the inner-ten flag of each scoring vector of `07` Appendix B, on the native build and on the WASM build.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the core test scores each of the 71 vectors of `oosst-spec/data/scoring-test-vectors.json` (air rifle, air pistol, 25 m precision, 25 m rapid fire and 50 m rifle targets)
+- **WHEN** the core test scores each of the 71 vectors of `data/scoring-test-vectors.json` (air rifle, air pistol, 25 m precision, 25 m rapid fire and 50 m rifle targets)
 - **THEN** `score_int`, `score_tenths`, `inner_ten` and `distance_um` are equal to the vector for each vector
 
 #### Scenario: Floating-point trap
@@ -72,7 +72,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-ACC-005 Phase timers accurate to ±10 ms over 90 minutes
 Phase timers SHALL be accurate to ±10 ms over 90 minutes. The session engine SHALL count time in integer µs of the session clock and SHALL end a timed phase at its exact deadline, also when the next tick comes later.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the session engine starts the `issf_50m_pistol_qualification` preset (15 min preparation, 90 min match) and gets one tick at 6300 s
@@ -81,7 +81,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-ACC-006 Shot detection, own shots (golden datasets, clean conditions)
 Shot detection SHALL have a recall of own shots ≥ 99 % and handling-noise false accepts ≤ 1 % on golden datasets in clean conditions. On the synthetic corpus, the gates SHALL accept each own shot and no handling noise.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core corpus test decides a 32 s session with the dry-fire gate settings, at 44.1 kHz and at 48 kHz, with a pink-noise bed at −60 dBFS, 10 own shots, quieter neighbour shots, thumps, rustle and a reload click while not aiming
@@ -98,7 +98,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-ACC-007 Neighbour-shot rejection (live .22 with G7 on)
 Neighbour-shot rejection SHALL be ≥ 95 % in live .22 with G7 on, and ≥ 80 % (best effort) in air and dry fire with G4 to G6. On synthetic data, G7 SHALL reject a bang without recoil motion, and G5 or G6 SHALL reject quieter or different neighbour shots.
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a cartridge-mode candidate arrives while the aim stays steady in the confirmation window (AT-SHOT-09)

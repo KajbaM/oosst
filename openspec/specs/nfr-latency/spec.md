@@ -1,14 +1,14 @@
 # Nfr Latency Specification
 
 ## Purpose
-Requirements for nfr latency. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for nfr latency. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: NFR-LAT-001 Aim sample handed to client sockets
 The station SHALL hand each aim sample to the client sockets with a p95 latency ≤ 10 ms after the frame arrival and ≤ 25 ms after the mid-exposure time at 100 fps. The spike look-ahead MAY add one frame period. Camera samples SHALL reach the session actor at least every 5 ms.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the release soak (`crates/oosst-station/tests/soak.rs`) runs a simulated camera session at 250 fps with two clients and reads `aim_latency_ms` from the diagnostics every 30 s
@@ -17,7 +17,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-LAT-002 Capture → rendered on the local display (measured by the protocol…
 The p95 time from the capture time of an aim sample to its arrival at the local browser, measured with the ping/pong clock sync, SHALL be at most 50 ms; on a coach device over Wi-Fi at most 120 ms. The browser SHALL report it as `e2e_p95_ms` in `client.perf`.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a browser opens the live view of a simulator station with a camera session, alone on the test machine (`web/e2e/wizard.spec.ts`)
@@ -26,7 +26,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-LAT-003 Audio input buffering (device and adapter) ≤ 20 ms
 The station SHALL request an audio input buffer of at most 20 ms (device periods) and SHALL add no buffer in the adapter: each period goes to the worker queue in the device callback. The audio status SHALL report the requested buffer.
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the native audio input (`crates/oosst-station/src/audio_tests.rs`)
@@ -35,7 +35,7 @@ Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-function
 ### Requirement: NFR-LAT-004 Shot time t_shot → shot.created at the clients ≤ 100 ms (≤ 150 ms…
 The time from the true shot time t_shot to `shot.created` at each client SHALL be at most 100 ms, or 150 ms with the motion confirmation G7, including the wait for the bracketing frame (`09` §5.2). The station SHALL run the shot decisions at least every 5 ms.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a simulated camera session in the dry fire mode (G7 off) runs with two WebSocket clients on loopback, and the test maps the scenario clock to its own clock through `GET /api/v1/simulator` (`crates/oosst-station/tests/latency.rs`)
@@ -44,7 +44,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-LAT-005 Command (for example pause) → state visible on all clients ≤ 150 ms…
 A session command SHALL reach every client as the new state within 150 ms on the LAN.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `POST /api/v1/session/action` sends `session.pause` and then `session.resume` while two WebSocket clients listen on loopback (`crates/oosst-station/tests/latency.rs`)
@@ -53,7 +53,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-LAT-006 Signal cues (voice, beep, light) synchronised across clients within…
 Each client SHALL schedule a `signal.cue` at its session time on its own clock with the ping/pong clock offset. The scheduled start of a beep and of a light frame SHALL agree across clients within ±20 ms. Voice cues have a lower accuracy, because the start delay of speech synthesis is not under client control (ADR-015).
 
-Priority: S (Should) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** two browser clients show the live view while a session with a preset of short cues runs (`web/e2e/modes.spec.ts`)

@@ -1,14 +1,14 @@
 # Settings Specification
 
 ## Purpose
-Requirements for settings. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for settings. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-SET-001 Settings UI validated by the served JSON Schema
 The settings forms SHALL take the fields, ranges and defaults from the generated settings JSON Schema, which is equal to the schema that the station serves at `/api/v1/settings/schema`, SHALL check each input with the core validator before they send it, and each schema key SHALL have a UI control or a documented exemption (coverage test).
 
-Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user opens the "D1 · threshold blob" form, types an even opening kernel, then types valid values and selects Apply
@@ -45,7 +45,7 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `ooss
 ### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the simulated camera of `testdata/scenarios/e2e_devices.json` is selected and the user opens Settings (E2E-08)
@@ -62,7 +62,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-003 Microphone page (meter, thresholds, gates, fingerprint, event log, A/V)
 The Settings page SHALL have a microphone section with the input device, the level meter with the noise floor and trigger lines, the 5 s envelope, the threshold, the refractory time and the A/V offset, the gates per fire mode, "Learn my shot" and the recent trigger decisions.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station audio status has a noise floor of −48 dBFS, a trigger of −28 dBFS, one accepted and one rejected event and 2 training shots of the fire mode `air`, and the user opens Settings
@@ -75,7 +75,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-004 Detection page (methods, fusion, parameters, debug preview, stats)
 The Settings page SHALL have a detection section with the fusion and method choice, the detector parameters, the debug preview and the measured cost of each detector.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects Cascade, Single detector or Consensus and the methods in the "Detection methods" panel
@@ -100,7 +100,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-005 Calibration page (profiles, versions, wizard, manual edit)
 Settings → Calibration SHALL show every calibration profile (equipment and target), the current values of the selected profile, its version history with the changes of each version against its parent, the manual orientation and roll edit, and the calibration wizard for the owner.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station has two profiles of one camera, and the air pistol profile has the versions `wizard` and then `nudge` (`web/e2e/calibrationProfiles.spec.ts`)
@@ -121,7 +121,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-008 Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS)
 The system SHALL satisfy this requirement: Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS).
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Page content for the owner
 - **WHEN** the owner opens Settings → Network
@@ -162,7 +162,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-SET-007 Profiles, targets and presets management pages
 The system SHALL satisfy this requirement: Profiles, targets and presets management pages.
 
-Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Profiles pages
 - **WHEN** the user opens Settings → Profiles
@@ -179,7 +179,7 @@ Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `oosst-spec
 ### Requirement: FR-SET-011 Settings import/export as JSON, validated
 The system SHALL export the station settings as one JSON file and SHALL validate an imported settings file completely before it applies any part of it.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Export gives a versioned settings file
 - **WHEN** a user exports the settings
@@ -212,7 +212,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-SET-012 Show each setting's effective value and source layer
 The system SHALL show for each setting its effective value and the layer that gives the value: the built-in default, the app settings or the current equipment profile.
 
-Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Default value
 - **WHEN** no layer sets `metrics.followthrough_ms`
@@ -233,7 +233,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 14 §6 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-006 Scoring, metrics, trace and display pages
 The Settings page SHALL have the scoring and metrics settings, and the target view SHALL have the trace and display settings: the metric and analysis parameters, the shot marker, the trace heading and the theme.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Metrics settings form
 - **WHEN** the user opens the Settings page
@@ -258,7 +258,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs
 ### Requirement: FR-SET-009 Data page (location, backups, export/import, delete)
 The Settings page SHALL have a Data section with the library location and size, the backups (automatic daily backups, 7 kept, a manual backup and a restore), the settings and session file transfers, and the deletion of all sessions after a confirmation.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Location and backups
 - **WHEN** the owner opens Settings → Data
@@ -287,7 +287,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `oosst-spec/do
 ### Requirement: FR-SET-010 About and diagnostics (versions, licences, log level, bundle, latency…
 The Diagnostics view SHALL have an About section with the versions, the licence with its text, the source of this version (AGPL-3.0-or-later §13), and the third-party licences when installed, and SHALL offer the diagnostics bundle (FR-DATA-008), the log level and the latency test.
 
-Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client opens the Diagnostics view (`web/e2e/about.spec.ts`)

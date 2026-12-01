@@ -408,7 +408,7 @@ pub fn warmed_tracker(
 /// The built-in ISSF 10 m air rifle target.
 pub fn air_rifle() -> Target {
     Target::load(include_str!(
-        "../../../../oosst-spec/data/targets/issf_10m_air_rifle.json"
+        "../../../../data/targets/issf_10m_air_rifle.json"
     ))
     .expect("built-in target")
 }

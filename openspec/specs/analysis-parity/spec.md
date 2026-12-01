@@ -1,14 +1,14 @@
 # Analysis Parity Specification
 
 ## Purpose
-Requirements for the analysis feature set. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for the analysis feature set. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-PAR-001 Auto-replay after shot
 When the live trace of a shot is finished (after the post-shot window), the Live view SHALL wait `live.auto_replay.pause_ms` (default 1000) and then replay the trace of the shot on the live target at `live.auto_replay.speed_pct` (default 100 %). A new aiming episode SHALL stop the replay. Auto-replay SHALL be on by default (`live.auto_replay.enabled`).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user sets "Auto replay pause (ms)" to 1500 and "Auto-replay rate (%)" to 50, selects "Auto replay", and a shot trace finishes (E2E-16)
@@ -21,7 +21,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-002 Colour-interval model
 The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have one preset, "OOSST default". A stored preset value `classic` SHALL load as "OOSST default" (`21` Q-UX-2).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core colours a trace with the shot at 2.0 s and the control time 1 s with the "OOSST default" preset
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/doc
 ### Requirement: FR-PAR-003 Zoom shortcuts
 The Live view SHALL zoom to a ring with the number keys (1 to ring 1 … 9 to ring 9, 0 to ring 10), to a ring on a double-click on it, and to a rectangle with Shift + drag. A double-click on the background or Esc SHALL reset the zoom. The browser option "Smooth zoom" (`oosst.v1.view.live.smooth_zoom`, default on) SHALL animate the zoom change.
 
-Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses 0, then 9, then Esc in the zoom mode `fit_black`
@@ -67,7 +67,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/do
 ### Requirement: FR-PAR-008 Preview mode (toggle)
 While preview mode is on, the station SHALL track the aim and draw the trace, SHALL register no shot, and SHALL log each shot sound as a rejection with the reason `preview`. The session timers SHALL keep running in preview mode. `session.preview_mode` SHALL give the start value of the toggle.
 
-Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects "Preview off" in a free-training session and the simulator fires a shot (E2E-15)
@@ -80,7 +80,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-PAR-011 Expose the camera's power-line-frequency control
 The camera settings SHALL expose the power-line-frequency control of the camera. The station SHALL detect a brightness modulation of the frame means at 100 Hz or 120 Hz and SHALL warn when its amplitude is at least `ui.footer.flicker_warn_pct` (default 2 %) of the mean brightness.
 
-Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a simulated light modulates by 5 % at 120 Hz and a camera session runs at 100 fps (`crates/oosst-station/tests/flicker.rs`)
@@ -101,7 +101,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `oosst-spec/do
 ### Requirement: FR-PAR-012 Warn when a correction moves shots by more than the ring-8 scoring…
 The core SHALL mark a correction or a zero change as `large` when it moves the shots by more than the ring-8 scoring radius (`S_8`). The UI SHALL then show a warning that tells the user to do the calibration again.
 
-Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the last shot on the 10 m air pistol target with a 4.5 mm pellet is corrected by 24.5 mm in x
@@ -114,7 +114,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/do
 ### Requirement: FR-PAR-019 Station lane / firing-point name and number, shown in the UI and…
 The system SHALL satisfy this requirement: Station **lane / firing-point** name and number, shown in the UI and stored with sessions (prepares for multi-station).
 
-Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Lane in the UI
 - **WHEN** `station.lane_name` is "Lane A" and `station.lane_number` is 3
@@ -131,7 +131,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-009 "Ultra-sensitive" audio preset for very quiet dry-fire clicks
 The system SHALL satisfy this requirement: **"Ultra-sensitive" audio preset** for very quiet dry-fire clicks: lower thresholds; relies on the G4 aiming context and the fingerprint.
 
-Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Preset bundle
 - **WHEN** the user selects the audio preset `ultra_sensitive`
@@ -148,7 +148,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-010 Target print option "plain black disc" (no ring lines or numbers…
 The target print tool SHALL have the style "plain black disc". In this style the black area is one solid disc, with no ring lines, numbers, white dot or aiming lines inside it. Ring lines outside the black area SHALL be an option. "Plain black disc" SHALL be the default style, because it makes detection more robust.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Plain black disc is the default
 - **WHEN** a client opens the target print tool for the first time
@@ -175,7 +175,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-PAR-004 All traces view
 History SHALL overlay the traces of every valid shot of a scope: the series of the selected shot, the phase of the selected shot, or the whole session. The traces SHALL use the same window, position modes, colours and legend as the shot compare (FR-REP-004).
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: All traces of the session
 - **WHEN** the user selects All traces with the scope "Session" in a session with 12 valid shots and 1 deleted shot
@@ -192,7 +192,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-007 Session info panel with all fields of 11 §4 (session info…
 History SHALL show a session info panel with every value of docs/11 §4 for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: All fields
 - **WHEN** the user opens the info panel of a session with valid shots and metrics
@@ -213,7 +213,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-PAR-005 scope graphs
 History SHALL show, for the shots of the statistics scope, the scope graphs Distance (mean R, X, Y), Coordination, Shift, Speed, Intervals and Probability, with scope-averaged curves and estimates from the core (docs/11 §5).
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Mean distance curve
 - **WHEN** two shots are each stationary for 2 s before the shot, one at (1, 0) mm and one at (3, 0) mm
@@ -242,7 +242,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-PAR-006 Compare with model
 History SHALL let the user select another saved session as a model, and SHALL show the model's scope curves (all its valid shots) as a second series on the Distance, Coordination, Shift and Speed graphs.
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Model overlay
 - **WHEN** the user selects the session "Best qualification" as the model on the Distance graph
@@ -259,7 +259,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-014 Shift what-if per session
 The station SHALL change the shot delay of a stored session after the fact: each audio shot moves by the change of the delay, its position comes from the stored samples at the new time, and the scores, totals and metrics are derived again with an audit entry per changed shot.
 
-Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Delay change moves the shots
 - **WHEN** a stored session used a delay of 0 µs and the owner sets 20 000 µs
@@ -284,7 +284,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 09 §6.1 · Origin: `oosst-spec/do
 ### Requirement: FR-PAR-015 PDF report with selectable sections
 History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Selected sections
 - **WHEN** the user selects "Report (PDF)" in the Export menu, clears "Graphs" and downloads

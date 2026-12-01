@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-009 "Ultra-sensitive" audio preset for very quiet dry-fire clicks
 The system SHALL satisfy this requirement: **"Ultra-sensitive" audio preset** for very quiet dry-fire clicks: lower thresholds; relies on the G4 aiming context and the fingerprint.
 
-Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Preset bundle
 - **WHEN** the user selects the audio preset `ultra_sensitive`

@@ -33,4 +33,4 @@ None.
 ## Impact
 
 - `web/src/theme.css` (new, generated once by `web/tools/theme/tokens.mjs`), all `web/src/*.css`, the chart option builders, the top bar, `viewSettings`, i18n, `settingsCoverage.test.ts`, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §12 and §7.4.
+- `docs/design/13` §12 and §7.4.

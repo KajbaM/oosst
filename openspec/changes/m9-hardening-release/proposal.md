@@ -4,7 +4,7 @@ Roadmap milestone M9 — Hardening and release 1.0 is not built yet. This umbrel
 ## What Changes
 - Track the acceptance tasks of M9 and the linked changes: `windows-support`, `distribution-packaging`, `user-documentation`, `ci-release-process`, `spec-consolidation`.
 - The M9 requirements that were here are in the main specs or in their feature changes. FR-NET-007 (priority C) is in `could-requirements-backlog` (2026-12-01).
-- Source: `oosst-spec/docs/20-roadmap-and-milestones.md`.
+- Source: `docs/design/20-roadmap-and-milestones.md`.
 
 ## Impact
 No delta spec. Linked changes carry the requirement deltas.

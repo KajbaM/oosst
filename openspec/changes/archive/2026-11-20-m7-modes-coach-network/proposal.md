@@ -1,6 +1,6 @@
 ## Why
 
-Roadmap milestone M7 (modes, coach and network) is too large for one change. Three changes hold its 31 requirements. This change tracks the milestone acceptance of `oosst-spec/docs/20-roadmap-and-milestones.md` until all three changes are archived and the acceptance passes.
+Roadmap milestone M7 (modes, coach and network) is too large for one change. Three changes hold its 31 requirements. This change tracks the milestone acceptance of `docs/design/20-roadmap-and-milestones.md` until all three changes are archived and the acceptance passes.
 
 ## What Changes
 

@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-004 All traces view
 History SHALL overlay the traces of every valid shot of a scope: the series of the selected shot, the phase of the selected shot, or the whole session. The traces SHALL use the same window, position modes, colours and legend as the shot compare (FR-REP-004).
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: All traces of the session
 - **WHEN** the user selects All traces with the scope "Session" in a session with 12 valid shots and 1 deleted shot

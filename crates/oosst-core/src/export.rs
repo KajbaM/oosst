@@ -1,4 +1,4 @@
-//! Session export files (FR-DATA-004, FR-REP-007; `oosst-spec/docs/16` §7).
+//! Session export files (FR-DATA-004, FR-REP-007; `docs/design/16` §7).
 //!
 //! The functions take plain input structs and return text or JSON values.
 //! They do no I/O (A1). The browser calls them through WASM, so the station

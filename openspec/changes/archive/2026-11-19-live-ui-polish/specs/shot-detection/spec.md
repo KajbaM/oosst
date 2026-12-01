@@ -3,7 +3,7 @@
 ### Requirement: FR-SHOT-013 Live audio meter
 The system SHALL satisfy this requirement: Live audio meter: noise floor, threshold, peak-hold, candidate markers.
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

@@ -31,4 +31,4 @@ None in this change. The umbrella delta spec `settings` gets concrete scenarios 
 ## Impact
 
 - `web/src/`: `settingFields.ts` (two form groups), `appSettings.ts` (new), `SettingsForm.tsx` (publish after apply), `AnalysisCharts.tsx`, `SessionStats.tsx`, `ScopeGraphs.tsx`, the Settings page, i18n, `settingsCoverage.test.ts`, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §7.4. No station or core change.
+- `docs/design/13` §7.4. No station or core change.

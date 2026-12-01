@@ -5,7 +5,7 @@ See `proposal.md` for the reason.
 Current state:
 - `m8-tools-calculators` adds the Tools view, the hash routes, `geometry::reduced` with k, the paper sizes, the 6 mm margin and the 30 mm bottom band, and the `tools.*` keys. This change needs it.
 - `web/src/targetRenderer.ts` draws on a canvas in logical units. It has no millimetre output. docs/15 says that the renderers must also feed the PDF and print pipeline with SVG output.
-- The target definitions (`oosst-spec/data/targets/*.json`) have the rings, `ring_line_width_mm`, `black`, `white_center_dot`, `white_aiming_lines` and `card`. They have no `labels`. The web `Target` type (`web/src/types.ts`) has only a part of these fields.
+- The target definitions (`data/targets/*.json`) have the rings, `ring_line_width_mm`, `black`, `white_center_dot`, `white_aiming_lines` and `card`. They have no `labels`. The web `Target` type (`web/src/types.ts`) has only a part of these fields.
 - The web app has no PDF dependency. The docs/13 §8 session report also needs PDF later.
 - The product makes no outbound network call (A14). Fonts cannot come from a CDN.
 

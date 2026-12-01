@@ -3,7 +3,7 @@
 ### Requirement: FR-SCO-008 Custom target editor with validation and live preview
 The system SHALL let the user make, change, delete, import and export custom targets in an editor that validates each change with the core and shows a live preview. Built-in targets SHALL stay read-only; the user copies a built-in target to change it.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Copy a built-in target
 - **WHEN** the user selects Copy on the 10 m Air Pistol row, enters the name "Club pistol" and saves

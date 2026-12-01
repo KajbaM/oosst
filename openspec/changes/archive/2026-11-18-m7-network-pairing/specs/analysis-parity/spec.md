@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-019 Station lane / firing-point name and number, shown in the UI and…
 The system SHALL satisfy this requirement: Station **lane / firing-point** name and number, shown in the UI and stored with sessions (prepares for multi-station).
 
-Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Lane in the UI
 - **WHEN** `station.lane_name` is "Lane A" and `station.lane_number` is 3

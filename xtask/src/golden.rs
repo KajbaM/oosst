@@ -74,7 +74,7 @@ pub fn run(root: &Path) -> Result<(), String> {
         let actual: Expected = serde_json::from_str(&text(&actual_path)?)
             .map_err(|error| parse_error("actual.json", error))?;
         let target = std::fs::read_to_string(
-            root.join("oosst-spec/data/targets")
+            root.join("data/targets")
                 .join(format!("{}.json", manifest.target_id)),
         )
         .ok()

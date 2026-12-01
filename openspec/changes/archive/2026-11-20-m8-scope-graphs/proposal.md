@@ -32,4 +32,4 @@ None.
 
 - `crates/oosst-core/src/metrics/`: a scope curves module and a probability function. `crates/oosst-wasm`: `scope_curves_json`, `probability_json`.
 - `web/src/`: `ScopeGraphs.tsx` and a data module, History wiring, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/11` §5 and `docs/13` §6.3.
+- `docs/design/11` §5 and `docs/13` §6.3.

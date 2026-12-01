@@ -30,4 +30,4 @@ None.
 ## Impact
 
 - `web/src/`: `SessionCompare.tsx` and a data module, the lifted model state between `SessionCompare` and `ScopeGraphs`, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §6 (the Compare panel). No station or core change.
+- `docs/design/13` §6 (the Compare panel). No station or core change.

@@ -3,7 +3,7 @@ Roadmap milestone M8 — Analytics, history, exports and tools is not built yet.
 
 ## What Changes
 - Add the requirements listed in the delta specs (44 total).
-- Source: `oosst-spec/docs/20-roadmap-and-milestones.md`.
+- Source: `docs/design/20-roadmap-and-milestones.md`.
 
 ## Impact
 Capabilities: calibration, data-storage, detection, extensibility, history, live-view, metrics, replay, analysis-parity, scoring, settings, shot-detection, tools, ui-general.

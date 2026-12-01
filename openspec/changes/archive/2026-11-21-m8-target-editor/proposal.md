@@ -30,4 +30,4 @@ None.
 ## Impact
 
 - `web/src/`: `TargetLibrary.tsx`, `TargetEditor.tsx` (new), a pure module for the form and document mapping, i18n, Library.css, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §7.4 (the Targets row). No station or core change.
+- `docs/design/13` §7.4 (the Targets row). No station or core change.

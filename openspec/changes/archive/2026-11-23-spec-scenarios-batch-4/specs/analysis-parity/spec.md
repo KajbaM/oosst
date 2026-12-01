@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-001 Auto-replay after shot
 When the live trace of a shot is finished (after the post-shot window), the Live view SHALL wait `live.auto_replay.pause_ms` (default 1000) and then replay the trace of the shot on the live target at `live.auto_replay.speed_pct` (default 100 %). A new aiming episode SHALL stop the replay. Auto-replay SHALL be on by default (`live.auto_replay.enabled`).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user sets "Auto replay pause (ms)" to 1500 and "Auto-replay rate (%)" to 50, selects "Auto replay", and a shot trace finishes (E2E-16)
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs
 ### Requirement: FR-PAR-002 Colour-interval model
 The core SHALL colour each trace sample by its time relative to the shot with a before-shot colour, an after-shot colour and an ordered list of intervals {begin_ms, end_ms, colour}, where a later interval wins in an overlap. The core SHALL have the presets "OOSST default" and "classic".
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core colours a trace with the shot at 2.0 s and the control time 1 s with the "OOSST default" preset
@@ -41,7 +41,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `oosst-spec/doc
 ### Requirement: FR-PAR-003 Zoom shortcuts
 The Live view SHALL zoom to a ring with the number keys (1 to ring 1 … 9 to ring 9, 0 to ring 10), to a ring on a double-click on it, and to a rectangle with Shift + drag. A double-click on the background or Esc SHALL reset the zoom. The browser option "Smooth zoom" (`oosst.v1.view.live.smooth_zoom`, default on) SHALL animate the zoom change.
 
-Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses 0, then 9, then Esc in the zoom mode `fit_black`
@@ -58,7 +58,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `oosst-spec/do
 ### Requirement: FR-PAR-008 Preview mode (toggle)
 While preview mode is on, the station SHALL track the aim and draw the trace, SHALL register no shot, and SHALL log each shot sound as a rejection with the reason `preview`. The session timers SHALL keep running in preview mode. `session.preview_mode` SHALL give the start value of the toggle.
 
-Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user selects "Preview off" in a free-training session and the simulator fires a shot (E2E-15)
@@ -71,7 +71,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-PAR-012 Warn when a correction moves shots by more than the ring-8 scoring…
 The core SHALL mark a correction or a zero change as `large` when it moves the shots by more than the ring-8 scoring radius (`S_8`). The UI SHALL then show a warning that tells the user to do the calibration again.
 
-Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the last shot on the 10 m air pistol target with a 4.5 mm pellet is corrected by 24.5 mm in x

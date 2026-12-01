@@ -3,7 +3,7 @@
 ### Requirement: FR-PAR-015 PDF report with selectable sections
 History SHALL make a PDF session report with selectable sections: general information, all shots on one target, series with shot details, the graphs and the coach notes.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `oosst-spec/docs/03-analysis-feature-set.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §8 · Origin: `docs/design/03-analysis-feature-set.md`
 
 #### Scenario: Selected sections
 - **WHEN** the user selects "Report (PDF)" in the Export menu, clears "Graphs" and downloads

@@ -1922,7 +1922,7 @@
       "properties": {
         "discipline": {
           "default": "10m_air_pistol",
-          "description": "A discipline id of `oosst-spec/data/disciplines.json`.",
+          "description": "A discipline id of `data/disciplines.json`.",
           "maxLength": 64,
           "minLength": 1,
           "type": "string",

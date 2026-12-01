@@ -34,7 +34,7 @@ beforeAll(() => {
   initSync({ module: readFileSync(resolve(__dirname, '../pkg/oosst_wasm_bg.wasm')) });
 });
 
-const presetDir = resolve(__dirname, '../../oosst-spec/data/presets');
+const presetDir = resolve(__dirname, '../../data/presets');
 const bundled = readdirSync(presetDir)
   .filter((name) => name.endsWith('.json'))
   .map((name) => JSON.parse(readFileSync(resolve(presetDir, name), 'utf8')) as JsonObject);
@@ -102,7 +102,7 @@ describe('FR-MOD-005 preset editor form model', () => {
 
   it('fr_mod_005_controls_cover_every_field_of_the_preset_schema', () => {
     const schema = JSON.parse(
-      readFileSync(resolve(__dirname, '../../oosst-spec/schemas/preset.v1.schema.json'), 'utf8'),
+      readFileSync(resolve(__dirname, '../../schemas/preset.v1.schema.json'), 'utf8'),
     ) as {
       properties: Record<string, unknown>;
       $defs: {

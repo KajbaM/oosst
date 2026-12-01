@@ -1,6 +1,6 @@
 # OOSST implementation workspace
 
-This file is the only agent instruction file of the repository (`spec-consolidation` phase 1, 2026-11-20). `oosst-spec/AGENTS.md`, `.github/copilot-instructions.md` and `openspec/config.yaml` point here. The narrative specification in [`oosst-spec/docs/`](oosst-spec/docs/) and the requirements in [`openspec/specs/`](openspec/specs/) are the source of truth.
+This file is the only agent instruction file of the repository (`spec-consolidation` phase 1, 2026-11-20). `.github/copilot-instructions.md` and `openspec/config.yaml` point here. The narrative specification in [`docs/design/`](docs/design/) and the requirements in [`openspec/specs/`](openspec/specs/) are the source of truth.
 
 The current implementation is an early simulator-backed vertical slice. Do not mark a roadmap milestone complete unless its full acceptance criteria pass. Track all work with OpenSpec (see below). Run the relevant Rust, web, and browser tests for changes.
 
@@ -11,11 +11,11 @@ Put each kind of knowledge in one place only. Link to it from other places; do n
 | Knowledge | Home |
 |---|---|
 | Normative requirements (SHALL and scenarios) | `openspec/specs/<capability>/spec.md` |
-| Rationale, formulas, algorithms, test vectors | `oosst-spec/docs/` (the requirement links the section in `Ref`) |
-| Architecture decisions (ADRs) | `oosst-spec/docs/15-technology-decisions.md` |
+| Rationale, formulas, algorithms, test vectors | `docs/design/` (the requirement links the section in `Ref`) |
+| Architecture decisions (ADRs) | `docs/design/15-technology-decisions.md` |
 | Work in flight and its decisions | `openspec/changes/<change>/` |
-| Milestone definitions | `oosst-spec/docs/20-roadmap-and-milestones.md` |
-| Open questions | `oosst-spec/docs/21-open-questions-and-assumptions.md` |
+| Milestone definitions | `docs/design/20-roadmap-and-milestones.md` |
+| Open questions | `docs/design/21-open-questions-and-assumptions.md` |
 | Known gaps and flaky tests | `openspec/GAPS.md` |
 | Agent and contributor rules | this file |
 | User documentation | `docs/user/` (`user-documentation`) |
@@ -27,7 +27,7 @@ A feature change that touches a requirement with the migration placeholder scena
 - Requirements live in `openspec/specs/`. Open work lives in `openspec/changes/`. Open M0–M6 gaps are in `openspec/GAPS.md`.
 - Start work with `/opsx:propose "<idea>"`. Build with `/opsx:apply`. Finish with `/opsx:archive`.
 - Run `openspec validate --all --strict` before each commit that touches `openspec/`.
-- Do not edit `oosst-spec/docs/04`, `05`, `traceability.md`. They are frozen snapshots.
+- Do not edit `docs/design/04`, `05`, `traceability.md`. They are frozen snapshots.
   - Exception 2026-11-20 (project owner): commercial product names were removed from the frozen snapshots (`neutral-terminology`, NFR-MAIN-007).
 - Do not use the names of commercial shooting-training or scoring products anywhere in the repository. Use neutral, descriptive terms. `cargo xtask names` checks this.
 - OpenSpec needs Node 22.12 or newer. Use `export PATH=~/.local/opt/node22/bin:$PATH`.
@@ -35,23 +35,23 @@ A feature change that touches a requirement with the migration placeholder scena
 ## Specification and engineering rules
 
 ### 1. Read first (in this order)
-1. `oosst-spec/docs/00-vision-and-scope.md`: what we are building and what not.
-2. `oosst-spec/docs/02-legacy-analysis-and-lessons.md`: **mistakes from five earlier prototypes. Do not repeat them.**
-3. `oosst-spec/docs/14-system-architecture.md` and `oosst-spec/docs/15-technology-decisions.md`: architecture and stack.
-4. `oosst-spec/docs/04-functional-requirements.md` and `oosst-spec/docs/05-non-functional-requirements.md`: requirement ids.
+1. `docs/design/00-vision-and-scope.md`: what we are building and what not.
+2. `docs/design/02-legacy-analysis-and-lessons.md`: **mistakes from five earlier prototypes. Do not repeat them.**
+3. `docs/design/14-system-architecture.md` and `docs/design/15-technology-decisions.md`: architecture and stack.
+4. `docs/design/04-functional-requirements.md` and `docs/design/05-non-functional-requirements.md`: requirement ids.
 5. The domain docs for your task: targets and scoring `07`, vision `08`, shots and sync `09`, calibration `10`, metrics `11`, sessions `12`, UI `13`, data `16`, API `17`, sensors `18`.
-6. `oosst-spec/docs/19-testing-and-quality.md` and `oosst-spec/docs/20-roadmap-and-milestones.md`.
-7. `oosst-spec/docs/21-open-questions-and-assumptions.md`. If your task touches an open question, **do not guess silently**. Implement the documented default and make it configurable, or ask.
+6. `docs/design/19-testing-and-quality.md` and `docs/design/20-roadmap-and-milestones.md`.
+7. `docs/design/21-open-questions-and-assumptions.md`. If your task touches an open question, **do not guess silently**. Implement the documented default and make it configurable, or ask.
 
 ### 2. Workflow rules
-1. **Work milestone by milestone** (`oosst-spec/docs/20`). Do not start M(n+1) features while M(n) acceptance criteria fail.
+1. **Work milestone by milestone** (`docs/design/20`). Do not start M(n+1) features while M(n) acceptance criteria fail.
 2. **Test first.** Encode the spec's vectors and acceptance tests as tests, then implement.
 3. **Small pull requests** (≤ ~800 changed lines) that each implement one OpenSpec change. Put the requirement ids in the PR title or description and in test names (`fr_sco_003_…`).
-4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). `oosst-spec/docs/traceability.md` is archived. Test names carry the ids.
-5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `oosst-spec/docs/` for narrative. Record architectural changes as a new ADR in `oosst-spec/docs/15`.
+4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). `docs/design/traceability.md` is archived. Test names carry the ids.
+5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `docs/design/` for narrative. Record architectural changes as a new ADR in `docs/design/15`.
 6. **Never weaken a test tolerance or delete a test** to make CI pass without a spec change approved by a human.
 7. **Golden datasets** (`testdata/golden`) are updated only through `oosst-station replay --emit`, with human approval noted in the PR.
-8. If a requirement is ambiguous, add an entry to `oosst-spec/docs/21-open-questions-and-assumptions.md` and continue with the most conservative, configurable default.
+8. If a requirement is ambiguous, add an entry to `docs/design/21-open-questions-and-assumptions.md` and continue with the most conservative, configurable default.
 
 ### 3. Architecture rules (hard constraints)
 | # | Rule |
@@ -63,14 +63,14 @@ A feature change that touches a requirement with the migration placeholder scena
 | A5 | **Single writer:** only the session actor mutates session state. Other components send messages. No `Arc<Mutex<…>>` around domain state shared with the web layer. |
 | A6 | **Per-client, sequence-numbered streams.** Never consume or clear a shared buffer on read. Gaps are always explicit (`gap` message). |
 | A7 | **Time is `i64` µs on the session monotonic clock.** Use driver/ADC timestamps, mid-exposure for frames. Never accumulate time as `dt/1000` integer milliseconds. |
-| A8 | **Space is nominal millimetres** (`f64` in computation, `f32` in storage). Scoring uses **integer micrometres** (`oosst-spec/docs/07` §4). |
+| A8 | **Space is nominal millimetres** (`f64` in computation, `f32` in storage). Scoring uses **integer micrometres** (`docs/design/07` §4). |
 | A9 | **Record raw, derive everything.** Raw detections and events are persisted. Scores and metrics are recomputable and stamped with the core version. |
 | A10 | **No silent drops or ignores.** Every dropped frame, rejected detection, rejected sound and ignored setting is counted, logged, and visible in the UI or diagnostics. |
-| A11 | **Every UI control is wired and tested** (`oosst-spec/docs/19` §6). No placeholder controls in released builds. |
+| A11 | **Every UI control is wired and tested** (`docs/design/19` §6). No placeholder controls in released builds. |
 | A12 | **Data formats are versioned** (`schema` fields, `user_version`). Any change needs a migration and a spec update. |
 | A13 | **No OpenCV (or similar heavy CV library) at runtime** (ADR-006). Offline comparison tools are fine. |
 | A14 | **No outbound network calls** from the product (NFR-SEC-002). |
-| A15 | **Determinism** (`oosst-spec/docs/14` §1, principle 8): use the `libm` crate for transcendental functions (ban the inherent `f64` methods via clippy `disallowed_methods`), seeded `ChaCha8Rng` for all randomness, no FMA intrinsics, and deterministic iteration order. |
+| A15 | **Determinism** (`docs/design/14` §1, principle 8): use the `libm` crate for transcendental functions (ban the inherent `f64` methods via clippy `disallowed_methods`), seeded `ChaCha8Rng` for all randomness, no FMA intrinsics, and deterministic iteration order. |
 | A16 | **Decimal scores are integer tenths** (`score_tenths`) everywhere: storage, protocol, tests. Only formatting produces "10.6". |
 
 ### 4. Rust conventions
@@ -79,7 +79,7 @@ A feature change that touches a requirement with the migration placeholder scena
 - Logging: `tracing`, structured fields, no logging in audio callbacks.
 - Concurrency: channels (`crossbeam`, `tokio::sync`), lock-free SPSC rings for frames and audio, and a `parking_lot` mutex only for non-real-time, short sections.
 - Numeric code: `f64` for geometry and metrics. Deterministic iteration (no `HashMap` iteration order in outputs; use `BTreeMap` or sorted vectors).
-- Doc comments on public items reference requirement ids, for example `/// Implements FR-SCO-003 (oosst-spec/docs/07 §4.2)`.
+- Doc comments on public items reference requirement ids, for example `/// Implements FR-SCO-003 (docs/design/07 §4.2)`.
 - Keep modules focused; prefer files ≤ ~600 lines.
 
 ### 5. TypeScript / React conventions
@@ -87,9 +87,9 @@ A feature change that touches a requirement with the migration placeholder scena
 - Function components and hooks. Live state in a small store (for example Zustand). **Renderers** (target, trace, lanes) are framework-agnostic TS modules that draw on Canvas. React hosts them.
 - Protocol and settings types are **generated** from the Rust definitions. Do not hand-write them.
 - All user-visible strings go through the i18n catalogue (`en` complete). Use no inline colours or sizes; use design tokens (CSS custom properties).
-- Per-client view settings go in localStorage under `oosst.v1.view.*` (`oosst-spec/docs/13` §1).
+- Per-client view settings go in localStorage under `oosst.v1.view.*` (`docs/design/13` §1).
 
-### 6. Testing rules (summary of `oosst-spec/docs/19`)
+### 6. Testing rules (summary of `docs/design/19`)
 - Unit, property, synthetic-vision, audio, golden, e2e (Playwright + simulator), benchmarks and soak tests.
 - Must-have regression tests: **multi-client identical streams (E2E-02)**, reconnect without gaps (E2E-03), the scoring vectors, the A/V tap-test synthetic, crash recovery.
 - Develop and test with the **simulator** (`--simulate <scenario.json>`). Real hardware is needed only for M6 and the release checklist.
@@ -107,7 +107,7 @@ npm --prefix web run e2e                # playwright (starts station in simulato
 
 ### 8. Never do (seen in earlier prototypes)
 - Hard-code ring tables or decimal formulas. Use `data/targets/*.json` and the core scoring module.
-- Take the shot position from "the next frame after the audio callback". Interpolate at the shot time (`oosst-spec/docs/09` §7).
+- Take the shot position from "the next frame after the audio callback". Interpolate at the shot time (`docs/design/09` §7).
 - Encode preview JPEGs, write files or serialise JSON inside the capture/vision loop.
 - Drain a shared "pending points" buffer per HTTP or SSE request.
 - Show a setting in the UI that the backend ignores. Keep separate defaults in CLI, config and UI.
@@ -117,7 +117,7 @@ npm --prefix web run e2e                # playwright (starts station in simulato
 - Build features without tests, or keep tests out of the build.
 
 ### 9. Definition of done
-See `oosst-spec/docs/19-testing-and-quality.md` §9: requirement implemented + spec updated + tests on Windows and Linux CI + no warnings + i18n strings + usable from the UI.
+See `docs/design/19-testing-and-quality.md` §9: requirement implemented + spec updated + tests on Windows and Linux CI + no warnings + i18n strings + usable from the UI.
 
 <!-- caveman-begin -->
 Respond terse like smart caveman. All technical substance stay. Only fluff die.

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub const SCHEMA_PATH: &str = "web/src/generated/settings.schema.json";
-pub const APPENDIX_PATH: &str = "oosst-spec/docs/appendix-a-configuration-reference.md";
+pub const APPENDIX_PATH: &str = "docs/design/appendix-a-configuration-reference.md";
 
 pub fn rendered_schema() -> Result<String, String> {
     serde_json::to_string_pretty(&Settings::schema())

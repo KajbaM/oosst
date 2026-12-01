@@ -1,14 +1,14 @@
 # Tracking Specification
 
 ## Purpose
-Requirements for tracking. Migrated from `oosst-spec/docs`. Narrative detail stays in the referenced documents.
+Requirements for tracking. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
 
 ## Requirements
 
 ### Requirement: FR-TRK-001 Aiming state machine NO_TARGET / TRACKING / HOLD_LOST
 The core SHALL run the aiming state machine of docs/08 §7 on the released tracker samples: NO_TARGET goes to TRACKING after `tracking.acq_frames` (default 3) consecutive valid samples, TRACKING goes to HOLD_LOST when the rejected samples last longer than the gap break, and one valid sample gives TRACKING again with a new polyline segment.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the machine gets two valid samples and one rejected sample, then `acq_frames` valid samples
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-TRK-002 Episode segmentation (start, end, consecutive shots)
 The system SHALL segment the aim into episodes. After the post-shot window of a shot, it SHALL hold the trace until the aim is off the canvas, or the target is lost, for `trace.outside_hold_ms`. While held, it SHALL record the aim as held runs; a gap over `trace.trace_gap_ms` starts a new run. A promoted shot SHALL get the run that contains its shot time.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Target loss re-arms the held trace
 - **WHEN** the post-shot window of shot 1 has ended, the camera then sees no target for 1600 ms with `trace.outside_hold_ms` = 1500, and the aim then comes back inside the canvas
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-TRK-003 Store non-shot episodes ≥ trace_min_duration_ms
 When `trace.store_nonshot` is true (default), the station SHALL store a non-shot episode that lasts `trace.trace_min_duration_ms` (default 2000) or longer, and SHALL count each shorter non-shot episode that it discards in `episodes_discarded`, which the End of session summary shows as "Discarded episodes".
 
-Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the aim is on the target for 1 s and leaves the canvas, then a new episode holds for 3 s without a shot and leaves the canvas
@@ -59,7 +59,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-TRK-004 Record the post-shot (follow-through) window for every shot
 The station SHALL keep each shot episode open for `trace.post_shot_ms` (default 1500) after the shot, SHALL end it with the reason `post_shot`, and SHALL mark the shot `followthrough_complete`.
 
-Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the simulator fires shots in a session
@@ -76,7 +76,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 08 §7 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-TRK-005 Compute the tracking-quality ratio and show it in the footer
 The core SHALL compute the tracking quality as valid samples over expected samples in percent (camera: valid tracker samples over processed frames; simulator and replay: the covered time over the median sample interval). The footer SHALL show the value on every view, with the level `warn` below `ui.footer.tracking_warn_pct` (default 98 %).
 
-Priority: M (Must) · Milestone: M5 · Ref: 08 §6.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 08 §6.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the tracker diagnostics report 900 valid samples for each 1000 processed frames

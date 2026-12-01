@@ -6,7 +6,7 @@ This file records the status of the 31 M7 requirements against the code. It also
 
 ## Status values
 
-- **done**: the code satisfies the requirement text and `oosst-spec/docs`. A test may still miss the requirement id.
+- **done**: the code satisfies the requirement text and `docs/design`. A test may still miss the requirement id.
 - **partial**: part of the behaviour exists. The column "Missing" gives the remainder.
 - **missing**: no code satisfies the requirement.
 
@@ -29,7 +29,7 @@ This file records the status of the 31 M7 requirements against the code. It also
 
 | Requirement | Status | Evidence | Missing | Change |
 | --- | --- | --- | --- | --- |
-| FR-MOD-002 All built-in presets of 12 §5 | done | 14 preset files in `oosst-spec/data/presets/`. Station embeds them: `crates/oosst-station/src/presets.rs:9`. Tests: `crates/oosst-core/src/session/tests_presets.rs:111` (`fr_mod_002_every_bundled_preset_loads_and_validates`), `:120`, `:147`; `crates/oosst-station/src/presets.rs:116`. UI preset select: `web/src/App.tsx:1091`. | A station test that starts a session from each bundled preset. | `m7-modes-presets` |
+| FR-MOD-002 All built-in presets of 12 §5 | done | 14 preset files in `data/presets/`. Station embeds them: `crates/oosst-station/src/presets.rs:9`. Tests: `crates/oosst-core/src/session/tests_presets.rs:111` (`fr_mod_002_every_bundled_preset_loads_and_validates`), `:120`, `:147`; `crates/oosst-station/src/presets.rs:116`. UI preset select: `web/src/App.tsx:1091`. | A station test that starts a session from each bundled preset. | `m7-modes-presets` |
 | FR-MOD-003 Window types and policies | done | Core windows and policies: `crates/oosst-core/src/session/preset.rs:182`, `shots.rs`. Tests: `tests_presets.rs:279`, `:331`, `:399`, `:431`, `:561`; `tests_engine.rs:416`. | Nothing in the core. A browser test of E2E-09 is missing (see E2E-09). | `m7-modes-presets` |
 | FR-MOD-004 Signals scheduled and synchronised (±20 ms) | partial | Core cue schedule: `crates/oosst-core/src/session/summary.rs:341` (`upcoming_cues`), test `tests_engine.rs:503`. Station sends `signal.cue` 300 ms ahead: `crates/oosst-station/src/session_actor/lifecycle.rs:20`, `:326-336`, `:371-384`. Client clock offset: `web/src/stream.ts:94`, `:410`. | The web client does not play cues (no beep, voice or light). No per-client play, mute or visual-only choice. No test of ±20 ms between two clients. The data field is `signal_type`, docs/17 §3.5 says `type`. | `m7-modes-presets` (moved: the sync part stays here, see the note below) |
 | FR-MOD-005 Preset editor, validation, timeline preview, JSON import/export | partial | Core semantic validation: `crates/oosst-core/src/session/validate.rs:176`, test `tests_engine.rs:557`. Read-only list and get: `crates/oosst-station/src/main.rs:417-418`. | No custom preset storage (`mode_preset` table of docs/16 §4 does not exist). No POST, PATCH or DELETE. No timeline preview. No editor UI. No import or export. | `m7-modes-presets` |

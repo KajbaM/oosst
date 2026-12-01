@@ -36,4 +36,4 @@ None.
 ## Impact
 
 - `web/src/report/` (new: layout, sections), `SessionExport.tsx`, i18n, Vitest and Playwright tests.
-- `oosst-spec/docs/13` §8. No station or core change.
+- `docs/design/13` §8. No station or core change.

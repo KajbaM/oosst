@@ -3,7 +3,7 @@
 ### Requirement: FR-MOD-002 All built-in presets of 12 §5
 The system SHALL satisfy this requirement: All built-in presets of `12` §5.
 
-Priority: M (Must) · Milestone: M7 · Ref: 12 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 12 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Every bundled preset is listed and valid
 - **WHEN** a client calls `GET /api/v1/presets`
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §5 · Origin: `oosst-spec/docs/0
 ### Requirement: FR-MOD-003 Window types series, duel and final_series
 The system SHALL satisfy this requirement: Window types `series`, `duel` and `final_series`. Policies flag, zero and reject.
 
-Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Flag policy
 - **WHEN** a shot comes while no `series` window is open and the phase policy is `flag`
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `oosst-spec/docs
 ### Requirement: FR-MOD-004 Signals (voice, beep, light) scheduled and synchronised across…
 The system SHALL satisfy this requirement: Signals (voice, beep, light) scheduled and synchronised across clients (±20 ms).
 
-Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Cue is sent ahead
 - **WHEN** a preset signal or an implicit window cue is due at session time t
@@ -62,7 +62,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `oosst-spec/docs
 ### Requirement: FR-MOD-005 Preset editor with validation, timeline preview and JSON import/export
 The system SHALL satisfy this requirement: Preset editor with validation, timeline preview and JSON import/export.
 
-Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Copy a built-in preset
 - **WHEN** the user copies `issf_10m_ap_qualification` on the Presets page and saves it with a new name
@@ -87,7 +87,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `oosst-spec/docs
 ### Requirement: FR-MOD-006 Informative elimination-point markers in the final simulation
 The system SHALL satisfy this requirement: Informative elimination-point markers in the final simulation.
 
-Priority: C (Could) · Milestone: M7 · Ref: 12 §5 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: C (Could) · Milestone: M7 · Ref: 12 §5 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Marker after shot 12
 - **WHEN** the 12th non-deleted match shot of an `issf_10m_final` session is created
@@ -96,7 +96,7 @@ Priority: C (Could) · Milestone: M7 · Ref: 12 §5 · Origin: `oosst-spec/docs/
 ### Requirement: FR-MOD-007 ISSF-conformity flag in summaries (pauses or modified timing)
 The system SHALL satisfy this requirement: ISSF-conformity flag in summaries (pauses or modified timing).
 
-Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Paused match is not conform
 - **WHEN** the user pauses a timed match phase and ends the session
@@ -109,7 +109,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `oosst-spec/docs
 ### Requirement: FR-MOD-008 Per-phase target faces with an automatic target-swap break,…
 The system SHALL satisfy this requirement: Per-phase target faces with an automatic target-swap break, calibration-profile switch and scale re-lock. `target_id` stored per shot.
 
-Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Swap break before the rapid stage
 - **WHEN** an `issf_25m_pistol_full` session ends its precision stage
@@ -126,7 +126,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `oosst-spec/docs
 ### Requirement: FR-MOD-009 Implicit window cues, quotas and extra-shot handling for windowed phases
 The system SHALL satisfy this requirement: Implicit window cues, quotas and extra-shot handling for windowed phases.
 
-Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Implicit series cues
 - **WHEN** a `series` window runs

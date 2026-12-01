@@ -1,6 +1,6 @@
 # docs/03 parity audit (task 2.4, 2026-11-27)
 
-The audit checked the 69 rows of `oosst-spec/docs/03-analysis-feature-set.md` with the status `v1`. For each row it looked for the code and a test, or a requirement scenario that names a test. Section 10 has no status column; its FR-PAR ids are covered by the rows.
+The audit checked the 69 rows of `docs/design/03-analysis-feature-set.md` with the status `v1`. For each row it looked for the code and a test, or a requirement scenario that names a test. Section 10 has no status column; its FR-PAR ids are covered by the rows.
 
 Result: 64 rows are done, 1 row is deferred by the owner, and 2 rows (3 items) were open. The owner decided the open rows on 2026-12-01.
 

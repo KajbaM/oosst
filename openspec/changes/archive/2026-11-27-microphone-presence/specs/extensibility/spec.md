@@ -3,7 +3,7 @@
 ### Requirement: FR-EXT-002 Source-adapter interface used by all inputs (camera, audio, simulator)
 The station SHALL list each input (camera, audio and simulator) through one source-adapter interface that gives the devices, the status, the controls and the stream descriptors, and `GET /api/v1/devices/sources` SHALL use only this interface.
 
-Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `oosst-spec/docs/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/design/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station lists the simulator source through the adapter interface

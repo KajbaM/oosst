@@ -32,5 +32,5 @@ None.
 - `crates/oosst-core/src/simulator/sound.rs`: the seed of a sound event.
 - `crates/oosst-station/src/sim/mod.rs` and `sim/microphone.rs`: the ordinal of each injected event.
 - Tests: core unit test, `crates/oosst-station/tests/sound_events.rs`, `web/e2e/soundLog.spec.ts` (no change expected).
-- Docs: `oosst-spec/docs/19-testing-and-quality.md` §4.3, `17-api-and-protocol.md` (simulator events).
+- Docs: `docs/design/19-testing-and-quality.md` §4.3, `17-api-and-protocol.md` (simulator events).
 - Unblocks task 2.5 of `m7-modes-coach-network`.

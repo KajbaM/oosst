@@ -21,7 +21,7 @@ use common::{json_request, start};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
-const AP: &str = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+const AP: &str = include_str!("../../../data/targets/issf_10m_air_pistol.json");
 
 /// True when the score changes inside ±0.05 mm of the true distance from
 /// the centre (docs/19 §3.3).

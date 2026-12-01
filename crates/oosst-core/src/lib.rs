@@ -307,14 +307,12 @@ mod tests {
     };
     use serde::Deserialize;
 
-    const AP: &str = include_str!("../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
-    const AR: &str = include_str!("../../../oosst-spec/data/targets/issf_10m_air_rifle.json");
-    const P25: &str =
-        include_str!("../../../oosst-spec/data/targets/issf_25m_precision_pistol.json");
-    const RF25: &str =
-        include_str!("../../../oosst-spec/data/targets/issf_25m_rapid_fire_pistol.json");
-    const R50: &str = include_str!("../../../oosst-spec/data/targets/issf_50m_rifle.json");
-    const VECTORS: &str = include_str!("../../../oosst-spec/data/scoring-test-vectors.json");
+    const AP: &str = include_str!("../../../data/targets/issf_10m_air_pistol.json");
+    const AR: &str = include_str!("../../../data/targets/issf_10m_air_rifle.json");
+    const P25: &str = include_str!("../../../data/targets/issf_25m_precision_pistol.json");
+    const RF25: &str = include_str!("../../../data/targets/issf_25m_rapid_fire_pistol.json");
+    const R50: &str = include_str!("../../../data/targets/issf_50m_rifle.json");
+    const VECTORS: &str = include_str!("../../../data/scoring-test-vectors.json");
 
     #[derive(Deserialize)]
     struct Vectors {

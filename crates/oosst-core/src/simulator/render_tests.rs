@@ -9,7 +9,7 @@ use crate::Target;
 use serde_json::{json, Value};
 
 const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
-const AP: &str = include_str!("../../../../oosst-spec/data/targets/issf_10m_air_pistol.json");
+const AP: &str = include_str!("../../../../data/targets/issf_10m_air_pistol.json");
 
 /// The accuracy scenario with clean frames: no noise, no gradient, a short
 /// exposure, a hold centre away from the frame centre, and the changes in

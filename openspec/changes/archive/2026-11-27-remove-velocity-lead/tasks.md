@@ -19,7 +19,7 @@
 ## 4. Specs and docs
 
 - [x] 4.1 Delete the FR-PAR-013 block from `openspec/changes/m8-analytics-history-exports-tools/specs/analysis-parity/spec.md`. Verify: `openspec validate m8-analytics-history-exports-tools --strict` passes.
-- [x] 4.2 Update `03` (feature row: the F coefficient maps to `shot.delay_us.<fire_mode>`; the FR-PAR-013 row says removed by Q-PAR-1), `11` §3.3 (the lead is the click-to-exit time, modelled by `shot.delay_us`), appendix A (remove the row), and `21` Q-PAR-1 (status Closed). Verify: `grep -rn velocity_lead oosst-spec/docs` shows only `21`.
+- [x] 4.2 Update `03` (feature row: the F coefficient maps to `shot.delay_us.<fire_mode>`; the FR-PAR-013 row says removed by Q-PAR-1), `11` §3.3 (the lead is the click-to-exit time, modelled by `shot.delay_us`), appendix A (remove the row), and `21` Q-PAR-1 (status Closed). Verify: `grep -rn velocity_lead docs/design` shows only `21`.
 
 ## 5. Gates
 

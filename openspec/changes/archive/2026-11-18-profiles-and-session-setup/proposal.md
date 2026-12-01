@@ -32,6 +32,6 @@ None.
 ## Impact
 
 - `crates/oosst-station/src/history` (schema migration for `shooter`, session columns), `session_actor` (`NewSessionSpec`), `camera.rs` (control value store), `app_settings.rs`.
-- `crates/oosst-core`: `effective_projectile_mm` caller, discipline data from `oosst-spec/data/disciplines.json`.
+- `crates/oosst-core`: `effective_projectile_mm` caller, discipline data from `data/disciplines.json`.
 - `web/src`: New session dialog, profile pages.
 - Database: schema version increases by one.

@@ -42,5 +42,5 @@ None.
 - `crates/oosst-wasm/src/lib.rs`: preset validation and timeline preview for the editor.
 - `crates/oosst-station/src`: `presets.rs` (library presets), history schema migration (`mode_preset` table, docs/16 §4), session actor (target swap with profile switch and scale re-lock).
 - `web/src`: cue scheduler and players, timer bar, swap dialog, Presets page, Targets page, summary and History conformity.
-- `oosst-spec/docs`: 12 §3.3–§3.5, §6; 13 §5.1, §7.4; 16 §4; 17 §3.9, §4.3; 21 (Q-MOD-10).
+- `docs/design`: 12 §3.3–§3.5, §6; 13 §5.1, §7.4; 16 §4; 17 §3.9, §4.3; 21 (Q-MOD-10).
 - Depends on nothing open. `calibration-wizard` gives the scale-lock step.

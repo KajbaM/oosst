@@ -8,7 +8,7 @@
 ## 2. Specs and docs
 
 - [x] 2.1 Rename the brand-named capability folders (main specs, open and archived changes) to `analysis-parity` and edit the requirement texts in place (design decision 2). Verify: `openspec validate --all --strict` passes.
-- [x] 2.2 Rewrite `oosst-spec/docs` (rename the feature-parity document, fix links), the open changes and the archived change texts, README and AGENTS files (with the freeze exception line). Verify: `cargo xtask names` reports no file under `oosst-spec`, `openspec`, `README.md` or `AGENTS.md`.
+- [x] 2.2 Rewrite `docs/design` (rename the feature-parity document, fix links), the open changes and the archived change texts, README and AGENTS files (with the freeze exception line). Verify: `cargo xtask names` reports no file under `oosst-spec`, `openspec`, `README.md` or `AGENTS.md`.
 
 ## 3. Code
 

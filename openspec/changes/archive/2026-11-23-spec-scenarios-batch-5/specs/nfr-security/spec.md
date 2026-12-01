@@ -3,7 +3,7 @@
 ### Requirement: NFR-SEC-001 The station binds to localhost by default
 The station SHALL listen on `127.0.0.1` only while `network.lan_enabled` is false, which is the default. LAN access SHALL be opt-in. A remote client SHALL pair to get a token with the role `coach` or `viewer`, and SHALL never get the role `owner`.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station starts with the default settings
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-SEC-002 No outbound network traffic
 The product SHALL open no outbound network connection. It SHALL send no telemetry and SHALL have no update check. The only packets that the station sends without a request are the mDNS advertisements while LAN access and mDNS are on.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station runs
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional
 ### Requirement: NFR-SEC-004 Client tokens are stored hashed and can be revoked
 The station SHALL store only the SHA-256 hash of each client token, and SHALL refuse a token at once after the owner revokes the client.
 
-Priority: M (Must) · Milestone: - · Origin: `oosst-spec/docs/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a remote client pairs with the correct PIN and gets a client token
