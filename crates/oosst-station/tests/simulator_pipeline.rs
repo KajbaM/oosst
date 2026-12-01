@@ -150,7 +150,8 @@ async fn fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeli
     assert_eq!(
         shots.len(),
         planned.len(),
-        "one shot per planned shot; planned at {planned_us:?}; decisions {decisions:?}"
+        "one shot per planned shot; planned at {planned_us:?}; decisions {decisions:?}; {}",
+        common::camera_context(port).await
     );
     let (mut worst_dt, mut worst_mm) = (0_i64, 0.0_f64);
     for (shot, truth) in shots.iter().zip(&planned) {

@@ -86,9 +86,11 @@ async fn fr_cal_016_fr_pro_003_calibration_and_disk_items() {
         "ok"
     };
     assert_eq!(disk["status"], expected, "{disk}");
-    // A limit above the free space makes the item fail.
-    let limit_mb = (free / (1024 * 1024) + 1).min(1_000_000);
-    if free / (1024 * 1024) < 1_000_000 {
+    // A limit above the free space makes the item fail. The free space
+    // changes between two readings (other processes write and delete
+    // files), so the limit is 1 GiB above the first reading.
+    let limit_mb = free / (1024 * 1024) + 1024;
+    if limit_mb <= 1_000_000 {
         let (status, body) = json_request(
             port,
             "PATCH",

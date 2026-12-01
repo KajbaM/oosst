@@ -72,7 +72,12 @@ async fn record(port: u16) -> String {
         if session["shots"].as_array().map_or(0, Vec::len) >= 3 {
             break;
         }
-        assert!(Instant::now() < deadline, "timed out waiting for shots");
+        if Instant::now() >= deadline {
+            panic!(
+                "timed out waiting for shots: {}",
+                common::camera_context(port).await
+            );
+        }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let (status, body) = json_request(

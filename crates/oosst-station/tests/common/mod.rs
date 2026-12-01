@@ -144,3 +144,40 @@ pub async fn json_request(
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
 }
+
+/// The camera pipeline counters, the simulator camera, and the decision of
+/// each sound, for a failure message of a camera test (A10).
+pub async fn camera_context(port: u16) -> Value {
+    let (_, doc) = json_request(port, "GET", "/api/v1/diagnostics", None).await;
+    let (_, session) = json_request(port, "GET", "/api/v1/session", None).await;
+    let performance = &doc["camera"]["performance"];
+    let pick = |keys: &[&str]| -> Value {
+        keys.iter()
+            .map(|key| ((*key).to_owned(), performance[*key].clone()))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    };
+    let decisions: Vec<Value> = session["sound_events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|event| {
+            serde_json::json!([
+                event["t_us"],
+                event["accepted"],
+                event["reason"],
+                event["message"]
+            ])
+        })
+        .collect();
+    serde_json::json!({
+        "performance": pick(&[
+            "captured", "processed", "capture_fps", "processing_mean_us", "driver_gaps",
+            "pipeline_drops", "backpressure_drops", "forward_overruns", "first_frame_us",
+            "max_read_gap_us", "detections", "tracker", "rate",
+        ]),
+        "simulator": doc["simulator"]["camera"],
+        "shots": session["shots"].as_array().map_or(0, Vec::len),
+        "decisions": decisions,
+    })
+}
