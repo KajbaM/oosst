@@ -128,7 +128,7 @@ fn specs(folder: &Path) -> Result<Vec<(String, std::path::PathBuf)>, String> {
 
 /// The most placeholder requirements CI accepts. Lower it in each change
 /// that replaces placeholders; never raise it (spec-consolidation 2.2).
-pub const LIMIT: usize = 7;
+pub const LIMIT: usize = 6;
 
 /// The CI gate: fails when the count is above [`LIMIT`].
 pub fn ratchet(root: &Path) -> Result<(), String> {

@@ -1,0 +1,12 @@
+{
+  "name": "Golden dataset, 10 m air pistol, steady hold, no sensor noise, GREY 100 fps",
+  "seed": 11, "duration_s": 20, "fps": 100, "format": "GREY", "resolution": [640, 480],
+  "target_id": "issf_10m_air_pistol", "px_per_mm": 1.7,
+  "lighting": {"paper": 200, "black": 25, "gradient": 20, "noise_sigma": 0},
+  "exposure_us": 1500,
+  "shooter": {"hold_sigma_mm": 1.5, "tremor_hz": 9.5, "tremor_mm": 0.1, "pulse_mm": 0.2,
+              "breath_mm": 0.6, "flinch_mm": 0.0, "aim_time_s": [1.0, 1.2],
+              "off_target_s": [1.7, 1.8], "approach_s": [0.4, 0.5], "follow_through_s": 1.0},
+  "shots": {"count": 10, "fire_mode": "dry", "recoil": false},
+  "audio": {"rate": 48000, "click_db": -12, "noise_db": -60, "av_offset_ms": 0.0}
+}

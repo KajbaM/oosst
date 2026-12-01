@@ -112,7 +112,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 | Sessions exported as single files for remote coach review | `.oosst` files (FR-DATA-004/005) plus live coach view | v1 / better |
 | Printing: all shots on one target, general info, series with shot details, each graph | PDF report with selectable sections (FR-PAR-015) | v1 |
 | Public archives of session files of commercial trainers | Import of such files is **not possible** without a documented format (open question Q-PAR-2); `.oosst` sharing is supported | later / n/a |
-| Target catalogue (ISSF / Military / Other), many targets | ISSF built-ins + custom target editor with categories (FR-SCO-008) | v1 |
+| Target catalogue (ISSF / Military / Other), many targets | ISSF built-ins + custom target editor (FR-SCO-008). Categories are not in v1 (owner decision 2026-12-01). | v1 (no categories) |
 | **Print Target** tool with real distance; **print without rings** recommended for camera sensors | Target print tool (FR-TOOL-001) with a "plain black disc" option (FR-PAR-010) | v1 |
 | Trigger sensitivity slider, ultra-sensitive trigger mode, **filter foreign shots** | Thresholds + gates G1–G7 + fingerprint (`09`); "Ultra-sensitive" preset (FR-PAR-009) | v1 / better |
 | "Ignore clicks 1.000 s after shot" (biathlon) | Refractory period (`audio.refractory_ms`) | v1 |
@@ -127,7 +127,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 |---|---|---|
 | Layout: toolbar (Match toggle, open, model, print, save), tab strip of graphs, left shot list with Replay/Sightings/All traces, central target with the big last score and match clock | Live, Coach and Replay views (`13`) | v1 |
 | **Space** = replay the aiming trace | Space = replay the last or selected shot | v1 |
-| F2 calibration window, F4 info, F5–F11 graphs, F12 full screen | Browsers reserve some F-keys. OOSST uses **Alt+1…Alt+9** for the Replay tabs (Info, Trace, Distance, Coordination, Shift, Speed, Intervals, Probability, Correlation) and **K** for the calibration panel. F11 stays the browser's full screen. | v1 (adapted) |
+| F2 calibration window, F4 info, F5–F11 graphs, F12 full screen | Browsers reserve some F-keys. OOSST uses **K** for the calibration panel. History shows the analysis views as separate panels; v1 has no Alt+1…Alt+9 keys for them (owner decision 2026-12-01). F11 stays the browser's full screen. | v1 (adapted) |
 | Number keys 1–9, 0 zoom to the ring | Same (FR-PAR-003) | v1 |
 | Ctrl+N / O / P / S (new, open, print, save) | **Alt+N** new session (browsers do not let pages intercept Ctrl+N), Ctrl+O open session (Replay), Ctrl+P print report. Ctrl+S is not needed (always saved). | v1 |
 

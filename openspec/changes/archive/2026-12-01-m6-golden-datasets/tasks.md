@@ -16,7 +16,8 @@
 ## 4. Golden gate
 
 - [x] 4.1 Add `cargo xtask golden` with the D5 comparison and run it from `cargo xtask ci`. Verify: a changed expected position fails the gate.
-- [ ] 4.2 Record `testdata/golden/synthetic_ap10_steady` with expected values from the scenario ground truth. Verify: `cargo xtask golden` passes.
+- [x] 4.2 Record `testdata/golden/synthetic_ap10_steady` with expected values from the scenario ground truth. Verify: `cargo xtask golden` passes.
+  - Result (2026-12-01): the project owner approved the first dataset (AGENTS.md rule 7). `record-raw --duration 20 --simulate testdata/scenarios/golden_ap10_steady.json` recorded it; `expected.json` is the `truth.json` of the recording. `cargo xtask golden` passes (4 shots, 4 sound decisions).
 
 ## 5. Spec and docs
 

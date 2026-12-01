@@ -255,7 +255,6 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `oosst-spec/docs
 - **WHEN** the user sets "Speed weight" of the release quality weights to 3 in the Metrics form and selects Apply (`web/e2e/settingsEffect.spec.ts`, `web/src/settingFields.test.ts`)
 - **THEN** the form shows nine number inputs with their schema defaults, the patch sets the whole `metrics.release_quality_weights` object with `v` 3, a part that is not a number is refused by the core validator, and Reset gives `v` 6 back
 
-
 ### Requirement: FR-SET-009 Data page (location, backups, export/import, delete)
 The Settings page SHALL have a Data section with the library location and size, the backups (automatic daily backups, 7 kept, a manual backup and a restore), the settings and session file transfers, and the deletion of all sessions after a confirmation.
 
@@ -296,7 +295,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `oosst-spec/doc
 
 #### Scenario: About routes
 - **WHEN** a client requests `GET /api/v1/about`, `/api/v1/about/license` and `/api/v1/about/third-party` (`crates/oosst-station/tests/about.rs`)
-- **THEN** the about data has the version, the core version, the library schema and the licence, the licence text is the AGPL, and the third-party text answers 200 only when the installation has `THIRD_PARTY_LICENSES.txt`, else 404
+- **THEN** the about data has the version, the core version, the library schema, the licence and the repository `https://github.com/KajbaM/oosst` (`21` A-REL-1), the licence text is the AGPL, and the third-party text answers 200 only when the installation has `THIRD_PARTY_LICENSES.txt`, else 404
 
 #### Scenario: Log level applies at once
 - **WHEN** the owner changes `station.log_level` from `info` to `debug` in the Station settings form or with `PATCH /api/v1/settings/app` (`crates/oosst-station/tests/about.rs`)

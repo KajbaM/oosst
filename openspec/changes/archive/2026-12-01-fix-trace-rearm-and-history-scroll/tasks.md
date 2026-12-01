@@ -33,7 +33,8 @@ Two pull requests: groups 1–4 (trace and promote, about 600 lines) and group 5
 
 - [x] 6.1 Run `cargo xtask ci`, `npm --prefix web test`, `npm --prefix web run lint`, `npm --prefix web run build` and the full Playwright suite. Verify: all pass.
 - [x] 6.2 Run `openspec validate --all --strict`. Verify: it passes.
-- [ ] 6.3 Manual, with the real camera: shoot, lower the gun until the camera loses the target for 2 s, aim again and shoot. The second shot is accepted with a trace. Then aim without a re-arm, shoot, promote the rejected event, and open the shot in History. The replay shows the trace before the shot. Verify: the owner confirms.
+- [x] 6.3 Manual, with the real camera: shoot, lower the gun until the camera loses the target for 2 s, aim again and shoot. The second shot is accepted with a trace. Then aim without a re-arm, shoot, promote the rejected event, and open the shot in History. The replay shows the trace before the shot. Verify: the owner confirms.
+  - Result (2026-12-01): the owner confirmed the check with the real camera.
 
 ## Workflow follow-up
 

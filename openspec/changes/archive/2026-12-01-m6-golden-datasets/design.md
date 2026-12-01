@@ -28,7 +28,7 @@ A dataset source adapter plays the frames and the audio at their recorded times,
 
 ### D6 First dataset
 
-`testdata/golden/synthetic_ap10_steady/` is recorded with `record-raw --simulate` from a short scenario (10 shots, AP target). Its `expected.json` comes from the scenario ground truth (`/api/v1/simulator/truth`), not from the implementation (docs/19 §3.2).
+`testdata/golden/synthetic_ap10_steady/` is recorded with `record-raw --simulate` from a short scenario (AP target; 4 shots in 20 s, see the 2026-12-01 note). Its `expected.json` comes from the scenario ground truth (`/api/v1/simulator/truth`), not from the implementation (docs/19 §3.2).
 
 ## Risks
 
@@ -41,3 +41,4 @@ A dataset source adapter plays the frames and the audio at their recorded times,
 - 2026-11-24 (slice 3.1): the dataset source is a playback mode of the simulated devices (`sim/dataset.rs`), so replay uses the simulator plumbing for the session clock and the calibration. A synthetic recording keeps its scenario JSON in `manifest.scenario`; replay takes the scale and the camera geometry from it. A real recording gives the scale and the roll of `manifest.calibration`; the zero of a real calibration is not applied yet. Two replays of one dataset agree within the docs/19 §3.3 tolerances (`crates/oosst-station/tests/replay.rs`).
 - 2026-11-24 (slice 4.1): `cargo xtask golden` replays each dataset and calls `oosst_core::dataset::compare`; `cargo xtask ci` runs it (no dataset yet). `record-raw --simulate` writes `truth.json` from the scenario ground truth. The audio start is mapped from the audio service clock to the session clock. Task 4.2 waits for the owner approval of the first dataset (AGENTS.md rule 7).
 - 2026-11-24 (fix): the recorded frame times counted from the camera pipeline start, not the session origin (about 10 ms apart), so replay positions were 0.35 mm off the truth. The tap keeps the pipeline origin and the writer moves the frames to the session clock; the replay test now compares the full ground truth with `compare`.
+- 2026-12-01 (task 4.2): the dataset uses `testdata/scenarios/golden_ap10_steady.json`. The scenario has no sensor noise (`noise_sigma` 0): with noise 3, zstd cannot compress the frames, and 20 s of 640×480 frames are 367 MB. Without noise, the frames are 5.8 MB. A re-arm needs more than `trace.outside_hold_ms` off the target, so 20 s hold 4 shots, not 10. The shorter dataset keeps the CI time low (docs/19 §3: datasets for CI stay ≤ 20 s).

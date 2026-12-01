@@ -12,5 +12,5 @@
 - Finish the open M8 slice `m8-history-progress`.
 - `neutral-terminology` next, so new work does not add more names.
 - `spec-consolidation` phase 1 (rules) next; phase 2 runs inside later changes; phases 3 and 4 before the release candidate.
-- The remaining M8 slices: `m8-session-compare` (FR-HIST-005), exports, `.oosst` archive, PDF report, settings and display, target editor; the owner decides on the deferred items (FR-DET-004, FR-SHOT-014, FR-PAR-013, FR-PAR-020, FR-CAL-008).
+- The remaining M8 slices: `m8-session-compare` (FR-HIST-005), exports, `.oosst` archive, PDF report, settings and display, target editor; the owner decides on the deferred items (FR-DET-004, FR-SHOT-014, FR-PAR-020, FR-CAL-008). *2026-12-01:* FR-PAR-013 is removed (`remove-velocity-lead`); the open priority C requirements, with FR-NET-007 of this change, are in `could-requirements-backlog`.
 - M9: `windows-support`, `ci-release-process`, `distribution-packaging`, `user-documentation`, hardening (1.1), then the release candidate.

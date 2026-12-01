@@ -23,13 +23,29 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/0
 - **THEN** the session actor receives each rejected sample with its reject reason and the aiming state changes to HOLD_LOST without a timeout
 
 ### Requirement: FR-TRK-002 Episode segmentation (start, end, consecutive shots)
-The system SHALL satisfy this requirement: Episode segmentation (start, end, consecutive shots).
+The system SHALL segment the aim into episodes. After the post-shot window of a shot, it SHALL hold the trace until the aim is off the canvas, or the target is lost, for `trace.outside_hold_ms`. While held, it SHALL record the aim as held runs; a gap over `trace.trace_gap_ms` starts a new run. A promoted shot SHALL get the run that contains its shot time.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+#### Scenario: Target loss re-arms the held trace
+- **WHEN** the post-shot window of shot 1 has ended, the camera then sees no target for 1600 ms with `trace.outside_hold_ms` = 1500, and the aim then comes back inside the canvas
+- **THEN** a new episode starts at the first sample after the return, and the next shot is accepted with its own trace
+
+#### Scenario: A short loss does not re-arm
+- **WHEN** the post-shot window of shot 1 has ended and the camera sees no target for 1000 ms with `trace.outside_hold_ms` = 1500
+- **THEN** the trace stays held, and a shot after the return is rejected with `not_aiming`
+
+#### Scenario: Promoted shot gets the held run
+- **WHEN** the trace is held, the camera sees the aim inside the canvas from 10.0 s to 14.0 s, a sound at 13.0 s is rejected with `not_aiming`, and the user promotes it
+- **THEN** the shot has the trace start 10.0 s, an episode that contains the shot, metrics from the samples of that run, and the History replay shows the samples from 10.0 s to the end of the post-shot window
+
+#### Scenario: Promoted shot gets an earlier episode
+- **WHEN** a sound in episode A is rejected by a gate, episode B starts, and the user then promotes the sound
+- **THEN** the shot has the trace start of episode A, not of episode B and not its own shot time
+
+#### Scenario: Held samples do not change the live display
+- **WHEN** the trace is held and the camera sees the aim inside the canvas
+- **THEN** the live target still shows the completed trace of the last shot and does not draw the held samples
 
 ### Requirement: FR-TRK-003 Store non-shot episodes ≥ trace_min_duration_ms
 When `trace.store_nonshot` is true (default), the station SHALL store a non-shot episode that lasts `trace.trace_min_duration_ms` (default 2000) or longer, and SHALL count each shorter non-shot episode that it discards in `episodes_discarded`, which the End of session summary shows as "Discarded episodes".

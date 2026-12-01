@@ -2,7 +2,7 @@
 
 The audit checked the 69 rows of `oosst-spec/docs/03-analysis-feature-set.md` with the status `v1`. For each row it looked for the code and a test, or a requirement scenario that names a test. Section 10 has no status column; its FR-PAR ids are covered by the rows.
 
-Result: 64 rows are done, 1 row is deferred by the owner, and 2 rows (3 items) are open.
+Result: 64 rows are done, 1 row is deferred by the owner, and 2 rows (3 items) were open. The owner decided the open rows on 2026-12-01.
 
 ## Closed by `parity-gaps` (2026-11-27)
 
@@ -25,4 +25,10 @@ Thinner evidence (marked done):
 - §5 group preview: a selected shot is highlighted only as the last visible shot.
 - §4 metadata: no explicit "time of the first match shot" field.
 
-Task 2.4 stays open until the owner decides the two open rows.
+## Owner decisions (2026-12-01)
+
+- §8 target categories: not in v1. docs/03 §8 now says "v1 (no categories)".
+- §9 Alt+1…Alt+9: dropped for v1. docs/03 §9 and docs/13 §6.3 no longer name the keys.
+- §6 F coefficient: `remove-velocity-lead` (archived 2026-11-27) removed `shot.velocity_lead_ms`.
+
+Task 2.4 is complete.

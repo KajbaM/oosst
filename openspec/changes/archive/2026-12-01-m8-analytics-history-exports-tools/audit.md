@@ -14,6 +14,10 @@ Result: 1 DONE, 16 PARTIAL, 22 MISSING (39 requirements).
 
 Paths: `core` = `crates/oosst-core/src`, `station` = `crates/oosst-station/src`, `web` = `web/src`.
 
+## Status on 2026-12-01
+
+All acceptance tasks are done. The owner confirmed the print check (2.2) and decided the open parity rows (2.4). `remove-velocity-lead` removed FR-PAR-013. The five other open requirements (all priority C) moved to the change `could-requirements-backlog`, so this umbrella change has no delta spec.
+
 ## Status on 2026-11-21
 
 All requirements of this change are implemented and moved to the main specs, except these six. They stay here for an owner decision (see "Open questions before planning"):

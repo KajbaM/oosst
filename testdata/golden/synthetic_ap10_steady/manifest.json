@@ -1,0 +1,113 @@
+{
+  "schema": "oosst.dataset.v1",
+  "station_version": "0.1.0",
+  "core_version": "0.1.0",
+  "created_utc": "2026-12-01T16:52:15.103Z",
+  "duration_s": 20.0,
+  "camera": {
+    "device_id": "oosst-sim-camera",
+    "settings": {
+      "calibrations": {
+        "oosst-sim-camera|issf_10m_air_pistol": {
+          "image_height": 480,
+          "image_width": 640,
+          "px_per_nominal_mm": 1.7,
+          "quality_warning": null,
+          "radius_px": 50.574999999999996,
+          "saved_unix_ms": 1796143935037,
+          "target_id": "issf_10m_air_pistol",
+          "zero_x_mm": 0.0,
+          "zero_y_mm": 0.0
+        }
+      },
+      "controls": {},
+      "identities": {},
+      "modes": {
+        "oosst-sim-camera": {
+          "fourcc": "GREY",
+          "height": 480,
+          "interval_denominator": 100,
+          "interval_numerator": 1,
+          "width": 640
+        }
+      },
+      "schema_version": 1,
+      "selected_device_id": "oosst-sim-camera",
+      "selected_equipment_id": "01a23285-6e36-71a4-8059-b2ce71922245",
+      "trace": {
+        "outside_hold_ms": 1500
+      }
+    }
+  },
+  "audio": {
+    "device": {
+      "id": "oosst-sim-microphone",
+      "name": "Simulated microphone",
+      "reason": "selected"
+    },
+    "samples": 961024
+  },
+  "target_id": "issf_10m_air_pistol",
+  "calibration": null,
+  "audio_file": "audio.flac",
+  "audio_rate": 48000,
+  "audio_start_us": 48714,
+  "frames": 2002,
+  "dropped_frames": 0,
+  "dropped_audio_periods": 0,
+  "complete": true,
+  "scenario": {
+    "audio": {
+      "av_offset_ms": 0.0,
+      "click_db": -12,
+      "noise_db": -60,
+      "rate": 48000
+    },
+    "duration_s": 20,
+    "exposure_us": 1500,
+    "format": "GREY",
+    "fps": 100,
+    "lighting": {
+      "black": 25,
+      "gradient": 20,
+      "noise_sigma": 0,
+      "paper": 200
+    },
+    "name": "Golden dataset, 10 m air pistol, steady hold, no sensor noise, GREY 100 fps",
+    "px_per_mm": 1.7,
+    "resolution": [
+      640,
+      480
+    ],
+    "seed": 11,
+    "shooter": {
+      "aim_time_s": [
+        1.0,
+        1.2
+      ],
+      "approach_s": [
+        0.4,
+        0.5
+      ],
+      "breath_mm": 0.6,
+      "flinch_mm": 0.0,
+      "follow_through_s": 1.0,
+      "hold_sigma_mm": 1.5,
+      "off_target_s": [
+        1.7,
+        1.8
+      ],
+      "pulse_mm": 0.2,
+      "tremor_hz": 9.5,
+      "tremor_mm": 0.1
+    },
+    "shots": {
+      "count": 10,
+      "fire_mode": "dry",
+      "recoil": false
+    },
+    "target_id": "issf_10m_air_pistol"
+  },
+  "notes": "",
+  "licence": "CC-BY-4.0"
+}

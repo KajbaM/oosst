@@ -7,10 +7,6 @@ After the post-shot window of a shot, the system SHALL hold the trace until the 
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `oosst-spec/docs/04-functional-requirements.md`
 
-#### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
-
 #### Scenario: Target loss re-arms the held trace
 - **WHEN** the post-shot window of shot 1 has ended, the camera then sees no target for 1600 ms with `trace.outside_hold_ms` = 1500, and the aim then comes back inside the canvas
 - **THEN** a new episode starts at the first sample after the return, and the next shot is accepted with its own trace
