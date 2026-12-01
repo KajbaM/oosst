@@ -8,7 +8,7 @@ Requirements for sessions. Migrated from `docs/design`. Narrative detail stays i
 ### Requirement: FR-SES-001 Sessions never start automatically
 The station SHALL create a session only when a client confirms the New session dialog (`POST /api/v1/session`) with a preset and overrides. A preset with `start: auto` SHALL start the session at that creation; any other preset SHALL wait in CREATED for Start.
 
-Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client creates a session with the default preset, and another client creates a session with the preset `issf_10m_ap_qualification`
@@ -29,7 +29,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/desi
 ### Requirement: FR-SES-002 Lifecycle CREATED / RUNNING / PAUSED / ENDED / RECOVERED (terminal)
 The session engine SHALL allow only the transitions of docs/12 §2 between CREATED, RUNNING, PAUSED, ENDED and RECOVERED. Cancel SHALL be possible only from CREATED. Discard SHALL need a confirmation and SHALL delete the session only after a 10 s undo window.
 
-Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends End or Resume in CREATED, Start or Cancel in RUNNING, or Pause in PAUSED
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-003 Pause rejects shots (reason paused) and stops the session and phase…
 While a session is paused, the engine SHALL reject each shot with the reason `paused` and SHALL stop the session active time and the phase timer. The setting `session.pause_stops_timer` false, or the preset, SHALL keep the phase timer running.
 
-Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 10 m air pistol qualification is paused at 100 s of the match phase for 3600 s, and a shot arrives while it is paused
@@ -67,7 +67,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-004 End-of-session summary
 When a session ends, the Live view SHALL show the End of session summary with the totals per shot kind, the group statistics and the metric averages. Discard in the summary SHALL show a toast with Undo for 10 s.
 
-Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a free-training session with 10 shots ends, the user selects Discard session in the summary and then Undo discard in the toast "Session discarded" (E2E-01)
@@ -80,7 +80,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-005 Shot kinds and statuses, the out_of_window flag with the phase policy…
 The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero` or `reject`). In free training the sighter toggle SHALL mark the next shots as sighters.
 
-Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 25 m precision stage gets a shot at 190 s before the series window opens, with the policy `flag`, `zero` or `reject`
@@ -101,7 +101,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The engine SHALL soft-delete the last valid shot on Undo, delete any shot on Delete and give a deleted shot back on Restore, with an audit entry for each change. Deleted shots SHALL have no display number, and the later shots SHALL be renumbered.
 
-Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a free-training session has 12 shots, the user deletes shot 3, presses Undo and then restores shot 3
@@ -126,7 +126,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-007 Series assignment and series totals
 The engine SHALL give each shot a `series_index`: one series per window in windowed phases, else `floor((n−1)/series_size) + 1` over the valid shots of the phase. The engine SHALL make one series row with the totals for each series.
 
-Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 10 m air pistol qualification gets 60 match shots after the sighting phase
@@ -143,7 +143,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-009 Crash recovery (RECOVERED status, no shot loss)
 After a crash, the station SHALL give the interrupted session the status `recovered` at the next start and SHALL keep every shot that it published before the crash.
 
-Priority: M (Must) · Milestone: M4 · Ref: 14 §10 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 14 §10 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station process is killed with SIGKILL during a simulator session, in three rounds, and the station starts again
@@ -152,7 +152,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 14 §10 · Origin: `docs/design/04-f
 ### Requirement: FR-SES-010 Session timer showing active time
 The Live view SHALL show the session time as the active time from the core (`elapsed_us`), which does not include pauses.
 
-Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user pauses a running session for 1.5 s and then resumes it (E2E-05)
@@ -165,7 +165,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-008 Session title, notes, tags and conditions
 The system SHALL satisfy this requirement: Session title, notes, tags and conditions.
 
-Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Metadata at session start
 - **WHEN** the user enters a title, notes, tags and conditions in the New session dialog and starts the session
@@ -186,7 +186,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/design/04-
 ### Requirement: FR-SES-011 Change a shot's kind after the fact (audit)
 The system SHALL satisfy this requirement: Change a shot's kind after the fact (audit).
 
-Priority: S (Should) · Milestone: M7 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Sighter to match during a session
 - **WHEN** the user changes a sighter to a match shot in the shot detail drawer

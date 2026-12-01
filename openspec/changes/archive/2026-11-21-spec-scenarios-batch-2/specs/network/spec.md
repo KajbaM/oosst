@@ -3,7 +3,7 @@
 ### Requirement: FR-NET-002 WebSocket protocol with per-client sequence-numbered channels, replay…
 The station SHALL number the messages of each WebSocket channel with its own sequence, SHALL send each client the same sequence, SHALL replay missed messages from a buffer on resume, and SHALL report each lost range with an explicit `gap` message.
 
-Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** two clients receive the `aim` channel at different read rates
@@ -44,7 +44,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-NET-009 Origin check on WebSocket upgrades and state-changing requests
 The station SHALL refuse with 403 each request whose `Host` header does not name the station, and each WebSocket upgrade or state-changing request whose `Origin` is not the station origin or a configured origin.
 
-Priority: M (Must) · Milestone: M4 · Ref: 14 §9 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 14 §9 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a request has `Host` `attacker.example`, or a `POST` or a WebSocket upgrade has `Origin` `http://evil.example`
@@ -65,7 +65,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 14 §9 · Origin: `docs/design/04-fu
 ### Requirement: FR-NET-005 Client–station clock sync (ping/pong)
 The station SHALL answer each `ping` with a `pong` that has the client time and the station receive and send times, and SHALL store the latency report `client.perf` of each client in the diagnostics.
 
-Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends `ping` with an id and `t0`

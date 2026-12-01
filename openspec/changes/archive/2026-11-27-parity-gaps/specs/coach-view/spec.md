@@ -3,7 +3,7 @@
 ### Requirement: FR-COACH-003 Composite with scopes and overlays (MPI, enclosing circle, ES, R50)
 The Composite view SHALL show the shots of a selected scope (a series, the session or a custom selection) with the MPI, the enclosing circle, the extreme spread and the R50 as overlays, computed by the core.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user opens the Composite tab, selects the scope "Session" and turns on the MPI, enclosing circle, extreme spread and R50 overlays

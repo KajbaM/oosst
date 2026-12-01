@@ -30,8 +30,8 @@ This folder is the narrative specification of OOSST. Everything learned from fiv
 | 01 | [Glossary](01-glossary.md) | Shooting, analysis and system terms |
 | 02 | [Legacy analysis and lessons](02-legacy-analysis-and-lessons.md) | What the five prototypes did, their defects, what to keep |
 | 03 | [analysis feature parity](03-analysis-feature-set.md) | Analysis feature inventory mapped to OOSST requirements |
-| 04 | [Functional requirements](04-functional-requirements.md) | All FR-* requirements with priority and milestone |
-| 05 | [Non-functional requirements](05-non-functional-requirements.md) | Performance, latency, accuracy, reliability, portability, security |
+| 04 | [Functional requirements](../archive/04-functional-requirements.md) | All FR-* requirements with priority and milestone |
+| 05 | [Non-functional requirements](../archive/05-non-functional-requirements.md) | Performance, latency, accuracy, reliability, portability, security |
 | 06 | [Hardware and physical setup](06-hardware-and-physical-setup.md) | Camera, lens/FOV maths, mounting, target printing and heights, lighting, mic, PC |
 | 07 | [Targets and scoring](07-targets-and-scoring.md) | Official ISSF target tables, scoring algorithm (integer/decimal/X), test vectors |
 | 08 | [Vision pipeline](08-vision-pipeline.md) | Capture contract, detectors D1–D4, fusion, gating (no spikes or gaps), episodes |

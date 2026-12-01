@@ -8,7 +8,7 @@ Requirements for nfr installability. Migrated from `docs/design`. Narrative deta
 ### Requirement: NFR-INST-001 One download per OS
 Each supported OS SHALL have one download that runs the station. The portable variant SHALL run without admin rights. The station SHALL need no runtime dependency other than a browser.
 
-Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask package linux` builds the Linux artifacts (`xtask/src/package.rs`; `nfr_inst_007_debian_metadata`, `nfr_port_001_deb_needs_glibc_2_35_only`)
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/design/05
 ### Requirement: NFR-INST-002 Starting the app opens the UI in the default browser automatically
 The station SHALL open its local URL in the default browser when it is ready, unless `--no-open` is given, and SHALL print the URL on the console.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user starts `oosst-station` without options
@@ -42,7 +42,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-INST-003 All data lives in one data directory (16-data-model-and-storage.md §2)
 The station SHALL keep all its data in one data directory (`16-data-model-and-storage.md` §2): on Linux `$XDG_DATA_HOME/oosst/`, with the library `oosst.db` and the `backups/` folder next to it. Portable mode SHALL keep everything next to the executable.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station starts with `XDG_DATA_HOME` set to a folder and without `OOSST_HISTORY_PATH` (`crates/oosst-station/tests/calibration_wizard.rs`, `start_with_default_library` in `crates/oosst-station/tests/common/mod.rs`)
@@ -59,7 +59,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-INST-004 Updates are manual (download new version)
 The station SHALL have no automatic update function: the user installs a new version. A new version SHALL back up and migrate an older library automatically when it opens it.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a new station version opens a library of an older schema version
@@ -72,7 +72,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-INST-005 Linux
 On Linux the station SHALL check if the user is a member of the `video` and `audio` groups, and SHALL show the missing groups with the command that adds them.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station process on Linux is not a member of the `video` and `audio` groups of `/etc/group`

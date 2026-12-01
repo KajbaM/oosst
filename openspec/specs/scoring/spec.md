@@ -8,7 +8,7 @@ Requirements for scoring. Migrated from `docs/design`. Narrative detail stays in
 ### Requirement: FR-SCO-001 Load and validate target definitions (built-in JSON plus custom)
 The core SHALL load each target definition, built-in or custom, in the format `oosst.target.v1`, and SHALL refuse a definition that breaks a validation rule of docs/07 §3 with an error that names the field.
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core loads the five built-in targets, and custom targets with ring scores that do not decrease, ring diameters that do not increase, a black diameter of 0 mm, the gauging `sideways`, a projectile diameter of 0 mm or `decimal.max_tenths` 110
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-SCO-002 Integer scoring with outward/inward gauging in integer µm
 The core SHALL give the integer score `max{ n : d_um ≤ S_n }`, or 0 outside the outermost ring, from the shot distance and the ring radii in integer micrometres, with `S_n = R_n + r_p` for outward gauging and `S_n = R_n − r_p` for inward gauging.
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §4.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core scores the vectors of `data/scoring-test-vectors.json` on the 10 m air rifle target with a 4.5 mm pellet
@@ -42,7 +42,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.1 · Origin: `docs/design/04-
 ### Requirement: FR-SCO-003 Decimal scoring (linear and per-band models), truncated and capped
 The core SHALL give the decimal score in integer tenths with the `linear`, `per_band` or `equal_tenths_of_10band` model of docs/07 §4.2–4.3, truncated (never rounded), capped at `decimal.max_tenths`, and 0 for a miss. The core SHALL refuse coordinates that are not finite.
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §4.2–4.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §4.2–4.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core scores the vectors of `data/scoring-test-vectors.json` (`linear` model)
@@ -63,7 +63,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.2–4.3 · Origin: `docs/desi
 ### Requirement: FR-SCO-004 Inner-ten rules touch, shot_out and decimal_threshold
 The core SHALL set the inner-ten flag only for an integer score of 10, with the rule of the target: `touch` (d ≤ R_inner + r_p), `shot_out` (d ≤ r_p − R_dot) or `decimal_threshold` (tenths ≥ `threshold_tenths`).
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §4.4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §4.4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core scores the inner-ten vectors with the default projectiles
@@ -80,7 +80,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.4 · Origin: `docs/design/04-
 ### Requirement: FR-SCO-005 Integer and decimal totals per kind, series, phase and session…
 The core SHALL sum the counted values (`counted_int`, `counted_tenths`) of the shots into integer totals and integer-tenths totals per shot kind, per series, per phase and for the session.
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 10 m air rifle qualification has the sighter 10.4 and the match shots 10.9, 10.1 and 9.8
@@ -97,7 +97,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/design/04-
 ### Requirement: FR-SCO-006 Projectile-diameter override per discipline or equipment (for example…
 The station SHALL score each shot with the effective projectile diameter: the session override, else the equipment override, else the discipline value, else the default of the target. The station SHALL ignore an override that is not a positive number.
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a camera shot is 8.3 mm from the centre of the 10 m air pistol target, once with the default 4.5 mm pellet and once with the session override 5.6 mm
@@ -114,7 +114,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-SCO-009 Automatic rescoring after recalibration or scoring-model change
 After a recalibration or a shot correction, the station SHALL rescore each moved shot with the core, derive the counted values, totals and metrics again, and write an audit entry. After a scoring-model change (`computed_with` differs from the core version), the station SHALL recompute each ended and recovered session.
 
-Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user corrects shot 12 of an ended session of 12 shots (1 mm right, 10.8 each) with the scope "session" (`crates/oosst-station/src/history/correction.rs`)
@@ -135,7 +135,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-SCO-010 Both integer and decimal values stored for every shot
 The station SHALL store the integer score and the decimal score in tenths for every shot. Each browser SHALL select its own score display, decimal or integer, stored in `oosst.v1.view.live.score_mode`.
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the live view shows a series with the shots 10.4 and 10.6 and the user presses D
@@ -148,7 +148,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-SCO-008 Custom target editor with validation and live preview
 The system SHALL let the user make, change, delete, import and export custom targets in an editor that validates each change with the core and shows a live preview. Built-in targets SHALL stay read-only; the user copies a built-in target to change it.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Copy a built-in target
 - **WHEN** the user selects Copy on the 10 m Air Pistol row, enters the name "Club pistol" and saves

@@ -3,7 +3,7 @@
 ### Requirement: FR-SCO-006 Projectile-diameter override per discipline or equipment (for example…
 The system SHALL satisfy this requirement: Projectile-diameter override per discipline or equipment (for example centre fire).
 
-Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

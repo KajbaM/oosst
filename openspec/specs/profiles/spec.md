@@ -8,7 +8,7 @@ Requirements for profiles. Migrated from `docs/design`. Narrative detail stays i
 ### Requirement: FR-PRO-001 Shooter profiles (create, edit, archive)
 The station SHALL let the user create, edit, archive and restore shooter profiles over `/api/v1/shooters` and in Settings → Profiles, and SHALL keep archived shooters out of the default list.
 
-Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends `POST /api/v1/shooters` with a name, then `PATCH /api/v1/shooters/{id}` with `archived` true, then `PATCH` with `archived` false
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/design/04-
 ### Requirement: FR-PRO-002 Equipment profiles (camera, detection, audio, fingerprints,…
 The station SHALL store equipment profiles with the camera identity, mode and control values, the detection settings, the audio settings, the fingerprints and the projectile override, and SHALL apply the current profile to each new session.
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** two equipment profiles have different camera exposure, `d1.threshold` and `audio.refractory_ms`, and a client makes each profile current with `PUT /api/v1/equipment/current` before it starts a session
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/design/04-
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
 The Live view SHALL show a readiness checklist when no session runs: camera, microphone, calibration of the target and disk space, each `ok`, `warn` or `fail`. The station SHALL decide each item. An item that is not ready SHALL tell the next step and link to the settings.
 
-Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a station with the simulated camera and microphone and a new library answers `GET /api/v1/readiness?target_id=issf_10m_air_pistol` (`crates/oosst-station/tests/readiness.rs`)

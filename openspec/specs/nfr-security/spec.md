@@ -8,7 +8,7 @@ Requirements for nfr security. Migrated from `docs/design`. Narrative detail sta
 ### Requirement: NFR-SEC-001 The station binds to localhost by default
 The station SHALL listen on `127.0.0.1` only while `network.lan_enabled` is false, which is the default. LAN access SHALL be opt-in. A remote client SHALL pair to get a token with the role `coach` or `viewer`, and SHALL never get the role `owner`.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station starts with the default settings
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-SEC-002 No outbound network traffic
 The product SHALL open no outbound network connection. It SHALL send no telemetry and SHALL have no update check. The only packets that the station sends without a request are the mDNS advertisements while LAN access and mDNS are on.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station runs
@@ -42,7 +42,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-SEC-003 All API inputs are validated (schemas)
 The station SHALL validate each API input and refuse an invalid input with 400 `invalid_args` and no change. An API input SHALL not name a file path on the station. Each answer SHALL have a strict Content-Security-Policy: `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'` and no `'unsafe-eval'`.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station answers a request, and the browser opens the Live, Coach, Settings, History, Tools and Diagnostics views and the help (`crates/oosst-station/src/security.rs`, `web/e2e/csp.spec.ts`)
@@ -59,7 +59,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-SEC-004 Client tokens are stored hashed and can be revoked
 The station SHALL store only the SHA-256 hash of each client token, and SHALL refuse a token at once after the owner revokes the client.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a remote client pairs with the correct PIN and gets a client token
@@ -72,7 +72,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-SEC-005 Dependency vulnerability and licence audit in CI
 CI SHALL fail when a Rust crate has a known vulnerability, is yanked, or has a licence outside the `deny.toml` allow list (`cargo deny check`). CI SHALL fail when a production web package has a known vulnerability (`npm audit --omit=dev`) or a licence outside the same allow list.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the CI workflow runs on Linux (`.github/workflows/ci.yml`)
@@ -85,7 +85,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-SEC-006 Physiological data (future) is excluded from exports unless the user…
 Exports SHALL leave out the streams of physiology kinds (heart rate, RR, ECG, respiration) unless the user opts in. The `.oosst` export SHALL include them only with `include_physiology=true`.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a stored session has an `aim.v1` stream and an `hr.bpm.v1` stream, and the station exports it as `.oosst` with and without `include_physiology=true` (`crates/oosst-station/tests/session_archive.rs`)

@@ -8,7 +8,7 @@ Requirements for nfr performance. Migrated from `docs/design`. Narrative detail 
 ### Requirement: NFR-PERF-001 Sustain the camera's frame rate up to 250 fps at 640×480 in track…
 The station SHALL sustain the camera frame rate up to 250 fps at 640×480 in track mode with 0 pipeline drops over 10 minutes on the reference laptop. A simulated MJPEG camera at 250 fps SHALL run with 0 pipeline drops for the soak duration.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the nightly workflow runs the ignored test `nfr_rel_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` (MJPEG 640×480) at 250 fps with 2 WebSocket clients
@@ -17,7 +17,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-PERF-002 Vision processing per frame (track mode, cascade)
 Vision processing per frame in track mode with the cascade, including the MJPEG luma decode, SHALL take p50 ≤ 1.5 ms and p95 ≤ 2.5 ms on the reference laptop. `cargo xtask bench` SHALL check each `08` §9 stage against its budget scaled by the calibration factor.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask bench` runs `crates/oosst-core/benches/budgets.rs` in release (on demand and in the nightly workflow)
@@ -34,7 +34,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-PERF-003 Total station CPU ≤ 35 % of one core at 100 fps (MJPEG 640×480, audio…
 The station process SHALL use at most 35 % of one core at 100 fps (MJPEG 640×480, audio on, 2 connected clients, preview off).
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the nightly release run replays a 20 s MJPEG 640×480 dataset at 100 fps with audio through the live pipeline (`crates/oosst-station/tests/cpu.rs`)
@@ -43,7 +43,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-PERF-004 Station resident memory ≤ 300 MB in steady state
 The station SHALL keep its resident memory at or below 300 MB in steady state. The resident memory SHALL grow by 50 MB or less over a 2-hour session.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the soak (`crates/oosst-station/tests/soak.rs`) runs a simulated camera session at 250 fps with two clients, after a warm-up
@@ -56,7 +56,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-PERF-005 UI live-target rendering ≤ 4 ms per frame at 60 Hz on the reference…
 UI live-target rendering SHALL take ≤ 4 ms per frame at 60 Hz on the reference laptop, and SHALL give ≥ 30 fps on a 2019-class tablet. The trace layer SHALL append new points without a redraw of the whole trace in most frames.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the browser test streams 4 s of 100 Hz aim samples in real time to the live view (`web/e2e/ui.spec.ts`)
@@ -65,7 +65,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-PERF-006 Station start to "ready" (UI reachable, devices opened) ≤ 5 s,…
 The station SHALL be ready within 5 s of its start, excluding slow camera firmware initialisation. Ready means that the UI answers, the microphone runs, and the camera of a camera session started at once is connected.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station binary starts with `--simulate testdata/scenarios/basic_ap10.json`, and a camera session starts as soon as `GET /` answers (`crates/oosst-station/tests/startup.rs`)
@@ -74,7 +74,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-PERF-007 Open a 90-minute session in Replay (summary, shots, first trace) ≤ 2 s
 The station SHALL answer the reads that open a 90-minute session in Replay (session detail, shot rows with metrics, first shot with its trace) in 2 s or less in total.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the library holds a session with 90 minutes of 100 Hz samples and 60 shots, one per 90 s episode (`crates/oosst-station/src/history/tests.rs`)
@@ -83,7 +83,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-PERF-008 WASM core bundle ≤ 1.5 MB (gzip)
 The WASM core bundle SHALL be at most 1.5 MB with gzip. The UI SHALL load in 2 s or less from the station on localhost.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `web/src/bundleSize.test.ts` compresses `web/pkg/oosst_wasm_bg.wasm` with gzip

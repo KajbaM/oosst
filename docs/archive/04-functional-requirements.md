@@ -2,6 +2,8 @@
 
 > **Moved.** Requirements live in `openspec/specs/<capability>/spec.md` (milestones M0–M6) and `openspec/changes/<milestone>/specs/` (M7 and later). This table is a frozen snapshot from 2026-11-09. Do not edit it. Edit OpenSpec instead.
 
+> **Archived (2026-12-01).** This file is in `docs/archive/` and is not maintained. `openspec/specs/` holds the normative requirements. `cargo xtask ci` checks that each FR and NFR id in this file has a requirement in `openspec/specs/` or in an open change.
+
 Each requirement has an id `FR-<AREA>-NNN`, a priority (**M** Must for v1.0, **S** Should, **C** Could or later), a target milestone (`20-roadmap-and-milestones.md`) and a reference to the section of the spec that defines the details. Tests reference these ids (`19-testing-and-quality.md` §5).
 
 ---

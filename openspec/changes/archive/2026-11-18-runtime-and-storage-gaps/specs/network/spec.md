@@ -3,7 +3,7 @@
 ### Requirement: FR-NET-002 WebSocket protocol with per-client sequence-numbered channels, replay…
 The system SHALL satisfy this requirement: WebSocket protocol with per-client sequence-numbered channels, replay buffers and explicit gaps.
 
-Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-NET-005 Client–station clock sync (ping/pong)
 The system SHALL satisfy this requirement: Client–station clock sync (ping/pong). End-to-end latency reporting (`client.perf`).
 
-Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 17 §3.8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

@@ -3,7 +3,7 @@
 ### Requirement: NFR-USA-002 The Live view in Distance mode is readable at 3 m
 The Live view in Distance mode SHALL be readable at 3 m. The last score SHALL use digits of 72 px or larger on a 15″ 1080p screen.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the last shot is 10.5 on a 1600 × 900 screen and the user presses F2
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-USA-003 All main actions are reachable by keyboard
 The main actions SHALL be reachable by keyboard: the Tab key SHALL reach each view tab with a visible focus ring, and the session, target, replay and view actions SHALL have keyboard shortcuts. The user SHALL be able to change each shortcut, and the UI SHALL list the shortcuts.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses Tab in the Live view until the Settings tab has the focus, and then presses Enter
@@ -33,7 +33,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-USA-006 Touch-friendly coach UI (hit targets ≥ 44 px) on tablets
 On a touch screen (`pointer: coarse`), each interactive control of the Coach view SHALL have a hit target of 44 px or more in width and height.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the Coach view opens with all 11 panels and the shot drawer on a touch device at 1024 × 768, 768 × 1024, 1180 × 820 and 820 × 1180

@@ -3,7 +3,7 @@
 ### Requirement: FR-CAL-003 Image-quality assistant
 The station SHALL measure the tracked circle: the 10–90 % edge width (target below 2 px), the contrast (median background − median black) / 255 (target above 0.35) and the blur at 50 mm/s for the exposure (target 0.1 mm or less). The wizard image-quality step SHALL show these checks and the frame rate check, with advice.
 
-Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core measures synthetic frames with a Gaussian edge blur σ of 0, 0.5, 0.7, 1.0 and 1.5 px (`crates/oosst-core/src/vision/quality.rs`)

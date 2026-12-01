@@ -3,7 +3,7 @@
 ### Requirement: FR-EXT-002 Source-adapter interface used by all inputs (camera, audio, simulator)
 The system SHALL satisfy this requirement: Source-adapter interface used by all inputs (camera, audio, simulator).
 
-Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

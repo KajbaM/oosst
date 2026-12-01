@@ -3,7 +3,7 @@
 ### Requirement: FR-NET-008 REST API per 17 §4
 The station SHALL serve the REST API of `17` §4 under `/api/v1`. A client that is not on the loopback address SHALL need a client token, except for the public routes (UI files, `GET /api/v1/info`, pairing). Each error SHALL use the matching HTTP status and the body `{"error":{"code","message","details"}}`.
 
-Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends invalid shooter bodies to `POST /api/v1/shooters`, and asks for an unknown shooter id (`crates/oosst-station/tests/shooters_api.rs`)

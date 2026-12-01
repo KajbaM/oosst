@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-006 Scoring, metrics, trace and display pages
 The Settings page SHALL have the scoring and metrics settings, and the target view SHALL have the trace and display settings: the metric and analysis parameters, the shot marker, the trace heading and the theme.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Metrics settings form
 - **WHEN** the user opens the Settings page

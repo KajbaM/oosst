@@ -3,7 +3,7 @@
 ### Requirement: FR-UI-003 Configurable keyboard shortcuts and a help overlay
 The system SHALL satisfy this requirement: Configurable keyboard shortcuts and a help overlay.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The system SHALL satisfy this requirement: Complete i18n catalogue for English. No hard-coded strings.
 
-Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

@@ -3,7 +3,7 @@
 ### Requirement: FR-DATA-004 Exports
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Shots CSV has one row per shot with the docs/16 columns
 - **WHEN** the user exports the shots CSV of a saved session with 5 shots, one of them deleted

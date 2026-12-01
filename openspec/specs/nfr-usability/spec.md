@@ -8,7 +8,7 @@ Requirements for nfr usability. Migrated from `docs/design`. Narrative detail st
 ### Requirement: NFR-USA-001 A first-time user completes hardware setup and calibration with the…
 The system SHALL satisfy this requirement: A first-time user completes hardware setup and calibration with the wizards in ≤ 20 minutes, without reading external documentation.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: First setup by a new user
 - **WHEN** a person who has not used OOSST connects the camera and the microphone and completes the calibration wizard with the in-app texts only (`RELEASING.md`, check "First setup")
@@ -17,7 +17,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-USA-002 The Live view in Distance mode is readable at 3 m
 The Live view in Distance mode SHALL be readable at 3 m. The last score SHALL use digits of 72 px or larger on a 15″ 1080p screen.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the last shot is 10.5 on a 1600 × 900 screen and the user presses F2
@@ -30,7 +30,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-USA-003 All main actions are reachable by keyboard
 The main actions SHALL be reachable by keyboard: the Tab key SHALL reach each view tab with a visible focus ring, and the session, target, replay and view actions SHALL have keyboard shortcuts. The user SHALL be able to change each shortcut, and the UI SHALL list the shortcuts.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses Tab in the Live view until the Settings tab has the focus, and then presses Enter
@@ -47,7 +47,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-USA-004 WCAG 2.1 AA contrast
 The UI SHALL meet the WCAG 2.1 AA contrast: a text colour has a contrast of at least 4.5:1 to its background in the dark and the light theme. A colour-vision-safe palette (`display.palette` `cvd_safe`, the Okabe–Ito colours without black) SHALL be available for every colour-coded visualisation.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the test computes the WCAG contrast of the text tokens `--n-90`, `--muted`, `--soft`, `--paper`, `--lime` and `--orange` on their background tokens in the dark and the light theme of `theme.css` (`web/src/themeTokens.test.ts`)
@@ -64,7 +64,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-USA-005 Every error message says what happened and what to do next
 Each error message SHALL say what happened and what the user can do next. No failure SHALL be silent: the station SHALL report a device loss, a storage failure and a refused file to the user.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the camera link is lost with an error, the microphone link is lost, or the camera delivers 25.0 of 50 fps (`web/src/deviceBanners.test.ts`)
@@ -81,7 +81,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-USA-006 Touch-friendly coach UI (hit targets ≥ 44 px) on tablets
 On a touch screen (`pointer: coarse`), each interactive control of the Coach view SHALL have a hit target of 44 px or more in width and height.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the Coach view opens with all 11 panels and the shot drawer on a touch device at 1024 × 768, 768 × 1024, 1180 × 820 and 820 × 1180

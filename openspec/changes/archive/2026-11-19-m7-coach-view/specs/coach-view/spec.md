@@ -3,7 +3,7 @@
 ### Requirement: FR-COACH-001 Configurable panel grid with Tablet and Wide presets, saved per client
 The system SHALL satisfy this requirement: Configurable panel grid with Tablet and Wide presets, saved per client.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Layout presets
 - **WHEN** the user selects the layout preset "Tablet" or "Wide" in the Coach view
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-
 ### Requirement: FR-COACH-002 Camera preview with vector overlays and debug modes, streamed only…
 The system SHALL satisfy this requirement: Camera preview with vector overlays and debug modes, streamed only while visible.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Preview with overlay
 - **WHEN** the camera preview panel is visible during a camera session
@@ -33,7 +33,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-
 ### Requirement: FR-COACH-004 Live distance and speed graphs for the current episode
 The system SHALL satisfy this requirement: Live distance and speed graphs for the current episode.
 
-Priority: S (Should) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Graphs with reference lines
 - **WHEN** an aiming episode runs and the live graphs panel is visible
@@ -46,7 +46,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/0
 ### Requirement: FR-COACH-005 Notes and quick tags on shots or times
 The system SHALL satisfy this requirement: Notes and quick tags on shots or times.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Quick tag on the selected shot
 - **WHEN** the user selects shot 7 and presses the quick tag "flinch"
@@ -67,7 +67,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-
 ### Requirement: FR-COACH-006 Sound event log panel with promote and reject
 The system SHALL satisfy this requirement: Sound event log panel with promote and reject.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Log rows
 - **WHEN** the sound event log panel is visible during a session
@@ -84,7 +84,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-
 ### Requirement: FR-COACH-007 Shot detail drawer
 The system SHALL satisfy this requirement: Shot detail drawer.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Open the drawer
 - **WHEN** the user selects a row of the shot table in the Coach view
@@ -97,7 +97,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-
 ### Requirement: FR-COACH-008 Calibration panel, including last-shot click correction with scope
 The system SHALL satisfy this requirement: Calibration panel, including last-shot click correction with scope.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Last-shot correction with scope
 - **WHEN** the user clicks the true position of the last shot on the panel target with the scope "current series"

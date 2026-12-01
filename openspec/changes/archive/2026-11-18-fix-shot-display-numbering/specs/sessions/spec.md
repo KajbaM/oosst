@@ -3,7 +3,7 @@
 ### Requirement: FR-SES-006 Undo, restore and delete with audit
 The system SHALL satisfy this requirement: Undo, restore and delete with audit. Display renumbering.
 
-Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -28,7 +28,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-SES-007 Series assignment and series totals
 The system SHALL satisfy this requirement: Series assignment and series totals.
 
-Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

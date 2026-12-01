@@ -3,7 +3,7 @@
 ### Requirement: NFR-DATA-002 Within a major version, newer apps read older .oosst files
 Within a major version, the station SHALL read an older `.oosst` file or library: it SHALL migrate it to the current schema version without data loss. The station SHALL refuse a file, a library or a stream chunk of a newer version without a change, with a message that tells the user to install a newer station or update OOSST.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the version-1 library fixture; a `.oosst` file has the same schema and the same migrations (`crates/oosst-station/src/history/tests.rs`)

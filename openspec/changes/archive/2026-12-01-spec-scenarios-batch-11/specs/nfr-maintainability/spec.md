@@ -3,7 +3,7 @@
 ### Requirement: NFR-MAIN-004 CI on Windows and Linux runs every gate on every pull request
 CI SHALL run every gate (the Rust gates, the web gates and the Playwright suite) on Windows and Linux for every pull request. A failed gate SHALL block the merge.
 
-Priority: M (Must) · Milestone: - · Ref: 19 §1 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 19 §1 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the test reads `.github/workflows/ci.yml` (`xtask/src/release.rs`, `nfr_main_004_ci_runs_every_gate_on_windows_and_linux_for_pull_requests`)

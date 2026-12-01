@@ -3,7 +3,7 @@
 ### Requirement: FR-DATA-001 SQLite library with versioned schema and tested migrations
 The station SHALL keep the library in one SQLite database with `PRAGMA application_id` `0x4F4F5354` and the schema version in `PRAGMA user_version`, SHALL migrate an older library forward in one transaction per version after a pre-migration backup, and SHALL refuse an unrelated or newer database without a change.
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the version-1 fixture library of the first release
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-002 Continuous persistence
 The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms).
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station process is killed with SIGKILL while a simulator session records, and the station starts again
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-003 Stream kinds aim.v1, audio.env.v1 and sys.perf.v1 stored in chunks
 The station SHALL store the `aim.v1`, `audio.env.v1` and `sys.perf.v1` streams of a session as `stream_chunk` rows in the binary chunk format of docs/16 §5, each chunk shorter than 1 s.
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a running session stores 3 s of aim samples with a gap break and a new episode
@@ -54,7 +54,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-007 Recompute job for derived data, with a version stamp
 The station SHALL re-derive the scores, counted values, totals and shot metrics of an ended stored session from its stored inputs with `POST /api/v1/sessions/{id}/recompute`, and SHALL stamp the result with the core version in `computed_with`.
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client starts the recompute job for an ended session with a stored score that the current core computes differently

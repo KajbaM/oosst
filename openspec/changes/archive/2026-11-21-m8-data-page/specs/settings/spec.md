@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-009 Data page (location, backups, export/import, delete)
 The Settings page SHALL have a Data section with the library location and size, the backups (automatic daily backups, 7 kept, a manual backup and a restore), the settings and session file transfers, and the deletion of all sessions after a confirmation.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Location and backups
 - **WHEN** the owner opens Settings → Data

@@ -3,7 +3,7 @@
 ### Requirement: FR-TRK-001 Aiming state machine NO_TARGET / TRACKING / HOLD_LOST
 The system SHALL satisfy this requirement: Aiming state machine NO_TARGET / TRACKING / HOLD_LOST.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

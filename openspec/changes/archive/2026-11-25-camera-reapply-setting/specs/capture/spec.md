@@ -3,7 +3,7 @@
 ### Requirement: FR-CAP-007 Persist control values in the equipment profile
 The station SHALL store the camera control values in the current equipment profile, and SHALL not store buttons. On every camera (re)open and at session start it SHALL apply the stored values of the current profile in a defined order: automatic-mode controls first, then the other controls, each group in id order. A control change SHALL go into the current profile only.
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §4.7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** Brightness 200, Auto Exposure 1 and exposure 20 are set on the simulated camera, "Restore Defaults" is pressed, and the device then loses its values (`crates/oosst-station/src/camera/devices.rs`)

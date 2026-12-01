@@ -3,7 +3,7 @@
 ### Requirement: NFR-INST-001 One download per OS
 Each supported OS SHALL have one download that runs the station. The portable variant SHALL run without admin rights. The station SHALL need no runtime dependency other than a browser.
 
-Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask package linux` builds the Linux artifacts (`xtask/src/package.rs`; `nfr_inst_007_debian_metadata`, `nfr_port_001_deb_needs_glibc_2_35_only`)

@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-001 Settings UI validated by the served JSON Schema
 The system SHALL satisfy this requirement: Settings UI validated by the served JSON Schema. Every key wired (coverage test).
 
-Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

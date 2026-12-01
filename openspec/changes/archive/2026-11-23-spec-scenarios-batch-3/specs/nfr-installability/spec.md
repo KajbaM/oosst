@@ -3,7 +3,7 @@
 ### Requirement: NFR-INST-002 Starting the app opens the UI in the default browser automatically
 The station SHALL open its local URL in the default browser when it is ready, unless `--no-open` is given, and SHALL print the URL on the console.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user starts `oosst-station` without options
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-INST-004 Updates are manual (download new version)
 The station SHALL have no automatic update function: the user installs a new version. A new version SHALL back up and migrate an older library automatically when it opens it.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a new station version opens a library of an older schema version
@@ -33,7 +33,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-INST-005 Linux
 On Linux the station SHALL check if the user is a member of the `video` and `audio` groups, and SHALL show the missing groups with the command that adds them.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station process on Linux is not a member of the `video` and `audio` groups of `/etc/group`

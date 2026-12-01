@@ -3,7 +3,7 @@
 ### Requirement: FR-MET-005 Series and session aggregates (mean, SD) of every metric
 The core SHALL give, for the session, for each series and for each phase, the number of shots, the mean and the sample SD of every finite numeric metric of the shots, and the count of shots per ring. The History statistics SHALL show them.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Series metric aggregates
 - **WHEN** series 1 has shots with `aiming_time_s` 4, 6 and 8, and series 2 has shots with `aiming_time_s` 5 and 7
@@ -24,7 +24,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-MET-007 Sequence and trend analysis (moving average, first vs second half, by…
 The core SHALL give, for the score and for any metric, the values versus the shot number with a trailing moving average (`analysis.moving_average_window`, default 5), the cumulative average, and the first-half and second-half means. The statistics SHALL also split the shots by phase (FR-MET-005).
 
-Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Metric trend
 - **WHEN** the metric trend of `s1_mm_s` is computed for the values 10, 12, 14, 16, 18, 20 with a window of 5

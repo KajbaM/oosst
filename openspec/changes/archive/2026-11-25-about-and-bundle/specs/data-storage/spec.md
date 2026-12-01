@@ -3,7 +3,7 @@
 ### Requirement: FR-DATA-008 Diagnostics bundle export
 The owner SHALL download a diagnostics bundle: one JSON file with the station diagnostics, the about data (versions, licence) and the app and camera settings.
 
-Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the owner requests `GET /api/v1/diagnostics/bundle` (`crates/oosst-station/tests/about.rs`), or clicks "Download diagnostics bundle" in the Diagnostics view (`web/e2e/about.spec.ts`)

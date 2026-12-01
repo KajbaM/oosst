@@ -3,7 +3,7 @@
 ### Requirement: FR-REP-004 Overlay comparison of up to 10 shot traces aligned at the shot time
 History SHALL overlay the traces of up to 10 shots that the user selects, each in the window from −C to +`metrics.followthrough_ms` around its shot time, either moved so its shot point is at the target centre or in absolute coordinates. Each trace SHALL have its own colour, and a legend SHALL name the shots.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Compare three shots at the shot point
 - **WHEN** the user ticks shots 1, 2 and 4 in the History shot list and selects Compare with "At shot point"

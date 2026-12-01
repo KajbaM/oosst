@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-007 Profiles, targets and presets management pages
 The system SHALL satisfy this requirement: Profiles, targets and presets management pages.
 
-Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Profiles pages
 - **WHEN** the user opens Settings → Profiles

@@ -8,7 +8,7 @@ Requirements for nfr portability. Migrated from `docs/design`. Narrative detail 
 ### Requirement: NFR-PORT-001 Station runs on Windows 10/11 x64 and Linux x86-64 (Ubuntu 22.04+,…
 The station SHALL run on Windows 10/11 x64 and on Linux x86-64 (Ubuntu 22.04+, Debian 12+, Fedora 39+; glibc ≥ 2.35).
 
-Priority: M (Must) · Milestone: - · Ref: 15, 21 Q-PLAT-2 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 15, 21 Q-PLAT-2 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** CI builds and tests the station on `ubuntu-22.04` (glibc 2.35), and `cargo xtask package linux` writes the deb (`xtask/src/package.rs`, `nfr_port_001_deb_needs_glibc_2_35_only`)
@@ -21,7 +21,7 @@ Priority: M (Must) · Milestone: - · Ref: 15, 21 Q-PLAT-2 · Origin: `docs/desi
 ### Requirement: NFR-PORT-002 Station UI fully works in current Chrome and Edge (last 2 versions)
 The station UI SHALL fully work in the last 2 versions of Chrome and Edge. Viewing (live, replay) SHALL work in the current Firefox and Safari (iPadOS 17+).
 
-Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** CI runs the full Playwright suite with the `Desktop Chrome` device on Chromium (`web/playwright.config.ts`)
@@ -34,7 +34,7 @@ Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/design/
 ### Requirement: NFR-PORT-003 Any UVC camera with MJPEG, YUYV, GREY, NV12 or Y16 output works…
 The station SHALL get the luma plane of camera frames in the formats MJPEG, YUYV, GREY, NV12 and Y16 (`06-hardware-and-physical-setup.md`) through the one core luma extractor, and SHALL refuse a frame of another format with a clear message.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station decodes a V4L2 frame with the FourCC `MJPG`, `YUYV`, `GREY`, `NV12` or `Y16 `
@@ -47,7 +47,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-PORT-004 Linux arm64 and macOS builds are possible (no platform assumptions in…
 `oosst-core` SHALL have no platform assumption: it SHALL compile for `wasm32-unknown-unknown` and give the same results there as natively. The station SHALL keep platform code behind `cfg(target_os)`, with a fallback adapter for a platform without a native adapter. Linux arm64 and macOS are not release targets.
 
-Priority: C (Could) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: C (Could) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `cargo xtask ci` runs
@@ -64,7 +64,7 @@ Priority: C (Could) · Milestone: - · Origin: `docs/design/05-non-functional-re
 ### Requirement: NFR-PORT-005 Exported .oosst files open on any supported OS and, later, in…
 An exported `.oosst` file SHALL be a self-contained SQLite file that opens on each supported OS and, later, in the browser-only analysis mode. A station that imports it SHALL get the same session data: snapshot, target, shots, traces and metrics.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** station A exports a session with 3 simulated shots and station B, with another data folder, imports the file (`crates/oosst-station/tests/session_archive.rs`)

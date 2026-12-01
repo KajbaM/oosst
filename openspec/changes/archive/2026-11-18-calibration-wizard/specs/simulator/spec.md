@@ -3,7 +3,7 @@
 ### Requirement: FR-SIM-001 Scenario-driven simulator
 The system SHALL satisfy this requirement: Scenario-driven simulator: trajectory model, frame and audio synthesis, events and faults.
 
-Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

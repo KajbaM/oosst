@@ -3,7 +3,7 @@
 ### Requirement: FR-REP-006 Group and statistics tabs, with charts and correlation scatter
 History SHALL show, for the shots of the statistics scope, a histogram of the score or of any metric, a correlation scatter of any two metrics with the core regression line, r, p-value and n, the mean score per aiming-time bucket, and the time between shots against the score.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Correlation scatter
 - **WHEN** the user opens the Charts panel of a session with 10 valid shots that have metrics

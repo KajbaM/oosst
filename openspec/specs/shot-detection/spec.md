@@ -8,7 +8,7 @@ Requirements for shot detection. Migrated from `docs/design`. Narrative detail s
 ### Requirement: FR-SHOT-001 Onset detection
 The station SHALL detect sound candidates with the core onset detector: a 2nd-order Butterworth high-pass at `audio.hp_hz`, a peak envelope with τ = 5 ms, a noise floor that is the 20th percentile of 10 ms frames over 2 s, and a trigger at `max(audio.abs_threshold_db, nf_db + audio.snr_margin_db)`. Gaps in the sample index SHALL be filled or restart the detector, and SHALL be counted.
 
-Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 1000 Hz high-pass filters sines at 44.1 kHz and at 48 kHz
@@ -33,7 +33,7 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-SHOT-002 Sample-accurate onset refinement and the session-clock onset time
 The detector SHALL refine each onset to the first sample in [n_trig − 5 ms, n_peak] where |y| reaches `audio.onset_fraction` × the peak within 10 ms after the trigger. The station SHALL map the onset sample to the session clock with the audio clock model `t(n) = a + b·n`.
 
-Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a synthetic click with a 1 ms rise at −10 dBFS plays at a known sample in pink noise at −70 dBFS, at 44.1 kHz and at 48 kHz (AT-SHOT-01)
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-SHOT-003 Candidate feature extraction
 The detector SHALL compute the features of each candidate over [n0 − 5 ms, n0 + 60 ms]: `peak_db`, `rise_ms`, `decay_ms` (capped at the window end), `crest`, `bands_db` of 5 octave bands (a band above Nyquist is omitted), `centroid_hz`, `zcr` and `snr_db`. The spectrum SHALL be the power spectrum of the Hann-windowed, zero-padded window.
 
-Priority: M (Must) · Milestone: M3 · Ref: 09 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M3 · Ref: 09 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a 3 kHz tone of amplitude 0.5 with a 1 ms attack starts at the onset at 48 kHz, with a noise floor of −60 dBFS
@@ -67,7 +67,7 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-SHOT-004 Gates G1–G7, configurable per fire mode, with the first failing…
 The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL be switched on or off per fire mode (G7 default: dry off, air off, cartridge on). The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
 
-Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a candidate with a rise of 6 ms arrives while the session is paused and the aim is not on the target, in fire mode air
@@ -100,7 +100,7 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/design/04
 ### Requirement: FR-SHOT-006 Decision timing within NFR-LAT-004
 The station SHALL decide a candidate when an aim sample with `t ≥ t_shot` arrives (with G7 on: `t ≥ t_shot + shot.confirm_window_ms`), or at the timeout `t_shot + max(interp_max, confirm_window if G7) + 50 ms`. It SHALL send `shot.created` at the decision and `shot.updated` after the post-shot window.
 
-Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a candidate has `t_shot` 1 000 000 µs with `interp_max` 25 ms and a confirmation window of 60 ms
@@ -125,7 +125,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §5.2 · Origin: `docs/design/04-
 ### Requirement: FR-SHOT-007 Shot time = onset + A/V offset + per-fire-mode delay
 The station SHALL compute the shot time as `t_shot = t_onset + av_offset_us + shot.delay_us[fire_mode]` with the core function `shot_time_us`. The A/V offset SHALL come from the current calibration version of the session target, or from the app setting when the target has no version. The fire mode SHALL be the fire mode of the session.
 
-Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a dry-fire candidate arrives with `av_offset_us` 14 000 and `shot.delay_us.dry` 1000
@@ -142,7 +142,7 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §6.1 · Origin: `docs/design/04-
 ### Requirement: FR-SHOT-008 Shot position by interpolation of raw detections at the shot time
 The station SHALL interpolate the shot position at `t_shot` linearly between the bracketing valid raw detections (u, v) when they are at most `gap_break` apart, and SHALL then transform it. With a gap or one side only, it SHALL use the nearest valid sample within `interp_max` with `pos_approx`. With no valid sample within `interp_max`, the core result SHALL be `Unscored`.
 
-Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** valid samples are at (0, 0) at 100 ms and (1, 2) at 110 ms, with `gap_break` 40 ms and `interp_max` 25 ms
@@ -171,7 +171,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/design/04-fu
 ### Requirement: FR-SHOT-009 Store audio snippets of candidates (configurable)
 The station SHALL keep a 16-bit PCM snippet of [t_onset − 200 ms, t_onset + 400 ms] of each candidate as `audio.save_snippets` sets (`accepted+rejected` by default, `accepted` or `off`), SHALL store at most 300 rejected snippets per session, and SHALL count the snippets that the cap drops.
 
-Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a candidate is detected at 48 kHz
@@ -188,7 +188,7 @@ Priority: S (Should) · Milestone: M4 · Ref: 09 §8 · Origin: `docs/design/04-
 ### Requirement: FR-SHOT-013 Live audio meter
 The Settings view SHALL show a live audio meter with the level, the noise floor, the effective trigger level, a peak hold of 1.5 s with a reset button, and a dot for each recent decision coloured by decision with the reason in the tooltip. Under the meter it SHALL show a 5 s scrolling envelope plot.
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the audio status has a noise floor of −48 dBFS, a trigger level of −28 dBFS, one accepted decision and one decision rejected with `relative_level`
@@ -209,7 +209,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/design/04-fu
 ### Requirement: FR-SHOT-005 "Learn my shot" fingerprint training and similarity scoring
 The system SHALL satisfy this requirement: "Learn my shot" fingerprint training and similarity scoring.
 
-Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Training from accepted shots
 - **WHEN** the user runs "Learn my shot" with 5 to 10 accepted shots of one fire mode
@@ -226,7 +226,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/design/0
 ### Requirement: FR-SHOT-010 Sound event log with decisions, reasons and a waveform
 The system SHALL satisfy this requirement: Sound event log with decisions, reasons and a waveform.
 
-Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Decision with reason and features
 - **WHEN** the station decides a sound candidate during a session
@@ -239,7 +239,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-
 ### Requirement: FR-SHOT-011 Promote a rejected event to a shot
 The system SHALL satisfy this requirement: Promote a rejected event to a shot; reject an accepted shot. Audit entries.
 
-Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Promote
 - **WHEN** a client runs `shot.promote` with the id of a rejected sound event
@@ -256,7 +256,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-
 ### Requirement: FR-SHOT-012 What-if re-evaluation of recent events with modified thresholds
 The system SHALL satisfy this requirement: What-if re-evaluation of recent events with modified thresholds.
 
-Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: What-if with a changed relative margin
 - **WHEN** the user sets `audio.rel_margin_db` to a new value in the what-if panel

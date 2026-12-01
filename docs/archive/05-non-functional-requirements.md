@@ -2,6 +2,8 @@
 
 > **Moved.** NFRs live in `openspec/specs/nfr-*/spec.md`. This table is a frozen snapshot from 2026-11-09. Do not edit it. Edit OpenSpec instead.
 
+> **Archived (2026-12-01).** This file is in `docs/archive/` and is not maintained. `openspec/specs/` holds the normative requirements. `cargo xtask ci` checks that each FR and NFR id in this file has a requirement in `openspec/specs/` or in an open change.
+
 **Priority:** **M** = Must (v1.0), **S** = Should, **C** = Could.
 
 **Reference laptop:** 4-core x86-64 from 2018 or newer (for example Intel i5-8250U or Ryzen 5 3500U), 8 GB RAM, integrated GPU, Windows 11 or Ubuntu 24.04, Chromium-based browser.

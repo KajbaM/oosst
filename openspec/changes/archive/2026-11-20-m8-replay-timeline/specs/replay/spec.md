@@ -3,7 +3,7 @@
 ### Requirement: FR-REP-003 Synchronised timeline lanes (distance, X/Y, speed, audio) with zoom,…
 The History shot view SHALL show the lanes distance from the centre, X/Y, speed and audio envelope on one time axis relative to the shot. A zoom or a pan on one lane SHALL change every lane. The replay playhead SHALL be a line on every lane. A drag on a lane SHALL select a brush window (FR-MET-010).
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Synchronised zoom and reset
 - **WHEN** the user zooms in on the speed lane, or pans it

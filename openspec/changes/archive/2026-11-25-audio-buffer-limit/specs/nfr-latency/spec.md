@@ -3,7 +3,7 @@
 ### Requirement: NFR-LAT-003 Audio input buffering (device and adapter) ≤ 20 ms
 The station SHALL request an audio input buffer of at most 20 ms (device periods) and SHALL add no buffer in the adapter: each period goes to the worker queue in the device callback. The audio status SHALL report the requested buffer.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the native audio input (`crates/oosst-station/src/audio_tests.rs`)

@@ -3,7 +3,7 @@
 ### Requirement: FR-CAP-003 Capture frames with driver timestamps corrected to mid-exposure, with…
 The system SHALL satisfy this requirement: Capture frames with driver timestamps corrected to mid-exposure, with sequence numbers and drop detection. Never block the driver queue.
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
 The system SHALL satisfy this requirement: Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode).
 
-Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

@@ -3,7 +3,7 @@
 ### Requirement: FR-CAL-002 Orientation settings, and a wizard that auto-detects sign errors
 The system SHALL satisfy this requirement: Orientation settings, and a wizard that auto-detects sign errors.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-CAL-004 Scale modes locked/auto/manual
 The system SHALL satisfy this requirement: Scale modes locked/auto/manual. Scale-lock wizard step with a stability report.
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §4.2, §6.3 · Origin: `docs/des
 ### Requirement: FR-CAL-005 Roll wizard (PCA of a horizontal sweep, vertical verification)
 The system SHALL satisfy this requirement: Roll wizard (PCA of a horizontal sweep, vertical verification).
 
-Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -54,7 +54,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.4 · Origin: `docs/design/0
 ### Requirement: FR-CAL-006 A/V tap-test wizard (median/MAD, acceptance criteria)
 The system SHALL satisfy this requirement: A/V tap-test wizard (median/MAD, acceptance criteria).
 
-Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -71,7 +71,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §6.2 · Origin: `docs/design/04-
 ### Requirement: FR-CAL-010 MPI zeroing with N calibration shots (excluded from results)
 The system SHALL satisfy this requirement: MPI zeroing with N calibration shots (excluded from results).
 
-Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
@@ -88,7 +88,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/04-
 ### Requirement: FR-CAL-007 A calibration wizard chaining all steps, each also runnable individually
 The system SHALL satisfy this requirement: A calibration wizard chaining all steps, each also runnable individually.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

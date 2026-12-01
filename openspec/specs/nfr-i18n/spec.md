@@ -8,7 +8,7 @@ Requirements for nfr i18n. Migrated from `docs/design`. Narrative detail stays i
 ### Requirement: NFR-I18N-001 All user-visible strings are in a message catalogue (ICU MessageFormat)
 The web UI SHALL take each user-visible string from the message catalogue in `web/src/i18n.ts`, with named `{name}` arguments, and the English catalogue SHALL be complete.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the catalogue test parses each source module of `web/src` (not tests, not `generated/`, not `i18n.ts`)
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-I18N-002 Locale-aware number and date formats
 The UI SHALL show dates and times in the browser locale. Scores and metric values SHALL use a dot decimal point with the decimals of `13` §10.3 in every language. Units SHALL always be metric.
 
-Priority: M (Must) · Milestone: - · Ref: 13 §10.3, 21 Q-I18N-2 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 13 §10.3, 21 Q-I18N-2 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the UI formats the score 106 tenths, with any UI language and any browser locale (`web/src/score.test.ts`, `nfr_i18n_002_scores_keep_the_dot_decimal_point_in_every_locale`)
@@ -38,7 +38,7 @@ Priority: M (Must) · Milestone: - · Ref: 13 §10.3, 21 Q-I18N-2 · Origin: `do
 ### Requirement: NFR-I18N-003 Adding a language needs no code changes (catalogue file only)
 A language SHALL be added with one catalogue file `web/src/locales/<code>.json` and no code change. A message that the catalogue does not have SHALL use the English text. Each browser SHALL select its language (`oosst.v1.view.ui.language`). Slovenian is planned.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a catalogue `{code: "xx", messages: {"report.page": "Stran", "readiness.disk.free": "{free} prosto"}}` is the active language (`web/src/i18nLanguages.test.ts`)
@@ -51,7 +51,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-I18N-004 Voice cues come as per-language clip sets, with speech synthesis as…
 Voice cues SHOULD come from a recorded clip set of the UI language. When no clip of the cue exists, the client SHALL speak the catalogue text of the cue with speech synthesis.
 
-Priority: C (Could) · Milestone: - · Ref: 12 §3.3 · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: C (Could) · Milestone: - · Ref: 12 §3.3 · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a session mode plays the voice cue `start` and the UI has no recorded clip for it (`web/src/signalVoice.test.ts`, `fr_mod_004_voice_text_comes_from_the_catalogue`)

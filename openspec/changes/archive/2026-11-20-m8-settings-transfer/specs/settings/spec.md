@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-011 Settings import/export as JSON, validated
 The system SHALL export the station settings as one JSON file and SHALL validate an imported settings file completely before it applies any part of it.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Export gives a versioned settings file
 - **WHEN** a user exports the settings

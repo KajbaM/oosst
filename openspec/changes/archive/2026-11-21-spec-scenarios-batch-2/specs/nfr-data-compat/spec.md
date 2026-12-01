@@ -3,7 +3,7 @@
 ### Requirement: NFR-DATA-001 Schema versioned (user_version)
 The library database SHALL record its schema version in `PRAGMA user_version`, SHALL migrate only forward in numbered steps, and each migration SHALL be tested with the fixture databases of the earlier versions.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the version-1 fixture `testdata/storage/history-v1.db` or the version-2 fixture `testdata/storage/history-v2.db`
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 ### Requirement: NFR-DATA-003 Storage ≤ 50 MB per 90-minute session with default settings
 The recorded streams of a 90-minute session with the default settings SHALL take 50 MB or less.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the chunk writers record 90 minutes of aim records at 250 fps, the audio envelope at its nominal rate and one system performance record each second, with the default `storage.chunk_target_ms`

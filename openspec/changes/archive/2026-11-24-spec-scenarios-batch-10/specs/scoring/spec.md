@@ -3,7 +3,7 @@
 ### Requirement: FR-SCO-009 Automatic rescoring after recalibration or scoring-model change
 After a recalibration or a shot correction, the station SHALL rescore each moved shot with the core, derive the counted values, totals and metrics again, and write an audit entry. After a scoring-model change (`computed_with` differs from the core version), the station SHALL recompute each ended and recovered session.
 
-Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user corrects shot 12 of an ended session of 12 shots (1 mm right, 10.8 each) with the scope "session" (`crates/oosst-station/src/history/correction.rs`)

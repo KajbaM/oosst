@@ -3,7 +3,7 @@
 ### Requirement: NFR-USA-004 WCAG 2.1 AA contrast
 The UI SHALL meet the WCAG 2.1 AA contrast: a text colour has a contrast of at least 4.5:1 to its background in the dark and the light theme. A colour-vision-safe palette (`display.palette` `cvd_safe`, the Okabe–Ito colours without black) SHALL be available for every colour-coded visualisation.
 
-Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the test computes the WCAG contrast of the text tokens `--n-90`, `--muted`, `--soft`, `--paper`, `--lime` and `--orange` on their background tokens in the dark and the light theme of `theme.css` (`web/src/themeTokens.test.ts`)
@@ -20,7 +20,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 ### Requirement: NFR-USA-005 Every error message says what happened and what to do next
 Each error message SHALL say what happened and what the user can do next. No failure SHALL be silent: the station SHALL report a device loss, a storage failure and a refused file to the user.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the camera link is lost with an error, the microphone link is lost, or the camera delivers 25.0 of 50 fps (`web/src/deviceBanners.test.ts`)

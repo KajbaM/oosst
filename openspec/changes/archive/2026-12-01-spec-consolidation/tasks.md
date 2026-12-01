@@ -17,7 +17,8 @@
 
 ## 3. Retire the frozen tables (phase 3)
 
-- [ ] 3.1 Move `docs/04`, `docs/05` and `traceability.md` to `docs/archive/` with the header (the folder `oosst-spec/archive/` before phase 4), and add the id check. Verify: the check passes; the AGENTS rule is updated.
+- [x] 3.1 Move `docs/04`, `docs/05` and `traceability.md` to `docs/archive/` with the header (the folder `oosst-spec/archive/` before phase 4), and add the id check. Verify: the check passes; the AGENTS rule is updated.
+  - Result (2026-12-01): `docs/archive/` has 04, 05 and `traceability.md` with an archive note. `cargo xtask ci` runs `archive_ids::check`: 249 ids, each with a requirement in `openspec/specs/` or an open change. The AGENTS rule "do not edit 04, 05" is now "do not edit `docs/archive/`". 197 files point to the new paths.
 
 ## 4. Layout (phase 4)
 

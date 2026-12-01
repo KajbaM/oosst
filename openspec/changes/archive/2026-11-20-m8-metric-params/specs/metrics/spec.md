@@ -3,7 +3,7 @@
 ### Requirement: FR-MET-002 Configurable control time and windows
 The system SHALL compute shot metrics with the `metrics.*` values of the session settings, and SHALL implement each option of docs/11 §2.1–§2.3. History reads and the recompute job SHALL use the values of the stored session settings, with the control time of the request or of the last recompute.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Aiming zone options (MV16)
 - **WHEN** on the AR target the aim is at (500, 0) mm from −12 s, at (60, 0) from −10 s, at (28, 0) from −8 s and at (0, 0) from −6 s to the shot
@@ -37,7 +37,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-MET-006 Correlation analysis between any two metrics
 The system SHALL compute, for two lists of paired values, n, the Pearson correlation r, the least-squares slope and intercept, and the two-sided p-value of r (t-test with df = n − 2). The values other than n SHALL be `null` when n is below the minimum n (`analysis.min_n_correlation`, default 5) or when a list has no variance. The UI SHALL read these values from the core through WASM.
 
-Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 11 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Reference vector (MV8)
 - **WHEN** x = [1, 2, 3, 4, 5] and y = [2, 4, 5, 4, 5] with a minimum n of 5

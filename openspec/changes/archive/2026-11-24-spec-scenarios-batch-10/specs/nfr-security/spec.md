@@ -3,7 +3,7 @@
 ### Requirement: NFR-SEC-003 All API inputs are validated (schemas)
 The station SHALL validate each API input and refuse an invalid input with 400 `invalid_args` and no change. An API input SHALL not name a file path on the station. Each answer SHALL have a strict Content-Security-Policy: `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'` and no `'unsafe-eval'`.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station answers a request, and the browser opens the Live, Coach, Settings, History, Tools and Diagnostics views and the help (`crates/oosst-station/src/security.rs`, `web/e2e/csp.spec.ts`)

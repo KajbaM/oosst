@@ -5,7 +5,7 @@ The system SHALL satisfy this requirement: Episode segmentation (start, end, con
 
 After the post-shot window of a shot, the system SHALL hold the trace until the aim stays outside the whole target canvas, or the detected target stays lost, for `trace.outside_hold_ms`. A target loss SHALL count toward this time whatever the aiming state is. While the trace is held, the system SHALL record the aim samples as held runs. A gap longer than `trace.trace_gap_ms` starts a new held run. A promoted shot SHALL belong to the aiming run that contains its shot time, with that run's start, a stored episode, its trace and its metrics.
 
-Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M2 · Ref: 08 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Target loss re-arms the held trace
 - **WHEN** the post-shot window of shot 1 has ended, the camera then sees no target for 1600 ms with `trace.outside_hold_ms` = 1500, and the aim then comes back inside the canvas

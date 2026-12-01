@@ -3,7 +3,7 @@
 ### Requirement: FR-UI-007 Responsive layouts
 The system SHALL satisfy this requirement: Responsive layouts: laptop, tablet, phone viewer.
 
-Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Tablet coach layout
 - **WHEN** the Coach view opens at 1024×768 or 1180×820, in landscape or portrait

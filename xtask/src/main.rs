@@ -12,9 +12,12 @@
 //!   `ci` also runs it when `wasm-pack` and `node` are installed.
 //! - `golden` Replays `testdata/golden` and compares with `expected.json`
 //!   (FR-DATA-009, docs/19 §3). `ci` runs it.
+//! - `ci` also checks that each id of `docs/archive` has a requirement in
+//!   openspec (`spec-consolidation` 3.1).
 //! - `traceability [--list]` Requirement ids without a test (docs/19 §5,
 //!   NFR-MAIN-002). `ci` fails when the uncovered Must ids grow.
 
+mod archive_ids;
 mod bench;
 mod core_purity;
 mod crosscheck;
@@ -130,6 +133,8 @@ fn rust_gates(root: &Path) -> Result<(), String> {
     eprintln!("xtask: placeholder scenarios do not grow (NFR-MAIN-005)");
     placeholders::ratchet(root)?;
     traceability::ratchet(root)?;
+    eprintln!("xtask: archived requirement ids exist in openspec (NFR-MAIN-005)");
+    archive_ids::check(root)?;
     core_purity::check(root)?;
     golden::run(root)?;
     eprintln!("xtask: settings schema file and appendix A sync");

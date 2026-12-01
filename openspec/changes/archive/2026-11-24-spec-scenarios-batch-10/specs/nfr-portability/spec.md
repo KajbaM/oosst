@@ -3,7 +3,7 @@
 ### Requirement: NFR-PORT-005 Exported .oosst files open on any supported OS and, later, in…
 An exported `.oosst` file SHALL be a self-contained SQLite file that opens on each supported OS and, later, in the browser-only analysis mode. A station that imports it SHALL get the same session data: snapshot, target, shots, traces and metrics.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** station A exports a session with 3 simulated shots and station B, with another data folder, imports the file (`crates/oosst-station/tests/session_archive.rs`)

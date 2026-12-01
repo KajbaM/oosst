@@ -7,7 +7,7 @@ Tools that help the user set up reduced-distance practice: calculators for the p
 ### Requirement: FR-TOOL-003 Distance scaling calculator
 The system SHALL have a Tools view with a reduced-distance calculator. For a discipline, a practice distance D (muzzle to target face) and an eye offset e (eye to muzzle, default 0.7 m), it SHALL show the print scale `k = (D + e) / (D_nom + e)`, the scaled card size, black diameter and 10-ring diameter, and the largest practice distance that fits one A4 sheet and one A3 sheet.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 10 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 10 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Tools tab for every role
 - **WHEN** a client with the role `owner`, `coach` or `viewer` opens the app
@@ -36,7 +36,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 10 §7 · Origin: `docs/desi
 ### Requirement: FR-TOOL-002 Target height calculator
 The reduced-distance calculator SHALL show the mounting height of the scaled target centre, `h = h_eye + (H − h_eye) · k`, and the elevation angle of the line of sight, `atan((H − h_eye) / (D_nom + e))`. H is the official centre height of the discipline. h_eye is the eye height of the shooter in the shooting position. The line of sight then has the same elevation angle as on the real range.
 
-Priority: M (Must) · Milestone: M8 · Ref: 10 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 10 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Mounting height with the eye offset
 - **WHEN** the user selects 10 m Air Pistol (H = 1.40 m), a practice distance of 5.0 m, an eye offset of 0.7 m and an eye height of 1.60 m
@@ -53,7 +53,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 10 §7 · Origin: `docs/design/04-fu
 ### Requirement: FR-TOOL-004 Lens/FOV calculator
 The system SHALL have a lens calculator. For a discipline, a practice distance, an eye offset, a pixel pitch and an image width, it SHALL calculate the focal length from a wanted black diameter in px, or the black diameter in px from a focal length. It SHALL show the scale in px per nominal mm and the horizontal field of view in nominal mm.
 
-Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 06 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Focal length from the black diameter
 - **WHEN** the user selects 10 m Air Pistol at 5.0 m with an eye offset of 0.7 m, a pixel pitch of 3.0 µm, an image width of 640 px and a wanted black Ø of 100 px

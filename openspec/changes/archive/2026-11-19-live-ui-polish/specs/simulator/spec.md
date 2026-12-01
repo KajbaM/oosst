@@ -3,7 +3,7 @@
 ### Requirement: FR-SIM-003 Dev-mode simulator controls in the UI (trigger shot, inject noise,…
 The system SHALL satisfy this requirement: Dev-mode simulator controls in the UI (trigger shot, inject noise, disconnect).
 
-Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

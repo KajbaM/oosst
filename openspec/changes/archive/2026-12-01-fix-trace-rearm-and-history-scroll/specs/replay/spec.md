@@ -5,7 +5,7 @@ The system SHALL satisfy this requirement: Shot replay: ghost plus progressive t
 
 In History, Previous shot and Next shot SHALL scroll only the scroll area of the shot list to show the selected row. They SHALL NOT scroll the page.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user replays a shot, selects 0.1×, jumps to the shot and steps one sample forward

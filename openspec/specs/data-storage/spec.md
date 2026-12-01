@@ -8,7 +8,7 @@ Requirements for data storage. Migrated from `docs/design`. Narrative detail sta
 ### Requirement: FR-DATA-001 SQLite library with versioned schema and tested migrations
 The station SHALL keep the library in one SQLite database with `PRAGMA application_id` `0x4F4F5354` and the schema version in `PRAGMA user_version`, SHALL migrate an older library forward in one transaction per version after a pre-migration backup, and SHALL refuse an unrelated or newer database without a change.
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station opens the version-1 fixture library of the first release
@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-002 Continuous persistence
 The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms).
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station process is killed with SIGKILL while a simulator session records, and the station starts again
@@ -42,7 +42,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-003 Stream kinds aim.v1, audio.env.v1 and sys.perf.v1 stored in chunks
 The station SHALL store the `aim.v1`, `audio.env.v1` and `sys.perf.v1` streams of a session as `stream_chunk` rows in the binary chunk format of docs/16 §5, each chunk shorter than 1 s.
 
-Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a running session stores 3 s of aim samples with a gap break and a new episode
@@ -59,7 +59,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §5 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-007 Recompute job for derived data, with a version stamp
 The station SHALL re-derive the scores, counted values, totals and shot metrics of an ended stored session from its stored inputs with `POST /api/v1/sessions/{id}/recompute`, and SHALL stamp the result with the core version in `computed_with`.
 
-Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client starts the recompute job for an ended session with a stored score that the current core computes differently
@@ -76,7 +76,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-009 record-raw and replay tools for datasets
 `oosst-station record-raw` SHALL record the raw frames as captured and the audio, with the device, mode, controls and calibration, into a docs/19 §3.1 dataset folder without blocking the capture threads. `oosst-station replay --emit` SHALL play a dataset through the live pipeline and write the shots, sound decisions and metrics.
 
-Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** `record-raw --simulate <scenario> --duration 3 --out <dir>` runs (`crates/oosst-station/tests/record_raw.rs`)
@@ -93,7 +93,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: New session
 - **WHEN** the user imports a `.oosst` file of a session that the library does not have
@@ -126,7 +126,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-004 Exports
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
-Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Shots CSV has one row per shot with the docs/16 columns
 - **WHEN** the user exports the shots CSV of a saved session with 5 shots, one of them deleted
@@ -163,7 +163,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/design/04-fu
 ### Requirement: FR-DATA-006 Automatic daily backups (7 kept)
 The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request when no session is open.
 
-Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a station starts with a library (`crates/oosst-station/tests/data_page.rs`)
@@ -180,7 +180,7 @@ Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/design/04-
 ### Requirement: FR-DATA-008 Diagnostics bundle export
 The owner SHALL download a diagnostics bundle: one JSON file with the station diagnostics, the about data (versions, licence) and the app and camera settings.
 
-Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the owner requests `GET /api/v1/diagnostics/bundle` (`crates/oosst-station/tests/about.rs`), or clicks "Download diagnostics bundle" in the Diagnostics view (`web/e2e/about.spec.ts`)

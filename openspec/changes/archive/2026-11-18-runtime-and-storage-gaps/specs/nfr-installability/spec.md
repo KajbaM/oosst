@@ -3,7 +3,7 @@
 ### Requirement: NFR-INST-002 Starting the app opens the UI in the default browser automatically
 The system SHALL satisfy this requirement: Starting the app opens the UI in the default browser automatically. A clear console or tray message shows the URL.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

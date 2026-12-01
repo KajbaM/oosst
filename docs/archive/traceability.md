@@ -2,6 +2,8 @@
 
 > **Archived evidence.** Do not edit by hand any more. Requirement status now lives in OpenSpec (`openspec list`, `openspec/GAPS.md`). Test names keep the requirement id.
 
+> **Archived (2026-12-01).** This file is in `docs/archive/` and is not maintained. `openspec/specs/` holds the normative requirements. `cargo xtask ci` checks that each FR and NFR id in this file has a requirement in `openspec/specs/` or in an open change.
+
 This file is **created by the implementation**: CI generates or updates it (`19-testing-and-quality.md` §5). It maps every requirement id in `04-functional-requirements.md`, `03-analysis-feature-set.md` §10 and `05-non-functional-requirements.md` to the automated tests (or manual checklist items) that verify it.
 
 A milestone cannot close while any **Must** requirement in its scope has no test.

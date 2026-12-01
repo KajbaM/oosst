@@ -3,7 +3,7 @@
 ### Requirement: FR-DATA-006 Automatic daily backups (7 kept)
 The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request when no session is open.
 
-Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a station starts with a library (`crates/oosst-station/tests/data_page.rs`)

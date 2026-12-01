@@ -3,7 +3,7 @@
 ### Requirement: NFR-ACC-003 The system works over the setup range of 60–250 px black-circle…
 Detection SHALL meet the accuracy of `08` §10 row 1 over the setup range of 60–250 px black-disk diameter. The scale lock of the camera page and of the calibration wizard SHALL report the diameter and SHALL warn outside the range.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the default cascade detects 20 seeded synthetic disks of r = 30 px and of r = 125 px (`crates/oosst-core/src/vision/accuracy_tests.rs`)

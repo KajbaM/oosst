@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-004 Detection page (methods, fusion, parameters, debug preview, stats)
 The system SHALL satisfy this requirement: Detection page (methods, fusion, parameters, debug preview, stats).
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

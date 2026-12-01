@@ -3,7 +3,7 @@
 ### Requirement: FR-EXT-001 Stream-kind registry including the reserved future kinds, with…
 The core SHALL have one stream-kind registry with the v1 kinds `aim.v1`, `audio.env.v1` and `sys.perf.v1` and the reserved kinds `hr.bpm.v1`, `hr.rr.v1`, `imu.v1`, `resp.v1`, `trigger.force.v1` and `ecg.v1`, each with its record layout and an encoder and a decoder.
 
-Priority: M (Must) · Milestone: M1 · Ref: 18 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 18 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the registry test lists `StreamKind::ALL`
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-EXT-002 Source-adapter interface used by all inputs (camera, audio, simulator)
 The station SHALL list each input (camera, audio and simulator) through one source-adapter interface that gives the devices, the status, the controls and the stream descriptors, and `GET /api/v1/devices/sources` SHALL use only this interface.
 
-Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station lists the simulator source through the adapter interface
@@ -29,7 +29,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-EXT-003 Analyzer registry
 The core SHALL compute each per-shot metric with an analyzer of one analyzer registry, and each registered metric definition SHALL name the analyzer that produces it.
 
-Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the registry test runs each analyzer of `ANALYZERS` on a shot context
@@ -38,7 +38,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/design/04-fu
 ### Requirement: FR-EXT-005 Reserved protocol channel codes and the sensor.announce message…
 The station SHALL reserve the binary channel codes `0x04` to `0x0F` for future station channels and the codes from `0x10` for `sensor.<kind>` streams, SHALL announce the channel table with `sensor_first` in `welcome`, and SHALL validate a `sensor.announce` message and answer it with `not_implemented` in v1.
 
-Priority: M (Must) · Milestone: M4 · Ref: 17 §3.5 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 17 §3.5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** a client sends `sensor.announce` with `stream_kind` `hr.bpm.v1`, a `device` object and `channel_code` 16

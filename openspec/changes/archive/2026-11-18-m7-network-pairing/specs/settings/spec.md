@@ -3,7 +3,7 @@
 ### Requirement: FR-SET-008 Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS)
 The system SHALL satisfy this requirement: Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS).
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Page content for the owner
 - **WHEN** the owner opens Settings → Network

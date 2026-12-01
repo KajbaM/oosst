@@ -3,7 +3,7 @@
 ### Requirement: FR-SES-001 Sessions never start automatically
 The system SHALL satisfy this requirement: Sessions never start automatically. A New session dialog with presets and overrides.
 
-Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 12 §1, 13 §4 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes

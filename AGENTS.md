@@ -19,15 +19,16 @@ Put each kind of knowledge in one place only. Link to it from other places; do n
 | Known gaps and flaky tests | `openspec/GAPS.md` |
 | Agent and contributor rules | this file |
 | User documentation | `docs/user/` (`user-documentation`) |
+| Frozen requirement tables (history only) | `docs/archive/` |
 
-A feature change that touches a requirement with the migration placeholder scenario ("the result satisfies the requirement text above") replaces it with concrete scenarios in the same change. Then lower `LIMIT` in `xtask/src/placeholders.rs`; `cargo xtask placeholders` lists the rest, and `cargo xtask ci` fails when the count grows. An open change that modifies a requirement with concrete scenarios must not keep the placeholder scenario in its delta; `cargo xtask ci` fails then, because the archive would bring the placeholder back.
+No requirement has the migration placeholder scenario ("the result satisfies the requirement text above") since 2026-12-01. `LIMIT` in `xtask/src/placeholders.rs` is 0, and `cargo xtask ci` fails when a placeholder comes back. An open change that modifies a requirement with concrete scenarios must not keep the placeholder scenario in its delta; `cargo xtask ci` fails then, because the archive would bring the placeholder back.
 
 ## OpenSpec workflow
 
 - Requirements live in `openspec/specs/`. Open work lives in `openspec/changes/`. Open M0–M6 gaps are in `openspec/GAPS.md`.
 - Start work with `/opsx:propose "<idea>"`. Build with `/opsx:apply`. Finish with `/opsx:archive`.
 - Run `openspec validate --all --strict` before each commit that touches `openspec/`.
-- Do not edit `docs/design/04`, `05`, `traceability.md`. They are frozen snapshots.
+- Do not edit `docs/archive/`. It keeps the frozen requirement tables 04, 05 and `traceability.md`; `openspec/specs/` is normative. `cargo xtask ci` checks that each FR and NFR id in the archive has a requirement in `openspec/specs/` or in an open change (`spec-consolidation` phase 3, 2026-12-01).
   - Exception 2026-11-20 (project owner): commercial product names were removed from the frozen snapshots (`neutral-terminology`, NFR-MAIN-007).
 - Do not use the names of commercial shooting-training or scoring products anywhere in the repository. Use neutral, descriptive terms. `cargo xtask names` checks this.
 - OpenSpec needs Node 22.12 or newer. Use `export PATH=~/.local/opt/node22/bin:$PATH`.
@@ -38,7 +39,7 @@ A feature change that touches a requirement with the migration placeholder scena
 1. `docs/design/00-vision-and-scope.md`: what we are building and what not.
 2. `docs/design/02-legacy-analysis-and-lessons.md`: **mistakes from five earlier prototypes. Do not repeat them.**
 3. `docs/design/14-system-architecture.md` and `docs/design/15-technology-decisions.md`: architecture and stack.
-4. `docs/design/04-functional-requirements.md` and `docs/design/05-non-functional-requirements.md`: requirement ids.
+4. `openspec/specs/`: the requirements and their ids. The frozen tables of 2026-11-09 are in `docs/archive/`.
 5. The domain docs for your task: targets and scoring `07`, vision `08`, shots and sync `09`, calibration `10`, metrics `11`, sessions `12`, UI `13`, data `16`, API `17`, sensors `18`.
 6. `docs/design/19-testing-and-quality.md` and `docs/design/20-roadmap-and-milestones.md`.
 7. `docs/design/21-open-questions-and-assumptions.md`. If your task touches an open question, **do not guess silently**. Implement the documented default and make it configurable, or ask.
@@ -47,7 +48,7 @@ A feature change that touches a requirement with the migration placeholder scena
 1. **Work milestone by milestone** (`docs/design/20`). Do not start M(n+1) features while M(n) acceptance criteria fail.
 2. **Test first.** Encode the spec's vectors and acceptance tests as tests, then implement.
 3. **Small pull requests** (≤ ~800 changed lines) that each implement one OpenSpec change. Put the requirement ids in the PR title or description and in test names (`fr_sco_003_…`).
-4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). `docs/design/traceability.md` is archived. Test names carry the ids.
+4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). `docs/archive/traceability.md` is archived. Test names carry the ids.
 5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `docs/design/` for narrative. Record architectural changes as a new ADR in `docs/design/15`.
 6. **Never weaken a test tolerance or delete a test** to make CI pass without a spec change approved by a human.
 7. **Golden datasets** (`testdata/golden`) are updated only through `oosst-station replay --emit`, with human approval noted in the PR.

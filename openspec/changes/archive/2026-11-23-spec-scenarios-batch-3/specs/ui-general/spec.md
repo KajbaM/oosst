@@ -3,7 +3,7 @@
 ### Requirement: FR-UI-001 Top bar and footer contents with warning thresholds
 The UI SHALL show a top bar with the connection status and the role, and a station status footer on every view with items that include the clients, recording, camera rate, processing rate, CPU, microphone, tracking quality, drops, latency and calibration age, each with a warning level from the `ui.footer.*` thresholds.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the diagnostics give 90 % valid tracker frames, dropped frames, 80 ms vision time, a camera at 100 fps and a calibration that is 20 days old
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-UI-002 Per-client view settings in localStorage
 The UI SHALL store each view setting of a client in the localStorage of that browser under a key that starts with `oosst.v1.view.`, and SHALL use the schema default for a stored value that is not valid.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user changes the zoom mode, the group overlay, the distance mode and the interpolated pieces in the Live view, and reloads the page
@@ -33,7 +33,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-UI-003 Configurable keyboard shortcuts and a help overlay
 The UI SHALL have keyboard shortcuts with default bindings, a help overlay that lists them, and an editor in the overlay that changes a binding for this browser.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses `?`, selects "Change shortcut: Cycle zoom modes" and presses `x`
@@ -54,7 +54,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/design/04-
 ### Requirement: FR-UI-004 Banners and toasts (devices, calibration, storage, version mismatch)
 The UI SHALL show a banner for each persistent condition (a lost device, an old calibration, a storage error, a version mismatch) and a toast for each event (a rejected trigger, a pairing event).
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the station core version differs from the UI version and the history writer reports the error "disk full"
@@ -79,7 +79,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
 The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components.
 
-Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the catalogue key test runs

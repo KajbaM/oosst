@@ -3,7 +3,7 @@
 ### Requirement: FR-TOOL-001 Target print
 The system SHALL have a target print tool. It SHALL draw the target of a discipline at the print scale k of the Reduced distance tool, or at a k that the user enters, on A4, A3, Letter or a custom paper size. Each export SHALL have a true 100 mm ruler, a 100 nominal-mm ruler, centre marks and a footer. The tool SHALL export PDF and SVG at true size.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 06 §5.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §9, 06 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Scale from the Reduced distance tool
 - **WHEN** the user opens the target print tool with 10 m Air Pistol, a practice distance of 5.0 m and an eye offset of 0.7 m in the Reduced distance tool

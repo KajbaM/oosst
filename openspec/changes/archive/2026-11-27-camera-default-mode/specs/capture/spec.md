@@ -3,7 +3,7 @@
 ### Requirement: FR-CAP-002 Enumerate formats, resolutions and frame rates
 The station SHALL list the formats, resolutions and frame rates of the camera and SHALL apply the selected mode. Each mode SHALL show its USB bandwidth estimate (MJPEG at 0.5 byte per pixel) against the budget of the USB link speed, with the level `ok`, `tight`, `insufficient` or `unknown`. A mode that does not fit SHALL show a lower mode, and a stream refused for bandwidth SHALL name it.
 
-Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the core estimates the bandwidth of camera modes (`crates/oosst-core/src/devices/bandwidth.rs`)

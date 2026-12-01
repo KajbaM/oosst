@@ -3,7 +3,7 @@
 ### Requirement: FR-NET-001 Local-only binding by default
 The system SHALL satisfy this requirement: Local-only binding by default. LAN access toggle.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Default is local only
 - **WHEN** the station starts with `network.lan_enabled` false
@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/design/04-fu
 ### Requirement: FR-NET-003 Pairing with PIN or QR code
 The system SHALL satisfy this requirement: Pairing with PIN or QR code. The owner chooses the role (coach/viewer). PIN attempt limit and rate limiting. Owner is never granted remotely.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Owner starts pairing
 - **WHEN** the owner presses "Add device" and chooses `coach`
@@ -57,7 +57,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/design/04-fu
 ### Requirement: FR-NET-004 mDNS advertisement
 The system SHALL satisfy this requirement: mDNS advertisement. LAN URL and QR code display.
 
-Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Advertisement while LAN access is on
 - **WHEN** `network.lan_enabled` and `network.mdns` are true
@@ -82,7 +82,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/design/04-
 ### Requirement: FR-NET-006 List and revoke paired clients
 The system SHALL satisfy this requirement: List and revoke paired clients.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: List
 - **WHEN** the owner calls `GET /api/v1/pairing/clients`

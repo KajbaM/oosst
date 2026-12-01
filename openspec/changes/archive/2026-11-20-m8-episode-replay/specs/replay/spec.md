@@ -3,7 +3,7 @@
 ### Requirement: FR-REP-005 Non-shot episode list and replay
 History SHALL list the stored non-shot episodes of a session with their start time, duration and last-C hold metrics, and SHALL replay a selected episode on the target with the shot replay transport, without a shot.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Episode list
 - **WHEN** a saved session has two stored non-shot episodes and one shot episode

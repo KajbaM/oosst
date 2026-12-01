@@ -8,7 +8,7 @@ Requirements for replay. Migrated from `docs/design`. Narrative detail stays in 
 ### Requirement: FR-REP-001 Session selection
 The system SHALL satisfy this requirement: Session selection: locked to the running session by default, with a browse switch; otherwise any session.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** no session is running and the user opens History
@@ -27,7 +27,7 @@ The system SHALL satisfy this requirement: Shot replay: ghost plus progressive t
 
 In History, Previous shot and Next shot SHALL scroll only the scroll area of the shot list to show the selected row. They SHALL NOT scroll the page.
 
-Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user replays a shot, selects 0.1×, jumps to the shot and steps one sample forward
@@ -98,7 +98,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.3 · Origin: OpenSpec change 
 ### Requirement: FR-REP-003 Synchronised timeline lanes (distance, X/Y, speed, audio) with zoom,…
 The History shot view SHALL show the lanes distance from the centre, X/Y, speed and audio envelope on one time axis relative to the shot. A zoom or a pan on one lane SHALL change every lane. The replay playhead SHALL be a line on every lane. A drag on a lane SHALL select a brush window (FR-MET-010).
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Synchronised zoom and reset
 - **WHEN** the user zooms in on the speed lane, or pans it
@@ -127,7 +127,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/design/04-
 ### Requirement: FR-REP-004 Overlay comparison of up to 10 shot traces aligned at the shot time
 History SHALL overlay the traces of up to 10 shots that the user selects, each in the window from −C to +`metrics.followthrough_ms` around its shot time, either moved so its shot point is at the target centre or in absolute coordinates. Each trace SHALL have its own colour, and a legend SHALL name the shots.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Compare three shots at the shot point
 - **WHEN** the user ticks shots 1, 2 and 4 in the History shot list and selects Compare with "At shot point"
@@ -150,7 +150,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/0
 ### Requirement: FR-REP-005 Non-shot episode list and replay
 History SHALL list the stored non-shot episodes of a session with their start time, duration and last-C hold metrics, and SHALL replay a selected episode on the target with the shot replay transport, without a shot.
 
-Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/04-functional-requirements.md`
+Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Episode list
 - **WHEN** a saved session has two stored non-shot episodes and one shot episode
@@ -177,7 +177,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/0
 ### Requirement: FR-REP-006 Group and statistics tabs, with charts and correlation scatter
 History SHALL show, for the shots of the statistics scope, a histogram of the score or of any metric, a correlation scatter of any two metrics with the core regression line, r, p-value and n, the mean score per aiming-time bucket, and the time between shots against the score.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Correlation scatter
 - **WHEN** the user opens the Charts panel of a session with 10 valid shots that have metrics
@@ -210,7 +210,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/design/04-
 ### Requirement: FR-REP-007 Exports from Replay (CSV, PNG/SVG, PDF, .oosst)
 The History (replay) view SHALL offer every session export of FR-DATA-004 from its Export menu.
 
-Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Export menu in the History session view
 - **WHEN** the user opens a saved session in History

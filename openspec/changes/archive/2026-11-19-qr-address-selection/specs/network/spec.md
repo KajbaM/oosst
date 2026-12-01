@@ -3,7 +3,7 @@
 ### Requirement: FR-NET-003 Pairing with PIN or QR code
 The system SHALL satisfy this requirement: Pairing with PIN or QR code. The owner chooses the role (coach/viewer). PIN attempt limit and rate limiting. Owner is never granted remotely.
 
-Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Owner starts pairing
 - **WHEN** the owner presses "Add device" and chooses `coach`

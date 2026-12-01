@@ -3,7 +3,7 @@
 ### Requirement: FR-SHOT-008 Shot position by interpolation of raw detections at the shot time
 The system SHALL satisfy this requirement: Shot position by interpolation of raw detections at the shot time. `pos_approx` and `unscored` handling.
 
-Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/design/04-functional-requirements.md`
+Priority: M (Must) · Milestone: M4 · Ref: 09 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the behaviour is exercised as the referenced document describes
