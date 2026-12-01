@@ -68,13 +68,22 @@ create() {
 
 start_tpm() {
   command -v swtpm >/dev/null || die "swtpm is missing: sudo apt install swtpm"
-  # A Unix socket path has at most 107 bytes, so the socket is not in $dir.
-  local sock=${XDG_RUNTIME_DIR:-/tmp}/oosst-vm-$os-swtpm.sock
-  if [[ ! -S $sock ]]; then
-    swtpm socket --tpm2 --tpmstate dir="$dir/tpm" \
-      --ctrl type=unixio,path="$sock" --daemon --terminate
-    sleep 0.5
+  # The AppArmor profile of swtpm on Ubuntu allows sockets in /tmp and
+  # $HOME only, and a socket path has at most 107 bytes. So the socket is
+  # in /tmp, not in $XDG_RUNTIME_DIR or $dir.
+  local sock=/tmp/oosst-vm-$(id -u)-$os-swtpm.sock
+  if pgrep -f -- "swtpm socket.*$sock" >/dev/null; then
+    die "the $os VM runs already (swtpm serves $sock)"
   fi
+  rm -f "$sock"
+  swtpm socket --tpm2 --tpmstate dir="$dir/tpm" \
+    --ctrl type=unixio,path="$sock" --daemon --terminate
+  local wait
+  for wait in 1 2 3 4 5 6 7 8 9 10; do
+    [[ -S $sock ]] && break
+    sleep 0.2
+  done
+  [[ -S $sock ]] || die "swtpm did not make $sock"
   tpm_args=(-chardev "socket,id=chrtpm,path=$sock"
             -tpmdev emulator,id=tpm0,chardev=chrtpm
             -device tpm-tis,tpmdev=tpm0)
@@ -108,7 +117,9 @@ run_vm() {
               -drive "if=pflash,format=raw,file=$vars"
               -device ahci,id=ahci
               -drive "file=$disk,if=none,id=disk0,format=qcow2,discard=unmap"
-              -device ide-hd,drive=disk0,bus=ahci.0
+              # The disk boots first. An empty disk fails, so the
+              # installer CD boots; after a setup reboot the disk boots.
+              -device ide-hd,drive=disk0,bus=ahci.0,bootindex=0
               -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0
               -vga std -display "${OOSST_VM_DISPLAY:-gtk}" -rtc base=localtime)
   if [[ $1 == install ]]; then
@@ -116,7 +127,7 @@ run_vm() {
     iso=$(find "$iso_dir" -maxdepth 1 -name "$iso_glob" | head -1)
     [[ -n $iso ]] || die "no $iso_glob in $iso_dir"
     args+=(-drive "file=$iso,media=cdrom,if=none,id=cd0,readonly=on"
-           -device ide-cd,drive=cd0,bus=ahci.1,bootindex=0)
+           -device ide-cd,drive=cd0,bus=ahci.1,bootindex=1)
     echo "Installing from $iso. Press a key in the VM window when it asks to boot from CD."
   fi
   if [[ $net == user ]]; then
