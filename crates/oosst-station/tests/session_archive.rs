@@ -59,6 +59,11 @@ async fn import(port: u16, file: &[u8], query: &str) -> (u16, Value) {
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
+/// The tests of this file run one at a time. Each starts a station with
+/// the simulated 100 fps camera; seven at once overloaded the Windows CI
+/// runner (11 % late frames, frames of 60 ms, no continuous tracking).
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Records a session with 3 simulated shots and ends it. Returns its id.
 async fn record(port: u16) -> String {
     let body =
@@ -110,6 +115,7 @@ async fn shot_count(port: u16, id: &str) -> usize {
 
 #[tokio::test]
 async fn fr_data_005_nfr_port_005_export_import_identical_conflict_and_replace() {
+    let _serial = SERIAL.lock().await;
     let a = folder("archive-a");
     let station_a = start(&a, &["--simulate", SHOTS]).await;
     let port_a = station_a.port;
@@ -213,6 +219,7 @@ async fn fr_data_005_nfr_port_005_export_import_identical_conflict_and_replace()
 
 #[tokio::test]
 async fn fr_data_005_nfr_rel_005_nfr_usa_005_refused_files_change_nothing() {
+    let _serial = SERIAL.lock().await;
     let b = folder("archive-refused");
     let station = start(&b, &[]).await;
     let port = station.port;
@@ -255,6 +262,7 @@ async fn fr_data_005_nfr_rel_005_nfr_usa_005_refused_files_change_nothing() {
 /// identical data (shots, traces, metrics).
 #[tokio::test]
 async fn e2e_10_export_delete_import_gives_identical_data() {
+    let _serial = SERIAL.lock().await;
     let folder = folder("archive-e2e10");
     let station = start(&folder, &["--simulate", SHOTS]).await;
     let port = station.port;
@@ -340,6 +348,7 @@ async fn e2e_10_export_delete_import_gives_identical_data() {
 /// streams unless the export asks for them.
 #[tokio::test]
 async fn nfr_sec_006_export_leaves_out_physiology_streams_unless_asked() {
+    let _serial = SERIAL.lock().await;
     let a = folder("archive-physiology");
     let station = start(&a, &["--simulate", SHOTS]).await;
     let port = station.port;
@@ -507,6 +516,7 @@ async fn copy_case(name: &str) -> CopyCase {
 /// session of the file as a new session; the stored session stays.
 #[tokio::test]
 async fn fr_data_005_import_as_copy() {
+    let _serial = SERIAL.lock().await;
     let case = copy_case("archive-copy").await;
     let port = case.station.port;
     let id = case.id.as_str();
@@ -678,6 +688,7 @@ fn session_text(library: &rusqlite::Connection, id: &str) -> Vec<(String, String
 /// the copy holds an id of the source session.
 #[tokio::test]
 async fn fr_data_005_copy_shares_no_ids() {
+    let _serial = SERIAL.lock().await;
     let case = copy_case("archive-copy-ids").await;
     let port = case.station.port;
     let (status, answer) = import(port, &case.file, "?on_conflict=copy").await;
@@ -703,6 +714,7 @@ async fn fr_data_005_copy_shares_no_ids() {
 /// refused and changes nothing.
 #[tokio::test]
 async fn fr_data_005_invalid_conflict_choice() {
+    let _serial = SERIAL.lock().await;
     let case = copy_case("archive-copy-invalid").await;
     let port = case.station.port;
     let (_, before) = json_request(port, "GET", "/api/v1/history/sessions", None).await;
