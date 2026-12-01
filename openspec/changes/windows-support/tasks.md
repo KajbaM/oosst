@@ -5,6 +5,7 @@
 - [ ] 1.1 Write the design: the Windows API crates (`windows` or `nokhwa`/`cpal` backends), the adapter boundaries, the threading model (A4), and the ADR. Verify: review.
   - Draft (2026-12-01): `design.md` and ADR-019 (Proposed). Waits for the owner review.
 - [ ] 1.2 Set up the local Windows test loop (design decision 8): `mingw-w64` for the cross clippy and link, Wine for test smoke runs, and a VM script in `tools/windows-vm/` for Windows 10 22H2 and Windows 11, with USB passthrough of the camera and the microphone. Verify: the cross clippy passes; both VMs run `cargo xtask ci`.
+  - Progress (2026-12-01): `tools/windows-vm/` has `vm.sh` (create, install, run, git-serve), the udev rule for the USB camera, `guest-setup.ps1` and a README. Both VMs boot their ISO (headless check; Windows 11 with Secure Boot and `swtpm`). With `mingw-w64`, `cargo build --target x86_64-pc-windows-gnu -p oosst-station` links, and the `.exe` runs under Wine: `--version` works and the log shows the Windows folders of task 3.1. Open: install Windows in both VMs (owner, interactive), then `cargo xtask ci` in each VM.
 
 ## 2. Adapters
 
