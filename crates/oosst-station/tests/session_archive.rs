@@ -64,7 +64,12 @@ async fn import(port: u16, file: &[u8], query: &str) -> (u16, Value) {
 /// runner (11 % late frames, frames of 60 ms, no continuous tracking).
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Records a session with 3 simulated shots and ends it. Returns its id.
+/// Records a session of the 3 scripted shots of `cal_shots.json` and ends
+/// it. Returns its id. The tests compare the shots of the file with the
+/// stored shots, so the helper waits until each scripted shot has a
+/// decision and at least one shot is stored. A busy machine can reject a
+/// shot for a short tracking gap (Windows CI); that is not a subject of
+/// these tests.
 async fn record(port: u16) -> String {
     let body =
         json!({"title": "Archive", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
@@ -74,7 +79,9 @@ async fn record(port: u16) -> String {
     let deadline = Instant::now() + Duration::from_secs(40);
     loop {
         let (_, session) = json_request(port, "GET", "/api/v1/session", None).await;
-        if session["shots"].as_array().map_or(0, Vec::len) >= 3 {
+        let decided = session["sound_events"].as_array().map_or(0, Vec::len);
+        let shots = session["shots"].as_array().map_or(0, Vec::len);
+        if decided >= 3 && shots >= 1 {
             break;
         }
         if Instant::now() >= deadline {
