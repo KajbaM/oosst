@@ -1,8 +1,10 @@
 # Sets up the OOSST build tools in a Windows test VM (windows-support,
-# design decision 8). Run in an administrator PowerShell:
-#   Set-ExecutionPolicy -Scope Process Bypass
-#   .\guest-setup.ps1
-# On the host, run `tools/windows-vm/vm.sh git-serve` first.
+# design decision 8). On the host, run `tools/windows-vm/vm.sh git-serve` and
+# `python3 -m http.server --bind 127.0.0.1 8000 --directory tools/windows-vm`.
+# Then, in an administrator PowerShell in the VM:
+#   irm http://10.0.2.2:8000/guest-setup.ps1 | iex
+# With a copy of this file:
+#   powershell -ExecutionPolicy Bypass -File .\guest-setup.ps1
 $ErrorActionPreference = 'Stop'
 
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {

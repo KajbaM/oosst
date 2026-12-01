@@ -41,9 +41,17 @@ For Windows 11, use `win11` in the same commands. The script adds UEFI Secure Bo
 ## Set up the build tools in the VM
 
 1. On the host, serve the repository: `tools/windows-vm/vm.sh git-serve`. The VMs read it at `git://10.0.2.2/oosst`. They get the committed state only.
-2. In the VM, copy `tools/windows-vm/guest-setup.ps1` (or type `git clone git://10.0.2.2/oosst C:\oosst` after you install Git).
-3. In an administrator PowerShell, run `Set-ExecutionPolicy -Scope Process Bypass`, then `.\guest-setup.ps1`. It installs Git, Node 22, Rust (MSVC), the Visual Studio C++ build tools, `cargo-deny`, `wasm-pack` and `cargo-llvm-cov`, clones the repository to `C:\oosst` and installs the web packages.
-4. Open a new terminal and run the gates:
+2. On the host, in a second terminal, serve the setup script: `python3 -m http.server --bind 127.0.0.1 8000 --directory tools/windows-vm`.
+3. In the VM, open PowerShell as administrator (right-click Start, then "Windows PowerShell (Admin)" or "Terminal (Admin)"). Run:
+
+```
+irm http://10.0.2.2:8000/guest-setup.ps1 | iex
+```
+
+   The command runs the script text directly, so the execution policy does not apply. With a copy of the file, run `powershell -ExecutionPolicy Bypass -File .\guest-setup.ps1` instead.
+
+   The script installs Git, Node 22, Rust (MSVC), the Visual Studio C++ build tools, `cargo-deny`, `wasm-pack` and `cargo-llvm-cov`, clones the repository to `C:\oosst` and installs the web packages. If it stops with "winget is missing", update "App Installer" in the Microsoft Store, then run the command again.
+4. Stop the HTTP server. Open a new terminal and run the gates:
 
 ```
 cd C:\oosst
