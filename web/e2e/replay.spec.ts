@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { stopStation } from './stationProcess';
 
 // Replay session selection (FR-REP-001, docs/13 §6). The tests start their
 // own station, so a session of another test cannot change the running
@@ -40,10 +41,9 @@ test.beforeAll(async ({ request }) => {
     .toBe(true);
 });
 
-test.afterAll(() => {
-  station?.kill();
+test.afterAll(async () => {
+  await stopStation(station, folder);
   station = null;
-  rmSync(folder, { recursive: true, force: true });
 });
 
 async function createSession(request: APIRequestContext, title: string) {

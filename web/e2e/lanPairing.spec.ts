@@ -1,11 +1,12 @@
 /// <reference types="node" />
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { removeFolder, stopProcess } from './stationProcess';
 
 /**
  * E2E-11 (docs/19 §2.6): pairing over the LAN and the roles (FR-NET-001,
@@ -50,16 +51,6 @@ async function freePort(): Promise<number> {
   });
 }
 
-/** Stops the station and waits until its process has ended. */
-async function stopProcess(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const ended = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-  child.kill();
-  const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
-  await ended;
-  clearTimeout(timer);
-}
-
 interface Station {
   port: number;
   base: string;
@@ -97,7 +88,7 @@ async function startLanStation(request: APIRequestContext): Promise<Station> {
   const base = `http://127.0.0.1:${port}`;
   const stop = async () => {
     await stopProcess(child);
-    rmSync(folder, { recursive: true, force: true });
+    removeFolder(folder);
   };
   // The station must answer, and it must be this process.
   try {

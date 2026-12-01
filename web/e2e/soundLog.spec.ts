@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { stopStation } from './stationProcess';
 
 // The sound event log panel of the Coach view (FR-COACH-006) and E2E-14
 // (FR-SHOT-010, docs/19 §2). The tests start their own simulator station
@@ -68,9 +69,8 @@ test.beforeAll(async ({ request, browser }) => {
 
 test.afterAll(async () => {
   await page?.close();
-  station?.kill();
+  await stopStation(station, folder);
   station = null;
-  rmSync(folder, { recursive: true, force: true });
 });
 
 async function json<T>(request: APIRequestContext, path: string): Promise<T> {

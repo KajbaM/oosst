@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { stopStation } from './stationProcess';
 
 // The shot detail drawer of the Coach view (FR-COACH-007) and the kind
 // change of a shot (FR-SES-011). The tests start their own station, so
@@ -107,9 +108,8 @@ test.beforeAll(async ({ request, browser }) => {
 
 test.afterAll(async () => {
   await page?.close();
-  station?.kill();
+  await stopStation(station, folder);
   station = null;
-  rmSync(folder, { recursive: true, force: true });
 });
 
 const drawer = (target: Page) => target.locator('aside.shot-drawer');

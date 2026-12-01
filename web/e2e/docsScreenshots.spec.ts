@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { stopStation } from './stationProcess';
 
 /**
  * Screenshots of the user guide (docs/user/STYLE.md: simulator, 1280 px
@@ -81,7 +82,6 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await devices.scrollIntoViewIfNeeded();
     await shot(page, 'setup-devices.png');
   } finally {
-    child.kill();
-    rmSync(folder, { recursive: true, force: true });
+    await stopStation(child, folder);
   }
 });

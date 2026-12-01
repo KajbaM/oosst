@@ -1,10 +1,11 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { removeFolder, stopProcess } from './stationProcess';
 
 // The calibration wizard UI (FR-CAL-007, docs/13 §7.5) against the
 // simulator. Each test starts its own station on a free port with the `cal_*` scenario
@@ -56,16 +57,6 @@ async function freePort(): Promise<number> {
   });
 }
 
-/** Stops the station and waits until its process has ended. */
-async function stopProcess(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const ended = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-  child.kill();
-  const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
-  await ended;
-  clearTimeout(timer);
-}
-
 /**
  * Starts a station in simulator mode. With `defaultLibrary`, the station
  * uses the default library of a temporary data folder, so the wizard does
@@ -109,7 +100,7 @@ async function startStation(
     folder,
     stop: async () => {
       await stopProcess(child);
-      rmSync(folder, { recursive: true, force: true });
+      removeFolder(folder);
     },
   };
 }

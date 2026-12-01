@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { stopStation } from './stationProcess';
 
 // Simulator fault and noise controls (FR-SIM-003, docs/19 §4.4). The tests
 // start their own simulator station with the scenario
@@ -43,10 +44,9 @@ test.beforeAll(async ({ request }) => {
     .toBe(true);
 });
 
-test.afterAll(() => {
-  station?.kill();
+test.afterAll(async () => {
+  await stopStation(station, folder);
   station = null;
-  rmSync(folder, { recursive: true, force: true });
 });
 
 interface SoundEvent {

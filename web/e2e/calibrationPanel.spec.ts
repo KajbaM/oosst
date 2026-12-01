@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { stopStation } from './stationProcess';
 
 // The calibration panel of the Coach view (FR-COACH-008, docs/13 §5.2).
 // The test starts its own simulator station with a camera session and a
@@ -92,10 +93,9 @@ test.beforeAll(async ({ request }) => {
     .toBe(true);
 });
 
-test.afterAll(() => {
-  station?.kill();
+test.afterAll(async () => {
+  await stopStation(station, folder);
   station = null;
-  rmSync(folder, { recursive: true, force: true });
 });
 
 async function session(request: APIRequestContext): Promise<LiveSession> {
