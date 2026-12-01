@@ -289,7 +289,11 @@ test('FR-MOD-004 NFR-LAT-006 two clients schedule one cue within 20 ms', async (
     })
     .toEqual(sent);
   const [first, second] = await Promise.all(pages.map((page) => scheduledCues(page)));
-  for (const [key, one] of first) {
+  // NFR-LAT-006: the ±20 ms rule applies to the beep and light cues. Voice
+  // cues have a lower accuracy (speech synthesis start delay, ADR-015).
+  const timed = [...first].filter(([key]) => sent.some((value) => key.endsWith(`|${value}`)));
+  expect(timed.length).toBeGreaterThanOrEqual(sent.length);
+  for (const [key, one] of timed) {
     const other = second.get(key);
     if (!other) continue;
     // The scheduled play times on the station clock differ by 20 ms or less.
