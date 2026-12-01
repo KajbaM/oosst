@@ -6,13 +6,21 @@ Requirements for nfr installability. Migrated from `docs/design`. Narrative deta
 ## Requirements
 
 ### Requirement: NFR-INST-001 One download per OS
-The system SHALL satisfy this requirement: One download per OS. **No admin rights** needed for the portable variant. No runtime dependencies other than a browser.
+Each supported OS SHALL have one download that runs the station. The portable variant SHALL run without admin rights. The station SHALL need no runtime dependency other than a browser.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** `cargo xtask package linux` builds the Linux artifacts (`xtask/src/package.rs`; `nfr_inst_007_debian_metadata`, `nfr_port_001_deb_needs_glibc_2_35_only`)
+- **THEN** `oosst-<version>-linux-x86_64.tar.gz` holds the one station executable (the UI is embedded), the licences, the docs and the desktop file, and the deb depends only on `libc6 (>= 2.35)`
+
+#### Scenario: Portable mode needs no admin rights
+- **WHEN** a file named `portable` is beside the executable, or the user starts it with `--portable` (`crates/oosst-station/src/locations.rs`, `nfr_inst_007_flag_or_marker_file_is_the_full_portable_mode`)
+- **THEN** the settings and the library go to `data/` beside the executable, and the station writes no system folder
+
+#### Scenario: Windows download
+- **WHEN** a user downloads the Windows zip and starts the executable without admin rights
+- **THEN** the station starts and the browser opens the UI (not built: `windows-support`, `distribution-packaging` 3.1)
 
 ### Requirement: NFR-INST-002 Starting the app opens the UI in the default browser automatically
 The station SHALL open its local URL in the default browser when it is ready, unless `--no-open` is given, and SHALL print the URL on the console.

@@ -132,6 +132,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn nfr_main_004_ci_runs_every_gate_on_windows_and_linux_for_pull_requests() {
+        let ci = std::fs::read_to_string(crate::workspace_root().join(".github/workflows/ci.yml"))
+            .expect("ci.yml");
+        assert!(ci.contains("\n  pull_request:"), "no pull_request trigger");
+        assert!(
+            ci.contains("os: [ubuntu-22.04, windows-latest]"),
+            "no OS matrix"
+        );
+        for gate in [
+            "run: cargo xtask ci",
+            "run: cargo xtask web",
+            "run: npm --prefix web run e2e",
+        ] {
+            assert!(ci.contains(gate), "the test job does not {gate}");
+        }
+    }
+
+    #[test]
     fn nfr_main_008_versions_are_x_y_z_or_release_candidates() {
         assert!(valid_version("1.0.0"));
         assert!(valid_version("0.9.0-rc.2"));

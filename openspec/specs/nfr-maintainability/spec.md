@@ -57,13 +57,17 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 - **THEN** the gate fails with "is stale; run `cargo xtask schema`"
 
 ### Requirement: NFR-MAIN-004 CI on Windows and Linux runs every gate on every pull request
-The system SHALL satisfy this requirement: CI on Windows and Linux runs every gate on every pull request.
+CI SHALL run every gate (the Rust gates, the web gates and the Playwright suite) on Windows and Linux for every pull request. A failed gate SHALL block the merge.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 19 §1 · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the test reads `.github/workflows/ci.yml` (`xtask/src/release.rs`, `nfr_main_004_ci_runs_every_gate_on_windows_and_linux_for_pull_requests`)
+- **THEN** the workflow runs on `pull_request`, its test job has the OS matrix `ubuntu-22.04` and `windows-latest`, and the job runs `cargo xtask ci`, `cargo xtask web` and `npm --prefix web run e2e`
+
+#### Scenario: A Windows failure blocks the merge
+- **WHEN** a gate fails on `windows-latest` in a pull request
+- **THEN** the pull request cannot merge (not met: the Windows job has `continue-on-error` until `windows-support`, Q-PLAT-2; `ci-release-process` 4.1)
 
 ### Requirement: NFR-MAIN-005 The spec in /docs is updated in the same pull request as the…
 The spec (`openspec/specs/` and `docs/design/`) SHALL be updated in the same pull request as the behaviour change. CI SHALL fail when the settings schema and appendix A disagree, when the command permissions and `17` §3.7 disagree, when the OpenSpec specs are not valid, and when the placeholder scenarios grow.

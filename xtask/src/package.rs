@@ -194,4 +194,14 @@ mod tests {
         assert!(control.contains("Installed-Size: 9000\n"));
         assert!(control.ends_with('\n'));
     }
+
+    #[test]
+    fn nfr_port_001_deb_needs_glibc_2_35_only() {
+        let control = deb_control("1.0.0", 9000);
+        let depends: Vec<&str> = control
+            .lines()
+            .filter(|line| line.starts_with("Depends:"))
+            .collect();
+        assert_eq!(depends, ["Depends: libc6 (>= 2.35)"]);
+    }
 }

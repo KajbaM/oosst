@@ -10,7 +10,8 @@
 
 - [x] 2.1 Add a GAPS counter of placeholder requirements per capability and an xtask report. Verify: the report lists 181 today.
   - Result (2026-11-21): `cargo xtask placeholders` (per capability, `--list`, `--max N`); `cargo xtask ci` runs the ratchet with `LIMIT` = 181; GAPS has the counter.
-- [ ] 2.2 Convert the placeholder scenarios capability by capability (one change each, or inside the feature change that touches the capability). Verify: the counter reaches 0.
+- [x] 2.2 Convert the placeholder scenarios capability by capability (one change each, or inside the feature change that touches the capability). Verify: the counter reaches 0.
+  - Result (2026-12-01): `spec-scenarios-batch-11` converted the last 6; `cargo xtask placeholders` lists 0 and `LIMIT` is 0. Scenarios for behaviour that is not built name the gap, and GAPS lists it (design decision 3).
 - [x] 2.3 Reduce the milestone umbrella changes to acceptance tasks and id lists. Verify: `openspec validate --all --strict`.
   - Result (2026-12-01): the priority C requirements of the M8 and M9 umbrellas moved to `could-requirements-backlog`. The M8 umbrella is archived; the M9 umbrella has tasks only (`skip_specs: true`). `m10-hole-detection` stays: it holds one requirement (FR-CAL-013) with its build tasks. `openspec validate --all --strict` passes.
 

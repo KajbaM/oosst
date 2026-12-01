@@ -15,8 +15,7 @@ import {
 } from './toolsModel';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const data = (name: string) =>
-  JSON.parse(readFileSync(resolve(here, '../../../data', name), 'utf8'));
+const data = (name: string) => JSON.parse(readFileSync(resolve(here, '../../../data', name), 'utf8'));
 
 const disciplines = data('disciplines.json').disciplines as ToolDiscipline[];
 const discipline = (id: string) => disciplines.find((item) => item.id === id)!;

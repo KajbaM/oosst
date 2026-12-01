@@ -23,13 +23,17 @@ Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-req
 - **THEN** each argument with a value is replaced, an argument without a value stays as `{name}`, and a key that is not in the catalogue shows the key
 
 ### Requirement: NFR-I18N-002 Locale-aware number and date formats
-The system SHALL satisfy this requirement: Locale-aware number and date formats. Units are always metric.
+The UI SHALL show dates and times in the browser locale. Scores and metric values SHALL use a dot decimal point with the decimals of `13` §10.3 in every language. Units SHALL always be metric.
 
-Priority: M (Must) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: M (Must) · Milestone: - · Ref: 13 §10.3, 21 Q-I18N-2 · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** the UI formats the score 106 tenths, with any UI language and any browser locale (`web/src/score.test.ts`, `nfr_i18n_002_scores_keep_the_dot_decimal_point_in_every_locale`)
+- **THEN** the text is "10.6", with a dot and no comma
+
+#### Scenario: Dates follow the browser locale
+- **WHEN** the UI shows the time of a backup, a calibration version, a paired client or a session in a report
+- **THEN** it formats the time with `toLocaleString` of the browser locale
 
 ### Requirement: NFR-I18N-003 Adding a language needs no code changes (catalogue file only)
 A language SHALL be added with one catalogue file `web/src/locales/<code>.json` and no code change. A message that the catalogue does not have SHALL use the English text. Each browser SHALL select its language (`oosst.v1.view.ui.language`). Slovenian is planned.
@@ -45,10 +49,14 @@ Priority: S (Should) · Milestone: - · Origin: `docs/design/05-non-functional-r
 - **THEN** each file in `web/src/locales` must have a valid code that matches its file name, only known keys, and the `{name}` arguments of the English message
 
 ### Requirement: NFR-I18N-004 Voice cues come as per-language clip sets, with speech synthesis as…
-The system SHALL satisfy this requirement: Voice cues come as per-language clip sets, with speech synthesis as the fallback.
+Voice cues SHOULD come from a recorded clip set of the UI language. When no clip of the cue exists, the client SHALL speak the catalogue text of the cue with speech synthesis.
 
-Priority: C (Could) · Milestone: - · Origin: `docs/design/05-non-functional-requirements.md`
+Priority: C (Could) · Milestone: - · Ref: 12 §3.3 · Origin: `docs/design/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the behaviour is exercised as the referenced document describes
-- **THEN** the result satisfies the requirement text above
+- **WHEN** a session mode plays the voice cue `start` and the UI has no recorded clip for it (`web/src/signalVoice.test.ts`, `fr_mod_004_voice_text_comes_from_the_catalogue`)
+- **THEN** the client speaks the catalogue text `signals.voice.start` with speech synthesis
+
+#### Scenario: A clip set of the UI language
+- **WHEN** a recorded clip set exists for the UI language and a mode plays the voice cue `start`
+- **THEN** the client plays the clip `start` of that set and does not use speech synthesis (not built: openspec/GAPS.md)

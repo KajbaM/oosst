@@ -514,6 +514,7 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 - Decimal scores: 1 decimal, truncated (never rounded up; `07-targets-and-scoring.md`). Totals of decimal scores: 1 decimal.
 - mm values: 1 decimal (2 in the detail drawer). Times: s with 1 decimal (detail: ms).
 - Percentages: integer % (detail: 1 decimal).
+- Every language uses a dot decimal point, for example "10.6". Dates and times use the browser locale (NFR-I18N-002; Q-I18N-2 closed 2026-12-01).
 
 ## 11. Responsive targets
 
