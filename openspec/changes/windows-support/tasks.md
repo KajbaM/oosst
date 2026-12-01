@@ -3,16 +3,20 @@
 ## 1. Design
 
 - [ ] 1.1 Write the design: the Windows API crates (`windows` or `nokhwa`/`cpal` backends), the adapter boundaries, the threading model (A4), and the ADR. Verify: review.
+  - Draft (2026-12-01): `design.md` and ADR-019 (Proposed). Waits for the owner review.
+- [ ] 1.2 Set up the local Windows test loop (design decision 8): `mingw-w64` for the cross clippy and link, Wine for test smoke runs, and a Windows 11 VM script in `tools/windows-vm/` with USB passthrough of the camera and the microphone. Verify: the cross clippy passes; the VM runs `cargo xtask ci`.
 
 ## 2. Adapters
 
-- [ ] 2.1 Media Foundation camera adapter with format negotiation and KS controls, with the adapter conformance tests that run on Linux adapters today. Verify: tests pass on windows-latest CI (with a virtual camera where available) and on a real UVC camera (manual).
-- [ ] 2.2 WASAPI audio adapter with the audio conformance tests. Verify: tests pass on CI and on a real microphone (manual).
+- [ ] 2.0 Write the tests first for `camera/mf_model.rs` (formats, USB identity from the symbolic link, exposure log2 units, QPC time units, the control table), then implement it. Verify: the tests pass in the Linux `cargo test`.
+- [ ] 2.1 Media Foundation camera adapter with format negotiation and KS controls (design decisions 2 to 5). Verify: tests pass on windows-latest CI (with a virtual camera where available) and on a real UVC camera (manual).
+- [ ] 2.2 Verify WASAPI capture through miniaudio (design decision 6): period, stop callback, loss after 500 ms, reopen every 1 s. Add the camera microphone match if the name match is not enough. Verify: tests pass on CI and on a real microphone (manual).
 - [ ] 2.3 Device enumeration and hot-plug. Verify: E2E-13 passes on Windows with the simulator and a manual unplug test passes.
 
 ## 3. Platform
 
-- [ ] 3.1 Windows paths and portable mode (docs/16 §2). Verify: station tests pass on Windows.
+- [ ] 3.1 Windows paths and portable mode (docs/16 §2, design decision 7). Write the test first: the folder rule takes the environment as input. Verify: station tests pass on Windows.
+  - Progress (2026-12-01): `locations::os_folders_from` with the tests `nfr_port_001_windows_folders_are_appdata_and_localappdata` and `nfr_inst_007_linux_folders_follow_xdg_and_home`; docs/16 §2 names the settings folder. The cross clippy for `x86_64-pc-windows-gnu` passes. Open: the run on Windows.
 - [ ] 3.2 Make the Windows CI job required (with `ci-release-process` 4.1). Verify: CI passes.
 
 ## Workflow follow-up

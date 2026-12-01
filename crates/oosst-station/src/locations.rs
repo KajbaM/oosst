@@ -42,15 +42,48 @@ pub struct Locations {
     pub library_source: LibrarySource,
 }
 
-/// The OS folders: `$XDG_CONFIG_HOME/oosst` and `$XDG_DATA_HOME/oosst`.
+/// The OS folders (docs/16 §2): on Windows `%APPDATA%\OOSST` for the
+/// settings and `%LOCALAPPDATA%\OOSST` for the library; else
+/// `$XDG_CONFIG_HOME/oosst` and `$XDG_DATA_HOME/oosst`.
 pub fn os_folders() -> (PathBuf, PathBuf) {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    os_folders_from(
+        &|name| std::env::var_os(name),
+        cfg!(windows),
+        exe_dir.as_deref(),
+    )
+}
+
+/// [`os_folders`] for the environment `var`. On Windows a missing variable
+/// gives `data/` beside the executable (`exe_dir`), never the temp folder
+/// (`windows-support` design decision 7).
+pub fn os_folders_from(
+    var: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    windows: bool,
+    exe_dir: Option<&Path>,
+) -> (PathBuf, PathBuf) {
+    let folder = |name: &str| {
+        var(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    if windows {
+        let fallback = || {
+            exe_dir
+                .map(|dir| dir.join("data"))
+                .unwrap_or_else(std::env::temp_dir)
+        };
+        let config = folder("APPDATA").map_or_else(fallback, |dir| dir.join("OOSST"));
+        let data = folder("LOCALAPPDATA").map_or_else(fallback, |dir| dir.join("OOSST"));
+        return (config, data);
+    }
+    let home = folder("HOME");
+    let config = folder("XDG_CONFIG_HOME")
         .or_else(|| home.as_ref().map(|home| home.join(".config")))
         .unwrap_or_else(std::env::temp_dir);
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
+    let data = folder("XDG_DATA_HOME")
         .or_else(|| home.as_ref().map(|home| home.join(".local/share")))
         .unwrap_or_else(std::env::temp_dir);
     (config.join("oosst"), data.join("oosst"))
@@ -137,6 +170,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).expect("folder");
         path
+    }
+
+    #[test]
+    fn nfr_port_001_windows_folders_are_appdata_and_localappdata() {
+        let env = |name: &str| match name {
+            "APPDATA" => Some(r"C:\Users\a\AppData\Roaming".into()),
+            "LOCALAPPDATA" => Some(r"C:\Users\a\AppData\Local".into()),
+            // HOME and XDG are not used on Windows.
+            "HOME" | "XDG_DATA_HOME" => Some("/home/a".into()),
+            _ => None,
+        };
+        let (config, data) = os_folders_from(&env, true, Some(Path::new("C:/OOSST")));
+        assert_eq!(
+            config,
+            PathBuf::from(r"C:\Users\a\AppData\Roaming").join("OOSST")
+        );
+        assert_eq!(
+            data,
+            PathBuf::from(r"C:\Users\a\AppData\Local").join("OOSST")
+        );
+        let (config, data) = os_folders_from(&|_| None, true, Some(Path::new("C:/OOSST")));
+        assert_eq!(config, Path::new("C:/OOSST").join("data"));
+        assert_eq!(data, Path::new("C:/OOSST").join("data"));
+        let empty = |name: &str| (name == "LOCALAPPDATA").then(|| "".into());
+        let (_, data) = os_folders_from(&empty, true, Some(Path::new("C:/OOSST")));
+        assert_eq!(data, Path::new("C:/OOSST").join("data"));
+    }
+
+    #[test]
+    fn nfr_inst_007_linux_folders_follow_xdg_and_home() {
+        let env = |name: &str| match name {
+            "HOME" => Some("/home/a".into()),
+            "XDG_CONFIG_HOME" => Some("/cfg".into()),
+            _ => None,
+        };
+        let (config, data) = os_folders_from(&env, false, None);
+        assert_eq!(config, PathBuf::from("/cfg/oosst"));
+        assert_eq!(data, PathBuf::from("/home/a/.local/share/oosst"));
     }
 
     #[test]

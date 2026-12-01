@@ -420,3 +420,26 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 **Consequences:**
 - New generic codec code that runs per frame goes into `oosst-codec`.
 - Debug assertions and overflow checks stay on in `oosst-codec`.
+
+## ADR-019 - Windows camera adapter: Media Foundation through the `windows` crate
+
+**Status:** Proposed (2026-12-01, `windows-support`, NFR-PORT-001, Q-PLAT-2).
+
+**Context:** On Windows, the station has no native camera adapter. The capture boundary (`FrameSource`, docs/18 §2) needs the native frame bytes, a driver timestamp on a clock that the station can read (A7), and the KS camera controls (docs/14 §8.2). The microphone already uses miniaudio, which has a WASAPI backend.
+
+**Decision:** The Windows camera adapter uses Media Foundation (`IMFSourceReader` in synchronous mode on the capture thread) and the KS interfaces `IAMCameraControl` and `IAMVideoProcAmp`, through the `windows` crate. The station enables only the needed crate features. The pure mapping code (formats, USB identity, exposure units, time units, control table) is in a module that compiles on every platform, so the Linux CI tests it. Audio stays on miniaudio (WASAPI shared mode).
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| Media Foundation with the `windows` crate | **Selected**: native frames, the device timestamp (QPC), all KS controls |
+| `nokhwa` | Rejected: it hides the sample time and the device timestamp, and has no full KS control model |
+| `windows-sys` only | Rejected: no COM interface wrappers; each `IMF*` call needs hand-written vtables |
+| DirectShow capture | Rejected: older API; Media Foundation is the current capture API of Windows 10 and 11 |
+| A new WASAPI adapter for audio | Rejected: miniaudio already uses WASAPI; one audio code path for both OSes |
+
+**Consequences:**
+- `windows` (MIT or Apache-2.0) is a Windows-only dependency. `cargo deny check` must pass when the station adds it.
+- Release builds use the MSVC toolchain. The `x86_64-pc-windows-gnu` target is for local checks on Linux only.
+- Timing results in a virtual machine are not valid for NFR-LAT or NFR-PERF; the release checklist runs on a real Windows PC.

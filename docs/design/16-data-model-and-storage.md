@@ -17,7 +17,7 @@ This document defines the persistent data model, the storage layout, the binary 
 
 | Mode | Location |
 |---|---|
-| Windows | `%LOCALAPPDATA%\OOSST\` |
+| Windows | `%LOCALAPPDATA%\OOSST\` (the library); the settings files are in `%APPDATA%\OOSST\`. Without these variables, `data\` beside the executable. |
 | Linux | `$XDG_DATA_HOME/oosst/` (default `~/.local/share/oosst/`) |
 | Portable | `./data/` next to the executable, if `--portable` is given or a file named `portable` exists beside the executable |
 
