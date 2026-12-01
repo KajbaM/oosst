@@ -11,7 +11,7 @@ anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
 axum = { version = "0.8", features = ["ws"] }
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 crossbeam-queue = "0.3"
 # OS random source for pairing PINs and client tokens (FR-NET-003, ADR-012).
@@ -26,7 +26,7 @@ zune-jpeg = "0.5"
 libm.workspace = true
 # mDNS/DNS-SD advertisement of `_oosst._tcp` (FR-NET-004, ADR-013). The
 # `log` output reaches `tracing`; the async API is not used.
-mdns-sd = { version = "0.21", default-features = false, features = ["logging"] }
+mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 mime_guess = "2"
 miniz_oxide = "0.8"
 # QR code of the pairing URL as SVG, no image crates (FR-NET-003, ADR-013).
@@ -38,7 +38,7 @@ miniaudio-sys = { package = "om-fork-ep-miniaudio-sys", version = "2.6.2", defau
 oosst-codec = { path = "../oosst-codec" }
 oosst-core = { path = "../oosst-core" }
 rust-embed = "8"
-rusqlite = { version = "0.41", features = ["bundled", "backup"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 uuid = { version = "1", features = ["v7"] }
 serde.workspace = true
 serde_json.workspace = true
