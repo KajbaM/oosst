@@ -90,5 +90,7 @@ Set-Location $checkout
 npm ci --prefix web
 # The browser for the e2e tests (the CI job runs the same command).
 npx --prefix web playwright install chromium
+# The station embeds web/dist at compile time, so cargo xtask ci needs it.
+npm --prefix web run build
 
-Write-Host 'Done. Open a new terminal (for LIBCLANG_PATH), then: cd C:\oosst; npm --prefix web run build; cargo xtask ci; cargo xtask web; npm --prefix web run e2e'
+Write-Host 'Done. Open a new terminal (for LIBCLANG_PATH), then: cd C:\oosst; cargo xtask ci; cargo xtask web; npm --prefix web run e2e'

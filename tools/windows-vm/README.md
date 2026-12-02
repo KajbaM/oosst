@@ -60,7 +60,7 @@ For Windows 11, use `win11` in the same commands. The script adds UEFI Secure Bo
    npm --prefix web run e2e
    ```
 
-To test a new commit, run `git pull` in `C:\oosst` (with `vm.sh git-serve` on the host).
+To test a new commit, run `git pull` and `npm --prefix web run build` in `C:\oosst` (with `vm.sh git-serve` on the host).
 
 `guest-setup.ps1` does these steps. Each one fixes a failure that occurred in the first VM setup:
 
@@ -68,7 +68,7 @@ To test a new commit, run `git pull` in `C:\oosst` (with `vm.sh git-serve` on th
 - It installs Git, Node 22, Rust (MSVC) and the Visual Studio C++ build tools.
 - It installs LLVM 18.1.8 and sets `LIBCLANG_PATH`. `bindgen` (for the miniaudio bindings) needs libclang. `bindgen` 0.71 makes opaque structs with libclang 22 or newer, so the script removes another LLVM version first.
 - It installs the OpenSSH server with key login (see "Agent access").
-- It installs `cargo-deny`, `wasm-pack` and `cargo-llvm-cov`, clones the repository to `C:\oosst`, and installs the web packages and the Playwright Chromium for the e2e tests.
+- It installs `cargo-deny`, `wasm-pack` and `cargo-llvm-cov`, clones the repository to `C:\oosst`, installs the web packages and the Playwright Chromium for the e2e tests, and builds `web/dist` (the station embeds it at compile time, so `cargo xtask ci` fails without it).
 
 If the script stops with "winget is missing", update "App Installer" in the Microsoft Store, then run it again.
 
