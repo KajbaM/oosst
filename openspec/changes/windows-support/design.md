@@ -91,6 +91,7 @@ Timing results in the VM are not valid for NFR-LAT or NFR-PERF. The release chec
 - [The `windows` crate adds build time] → Enable only the needed features; the crate is a Windows-only dependency.
 - [A Windows 10 camera driver gives no `MFSampleExtension_DeviceTimestamp`] → The sample time fallback of decision 3 applies; the device checks run on both Windows versions.
 - [Windows 10 has no Microsoft security updates for home users after the end of the extended updates (2026-10-13)] → The station still supports it (owner decision 2026-12-01); the user guide states the supported versions.
+- [`bindgen` 0.71 (through `om-fork-ep-miniaudio-sys`) makes opaque structs with libclang 22 or newer, and the miniaudio crate then does not compile] → The VMs use LLVM 18.1.8. If the `windows-latest` runner moves to LLVM 22, pin its LLVM too, or update the miniaudio crate to `bindgen` 0.72.1 or newer.
 - [Two Windows toolchains (GNU for local checks, MSVC for CI and release)] → Release builds use MSVC only. The GNU target is for local checks.
 
 ## Open questions

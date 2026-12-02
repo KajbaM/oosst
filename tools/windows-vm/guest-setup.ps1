@@ -16,13 +16,15 @@ $packages = @(
     @{ Id = 'OpenJS.NodeJS.22' },
     @{ Id = 'Rustlang.Rustup' },
     # libclang for bindgen (the miniaudio bindings). The windows-latest CI
-    # runner has LLVM already.
-    @{ Id = 'LLVM.LLVM' },
+    # runner has LLVM already. bindgen 0.71 makes opaque structs with
+    # libclang 22 or newer, so keep the version of the Linux host (18).
+    @{ Id = 'LLVM.LLVM'; Version = '18.1.8' },
     @{ Id = 'Microsoft.VisualStudio.2022.BuildTools';
        Override = '--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended' }
 )
 foreach ($package in $packages) {
     $arguments = @('install', '--exact', '--id', $package.Id, '--accept-package-agreements', '--accept-source-agreements')
+    if ($package.Version) { $arguments += @('--version', $package.Version) }
     if ($package.Override) { $arguments += @('--override', $package.Override) }
     & winget @arguments
 }
