@@ -63,6 +63,15 @@ npm --prefix web run e2e
 
 To test a new commit, run `git pull` in `C:\oosst`.
 
+## Shared clipboard
+
+The GTK window of the Ubuntu QEMU has no clipboard support. Use the SPICE viewer for a shared clipboard:
+
+1. On the host, install the viewer once: `sudo apt install virt-viewer`.
+2. Start the VM with `OOSST_VM_DISPLAY=spice-app tools/windows-vm/vm.sh win10 run`.
+3. In the VM, install the SPICE guest tools once: `spice-guest-tools-latest.exe` from https://www.spice-space.org/download.html (Windows binaries). The installer adds the virtio-serial driver and the SPICE agent.
+4. Restart the VM. Copy and paste then work in the two directions.
+
 ## Station UI from the host
 
 The host forwards `127.0.0.1:18080` (Windows 10) and `127.0.0.1:18081` (Windows 11) to port 8080 of the VM. The station listens on the loopback address by default, so the forward works only after you set `network.lan_enabled` in the VM station (Settings → Network). The host is then a LAN client and needs pairing (docs/17 §2). For most checks, use the browser in the VM.

@@ -19,7 +19,8 @@
 #                     separated (default: 0c46:64ab, the test camera with
 #                     its microphone). Empty: no passthrough.
 #   OOSST_VM_NET      user (default) or none (for a local-account install)
-#   OOSST_VM_DISPLAY  QEMU display (default: gtk)
+#   OOSST_VM_DISPLAY  QEMU display (default: gtk). spice-app adds the
+#                     shared clipboard (needs virt-viewer on the host).
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -129,6 +130,14 @@ run_vm() {
     args+=(-drive "file=$iso,media=cdrom,if=none,id=cd0,readonly=on"
            -device ide-cd,drive=cd0,bus=ahci.1,bootindex=1)
     echo "Installing from $iso. Press a key in the VM window when it asks to boot from CD."
+  fi
+  if [[ ${OOSST_VM_DISPLAY:-gtk} == spice-app ]]; then
+    # Shared clipboard: the SPICE agent channel. The GTK display of the
+    # Ubuntu QEMU has no clipboard support. The guest needs the SPICE guest
+    # tools (README.md).
+    args+=(-device virtio-serial-pci
+           -chardev spicevmc,id=vdagent,name=vdagent
+           -device virtserialport,chardev=vdagent,name=com.redhat.spice.0)
   fi
   if [[ $net == user ]]; then
     # The station UI of the VM (port 8080) is at http://127.0.0.1:$host_port on the host.
