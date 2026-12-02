@@ -50,7 +50,7 @@ irm http://10.0.2.2:8000/guest-setup.ps1 | iex
 
    The command runs the script text directly, so the execution policy does not apply. With a copy of the file, run `powershell -ExecutionPolicy Bypass -File .\guest-setup.ps1` instead.
 
-   The script installs Git, Node 22, Rust (MSVC), the Visual Studio C++ build tools, LLVM 18 (libclang for `bindgen`, with `LIBCLANG_PATH`; `bindgen` 0.71 makes opaque structs with libclang 22 or newer), `cargo-deny`, `wasm-pack` and `cargo-llvm-cov`, clones the repository to `C:\oosst` and installs the web packages. If it stops with "winget is missing", update "App Installer" in the Microsoft Store, then run the command again.
+   The script installs Git, Node 22, Rust (MSVC), the Visual Studio C++ build tools, LLVM 18 (libclang for `bindgen`, with `LIBCLANG_PATH`; `bindgen` 0.71 makes opaque structs with libclang 22 or newer), `cargo-deny`, `wasm-pack` and `cargo-llvm-cov`, clones the repository to `C:\oosst`, installs the web packages and the Playwright Chromium for the e2e tests. If it stops with "winget is missing", update "App Installer" in the Microsoft Store, then run the command again.
 4. Stop the HTTP server. Open a new terminal and run the gates:
 
 ```

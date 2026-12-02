@@ -48,5 +48,7 @@ if (-not (Test-Path $checkout)) {
 }
 Set-Location $checkout
 npm ci --prefix web
+# The browser for the e2e tests (the CI job runs the same command).
+npx --prefix web playwright install chromium
 
 Write-Host 'Done. Next: cd C:\oosst; npm --prefix web run build; cargo xtask ci; cargo xtask web; npm --prefix web run e2e'
