@@ -417,6 +417,20 @@ pub static ANALYZERS: &[&dyn ShotAnalyzer] = &[
     &Release,
 ];
 
+/// The analyzers whose values depend on the shot centres (docs/11 §2.2,
+/// §2.3): the zone percentages and DA.
+pub static CENTER_ANALYZERS: &[&dyn ShotAnalyzer] = &[&HoldZone, &Position];
+
+/// Runs only `CENTER_ANALYZERS`. The result is in registry order.
+pub fn run_center_analyzers(ctx: &ShotContext<'_>) -> MetricValues {
+    let mut out = MetricValues::default();
+    for analyzer in CENTER_ANALYZERS {
+        analyzer.compute(ctx, &mut out);
+    }
+    out.sort_by_registry();
+    out
+}
+
 /// Runs every registered analyzer whose streams are present. The result
 /// is in registry order.
 pub fn run_analyzers(ctx: &ShotContext<'_>, available: &[StreamKind]) -> MetricValues {

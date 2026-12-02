@@ -3,6 +3,7 @@
 
 use crate::session::ShotKind;
 use crate::settings::TenACenter;
+use std::collections::BTreeMap;
 
 /// One shot as the centre computation sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,40 +46,67 @@ fn group(kind: ShotKind) -> u8 {
     }
 }
 
-/// The mean of the valid shots that `take` accepts; (0, 0) when there are
-/// none.
-fn mpi(shots: &[CenterShot], take: impl Fn(usize, &CenterShot) -> bool) -> (f64, f64) {
-    let (mut x, mut y, mut n) = (0.0, 0.0, 0_usize);
-    for (index, shot) in shots.iter().enumerate() {
-        if shot.valid && take(index, shot) {
-            x += shot.x_mm;
-            y += shot.y_mm;
-            n += 1;
+/// The running sum of the valid shots of one set.
+#[derive(Clone, Copy, Default)]
+struct Sum {
+    x: f64,
+    y: f64,
+    n: usize,
+}
+
+impl Sum {
+    fn add(&mut self, shot: &CenterShot) {
+        if shot.valid {
+            self.x += shot.x_mm;
+            self.y += shot.y_mm;
+            self.n += 1;
         }
     }
-    if n == 0 {
-        (0.0, 0.0)
-    } else {
-        (x / n as f64, y / n as f64)
+
+    /// The mean; (0, 0) when the set has no valid shot.
+    fn mean(self) -> (f64, f64) {
+        if self.n == 0 {
+            (0.0, 0.0)
+        } else {
+            (self.x / self.n as f64, self.y / self.n as f64)
+        }
     }
 }
 
 /// The centres of each shot of `shots` (in shot order) for `mode`. A shot
 /// that is not valid gets the centres of its group without itself.
+///
+/// The work is linear in the shot count: the live session computes the
+/// centres again after each shot (NFR-REL-002). Each sum adds its shots in
+/// shot order, so the result is the same, bit for bit, as a mean over the
+/// shot list for each shot.
 pub fn shot_centers(shots: &[CenterShot], mode: TenACenter) -> Vec<ShotCenters> {
+    let mut groups = [Sum::default(); 3];
+    let mut series: BTreeMap<(u8, u32), Sum> = BTreeMap::new();
+    for shot in shots {
+        let key = group(shot.kind);
+        groups[usize::from(key)].add(shot);
+        if mode == TenACenter::MpiSeries {
+            series.entry((key, shot.series)).or_default().add(shot);
+        }
+    }
+    // MpiCausal: the shots of the group before this shot.
+    let mut before = [Sum::default(); 3];
     shots
         .iter()
-        .enumerate()
-        .map(|(own, shot)| {
-            let same_group = |_: usize, other: &CenterShot| group(other.kind) == group(shot.kind);
-            let group_mpi = mpi(shots, same_group);
+        .map(|shot| {
+            let key = group(shot.kind);
+            let group_mpi = groups[usize::from(key)].mean();
             let ten_a = match mode {
                 TenACenter::MpiSession | TenACenter::Aap => group_mpi,
-                TenACenter::MpiSeries => mpi(shots, |i, other| {
-                    same_group(i, other) && other.series == shot.series
-                }),
-                TenACenter::MpiCausal => mpi(shots, |i, other| same_group(i, other) && i < own),
+                TenACenter::MpiSeries => series
+                    .get(&(key, shot.series))
+                    .copied()
+                    .unwrap_or_default()
+                    .mean(),
+                TenACenter::MpiCausal => before[usize::from(key)].mean(),
             };
+            before[usize::from(key)].add(shot);
             ShotCenters {
                 ten_a,
                 mpi: group_mpi,

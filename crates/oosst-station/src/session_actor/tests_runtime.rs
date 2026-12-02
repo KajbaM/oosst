@@ -414,6 +414,44 @@ fn fr_shot_006_created_at_decision_updated_after_follow_through_and_mpi_patch() 
 }
 
 #[test]
+fn nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only() {
+    // The patch reads only W[-C, 0] (`center_metrics`), so the actor keeps
+    // C plus a margin before each shot and nothing after it. A 2 h session
+    // has about 900 shots (NFR-REL-002).
+    let (mut actor, mut rx) = simulator_actor(&default_target());
+    run_simulator(
+        &mut actor,
+        oosst_core::simulator_cycle(2).shot_us + 2_000_000,
+    );
+    let _ = events(&mut rx);
+    let control_us = i64::from(actor.settings.metrics.control_time_ms) * 1000;
+    actor.sync_snapshot();
+    assert!(actor.shot_points.len() >= 2, "completed follow-throughs");
+    for (id, points) in &actor.shot_points {
+        let shot = actor
+            .snapshot
+            .shots
+            .iter()
+            .find(|shot| shot.id == *id)
+            .expect("shot");
+        assert!(
+            points.iter().any(|p| p.t_us <= shot.t_us - control_us),
+            "shot {id}: C covered"
+        );
+        assert!(
+            points
+                .iter()
+                .all(|p| p.t_us >= shot.t_us - control_us - super::shots::PATCH_MARGIN_US),
+            "shot {id}: no point before C and the margin"
+        );
+        assert!(
+            points.iter().all(|p| p.t_us <= shot.t_us),
+            "shot {id}: no point after the shot"
+        );
+    }
+}
+
+#[test]
 fn fr_shot_006_session_end_completes_the_open_follow_through() {
     let (mut actor, mut rx) = simulator_actor(&default_target());
     let first = oosst_core::simulator_cycle(0).shot_us;

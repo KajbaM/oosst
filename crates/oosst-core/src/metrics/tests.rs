@@ -570,6 +570,133 @@ fn fr_met_002_mv17_ten_a_center_options() {
 }
 
 #[test]
+fn nfr_rel_002_fr_met_002_center_metrics_equal_the_full_metrics() {
+    use crate::settings::{DaMode, TenACenter};
+    // A wobbling trace with 1 s after the shot, so the follow-through
+    // windows have samples too.
+    let points: Vec<TracePoint> = (0..=700)
+        .map(|index| {
+            let t = f64::from(index) / 100.0;
+            TracePoint {
+                x_mm: 3.0 * libm::sin(t * 2.1) + 0.4,
+                y_mm: 2.0 * libm::cos(t * 1.3) - 0.7,
+                t_us: i64::from(index) * 10_000,
+                seq: index as u64,
+                break_before: index == 0,
+                interpolated_join: false,
+            }
+        })
+        .collect();
+    let shot = AnalysisShot {
+        x_mm: 1.2,
+        y_mm: -0.8,
+        score_int: 10,
+        score_tenths: 102,
+        inner_ten: false,
+    };
+    let centers = ShotCenters {
+        ten_a: (0.9, -0.2),
+        mpi: (1.5, 0.3),
+    };
+    for ten_a_center in [TenACenter::MpiSession, TenACenter::Aap] {
+        for da_mode in [DaMode::CenterToShot, DaMode::AapToShot, DaMode::MpiToShot] {
+            let params = MetricParams {
+                ten_a_center,
+                da_mode,
+                ..MetricParams::default()
+            };
+            let args = (&points[..], &target(), &shot, 6_000_000, Some(1_000_000));
+            let full = shot_metrics(args.0, args.1, args.2, args.3, args.4, centers, &params);
+            let part = center_metrics(args.0, args.1, args.2, args.3, args.4, centers, &params);
+            assert_eq!(part.control_ms, full.control_ms);
+            let keys: Vec<&str> = part.values.iter().map(|(key, _)| *key).collect();
+            for key in ["p10a0", "p10a5", "da_mm"] {
+                assert!(keys.contains(&key), "{key} is missing in {keys:?}");
+            }
+            for (key, value) in part.values.iter() {
+                assert_eq!(Some(*value), full.values.get(key), "{key}");
+            }
+        }
+    }
+}
+
+/// The reference of `shot_centers`: each centre is the mean over all
+/// shots, so the work is quadratic in the shot count (docs/11 §2.2).
+fn reference_centers(shots: &[CenterShot], mode: crate::settings::TenACenter) -> Vec<ShotCenters> {
+    use crate::session::ShotKind;
+    use crate::settings::TenACenter;
+    let group = |kind: ShotKind| match kind {
+        ShotKind::Match | ShotKind::Practice => 0,
+        ShotKind::Sighter => 1,
+        ShotKind::Calibration => 2,
+    };
+    let mpi = |take: &dyn Fn(usize, &CenterShot) -> bool| {
+        let (mut x, mut y, mut n) = (0.0, 0.0, 0_usize);
+        for (index, shot) in shots.iter().enumerate() {
+            if shot.valid && take(index, shot) {
+                x += shot.x_mm;
+                y += shot.y_mm;
+                n += 1;
+            }
+        }
+        if n == 0 {
+            (0.0, 0.0)
+        } else {
+            (x / n as f64, y / n as f64)
+        }
+    };
+    shots
+        .iter()
+        .enumerate()
+        .map(|(own, shot)| {
+            let same = |_: usize, other: &CenterShot| group(other.kind) == group(shot.kind);
+            let group_mpi = mpi(&same);
+            let ten_a = match mode {
+                TenACenter::MpiSession | TenACenter::Aap => group_mpi,
+                TenACenter::MpiSeries => {
+                    mpi(&|i, other| same(i, other) && other.series == shot.series)
+                }
+                TenACenter::MpiCausal => mpi(&|i, other| same(i, other) && i < own),
+            };
+            ShotCenters {
+                ten_a,
+                mpi: group_mpi,
+            }
+        })
+        .collect()
+}
+
+proptest::proptest! {
+    /// NFR-REL-002: `shot_centers` is linear in the shot count (the live
+    /// session recomputes the centres after each shot) and gives the same
+    /// values, bit for bit, as the quadratic reference.
+    #[test]
+    fn nfr_rel_002_fr_met_002_shot_centers_match_the_quadratic_reference(
+        raw in proptest::collection::vec(
+            (-50.0_f64..50.0, -50.0_f64..50.0, 0_u8..4, 0_u32..5, proptest::bool::weighted(0.8)),
+            0..60,
+        )
+    ) {
+        use crate::session::ShotKind;
+        use crate::settings::TenACenter;
+        let kinds = [ShotKind::Match, ShotKind::Practice, ShotKind::Sighter, ShotKind::Calibration];
+        let shots: Vec<CenterShot> = raw
+            .iter()
+            .map(|&(x_mm, y_mm, kind, series, valid)| CenterShot {
+                x_mm,
+                y_mm,
+                kind: kinds[usize::from(kind)],
+                series,
+                valid,
+            })
+            .collect();
+        for mode in [TenACenter::MpiSession, TenACenter::MpiSeries, TenACenter::MpiCausal, TenACenter::Aap] {
+            proptest::prop_assert_eq!(shot_centers(&shots, mode), reference_centers(&shots, mode));
+        }
+    }
+}
+
+#[test]
 fn fr_met_002_aap_center_mode() {
     use crate::settings::TenACenter;
     let points = trace_before_shot(2, |_| (3.0, 0.0));

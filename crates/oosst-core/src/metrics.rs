@@ -12,8 +12,8 @@ mod stats;
 mod window;
 
 pub use analyzers::{
-    run_analyzers, AnalysisWindow, FollowThrough, Hold, HoldZone, Position, ShotAnalyzer,
-    ShotContext, Speed, Timing, ANALYZERS,
+    run_analyzers, run_center_analyzers, AnalysisWindow, FollowThrough, Hold, HoldZone, Position,
+    ShotAnalyzer, ShotContext, Speed, Timing, ANALYZERS, CENTER_ANALYZERS,
 };
 pub use centers::{shot_centers, CenterShot, ShotCenters};
 pub use registry::{
@@ -356,6 +356,27 @@ pub fn shot_metrics(
     ShotMetrics {
         control_ms: params.control_ms,
         values: run_analyzers(&ctx, &[StreamKind::Aim]),
+    }
+}
+
+/// The metrics of one shot that depend on its centres: the analyzers of
+/// `CENTER_ANALYZERS` only, with the same values as `shot_metrics`. The
+/// live session computes them again for each earlier shot when the MPI
+/// moves (`shot.metrics_patch`, docs/17 §3.6). The other analyzers do not
+/// run, so the work per shot is small (NFR-REL-002).
+pub fn center_metrics(
+    points: &[TracePoint],
+    target: &Target,
+    shot: &AnalysisShot,
+    shot_us: i64,
+    previous_us: Option<i64>,
+    centers: impl Into<ShotCenters>,
+    params: &MetricParams,
+) -> ShotMetrics {
+    let ctx = ShotContext::new(points, target, shot, shot_us, previous_us, centers, params);
+    ShotMetrics {
+        control_ms: params.control_ms,
+        values: analyzers::run_center_analyzers(&ctx),
     }
 }
 

@@ -18,7 +18,9 @@ use super::view::{ShotInterp, ShotView, SoundEventView, SoundSource};
 use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
 use crate::{camera, history};
 use oosst_core::analysis::AnalysisShot;
-use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters};
+use oosst_core::metrics::{
+    center_metrics, shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters,
+};
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
 };
@@ -30,6 +32,11 @@ use std::time::{Duration, Instant};
 /// Samples kept per shot for metric recomputation: the longest control
 /// window (5 s, `metrics.control_time_ms`) plus margin.
 const METRIC_HISTORY_US: i64 = 5_500_000;
+
+/// The samples before the control window C that the actor keeps for each
+/// shot (`shot_points`). The patch reads W[-C, 0] only, so 0.5 s more is
+/// enough, and a long session stays small (NFR-REL-002).
+pub(super) const PATCH_MARGIN_US: i64 = 500_000;
 
 /// An aim for a decision, or the station reason it is missing.
 pub(crate) struct DecisionAim {
@@ -524,21 +531,39 @@ impl Actor {
         inner_ten: bool,
         previous_us: Option<i64>,
     ) -> Option<Value> {
+        let centers = self.centers_for(id, x_mm, y_mm);
+        self.metrics_with_centers(
+            points,
+            t_us,
+            AnalysisShot {
+                x_mm,
+                y_mm,
+                score_int,
+                score_tenths,
+                inner_ten,
+            },
+            previous_us,
+            centers,
+        )
+    }
+
+    /// Core shot metrics with centres that the caller computed.
+    fn metrics_with_centers(
+        &self,
+        points: &[TracePoint],
+        t_us: i64,
+        shot: AnalysisShot,
+        previous_us: Option<i64>,
+        centers: ShotCenters,
+    ) -> Option<Value> {
         let target = self.target.as_ref()?;
-        let shot = AnalysisShot {
-            x_mm,
-            y_mm,
-            score_int,
-            score_tenths,
-            inner_ten,
-        };
         let metrics = shot_metrics(
             points,
             target,
             &shot,
             t_us,
             previous_us,
-            self.centers_for(id, x_mm, y_mm),
+            centers,
             &self.metric_params(),
         );
         serde_json::to_value(metrics).ok()
@@ -594,7 +619,15 @@ impl Actor {
             } else {
                 shot.metrics.clone()
             };
-            self.shot_points.insert(shot.id, points);
+            // `patch_mpi_metrics` reads only W[-C, 0] (`center_metrics`).
+            let from_us = shot.t_us
+                - i64::from(self.settings.metrics.control_time_ms) * 1000
+                - PATCH_MARGIN_US;
+            let kept = points
+                .into_iter()
+                .filter(|point| (from_us..=shot.t_us).contains(&point.t_us))
+                .collect();
+            self.shot_points.insert(shot.id, kept);
             let view = &mut self.snapshot.shots[index];
             view.followthrough_complete = true;
             view.metrics = metrics;
@@ -606,26 +639,55 @@ impl Actor {
 
     /// Every valid shot moves the session MPI and with it each 10a0/10a5
     /// value: one batched `shot.metrics_patch` (docs/17 §3.6).
+    ///
+    /// The centres, the shot index and the previous shot time come from one
+    /// pass over the shots, so the work is linear in the shot count
+    /// (NFR-REL-002: a 2 h soak has about 900 shots).
     pub(crate) fn patch_mpi_metrics(&mut self) {
         let mut patch: BTreeMap<&'static str, Map<String, Value>> = BTreeMap::new();
+        let Some(target) = self.target.as_ref() else {
+            return;
+        };
+        let params = self.metric_params();
+        let shots = &self.snapshot.shots;
+        let centers = shot_centers(&super::view::center_shots(shots), params.ten_a_center);
+        let index_of: BTreeMap<u32, usize> = shots
+            .iter()
+            .enumerate()
+            .map(|(index, shot)| (shot.id, index))
+            .collect();
+        let mut counted: Vec<i64> = shots
+            .iter()
+            .filter(|shot| shot.counts_in_results())
+            .map(|shot| shot.t_us)
+            .collect();
+        counted.sort_unstable();
         let ids: Vec<u32> = self.shot_points.keys().copied().collect();
         for id in ids {
-            let Some(index) = self.snapshot.shots.iter().position(|s| s.id == id) else {
+            let Some(&index) = index_of.get(&id) else {
                 continue;
             };
-            let shot = self.snapshot.shots[index].clone();
-            let previous_us = self.previous_shot_us(shot.t_us);
-            let Some(fresh) = self.metrics_for(
-                id,
+            let shot = &self.snapshot.shots[index];
+            // The latest counted shot before this shot (`previous_shot_us`).
+            let before = counted.partition_point(|t_us| *t_us < shot.t_us);
+            let previous_us = before.checked_sub(1).map(|last| counted[last]);
+            // Only the analyzers that read the centres run (NFR-REL-002).
+            let fresh = center_metrics(
                 &self.shot_points[&id],
+                target,
+                &AnalysisShot {
+                    x_mm: shot.x_mm,
+                    y_mm: shot.y_mm,
+                    score_int: shot.score_int,
+                    score_tenths: shot.score_tenths,
+                    inner_ten: shot.inner_ten,
+                },
                 shot.t_us,
-                shot.x_mm,
-                shot.y_mm,
-                shot.score_int,
-                shot.score_tenths,
-                shot.inner_ten,
                 previous_us,
-            ) else {
+                centers[index],
+                &params,
+            );
+            let Ok(fresh) = serde_json::to_value(fresh) else {
                 continue;
             };
             let view = &mut self.snapshot.shots[index];
