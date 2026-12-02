@@ -23,4 +23,6 @@
 
 ## Workflow follow-up
 
+- One command for the native and the VM gates, usable by an agent: `m9-hardening-release` task 1.5.
+
 - Close Q-PLAT-2 in docs/21 after the hardware checks.
