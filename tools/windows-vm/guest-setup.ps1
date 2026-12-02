@@ -7,6 +7,11 @@
 #   powershell -ExecutionPolicy Bypass -File .\guest-setup.ps1
 $ErrorActionPreference = 'Stop'
 
+# npm and npx start through .ps1 shims. The default policy of Windows 11
+# ("Restricted") blocks them in PowerShell. RemoteSigned runs local
+# scripts and requires a signature on downloaded scripts.
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
+
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     throw 'winget is missing. Update "App Installer" in the Microsoft Store, then run this script again.'
 }
