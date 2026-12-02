@@ -2,11 +2,12 @@
 //! mode keeps the settings and the library in `data/` beside the
 //! executable, and `station.data_dir` moves the library. The test runs a
 //! copy of the station binary without the `OOSST_*_PATH` overrides, with
-//! the OS folders in a temporary folder.
+//! the OS folders in a temporary folder (XDG and `HOME`, or `APPDATA` and
+//! `LOCALAPPDATA` on Windows).
 
 mod common;
 
-use common::{free_port, http, json_request};
+use common::{free_port, http, json_request, APP_FOLDER};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -24,6 +25,8 @@ fn station(exe: &Path, os: &Path, port: u16, args: &[&str]) -> Child {
         .env("XDG_CONFIG_HOME", os.join("config"))
         .env("XDG_DATA_HOME", os.join("data"))
         .env("HOME", os)
+        .env("APPDATA", os.join("config"))
+        .env("LOCALAPPDATA", os.join("data"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -53,13 +56,17 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     let (bin, os) = (root.join("bin"), root.join("os"));
     std::fs::create_dir_all(&bin).expect("bin folder");
     std::fs::create_dir_all(&os).expect("os folder");
-    let exe = bin.join("oosst-station");
+    let config = os.join("config").join(APP_FOLDER);
+    let exe = bin.join(format!("oosst-station{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(env!("CARGO_BIN_EXE_oosst-station"), &exe).expect("copy station");
 
     // Default: the OS data folder.
     let port = free_port();
     let child = station(&exe, &os, port, &[]);
-    assert_eq!(library_path(port).await, os.join("data/oosst/oosst.db"));
+    assert_eq!(
+        library_path(port).await,
+        os.join("data").join(APP_FOLDER).join("oosst.db")
+    );
     stop(child);
 
     // --portable: the settings and the library in data/ beside the binary.
@@ -76,13 +83,13 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     assert_eq!(status, 200, "{body}");
     stop(child);
     assert!(bin.join("data/settings.v1.json").is_file());
-    assert!(!os.join("config/oosst/settings.v1.json").exists());
+    assert!(!config.join("settings.v1.json").exists());
 
     // station.data_dir in the OS settings moves the library.
     let chosen = root.join("chosen");
-    std::fs::create_dir_all(os.join("config/oosst")).expect("config folder");
+    std::fs::create_dir_all(&config).expect("config folder");
     std::fs::write(
-        os.join("config/oosst/settings.v1.json"),
+        config.join("settings.v1.json"),
         json!({"schema": "oosst.settings.v1", "settings": {
             "station": {"data_dir": chosen.display().to_string()}
         }})
@@ -96,7 +103,7 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
 
     // station.portable moves only the library; the settings stay.
     std::fs::write(
-        os.join("config/oosst/settings.v1.json"),
+        config.join("settings.v1.json"),
         json!({"schema": "oosst.settings.v1", "settings": {"station": {"portable": true}}})
             .to_string(),
     )

@@ -41,13 +41,20 @@ pub async fn start(folder: &Path, args: &[&str]) -> Station {
     spawn(command, folder, args).await
 }
 
+/// The name of the station folder in the OS folders (docs/16 §2):
+/// `%LOCALAPPDATA%\OOSST` on Windows, `$XDG_DATA_HOME/oosst` else.
+#[allow(dead_code)]
+pub const APP_FOLDER: &str = if cfg!(windows) { "OOSST" } else { "oosst" };
+
 /// Starts the station binary with the default library of a data folder in
-/// `folder` (`XDG_DATA_HOME`), without `OOSST_HISTORY_PATH`.
+/// `folder` (`XDG_DATA_HOME`, and `LOCALAPPDATA` on Windows), without
+/// `OOSST_HISTORY_PATH`. The library is `folder/APP_FOLDER/oosst.db`.
 pub async fn start_with_default_library(folder: &Path, args: &[&str]) -> Station {
     let mut command = Command::new(env!("CARGO_BIN_EXE_oosst-station"));
     command
         .env_remove("OOSST_HISTORY_PATH")
-        .env("XDG_DATA_HOME", folder);
+        .env("XDG_DATA_HOME", folder)
+        .env("LOCALAPPDATA", folder);
     spawn(command, folder, args).await
 }
 

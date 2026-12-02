@@ -292,7 +292,7 @@ async fn fr_cal_015_nfr_inst_003_wizard_in_simulator_mode_does_not_store_to_the_
         "{status} {current}"
     );
     assert!(
-        folder.join("oosst/oosst.db").exists(),
+        folder.join(common::APP_FOLDER).join("oosst.db").exists(),
         "the station uses the default library"
     );
     drop(station);
