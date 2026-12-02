@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Windows test VMs for the windows-support change (design decision 8).
 #
-# Usage: tools/windows-vm/vm.sh <win10|win11> <create|install|run>
-#        tools/windows-vm/vm.sh git-serve
+# Usage: tools/windows-vm/vm.sh <win10|win11> <create|install|run|ssh [command]>
+#        tools/windows-vm/vm.sh <git-serve|setup-serve>
 #
-# create     Make the disk, the UEFI variables and (win11) the TPM state.
-# install    Start the VM with the Windows ISO attached.
-# run        Start the VM from its disk.
-# git-serve  Serve this repository read-only to the VMs at git://10.0.2.2/<name>.
+# create       Make the disk, the UEFI variables and (win11) the TPM state.
+# install      Start the VM with the Windows ISO attached.
+# run          Start the VM from its disk.
+# ssh          Open a shell in the VM, or run a PowerShell command there.
+# git-serve    Serve this repository read-only to the VMs at git://10.0.2.2/<name>.
+# setup-serve  Serve guest-setup.ps1 and the SSH public key of the host to
+#              the VMs at http://10.0.2.2:8000/.
 #
 # Environment (all optional):
 #   OOSST_VM_DIR      VM files (default: $HOME/vms/oosst)
@@ -21,6 +24,9 @@
 #   OOSST_VM_NET      user (default) or none (for a local-account install)
 #   OOSST_VM_DISPLAY  QEMU display (default: gtk). spice-app adds the
 #                     shared clipboard (needs virt-viewer on the host).
+#                     none starts the VM without a window (for agents).
+#   OOSST_VM_USER     Windows user for ssh (default: test)
+#   OOSST_VM_SSH_KEY  public key for setup-serve (default: ~/.ssh/id_ed25519.pub)
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -41,18 +47,31 @@ if [[ ${1:-} == git-serve ]]; then
     --base-path="$(dirname "$repo")" "$repo"
 fi
 
+if [[ ${1:-} == setup-serve ]]; then
+  key=${OOSST_VM_SSH_KEY:-$HOME/.ssh/id_ed25519.pub}
+  [[ -r $key ]] || die "no public key $key; make one with ssh-keygen -t ed25519 or set OOSST_VM_SSH_KEY"
+  serve=${XDG_RUNTIME_DIR:-/tmp}/oosst-vm-setup-$(id -u)
+  mkdir -p "$serve"
+  cp "$repo/tools/windows-vm/guest-setup.ps1" "$serve/"
+  # .txt, so that the server sends text/plain.
+  cp "$key" "$serve/authorized_keys.txt"
+  echo "Serving guest-setup.ps1 and $key at http://10.0.2.2:8000/. Stop with Ctrl-C."
+  echo "In the VM (administrator PowerShell): irm http://10.0.2.2:8000/guest-setup.ps1 | iex"
+  exec python3 -m http.server --bind 127.0.0.1 8000 --directory "$serve"
+fi
+
 os=${1:-}; action=${2:-}
 case $os in
   win10)
     iso_glob='Win10*.iso'
     code=$ovmf/OVMF_CODE_4M.fd; vars_template=$ovmf/OVMF_VARS_4M.fd
-    host_port=18080 ;;
+    host_port=18080; ssh_port=12210 ;;
   win11)
     iso_glob='Windows11*.iso'
     # Windows 11 needs UEFI Secure Boot and a TPM 2.0.
     code=$ovmf/OVMF_CODE_4M.secboot.fd; vars_template=$ovmf/OVMF_VARS_4M.ms.fd
-    host_port=18081 ;;
-  *) die "usage: vm.sh <win10|win11> <create|install|run> | vm.sh git-serve" ;;
+    host_port=18081; ssh_port=12211 ;;
+  *) die "usage: vm.sh <win10|win11> <create|install|run|ssh> | vm.sh <git-serve|setup-serve>" ;;
 esac
 dir=$vm_dir/$os
 disk=$dir/disk.qcow2
@@ -140,8 +159,9 @@ run_vm() {
            -device virtserialport,chardev=vdagent,name=com.redhat.spice.0)
   fi
   if [[ $net == user ]]; then
-    # The station UI of the VM (port 8080) is at http://127.0.0.1:$host_port on the host.
-    args+=(-netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$host_port-:8080"
+    # The station UI of the VM (port 8080) is at http://127.0.0.1:$host_port
+    # on the host, and its SSH server at 127.0.0.1:$ssh_port.
+    args+=(-netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$host_port-:8080,hostfwd=tcp:127.0.0.1:$ssh_port-:22"
            -device e1000e,netdev=n0)
   else
     args+=(-nic none)
@@ -153,9 +173,19 @@ run_vm() {
   exec qemu-system-x86_64 "${args[@]}" "${tpm_args[@]}" "${qemu_usb[@]}"
 }
 
+vm_ssh() {
+  # The VM is a disposable test machine: accept its host key on the first
+  # connection and keep the keys apart from ~/.ssh/known_hosts.
+  mkdir -p "$vm_dir"
+  exec ssh -p "$ssh_port" -o StrictHostKeyChecking=accept-new \
+    -o UserKnownHostsFile="$vm_dir/known_hosts" \
+    "${OOSST_VM_USER:-test}@127.0.0.1" "$@"
+}
+
 case $action in
   create) create ;;
   install) run_vm install ;;
   run) run_vm run ;;
-  *) die "usage: vm.sh $os <create|install|run>" ;;
+  ssh) shift 2; vm_ssh "$@" ;;
+  *) die "usage: vm.sh $os <create|install|run|ssh [command]>" ;;
 esac
