@@ -6,7 +6,7 @@
   - Draft (2026-12-01): `design.md` and ADR-019 (Proposed). Waits for the owner review.
 - [ ] 1.2 Set up the local Windows test loop (design decision 8): `mingw-w64` for the cross clippy and link, Wine for test smoke runs, and a VM script in `tools/windows-vm/` for Windows 10 22H2 and Windows 11, with USB passthrough of the camera and the microphone. Verify: the cross clippy passes; both VMs run `cargo xtask ci`.
   - Progress (2026-12-01): `tools/windows-vm/` has `vm.sh` (create, install, run, git-serve), the udev rule for the USB camera, `guest-setup.ps1` and a README. Both VMs boot their ISO (headless check; Windows 11 with Secure Boot and `swtpm`). With `mingw-w64`, `cargo build --target x86_64-pc-windows-gnu -p oosst-station` links, and the `.exe` runs under Wine: `--version` works and the log shows the Windows folders of task 3.1. Progress (2026-12-02): the owner installed Windows 10 and Windows 11 and ran `guest-setup.ps1` in both VMs (`irm | iex` from a host HTTP server, so the execution policy does not apply). Fixes found in the Windows 10 VM: LLVM 18.1.8 for `bindgen` 0.71 (libclang 22 makes opaque structs), and the `locations` and `calibration_wizard` tests now set `APPDATA` and `LOCALAPPDATA`.
-  - Progress (2026-12-02): `cargo xtask ci` passes in the Windows 10 VM (commit e08685b). Open: `cargo xtask ci` in the Windows 11 VM.
+  - Progress (2026-12-02): `cargo xtask ci` passes in the Windows 10 VM (commit e08685b). In the Windows 10 VM the e2e suite gives 176 passed, 1 flaky failure (FR-CAL-006 tap test, passes 27 of 27 alone), 1 skipped (openspec/GAPS.md). The guest also needs the Playwright Chromium. Open: `cargo xtask ci` and the e2e suite in the Windows 11 VM.
 
 ## 2. Adapters
 
