@@ -15,6 +15,9 @@ $packages = @(
     @{ Id = 'Git.Git' },
     @{ Id = 'OpenJS.NodeJS.22' },
     @{ Id = 'Rustlang.Rustup' },
+    # libclang for bindgen (the miniaudio bindings). The windows-latest CI
+    # runner has LLVM already.
+    @{ Id = 'LLVM.LLVM' },
     @{ Id = 'Microsoft.VisualStudio.2022.BuildTools';
        Override = '--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended' }
 )
@@ -23,6 +26,9 @@ foreach ($package in $packages) {
     if ($package.Override) { $arguments += @('--override', $package.Override) }
     & winget @arguments
 }
+
+[Environment]::SetEnvironmentVariable('LIBCLANG_PATH', 'C:\Program Files\LLVM\bin', 'Machine')
+$env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'
 
 # Make the new tools visible in this session.
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
