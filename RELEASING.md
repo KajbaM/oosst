@@ -4,7 +4,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 
 ## Versions
 
-- The version is in the root `Cargo.toml` (`[workspace.package] version`) and in `web/package.json`. `cargo xtask version <x.y.z>` writes both.
+- The version is in the root `Cargo.toml` (`[workspace.package] version`) and in `web/package.json`. `cargo xtask version <x.y.z>` writes both, and moves the entries of `## [Unreleased]` in `CHANGELOG.md` to a new section `## [x.y.z] - <date>` (today, UTC; give the date as a second argument to set another date).
 - Before 1.0.0, release candidates are `x.y.z-rc.N`.
 - `CHANGELOG.md` has a section `## [x.y.z] - YYYY-MM-DD` for each release.
 
@@ -12,7 +12,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 
 1. Make sure that `main` is green in CI.
 2. Run `cargo xtask version <x.y.z>`, then `cargo update -w` and `npm --prefix web install`.
-3. Move the entries of `## [Unreleased]` in `CHANGELOG.md` to a new section `## [x.y.z] - <date>`.
+3. Read the new section `## [x.y.z] - <date>` in `CHANGELOG.md`. Correct the entries if necessary.
 4. Commit: "Release x.y.z". Open a pull request and merge it after CI passes.
 5. Tag the merge commit: `git tag vx.y.z && git push origin vx.y.z`.
 6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and creates a draft release with the changelog section as notes.

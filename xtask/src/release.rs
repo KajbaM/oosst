@@ -1,7 +1,9 @@
 //! Version and release checks (ci-release-process, NFR-MAIN-008/009).
 //!
-//! - `cargo xtask version <x.y.z[-rc.N]>` writes the workspace version in
-//!   the root `Cargo.toml` and the version of `web/package.json`.
+//! - `cargo xtask version <x.y.z[-rc.N]> [YYYY-MM-DD]` writes the workspace
+//!   version in the root `Cargo.toml` and the version of `web/package.json`,
+//!   and moves the "Unreleased" entries of `CHANGELOG.md` to a new
+//!   `## [x.y.z] - date` section (default date: today, UTC).
 //! - `cargo xtask release-check <tag>` fails when the tag is not
 //!   `v<workspace version>`, when `web/package.json` has another version,
 //!   or when `CHANGELOG.md` has no `## [<version>]` section.
@@ -89,9 +91,69 @@ pub fn changelog_has(changelog: &str, version: &str) -> bool {
         .any(|line| line.trim_start().starts_with(&format!("## [{version}]")))
 }
 
-pub fn set_version(root: &Path, version: &str) -> Result<(), String> {
+/// The changelog with the entries of `## [Unreleased]` under a new
+/// `## [version] - date` heading, and an empty "Unreleased" section above
+/// it (Keep a Changelog). A changelog that already has the version stays as
+/// it is. None when the changelog has no "Unreleased" section.
+pub fn release_changelog(changelog: &str, version: &str, date: &str) -> Option<String> {
+    if changelog_has(changelog, version) {
+        return Some(changelog.to_owned());
+    }
+    let heading = "## [Unreleased]";
+    let start = changelog
+        .match_indices(heading)
+        .map(|(at, _)| at)
+        .find(|&at| at == 0 || changelog[..at].ends_with('\n'))?;
+    let end = start + heading.len();
+    Some(format!(
+        "{}\n\n## [{version}] - {date}{}",
+        &changelog[..end],
+        &changelog[end..]
+    ))
+}
+
+/// The UTC calendar date `YYYY-MM-DD` of a Unix time in seconds (civil
+/// date from the day count, proleptic Gregorian calendar).
+pub fn utc_date(unix_seconds: u64) -> String {
+    let days = i64::try_from(unix_seconds / 86_400).unwrap_or(i64::MAX) + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Today as `YYYY-MM-DD`, UTC.
+pub fn today_utc() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    utc_date(seconds)
+}
+
+pub fn set_version(root: &Path, version: &str, date: &str) -> Result<(), String> {
     if !valid_version(version) {
         return Err(format!("version {version} is not x.y.z or x.y.z-rc.N"));
+    }
+    let date_shape = date.len() == 10
+        && date.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if !date_shape {
+        return Err(format!("date {date} is not YYYY-MM-DD"));
     }
     let manifest_path = root.join("Cargo.toml");
     let manifest = set_workspace_version(&read(&manifest_path)?, version)
@@ -99,8 +161,12 @@ pub fn set_version(root: &Path, version: &str) -> Result<(), String> {
     let package_path = root.join("web").join("package.json");
     let package = set_package_version(&read(&package_path)?, version)
         .ok_or("web/package.json has no version")?;
+    let changelog_path = root.join("CHANGELOG.md");
+    let changelog = release_changelog(&read(&changelog_path)?, version, date)
+        .ok_or("CHANGELOG.md has no ## [Unreleased] section")?;
     std::fs::write(&manifest_path, manifest).map_err(|e| e.to_string())?;
     std::fs::write(&package_path, package).map_err(|e| e.to_string())?;
+    std::fs::write(&changelog_path, changelog).map_err(|e| e.to_string())?;
     eprintln!("xtask version: {version} (run `cargo update -w` and `npm --prefix web install` to update the lock files)");
     Ok(())
 }
@@ -168,6 +234,60 @@ mod tests {
             "{\n  \"name\": \"web\",\n  \"version\": \"0.1.0\",\n  \"dependencies\": {}\n}\n";
         let next = set_package_version(package, "1.0.0").expect("set");
         assert_eq!(package_version(&next).as_deref(), Some("1.0.0"));
+    }
+
+    #[test]
+    fn nfr_main_009_version_moves_unreleased_to_a_new_section() {
+        let changelog = "# Changelog\n\nIntro.\n\n## [Unreleased]\n\n### Added\n\n- A.\n\n## [0.9.0] - 2026-11-01\n\n- B.\n";
+        let next = release_changelog(changelog, "1.1.0", "2026-12-03").expect("released");
+        assert_eq!(
+            next,
+            "# Changelog\n\nIntro.\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-03\n\n### Added\n\n- A.\n\n## [0.9.0] - 2026-11-01\n\n- B.\n"
+        );
+        assert!(changelog_has(&next, "1.1.0"));
+        // A second run keeps the changelog as it is.
+        assert_eq!(
+            release_changelog(&next, "1.1.0", "2026-12-04").as_deref(),
+            Some(next.as_str())
+        );
+        assert_eq!(
+            release_changelog("# Changelog\n", "1.1.0", "2026-12-03"),
+            None
+        );
+    }
+
+    #[test]
+    fn nfr_main_009_version_sets_versions_and_changelog() {
+        let root = std::env::temp_dir().join(format!("oosst-version-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("web")).expect("folder");
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace.package]\nversion = \"0.1.0\"\n",
+        )
+        .expect("manifest");
+        std::fs::write(
+            root.join("web/package.json"),
+            "{\n  \"version\": \"0.1.0\"\n}\n",
+        )
+        .expect("package");
+        std::fs::write(
+            root.join("CHANGELOG.md"),
+            "# Changelog\n\n## [Unreleased]\n\n- A.\n",
+        )
+        .expect("changelog");
+        assert!(set_version(&root, "1.1.0", "3 December").is_err());
+        set_version(&root, "1.1.0", "2026-12-03").expect("set");
+        assert!(release_check(&root, "v1.1.0").is_ok());
+        let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).expect("read");
+        assert!(changelog.contains("## [Unreleased]\n\n## [1.1.0] - 2026-12-03\n\n- A.\n"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nfr_main_009_utc_date_from_unix_seconds() {
+        assert_eq!(utc_date(0), "1970-01-01");
+        assert_eq!(utc_date(951_782_400), "2000-02-29");
+        assert_eq!(utc_date(1_796_299_200), "2026-12-03");
     }
 
     #[test]

@@ -52,8 +52,11 @@ fn main() -> ExitCode {
         "links" => links_check::run(&root),
         "docs" => docs_html::run(&root),
         "version" => match std::env::args().nth(2) {
-            Some(version) => release::set_version(&root, &version),
-            None => Err("usage: cargo xtask version <x.y.z[-rc.N]>".to_owned()),
+            Some(version) => {
+                let date = std::env::args().nth(3).unwrap_or_else(release::today_utc);
+                release::set_version(&root, &version, &date)
+            }
+            None => Err("usage: cargo xtask version <x.y.z[-rc.N]> [YYYY-MM-DD]".to_owned()),
         },
         "licenses" => third_party::licenses(&root),
         "sbom" => third_party::sbom(&root),
