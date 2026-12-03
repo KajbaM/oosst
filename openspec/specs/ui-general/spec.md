@@ -103,7 +103,7 @@ Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `docs/archive/04
 - **THEN** a unit test fails, and the UI never shows an empty string
 
 ### Requirement: FR-UI-007 Responsive layouts
-The system SHALL satisfy this requirement: Responsive layouts: laptop, tablet, phone viewer.
+The UI SHALL have responsive layouts for a laptop (1366×768), for a tablet (Coach view in landscape and portrait, touch controls of 44 px or more, touch zoom) and for a phone viewer (390 px, one column).
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-functional-requirements.md`
 

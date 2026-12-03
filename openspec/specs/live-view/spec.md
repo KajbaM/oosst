@@ -26,7 +26,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §10.1 · Origin: `docs/ar
 - **WHEN** the user creates a free-training session and selects Simulate shot
 - **THEN** the session is RUNNING, the shot table has 1 row, and the shot position is equal to the aim sample at the shot time
 
-### Requirement: FR-LIVE-002 Incremental live trace with colour modes, explicit gaps and dashed…
+### Requirement: FR-LIVE-002 Incremental live trace with explicit gaps
 The Live view SHALL draw the live trace one sample at a time with the selected colour mode, SHALL break the trace at a pause, a tracking loss or a sequence gap, SHALL draw interpolated pieces dashed, solid or hidden, and SHALL keep the trace until the next episode starts. The ghost trace option SHALL show the previous trace.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/archive/04-functional-requirements.md`
@@ -55,7 +55,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §10.2 · Origin: `docs/archive/0
 - **WHEN** the aim point is inside the 10.0 zone and on_target_glow is on
 - **THEN** the target shows the glow, and the glow stops when the aim point leaves the 10.0 zone
 
-### Requirement: FR-LIVE-003 Last-shot card, series strip and classic-column shot table (column…
+### Requirement: FR-LIVE-003 Last-shot card, series strip and shot table
 The Live view SHALL show a last-shot card with the score, the inner-ten badge, the direction and the aiming time, a series strip with the series total, and a shot table with the Classic columns. Each browser SHALL store its column choice in `oosst.v1.view.live.columns`.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1, §5.3 · Origin: `docs/archive/04-functional-requirements.md`
@@ -85,7 +85,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04
 - **WHEN** the last shot is 10.5 at the elapsed time 65 s on a 1600 × 900 screen and the user presses F2
 - **THEN** the "Distance view" region shows "10.5" with a font size of 72 px or more and "01:05", the target canvas is at least 60 % of the screen width, the page does not scroll, and the Distance mode button closes the view
 
-### Requirement: FR-LIVE-006 Controls
+### Requirement: FR-LIVE-006 Session controls in the Live view
 The Live view SHALL show the session controls that the session state allows: Start and Cancel in CREATED, Undo shot, Sighters on/off, Preview, Next phase, Pause session or Resume, and End session.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
@@ -129,7 +129,7 @@ Priority: S (Should) · Milestone: M5 · Ref: 13 §5.1 · Origin: `docs/archive/
 - **THEN** the live control window shows "Aiming T" in seconds from the core metric `aiming_time_s` of the trace, and the value freezes at the shot
 
 ### Requirement: FR-LIVE-005 Phase and timer display with signals
-The system SHALL satisfy this requirement: Phase and timer display with signals.
+The Live view SHALL show the phase label, the phase timer (`mm:ss`, and `ss.t` below 10 s) and the remaining shots of the quota. When the client signal choice is `play` or `visual`, the view SHALL show the window state as a green or red full-window frame. Distance mode SHALL keep the timer and the window state visible.
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
 

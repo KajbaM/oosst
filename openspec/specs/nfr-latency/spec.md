@@ -14,7 +14,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the release soak (`crates/oosst-station/tests/soak.rs`) runs a simulated camera session at 250 fps with two clients and reads `aim_latency_ms` from the diagnostics every 30 s
 - **THEN** the largest p95 is above 0 ms and at most 29 ms (25 ms plus one frame period of 4 ms)
 
-### Requirement: NFR-LAT-002 Capture → rendered on the local display (measured by the protocol…
+### Requirement: NFR-LAT-002 Capture-to-display latency
 The p95 time from the capture time of an aim sample to its arrival at the local browser, measured with the ping/pong clock sync, SHALL be at most 50 ms; on a coach device over Wi-Fi at most 120 ms. The browser SHALL report it as `e2e_p95_ms` in `client.perf`.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -32,7 +32,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 - **WHEN** the station opens the native audio input (`crates/oosst-station/src/audio_tests.rs`)
 - **THEN** it requests 3 periods of 256 frames at 48 kHz, which is 16 000 µs, and `requested_buffer_us` in the audio status is 16 000
 
-### Requirement: NFR-LAT-004 Shot time t_shot → shot.created at the clients ≤ 100 ms (≤ 150 ms…
+### Requirement: NFR-LAT-004 Shot-to-client latency
 The time from the true shot time t_shot to `shot.created` at each client SHALL be at most 100 ms, or 150 ms with the motion confirmation G7, including the wait for the bracketing frame (`09` §5.2). The station SHALL run the shot decisions at least every 5 ms.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -41,7 +41,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a simulated camera session in the dry fire mode (G7 off) runs with two WebSocket clients on loopback, and the test maps the scenario clock to its own clock through `GET /api/v1/simulator` (`crates/oosst-station/tests/latency.rs`)
 - **THEN** the first `shot.created` reaches each client at most 100 ms after the true shot time
 
-### Requirement: NFR-LAT-005 Command (for example pause) → state visible on all clients ≤ 150 ms…
+### Requirement: NFR-LAT-005 Command-to-client latency
 A session command SHALL reach every client as the new state within 150 ms on the LAN.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -50,7 +50,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** `POST /api/v1/session/action` sends `session.pause` and then `session.resume` while two WebSocket clients listen on loopback (`crates/oosst-station/tests/latency.rs`)
 - **THEN** each client gets the `state` message with `paused`, then with `running`, at most 150 ms after the request
 
-### Requirement: NFR-LAT-006 Signal cues (voice, beep, light) synchronised across clients within…
+### Requirement: NFR-LAT-006 Signal cue synchronisation across clients
 Each client SHALL schedule a `signal.cue` at its session time on its own clock with the ping/pong clock offset. The scheduled start of a beep and of a light frame SHALL agree across clients within ±20 ms. Voice cues have a lower accuracy, because the start delay of speech synthesis is not under client control (ADR-015).
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

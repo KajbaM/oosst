@@ -5,7 +5,7 @@ Performance limits of the station and the UI: frame rate, vision time, CPU, memo
 
 ## Requirements
 
-### Requirement: NFR-PERF-001 Sustain the camera's frame rate up to 250 fps at 640×480 in track…
+### Requirement: NFR-PERF-001 250 fps without pipeline drops
 The station SHALL sustain the camera frame rate up to 250 fps at 640×480 in track mode with 0 pipeline drops over 10 minutes on the reference laptop. A simulated MJPEG camera at 250 fps SHALL run with 0 pipeline drops for the soak duration.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -31,7 +31,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the calibration kernel takes half of `T_REF_CALIB_US`
 - **THEN** each budget is halved, and a p50 or a p95 above the halved budget fails the check with the stage name
 
-### Requirement: NFR-PERF-003 Total station CPU ≤ 35 % of one core at 100 fps (MJPEG 640×480, audio…
+### Requirement: NFR-PERF-003 Station CPU load at 100 fps
 The station process SHALL use at most 35 % of one core at 100 fps (MJPEG 640×480, audio on, 2 connected clients, preview off).
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -53,7 +53,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the nightly workflow runs the soak with `OOSST_SOAK_SECONDS=7200` in release mode
 - **THEN** the same limits apply over the 2 hours
 
-### Requirement: NFR-PERF-005 UI live-target rendering ≤ 4 ms per frame at 60 Hz on the reference…
+### Requirement: NFR-PERF-005 Live-target rendering time
 UI live-target rendering SHALL take ≤ 4 ms per frame at 60 Hz on the reference laptop, and SHALL give ≥ 30 fps on a 2019-class tablet. The trace layer SHALL append new points without a redraw of the whole trace in most frames.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -62,7 +62,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the browser test streams 4 s of 100 Hz aim samples in real time to the live view (`web/e2e/ui.spec.ts`)
 - **THEN** the canvas has 400 trace points, more than 50 frames are drawn, the p95 draw time is at most 4 ms, and more frames are incremental than full
 
-### Requirement: NFR-PERF-006 Station start to "ready" (UI reachable, devices opened) ≤ 5 s,…
+### Requirement: NFR-PERF-006 Station start time
 The station SHALL be ready within 5 s of its start, excluding slow camera firmware initialisation. Ready means that the UI answers, the microphone runs, and the camera of a camera session started at once is connected.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

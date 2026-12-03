@@ -47,7 +47,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-f
 - **WHEN** a paused session is marked recovered after a crash
 - **THEN** the status is RECOVERED, and the open pause ends at the time of the mark
 
-### Requirement: FR-SES-003 Pause rejects shots (reason paused) and stops the session and phase…
+### Requirement: FR-SES-003 Pause with shot rejection and a timer stop
 While a session is paused, the engine SHALL reject each shot with the reason `paused` and SHALL stop the session active time and the phase timer. The setting `session.pause_stops_timer` false, or the preset, SHALL keep the phase timer running.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §2 · Origin: `docs/archive/04-functional-requirements.md`
@@ -77,7 +77,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user ends a session
 - **THEN** the summary shows metric averages and group statistics per series and for the session
 
-### Requirement: FR-SES-005 Shot kinds and statuses, the out_of_window flag with the phase policy…
+### Requirement: FR-SES-005 Shot kinds, statuses and the out-of-window flag
 The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero` or `reject`). In free training the sighter toggle SHALL mark the next shots as sighters.
 
 Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/archive/04-functional-requirements.md`
@@ -163,7 +163,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 12 §2 · Origin: `docs/archive/04-f
 - **THEN** the session summary has the active time 4510 s and the paused time 3600 s
 
 ### Requirement: FR-SES-008 Session title, notes, tags and conditions
-The system SHALL satisfy this requirement: Session title, notes, tags and conditions.
+A session SHALL have a title, notes, tags and conditions. The user SHALL enter them in the New session dialog, and SHALL change them during the session and after its end. The station SHALL refuse a value outside the limits of docs/16 §4.3, for example an empty tag or a tag of more than 40 characters.
 
 Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -184,7 +184,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 16 §4.3 · Origin: `docs/archive/04
 - **THEN** the station refuses the change with 400 `invalid_args` and `details.field`
 
 ### Requirement: FR-SES-011 Change a shot's kind after the fact (audit)
-The system SHALL satisfy this requirement: Change a shot's kind after the fact (audit).
+The user SHALL change the kind of a shot during a session and in a saved session. The station SHALL then renumber the shots and update the totals in one transaction, and SHALL write an audit entry.
 
 Priority: S (Should) · Milestone: M7 · Ref: 12 §4 · Origin: `docs/archive/04-functional-requirements.md`
 

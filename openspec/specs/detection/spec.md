@@ -5,7 +5,7 @@ Detection of the black aiming disc in each frame: the detectors, fusion, candida
 
 ## Requirements
 
-### Requirement: FR-DET-001 D1
+### Requirement: FR-DET-001 D1 threshold blob detector
 D1 SHALL find dark blobs with a fixed, Otsu (default, hysteresis 3, EMA 0.2) or adaptive threshold, a morphological close and open, and area, circularity and eccentricity filters. It SHALL give the sub-pixel centre from weighted moments with filled holes and plane background levels. It SHALL flag a border blob and halve its confidence.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
@@ -30,7 +30,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/archive/04
 - **WHEN** D1 computes `k_close` and the radius limits (`crates/oosst-core/src/vision/d1/tests.rs`)
 - **THEN** without a ring-line ratio `k_close` is 5, the ratio 0.03 gives 5 at r 50 px and 31 at r 1000 px, `d1.k_close` 7 gives 7, r_expected 40 px gives the limits 30 to 50 px, and without a scale the limits are `d1.r_min_px` and `d1.r_max_px`
 
-### Requirement: FR-DET-002 D2
+### Requirement: FR-DET-002 D2 radial edge circle fit
 D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale it SHALL fit only the centre. A partial disk with a free radius SHALL not give a valid result.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04-functional-requirements.md`
@@ -51,7 +51,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04
 - **WHEN** D2 meets an extra dark disk on the edge band, a 0.15R pellet hole near the edge, a track ROI that cuts the disk, and the same input two times (`crates/oosst-core/src/vision/d2_tests.rs`)
 - **THEN** the extra disk gives an RMS of at most 0.05 px, the large hole gives a bias of at most 0.05 px, the cut ROI gives `border_touch` and an error below 0.2 px, and the two results are equal
 
-### Requirement: FR-DET-003 D3
+### Requirement: FR-DET-003 D3 gradient Hough detector
 D3 SHALL vote Sobel edge pixels toward the darker side into a centre accumulator on a frame downscaled by `tracking.acquire_downscale`, and SHALL pick the best radius for the top `d3.max_peaks` peaks. It SHALL keep only candidates whose interior is darker than the annulus by `d3.min_contrast`. The cascade SHALL use D3 when D1 finds nothing.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.3 · Origin: `docs/archive/04-functional-requirements.md`
@@ -144,7 +144,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.1 · Origin: `docs/archive/04
 - **WHEN** the metric samples are made from a stream with rejected samples (`crates/oosst-core/src/vision/gaps.rs`)
 - **THEN** only valid samples and `INTERPOLATED` fills come out, and each has a finite position
 
-### Requirement: FR-DET-009 Spike suppression with one-frame look-ahead, plus the protocol…
+### Requirement: FR-DET-009 Spike suppression with one-frame look-ahead
 With `gate.spike_filter` on, the tracker SHALL hold each valid sample one frame. It SHALL mark the sample a spike when it lies more than J from the midpoint of its neighbours and the neighbours are closer than J, with J = max(3 px, 4 × median step). The station SHALL give each client the delayed sample or a provisional sample plus `aim.retract`.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `docs/archive/04-functional-requirements.md`
@@ -194,7 +194,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.3 · Origin: `docs/archive/04
 - **WHEN** a camera sample with `interpolated_join` reaches the session actor and the live trace (`crates/oosst-station/src/session_actor/tests_runtime.rs`, `crates/oosst-core/src/trace.rs`)
 - **THEN** only that `aim` record has `INTERP_JOIN`, the binary record keeps the bit, the trace draws that segment as interpolated, and the flag never joins across a 500 ms break
 
-### Requirement: FR-DET-011 Optional client-side display smoothing (One-Euro), never applied to…
+### Requirement: FR-DET-011 Client-side display smoothing
 The client SHALL offer One-Euro display smoothing (`display.smoothing`, default off; minimum cutoff 8 Hz, β 0.02) from the core through WASM. The filter SHALL be causal and SHALL start again at each path break. It SHALL change only the drawn path, never the raw, stored or scored samples.
 
 Priority: S (Should) · Milestone: M5 · Ref: 08 §6.5 · Origin: `docs/archive/04-functional-requirements.md`
@@ -257,7 +257,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `docs/archive/04-
 - **WHEN** the user changes D2 and D3 parameters, the tracking tolerances and the fixed dark threshold in Settings (`web/e2e/live.spec.ts`)
 - **THEN** an out-of-range rays value 400 is not sent, "Apply parameters" shows "Applied. The station uses these values from the next frame." and the station holds rays 120, `fixed_radius` on and `min_contrast` 40, the radius tolerance 15 and the gap break 150 ms are stored, the threshold 999 is clamped to 255, and each reset restores the defaults
 
-### Requirement: FR-DET-014 Per-method live results (centre, radius, confidence, time) and…
+### Requirement: FR-DET-014 Live results and counters per detection method
 Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disk and gave the result. It SHALL show the rejection counters by reason. The station SHALL report the counters of the fused detector and of the tracker gates.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/04-functional-requirements.md`

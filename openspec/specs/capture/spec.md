@@ -5,7 +5,7 @@ Camera and microphone capture in the station: device lists, modes, controls, fra
 
 ## Requirements
 
-### Requirement: FR-CAP-001 Enumerate UVC cameras (name, vendor:product, serial/bus) and select…
+### Requirement: FR-CAP-001 Camera list and selection by a stable id
 The station SHALL list each UVC camera with its name, USB vendor:product, serial number, USB port, interface index and link speed. It SHALL select a camera by a stable id that does not use the device node number. It SHALL find the stored camera again by vendor:product and serial number, or by port when the camera has no serial number. It SHALL not guess between two equal cameras.
 
 Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-functional-requirements.md`
@@ -47,8 +47,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04
 - **WHEN** a camera without a saved mode reports MJPEG 640×480 at 100 fps only and YUYV at 30 fps, with the schema defaults of `camera.*` (`crates/oosst-station/src/camera/mode_choice.rs`)
 - **THEN** the station opens MJPEG 640×480 at 100 fps; with GREY present it takes GREY at its highest rate; a wanted `camera.format` that the device has wins; a camera without modes gives the error "The camera reports no capture mode"
 
-
-### Requirement: FR-CAP-003 Capture frames with driver timestamps corrected to mid-exposure, with…
+### Requirement: FR-CAP-003 Mid-exposure frame timestamps and drop detection
 The station SHALL time each frame at mid-exposure on the session clock from the driver timestamp and the exposure time. It SHALL use the arrival time without a usable driver timestamp, and the uncorrected driver time without the exposure time, and SHALL flag and count both. It SHALL count sequence gaps as drops, repair non-monotonic times, and never block the driver queue.
 
 Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-functional-requirements.md`
@@ -81,7 +80,6 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §1 · Origin: `docs/archive/04-f
 - **WHEN** frames with a driver timestamp arrive 4 ms and 5 ms after their frame time, and a frame without a driver timestamp arrives (`crates/oosst-station/src/camera/frame_time.rs`, `crates/oosst-station/src/perf.rs`)
 - **THEN** the arrival histogram counts the two timed frames in the 0.5 ms bins 8 and 10 and not the third, and the `perf` channel sends `lat_arrival_ms` with p50 and p95 over the last 5 s
 
-
 ### Requirement: FR-CAP-004 Support GREY, Y16, YUYV/UYVY, NV12/I420 and MJPEG (luma-only decode)
 The station SHALL extract an 8-bit luma plane from GREY, Y16, YUYV, UYVY, NV12, I420 and MJPEG frames with the core luma rules and the row stride. Y16 SHALL shift by `camera.y16_bits` (default 10, 8 to 16) and saturate at 255. MJPEG SHALL decode to luma only. A frame with bad geometry or another format SHALL be refused.
 
@@ -107,8 +105,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §2 · Origin: `docs/archive/04-f
 - **WHEN** the station decodes a YCbCr 4:2:2 MJPEG frame of a nearly grey image (`crates/oosst-station/src/camera/luma.rs`)
 - **THEN** it writes only the Y plane into the reused buffer, each value is within 3 of the source luma, and a frame of another size than the selected mode is refused
 
-
-### Requirement: FR-CAP-005 Enumerate all camera controls (type, min, max, step, default,…
+### Requirement: FR-CAP-005 List of all camera controls
 The station SHALL list all controls of the camera with id, name, type, minimum, maximum, step, default, current value, menu items and flags, on Linux V4L2 and Windows KS. The types SHALL be `int`, `bool`, `menu`, `int_menu`, `button` and `bitmask`; other types SHALL be `unsupported`. A read-only or inactive control SHALL show why it cannot change.
 
 Priority: M (Must) · Milestone: M6 · Ref: 14 §8 · Origin: `docs/archive/04-functional-requirements.md`
@@ -247,7 +244,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **WHEN** the core renders the accuracy scenario at −400 ms, −10 ms, 0 and +7 ms of each shot (`crates/oosst-core/src/simulator/scenario_tests.rs`)
 - **THEN** the same seed gives the same frame, the detected radius is within 0.5 px, the aim point is within 0.05 mm of the truth, and a frame with the target away gives no detection
 
-### Requirement: FR-CAP-012 Warn when the delivered fps < 95 % of the requested fps (for example…
+### Requirement: FR-CAP-012 Warning for a low delivered frame rate
 The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL warn when the rate is below `ui.footer.fps_warn_pct` (default 95 %) of the requested rate. The warning SHALL be a banner with both rates and advice on auto-exposure priority, and it SHALL clear when the rate recovers.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §6.2 · Origin: `docs/archive/04-functional-requirements.md`

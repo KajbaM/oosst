@@ -5,7 +5,7 @@ Network access to the station: the WebSocket protocol, the REST API, LAN access,
 
 ## Requirements
 
-### Requirement: FR-NET-002 WebSocket protocol with per-client sequence-numbered channels, replay…
+### Requirement: FR-NET-002 Sequence-numbered WebSocket channels with replay
 The station SHALL number the messages of each WebSocket channel with its own sequence, SHALL send each client the same sequence, SHALL replay missed messages from a buffer on resume, and SHALL report each lost range with an explicit `gap` message.
 
 Priority: M (Must) · Milestone: M4 · Ref: 17 §3 · Origin: `docs/archive/04-functional-requirements.md`
@@ -106,7 +106,7 @@ Priority: M (Must) · Milestone: M4–M8 · Ref: 17 §4 · Origin: `docs/archive
 - **THEN** each pairing route has the class of the document (`owner` or `public`), the table has no duplicate route, an unknown route has no class, and an unknown command is allowed for the owner only
 
 ### Requirement: FR-NET-001 Local-only binding by default
-The system SHALL satisfy this requirement: Local-only binding by default. LAN access toggle.
+By default (`network.lan_enabled` false), the station SHALL listen on `127.0.0.1` only. With LAN access on, the station SHALL listen on all interfaces and SHALL give a remote client without a token only the UI files and the pairing endpoints. A change of `network.lan_enabled` SHALL apply after a restart.
 
 Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -123,7 +123,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-f
 - **THEN** the station stores the value and the page states that the change applies after a restart
 
 ### Requirement: FR-NET-003 Pairing with PIN or QR code
-The system SHALL satisfy this requirement: Pairing with PIN or QR code. The owner chooses the role (coach/viewer). PIN attempt limit and rate limiting. Owner is never granted remotely.
+The owner SHALL pair a remote client with a 6-digit PIN or a QR code, and SHALL choose its role, `coach` or `viewer`. The station SHALL limit the PIN attempts and their rate, SHALL enforce the permission table of docs/17 §2, and SHALL never give the role `owner` to a remote client.
 
 Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -172,7 +172,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 - **THEN** it receives `signal.cue` on the `timer` channel, and its default signal choice is `visual`
 
 ### Requirement: FR-NET-004 mDNS advertisement
-The system SHALL satisfy this requirement: mDNS advertisement. LAN URL and QR code display.
+With LAN access and `network.mdns` on, the station SHALL advertise `_oosst._tcp` with mDNS and a persistent station id. The Network page SHALL show the LAN URLs, the mDNS URL and a QR code. An mDNS failure SHALL NOT stop the station.
 
 Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -197,7 +197,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 17 §1 · Origin: `docs/archive/04
 - **THEN** the station runs, logs a warning, and `GET /api/v1/network` gives `mdns_state.state` `failed` and the IP URLs
 
 ### Requirement: FR-NET-006 List and revoke paired clients
-The system SHALL satisfy this requirement: List and revoke paired clients.
+Only the owner SHALL list the paired clients, start a pairing and revoke a client. The list SHALL show the role, the last-seen time and the connection state of each client. A revoke SHALL delete the token hash, close the open sockets of the client and refuse its next request with 401.
 
 Priority: M (Must) · Milestone: M7 · Ref: 17 §4.8 · Origin: `docs/archive/04-functional-requirements.md`
 

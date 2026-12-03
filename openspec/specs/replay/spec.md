@@ -6,7 +6,7 @@ Replay and analysis in History: session selection, shot replay, timeline lanes, 
 ## Requirements
 
 ### Requirement: FR-REP-001 Session selection
-The system SHALL satisfy this requirement: Session selection: locked to the running session by default, with a browse switch; otherwise any session.
+Replay SHALL show the running session by default. A Browse switch SHALL let the user open any saved session while the running session continues. With no running session, History SHALL open the most recent saved session. The session list SHALL filter by discipline, mode and date range.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -23,7 +23,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 - **THEN** the session list shows only the matching sessions
 
 ### Requirement: FR-REP-002 Shot replay
-The system SHALL satisfy this requirement: Shot replay: ghost plus progressive trace, transport (±sample, ±100 ms, jump to shot), speeds 0.1–4×, loop window, colour modes.
+The shot replay SHALL show the ghost trace and the progressive trace up to the playhead, in the colour modes of the trace. Its transport SHALL step ±1 sample and ±100 ms, jump to the shot, play at 0.1× to 4×, and loop a window around the shot.
 
 In History, Previous shot and Next shot SHALL scroll only the scroll area of the shot list to show the selected row. They SHALL NOT scroll the page.
 
@@ -95,7 +95,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.3 · Origin: OpenSpec change 
 - **WHEN** the user chooses shot table columns
 - **THEN** Live and History use the same column definitions and rendering
 
-### Requirement: FR-REP-003 Synchronised timeline lanes (distance, X/Y, speed, audio) with zoom,…
+### Requirement: FR-REP-003 Synchronised timeline lanes
 The History shot view SHALL show the lanes distance from the centre, X/Y, speed and audio envelope on one time axis relative to the shot. A zoom or a pan on one lane SHALL change every lane. The replay playhead SHALL be a line on every lane. A drag on a lane SHALL select a brush window (FR-MET-010).
 
 Priority: M (Must) · Milestone: M8 · Ref: 13 §6.2 · Origin: `docs/archive/04-functional-requirements.md`

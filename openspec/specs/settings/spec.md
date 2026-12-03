@@ -42,7 +42,7 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 - **WHEN** this browser sets `preview.max_fps` 10 and `preview.max_width` 320 in Settings → Camera (`crates/oosst-station/tests/preview_limits.rs`, `web/e2e/previewLimits.spec.ts`)
 - **THEN** the preview stream sends at most 10 frames per second, each at most 320 px wide; `max_width` 5000 gives 400; a client that shares the capture keeps its stream when the first client leaves
 
-### Requirement: FR-SET-002 Camera page with dynamic controls (slider + number +…
+### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
 
 Priority: M (Must) · Milestone: M6 · Ref: 13 §7.1 · Origin: `docs/archive/04-functional-requirements.md`
@@ -119,7 +119,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.4 · Origin: `docs/archive/04
 - **THEN** each creates a calibration version of the current profile
 
 ### Requirement: FR-SET-008 Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS)
-The system SHALL satisfy this requirement: Network page (LAN, URL/QR, pairing, clients, revoke, HTTPS).
+Settings SHALL have a Network page for the owner only. The page SHALL show the LAN access and mDNS toggles, the URLs with a QR code and its address selection, the pairing, and the paired clients with Revoke. The page SHALL show no HTTPS control until FR-NET-007 is implemented.
 
 Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -160,7 +160,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 17 §2 · Origin: `docs/archive/04-f
 - **THEN** the page shows no HTTPS control, because no control may exist without a working backend (A11)
 
 ### Requirement: FR-SET-007 Profiles, targets and presets management pages
-The system SHALL satisfy this requirement: Profiles, targets and presets management pages.
+Settings SHALL have management pages for profiles (shooters and equipment), presets and targets. The built-in presets and targets SHALL be read-only, with copy and export. The user SHALL edit and delete the custom presets and targets, and SHALL import a preset.
 
 Priority: M (Must) · Milestone: M7–M8 · Ref: 13 §7.4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -284,7 +284,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/
 - **WHEN** the owner types `DELETE` and confirms "Delete all sessions"
 - **THEN** the station backs up the library, deletes every stored session, and keeps shooters, equipment, calibration, presets, targets and settings
 
-### Requirement: FR-SET-010 About and diagnostics (versions, licences, log level, bundle, latency…
+### Requirement: FR-SET-010 About and diagnostics
 The Diagnostics view SHALL have an About section with the versions, the licence with its text, the source of this version (AGPL-3.0-or-later §13), and the third-party licences when installed, and SHALL offer the diagnostics bundle (FR-DATA-008), the log level and the latency test.
 
 Priority: S (Should) · Milestone: M9 · Ref: 14 §11 · Origin: `docs/archive/04-functional-requirements.md`

@@ -98,7 +98,7 @@ Priority: S (Should) · Milestone: M6 · Ref: 06 §5.3 · Origin: `docs/design/0
 - **WHEN** the user selects "60 Hz" for "Power Line Frequency" in the camera controls of the simulated camera (`web/e2e/devices.spec.ts`)
 - **THEN** the station writes the control and reads the value back
 
-### Requirement: FR-PAR-012 Warn when a correction moves shots by more than the ring-8 scoring…
+### Requirement: FR-PAR-012 Large-correction warning
 The core SHALL mark a correction or a zero change as `large` when it moves the shots by more than the ring-8 scoring radius (`S_8`). The UI SHALL then show a warning that tells the user to do the calibration again.
 
 Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/03-analysis-feature-set.md`
@@ -111,8 +111,8 @@ Priority: S (Should) · Milestone: M6 · Ref: 10 §6.6 · Origin: `docs/design/0
 - **WHEN** the correction plan or the zero change has `large` true
 - **THEN** the shot correction dialog shows an alert with "larger than the ring-8 radius" and the limit in mm, and the nudge pad shows a warning toast that tells the user to do the calibration again
 
-### Requirement: FR-PAR-019 Station lane / firing-point name and number, shown in the UI and…
-The system SHALL satisfy this requirement: Station **lane / firing-point** name and number, shown in the UI and stored with sessions (prepares for multi-station).
+### Requirement: FR-PAR-019 Station lane name and number
+The station SHALL have a lane name (`station.lane_name`, default the host name) and a lane number (`station.lane_number`). Every client SHALL show them in the top bar. Each session SHALL store the values that were set at its start.
 
 Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `docs/design/03-analysis-feature-set.md`
 
@@ -129,7 +129,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 14 §7 · Origin: `docs/design/03-
 - **THEN** the session stores the lane name and number of that time, and History shows them for the session after a later lane change
 
 ### Requirement: FR-PAR-009 "Ultra-sensitive" audio preset for very quiet dry-fire clicks
-The system SHALL satisfy this requirement: **"Ultra-sensitive" audio preset** for very quiet dry-fire clicks: lower thresholds; relies on the G4 aiming context and the fingerprint.
+The audio settings SHALL have the preset `ultra_sensitive` for very quiet dry-fire clicks. The preset SHALL lower the detection thresholds and SHALL force on the gates G4 (aiming context) and G6 (fingerprint). A change of one of its values SHALL set the preset to `custom`.
 
 Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `docs/design/03-analysis-feature-set.md`
 
@@ -145,7 +145,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5 · Origin: `docs/design/03-
 - **WHEN** the user changes one value of the bundle
 - **THEN** the preset becomes `custom`
 
-### Requirement: FR-PAR-010 Target print option "plain black disc" (no ring lines or numbers…
+### Requirement: FR-PAR-010 Plain black disc style of the target print
 The target print tool SHALL have the style "plain black disc". In this style the black area is one solid disc, with no ring lines, numbers, white dot or aiming lines inside it. Ring lines outside the black area SHALL be an option. "Plain black disc" SHALL be the default style, because it makes detection more robust.
 
 Priority: M (Must) · Milestone: M8 · Ref: 13 §9 · Origin: `docs/design/03-analysis-feature-set.md`
@@ -189,7 +189,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/03-
 - **WHEN** the user selects "Single trace"
 - **THEN** the target shows the replay of the selected shot again
 
-### Requirement: FR-PAR-007 Session info panel with all fields of 11 §4 (session info…
+### Requirement: FR-PAR-007 Session info panel with a selectable scope
 History SHALL show a session info panel with every value of docs/11 §4 for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare.
 
 Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-analysis-feature-set.md`

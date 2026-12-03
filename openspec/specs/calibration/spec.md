@@ -5,7 +5,7 @@ The transform from a raw detection to the aim point, and the calibration of orie
 
 ## Requirements
 
-### Requirement: FR-CAL-001 Implement the complete detection → aim-point transform exactly as…
+### Requirement: FR-CAL-001 One detection-to-aim-point transform in the core
 The core SHALL map each raw detection (u, v) to the aim point with one transform: the orientation, the optional lens correction, a_cam = ((u0 − u)/s, (v − v0)/s), the roll correction R(−φ) and then the zero Z. The station SHALL use this core transform for every aim sample and shot. The inverse transform SHALL give back the raw pixel.
 
 Priority: M (Must) · Milestone: M1 · Ref: 10 §4 · Origin: `docs/archive/04-functional-requirements.md`
@@ -284,7 +284,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §6.7 · Origin: `docs/archive/04
 - **WHEN** the user applies a roll of 2° in History to a session without raw detections (`web/e2e/recalibrate.spec.ts`)
 - **THEN** the panel states that only a zero correction is possible, and the station refuses the request with 409
 
-### Requirement: FR-CAL-015 Calibration profiles per equipment × range setup, with immutable…
+### Requirement: FR-CAL-015 Versioned calibration profiles per equipment and target
 A calibration profile SHALL exist for each equipment profile and target. Every change SHALL append an immutable version with a reason and its parent, and SHALL make it the current version. The database SHALL refuse to change or delete a version. Each aim sample and shot SHALL resolve to one version through version-change events.
 
 Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/04-functional-requirements.md`
@@ -317,7 +317,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 10 §8–9 · Origin: `docs/archive/
 - **WHEN** a client reads the calibration profile endpoints (`crates/oosst-station/src/calibration_api.rs`)
 - **THEN** the station lists the profiles, one profile, its versions in order and the current version, gives 404 for a target without a profile and 400 without a target
 
-### Requirement: FR-CAL-016 Warn when calibration is old (> 14 days), the target changed, or the…
+### Requirement: FR-CAL-016 Warnings for calibration age, target change and scale lock
 The readiness check SHALL warn when the current calibration version is older than `ui.footer.calibration_age_warn_days` (default 14), when the equipment is calibrated for another target but not for this one, when no version exists, or when the scale is not locked.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04-functional-requirements.md`

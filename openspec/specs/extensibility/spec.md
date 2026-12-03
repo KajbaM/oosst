@@ -5,7 +5,7 @@ Extension points for future sensors: the stream-kind registry, the source-adapte
 
 ## Requirements
 
-### Requirement: FR-EXT-001 Stream-kind registry including the reserved future kinds, with…
+### Requirement: FR-EXT-001 Stream-kind registry with the reserved kinds
 The core SHALL have one stream-kind registry with the v1 kinds `aim.v1`, `audio.env.v1` and `sys.perf.v1` and the reserved kinds `hr.bpm.v1`, `hr.rr.v1`, `imu.v1`, `resp.v1`, `trigger.force.v1` and `ecg.v1`, each with its record layout and an encoder and a decoder.
 
 Priority: M (Must) · Milestone: M1 · Ref: 18 §1 · Origin: `docs/archive/04-functional-requirements.md`
@@ -35,7 +35,6 @@ Priority: M (Must) · Milestone: M4 · Ref: 18 §2 · Origin: `docs/archive/04-f
 - **WHEN** no capture runs and the presence check runs with the simulated microphone, then during a microphone disconnect window (`crates/oosst-station/src/audio_tests.rs`)
 - **THEN** the audio device link has the microphone present, then not present, and the device id of the selected microphone
 
-
 ### Requirement: FR-EXT-003 Analyzer registry
 The core SHALL compute each per-shot metric with an analyzer of one analyzer registry, and each registered metric definition SHALL name the analyzer that produces it.
 
@@ -45,7 +44,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 18 §5 · Origin: `docs/archive/04-f
 - **WHEN** the registry test runs each analyzer of `ANALYZERS` on a shot context
 - **THEN** each analyzer id is unique and starts with `core.`, each analyzer needs the `aim.v1` stream, each produced metric key has a definition that names its analyzer, each definition has exactly one analyzer, and without the aim stream no analyzer runs
 
-### Requirement: FR-EXT-005 Reserved protocol channel codes and the sensor.announce message…
+### Requirement: FR-EXT-005 Reserved channel codes and the sensor announcement
 The station SHALL reserve the binary channel codes `0x04` to `0x0F` for future station channels and the codes from `0x10` for `sensor.<kind>` streams, SHALL announce the channel table with `sensor_first` in `welcome`, and SHALL validate a `sensor.announce` message and answer it with `not_implemented` in v1.
 
 Priority: M (Must) · Milestone: M4 · Ref: 17 §3.5 · Origin: `docs/archive/04-functional-requirements.md`
@@ -62,7 +61,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 17 §3.5 · Origin: `docs/archive/04
 - **WHEN** a client sends a binary frame with the code `0x10`, or with the station code `0x01`
 - **THEN** the station answers `not_implemented` for the sensor code and `invalid_frame` for the station code
 
-### Requirement: FR-EXT-006 Device-manager UI pattern shared by camera, microphone and future…
+### Requirement: FR-EXT-006 One device card for all sources
 Settings → Devices SHALL show every source of the station as the same device card: connection state, battery and signal when the source reports them, errors, devices with transport and availability, streams with their rates, and the number of controls. A new source kind SHALL need no UI change.
 
 Priority: M (Must) · Milestone: M6 · Ref: 18 §7 · Origin: `docs/archive/04-functional-requirements.md`

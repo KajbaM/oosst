@@ -5,7 +5,7 @@ The supported operating systems, browsers and camera formats, the platform rules
 
 ## Requirements
 
-### Requirement: NFR-PORT-001 Station runs on Windows 10/11 x64 and Linux x86-64 (Ubuntu 22.04+,…
+### Requirement: NFR-PORT-001 Windows 10/11 x64 and Linux x86-64
 The station SHALL run on Windows 10/11 x64 and on Linux x86-64 (Ubuntu 22.04+, Debian 12+, Fedora 39+; glibc ≥ 2.35).
 
 Priority: M (Must) · Milestone: - · Ref: 15, 21 Q-PLAT-2 · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -16,7 +16,7 @@ Priority: M (Must) · Milestone: - · Ref: 15, 21 Q-PLAT-2 · Origin: `docs/arch
 
 #### Scenario: Windows 10 and 11
 - **WHEN** the station runs on Windows 10 or 11 x64 with a USB camera and a microphone
-- **THEN** it captures, detects shots and serves the UI as on Linux (not built: `windows-support`, Q-PLAT-2)
+- **THEN** it captures, detects shots and serves the UI as on Linux
 
 ### Requirement: NFR-PORT-002 Station UI fully works in current Chrome and Edge (last 2 versions)
 The station UI SHALL fully work in the last 2 versions of Chrome and Edge. Viewing (live, replay) SHALL work in the current Firefox and Safari (iPadOS 17+).
@@ -29,9 +29,9 @@ Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/archive
 
 #### Scenario: Edge, Firefox and Safari
 - **WHEN** the Playwright suite runs on Edge, and the live and replay tests run on Firefox and WebKit
-- **THEN** every test passes (not built: only Chromium runs in CI; Edge with `ci-release-process` 4.1)
+- **THEN** every test passes
 
-### Requirement: NFR-PORT-003 Any UVC camera with MJPEG, YUYV, GREY, NV12 or Y16 output works…
+### Requirement: NFR-PORT-003 UVC pixel formats
 The station SHALL get the luma plane of camera frames in the formats MJPEG, YUYV, GREY, NV12 and Y16 (`06-hardware-and-physical-setup.md`) through the one core luma extractor, and SHALL refuse a frame of another format with a clear message.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -44,7 +44,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a frame has the FourCC `RGB3`, or has fewer bytes than its mode needs
 - **THEN** the station refuses the frame with "The station does not support RGB3 frames" or "Camera returned an incomplete frame"
 
-### Requirement: NFR-PORT-004 Linux arm64 and macOS builds are possible (no platform assumptions in…
+### Requirement: NFR-PORT-004 Core without platform assumptions
 `oosst-core` SHALL have no platform assumption: it SHALL compile for `wasm32-unknown-unknown` and give the same results there as natively. The station SHALL keep platform code behind `cfg(target_os)`, with a fallback adapter for a platform without a native adapter. Linux arm64 and macOS are not release targets.
 
 Priority: C (Could) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -61,7 +61,7 @@ Priority: C (Could) · Milestone: - · Origin: `docs/archive/05-non-functional-r
 - **WHEN** the station runs on an operating system other than Linux
 - **THEN** the camera adapter lists no camera, and each camera call fails with a message such as "Native camera capture is not implemented for this platform"
 
-### Requirement: NFR-PORT-005 Exported .oosst files open on any supported OS and, later, in…
+### Requirement: NFR-PORT-005 Portable session files
 An exported `.oosst` file SHALL be a self-contained SQLite file that opens on each supported OS and, later, in the browser-only analysis mode. A station that imports it SHALL get the same session data: snapshot, target, shots, traces and metrics.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

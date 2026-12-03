@@ -123,7 +123,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a client imports with an `on_conflict` value other than `replace` or `copy`
 - **THEN** the station answers 400 `invalid_args` and the library does not change
 
-### Requirement: FR-DATA-004 Exports
+### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
 Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-functional-requirements.md`

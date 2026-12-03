@@ -48,7 +48,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 - **WHEN** `npm --prefix web test` runs
 - **THEN** each file in `web/src/locales` must have a valid code that matches its file name, only known keys, and the `{name}` arguments of the English message
 
-### Requirement: NFR-I18N-004 Voice cues come as per-language clip sets, with speech synthesis as…
+### Requirement: NFR-I18N-004 Voice clip sets per language with a speech fallback
 Voice cues SHOULD come from a recorded clip set of the UI language. When no clip of the cue exists, the client SHALL speak the catalogue text of the cue with speech synthesis.
 
 Priority: C (Could) · Milestone: - · Ref: 12 §3.3 · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -59,4 +59,4 @@ Priority: C (Could) · Milestone: - · Ref: 12 §3.3 · Origin: `docs/archive/05
 
 #### Scenario: A clip set of the UI language
 - **WHEN** a recorded clip set exists for the UI language and a mode plays the voice cue `start`
-- **THEN** the client plays the clip `start` of that set and does not use speech synthesis (not built: openspec/GAPS.md)
+- **THEN** the client plays the clip `start` of that set and does not use speech synthesis

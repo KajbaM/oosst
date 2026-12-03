@@ -18,7 +18,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the station runs `e2e_neighbour_handling.json` with an injected neighbour shot and handling noise (E2E-14)
 - **THEN** each recorded shot time is within 500 µs of the ground truth
 
-### Requirement: NFR-ACC-002 Detection accuracy per 08-vision-pipeline.md §10 (for example ≤ 0.03…
+### Requirement: NFR-ACC-002 Detection accuracy of docs/08 §10
 The default detection cascade SHALL meet each accuracy row of `08` §10 on synthetic 640×480 frames, for example a centre RMS error ≤ 0.03 px for a full disk of r = 50 px.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -35,7 +35,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the tracker gets 20 frames and one frame has an impostor blob 30 px away
 - **THEN** the impostor sample is not valid and has the `SPIKE` or `REJECTED` flag, and the other 19 samples are valid with an error below 0.1 px
 
-### Requirement: NFR-ACC-003 The system works over the setup range of 60–250 px black-circle…
+### Requirement: NFR-ACC-003 Accuracy over the 60–250 px setup range
 Detection SHALL meet the accuracy of `08` §10 row 1 over the setup range of 60–250 px black-disk diameter. The scale lock of the camera page and of the calibration wizard SHALL report the diameter and SHALL warn outside the range.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -52,7 +52,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the wizard scale lock runs with a 119 px disk (`web/e2e/wizard.spec.ts`)
 - **THEN** the step lists "Black disk 119 px wide (setup range 60–250 px)" as Pass
 
-### Requirement: NFR-ACC-004 Scoring is exactly equal to the test vectors…
+### Requirement: NFR-ACC-004 Exact scoring of the test vectors
 The core scorer SHALL give exactly the integer score, the score in tenths and the inner-ten flag of each scoring vector of `07` Appendix B, on the native build and on the WASM build.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

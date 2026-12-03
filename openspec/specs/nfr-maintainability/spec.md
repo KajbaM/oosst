@@ -67,9 +67,9 @@ Priority: M (Must) · Milestone: - · Ref: 19 §1 · Origin: `docs/archive/05-no
 
 #### Scenario: A Windows failure blocks the merge
 - **WHEN** a gate fails on `windows-latest` in a pull request
-- **THEN** the pull request cannot merge (not met: the Windows job has `continue-on-error` until `windows-support`, Q-PLAT-2; `ci-release-process` 4.1)
+- **THEN** the pull request cannot merge
 
-### Requirement: NFR-MAIN-005 The spec in /docs is updated in the same pull request as the…
+### Requirement: NFR-MAIN-005 Spec update in the same pull request
 The spec (`openspec/specs/` and `docs/design/`) SHALL be updated in the same pull request as the behaviour change. CI SHALL fail when the settings schema and appendix A disagree, when the command permissions and `17` §3.7 disagree, when the OpenSpec specs are not valid, when the placeholder scenarios grow, and when an id in `docs/archive/` has no requirement.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

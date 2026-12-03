@@ -64,7 +64,7 @@ Priority: M (Must) · Milestone: M3 · Ref: 09 §4 · Origin: `docs/archive/04-f
 - **WHEN** the core FFT transforms a test signal
 - **THEN** the result matches a direct DFT
 
-### Requirement: FR-SHOT-004 Gates G1–G7, configurable per fire mode, with the first failing…
+### Requirement: FR-SHOT-004 Gates G1–G7 per fire mode
 The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL be switched on or off per fire mode (G7 default: dry off, air off, cartridge on). The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
 
 Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/04-functional-requirements.md`
@@ -207,7 +207,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §9 · Origin: `docs/archive/04-f
 - **THEN** the meter shows a 5 s scrolling envelope with the noise floor, the threshold, peak-hold and candidate markers
 
 ### Requirement: FR-SHOT-005 "Learn my shot" fingerprint training and similarity scoring
-The system SHALL satisfy this requirement: "Learn my shot" fingerprint training and similarity scoring.
+"Learn my shot" SHALL train a fingerprint from 5 to 10 accepted shots of one fire mode, per equipment profile. When a fingerprint exists, each sound event SHALL get a similarity in (0, 1], and the gate G6 SHALL use the fingerprint of the current profile.
 
 Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -224,7 +224,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 09 §5.1 · Origin: `docs/archive/
 - **THEN** the event has a similarity in (0, 1], and the event log shows it
 
 ### Requirement: FR-SHOT-010 Sound event log with decisions, reasons and a waveform
-The system SHALL satisfy this requirement: Sound event log with decisions, reasons and a waveform.
+The station SHALL log each decided sound candidate of a session with its decision, its reason code (docs/09 §5.3), its level, its similarity and its envelope from 250 ms before to 250 ms after the onset.
 
 Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -237,7 +237,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04
 - **THEN** only the own shots become shots, and the log shows each neighbour shot and each handling noise as rejected with its reason code of docs/09 §5.3, for example `relative_level` or `not_aiming`
 
 ### Requirement: FR-SHOT-011 Promote a rejected event to a shot
-The system SHALL satisfy this requirement: Promote a rejected event to a shot; reject an accepted shot. Audit entries.
+A client SHALL promote a rejected sound event to a shot, and SHALL reject an accepted shot. Each action SHALL write an audit entry. A restore SHALL never make a second shot.
 
 Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -254,7 +254,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04
 - **THEN** the shot is valid again, no second shot exists, and the sound event gets decision `accepted` without a reason
 
 ### Requirement: FR-SHOT-012 What-if re-evaluation of recent events with modified thresholds
-The system SHALL satisfy this requirement: What-if re-evaluation of recent events with modified thresholds.
+The what-if panel SHALL re-evaluate the detected candidates of the recent sound events with changed thresholds through the core gate function, and SHALL show the old and the new decisions. The settings SHALL change only when the user presses Apply.
 
 Priority: S (Should) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04-functional-requirements.md`
 

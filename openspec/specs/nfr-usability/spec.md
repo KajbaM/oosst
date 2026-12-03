@@ -5,8 +5,8 @@ Usability: first-time setup, readability at a distance, keyboard access, contras
 
 ## Requirements
 
-### Requirement: NFR-USA-001 A first-time user completes hardware setup and calibration with the…
-The system SHALL satisfy this requirement: A first-time user completes hardware setup and calibration with the wizards in ≤ 20 minutes, without reading external documentation.
+### Requirement: NFR-USA-001 First setup in 20 minutes or less
+The wizards and the in-app texts SHALL let a first-time user complete the hardware setup and the calibration in 20 minutes or less, without external documentation.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 

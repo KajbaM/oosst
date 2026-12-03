@@ -82,7 +82,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the allow list of `deny.toml` has MIT, Apache-2.0 and "Apache-2.0 WITH LLVM-exception" (`xtask/src/third_party.rs`)
 - **THEN** "MIT", "(MIT OR GPL-3.0)", "MIT AND Apache-2.0" and "Apache-2.0 WITH LLVM-exception" are allowed, and "GPL-3.0", "MIT AND GPL-3.0" and a package without a licence are refused
 
-### Requirement: NFR-SEC-006 Physiological data (future) is excluded from exports unless the user…
+### Requirement: NFR-SEC-006 Physiological data only in opt-in exports
 Exports SHALL leave out the streams of physiology kinds (heart rate, RR, ECG, respiration) unless the user opts in. The `.oosst` export SHALL include them only with `include_physiology=true`.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

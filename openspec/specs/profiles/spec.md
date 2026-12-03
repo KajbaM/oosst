@@ -22,7 +22,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **WHEN** the user creates a shooter, edits it and archives it
 - **THEN** the shooter is stored in the shooter table, an archived shooter is hidden from the New session dialog and its sessions stay readable
 
-### Requirement: FR-PRO-002 Equipment profiles (camera, detection, audio, fingerprints,…
+### Requirement: FR-PRO-002 Equipment profiles
 The station SHALL store equipment profiles with the camera identity, mode and control values, the detection settings, the audio settings, the fingerprints and the projectile override, and SHALL apply the current profile to each new session.
 
 Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04-functional-requirements.md`

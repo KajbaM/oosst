@@ -55,7 +55,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **WHEN** the station runs with native devices and a client reads `GET /api/v1/simulator/truth`
 - **THEN** the station answers 404
 
-### Requirement: FR-SIM-003 Dev-mode simulator controls in the UI (trigger shot, inject noise,…
+### Requirement: FR-SIM-003 Simulator controls in the UI
 The UI SHALL give the owner of a simulator station controls to fire a simulated shot, inject a neighbour shot or handling noise, and inject a camera disconnect, a microphone disconnect, an audio dropout or a clock jump.
 
 Priority: S (Should) · Milestone: M5 · Ref: 17 §3.7 · Origin: `docs/archive/04-functional-requirements.md`

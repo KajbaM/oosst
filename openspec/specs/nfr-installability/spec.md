@@ -20,7 +20,7 @@ Priority: M (Must) · Milestone: - · Ref: 15, 16 §2 · Origin: `docs/archive/0
 
 #### Scenario: Windows download
 - **WHEN** a user downloads the Windows zip and starts the executable without admin rights
-- **THEN** the station starts and the browser opens the UI (not built: `windows-support`, `distribution-packaging` 3.1)
+- **THEN** the station starts and the browser opens the UI
 
 ### Requirement: NFR-INST-002 Starting the app opens the UI in the default browser automatically
 The station SHALL open its local URL in the default browser when it is ready, unless `--no-open` is given, and SHALL print the URL on the console.
@@ -69,7 +69,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a station opens a library with a schema version above its latest version
 - **THEN** it refuses the library with "Install a newer station. No changes made", and the file does not change
 
-### Requirement: NFR-INST-005 Linux
+### Requirement: NFR-INST-005 Linux check of the camera and audio groups
 On Linux the station SHALL check if the user is a member of the `video` and `audio` groups, and SHALL show the missing groups with the command that adds them.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

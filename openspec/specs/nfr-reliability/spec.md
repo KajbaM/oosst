@@ -5,7 +5,7 @@ Reliability of the station: no lost shots, long sessions without degradation, de
 
 ## Requirements
 
-### Requirement: NFR-REL-001 No accepted shot is ever lost on crash or power loss after…
+### Requirement: NFR-REL-001 No loss of an accepted shot on a crash
 The station SHALL commit each accepted shot to the library before it sends `shot.created`, so a crash or a power loss after `shot.created` loses no shot. A crash SHALL lose at most 1 s of trace.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -18,7 +18,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the station opens the library
 - **THEN** it sets `PRAGMA journal_mode=WAL` and `PRAGMA synchronous=FULL`, and it publishes nothing of a command that the library did not commit
 
-### Requirement: NFR-REL-002 A 2-hour soak at 250 fps with 2 clients shows no degradation…
+### Requirement: NFR-REL-002 Two-hour soak without degradation
 A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7).
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -44,7 +44,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the microphone delivers no audio for 2 s without an error
 - **THEN** the station marks it `lost` after 500 ms to 1000 ms with "Microphone lost: no audio for 500 ms", recovers it, and the session stays running through all faults
 
-### Requirement: NFR-REL-004 A slow or disconnected client never affects the pipeline or other…
+### Requirement: NFR-REL-004 Isolation of slow or disconnected clients
 The station SHALL send each client from its own bounded queue. A slow or disconnected client SHALL NOT block the pipeline or delay the other clients. The station SHALL report each loss to a client with an explicit `gap` message.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
@@ -65,7 +65,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** a browser client is offline for 5 s and connects again (E2E-03)
 - **THEN** it receives contiguous aim sequences without a gap, or an explicit `gap` with `reason` `expired` when the replay buffer no longer holds the missed messages
 
-### Requirement: NFR-REL-005 Corrupted or incompatible imports are rejected with a clear message,…
+### Requirement: NFR-REL-005 Transactional import
 The station SHALL check an imported file completely before it writes, SHALL refuse a corrupted or incompatible file with a message that says why, and SHALL leave the library and the settings unchanged after a refusal.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`

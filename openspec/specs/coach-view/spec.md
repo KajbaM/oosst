@@ -19,7 +19,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **THEN** the drawing has the MPI at the target centre, the shown MPI x is 0, the MPI value stays 2.0 and the enclosing circle stays 4.0, and the choice is kept for this browser
 
 ### Requirement: FR-COACH-001 Configurable panel grid with Tablet and Wide presets, saved per client
-The system SHALL satisfy this requirement: Configurable panel grid with Tablet and Wide presets, saved per client.
+The Coach view SHALL show its panels in a configurable grid with the layout presets Tablet and Wide. Each client SHALL keep its own layout in `oosst.v1.view.coach.layout`. A panel SHALL use the same component and values as in the Live or History view.
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -35,8 +35,8 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **WHEN** the Coach view shows the live target, the composite or the shot table
 - **THEN** the panel uses the same component as the Live or History view, with the same values
 
-### Requirement: FR-COACH-002 Camera preview with vector overlays and debug modes, streamed only…
-The system SHALL satisfy this requirement: Camera preview with vector overlays and debug modes, streamed only while visible.
+### Requirement: FR-COACH-002 Camera preview panel with overlays and debug modes
+The Coach view SHALL have a camera preview panel with the debug modes raw, mask, edges and roi. Vector overlays SHALL show the detected circle, the calibrated centre, the fps and the confidence. The client SHALL receive the preview stream only while the panel is visible.
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -49,7 +49,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **THEN** the client closes the preview stream and sets its debug mode to `raw`, and the station counts no preview frames for that client
 
 ### Requirement: FR-COACH-004 Live distance and speed graphs for the current episode
-The system SHALL satisfy this requirement: Live distance and speed graphs for the current episode.
+The Coach view SHALL have a live graphs panel that shows the distance from the centre and the speed of the current aiming episode against time. The graphs SHALL show the 10-ring and 9-ring distances as reference lines, and SHALL mark each shot and its control window.
 
 Priority: S (Should) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -62,7 +62,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/
 - **THEN** the graphs mark the shot time and shade the control window
 
 ### Requirement: FR-COACH-005 Notes and quick tags on shots or times
-The system SHALL satisfy this requirement: Notes and quick tags on shots or times.
+A client SHALL add a note or a quick tag to a shot or to a session time, and SHALL edit and delete it. The station SHALL store each annotation with its author role and client name, and SHALL send each change to every client on the `notes` channel. The quick tags SHALL come from `coach.quick_tags`.
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -83,7 +83,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **THEN** the panel shows "flinch", "good follow-through", "late", "breathing" and "trigger"
 
 ### Requirement: FR-COACH-006 Sound event log panel with promote and reject
-The system SHALL satisfy this requirement: Sound event log panel with promote and reject.
+The Coach view SHALL have a sound event log panel. Each row SHALL show the decision, the reason, the level, the similarity and a mini waveform, newest first. The panel SHALL let the user promote a rejected event and reject an accepted shot (FR-SHOT-011).
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -100,7 +100,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **THEN** the station soft-deletes the shot with an audit entry, and the row shows reason `manual_reject`
 
 ### Requirement: FR-COACH-007 Shot detail drawer
-The system SHALL satisfy this requirement: Shot detail drawer.
+When the user selects a shot in the Coach view, a drawer SHALL show the zoomed target with the shot trace, the timeline lanes, all metrics, the notes, Replay, and Delete or Restore. The drawer SHALL show each change of the shot without a reload.
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -113,7 +113,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04
 - **THEN** the drawer shows the new values without a reload
 
 ### Requirement: FR-COACH-008 Calibration panel, including last-shot click correction with scope
-The system SHALL satisfy this requirement: Calibration panel, including last-shot click correction with scope.
+The Coach view SHALL have a calibration panel with the last-shot click correction, MPI zero and the nudge arrows. Each correction SHALL apply to the scope that the user selects, and every client SHALL show the result.
 
 Priority: M (Must) · Milestone: M7 · Ref: 13 §5.2 · Origin: `docs/archive/04-functional-requirements.md`
 

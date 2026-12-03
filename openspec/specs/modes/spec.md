@@ -5,7 +5,7 @@ Session modes: the preset and phase engine, the built-in presets, windows and th
 
 ## Requirements
 
-### Requirement: FR-MOD-001 Phase engine executing oosst.preset.v1 presets, as pure functions of…
+### Requirement: FR-MOD-001 Phase engine as pure functions of time
 The core SHALL run the phases, timers and signals of an `oosst.preset.v1` preset as pure functions of the session time and the session commands.
 
 Priority: M (Must) · Milestone: M1/M7 · Ref: 12 §3 · Origin: `docs/archive/04-functional-requirements.md`
@@ -15,7 +15,7 @@ Priority: M (Must) · Milestone: M1/M7 · Ref: 12 §3 · Origin: `docs/archive/0
 - **THEN** both runs give the same phase sequence, the same timer values and the same signal times, and a pause stops the phase timers
 
 ### Requirement: FR-MOD-002 All built-in presets of 12 §5
-The system SHALL satisfy this requirement: All built-in presets of `12` §5.
+The station SHALL bundle all built-in presets of docs/12 §5. Each bundled preset SHALL pass the core validation and SHALL start a session.
 
 Priority: M (Must) · Milestone: M7 · Ref: 12 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -28,7 +28,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §5 · Origin: `docs/archive/04-f
 - **THEN** the station creates the session, and a preset with `start: auto` is RUNNING while a preset with `start: manual` waits in CREATED
 
 ### Requirement: FR-MOD-003 Window types series, duel and final_series
-The system SHALL satisfy this requirement: Window types `series`, `duel` and `final_series`. Policies flag, zero and reject.
+The phase engine SHALL support the window types `series`, `duel` and `final_series`. A shot outside a window SHALL follow the phase policy: `flag` counts it with the flag `out_of_window`, `zero` counts it as 0, and `reject` creates no shot. In a `duel` window, only the first shot of each visible period SHALL be in the window.
 
 Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -48,8 +48,8 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/archive/04
 - **WHEN** two shots come in the same 3 s visible period of a `duel` window
 - **THEN** the first shot is in the window and the second shot is out of window
 
-### Requirement: FR-MOD-004 Signals (voice, beep, light) scheduled and synchronised across…
-The system SHALL satisfy this requirement: Signals (voice, beep, light) scheduled and synchronised across clients (±20 ms).
+### Requirement: FR-MOD-004 Scheduled voice, beep and light signals
+The station SHALL send each voice, beep and light signal as `signal.cue` on the `timer` channel at least 200 ms before its session time. Each client SHALL play the cue at that time on its own clock, within ±20 ms of the other clients, as its signal choice sets. A voice cue without a recorded clip SHALL use speech synthesis, or show the text when speech synthesis is not available.
 
 Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -74,7 +74,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.3 · Origin: `docs/archive/04
 - **THEN** the client speaks the clip text of docs/12 §3.3 with speech synthesis, or it shows the text and counts the cue as not spoken when speech synthesis is not available
 
 ### Requirement: FR-MOD-005 Preset editor with validation, timeline preview and JSON import/export
-The system SHALL satisfy this requirement: Preset editor with validation, timeline preview and JSON import/export.
+The Presets page SHALL let the user copy a preset, and edit, import and export custom presets as JSON. The station SHALL validate each preset with the core before it stores it, and SHALL keep the built-in presets read-only. The editor SHALL show a timeline preview with the durations and signal times that the core calculates.
 
 Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -99,7 +99,7 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §6 · Origin: `docs/archive/04
 - **THEN** the station refuses it with 409 `conflict`
 
 ### Requirement: FR-MOD-006 Informative elimination-point markers in the final simulation
-The system SHALL satisfy this requirement: Informative elimination-point markers in the final simulation.
+In the final simulation, the engine SHALL emit the elimination points of docs/12 §5 as informative markers. The Live view and the series strip SHALL show a marker after each elimination point.
 
 Priority: C (Could) · Milestone: M7 · Ref: 12 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -108,7 +108,7 @@ Priority: C (Could) · Milestone: M7 · Ref: 12 §5 · Origin: `docs/archive/04-
 - **THEN** the engine emits an elimination point, and the live view and the series strip show a marker after that shot
 
 ### Requirement: FR-MOD-007 ISSF-conformity flag in summaries (pauses or modified timing)
-The system SHALL satisfy this requirement: ISSF-conformity flag in summaries (pauses or modified timing).
+The end summary and the History summary SHALL show "not ISSF-conform" with the reason when a match phase was paused or its timing was modified.
 
 Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -120,8 +120,8 @@ Priority: S (Should) · Milestone: M7 · Ref: 12 §7 · Origin: `docs/archive/04
 - **WHEN** the user runs `timer.extend` in a match phase
 - **THEN** the summaries show "not ISSF-conform" with the reason for the modified timing
 
-### Requirement: FR-MOD-008 Per-phase target faces with an automatic target-swap break,…
-The system SHALL satisfy this requirement: Per-phase target faces with an automatic target-swap break, calibration-profile switch and scale re-lock. `target_id` stored per shot.
+### Requirement: FR-MOD-008 Per-phase targets with a target-swap break
+A preset SHALL set the target face per phase. At a change of the target face, the station SHALL start a target-swap break, load the calibration profile of the new target, and ask for a scale re-lock. Each shot SHALL store its `target_id`.
 
 Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -138,7 +138,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 12 §3.4 · Origin: `docs/archive/04
 - **THEN** the next phase starts on the new target, and each later shot stores the new `target_id`
 
 ### Requirement: FR-MOD-009 Implicit window cues, quotas and extra-shot handling for windowed phases
-The system SHALL satisfy this requirement: Implicit window cues, quotas and extra-shot handling for windowed phases.
+In a windowed phase, the engine SHALL emit the implicit window cues of docs/12 §3.2 without entries in `signals`. A shot beyond the shot count of its window SHALL be out of window and SHALL NOT count toward the phase quota.
 
 Priority: M (Must) · Milestone: M7 · Ref: 12 §3.2 · Origin: `docs/archive/04-functional-requirements.md`
 

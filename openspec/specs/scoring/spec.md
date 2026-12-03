@@ -77,7 +77,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.4 · Origin: `docs/archive/04
 - **WHEN** a custom target has the rule `touch` with `reference_diameter_mm` 0, or the rule `decimal_threshold` without `threshold_tenths`
 - **THEN** the core refuses the target with an `inner_ten` error
 
-### Requirement: FR-SCO-005 Integer and decimal totals per kind, series, phase and session…
+### Requirement: FR-SCO-005 Integer and tenths totals per scope
 The core SHALL sum the counted values (`counted_int`, `counted_tenths`) of the shots into integer totals and integer-tenths totals per shot kind, per series, per phase and for the session.
 
 Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/archive/04-functional-requirements.md`
@@ -94,7 +94,7 @@ Priority: M (Must) · Milestone: M1 · Ref: 07 §4.5 · Origin: `docs/archive/04
 - **WHEN** a free-training session has 10 simulated shots (E2E-01)
 - **THEN** the practice totals in the snapshot are the sums of the valid shot scores, and the summary shows the same total in tenths
 
-### Requirement: FR-SCO-006 Projectile-diameter override per discipline or equipment (for example…
+### Requirement: FR-SCO-006 Projectile-diameter override
 The station SHALL score each shot with the effective projectile diameter: the session override, else the equipment override, else the discipline value, else the default of the target. The station SHALL ignore an override that is not a positive number.
 
 Priority: M (Must) · Milestone: M1 · Ref: 07 §4 · Origin: `docs/archive/04-functional-requirements.md`
