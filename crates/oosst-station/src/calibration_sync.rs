@@ -248,19 +248,14 @@ pub struct WizardStorage {
 }
 
 fn wizard_context(state: &AppState) -> Result<(Arc<HistoryStore>, String), String> {
-    let history = state
-        .history
-        .clone()
-        .ok_or("The station has no library. The wizard result is not stored")?;
+    let history = state.history.clone().ok_or("The station has no library.")?;
     if state.camera_settings.simulator().is_some() && history.is_default_library() {
-        return Err(
-            "Simulator mode uses the default library. The wizard result is not stored".to_owned(),
-        );
+        return Err("Simulator mode uses the default library.".to_owned());
     }
     let (equipment_id, _) = state
         .camera_settings
         .equipment()
-        .ok_or("No equipment profile is current. The wizard result is not stored")?;
+        .ok_or("No equipment profile is current.")?;
     Ok((history, equipment_id))
 }
 

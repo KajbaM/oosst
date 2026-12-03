@@ -10,6 +10,11 @@ const SCENARIO: &str = concat!(
     "/../../testdata/scenarios/accuracy_ap10.json"
 );
 
+/// The tests of this file run one at a time. Each records with the
+/// simulated devices in real time, and two recordings at the same time
+/// load the CPU and can drop frames in the recording.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Runs the station and returns its console output.
 fn station_with(folder: &Path, args: &[&std::ffi::OsStr], env: &[(&str, &str)]) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_oosst-station"))
@@ -97,6 +102,9 @@ fn expected(path: &Path) -> oosst_core::dataset::Expected {
 
 #[test]
 fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = std::env::temp_dir().join(format!("oosst-replay-{}", std::process::id()));
     let dataset = record(&folder);
     let runs: Vec<oosst_core::dataset::Expected> = (0..2)
@@ -130,7 +138,20 @@ fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
     ))
     .expect("target");
     let differences = oosst_core::dataset::compare(&truth, first, Some(&target));
-    assert!(differences.is_empty(), "{differences:?}");
+    // A recording that lost frames gives other positions than the ground
+    // truth: the simulated camera of `record-raw` runs in real time
+    // (openspec/GAPS.md, `fr_cap_011`). The message names the frame count.
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dataset.join("manifest.json")).expect("manifest.json"),
+    )
+    .expect("json");
+    assert!(
+        differences.is_empty(),
+        "{differences:?}; the recording has {} frames in {} s, complete {}",
+        manifest["frames"],
+        manifest["duration_s"],
+        manifest["complete"]
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -139,6 +160,9 @@ fn fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance() {
 /// sample, and gives the same shots and sound decisions as a fast replay.
 #[test]
 fn fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = std::env::temp_dir().join(format!("oosst-replay-slow-{}", std::process::id()));
     let dataset = record(&folder);
     let (fast, fast_out) = replay(&folder, &dataset, "fast", &[]);

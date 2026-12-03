@@ -937,7 +937,8 @@ impl CameraSettingsStore {
     }
 
     /// Arrival time of the newest processed frame (valid or not). The
-    /// decision timing rule uses it (docs/09 §5.2).
+    /// tests use it in place of the forwarded samples of the input loop.
+    #[cfg(test)]
     pub fn latest_sample_at(&self, id: &str) -> Option<Instant> {
         let counters = self
             .performance
@@ -972,13 +973,13 @@ impl CameraSettingsStore {
             .max(held)
     }
 
-    /// The clock of the shot decision timeouts: in a replay, the data
-    /// clock with the newest frame of the camera `id`; else `now`
-    /// (FR-DATA-009).
-    pub fn decision_clock(&self, id: Option<&str>, now: Instant) -> Instant {
+    /// The clock of the shot decision timeouts and of the stall check: in a
+    /// replay, the data clock with `newest_frame`, the newest sample that
+    /// the input loop forwarded; else `now` (FR-DATA-009).
+    pub fn decision_clock(&self, newest_frame: Option<Instant>, now: Instant) -> Instant {
         match &self.simulator {
             Some(simulator) if simulator.playback.is_some() => {
-                simulator.replay_clock(id.and_then(|id| self.newest_frame_at(id)), now)
+                simulator.replay_clock(newest_frame, now)
             }
             _ => now,
         }

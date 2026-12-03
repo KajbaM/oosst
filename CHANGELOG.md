@@ -37,3 +37,6 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - The flicker alias used the mean frame rate, which dropped frames made too low.
 - Free disk space on Windows was not read.
 - A system without audio devices made the audio device list read a null pointer.
+- `oosst-station replay` gave other shot decisions when the CPU was busy. A replay now drops no frame and no audio sample, its timeouts follow the recorded data, and it fails with the counts when it loses data.
+- A shot decision could reach the session before the camera samples that it used, and the re-arm rule then rejected the shot.
+- The calibration wizard said "The wizard result is not stored" twice.

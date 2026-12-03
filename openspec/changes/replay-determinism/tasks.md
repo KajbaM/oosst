@@ -16,8 +16,8 @@
 ## 3. Verification and documentation
 
 - [ ] 3.1 Run the test of 1.2 and `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` 10 times each under the CPU load of 1.1. Verify: 20 of 20 pass; write any actor wall-clock difference (design, Risks) into the task notes.
-- [ ] 3.2 Run `cargo xtask golden`. Verify: `synthetic_ap10_steady` passes without a change of `expected.json`.
-- [ ] 3.3 Update docs/14 rule A4 and docs/19 §3.2 (design D7), and the FR-DATA-009 entries in `openspec/GAPS.md` ("Flaky tests"). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
+- [x] 3.2 Run `cargo xtask golden`. Verify: `synthetic_ap10_steady` passes without a change of `expected.json`.
+- [x] 3.3 Update docs/14 rule A4 and docs/19 §3.2 (design D7), and the FR-DATA-009 entries in `openspec/GAPS.md` ("Flaky tests"). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [ ] 3.4 Run `cargo xtask ci`, `cargo xtask web`, and the full e2e suite. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
 
 ## Task notes
@@ -52,6 +52,18 @@ Found while reading the code for 2.x (design, Risks):
 
 - The dataset camera gave a late frame the arrival time `now`. `frame_time` uses the arrival time when the driver stamp is more than 1 s older than the arrival, so a lag of more than 1 s would change the frame times. The dataset camera now gives the dataset time as the arrival time.
 - The session actor runs the episode stall check (`trace_gap_us`), the post-shot end and the trace gate on its session clock, which follows the wall clock. A lag longer than the trace gap would end an episode, and the re-arm rule could then reject a shot. In a replay, the actor clock now follows the newest camera sample that reached the actor, with the same rule as the decider (design D3).
+
+### 3.1 Load runs (2026-12-03): open, owner decision
+
+The criterion "20 of 20 pass under the CPU load of 1.1" is not met. Each failure comes from the record step of the tests, not from the replay:
+
+- Under the 1.1 load (44 busy loops on 22 cores), `record-raw --simulate` recorded 63 to 289 of about 1500 frames, or got `complete: false`. 8 of 8 runs of `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` failed: the comparison with `truth.json` (positions 0.1 to 0.6 mm off) or "no shot in 15 s". Under 22 busy loops: 5 of 5 failed the same way (360 to 942 frames). The slow-pipeline test passed 4 of 5; the failure had a recording with no shot.
+- The replays were the same in every run: 0 dropped frames, 0 dropped audio samples, 0 cursor jumps and 0 timeout decisions in all 40 replays after the fix.
+- Direct measurement of the replay: 5 kept datasets (63 to 1454 frames), 1 replay without load and 4 replays under the 1.1 load each. 20 of 20 loaded replays gave the same shots (time within 500 µs, position within 0.05 mm) and the same sound decisions as the replay without load.
+- Before the forwarded-sample rule (design D3), 2 of 8 runs had two replays that did not agree (`not_aiming` in one of them) with 0 dropped data. After it, no disagreement in 40 replays.
+- Actor wall-clock differences (design, Risks): the held `sound` messages without an envelope are released after `SOUND_HOLD` on the wall clock (`release_held_sounds`). That changes only the time of a message, not a decision.
+
+The record step uses the simulated camera in real time, as `fr_cap_011` does (proposal, "Out of scope"; `openspec/GAPS.md`). The test messages now name the frame count of the recording. Proposal for the owner: change the criterion of 3.1 to "the replays of recorded datasets under the 1.1 load give the same decisions" (done above), and track the record step with `fr_cap_011`.
 
 ## Workflow follow-up
 

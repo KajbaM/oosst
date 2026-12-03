@@ -1693,6 +1693,8 @@ pub(crate) struct CameraCursor {
     provisional: Option<u64>,
     /// Calibration version of the forwarded samples (FR-CAL-015).
     calib_version: Option<String>,
+    /// The times of the forwarded samples, for the shot decider.
+    forwarded: shot_decision::Forwarded,
 }
 
 /// Forwards every classified camera sample since the last call, valid or
@@ -1724,13 +1726,19 @@ pub(crate) async fn forward_camera_samples(
     }
     for sample in &aims.samples {
         let _ = commands.send(Command::CameraSample(*sample)).await;
+        cursor.forwarded.classified_at = cursor.forwarded.classified_at.max(Some(sample.at));
     }
+    cursor.forwarded.newest_at = cursor
+        .forwarded
+        .newest_at
+        .max(cursor.forwarded.classified_at);
     // The held sample is newer than every classified sample. It stays in
     // its slot until the next frame, so forward each one once.
     if let Some(held) = aims.provisional {
         if cursor.provisional != Some(held.sample.seq) {
             cursor.provisional = Some(held.sample.seq);
             let _ = commands.send(Command::CameraSample(held)).await;
+            cursor.forwarded.newest_at = cursor.forwarded.newest_at.max(Some(held.at));
         }
     }
     aims
@@ -1768,7 +1776,7 @@ async fn forward_and_watch(
     // In a replay, the stall check runs on the data clock (FR-DATA-009).
     let now = state
         .camera_settings
-        .decision_clock(Some(id), Instant::now());
+        .decision_clock(cursor.forwarded.newest_at, Instant::now());
     let stalled = aims
         .last_sample_at
         .is_none_or(|at| now.saturating_duration_since(at) > aims.gap_break);
@@ -1810,7 +1818,16 @@ async fn run_inputs(state: AppState) {
             // Shot decisions every tick, with the snapshot of the last
             // housekeeping tick (at most 15 ms old).
             if let Some((snapshot, active, selected)) = last.as_ref() {
-                if !audio_step(&state, &mut decider, snapshot, *active, selected.as_deref()).await {
+                let forwarded = camera_cursor.forwarded;
+                if !audio_step(
+                    &state,
+                    &mut decider,
+                    snapshot,
+                    (*active, selected.as_deref()),
+                    forwarded,
+                )
+                .await
+                {
                     return;
                 }
             }
@@ -1878,7 +1895,16 @@ async fn run_inputs(state: AppState) {
                 state.camera_settings.link.idle();
             }
         }
-        if !audio_step(&state, &mut decider, &snapshot, active, selected.as_deref()).await {
+        let forwarded = camera_cursor.forwarded;
+        if !audio_step(
+            &state,
+            &mut decider,
+            &snapshot,
+            (active, selected.as_deref()),
+            forwarded,
+        )
+        .await
+        {
             return;
         }
         last = Some((snapshot, active, selected));
@@ -1891,14 +1917,17 @@ async fn audio_step(
     state: &AppState,
     decider: &mut shot_decision::ShotDecider,
     snapshot: &session_actor::Snapshot,
-    active: bool,
-    selected: Option<&str>,
+    (active, selected): (bool, Option<&str>),
+    forwarded: shot_decision::Forwarded,
 ) -> bool {
     // Envelope records go to the session store (FR-DATA-003). The
     // decider keeps a copy for the envelope windows (FR-SHOT-010).
     let envelope = state.audio.take_envelope();
     decider.observe_envelope(&envelope);
-    if !decider.poll(state, snapshot, active, selected).await {
+    if !decider
+        .poll(state, snapshot, active, selected, forwarded)
+        .await
+    {
         return false;
     }
     // Snippets go to the session store (FR-SHOT-009).

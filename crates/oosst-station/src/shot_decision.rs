@@ -43,6 +43,19 @@ const ENVELOPE_HISTORY: usize = 1_000;
 /// with the records that it has (for example after an audio stop).
 const ENVELOPE_WAIT_US: i64 = ENVELOPE_HALF_WINDOW_US + 500_000;
 
+/// The camera samples that the input loop has forwarded to the session
+/// actor. The decider decides only on forwarded samples, so the actor has
+/// every sample that a decision uses (for example the re-arm of its trace
+/// gate) before the decision arrives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Forwarded {
+    /// The newest forwarded classified sample (valid or not).
+    pub classified_at: Option<Instant>,
+    /// The newest forwarded sample, the held sample included. In a replay,
+    /// the data clock follows it (FR-DATA-009).
+    pub newest_at: Option<Instant>,
+}
+
 /// A decision that waits for the end of its envelope window.
 struct EnvelopeWait {
     candidate_id: u64,
@@ -118,6 +131,7 @@ impl ShotDecider {
         snapshot: &Snapshot,
         active: bool,
         camera_id: Option<&str>,
+        forwarded: Forwarded,
     ) -> bool {
         let app = state.app_settings.current();
         if self
@@ -184,10 +198,10 @@ impl ShotDecider {
         let now_us = state.audio.us_since_epoch(
             state
                 .camera_settings
-                .decision_clock(camera_id, Instant::now()),
+                .decision_clock(forwarded.newest_at, Instant::now()),
         );
         let latest_us = camera_id
-            .and_then(|id| state.camera_settings.latest_sample_at(id))
+            .and(forwarded.classified_at)
             .map(|at| state.audio.us_since_epoch(at));
         let mut index = 0;
         while index < self.pending.len() {
@@ -585,9 +599,16 @@ mod tests {
 
     impl Harness {
         async fn poll(&self, decider: &mut ShotDecider) {
+            // The test writes the camera history directly; the input loop
+            // would have forwarded it.
+            let latest = self.state.camera_settings.latest_sample_at(CAMERA);
+            let forwarded = Forwarded {
+                classified_at: latest,
+                newest_at: latest,
+            };
             assert!(
                 decider
-                    .poll(&self.state, &self.snapshot, true, Some(CAMERA))
+                    .poll(&self.state, &self.snapshot, true, Some(CAMERA), forwarded)
                     .await
             );
         }
@@ -635,6 +656,42 @@ mod tests {
         assert_eq!(events[0]["reason_code"], Value::Null);
     }
 
+    /// docs/09 §5.2: the decider decides only on camera samples that the
+    /// input loop has forwarded to the session actor. A sample after
+    /// `t_shot` that is in the camera history but not forwarded does not
+    /// decide, so the actor has every sample of the decision first.
+    #[tokio::test]
+    async fn fr_shot_006_decision_uses_only_forwarded_samples() {
+        // The candidate is 2 s ahead of the wall clock, so a slow test
+        // machine cannot reach the decision timeout.
+        let at = Instant::now() + Duration::from_secs(2);
+        let h = harness(store(at, -500, 300, steady), json!({}));
+        let mut decider = ShotDecider::default();
+        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        let before = Forwarded {
+            classified_at: Some(at - Duration::from_millis(10)),
+            newest_at: Some(at - Duration::from_millis(10)),
+        };
+        assert!(
+            decider
+                .poll(&h.state, &h.snapshot, true, Some(CAMERA), before)
+                .await
+        );
+        assert!(h.events().is_empty(), "decided on a sample not forwarded");
+        let after = Forwarded {
+            classified_at: Some(at + Duration::from_millis(10)),
+            newest_at: Some(at + Duration::from_millis(10)),
+        };
+        assert!(
+            decider
+                .poll(&h.state, &h.snapshot, true, Some(CAMERA), after)
+                .await
+        );
+        let events = h.events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["timing"], "aim_sample");
+    }
+
     /// AT-SHOT-03 in the station: a click while the target is not tracked.
     #[tokio::test]
     async fn fr_shot_004_at_shot_03_not_aiming_from_camera_history() {
@@ -659,7 +716,13 @@ mod tests {
         for _ in 0..2 {
             assert!(
                 decider
-                    .poll(&h.state, &h.snapshot, true, Some("other-camera"))
+                    .poll(
+                        &h.state,
+                        &h.snapshot,
+                        true,
+                        Some("other-camera"),
+                        Forwarded::default()
+                    )
                     .await
             );
             if h.events().is_empty() {
@@ -901,7 +964,11 @@ mod tests {
         h.snapshot.input_mode = "simulator".to_owned();
         let mut decider = ShotDecider::default();
         h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
-        assert!(decider.poll(&h.state, &h.snapshot, false, None).await);
+        assert!(
+            decider
+                .poll(&h.state, &h.snapshot, false, None, Forwarded::default())
+                .await
+        );
         let events = h.events();
         assert_eq!(events[0]["reason_code"], "no_session");
         assert_eq!(events[0]["timing"], "immediate");

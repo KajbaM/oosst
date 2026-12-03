@@ -269,7 +269,7 @@ async fn fr_cal_015_nfr_inst_003_wizard_in_simulator_mode_does_not_store_to_the_
     assert!(
         storage["message"]
             .as_str()
-            .is_some_and(|message| message.contains("not stored")),
+            .is_some_and(|message| message.contains("default library")),
         "{started}"
     );
     let accepted = run_orientation(&station, &truth).await;

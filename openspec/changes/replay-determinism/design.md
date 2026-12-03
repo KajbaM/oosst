@@ -50,6 +50,7 @@ In a replay, the decider passes `now_us` = the session time of the newest proces
   - the session actor clock (`refresh_clock`). It runs the episode stall check (`trace_gap_us`), the post-shot end and the trace gate. The actor uses the newest camera sample that reached it.
   - the stall check of the input loop (`forward_and_watch`, `trace.gap_break_ms`).
   Without them, a lag longer than the trace gap ends an episode or reports a tracking loss, and the re-arm rule can then reject a shot.
+- The decider decides only on camera samples that the input loop has forwarded to the session actor (`shot_decision::Forwarded`), not on the camera history. Before, a sample could reach the history between the forward and the decider poll of one input tick. The decider then sent the shot before the actor had the samples of the re-arm (aim out of the target and back), and the actor rejected the shot as `not_aiming`. The load runs of task 3.1 showed this with sparse recordings (2 of 8 runs, 0 dropped data). The forward and the poll are in the same tick, so live decisions are at most one tick later than before only when a frame arrives inside that tick. The data clock of the decider and the stall check use the newest forwarded sample too.
 
 - Alternative: no timeout in a replay. Rejected: a gap in the recorded frames (a real recording can have one) would then never give a decision.
 

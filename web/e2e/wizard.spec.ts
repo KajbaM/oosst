@@ -192,7 +192,7 @@ test('FR-CAL-007 FR-CAL-003 chained wizard shows the image-quality checks, accep
     ]);
     // Simulator mode with the default library: the wizard stores nothing.
     await expect(wizard).toContainText(
-      'The result is not stored: Simulator mode uses the default library. The wizard result is not stored',
+      'The result is not stored: Simulator mode uses the default library.',
     );
     await wizard.getByRole('button', { name: 'Skip step' }).click();
     const screen = wizard.getByRole('group', { name: 'Image quality' });
