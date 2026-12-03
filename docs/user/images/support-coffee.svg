@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="52" viewBox="0 0 232 52" role="img" aria-label="Buy me a coffee">
+  <title>Buy me a coffee</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232925"/>
+      <stop offset="1" stop-color="#171b19"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="230" height="50" rx="25" fill="url(#bg)" stroke="#8ed35b" stroke-width="2"/>
+  <!-- Cup -->
+  <g transform="translate(22 12)" fill="none" stroke="#8ed35b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 10h20v9a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8z" fill="#8ed35b" fill-opacity="0.18"/>
+    <path d="M22 13h2.5a4 4 0 0 1 0 8H21"/>
+    <path d="M8 1.5c-1.5 2 1.5 3-0 5M14 1.5c-1.5 2 1.5 3-0 5"/>
+  </g>
+  <text x="62" y="32" fill="#edece5" font-family="Segoe UI, Ubuntu, Helvetica, Arial, sans-serif" font-size="17" font-weight="600">Buy me a coffee</text>
+</svg>

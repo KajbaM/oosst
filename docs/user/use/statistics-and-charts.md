@@ -2,7 +2,9 @@
 
 ## Session statistics
 
-The statistics panel of a session shows the totals, the series, the ring counts, the group values (MPI, extreme spread, mean radius, R50) and the mean of each metric. **Scope** selects the whole session, a series, a phase or the ticked shots.
+The statistics panel of a session shows the totals, the series, the ring counts and the group values (MPI, extreme spread, mean radius, R50). **Metric averages** shows the mean and SD of each metric. **Scope** selects the whole session, a series, a phase or the ticked shots.
+
+The [metrics reference](metrics-reference.md) tells what each value means and how you can use it in training.
 
 ## Scope graphs
 
@@ -17,8 +19,8 @@ The **Charts** panel has:
 - the mean score per aiming-time bucket,
 - the time between shots against the score.
 
-A correlation needs a minimum number of shots (Settings → **Analysis**).
+A correlation needs a minimum number of shots: Settings → **Scoring and metrics** → **Minimum shots for a correlation** (default 5).
 
 ## Settings
 
-Settings → **Scoring and metrics** sets the control time, the aiming zone and the other metric parameters (for the next session), and the analysis parameters of these charts.
+Settings → **Scoring and metrics** sets the control time, the aiming zone and the other metric parameters for the next session. It also sets the analysis parameters of these charts. The [metrics reference](metrics-reference.md) lists the metric settings with their defaults.

@@ -7,13 +7,13 @@ A coach can follow your training on a tablet or a phone on the same network.
 1. On the station, open **Settings**, then the **Network** section.
 2. Turn on **LAN access**.
 3. Select the **Role of the new device**: **Coach** (session control, notes and settings) or **Viewer** (live and replay only).
-4. Start the pairing. The station shows a QR code and a PIN.
+4. Click **Add device**. The station shows a QR code and a PIN.
 5. On the tablet, scan the QR code, or open the address and enter the PIN.
 
 ## Use the coach view
 
-Click **Coach** in the top bar. The coach panels show the live target, the last shot and the series. A coach can write notes and quick tags to a shot or to the session; the notes are saved with the session and are in the PDF report.
+Click **Coach** in the top bar. The layout **Tablet** shows the session controls, the live target, the shot table and the statistics. Click **Edit layout** to show more panels, for example **Composite**, **Camera preview**, **Live graphs**, **Notes** and **Calibration**. A coach can write notes and quick tags to a shot or to the session; the notes are saved with the session and are in the PDF report.
 
 ## Remove a device
 
-In Settings → **Network**, remove the device from the list of paired devices.
+In Settings → **Network**, find the device in **Paired devices** and click **Revoke**.

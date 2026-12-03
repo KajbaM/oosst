@@ -15,7 +15,13 @@ The Live view shows the target with your aiming trace, the last shot and its val
 
 ## The last shot
 
-The right column shows the score of the last shot, its direction (clock position), and the values T (aiming time), 10.0 (percent of the control time in the ten), S1 (speed) and DA. The control-time cards show more values. The graphs show the distance from the centre and the speed before and after the shot.
+The right column shows the last shot:
+
+- the score,
+- the direction (clock position),
+- the values **T** (aiming time), **10.0** (percent of the control time in the 10.0 zone), **S1** (speed) and **DA**.
+
+The control-time cards show more values. The graphs show the distance from the centre and the speed before and after the shot. The [metrics reference](metrics-reference.md) tells what each value means.
 
 ## The shot table
 

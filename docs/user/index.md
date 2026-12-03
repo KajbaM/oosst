@@ -4,7 +4,7 @@ OOSST is a free training system for sport shooting. A camera on your pistol or r
 
 ## What you need
 
-- A computer with Linux (Windows comes later). A 4-core laptop is sufficient.
+- A computer with Linux (Windows comes later). We develop OOSST on a laptop with 4 cores. The minimum requirements are not known yet; see the [FAQ](faq.md#what-are-the-minimum-computer-requirements).
 - A small USB camera on the gun, with a lens that sees the target. See [Camera](hardware/camera.md).
 - A microphone: the microphone of the camera, or a contact microphone. See [Microphone](hardware/microphone.md).
 - A target with a black aiming area: a paper target, or a reduced target that you print. See [Target and distance](hardware/target-and-distance.md).
@@ -19,12 +19,15 @@ You can try OOSST without a camera. The station has a simulator that shoots for 
 3. Set up the [camera and the microphone](setup/camera-and-microphone.md).
 4. [Calibrate](setup/calibration.md) the camera to the target.
 5. Train: [a session](use/sessions.md), the [Live view](use/live-view.md), [History and replay](use/history-and-replay.md).
+6. Read your results: [Statistics and charts](use/statistics-and-charts.md) and the [metrics reference](use/metrics-reference.md).
 
 ## Help
 
 - [Troubleshooting](troubleshooting.md)
 - [Frequently asked questions](faq.md)
 - [Glossary](glossary.md)
+- [Metrics reference](use/metrics-reference.md)
 - [Safety and privacy](safety.md)
+- [Support OOSST](support.md)
 
 In OOSST, the **Help** link of each view opens the page of this guide for that view. The guide is in the station, so it works without internet.

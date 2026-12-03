@@ -11,7 +11,7 @@ History lists your saved sessions. You can replay every shot, see the statistics
 ## Replay a shot
 
 1. Select a session.
-2. Click a shot in the shot list, or use **Previous shot** and **Next shot** (PageUp and PageDown).
+2. Click a shot in the shot table, or use **Previous shot** and **Next shot** (PageUp and PageDown).
 3. The target replays the trace with the transport: play and pause, one sample back or forward, 100 ms back or forward, jump to the shot, a loop window and speeds from 0.1× to 4×.
 4. The lanes under the target show distance, position, speed and sound over time. Drag on a lane to select a time window; the window values show, and the target highlights the window.
 

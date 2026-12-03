@@ -35,7 +35,7 @@ Settings → **Data** shows the location of the library and its backups.
 2. In the same folder, make an empty file with the name `portable`: `touch portable`.
 3. Start the AppImage. OOSST keeps the settings and the library in the folder `data/` beside the AppImage.
 
-To keep only the library in another folder, set **Library folder** in Settings → **Data storage**, then start OOSST again.
+To keep only the library in another folder, set **Library folder** in Settings → **Station settings** → **Data storage**, then start OOSST again.
 
 ## Uninstall
 

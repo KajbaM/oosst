@@ -11,7 +11,7 @@ You can train at the official distance with the official target, or at a shorter
 ## Print the target
 
 1. Open **Tools**, then **Target print**.
-2. Use the scale from the reduced-distance tool, the style **plain black disc**, and your paper size.
+2. Use the scale from the **Reduced distance** tool, the style **Plain black disc**, and your paper size.
 3. Download the PDF and print it at 100 % ("Actual size", not "Fit to page").
 4. Measure the 100 mm ruler on the paper. If it is not 100 mm ± 0.5 mm, enter the measured length in the tool and print again.
 
@@ -23,7 +23,7 @@ You can train at the official distance with the official target, or at a shorter
 | 25 m | 1.40 m |
 | 50 m | 0.75 m |
 
-For a reduced distance, use the height that the reduced-distance tool gives.
+For a reduced distance, use the height that the **Reduced distance** tool gives.
 
 ## Next
 

@@ -18,7 +18,7 @@ A typical choice is a small monochrome global-shutter module with 640 × 480 pix
 
 ## Choose the lens
 
-The black aiming area must be about 80 to 200 pixels wide in the image. Then it stays in view while you aim. The **lens calculator** in the **Tools** view gives the focal length for your camera and discipline. Examples for a 640-pixel camera with 3 µm pixels:
+The black aiming area must be about 80 to 200 pixels wide in the image. Then it stays in view while you aim. The **Lens / FOV** tool in the **Tools** view gives the focal length for your camera and discipline. Examples for a 640-pixel camera with 3 µm pixels:
 
 | Discipline | Focal length |
 |---|---|

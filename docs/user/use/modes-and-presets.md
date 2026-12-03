@@ -14,4 +14,4 @@ OOSST has the ISSF qualification and final modes for 10 m air pistol and air rif
 4. Change the phases, times and signals. OOSST checks each change and shows a problem at its field.
 5. Click **Save**. The **New session** dialog offers your mode.
 
-You can **Export** a mode as a file and **Import** it on another station.
+You can **Export** a mode as a file. On another station, click **Import preset file** to add it.

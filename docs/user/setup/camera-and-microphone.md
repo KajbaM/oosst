@@ -14,7 +14,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 2. In **Camera device**, select your camera. If it is not in the list, click **Rescan devices**.
 3. In **Capture mode**, select the mode with the highest frame rate (for example 640 × 480 at 100 fps), then click **Apply mode**.
 4. Click **Start preview**. The preview shows the camera image.
-   - On a slow computer or a slow network, set a lower **Maximum preview fps** or **Maximum preview width** below the preview. These limits apply to this browser only. They do not change the camera mode or the tracking.
+   - On a slow computer or a slow network, set a lower **Maximum preview fps (this browser)** or **Maximum preview width in px (this browser)** below the preview. These limits apply to this browser only. They do not change the camera mode or the tracking.
 5. Aim at the target. Turn the focus ring of the lens until the edge of the black area is sharp.
 6. Click **Find target**. The preview marks the dark circle, and the line under it shows its diameter and the confidence.
 7. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.
@@ -23,7 +23,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 1. In Settings, go to the microphone section.
 2. In **Input device**, select the microphone. The camera microphone has the mark "camera microphone".
-3. Select the **Fire mode**: dry fire or live fire.
+3. Select the **Fire mode**: **dry** for dry fire, **air** for an air gun, or **cartridge** for a gun with cartridges.
 4. Click **Start capture**. The level meter moves when there is sound.
 5. Dry fire a shot. The sound must go above the threshold line, and the noise between shots must stay below it.
 6. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise it.
