@@ -13,16 +13,23 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: npm --prefix web run build
+      # The checks below are independent. Each one runs also when an
+      # earlier one fails, so that one failure does not hide the others
+      # (the bench gate failed on 2026-12-03 and the soak did not run).
+      # The job fails when one of them fails.
       # Core line coverage report (docs/20 M1 gate).
       - run: cargo xtask coverage
       # Native and wasm32 core give identical streams (docs/14 §1 principle 8).
-      - run: cargo xtask crosscheck
+      - if: ${{ !cancelled() }}
+        run: cargo xtask crosscheck
       # Benchmarks for the performance budgets (docs/19 §5).
-      - run: cargo xtask bench
+      - if: ${{ !cancelled() }}
+        run: cargo xtask bench
       # The ignored tests: release timing probes and the 2 h soak (docs/19
       # §2.7: two clients, 250 fps, memory, drops and latency bounds).
       # AT-SHOT-06 is ignored because it fails and waits for an owner
       # decision (openspec/GAPS.md); it is skipped here until then.
-      - run: cargo test --workspace --release -- --ignored --nocapture --skip at_shot_06
+      - if: ${{ !cancelled() }}
+        run: cargo test --workspace --release -- --ignored --nocapture --skip at_shot_06
         env:
           OOSST_SOAK_SECONDS: '7200'
