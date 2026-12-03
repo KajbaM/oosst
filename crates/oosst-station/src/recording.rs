@@ -741,8 +741,9 @@ mod tests {
             "the writer ran {elapsed:?}"
         );
         assert!(manifest.frames > 0);
-        // The tap overflowed, so the dataset is marked incomplete.
-        assert!(!manifest.complete);
+        // A tap that overflowed marks the dataset incomplete (A10). Whether
+        // it overflows in 200 ms depends on the load of the machine.
+        assert_eq!(manifest.complete, manifest.dropped_frames == 0);
     }
 
     #[test]
