@@ -1,8 +1,10 @@
-# M0–M6 open gaps
+# Known gaps and flaky tests
 
-This file lists the M0–M6 gaps that no OpenSpec change covers yet. Status was checked against the code on 2026-11-09. Evidence from before the migration stays in `docs/archive/traceability.md`.
+This file lists the known gaps and the flaky tests. The first status check against the code was on 2026-11-09; later items have their own dates. When an open OpenSpec change covers a gap, the item names the change. Evidence from before the migration stays in `docs/archive/traceability.md`.
 
 ## Gaps covered by changes
+
+These changes are archived (2026-11-18 and 2026-11-19, `openspec/changes/archive/`).
 
 | Change | Requirement ids |
 | --- | --- |
@@ -17,7 +19,7 @@ This file lists the M0–M6 gaps that no OpenSpec change covers yet. Status was 
 
 Do these items on real devices or on the reference laptop. The simulator cannot close them.
 
-- FR-CAP-001, FR-CAP-005: Windows enumeration and KS controls (deferred, Q-PLAT-2).
+- FR-CAP-001, FR-CAP-005: Windows enumeration and KS controls (change `windows-support`, tasks 2.1 and 2.3).
 - FR-CAP-002: MJPEG bandwidth estimate and the ENOSPC path on a real camera.
 - FR-CAP-008, NFR-REL-003: unplug tests with the WN camera and microphone (Q-CAP-3, Q-CAP-4).
 - FR-CAP-009: detect a stream that PipeWire moves to another source.
@@ -43,15 +45,31 @@ These items have no change yet.
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
 - Tooling, 2026-12-01: `eslint-plugin-react-hooks` 7 adds the React Compiler rules to its recommended set. They report 104 findings in `web/` (`set-state-in-effect` 56, `refs` 29, `use-memo` 11, `purity` 5, `preserve-manual-memoization` 3). `web/eslint.config.js` keeps only `rules-of-hooks` and `exhaustive-deps`, as plugin 5 did. Enable the new rules in a change that refactors the components.
 
-- AGPL §13 (ADR-008): the About section shows the licence and the source link from `Cargo.toml` `repository`, but `repository` is not set yet (`docs/21` A-REL-1): set it before the first release.
+## Metrics: design document and code differ
+
+Found on 2026-12-03 when the user metrics reference (`docs/user/use/metrics-reference.md`) was written from the code. The code was not changed. Each item needs a decision: change the code or change `docs/design/11`.
+
+- L250: §2 and `docs/design/01` give a fixed window of the last 250 ms. The `Speed` analyzer uses the S2 window setting. The two agree only at the default.
+- Gaps: §1 says that a sample before a gap counts up to `trace.interp_max_ms`. `metrics::window::max_gap` uses 2.5 × the median sample period, so the metrics do not use `trace.interp_max_ms` (A10).
+- Recoil flag: §2.5 says that live-fire follow-through values get a `recoil` flag and are not averaged. The code has only `low_coverage`, so the values are averaged.
+- Default columns: §2 gives T, 10.0, 10a0, S1, S2 and DA. The registry (`metrics/registry.rs`) marks T, 10.0, 10a0, S1 and AAPd. The shot table uses `CLASSIC_COLUMNS` (as §2); History **Visible shot metrics** uses the registry. Two defaults exist (A3).
+- Keys: the §2 and §3 tables use old keys (`T_ms`, `ft_disp`, `shift_best_score`). The registry keys are `aiming_time_s`, `followthrough_mm`, `shift_best_tenths`.
+- S1: `docs/design/01` says that S1 uses the control time. §2 and the code use a fixed 1000 ms.
+- DA: the label "Distance to center" and its help text do not change with the DA centre setting (AAP to shot, MPI to shot).
+- UI names: three values have two names each: "Elliptical factor (traces)" and "Elliptical factor (trace)", "Stability of aiming" and "Aim stability", "Accuracy of aiming" and "Aim accuracy". The Live S2 tooltip always says "last 250 ms".
+- §3.2 lists `score_hold`, `score_aim` and `score_trigger` (FR-PAR-020). They are in `could-requirements-backlog` and not implemented; the user reference leaves them out.
 
 ## Gaps moved to later milestones
 
-- NFR-DATA-002: `.oosst` file version checks. The `.oosst` format is M8 (FR-DATA-004, FR-DATA-005).
 - FR-PAR-001: session timeline transport for persisted replay (M8, FR-REP-003).
 - FR-REP-001: compare tools (M8, FR-HIST-005).
-- FR-UI-003: Ctrl+P for the PDF report (M8).
 - FR-MET-001: metric options (M8).
+
+## Gaps closed in M8 and later
+
+- NFR-DATA-002: `.oosst` file version checks (moved to M8). `m8-oosst-archive` (archived 2026-11-21) refuses a newer file (`crates/oosst-station/tests/session_archive.rs`). No test imports an older file (see batch 10 below).
+- FR-UI-003: Ctrl+P for the PDF report (moved to M8). Done in `m8-pdf-report` (archived 2026-11-21); `web/e2e/sessionExport.spec.ts` presses Ctrl+P.
+- FR-SCO-010: "full display and scope modes" was not precise enough to test (section Unclear). Closed 2026-11-27: `docs/21` Q-SCO-5 defines the display modes, and the FR-SCO-010 scenarios test them.
 
 ## Gaps closed in M7
 
@@ -70,10 +88,6 @@ The code closes these items. Their traceability rows are out of date.
 - FR-TRK-002: episodes are stored in the `episode` table.
 - FR-CAP-003 (core part): frames pass through the core timestamp repair.
 
-## Unclear
-
-- FR-SCO-010: "full display and scope modes" is not precise enough to test. `live-ui-polish` adds a `docs/21` entry.
-
 ## Live trace metrics
 
 - The live trace metrics in the web client (`oosst_core::live` through WASM) use the control time of `analysis.preferences` and the schema defaults of the other `metrics.*` values. Shot rows, History and recompute use the session settings (`m8-metric-params`). A later change must give the client the session metric settings.
@@ -91,20 +105,26 @@ The code closes these items. Their traceability rows are out of date.
 - `FR-CAL-006 wizard tap test` (`web/e2e/wizard.spec.ts:303`) failed in CI on 2026-12-01 (run 46656731015): 6 taps from 0.5 ms to 13.6 ms, A/V offset 8.5 ms, MAD 4.5 ms, where 11 to 13 ms is expected. It passed 4 of 4 runs here, also under CPU load. Probable cause: the audio clock model uses callback arrival times, so a busy runner shifts some taps by one audio period. Watch it. It failed in a full e2e run in the Windows 10 VM on 2026-12-02 with a different symptom: tap 1 had "no image shake found", so the result had 5 taps where the test waits for 6. The calibration-wizard project then passed 27 of 27 runs alone (`--no-deps --repeat-each 3`).
 - `FR-SIM-003 each simulator control posts its event` (`web/e2e/simulator.spec.ts:118`) failed in CI on 2026-12-01 (run 46664887050): `decisionAt` found no sound decision within 100 ms of the injected time in 10 s. Watch it. In the four CI runs of 2026-12-01 each Ubuntu e2e run had one different timing failure (E2E-14, FR-CAL-006, FR-SIM-003; FR-MOD-004 was a test bug), and one failure stops the dependent Playwright projects.
 - `FR-UI-007 laptop live view fits 1366×768` (`web/e2e/responsive.spec.ts`) failed in CI on 2026-11-28: an earlier test left a history error on the shared station, and its storage banner pushed the shot log out of the viewport. The test now clears the history errors in the diagnostics it reads. Which earlier test causes the history error "Session not found" in CI is not known yet.
+- Two full e2e runs on 2026-12-03 on an idle Linux host failed with test timeouts on the shared station. Run 1: FR-PRO-001 (`web/e2e/profiles.spec.ts:7`, "Show archived shooters" uncheck). Run 2: 9 tests, `live.spec.ts` FR-DATA-001 (line 55), FR-SES-001 (785, 820), FR-MET-005 (1068), FR-CAL-011 (1338, 1408), and FR-PRO-001, FR-SET-011 (`settingsFile.spec.ts:11`), FR-UI-001 FR-TRK-005 (`ui.spec.ts:119`). The 9 tests passed together in a separate run, and FR-PRO-001 passed 3 of 3 alone. A failure in the `shared-station` project stops the 33 tests of the projects that depend on it. Not investigated yet.
 
-## Placeholder scenarios
+## Gaps found by the scenario batches
 
-- No requirement in `openspec/specs/` has the migration placeholder scenario since 2026-12-01 (`spec-scenarios-batch-11`); `LIMIT` in `xtask/src/placeholders.rs` is 0. Scenarios that name a gap: NFR-I18N-004 (no recorded voice clip sets; speech synthesis only), NFR-INST-001 and NFR-PORT-001 (Windows, Q-PLAT-2), NFR-MAIN-004 (the Windows CI job does not block a merge), NFR-PORT-002 (only Chromium runs in e2e; no Edge, Firefox or WebKit project). NFR-USA-001 is a manual release check.
+- No requirement in `openspec/specs/` has the migration placeholder scenario since 2026-12-01 (`spec-scenarios-batch-11`); `LIMIT` in `xtask/src/placeholders.rs` is 0. Requirements with a scenario that the build does not meet yet (the scenarios have no status note since `spec-text-cleanup`, 2026-12-03):
+  - NFR-I18N-004: no recorded voice clip sets; speech synthesis only.
+  - NFR-INST-001: no Windows download (`windows-support`, `distribution-packaging` 3.1).
+  - NFR-PORT-001: Windows 10 and 11 not done (`windows-support`, Q-PLAT-2).
+  - NFR-MAIN-004: the Windows CI job has `continue-on-error`, so a Windows failure does not block a merge (`windows-support`, Q-PLAT-2; `ci-release-process` 4.1).
+  - NFR-PORT-002: only Chromium runs in e2e; no Edge, Firefox or WebKit project (Edge with `ci-release-process` 4.1).
+  - NFR-USA-001: a manual release check; the first-time setup time is not measured yet (batch 5).
 - 2 **Must** requirements have no test by the rule of `cargo xtask traceability` (2026-12-01: NFR-INST-001, NFR-PORT-002). `cargo xtask traceability --list` lists them; some have a test that names another id only. Add the id to a test name, or write the test, and lower `LIMIT` in `xtask/src/traceability.rs`.
-- Windows e2e, first run 2026-12-01 (run 46664887050; `cargo xtask ci` and `cargo xtask web` pass on Windows): 131 passed, 11 failed, 35 did not run. Failures: `EBUSY` on the unlink of the test library after the station of the test (replay, shotDrawer, simulator; Windows keeps the file open until the process ends); timeouts in `live.spec.ts` FR-SES-001 (two dialogs), FR-DATA-001 and `ui.spec.ts` FR-UI-003 (Alt+N); wrong values in FR-MET-005, FR-CAL-011 (two tests) and FR-LIVE-002 FR-DET-010. Not investigated (Q-PLAT-2, Windows deferred). Local run in the Windows 10 VM on 2026-12-02 (`windows-support` task 1.2, debug build, 8 virtual CPUs): 176 passed, 1 failed (the FR-CAL-006 tap test, see Flaky tests), 1 skipped. The 11 failures of the CI run did not occur.
-- Not implemented, found in batch 5: the Windows CI job does not block (NFR-MAIN-004); the first-time setup time is not measured (NFR-USA-001).
+- Windows e2e, first run 2026-12-01 (run 46664887050; `cargo xtask ci` and `cargo xtask web` pass on Windows): 131 passed, 11 failed, 35 did not run. Failures: `EBUSY` on the unlink of the test library after the station of the test (replay, shotDrawer, simulator; Windows keeps the file open until the process ends); timeouts in `live.spec.ts` FR-SES-001 (two dialogs), FR-DATA-001 and `ui.spec.ts` FR-UI-003 (Alt+N); wrong values in FR-MET-005, FR-CAL-011 (two tests) and FR-LIVE-002 FR-DET-010. Not investigated yet (`windows-support`). The 11 failures did not occur in the local run in the Windows 10 VM on 2026-12-02 (`windows-support` task 1.2).
 - Found in batch 6 (2026-11-24). AT-SHOT-06 fails. The new test `at_shot_06_tap_test_with_8_taps_gives_the_offset_within_half_a_millisecond` (`crates/oosst-core/src/wizard/tests_tap.rs`, ignored) uses 8 simulated taps (`testdata/scenarios/cal_taps_8.json`). It gives `av_offset_us` 12 634 µs, but AT-SHOT-06 asks for 12.0 ± 0.5 ms. The code follows the threshold method of docs/09 §6.2; the threshold crossing comes about 0.6 ms after the start of the image shake. A human must decide: change the method (for example, go back from the crossing to the start of the motion), change the limit, or change the simulated shake. Run the test with `cargo test -p oosst-core at_shot_06 -- --ignored`. The older test `fr_cal_006_tap_test_accepts_a_consistent_offset` checks ±1 ms over 6 taps.
 - Found in batch 6: `crates/oosst-station/tests/simulator_pipeline.rs` accepted a score ±1 tenth from the expected score. Since 2026-11-24 it requires the exact score when no 0.1 boundary is within 0.05 mm of the true position (docs/19 §3.3). Other gaps: the audio settings page reads the level every 150 ms, but docs/09 §9 asks for 20 Hz; no test checks AT-SHOT-11; no test checks the `audio_snippet` attachment row; `testdata/audio` does not exist (`testdata/golden` has one synthetic dataset since 2026-12-01).
 - Found in batch 7 (calibration, 2026-11-24). Not implemented: three parts of the docs/13 §7.5 wizard (FR-CAL-007: device and mode check, "Learn my shot", end summary with a version diff). Untested: the `manual` scale mode (FR-CAL-004; the code treats it as `locked`), versions from lens and reference-pixel changes, and an equipment change of a running station (FR-CAL-015). `crates/oosst-station/tests/calibration_wizard.rs` accepts the MPI zero within 0.1 mm; docs/10 §10 gives no tolerance (FR-CAL-010).
 - Found in batch 8 (capture, 2026-11-24). Untested: the `pipeline_drops` and `driver_gaps` counters and the exposure read at most once per second (FR-CAP-003), the 1.5 ms MJPEG luma decode budget of docs/08 §2 (FR-CAP-004), the 180 ms control debounce and the amber mismatch mark (FR-CAP-006), the read-back mismatch report after a re-apply (FR-CAP-007), the 1 s retry interval of docs/14 §10 (FR-CAP-008), and the footer fps colours of docs/13 §2 (FR-CAP-012). The station stores a camera control by its numeric id only; docs/16 §4.7 asks for the snake_case V4L2 name plus the id (FR-CAP-007). The core clock test accepts a residual below 650 µs for an input jitter of ±1 ms (RMS 577 µs); docs/09 §2.1 gives ≤ 0.5 ms, and the hardware line above gives 5 ms (FR-CAP-010).
 - Found in batch 9 (detection, 2026-11-24). Untested: the docs/08 §4.2 minimums of D2 (12 inliers, coverage 0.35 with a fixed radius and 0.6 with a free radius; FR-DET-002); a running pipeline that uses a changed parameter on the next frame, and `Tracker::set_config` that keeps the tracking state (FR-DET-013); the rejection rates by reason in `TrackingSettings.tsx` (FR-DET-014). Not implemented: the live per-method centre, radius and confidence on each method card and the radius stability graph of docs/13 §7.3 (FR-DET-014); `preview.max_fps` (FR-DET-013). docs/08 gives no accuracy limit for D3; its tests accept 1 px, or 1.5 px for a partial disk (FR-DET-003). docs/19 §2.3 asks for a test of each detector D1 to D4, but D4 is not built (FR-DET-004, owner decision).
-- Found in batch 10 (2026-11-24). No test imports a `.oosst` file of an older version (NFR-DATA-002). The contrast test checks 6 text-token pairs only; no test checks the 3:1 contrast of UI components and graphics (WCAG 1.4.11) or the safe palette in the History overlay (NFR-USA-004). The settings are in `$XDG_CONFIG_HOME/oosst/`, not in the one data directory (NFR-INST-003; portable mode not implemented). No test checks that every route validates its input (NFR-SEC-003) or that every docs/17 §4 route exists, and `DELETE` for shooters and equipment is not implemented (FR-NET-008). Nothing starts a recompute after a scoring-mode change, and the startup recompute for another `computed_with` is not tested (FR-SCO-009). No gate makes a behaviour change also change the spec (NFR-MAIN-005). Not implemented: locale formats (NFR-I18N-002) and a catalogue per language (NFR-I18N-003).
-- Untested paths noticed in batch 4: inward gauging (`ring_threshold_um`), the `decimal_threshold` inner-ten rule, and Next phase and Sighters through the UI. `cargo xtask placeholders` lists them per capability (`--list` for the ids). `cargo xtask ci` fails when the count grows above `xtask/src/placeholders.rs` `LIMIT`; lower `LIMIT` in each change that replaces placeholders.
+- Found in batch 10 (2026-11-24). No test imports a `.oosst` file of an older version (NFR-DATA-002). The contrast test checks 6 text-token pairs only; no test checks the 3:1 contrast of UI components and graphics (WCAG 1.4.11) or the safe palette in the History overlay (NFR-USA-004). The settings are in `$XDG_CONFIG_HOME/oosst/`, not in the one data directory (NFR-INST-003; portable mode exists since `storage-locations`, 2026-11-27). No test checks that every route validates its input (NFR-SEC-003) or that every docs/17 §4 route exists, and `DELETE` for shooters and equipment is not implemented (FR-NET-008). Nothing starts a recompute after a scoring-mode change, and the startup recompute for another `computed_with` is not tested (FR-SCO-009). No gate makes a behaviour change also change the spec (NFR-MAIN-005). Closed later: a catalogue per language (NFR-I18N-003, `language-catalogues`, 2026-11-25) and the number and date formats (NFR-I18N-002 follows `docs/21` Q-I18N-2, 2026-12-01).
+- Untested paths noticed in batch 4: inward gauging (`ring_threshold_um`), the `decimal_threshold` inner-ten rule, and Next phase and Sighters through the UI.
 
 ## Soak
 
@@ -112,5 +132,11 @@ The code closes these items. Their traceability rows are out of date.
 - `crates/oosst-station/tests/soak.rs` (ignored) runs the docs/19 §2.7 soak; `nightly.yml` runs it for 2 h (`OOSST_SOAK_SECONDS=7200`). The docs/20 M4 "30 min in CI" soak does not run on each pull request (it would add 30 minutes to every run); run it by hand with `OOSST_SOAK_SECONDS=1800 cargo test --release -p oosst-station --test soak -- --ignored` before a release candidate. A 40 s debug run on 2026-11-21: RSS 47.5 → 52.4 MB, p95 37.8 → 38.0 ms, 0 drops.
 - The nightly 2 h soak failed on 2026-11-28 and 2026-12-01 (runs 46133204570, 46720934111): `rss 49248 → 169828 kB, p95 24.20 → 411.47 ms, drops 65`. Cause of the latency: after each shot, `patch_mpi_metrics` computed the centres of all shots once for each shot (O(n³) per shot) and ran every analyzer again; about 900 shots in 2 h. Fixed on 2026-12-02: `shot_centers` is linear (property test against the quadratic reference), the patch computes the centres once and runs only the centre analyzers (`center_metrics`), and the actor keeps only W[−C, 0] plus 0.5 s of samples per shot. The patch takes 8.8 ms at 900 shots (release, 30 Hz simulator). Not yet confirmed: the only local 2 h run had a Windows VM on the same host (p95 32.41 → 44.64 ms, before 24.20 → 411.47 ms). The next nightly run gives the result on an idle runner. Open:
   - Each `storage.stream_flush_ms` flush copies the full snapshot twice and the writer writes it again, also when nothing changed. The actor waits for the write: about 25 ms per second at 900 shots, and it grows with the session.
-  - Resident memory: still open. The 2 h soak with the latency fix on 2026-12-02 gave `rss 49440 → 190888 kB, p95 32.41 → 44.64 ms (max 92.20), drops 527` (the host also ran a Windows VM, so the latency and the drops are not valid). Heap statistics (`mallinfo2`) of a 12 min soak: the live heap grows to about 30 MB in 300 s while the hub replay buffers fill, then stays flat. The free memory in the glibc arenas grows to about 24 MB, and large live blocks (≥ 128 KiB, mapped) grow from 11 to 20 MB. Tried and rejected: a fixed glibc mmap threshold of 128 KiB (`mallopt`). It stopped the arena growth in 10 min runs (98 → 76 MB), but the 2 h soak still grew by 141 MB, and the aim latency p95 was about 3 ms higher (the simulator allocates three 2.4 MB buffers for each frame, `vision::synth`). Next: log the bytes of each hub ring and client queue, the snapshot size and the RSS every 30 s over 2 h, and find what grows after the replay buffers are full. The 8 MB limit for each replay channel (`other_max_bytes`) and the 50 MB growth limit of docs/19 §2.7 may need an owner decision together.
+  - Resident memory: still open. The 2 h soak with the latency fix on 2026-12-02 gave `rss 49440 → 190888 kB, p95 32.41 → 44.64 ms (max 92.20), drops 527` (the host also ran a Windows VM, so the latency and the drops are not valid). Heap statistics (`mallinfo2`) of a 12 min soak: the live heap grows to about 30 MB in 300 s while the hub replay buffers fill, then stays flat. The free memory in the glibc arenas grows to about 24 MB, and large live blocks (≥ 128 KiB, mapped) grow from 11 to 20 MB. Tried and rejected: a fixed glibc mmap threshold of 128 KiB (`mallopt`). It stopped the arena growth in 10 min runs (98 → 76 MB), but the 2 h soak still grew by 141 MB, and the aim latency p95 was about 3 ms higher (the simulator allocates three 2.4 MB buffers for each frame, `vision::synth`). The 2 h soak with a log every 30 s on 2026-12-03 (no VM on the host) gave `rss 50608 → 237104 kB, p95 31.28 → 46.43 ms (max 68.16), drops 1208` at 466 shots:
+    - The hub rings and client queues stay at about 10 MB from 600 s. The `state` ring holds 8 snapshots of about 1 MB each at the end, because a snapshot grows with the session.
+    - The live heap (`mallinfo2`) grows from 44 to 65 MB.
+    - The free memory in the glibc arenas grows from 31 to 145 MB. Fragmentation is the largest part of the growth.
+  - Allocator runs of 1200 s on 2026-12-03 (two runs at the same time, `LD_PRELOAD`): jemalloc grew by 37.6 MB, glibc with `malloc_trim(0)` every 10 s grew by 52 MB. The 2 h glibc run had grown by 66 MB at 1200 s. Only jemalloc stays below the 50 MB limit, and it is not known if it stops growing.
+  - Next: a 2 h jemalloc run, and a search for the 21 MB of live heap growth (first suspect: the snapshot copies). A change of the global allocator needs an ADR in docs/15 and owner approval; jemalloc is not usable with MSVC, so Windows needs another choice (for example mimalloc). The 8 MB limit for each replay channel (`other_max_bytes`) and the 50 MB growth limit of docs/19 §2.7 may need an owner decision together.
+  - Pipeline drops: 1208 in 2 h on an idle host, 225 at 1200 s. NFR-PERF-001 asks for 0. The cause is not known yet.
   - The kept samples follow the `metrics.control_time_ms` of the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window; a recompute of the stored session gives the exact values.
