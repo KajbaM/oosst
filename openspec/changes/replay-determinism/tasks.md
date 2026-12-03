@@ -78,7 +78,7 @@ The record step uses the simulated camera in real time, as `fr_cap_011` does (pr
 So the replay is deterministic, but the test is not: its record step depends on the CPU. Options for the owner (none is done):
 
 1. A lossless simulator for `record-raw --simulate`: the simulated camera renders each frame of the scenario, also when it is late, and the record taps wait (as the replay does, design D1). The real-time simulator of a live session keeps the skip rule.
-2. The simulated camera renders ahead of time into a queue, so its own CPU time does not make gaps. This also helps `fr_cap_011` and the soak drops, because a real camera does not use the host CPU to make a frame.
+2. The simulated camera renders ahead of time into a queue, so its own CPU time does not make gaps. This also helps `fr_cap_011` and the soak drops, because a real camera does not use the host CPU to make a frame. Measured on 2026-12-03 (`openspec/GAPS.md`, "Soak"): one thread needs about 6.7 ms for each frame, so the render-ahead queue needs more than one render thread to reach 250 fps.
 3. The test replays a committed dataset instead of a new recording. This changes the FR-DATA-009 test, so it needs a spec change.
 
 ### 3.4 Gates (2026-12-03)
