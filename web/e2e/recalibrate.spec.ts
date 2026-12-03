@@ -20,6 +20,14 @@ const v1Session = '01a1b256-0762-7213-94cc-9b31fb14ea9c';
 
 let station: ChildProcess | null = null;
 
+// The page reads the session detail again after a recalibration. When the
+// test ends during that read, the route handler of `withRawDetections`
+// fetches from a closed page, and Playwright fails the test. Remove the
+// handlers first and ignore their errors.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test.beforeAll(async ({ request }) => {
   const id = randomUUID();
   const history = join(tmpdir(), `oosst-e2e-recalibrate-${id}.db`);
