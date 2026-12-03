@@ -171,6 +171,21 @@ pub fn render(params: &SynthParams) -> Vec<u8> {
 
 /// Separable Gaussian blur with edge clamping; kernel radius ⌈3σ⌉.
 pub(crate) fn gaussian_blur(plane: &[f64], w: usize, h: usize, sigma: f64) -> Vec<f64> {
+    let (mut tmp, mut out) = (Vec::new(), Vec::new());
+    gaussian_blur_into(plane, w, h, sigma, &mut tmp, &mut out);
+    out
+}
+
+/// [`gaussian_blur`] into `out`, with `tmp` for the horizontal pass. The
+/// simulator camera reuses both buffers between frames (NFR-REL-002).
+pub(crate) fn gaussian_blur_into(
+    plane: &[f64],
+    w: usize,
+    h: usize,
+    sigma: f64,
+    tmp: &mut Vec<f64>,
+    out: &mut Vec<f64>,
+) {
     let radius = libm::ceil(3.0 * sigma) as isize;
     let kernel: Vec<f64> = (-radius..=radius)
         .map(|i| libm::exp(-((i * i) as f64) / (2.0 * sigma * sigma)))
@@ -178,7 +193,8 @@ pub(crate) fn gaussian_blur(plane: &[f64], w: usize, h: usize, sigma: f64) -> Ve
     let norm: f64 = kernel.iter().sum();
     let kernel: Vec<f64> = kernel.into_iter().map(|k| k / norm).collect();
     let clamp = |i: isize, n: usize| i.clamp(0, n as isize - 1) as usize;
-    let mut tmp = vec![0.0; w * h];
+    tmp.clear();
+    tmp.resize(w * h, 0.0);
     for y in 0..h {
         for x in 0..w {
             tmp[y * w + x] = kernel
@@ -190,7 +206,8 @@ pub(crate) fn gaussian_blur(plane: &[f64], w: usize, h: usize, sigma: f64) -> Ve
                 .sum();
         }
     }
-    let mut out = vec![0.0; w * h];
+    out.clear();
+    out.resize(w * h, 0.0);
     for y in 0..h {
         for x in 0..w {
             out[y * w + x] = kernel
@@ -200,7 +217,6 @@ pub(crate) fn gaussian_blur(plane: &[f64], w: usize, h: usize, sigma: f64) -> Ve
                 .sum();
         }
     }
-    out
 }
 
 /// One N(0, 1) draw (Box–Muller, using libm for determinism).

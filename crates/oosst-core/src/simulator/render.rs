@@ -15,7 +15,7 @@
 use super::scenario::Scenario;
 use super::trajectory::Trajectory;
 use crate::geometry::{rotate, Orientation};
-use crate::vision::synth::{gaussian_blur, standard_normal, RingLine, SynthParams};
+use crate::vision::synth::{gaussian_blur_into, standard_normal, RingLine, SynthParams};
 use crate::{AimPosition, Target};
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
@@ -100,6 +100,18 @@ pub fn ring_numbers(target: &Target) -> Vec<RingNumber> {
         }
     }
     numbers
+}
+
+/// The buffers that [`FrameRenderer::render_into`] reuses from one frame
+/// to the next. With them, a frame at 250 fps does not allocate a new
+/// 640×480 plane (about 2.5 MB), so a long simulated run does not stress
+/// the allocator (NFR-REL-002).
+#[derive(Clone, Debug, Default)]
+pub struct RenderScratch {
+    plane: Vec<f64>,
+    patch: Vec<f64>,
+    blur_tmp: Vec<f64>,
+    blurred: Vec<f64>,
 }
 
 /// Renders luma frames of one scenario.
@@ -279,6 +291,28 @@ impl FrameRenderer {
     /// `index` selects the noise pattern, so the same index and time
     /// always give the same bytes.
     pub fn render(&self, trajectory: &Trajectory, t_mid_us: i64, index: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        self.render_into(
+            trajectory,
+            t_mid_us,
+            index,
+            &mut RenderScratch::default(),
+            &mut out,
+        );
+        out
+    }
+
+    /// [`Self::render`] into `out` (cleared first), with buffers that the
+    /// caller keeps between frames. The bytes are the same as the bytes of
+    /// [`Self::render`].
+    pub fn render_into(
+        &self,
+        trajectory: &Trajectory,
+        t_mid_us: i64,
+        index: u64,
+        scratch: &mut RenderScratch,
+        out: &mut Vec<u8>,
+    ) {
         let (w, h) = (self.width as usize, self.height as usize);
         let half = self.exposure_us / 2;
         let start = self.upright_centre_px(&trajectory.aim_at(t_mid_us - half));
@@ -296,11 +330,13 @@ impl FrameRenderer {
                 })
                 .collect()
         };
-        let mut plane: Vec<f64> = Vec::with_capacity(w * h);
+        let mut plane = core::mem::take(&mut scratch.plane);
+        plane.clear();
+        plane.reserve(w * h);
         for _ in 0..h {
             plane.extend_from_slice(&self.background);
         }
-        self.draw_disk(&mut plane, &centres);
+        self.draw_disk(&mut plane, &centres, scratch);
         let (flicker_hz, amplitude) = self.flicker;
         if flicker_hz > 0.0 && amplitude != 0.0 {
             // The light level at mid-exposure scales the whole image.
@@ -308,13 +344,14 @@ impl FrameRenderer {
             let gain = 1.0 + amplitude * libm::sin(phase);
             plane.iter_mut().for_each(|value| *value *= gain);
         }
-        self.quantise(&plane, index)
+        self.quantise_into(&plane, index, out);
+        scratch.plane = plane;
     }
 
     /// Composites the motion-blurred, optically blurred disk coverage into
     /// the bounding box of the disk and the numbers. `centres` are upright
     /// positions; each upright pixel goes to its raw pixel.
-    fn draw_disk(&self, plane: &mut [f64], centres: &[(f64, f64)]) {
+    fn draw_disk(&self, plane: &mut [f64], centres: &[(f64, f64)], scratch: &mut RenderScratch) {
         let (w, h) = (i64::from(self.upright.0), i64::from(self.upright.1));
         let margin =
             self.radius_px.max(self.numbers_extent_px) + libm::ceil(3.0 * self.blur_sigma) + 2.0;
@@ -346,7 +383,9 @@ impl FrameRenderer {
             })
             .collect();
         let share = 1.0 / shapes.len() as f64;
-        let mut patch = vec![0.0; pw * ph];
+        let mut patch = core::mem::take(&mut scratch.patch);
+        patch.clear();
+        patch.resize(pw * ph, 0.0);
         for (row, y) in (y0..y1).enumerate() {
             for (column, x) in (x0..x1).enumerate() {
                 patch[row * pw + column] = shapes
@@ -365,7 +404,15 @@ impl FrameRenderer {
             }
         }
         if self.blur_sigma > 0.0 {
-            patch = gaussian_blur(&patch, pw, ph, self.blur_sigma);
+            gaussian_blur_into(
+                &patch,
+                pw,
+                ph,
+                self.blur_sigma,
+                &mut scratch.blur_tmp,
+                &mut scratch.blurred,
+            );
+            core::mem::swap(&mut patch, &mut scratch.blurred);
         }
         let contrast = self.black - self.paper;
         let stride = self.width as usize;
@@ -379,24 +426,24 @@ impl FrameRenderer {
                 plane[index] += contrast * patch[row * pw + column];
             }
         }
+        scratch.patch = patch;
     }
 
-    fn quantise(&self, plane: &[f64], index: u64) -> Vec<u8> {
+    fn quantise_into(&self, plane: &[f64], index: u64, out: &mut Vec<u8>) {
+        out.clear();
         if self.noise.is_empty() {
-            return plane
-                .iter()
-                .map(|value| libm::round(*value).clamp(0.0, 255.0) as u8)
-                .collect();
+            out.extend(
+                plane
+                    .iter()
+                    .map(|value| libm::round(*value).clamp(0.0, 255.0) as u8),
+            );
+            return;
         }
         let offset = (mix64(self.seed ^ mix64(index)) as usize) & (NOISE_LEN - 1);
-        plane
-            .iter()
-            .enumerate()
-            .map(|(i, value)| {
-                let noise = f64::from(self.noise[(offset + i) & (NOISE_LEN - 1)]);
-                libm::round(*value + noise).clamp(0.0, 255.0) as u8
-            })
-            .collect()
+        out.extend(plane.iter().enumerate().map(|(i, value)| {
+            let noise = f64::from(self.noise[(offset + i) & (NOISE_LEN - 1)]);
+            libm::round(*value + noise).clamp(0.0, 255.0) as u8
+        }));
     }
 }
 

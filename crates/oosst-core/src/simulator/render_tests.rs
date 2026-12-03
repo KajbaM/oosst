@@ -1,7 +1,7 @@
 //! Tests of the simulator frame renderer: orientation and ring numbers
 //! (FR-SIM-001, docs/19 §4.3, docs/10 §3).
 
-use super::render::{ring_numbers, FrameRenderer};
+use super::render::{ring_numbers, FrameRenderer, RenderScratch};
 use super::scenario::Scenario;
 use super::trajectory::Trajectory;
 use crate::geometry::{AimPosition, AimTransform, Orientation, Rotation};
@@ -167,4 +167,29 @@ fn fr_sim_001_ring_numbers_are_drawn() {
         FrameRenderer::new(&off, &target(false)).render(&path, t_us, 1),
         "camera.ring_numbers = false hides the numbers"
     );
+}
+
+#[test]
+fn fr_sim_001_render_into_reuses_its_buffers_and_gives_the_same_bytes() {
+    // NFR-REL-002: the simulated camera keeps one scratch per render
+    // thread. Frames of different times, indices (noise) and motion blur,
+    // with the ring numbers, must not depend on the frame before.
+    let mut value: Value = serde_json::from_str(ACCURACY).expect("json");
+    value["exposure_us"] = 8_000.into();
+    let scenario = Scenario::from_json(&value.to_string()).expect("scenario");
+    let ap = target(true);
+    let path = Trajectory::new(&scenario, ap.black.diameter_mm);
+    let renderer = FrameRenderer::new(&scenario, &ap);
+    let shot_us = path.cycles()[0].shot_us;
+    let mut scratch = RenderScratch::default();
+    let mut out = vec![7; 3];
+    for (k, offset_us) in [-2_000_000_i64, -400_000, 0, 5_000, 900_000, -1_000_000]
+        .into_iter()
+        .enumerate()
+    {
+        let t_us = shot_us + offset_us;
+        let index = k as u64 * 17 + 3;
+        renderer.render_into(&path, t_us, index, &mut scratch, &mut out);
+        assert_eq!(out, renderer.render(&path, t_us, index), "frame {k}");
+    }
 }
