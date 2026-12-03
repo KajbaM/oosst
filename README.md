@@ -52,7 +52,7 @@ You can also help when you [report a bug](docs/user/faq.md#i-found-a-bug-what-do
 
 ## Status
 
-OOSST is approaching its 1.0 release. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md).
+Version 0.8.0 is the first public release. It runs on Linux; Windows support comes later. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
 
 ## For developers
 
