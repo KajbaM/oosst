@@ -97,11 +97,22 @@ pub async fn http(
         .write_all(request.as_bytes())
         .await
         .map_err(|e| e.to_string())?;
+    // Read until the response is complete, not until the end of the
+    // stream: a connection reset after a complete response is not an
+    // error of the request (`fr_pro_002`, openspec/GAPS.md "Flaky tests").
     let mut response = Vec::new();
-    stream
-        .read_to_end(&mut response)
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut chunk = [0_u8; 16 * 1024];
+    loop {
+        match stream.read(&mut chunk).await {
+            Ok(0) => break,
+            Ok(count) => response.extend_from_slice(&chunk[..count]),
+            Err(_) if response_complete(&response) => break,
+            Err(error) => return Err(error.to_string()),
+        }
+        if response_complete(&response) {
+            break;
+        }
+    }
     let split = response
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -120,6 +131,23 @@ pub async fn http(
         payload = dechunk(&payload);
     }
     Ok((status, payload))
+}
+
+/// True when `response` has the whole header and the whole body (by
+/// `Content-Length`, or the last chunk of a chunked body).
+fn response_complete(response: &[u8]) -> bool {
+    let Some(split) = response.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&response[..split]).to_ascii_lowercase();
+    let body = &response[split + 4..];
+    if head.contains("transfer-encoding: chunked") {
+        return body.ends_with(b"0\r\n\r\n");
+    }
+    head.lines()
+        .find_map(|line| line.strip_prefix("content-length:"))
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .is_some_and(|length| body.len() >= length)
 }
 
 fn dechunk(mut data: &[u8]) -> Vec<u8> {
