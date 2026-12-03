@@ -138,6 +138,14 @@ pub fn preview_jpeg(simulator: &Arc<SimDevices>) -> Result<Vec<u8>, String> {
     encode_jpeg(&luma, width, height, simulator.scenario.mjpeg_quality)
 }
 
+thread_local! {
+    /// The render buffers of each render-ahead worker thread, kept from
+    /// one frame to the next: a frame does not allocate a new frame plane
+    /// (NFR-REL-002).
+    static RENDER_SCRATCH: std::cell::RefCell<(oosst_core::simulator::render::RenderScratch, Vec<u8>)> =
+        std::cell::RefCell::default();
+}
+
 fn encode_jpeg(luma: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>, String> {
     oosst_codec::encode_luma(luma, width, height, quality)
         .map_err(|error| format!("Simulated frame: {error}"))
@@ -365,13 +373,17 @@ impl SimSensor {
                 let scenario = &simulator.scenario;
                 let render_started = std::time::Instant::now();
                 let t_us = frame_time_us(scenario.fps, index);
-                let luma = simulator.renderer.render(&trajectory, t_us, index);
-                let bytes = match scenario.format {
-                    PixelFormat::Mjpeg => {
-                        encode_jpeg(&luma, width, height, scenario.mjpeg_quality)?
+                let bytes = RENDER_SCRATCH.with_borrow_mut(|(scratch, luma)| {
+                    simulator
+                        .renderer
+                        .render_into(&trajectory, t_us, index, scratch, luma);
+                    match scenario.format {
+                        PixelFormat::Mjpeg => {
+                            encode_jpeg(luma, width, height, scenario.mjpeg_quality)
+                        }
+                        format => Ok(format.pack(luma, width, height)),
                     }
-                    format => format.pack(&luma, width, height),
-                };
+                })?;
                 let frame_us =
                     u64::try_from(render_started.elapsed().as_micros()).unwrap_or(u64::MAX);
                 simulator
