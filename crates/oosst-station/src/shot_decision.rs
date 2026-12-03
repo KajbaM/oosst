@@ -179,7 +179,13 @@ impl ShotDecider {
                 timing,
             });
         }
-        let now_us = state.audio.us_since_epoch(Instant::now());
+        // In a replay, the timeout runs on the data clock, so a slow
+        // pipeline does not force a decision (FR-DATA-009).
+        let now_us = state.audio.us_since_epoch(
+            state
+                .camera_settings
+                .decision_clock(camera_id, Instant::now()),
+        );
         let latest_us = camera_id
             .and_then(|id| state.camera_settings.latest_sample_at(id))
             .map(|at| state.audio.us_since_epoch(at));
@@ -204,7 +210,11 @@ impl ShotDecider {
                 return false;
             }
         }
-        self.send_envelopes(state, now_us).await
+        let alive = self.send_envelopes(state, now_us).await;
+        state
+            .audio
+            .set_pending_decisions((self.pending.len() + self.envelope_waits.len()) as u64);
+        alive
     }
 
     async fn decide(

@@ -45,7 +45,8 @@ impl Drop for SimMicrophone {
 }
 
 /// Starts the microphone. `deliver` gets each period and the host instant
-/// of its first sample; it must not block (A4). `lost` gets the reason
+/// of its first sample; it must not block (A4), except for the dataset of
+/// `replay`, which drops no sample (FR-DATA-009). `lost` gets the reason
 /// when a disconnect fault stops the input. Fails during a disconnect
 /// fault.
 pub fn start(
@@ -139,7 +140,9 @@ pub fn start(
 }
 
 /// The dataset audio of `replay` (FR-DATA-009): periods at the dataset
-/// rate in real time, silence before the arm and after the end.
+/// rate in real time, silence before the arm and after the end. When
+/// `deliver` waits for a slow DSP worker, the next periods follow without
+/// a pause until the audio is in time again.
 fn play_dataset(
     simulator: &SimDevices,
     playback: &super::dataset::Playback,
@@ -168,5 +171,6 @@ fn play_dataset(
             .audio_periods
             .fetch_add(1, Ordering::Relaxed);
         deliver(&block, simulator.instant_at(libm::round(first_us) as i64));
+        playback.note_audio_until(libm::ceil(end_us) as i64);
     }
 }

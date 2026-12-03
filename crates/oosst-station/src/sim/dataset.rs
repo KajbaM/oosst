@@ -10,11 +10,14 @@
 
 use oosst_core::dataset::{FrameFormat, FrameRecord, Manifest};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::OnceLock;
 
 /// Lead between the arm and the first frame, µs.
 const LEAD_US: i64 = 300_000;
+/// The pipeline maps a frame time through two clock readings, so the time
+/// of the last frame can differ from [`Playback::end_us`] by a few µs.
+const LAST_FRAME_SLACK_US: i64 = 1_000;
 
 pub struct Playback {
     pub manifest: Manifest,
@@ -25,6 +28,8 @@ pub struct Playback {
     pub t0_us: i64,
     armed: AtomicBool,
     base_us: OnceLock<i64>,
+    /// The scenario time up to which the dataset microphone gave audio, µs.
+    audio_until_us: AtomicI64,
 }
 
 impl Playback {
@@ -53,6 +58,7 @@ impl Playback {
             t0_us,
             armed: AtomicBool::new(false),
             base_us: OnceLock::new(),
+            audio_until_us: AtomicI64::new(i64::MIN),
         })
     }
 
@@ -74,6 +80,41 @@ impl Playback {
         let base = *self.base_us.get()?;
         let last = self.frames.last().map_or(self.t0_us, |frame| frame.t_us);
         Some(base + last - self.t0_us)
+    }
+
+    /// The clock of the timeouts in a replay (FR-DATA-009, docs/19 §3.2),
+    /// scenario µs. Until the vision thread has processed the last frame of
+    /// the dataset, it is the time of the newest processed frame
+    /// (`newest_frame_us`), or the base before the first frame, and never
+    /// after `now_us`. Before the arm and after the last frame, it is
+    /// `now_us`. So a slow pipeline does not force a timeout.
+    pub fn clock_us(&self, newest_frame_us: Option<i64>, now_us: i64) -> i64 {
+        let (Some(&base), Some(_)) = (self.base_us.get(), self.end_us()) else {
+            return now_us;
+        };
+        match newest_frame_us {
+            Some(_) if self.has_processed_last_frame(newest_frame_us) => now_us,
+            Some(newest) => newest.min(now_us),
+            None => base.min(now_us),
+        }
+    }
+
+    /// True when the newest processed frame is the last frame of the
+    /// dataset.
+    pub fn has_processed_last_frame(&self, newest_frame_us: Option<i64>) -> bool {
+        self.end_us()
+            .zip(newest_frame_us)
+            .is_some_and(|(end, newest)| newest >= end - LAST_FRAME_SLACK_US)
+    }
+
+    /// The dataset microphone gave the audio up to scenario time `t_us`.
+    pub fn note_audio_until(&self, t_us: i64) {
+        self.audio_until_us.fetch_max(t_us, Ordering::Release);
+    }
+
+    /// The scenario time up to which the dataset microphone gave audio.
+    pub fn audio_until_us(&self) -> i64 {
+        self.audio_until_us.load(Ordering::Acquire)
     }
 
     /// The sample of the dataset audio at scenario time `t_us`, or silence.
@@ -213,6 +254,7 @@ mod tests {
             t0_us: 1_000_000,
             armed: AtomicBool::new(false),
             base_us: OnceLock::new(),
+            audio_until_us: AtomicI64::new(i64::MIN),
         }
     }
 
@@ -230,6 +272,49 @@ mod tests {
         assert_eq!(playback.sample_at(5_300_000, 5_295_000.0), 5.0);
         assert_eq!(playback.sample_at(5_300_000, 5_289_000.0), 0.0);
         assert_eq!(playback.sample_at(5_300_000, 9_000_000.0), 0.0);
+    }
+
+    #[test]
+    fn fr_data_009_replay_clock_follows_the_newest_frame_until_the_last_frame() {
+        let playback = playback(990_000);
+        // Before the arm: the wall clock.
+        assert_eq!(playback.clock_us(None, 7_000_000), 7_000_000);
+        playback.arm();
+        assert_eq!(playback.base(5_000_000), Some(5_300_000));
+        // No frame yet: the base, never after now.
+        assert_eq!(playback.clock_us(None, 5_100_000), 5_100_000);
+        assert_eq!(playback.clock_us(None, 9_000_000), 5_300_000);
+        // A slow pipeline: the newest processed frame, not the wall clock.
+        assert_eq!(playback.clock_us(Some(5_310_000), 9_000_000), 5_310_000);
+        assert_eq!(playback.clock_us(Some(5_310_000), 5_305_000), 5_305_000);
+        // The last frame (5_320_000) was processed: the wall clock again.
+        assert_eq!(playback.clock_us(Some(5_319_998), 9_000_000), 9_000_000);
+        assert_eq!(playback.clock_us(Some(5_320_000), 9_000_000), 9_000_000);
+    }
+
+    /// FR-DATA-009, docs/09 §5.2: in a replay, a wall clock after the
+    /// decision timeout does not force a decision while the newest
+    /// processed frame is before the timeout. After the last frame of the
+    /// dataset, the wall clock applies, so a late candidate still gets one.
+    #[test]
+    fn fr_data_009_replay_decision_timeout_runs_on_the_data_clock() {
+        use oosst_core::audio::{DecisionTiming, DecisionTrigger};
+        let playback = playback(990_000);
+        playback.arm();
+        assert_eq!(playback.base(5_000_000), Some(5_300_000));
+        // A candidate with its timeout before the last frame (5_320_000);
+        // no aim sample reaches the required time.
+        let timing = DecisionTiming::new(5_250_000, false, 0, 10_000);
+        let timeout = 5_250_000 + 10_000 + oosst_core::audio::context::DECISION_TIMEOUT_EXTRA_US;
+        assert_eq!(timing.due(None, timeout - 1), None);
+        assert_eq!(timing.due(None, timeout), Some(DecisionTrigger::Timeout));
+        let wall_us = timeout + 5_000_000;
+        // The pipeline is late: the newest frame is before the timeout.
+        let now = playback.clock_us(Some(timeout - 1), wall_us);
+        assert_eq!(timing.due(None, now), None);
+        // The last frame was processed: the wall clock decides.
+        let now = playback.clock_us(Some(5_320_000), wall_us);
+        assert_eq!(timing.due(None, now), Some(DecisionTrigger::Timeout));
     }
 
     #[test]

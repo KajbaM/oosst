@@ -159,6 +159,19 @@ impl SimDevices {
         self.scenario_us(Instant::now())
     }
 
+    /// The clock of the timeouts: in a replay, the data clock of
+    /// [`dataset::Playback::clock_us`] with the newest processed frame
+    /// time; else `now` (FR-DATA-009).
+    pub fn replay_clock(&self, newest_frame: Option<Instant>, now: Instant) -> Instant {
+        match &self.playback {
+            Some(playback) => self.instant_at(playback.clock_us(
+                newest_frame.map(|at| self.scenario_us(at)),
+                self.scenario_us(now),
+            )),
+            None => now,
+        }
+    }
+
     /// The station instant of scenario time `t_us`.
     pub fn instant_at(&self, t_us: i64) -> Instant {
         if t_us >= 0 {

@@ -603,6 +603,9 @@ pub struct CameraSettingsStore {
     versions: arc_swap::ArcSwap<CalibrationVersions>,
     /// The `record-raw` tap of the vision worker (FR-DATA-009), or none.
     pub recorder: arc_swap::ArcSwapOption<crate::recording::RecorderTap>,
+    /// The test hook `OOSST_REPLAY_VISION_DELAY_US` of `replay`, µs; 0 is
+    /// off (FR-DATA-009, docs/19 §3.2). Only a lossless source reads it.
+    replay_vision_delay_us: AtomicU64,
 }
 
 impl CameraSettingsStore {
@@ -659,6 +662,7 @@ impl CameraSettingsStore {
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            replay_vision_delay_us: AtomicU64::new(0),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         };
@@ -722,6 +726,7 @@ impl CameraSettingsStore {
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            replay_vision_delay_us: AtomicU64::new(0),
             load_error,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -754,6 +759,7 @@ impl CameraSettingsStore {
             equipment: RwLock::new(None),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            replay_vision_delay_us: AtomicU64::new(0),
             load_error: None,
             performance: RwLock::new(BTreeMap::new()),
         }
@@ -767,6 +773,17 @@ impl CameraSettingsStore {
     /// Why the saved camera settings could not be read, if they could not.
     pub fn load_error(&self) -> Option<&str> {
         self.load_error.as_deref()
+    }
+
+    /// Sets the vision delay of the `replay` test hook (FR-DATA-009).
+    pub fn set_replay_vision_delay_us(&self, delay_us: u64) {
+        self.replay_vision_delay_us
+            .store(delay_us, Ordering::Relaxed);
+    }
+
+    /// The vision delay of the `replay` test hook, µs; 0 is off.
+    pub fn replay_vision_delay_us(&self) -> u64 {
+        self.replay_vision_delay_us.load(Ordering::Relaxed)
     }
 
     pub fn performance_for(&self, device_id: &str) -> Option<Value> {
@@ -934,6 +951,37 @@ impl CameraSettingsStore {
             .filter_map(|slot| slot.load_full())
             .map(|sample| sample.at)
             .max()
+    }
+
+    /// The newest frame time of the device: the newest released sample or
+    /// the held sample, valid or not.
+    pub fn newest_frame_at(&self, id: &str) -> Option<Instant> {
+        let counters = self
+            .performance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .cloned()?;
+        let held = counters.held.load_full().map(|sample| sample.at);
+        counters
+            .history
+            .iter()
+            .filter_map(|slot| slot.load_full())
+            .map(|sample| sample.at)
+            .max()
+            .max(held)
+    }
+
+    /// The clock of the shot decision timeouts: in a replay, the data
+    /// clock with the newest frame of the camera `id`; else `now`
+    /// (FR-DATA-009).
+    pub fn decision_clock(&self, id: Option<&str>, now: Instant) -> Instant {
+        match &self.simulator {
+            Some(simulator) if simulator.playback.is_some() => {
+                simulator.replay_clock(id.and_then(|id| self.newest_frame_at(id)), now)
+            }
+            _ => now,
+        }
     }
 
     /// `trace.interp_max_ms` resolved for the device's camera mode, µs.

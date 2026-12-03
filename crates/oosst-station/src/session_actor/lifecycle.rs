@@ -148,6 +148,7 @@ impl Actor {
             simulator.set_script_origin(origin);
         }
         self.clock_us = 0;
+        self.newest_camera_at = None;
         self.last_aim_us = 0;
         self.pending_shifts.clear();
         self.pending_shot = None;

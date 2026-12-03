@@ -316,3 +316,52 @@ fn fr_ext_002_microphone_presence_without_capture() {
     audio.check_presence();
     assert_eq!(audio.link.snapshot().present, Some(false));
 }
+
+/// FR-DATA-009, A4, A10: the dataset microphone of `replay` waits for
+/// space, so a slow DSP worker loses no sample. The audio callback path
+/// (`push` alone) still drops the oldest samples and counts them.
+#[test]
+fn fr_data_009_dataset_microphone_waits_for_a_slow_worker() {
+    const PERIOD: usize = 64;
+    const PERIODS: usize = 40;
+    let run = run_with(Settings::default());
+    let sink = PeriodSink {
+        run: Arc::clone(&run),
+        samples: Arc::new(ArrayQueue::new(4 * PERIOD)),
+        periods: Arc::new(ArrayQueue::new(8)),
+    };
+    let received = std::thread::scope(|scope| {
+        let consumer = scope.spawn(|| {
+            let mut got = Vec::new();
+            while got.len() < PERIOD * PERIODS {
+                while sink.periods.pop().is_some() {}
+                match sink.samples.pop() {
+                    Some(sample) => got.push(sample.index),
+                    None => std::thread::yield_now(),
+                }
+                if got.len() % PERIOD == 0 {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            got
+        });
+        let values = [0.1_f32; PERIOD];
+        for _ in 0..PERIODS {
+            sink.wait_for_space(PERIOD);
+            sink.push(&values, Instant::now());
+        }
+        consumer.join().expect("consumer")
+    });
+    assert_eq!(received, (0..(PERIOD * PERIODS) as u64).collect::<Vec<_>>());
+    assert_eq!(run.dropped.load(Ordering::Relaxed), 0);
+    assert_eq!(run.period_drops.load(Ordering::Relaxed), 0);
+    // The audio callback path never waits: full rings drop and count.
+    let values = [0.1_f32; PERIOD];
+    for _ in 0..6 {
+        sink.push(&values, Instant::now());
+    }
+    assert_eq!(run.dropped.load(Ordering::Relaxed), (2 * PERIOD) as u64);
+    // A stopped capture does not wait.
+    run.running.store(false, Ordering::Release);
+    sink.wait_for_space(PERIOD);
+}

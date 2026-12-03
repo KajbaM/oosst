@@ -386,7 +386,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(perf::run(state.clone(), perf::PERIOD));
     // `replay` (FR-DATA-009) plays the dataset and exits without a server.
     if let (Some(replay), Some(simulator)) = (replay, simulator.clone()) {
-        let expected = recording::replay(state, simulator, &replay.emit)
+        let (expected, counts) = recording::replay(state, simulator, &replay.emit)
             .await
             .map_err(anyhow::Error::msg)?;
         println!(
@@ -395,6 +395,9 @@ async fn main() -> anyhow::Result<()> {
             expected.sound_events.len(),
             replay.emit.display()
         );
+        println!("{}", counts.line());
+        // A replay that lost data fails (FR-DATA-009, A10).
+        counts.check().map_err(anyhow::Error::msg)?;
         return Ok(());
     }
     // `record-raw` (FR-DATA-009) records a dataset and exits without a server.
@@ -1762,9 +1765,13 @@ async fn forward_and_watch(
     if aims.samples.iter().any(|sample| sample.aim.is_some()) {
         *visible = true;
     }
+    // In a replay, the stall check runs on the data clock (FR-DATA-009).
+    let now = state
+        .camera_settings
+        .decision_clock(Some(id), Instant::now());
     let stalled = aims
         .last_sample_at
-        .is_none_or(|at| at.elapsed() > aims.gap_break);
+        .is_none_or(|at| now.saturating_duration_since(at) > aims.gap_break);
     if *visible && stalled {
         *visible = false;
         let _ = state.commands.send(Command::TrackingLost).await;

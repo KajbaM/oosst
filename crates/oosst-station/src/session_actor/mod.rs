@@ -487,6 +487,9 @@ pub struct Actor {
     wizard: Option<wizard::WizardRun>,
     /// The simulated devices in simulator mode (docs/19 §4.5).
     simulator: Option<Arc<crate::sim::SimDevices>>,
+    /// The newest camera frame time that reached the actor. In a replay,
+    /// the session clock follows it (FR-DATA-009).
+    newest_camera_at: Option<Instant>,
     /// Set while the scale-lock step runs (FR-CAL-004).
     measure_radius: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// The camera settings (FR-MOD-008); `None` in unit tests.
@@ -562,6 +565,7 @@ impl Actor {
             pending_calibration_events: Vec::new(),
             wizard: None,
             simulator: None,
+            newest_camera_at: None,
             measure_radius: None,
             camera: None,
             pending_profiles: Vec::new(),
@@ -613,7 +617,17 @@ impl Actor {
     /// Advances the session clock and the engine to now.
     pub(crate) fn refresh_clock(&mut self) {
         if let Some(origin) = self.clock_origin {
-            self.clock_us = self.clock_us.max(origin.elapsed().as_micros() as i64);
+            // In a replay, the session clock follows the data, so a slow
+            // pipeline does not time out an episode (FR-DATA-009).
+            let now = self
+                .simulator
+                .as_ref()
+                .map_or_else(Instant::now, |simulator| {
+                    simulator.replay_clock(self.newest_camera_at, Instant::now())
+                });
+            self.clock_us = self
+                .clock_us
+                .max(now.saturating_duration_since(origin).as_micros() as i64);
         }
         self.tick_engine();
     }

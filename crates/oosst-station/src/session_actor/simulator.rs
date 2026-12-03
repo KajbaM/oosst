@@ -182,6 +182,7 @@ impl Actor {
         if self.snapshot.input_mode != "camera" || !self.simulator_tracking() {
             return;
         }
+        self.newest_camera_at = self.newest_camera_at.max(Some(camera.at));
         self.refresh_clock();
         let Some(t_us) = self.session_time(camera.at) else {
             return;

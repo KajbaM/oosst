@@ -33,6 +33,7 @@ Under CPU load, frames are lost between capture and vision. The gap breaks the G
 The `FrameSource` of the dataset camera reports that it is lossless. For a lossless source, the capture loop waits until the hand-off queue has space, in steps of 1 ms, while the camera runs. For every other source, the capture loop keeps `force_push`.
 
 - The wait is in the capture thread of the simulated camera, which reads a file. No driver queue fills (A4 is about the real-time path).
+- The dataset camera gives each frame its dataset time as the arrival time, also when it waited. Otherwise a lag of more than 1 s makes `frame_time` use the late arrival time instead of the driver stamp.
 - Alternative: a larger queue. Rejected: it moves the limit, and a longer stall still drops frames.
 - Alternative: a separate replay pipeline that calls the core directly. Rejected: FR-DATA-009 requires the live pipeline, and the golden gate must test the station.
 
@@ -44,11 +45,17 @@ Before it gives a period to the audio service, the dataset microphone waits unti
 
 In a replay, the decider passes `now_us` = the session time of the newest processed frame, not the wall clock. So a decision is forced by the timeout only when frames after the timeout were processed and none of them was at or after `t_shot`. When the dataset camera has given its last frame and the vision thread has processed it, the decider uses the wall clock again, so a candidate after the last frame still gets a decision.
 
+- One rule gives the data clock: `Playback::clock_us` (`sim/dataset.rs`). Before the arm and after the last frame, it is the wall clock. Before the first frame, it is the playback base. Else it is the newest processed frame time, and never after the wall clock.
+- The same data clock is used by two other timeouts that the implementation found (2026-12-03):
+  - the session actor clock (`refresh_clock`). It runs the episode stall check (`trace_gap_us`), the post-shot end and the trace gate. The actor uses the newest camera sample that reached it.
+  - the stall check of the input loop (`forward_and_watch`, `trace.gap_break_ms`).
+  Without them, a lag longer than the trace gap ends an episode or reports a tracking loss, and the re-arm rule can then reject a shot.
+
 - Alternative: no timeout in a replay. Rejected: a gap in the recorded frames (a real recording can have one) would then never give a decision.
 
 ### D4: The end of a replay follows the data
 
-`replay` waits until the dataset camera has given its last frame, the vision thread has processed it, the input loop has forwarded it, and no decision is pending. Then it waits for the follow-through and the envelope windows on the session clock (2.5 s after the last frame time, as now). The wall clock limit stays only as a safety limit: 10 × the dataset duration plus 30 s, then `replay` fails with a timeout message.
+`replay` waits until the vision thread has processed the last frame of the dataset, the dataset microphone has given the audio up to 2.5 s after the last frame time (the follow-through and the envelope windows, as before), the DSP worker has handled all captured samples, and the shot decider holds no candidate and no envelope window. Two checks 100 ms apart must agree, so the input loop has forwarded the last frame. The wall clock limit stays only as a safety limit: 10 × the dataset duration plus 30 s, then `replay` fails with a timeout message and the counts.
 
 ### D5: Counts and exit status
 

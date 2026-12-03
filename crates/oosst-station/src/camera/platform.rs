@@ -45,6 +45,32 @@ fn push_latest<T>(queue: &crossbeam_queue::ArrayQueue<T>, item: T) -> bool {
     queue.force_push(item).is_some()
 }
 
+/// Hands a captured frame to the vision thread. A live source drops the
+/// oldest frame when the queue is full (A4). A lossless source (`replay`,
+/// FR-DATA-009) waits in steps of 1 ms until the queue has space, or until
+/// `stop` returns true. Returns true when a frame was dropped (A10).
+fn hand_over<T>(
+    queue: &crossbeam_queue::ArrayQueue<T>,
+    item: T,
+    lossless: bool,
+    stop: impl Fn() -> bool,
+) -> bool {
+    if !lossless {
+        return push_latest(queue, item);
+    }
+    let mut item = item;
+    loop {
+        match queue.push(item) {
+            Ok(()) => return false,
+            Err(_) if stop() => return true,
+            Err(back) => {
+                item = back;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+}
+
 /// The station instant at `t_us` on the session clock that starts at
 /// `origin` (A7).
 fn session_instant(origin: std::time::Instant, t_us: i64) -> std::time::Instant {
@@ -258,6 +284,8 @@ fn stream_pipeline(
     let started_at = std::time::Instant::now();
     // The session clock of the frames starts at `started_at` (A7).
     let driver_origin_us = source.driver_origin_us(started_at);
+    // A replay source drops no frame (FR-DATA-009).
+    let lossless = source.lossless();
     let running = AtomicBool::new(true);
     let counters = settings.start_performance(id);
     counters
@@ -319,6 +347,14 @@ fn stream_pipeline(
                     std::thread::park_timeout(Duration::from_millis(1));
                     continue;
                 };
+                // Test hook of `replay`: a slow vision thread (FR-DATA-009,
+                // docs/19 §3.2). Only a lossless source reads it.
+                if lossless {
+                    let delay_us = settings.replay_vision_delay_us();
+                    if delay_us > 0 {
+                        std::thread::sleep(Duration::from_micros(delay_us));
+                    }
+                }
                 let processing_started_at = std::time::Instant::now();
                 let (now_app, now_target, now_measuring, now_versions) = (
                     settings.tracking.app.load_full(),
@@ -603,7 +639,8 @@ fn stream_pipeline(
             }
             previous_sequence = Some(frame.sequence);
             counters.captured.fetch_add(1, Ordering::Relaxed);
-            if push_latest(captured, frame) {
+            let stop = || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
+            if hand_over(captured, frame, lossless, stop) {
                 counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
             }
         };
@@ -886,6 +923,47 @@ mod tests {
         std::fs::remove_file(&store.path).expect("cleanup");
     }
 
+    /// FR-DATA-009, A4, A10: a lossless source (a replay) and a slow vision
+    /// thread lose no frame. A live source drops the oldest frame and
+    /// counts it. A lossless source drops only when the capture stops.
+    #[test]
+    fn fr_data_009_lossless_source_waits_and_live_source_drops_the_oldest() {
+        let queue = crossbeam_queue::ArrayQueue::new(3);
+        let received = std::thread::scope(|scope| {
+            let consumer = scope.spawn(|| {
+                let mut got = Vec::new();
+                while got.len() < 50 {
+                    match queue.pop() {
+                        Some(frame) => {
+                            got.push(frame);
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                        None => std::thread::yield_now(),
+                    }
+                }
+                got
+            });
+            let dropped = (0..50)
+                .filter(|&frame| super::hand_over(&queue, frame, true, || false))
+                .count();
+            assert_eq!(dropped, 0);
+            consumer.join().expect("consumer")
+        });
+        assert_eq!(received, (0..50).collect::<Vec<_>>());
+        let live = crossbeam_queue::ArrayQueue::new(3);
+        let dropped = (0..10)
+            .filter(|&frame| super::hand_over(&live, frame, false, || false))
+            .count();
+        assert_eq!(dropped, 7);
+        assert_eq!(
+            std::iter::from_fn(|| live.pop()).collect::<Vec<_>>(),
+            vec![7, 8, 9]
+        );
+        let full = crossbeam_queue::ArrayQueue::new(1);
+        full.push(0).expect("space");
+        assert!(super::hand_over(&full, 1, true, || true));
+    }
+
     /// FR-TRK-001, A4, A10: at 250 fps and a 20 ms input loop, every
     /// sample reaches the actor in order, rejected ones without an aim
     /// point. When the loop falls behind by more than the history ring,
@@ -1067,6 +1145,7 @@ mod tests {
             performance: std::sync::RwLock::new(std::collections::BTreeMap::new()),
             versions: arc_swap::ArcSwap::default(),
             recorder: arc_swap::ArcSwapOption::empty(),
+            replay_vision_delay_us: std::sync::atomic::AtomicU64::new(0),
         };
         let mut luma = vec![220; 96 * 96];
         for row in 0..96 {

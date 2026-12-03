@@ -179,6 +179,9 @@ struct AudioRun {
     sample_rate: AtomicU32,
     captured: AtomicU64,
     dropped: AtomicU64,
+    /// Samples that the DSP worker handled (the end of `replay`,
+    /// FR-DATA-009).
+    processed: AtomicU64,
     period_drops: AtomicU64,
     candidates: AtomicU64,
     event_overruns: AtomicU64,
@@ -230,6 +233,7 @@ impl AudioRun {
             sample_rate: AtomicU32::new(0),
             captured: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
+            processed: AtomicU64::new(0),
             period_drops: AtomicU64::new(0),
             candidates: AtomicU64::new(0),
             event_overruns: AtomicU64::new(0),
@@ -371,6 +375,12 @@ pub struct AudioService {
     /// The latest trigger decisions, newest first (A10: rejected sounds
     /// are visible with their reason).
     recent_events: RwLock<VecDeque<Value>>,
+    /// Decisions that the timeout forced (`DecisionTrigger::Timeout`).
+    /// `replay` reports them (FR-DATA-009).
+    timeout_decisions: AtomicU64,
+    /// Candidates and envelope windows that the shot decider holds
+    /// (the end of `replay`, FR-DATA-009).
+    pending_decisions: AtomicU64,
     current: RwLock<Option<Arc<AudioRun>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
     candidates: Arc<ArrayQueue<SoundCandidate>>,
@@ -483,6 +493,8 @@ impl AudioService {
             snippet_outbox_dropped: AtomicU64::new(0),
             last_event: RwLock::new(Value::Null),
             recent_events: RwLock::new(VecDeque::new()),
+            timeout_decisions: AtomicU64::new(0),
+            pending_decisions: AtomicU64::new(0),
             fingerprints: RwLock::new(BTreeMap::new()),
             accepted_features: RwLock::new(BTreeMap::new()),
             simulator: None,
@@ -739,6 +751,9 @@ impl AudioService {
         if let (Some(id), Some(accepted)) = (event["id"].as_u64(), event["accepted"].as_bool()) {
             self.mark_decided(id, accepted);
         }
+        if event["timing"] == "timeout" {
+            self.timeout_decisions.fetch_add(1, Ordering::Relaxed);
+        }
         {
             let mut recent = self
                 .recent_events
@@ -751,6 +766,32 @@ impl AudioService {
             .last_event
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = event;
+    }
+
+    /// The shot decider sets the number of candidates and envelope windows
+    /// that it holds.
+    pub fn set_pending_decisions(&self, pending: u64) {
+        self.pending_decisions.store(pending, Ordering::Release);
+    }
+
+    /// True when the DSP worker has handled every captured sample and the
+    /// shot decider holds no candidate (the end of `replay`, FR-DATA-009).
+    pub fn caught_up(&self) -> bool {
+        let handled = self
+            .current
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|run| {
+                run.processed.load(Ordering::Acquire) + run.dropped.load(Ordering::Relaxed)
+                    >= run.captured.load(Ordering::Acquire)
+            });
+        handled && self.candidates.is_empty() && self.pending_decisions.load(Ordering::Acquire) == 0
+    }
+
+    /// The decisions that the timeout forced since the start (FR-DATA-009).
+    pub fn timeout_decisions(&self) -> u64 {
+        self.timeout_decisions.load(Ordering::Relaxed)
     }
 
     /// Remembers an accepted shot's features for fingerprint training.
@@ -1297,6 +1338,23 @@ struct PeriodSink {
 }
 
 impl PeriodSink {
+    /// The free space of the sample ring, in samples.
+    fn free_samples(&self) -> usize {
+        self.samples.capacity() - self.samples.len()
+    }
+
+    /// The dataset microphone of `replay` (FR-DATA-009) waits until the
+    /// rings have space for a period of `samples`, in steps of 1 ms, while
+    /// the capture runs. The audio callback of a real microphone never
+    /// calls it (A4).
+    fn wait_for_space(&self, samples: usize) {
+        while (self.free_samples() < samples || self.periods.is_full())
+            && self.run.running.load(Ordering::Acquire)
+        {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     fn push(&self, values: &[f32], first_at: Instant) {
         let run = &self.run;
         let first = run
@@ -1465,9 +1523,18 @@ fn capture(
                 "reason": "selected",
             }));
             let lost_run = Arc::clone(run);
+            // The dataset microphone of `replay` drops no sample
+            // (FR-DATA-009); the scenario microphone behaves like a real
+            // one.
+            let lossless = simulator.playback.is_some();
             Some(crate::sim::microphone::start(
                 simulator,
-                move |values, first_at| sink.push(values, first_at),
+                move |values, first_at| {
+                    if lossless {
+                        sink.wait_for_space(values.len());
+                    }
+                    sink.push(values, first_at);
+                },
                 move |reason| device_stopped(&lost_run, reason),
             )?)
         }
@@ -1509,7 +1576,7 @@ fn capture(
             worker.processor.clock.observe(first, host_us);
         }
         worker.processor.refresh(run);
-        let mut drained = 0;
+        let mut drained = 0_u64;
         while let Some(sample) = samples.pop() {
             worker.handle(run, queues, &sample)?;
             drained += 1;
@@ -1517,6 +1584,7 @@ fn capture(
                 break;
             }
         }
+        run.processed.fetch_add(drained, Ordering::Release);
         worker.snippets(run, queues);
         worker.processor.publish(run);
         if drained == 0 {

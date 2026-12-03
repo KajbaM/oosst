@@ -217,7 +217,10 @@ impl SimSensor {
                     point: ExposurePoint::Middle,
                 }),
                 exposure_us: (record.exposure_us > 0).then_some(record.exposure_us),
-                arrived_at: due.max(now),
+                // The frame arrives at its dataset time, also when a slow
+                // pipeline made the sensor wait: the frame time then does
+                // not fall back to a late arrival (FR-DATA-009).
+                arrived_at: due,
             });
         }
     }
@@ -238,6 +241,12 @@ impl FrameSource for SimCamera {
     /// The driver clock of the simulated camera is the scenario time.
     fn driver_origin_us(&self, origin: std::time::Instant) -> Option<i64> {
         Some(self.simulator.scenario_us(origin))
+    }
+
+    /// The dataset camera of `replay` drops no frame (FR-DATA-009). The
+    /// scenario camera behaves like a real camera.
+    fn lossless(&self) -> bool {
+        self.simulator.playback.is_some()
     }
 }
 

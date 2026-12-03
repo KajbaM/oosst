@@ -400,16 +400,100 @@ pub fn truth_of(
 /// plays the dataset through the simulated devices and the live pipeline,
 /// then writes the shots and the sound decisions. Times are on the dataset
 /// clock (the recorded frame times), so two replays compare directly.
+/// The test hook of `replay` that delays the vision thread by this many µs
+/// per frame (FR-DATA-009, docs/19 §3.2).
+pub const REPLAY_VISION_DELAY_ENV: &str = "OOSST_REPLAY_VISION_DELAY_US";
+
+/// Audio after the last frame that `replay` waits for: the follow-through
+/// and the envelope windows of a shot near the end, µs.
+const REPLAY_TAIL_US: i64 = 2_500_000;
+
+/// The data losses and forced decisions of one replay (FR-DATA-009,
+/// A10).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ReplayCounts {
+    /// Frames that the capture-to-vision hand-off dropped.
+    pub dropped_frames: u64,
+    /// Audio samples that the sample ring dropped.
+    pub dropped_audio_samples: u64,
+    /// Audio periods that the period ring dropped.
+    pub dropped_audio_periods: u64,
+    /// Camera samples that the input loop did not forward because the
+    /// history ring overwrote them (cursor jumps).
+    pub cursor_jumps: u64,
+    /// Shot decisions that the decision timeout forced.
+    pub timeout_decisions: u64,
+}
+
+impl ReplayCounts {
+    /// Reads the counts of the simulated camera and of the audio service.
+    pub fn read(state: &crate::AppState) -> Self {
+        let camera = state
+            .camera_settings
+            .performance_for(crate::sim::CAMERA_ID)
+            .unwrap_or_default();
+        let audio = state.audio.status();
+        Self {
+            dropped_frames: camera["pipeline_drops"].as_u64().unwrap_or(0),
+            dropped_audio_samples: audio["dropped_samples"].as_u64().unwrap_or(0),
+            dropped_audio_periods: audio["clock"]["period_drops"].as_u64().unwrap_or(0),
+            cursor_jumps: camera["forward_overruns"].as_u64().unwrap_or(0),
+            timeout_decisions: state.audio.timeout_decisions(),
+        }
+    }
+
+    /// The result of the replay (FR-DATA-009): an error that names the
+    /// counts when a frame, an audio sample or period, or a camera sample
+    /// was lost. Timeout decisions alone are not an error, because a real
+    /// recording can have a gap.
+    pub fn check(&self) -> Result<(), String> {
+        let lost = self.dropped_frames
+            + self.dropped_audio_samples
+            + self.dropped_audio_periods
+            + self.cursor_jumps;
+        if lost == 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "the replay lost data, so its result is not valid. {}",
+                self.line()
+            ))
+        }
+    }
+
+    /// One console line with all counts.
+    pub fn line(&self) -> String {
+        format!(
+            "OOSST replay counts: dropped frames {}, dropped audio samples {}, \
+             dropped audio periods {}, cursor jumps {}, timeout decisions {}",
+            self.dropped_frames,
+            self.dropped_audio_samples,
+            self.dropped_audio_periods,
+            self.cursor_jumps,
+            self.timeout_decisions
+        )
+    }
+}
+
 pub async fn replay(
     state: crate::AppState,
     simulator: std::sync::Arc<crate::sim::SimDevices>,
     emit: &Path,
-) -> Result<oosst_core::dataset::Expected, String> {
+) -> Result<(oosst_core::dataset::Expected, ReplayCounts), String> {
     use axum::response::IntoResponse;
     let playback = simulator
         .playback
         .clone()
         .ok_or("the station does not play a dataset")?;
+    // Test hook: a slow vision thread (FR-DATA-009, docs/19 §3.2). It is
+    // read once here; it is not a setting.
+    if let Ok(value) = std::env::var(REPLAY_VISION_DELAY_ENV) {
+        let delay_us = value
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| format!("{REPLAY_VISION_DELAY_ENV}: `{value}` is not a number of µs"))?;
+        state.camera_settings.set_replay_vision_delay_us(delay_us);
+    }
     let body = json!({
         "title": "replay",
         "target_id": playback.manifest.target_id,
@@ -431,16 +515,36 @@ pub async fn replay(
         ));
     }
     playback.arm();
-    // Wait for the end of the dataset plus the follow-through and the shot
-    // decisions.
+    // The end follows the data, not the wall clock (FR-DATA-009): the vision
+    // thread processed the last frame, the DSP worker handled the audio up
+    // to the follow-through and envelope windows after it, and no decision
+    // waits. Two checks in a row must agree, so the input loop has
+    // forwarded the last frame. The wall clock is only a safety limit.
+    let limit = Duration::from_secs_f64(playback.manifest.duration_s.max(0.0) * 10.0 + 30.0);
+    let started = std::time::Instant::now();
+    let mut done_once = false;
     loop {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        if playback
-            .end_us()
-            .is_some_and(|end| simulator.now_us() > end + 2_500_000)
-        {
+        if started.elapsed() > limit {
+            return Err(format!(
+                "the replay did not end within {} s. {}",
+                limit.as_secs(),
+                ReplayCounts::read(&state).line()
+            ));
+        }
+        let done = playback.end_us().is_some_and(|end| {
+            let newest = state
+                .camera_settings
+                .newest_frame_at(crate::sim::CAMERA_ID)
+                .map(|at| simulator.scenario_us(at));
+            playback.has_processed_last_frame(newest)
+                && playback.audio_until_us() > end + REPLAY_TAIL_US
+                && state.audio.caught_up()
+        });
+        if done && done_once {
             break;
         }
+        done_once = done;
     }
     let origin = crate::sim::api::session_origin_us_waiting(&state, &simulator)
         .await
@@ -494,7 +598,7 @@ pub async fn replay(
     };
     let text = serde_json::to_string_pretty(&expected).map_err(|error| error.to_string())?;
     std::fs::write(emit, text).map_err(|error| format!("{}: {error}", emit.display()))?;
-    Ok(expected)
+    Ok((expected, ReplayCounts::read(&state)))
 }
 
 #[cfg(test)]
@@ -512,6 +616,51 @@ mod tests {
             exposure_us: 1000,
             bytes: vec![seq as u8; 8],
         }
+    }
+
+    #[test]
+    fn fr_data_009_replay_that_drops_data_fails_and_names_the_counts() {
+        assert_eq!(ReplayCounts::default().check(), Ok(()));
+        // Timeout decisions alone: a real recording can have a gap.
+        let timeouts = ReplayCounts {
+            timeout_decisions: 2,
+            ..ReplayCounts::default()
+        };
+        assert_eq!(timeouts.check(), Ok(()));
+        for counts in [
+            ReplayCounts {
+                dropped_frames: 3,
+                ..ReplayCounts::default()
+            },
+            ReplayCounts {
+                dropped_audio_samples: 256,
+                ..ReplayCounts::default()
+            },
+            ReplayCounts {
+                dropped_audio_periods: 1,
+                ..ReplayCounts::default()
+            },
+            ReplayCounts {
+                cursor_jumps: 7,
+                ..ReplayCounts::default()
+            },
+        ] {
+            let error = counts.check().expect_err("lost data");
+            assert!(error.contains(&counts.line()), "{error}");
+        }
+        let line = ReplayCounts {
+            dropped_frames: 1,
+            dropped_audio_samples: 2,
+            dropped_audio_periods: 3,
+            cursor_jumps: 4,
+            timeout_decisions: 5,
+        }
+        .line();
+        assert_eq!(
+            line,
+            "OOSST replay counts: dropped frames 1, dropped audio samples 2, \
+             dropped audio periods 3, cursor jumps 4, timeout decisions 5"
+        );
     }
 
     #[test]
