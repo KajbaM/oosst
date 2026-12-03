@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- The OOSST mark: the mark of the top bar of the station UI (the
+       "crosshair" icon of Lucide, ISC licence, in its bordered square).
+       web/public/favicon.svg is the same file. -->
+  <rect x="4" y="4" width="248" height="248" fill="#111513" stroke="#52634b" stroke-width="8"/>
+  <g transform="translate(47 47) scale(6.75)" fill="none" stroke="#8ed35b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/>
+    <path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>
+  </g>
+</svg>

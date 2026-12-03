@@ -49,7 +49,14 @@ pub fn inline(text: &str) -> String {
         let image = rest.starts_with("![");
         if image || rest.starts_with('[') {
             let open = if image { 2 } else { 1 };
-            if let Some(close) = rest.find("](") {
+            // A link whose label is an image (`[![alt](img)](url)`): the
+            // label ends after the image, not at the first `](`.
+            let label_from = if !image && rest[1..].starts_with("![") {
+                rest.find(')').map_or(0, |end| end + 1)
+            } else {
+                0
+            };
+            if let Some(close) = rest[label_from..].find("](").map(|at| at + label_from) {
                 if let Some(end) = rest[close..].find(')') {
                     let label = &rest[open..close];
                     let link = rest[close + 2..close + end]
@@ -239,7 +246,8 @@ pub fn page(markdown: &str, depth: usize) -> String {
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>{} · OOSST help</title>\n<link rel=\"stylesheet\" href=\"{up}help.css\">\n</head>\n\
+         <title>{} · OOSST help</title>\n<link rel=\"stylesheet\" href=\"{up}help.css\">\n\
+         <link rel=\"icon\" type=\"image/svg+xml\" href=\"{up}../favicon.svg\">\n</head>\n\
          <body>\n<nav><a href=\"{up}index.html\">OOSST help</a></nav>\n<main>\n{}</main>\n</body>\n</html>\n",
         escape(title),
         body(markdown)
@@ -320,6 +328,15 @@ mod tests {
         );
         assert!(html.contains("<th>A</th><th>B</th>"));
         assert!(html.contains("<td>1</td><td>2</td>"));
+    }
+
+    #[test]
+    fn nfr_usa_008_renders_an_image_inside_a_link() {
+        let html = inline("[![Donate](images/support.svg)](https://example.org/a) and [b](b.md)");
+        assert_eq!(
+            html,
+            "<a href=\"https://example.org/a\"><img src=\"images/support.svg\" alt=\"Donate\"></a> and <a href=\"b.html\">b</a>"
+        );
     }
 
     #[test]

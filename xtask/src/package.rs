@@ -184,6 +184,19 @@ pub fn linux(root: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The application icon of the packages and the browser icon of the
+    /// station UI are one mark: the files must not differ.
+    #[test]
+    fn nfr_inst_007_package_icon_is_the_ui_favicon() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let read = |path: &str| std::fs::read(root.join(path)).expect(path);
+        assert_eq!(
+            read("packaging/linux/oosst.svg"),
+            read("web/public/favicon.svg"),
+            "copy packaging/linux/oosst.svg to web/public/favicon.svg"
+        );
+    }
+
     #[test]
     fn nfr_inst_007_debian_metadata() {
         assert_eq!(deb_version("1.0.0"), "1.0.0");

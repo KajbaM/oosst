@@ -3,7 +3,7 @@
 `cargo xtask package linux` uses these files to make the release artifacts (distribution-packaging, NFR-INST-007):
 
 - `oosst.desktop`: the application menu entry (deb and AppImage).
-- `oosst.svg`: the application icon.
+- `oosst.svg`: the application icon, the mark of the top bar of the station UI. `web/public/favicon.svg` is the same file (a test checks it).
 - `AppRun`: the AppImage entry point.
 - `copyright`: the Debian copyright file.
 
