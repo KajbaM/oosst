@@ -157,6 +157,20 @@ test('FR-SIM-003 each simulator control posts its event and the station shows th
   await expect.poll(() => stateValue(page, 'samples_lost'), { timeout: 10_000 }).toBeGreaterThan(lost);
 
   // Neighbour shot and handling noise: the station rejects the sound.
+  // G5 (relative level) applies only after 3 accepted shots of the session
+  // (docs/09 §5). The disconnects above reject the shots in their time, so
+  // wait for the scenario shots that give G5 its reference.
+  await expect
+    .poll(
+      async () => {
+        const session = (await (await request.get(`${base}/api/v1/session`)).json()) as {
+          sound_events?: SoundEvent[];
+        };
+        return session.sound_events?.filter((event) => event.accepted).length ?? 0;
+      },
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThanOrEqual(3);
   // A sound in the refractory time after the previous sound is not a new
   // candidate, so the next injection waits that time out.
   const refractoryMs = (
