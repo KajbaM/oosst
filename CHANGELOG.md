@@ -16,7 +16,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - History with filters, progress charts, personal bests, a training calendar and the comparison of two sessions.
 - Exports: CSV of shots and traces, JSON summary, target PNG and SVG, `.oosst` session files with import, and a PDF report.
 - Settings: settings file export and import, the source of each setting, scoring and metrics forms, display options, a light theme, custom targets with an editor.
-- Data page: automatic daily backups (7 kept), backup now, restore and delete all sessions.
+- Data page: automatic daily backups (the newest 7 are kept by default, `storage.backups_keep`), backup now, restore and delete all sessions.
 - Tools: reduced-distance, height and lens calculators, and a target print tool.
 - User guide in `docs/user/`.
 - Import of a conflicting `.oosst` session as a copy with new ids (Replace, Copy or Cancel).
