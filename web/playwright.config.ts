@@ -19,6 +19,13 @@ if (existsSync(userSettings)) copyFileSync(userSettings, fixtureSettings);
 
 export default defineConfig({
   testDir: './e2e',
+  // CI runs a failed test once more (project owner, 2026-12-03). A test
+  // that passes on the retry is reported as "flaky", so it stays visible
+  // and gets an entry in openspec/GAPS.md. Local runs do not retry.
+  retries: process.env.CI ? 1 : 0,
+  // The `github` reporter adds the failed and the flaky tests to the
+  // summary of the workflow run.
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: { baseURL: `http://127.0.0.1:${port}`, ...devices['Desktop Chrome'] },
   // All tests share one station. The equipment test changes the current
   // equipment profile, which holds equipment-scoped settings that other

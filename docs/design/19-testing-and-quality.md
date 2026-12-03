@@ -51,7 +51,11 @@ These implement the table in `08-vision-pipeline.md` §10.
 See §3.
 
 ### 2.6 End-to-end tests (UI + station)
-These run Playwright against `oosst-station --simulate <scenario>` with a temporary data directory. They must cover:
+These run Playwright against `oosst-station --simulate <scenario>` with a temporary data directory.
+
+*(2026-12-03, project owner)* CI runs a failed end-to-end test one more time (`retries` in `web/playwright.config.ts`); local runs do not retry. A test that passes only on the retry is "flaky": the report shows it, and it gets an entry in `openspec/GAPS.md`, "Flaky tests". A retry does not change the 100 % pass rule of §1: a test that fails twice fails the gate.
+
+The end-to-end tests must cover:
 
 | ID | Scenario |
 |---|---|
