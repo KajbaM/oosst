@@ -11,8 +11,8 @@ interface StoredSession {
 
 // FR-SES-008: the New session dialog sends the title, notes, tags and
 // conditions. The session row stores them. History shows them and finds
-// the session by a tag. The test opens the New session dialog, so it runs
-// in the equipment-switch project, after the shared-station tests.
+// the session by a tag. The test creates and ends sessions, so it runs
+// alone in the session-meta project, after the equipment-switch tests.
 test('FR-SES-008 metadata from the New session dialog appears in History', async ({ page, request }) => {
   const suffix = randomUUID().slice(0, 8);
   const title = `Metadata ${suffix}`;
