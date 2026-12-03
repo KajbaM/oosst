@@ -19,7 +19,7 @@ Under CPU load, frames are lost between capture and vision. The gap breaks the G
 
 - A replay gives the same decisions with a fast and with a slow pipeline, within the docs/19 §3.3 tolerances.
 - A replay that still loses data fails, with the counts (A10).
-- Live capture and the simulator do not change.
+- Live capture does not change. The simulated camera renders ahead on worker threads (D8, added 2026-12-03); its frames and its skip rule do not change.
 
 **Non-Goals:**
 
@@ -79,6 +79,18 @@ It writes one line with the counts to the console. It exits with an error when o
 
 - docs/14, rule A4: "A replay of a recorded dataset is not a real-time path. Its sources wait for the pipeline (FR-DATA-009)."
 - docs/19 §3.2: the replay is lossless, its decision timeout runs on the data clock, the counts and the exit status, and the test hook.
+
+### D8: The simulated camera renders ahead (added 2026-12-03)
+
+The project owner chose option 2 of the task notes ("CI run of pull request 26"). One thread needs about 6.7 ms to render and encode a 640×480 frame (render 4.0 ms mean, p95 10.9 ms; JPEG 2.7 ms), so the sensor thread skipped 42 % of the frames at 250 fps, and on a busy CI runner it skipped frames at 100 fps.
+
+- `RenderAhead` (`sim/render_ahead.rs`) has 2 to 4 worker threads (half of `available_parallelism`, at least 2, at most 4). The workers render and encode the frames of the next indices into an ordered buffer: 2 × workers + 2 frames ahead of the sensor.
+- The sensor thread keeps its clock and its rules: it waits until the frame is due, skips to the current frame when it is more than `LATE_FRAMES` late, applies the faults, the drop draw and the jitter, and then takes the bytes of its index from the buffer. It waits for the bytes when a worker still renders them.
+- A frame is a pure function of the trajectory, the frame time and the index (A15), so a rendered-ahead frame has the same bytes as before. The buffer belongs to one trajectory version (`SimDevices::script_changes`) and one index step. A new script origin, a new step (auto-exposure priority) or a skip clears the buffer, and a result for a cleared index is discarded.
+- Faults stay in the sensor thread, at the frame time, so a disconnect window does not change.
+- The workers stop and join when the camera closes.
+- Alternative: one render thread with a deeper queue. Rejected: it does not reach 250 fps (6.7 ms for each 4 ms period).
+- Alternative: a lossless simulator for `record-raw` only (option 1). Rejected by the owner: it fixes only the record step.
 
 ## Risks / Trade-offs
 

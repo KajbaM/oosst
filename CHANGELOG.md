@@ -22,7 +22,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 ### Changed
 
 - The camera pipeline and the simulated camera run on every platform; the V4L2 adapter is Linux-only.
-- The simulated camera renders and encodes its frames on its own thread.
+- The simulated camera renders and encodes its frames ahead of time on 2 to 4 worker threads. Before, one thread could not keep 250 fps and skipped frames on a busy machine.
 - JPEG encoding is in the new crate `oosst-codec`, built optimised in dev builds (ADR-018).
 - The station sets a 1 ms timer resolution on Windows.
 - `cargo xtask version` also moves the "Unreleased" entries of this file to the section of the new version.
@@ -37,6 +37,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - The flicker alias used the mean frame rate, which dropped frames made too low.
 - Free disk space on Windows was not read.
 - A system without audio devices made the audio device list read a null pointer.
+- `oosst-station record-raw` could run past its duration when the frames came as fast as it wrote them.
 - `oosst-station replay` gave other shot decisions when the CPU was busy. A replay now drops no frame and no audio sample, its timeouts follow the recorded data, and it fails with the counts when it loses data.
 - A shot decision could reach the session before the camera samples that it used, and the re-arm rule then rejected the shot.
 - The calibration wizard said "The wizard result is not stored" twice.

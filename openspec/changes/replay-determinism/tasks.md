@@ -20,6 +20,14 @@
 - [x] 3.3 Update docs/14 rule A4 and docs/19 §3.2 (design D7), and the FR-DATA-009 entries in `openspec/GAPS.md` ("Flaky tests"). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [x] 3.4 Run `cargo xtask ci`, `cargo xtask web`, and the full e2e suite. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
 
+## 4. Render-ahead simulated camera (design D8, added 2026-12-03 by the project owner)
+
+- [x] 4.1 Write the tests first for `sim/render_ahead.rs`: the frames come in index order with the same bytes as a direct render; more than one worker renders at the same time; a new trajectory version or a new step clears the buffer, and the next frames use the new version. Then implement `RenderAhead`. Verify: `cargo test -p oosst-station render_ahead`.
+- [ ] 4.2 Use `RenderAhead` in the scenario sensor of `sim/camera.rs`, and add the late frames of the simulated camera to the soak summary line. Verify: `cargo test -p oosst-station --test simulator_pipeline --test record_raw` passes, and a 120 s release soak at 250 fps on the development host has 0 late frames or names the count in these notes.
+- [x] 4.3 Update docs/19 §4.5 and the module comment of `sim/camera.rs`. Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
+
+- [x] 4.4 Found during 4.2: each `record-raw` drain took items until the tap was empty. With the render-ahead camera on 2 busy CPUs, frames came as fast as the writer compressed them, so the drain never returned: the recording ran past its 15 s for 10 minutes and wrote 9 GB. Each drain now takes only the items that are in the tap when it starts. Test first: `fr_data_009_writer_stops_at_the_duration_while_frames_keep_coming` (the writer ran 6.1 s for a 0.2 s duration before the fix). Verify: `cargo test -p oosst-station --bin oosst-station recording::`.
+
 ## Task notes
 
 <!-- Counts of 1.1, actor differences of 3.1. -->
@@ -90,3 +98,16 @@ So the replay is deterministic, but the test is not: its record step depends on 
 - After the merge, `ci-release-process` task 2.1 needs a pull request run with a green CI.
 - `fr_cap_011` (simulator in real time, Windows) is not in this change (proposal, "Out of scope").
 - Archive with `/opsx:archive`.
+
+### 4.2 Record step under load (2026-12-03)
+
+The reproduction of "CI run of pull request 26" (`record-raw --simulate accuracy_ap10.json --duration 15` on 2 CPUs with a busy loop on each, then a replay without load), with the render-ahead camera and the drain fix:
+
+| Run | Frames | `complete` | Replay |
+|---|---|---|---|
+| 1 | 1509 | true | 2 shots (both); a third sound event `not_aiming` |
+| 2 | 1395 | true | 1 shot; the second shot `not_aiming` |
+| 3 | 1453 | true | 2 shots (both) |
+
+Before the change, the same load gave `complete: false` in 2 of 3 runs and both shots `not_aiming` in the third. On 2 busy CPUs the camera still skips some frames, because the workers and the pipeline share the two CPUs with the busy loops. A CI runner has 4 CPUs and no busy loops.
+

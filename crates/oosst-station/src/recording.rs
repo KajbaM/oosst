@@ -151,14 +151,23 @@ pub fn write_dataset(
     let started = Instant::now();
     // The frames count from the camera pipeline start; the dataset uses the
     // session clock (A7).
+    // Each drain takes only the items that are in the tap when it starts.
+    // Otherwise a camera that delivers frames as fast as the writer
+    // compresses them keeps the drain busy past the duration.
     let drain = |frames: &mut FrameWriter, samples: &mut Vec<f32>| -> Result<(), String> {
-        while let Some(mut record) = tap.frames.pop() {
+        for _ in 0..tap.frames.len() {
+            let Some(mut record) = tap.frames.pop() else {
+                break;
+            };
             if let Some(origin) = tap.frames_origin.get() {
                 record.t_us += instant_to_session_us(*origin);
             }
             frames.write(&record)?;
         }
-        while let Some(sample) = tap.samples.pop() {
+        for _ in 0..tap.samples.len() {
+            let Some(sample) = tap.samples.pop() else {
+                break;
+            };
             samples.push(sample);
         }
         Ok(())
@@ -680,6 +689,60 @@ mod tests {
         }
         tap.push_sample(0.0, 4900, 48_000, |first| first as i64 * 10 + 7);
         assert_eq!(tap.audio_origin(), Some((1_007, 48_000)));
+    }
+
+    #[test]
+    fn fr_data_009_writer_stops_at_the_duration_while_frames_keep_coming() {
+        // A camera that delivers frames as fast as the writer compresses
+        // them kept the drain busy, so `record-raw` never reached its
+        // duration (2026-12-03, 2 CPUs under load).
+        let folder = std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
+        let tap = std::sync::Arc::new(RecorderTap::default());
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let producer = {
+            let (tap, stop) = (std::sync::Arc::clone(&tap), std::sync::Arc::clone(&stop));
+            std::thread::spawn(move || {
+                // Noise does not compress, so each frame costs the writer time.
+                let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+                let bytes: Vec<u8> = (0..640 * 480)
+                    .map(|_| {
+                        state ^= state << 13;
+                        state ^= state >> 7;
+                        state ^= state << 17;
+                        state as u8
+                    })
+                    .collect();
+                let started = Instant::now();
+                let mut seq = 0;
+                while !stop.load(Ordering::Relaxed) && started.elapsed() < Duration::from_secs(6) {
+                    let mut frame = record(seq);
+                    frame.bytes.clone_from(&bytes);
+                    tap.push_frame(started, frame);
+                    seq += 1;
+                }
+            })
+        };
+        let started = Instant::now();
+        let manifest = write_dataset(
+            &tap,
+            &folder,
+            Duration::from_millis(200),
+            &RecordingInfo::default(),
+            |us| us,
+            |_| 0,
+        )
+        .expect("dataset");
+        let elapsed = started.elapsed();
+        stop.store(true, Ordering::Relaxed);
+        producer.join().expect("producer");
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(
+            elapsed < Duration::from_secs(3),
+            "the writer ran {elapsed:?}"
+        );
+        assert!(manifest.frames > 0);
+        // The tap overflowed, so the dataset is marked incomplete.
+        assert!(!manifest.complete);
     }
 
     #[test]

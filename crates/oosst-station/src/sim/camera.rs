@@ -14,9 +14,12 @@
 //! - USB bandwidth (`camera.usb_speed_mbps`): a mode above the budget does
 //!   not start, as the V4L2 driver refuses it with `ENOSPC` (FR-CAP-002).
 //!
-//! The sensor renders and encodes the frames on its own thread, as camera
-//! hardware does. The capture thread only receives them, so the MJPEG
-//! encoder does not use the time budget of the capture thread (A4).
+//! The sensor keeps the frame clock on its own thread, as camera hardware
+//! does. Render workers make the frames of the next indices ahead of their
+//! time (`render_ahead`, `replay-determinism` design D8), because one
+//! thread cannot render and encode a 640×480 frame at 250 fps. The capture
+//! thread only receives the frames, so the MJPEG encoder does not use the
+//! time budget of the capture thread (A4).
 
 use super::SimDevices;
 use crate::camera::frame_time::{DriverStamp, ExposurePoint};
@@ -95,6 +98,7 @@ pub fn open(
         sequence: 0,
         last_arrival: None,
         stop: Arc::clone(&stop),
+        ahead: None,
     };
     let (sender, frames) = std::sync::mpsc::sync_channel(QUEUED_FRAMES);
     let thread = std::thread::Builder::new()
@@ -176,6 +180,9 @@ struct SimSensor {
     last_arrival: Option<std::time::Instant>,
     /// Set when the camera closes.
     stop: Arc<AtomicBool>,
+    /// The render workers of a scenario camera (design D8); `None` for a
+    /// dataset camera and before the first scenario frame.
+    ahead: Option<super::render_ahead::RenderAhead>,
 }
 
 impl SimSensor {
@@ -305,18 +312,7 @@ impl SimSensor {
             } else {
                 0
             };
-            let render_started = std::time::Instant::now();
-            let luma = simulator
-                .renderer
-                .render(&simulator.trajectory(), t_us, index);
-            let bytes = match scenario.format {
-                PixelFormat::Mjpeg => {
-                    encode_jpeg(&luma, self.width, self.height, scenario.mjpeg_quality)?
-                }
-                format => format.pack(&luma, self.width, self.height),
-            };
-            let frame_us = u64::try_from(render_started.elapsed().as_micros()).unwrap_or(u64::MAX);
-            stats.max_frame_us.fetch_max(frame_us, Ordering::Relaxed);
+            let bytes = self.rendered(&simulator, index, step)?;
             let mut arrived_at = simulator.instant_at(t_us + jitter_us);
             if let Some(last) = self.last_arrival {
                 arrived_at = arrived_at.max(last + std::time::Duration::from_micros(1));
@@ -335,6 +331,56 @@ impl SimSensor {
                 arrived_at,
             });
         }
+    }
+}
+
+impl SimSensor {
+    /// The bytes of scenario frame `index`, rendered ahead by the workers
+    /// (FR-CAP-011, design D8).
+    fn rendered(
+        &mut self,
+        simulator: &Arc<SimDevices>,
+        index: u64,
+        step: u64,
+    ) -> Result<Vec<u8>, String> {
+        if self.ahead.is_none() {
+            let workers = super::render_ahead::worker_count();
+            self.ahead = Some(super::render_ahead::RenderAhead::new(
+                workers,
+                super::render_ahead::depth_for(workers),
+            )?);
+        }
+        let Some(ahead) = self.ahead.as_ref() else {
+            unreachable!("the workers were created above");
+        };
+        // Read the version before the trajectory: a frame of a newer
+        // trajectory under the older version is cleared by the next take,
+        // and a frame of an older trajectory never gets the newer version.
+        let version = simulator.script_changes();
+        let (width, height) = (self.width, self.height);
+        ahead.take(index, step, version, || {
+            let simulator = Arc::clone(simulator);
+            let trajectory = simulator.trajectory();
+            Arc::new(move |index| {
+                let scenario = &simulator.scenario;
+                let render_started = std::time::Instant::now();
+                let t_us = frame_time_us(scenario.fps, index);
+                let luma = simulator.renderer.render(&trajectory, t_us, index);
+                let bytes = match scenario.format {
+                    PixelFormat::Mjpeg => {
+                        encode_jpeg(&luma, width, height, scenario.mjpeg_quality)?
+                    }
+                    format => format.pack(&luma, width, height),
+                };
+                let frame_us =
+                    u64::try_from(render_started.elapsed().as_micros()).unwrap_or(u64::MAX);
+                simulator
+                    .stats
+                    .max_frame_us
+                    .fetch_max(frame_us, Ordering::Relaxed);
+                Ok(bytes)
+            })
+        })
     }
 }
 
