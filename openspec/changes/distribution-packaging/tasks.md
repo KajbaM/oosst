@@ -6,7 +6,13 @@
 
 ## 2. Linux packages
 
-- [ ] 2.1 Add `packaging/linux/` (desktop file, icons, AppDir layout) and `cargo xtask package linux` (tar.gz, deb, AppImage, checksums). Verify: the three artifacts build; a clean Ubuntu 22.04 VM installs the deb, runs the AppImage and reaches the setup assistant (manual, recorded here).
+- [x] 2.1 Add `packaging/linux/` (desktop file, icons, AppDir layout) and `cargo xtask package linux` (tar.gz, deb, AppImage, checksums). Verify: the three artifacts build; a clean Ubuntu 22.04 VM installs the deb, runs the AppImage and reaches the setup assistant (manual, recorded here).
+  - Result (2026-12-03, agent): the clean VM check passed. Packages: the `linux` artifact of the release workflow run 47097063081 (`v0.9.0-rc.1`, `SHA256SUMS` OK). VM: a new overlay of the official Ubuntu 22.04.5 cloud image (`tools/vm/` image, user `test`), no desktop, deleted after the check.
+    - deb: `sudo apt install ./oosst_0.9.0~rc.1_amd64.deb` installed it and `libasound2`. `oosst-station --version` gave `0.9.0-rc.1`. The station started, and the UI at `http://127.0.0.1:8080` showed the Live view with the readiness panel. With `--simulate basic_ap10.json`, Settings → Calibration wizard → Scale lock reached the setup assistant (black disk 101 px, setup range 60–250 px, the lens calculator link). `sudo apt remove oosst` kept `~/.local/share/oosst`.
+    - AppImage: it started without `libfuse2` (the runtime of the current `appimagetool` is static), served the UI and gave the same version.
+    - tar.gz: `oosst-station --version` in the extracted folder gave the same version.
+    - Not checked (no desktop in the VM): the browser start and the tray icon. The station logged "could not open the browser" and "no status tray", as designed.
+    - Found: `docs/user/install/linux.md` named the AppImage `OOSST-<version>-…`; the file is `oosst-<version>-…`, so the `chmod` command failed. Fixed.
 - [x] 2.2 Add `cargo xtask licenses` and `cargo xtask sbom`. Verify: `THIRD_PARTY_LICENSES.txt` lists every crate and npm package of the build, and the SBOM validates.
 
 - Progress (2026-11-21): `--version` and the Linux group diagnostic (`permissions.rs`, Diagnostics view, start-up log) are done; the downgrade refusal and the pre-migration backup had tests before. `cargo xtask package linux` builds the tar.gz and the deb here (the AppImage needs `appimagetool`, installed in `release.yml`); the packaged binary starts, serves the UI and writes its daily backup. The clean Ubuntu 22.04 VM check of 2.1 is open (manual). `cargo xtask licenses` lists 207 components; `cargo xtask sbom` writes CycloneDX 1.5.

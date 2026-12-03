@@ -11,10 +11,10 @@ You download one file, start it, and OOSST opens in your browser.
 
 ## Steps
 
-1. Download `OOSST-<version>-x86_64.AppImage` from the releases page of the project.
+1. Download `oosst-<version>-x86_64.AppImage` from the releases page of the project.
 2. Open a terminal in the download folder.
-3. Make the file executable: `chmod +x OOSST-*-x86_64.AppImage`.
-4. Start the file: `./OOSST-*-x86_64.AppImage`. The browser opens OOSST. An OOSST icon appears in the status area of the desktop.
+3. Make the file executable: `chmod +x oosst-*-x86_64.AppImage`.
+4. Start the file: `./oosst-*-x86_64.AppImage`. The browser opens OOSST. An OOSST icon appears in the status area of the desktop.
 5. To stop OOSST, click the icon and select **Quit**.
 
 On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu.
