@@ -105,6 +105,56 @@ fn fr_data_001_history_refuses_unrelated_databases_without_modifying_them() {
     cleanup(&path);
 }
 
+/// FR-DATA-007, docs/16 §6: at startup the writer recomputes the ended and
+/// recovered sessions that another core version derived, and the stored
+/// inputs of their shots stay the same.
+#[test]
+fn fr_data_007_startup_recomputes_sessions_of_another_core_version() {
+    let path = temp_path("stale");
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    Connection::open(&path)
+        .expect("v1")
+        .execute("UPDATE session SET core_version='0.0.0-older'", [])
+        .expect("core version");
+    type Inputs = Vec<(String, i64, f64, f64, i64)>;
+    let read_inputs = |c: &Connection| -> Inputs {
+        c.prepare(
+            "SELECT session_id,number,json_extract(snapshot_json,'$.x_mm'),
+            json_extract(snapshot_json,'$.y_mm'),json_extract(snapshot_json,'$.t_us')
+            FROM shot ORDER BY session_id,number",
+        )
+        .expect("query")
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("shots")
+    };
+    let before = read_inputs(&Connection::open(&path).expect("v1"));
+    assert!(!before.is_empty());
+    let (store, writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v2");
+    let stale = || {
+        count(
+            &c,
+            &format!(
+                "SELECT count(*) FROM session WHERE coalesce(computed_with,'')!='{}'",
+                oosst_core::VERSION
+            ),
+        )
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while stale() > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(stale(), 0, "every session is stamped with the current core");
+    assert_eq!(read_inputs(&c), before);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
 #[test]
 fn nfr_data_001_nfr_inst_004_nfr_usa_005_newer_schema_versions_are_refused_without_changes() {
     let path = temp_path("newer");
@@ -128,6 +178,16 @@ fn nfr_data_001_nfr_inst_004_nfr_usa_005_newer_schema_versions_are_refused_witho
 fn nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data_loss() {
     let path = temp_path("migrate");
     std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    // The fixture was written by core 0.1.0. The writer recomputes sessions
+    // of another core version in the background (docs/16 §6), and that
+    // recompute would race with the reads below. This test checks the
+    // migration only, so the copy names the current core version. The
+    // startup recompute has its own test
+    // (`fr_data_007_startup_recomputes_sessions_of_another_core_version`).
+    Connection::open(&path)
+        .expect("v1")
+        .execute("UPDATE session SET core_version=?1", [oosst_core::VERSION])
+        .expect("core version");
     type Rows3 = Vec<(String, String, String)>;
     type ShotRows = Vec<(String, i64, String)>;
     let (sessions_v1, shots_v1, samples_v1): (Rows3, ShotRows, i64) = {

@@ -33,6 +33,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Fixed
 
+- A recompute of a stored session changed some stored positions in the last digit. JSON numbers now read as the nearest value.
 - After "delete all sessions" or a backup restore, the held ended session was written to the library again.
 - A shot whose follow-through was open at the session end changed the stored session after the end.
 - A new aiming episode could leave the replay playhead on the new trace.
