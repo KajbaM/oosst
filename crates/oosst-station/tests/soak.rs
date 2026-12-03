@@ -207,4 +207,8 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
             "client {index} got gap messages"
         );
     }
+    // A passed soak removes its library (about 60 MB after 2 h). A failed
+    // soak keeps it for the analysis.
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
 }
