@@ -153,7 +153,7 @@ async function openHistory(page: Page) {
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('button', { name: new RegExp(TITLE) }).click();
   await expect(page.getByRole('heading', { name: TITLE, exact: true })).toBeVisible();
-  return page.locator('.history-analysis table[aria-label="Shot list"]');
+  return page.locator('.history-analysis table[aria-label="Shot table"]');
 }
 
 /** Wide column set, so the shot table is wider than its panel. */

@@ -94,7 +94,7 @@ test('FR-COACH-001 coach layout presets and per-client layout', async ({ page, b
   // The panels use the Live view components with the same values.
   const coachRows = await page
     .locator('[data-panel="shots"]')
-    .getByRole('table', { name: 'Shot list' })
+    .getByRole('table', { name: 'Shot table' })
     .locator('tbody tr')
     .allTextContents();
   expect(coachRows).toHaveLength(3);
@@ -108,7 +108,7 @@ test('FR-COACH-001 coach layout presets and per-client layout', async ({ page, b
   ).toBeVisible();
   await page.getByRole('tab', { name: 'Live' }).click();
   await expect(page).toHaveURL(/\/$/);
-  const liveRows = page.getByRole('table', { name: 'Shot list' }).locator('tbody tr');
+  const liveRows = page.getByRole('table', { name: 'Shot table' }).locator('tbody tr');
   expect(await liveRows.allTextContents()).toEqual(coachRows);
   await page.getByRole('tab', { name: 'Coach' }).click();
   await expect(page).toHaveURL(/\/coach$/);
@@ -418,7 +418,7 @@ test('FR-COACH-005 quick tag on a shot and a note at the current time', async ({
     // The Live view uses the same shot table, with the same tooltip.
     await page.getByRole('tab', { name: 'Live' }).click();
     await expect(
-      page.getByRole('table', { name: 'Shot list' }).locator('tbody tr[data-number="2"]'),
+      page.getByRole('table', { name: 'Shot table' }).locator('tbody tr[data-number="2"]'),
     ).toHaveAttribute('title', /flinch on release/);
   } finally {
     await other.close();

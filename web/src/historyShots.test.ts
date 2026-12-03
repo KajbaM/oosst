@@ -138,7 +138,7 @@ describe('FR-REP-009 FR-REP-002 History shot table', () => {
     });
     // Load the session list, the detail and the metric rows.
     for (let step = 0; step < 5; step += 1) await act(async () => Promise.resolve());
-    const table = host.querySelector('table[aria-label="Shot list"]');
+    const table = host.querySelector('table[aria-label="Shot table"]');
     expect(table).not.toBeNull();
     return table as HTMLTableElement;
   }

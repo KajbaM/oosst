@@ -257,7 +257,7 @@ const en = {
   'detection.param.d3.max_peaks.help': 'Number of the strongest centre peaks that D3 examines.',
   'detection.param.d3.min_contrast': 'Minimum contrast (levels)',
   'detection.param.d3.min_contrast.help':
-    'The disk interior must be darker than its surround by this number of grey levels.',
+    'The disc interior must be darker than its surround by this number of grey levels.',
   'detection.debugView': 'Debug view',
   'detection.debugView.help': 'Start the camera preview to see the debug overlay.',
   'calibration.eyebrow': 'EQUIPMENT AND TARGET',
@@ -353,9 +353,9 @@ const en = {
     '{samples} detections in {seconds} s · median radius {median} px · IQR {iqr} px · spread {spread} %',
   'wizard.scale.locked': 'Locked scale {scale} px/mm (R_ref {rref} mm)',
   'wizard.scale.stable': 'Spread 2 % or less',
-  'wizard.scale.range': 'Black disk {diameter} px wide (setup range 60–250 px)',
+  'wizard.scale.range': 'Black disc {diameter} px wide (setup range 60–250 px)',
   'wizard.scale.rangeAdvice':
-    'Move the camera, or change the lens or the zoom, so that the black disk is 60 to 250 px wide. The lens calculator gives the focal length.',
+    'Move the camera, or change the lens or the zoom, so that the black disc is 60 to 250 px wide. The lens calculator gives the focal length.',
   'wizard.scale.unstable':
     'Unstable detection: the spread of the radius is more than 2 %. Improve the lighting or the focus, then do the step again.',
   'wizard.roll.horizontal':
@@ -1809,7 +1809,7 @@ const en = {
   'shotTable.classicColumns': 'Classic columns',
   'shotTable.yourFirstShotWill': 'Your first shot will appear here.',
   'shotTable.noShotsRecordedSession': 'No shots recorded in this session.',
-  'shotTable.shotList': 'Shot list',
+  'shotTable.shotList': 'Shot table',
   'shotTable.restoreShot': 'Restore shot',
   'shotTable.deleteShot': 'Delete shot',
   'analysis.graph': '{label} graph',
@@ -2141,7 +2141,7 @@ const en = {
   'overlay.compare': 'Compare',
   'overlay.tick': 'Compare {shot}',
   'overlay.tickHeader': 'Tick up to {limit} shots to compare',
-  'overlay.tickHint': 'Tick up to {limit} shots in the shot list.',
+  'overlay.tickHint': 'Tick up to {limit} shots in the shot table.',
   'overlay.limit': 'The limit is {limit} shots.',
   'lanes.audio': 'Audio envelope',
   'lanes.audioLevel': 'Level',
@@ -2302,7 +2302,7 @@ const en = {
   'preview.detectionDebugOverlay': 'Detection debug overlay',
   'tracking.minimumConfidence': 'Minimum confidence',
   'tracking.detectionsBelowRejectedLower':
-    'Detections below this are rejected. Lower it if a clear disk is reported as "low confidence".',
+    'Detections below this are rejected. Lower it if a clear disc is reported as "low confidence".',
   'tracking.radiusTolerance': 'Radius tolerance (%)',
   'tracking.allowedDeviationRadiusRecorded':
     'Allowed deviation from the radius recorded at scale lock. Raise it for blur or uneven light.',
@@ -2317,7 +2317,7 @@ const en = {
     'Drops one-frame jumps that return on the next frame (adds one frame of delay).',
   'tracking.searchWindowRadius': 'Search window (× radius)',
   'tracking.sizeTrackingWindowAround':
-    'Size of the tracking window around the predicted position. Raise it if fast movement loses the disk.',
+    'Size of the tracking window around the predicted position. Raise it if fast movement loses the disc.',
   'tracking.fullFrameSearchAfter': 'Full-frame search after (ms)',
   'tracking.timeWithoutValidDetection':
     'Time without a valid detection before the whole frame is searched again.',
@@ -2343,7 +2343,7 @@ const en = {
   'tracking.processingFpsMsFrame':
     'Processing {processing_fps} / {capture_fps} fps · {value} ms/frame · dropped {rate}',
   'tracking.trackerCounters':
-    'Valid {valid} · no disk {noDisk} · confidence {confidence} · radius {radius} · jump {jump} · spikes {spikes} · trace segments {segments}',
+    'Valid {valid} · no disc {noDisk} · confidence {confidence} · radius {radius} · jump {jump} · spikes {spikes} · trace segments {segments}',
   'camera.belowTrackingGate': ' · below tracking gate',
   'camera.outsideRecommended60250': ' · outside recommended 60–250 px',
   'audio.selectedInput': 'selected input',
@@ -2431,15 +2431,15 @@ const en = {
     'Runs one detector only. Lowest CPU use, but you get only that detector’s precision and robustness.',
   'detection.cascadeRecommended': 'Cascade (recommended)',
   'detection.d1FindsDiskD2':
-    'D1 finds the disk, D2 refines its centre, D3 searches only when D1 finds nothing. Best precision for little extra CPU.',
+    'D1 finds the disc, D2 refines its centre, D3 searches only when D1 finds nothing. Best precision for little extra CPU.',
   'detection.consensus': 'Consensus',
   'detection.runsEverySelectedDetector':
     'Runs every selected detector on every frame and averages the ones that agree. Most robust against false detections; highest CPU use.',
   'detection.d1ThresholdBlob': 'D1 · threshold blob',
   'detection.fastestFindsDarkDisk':
-    'Fastest. Finds the dark disk by brightness and takes the centre of its pixels. Precise on an evenly lit target; depends on the threshold.',
+    'Fastest. Finds the dark disc by brightness and takes the centre of its pixels. Precise on an evenly lit target; depends on the threshold.',
   'detection.mostPreciseSubPixel':
-    'Most precise (sub-pixel circle fit to the disk edge), moderate CPU. It only refines a known position and cannot find the target on its own.',
+    'Most precise (sub-pixel circle fit to the disc edge), moderate CPU. It only refines a known position and cannot find the target on its own.',
   'detection.slowestButMostRobust':
     'Slowest but most robust: votes for circle centres from edges, needs no threshold, copes with uneven light. Lower precision.',
   'detection.d4TemplateMatch': 'D4 · template match',
@@ -2461,10 +2461,10 @@ const en = {
   'detection.alwaysRunsFirst': '{label} always runs first. {help}',
   'detection.refineD2EdgeFit': 'Refine with D2 edge fit',
   'detection.subPixelCentreAbout':
-    'Sub-pixel centre (about 0.03 px instead of 0.08 px on a clean disk). Adds D2’s time to every frame. Turn off on a slow machine if frames are dropped.',
+    'Sub-pixel centre (about 0.03 px instead of 0.08 px on a clean disc). Adds D2’s time to every frame. Turn off on a slow machine if frames are dropped.',
   'detection.fallBackD3Circle': 'Fall back to D3 circle search',
   'detection.rescuesFramesWhereD1':
-    'Rescues frames where D1 finds nothing (glare, uneven light). Costs time only on those frames; off reports them as “no disk”.',
+    'Rescues frames where D1 finds nothing (glare, uneven light). Costs time only on those frames; off reports them as “no disc”.',
   'detection.detectorsThatVote': 'Detectors that vote',
   'detection.everySelectedDetectorRuns':
     'Every selected detector runs on every frame. Two or more must agree for full confidence.',
@@ -2472,10 +2472,10 @@ const en = {
   'detection.measured': 'Measured with',
   'detection.over': 'over',
   'detection.detectionCalls': 'detection calls:',
-  'detection.perCallDiskFound': 'per call, disk found in',
+  'detection.perCallDiskFound': 'per call, disc found in',
   'detection.method': 'Method',
   'detection.ran': 'Ran',
-  'detection.foundDisk': 'Found a disk',
+  'detection.foundDisk': 'Found a disc',
   'detection.usedResult': 'Used in result',
   'detection.timePerRun': 'Time per run',
   'detection.notAvailable': ' · not available ({unavailable}×)',

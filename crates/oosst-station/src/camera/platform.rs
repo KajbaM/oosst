@@ -806,7 +806,7 @@ fn scale_quality_warning(observation: &CameraCircleObservation) -> Option<String
     } else if !oosst_core::vision::quality::in_setup_range(diameter_px) {
         let (low, high) = oosst_core::vision::quality::SETUP_RANGE_PX;
         Some(format!(
-            "Detected black disk is {diameter_px:.0} px; {low:.0}-{high:.0} px is recommended"
+            "Detected black disc is {diameter_px:.0} px; {low:.0}-{high:.0} px is recommended"
         ))
     } else {
         None
@@ -877,11 +877,11 @@ mod tests {
         assert_eq!(scale_quality_warning(&observation(50.0, 0.9)), None);
         assert_eq!(
             scale_quality_warning(&observation(20.0, 0.9)).as_deref(),
-            Some("Detected black disk is 40 px; 60-250 px is recommended")
+            Some("Detected black disc is 40 px; 60-250 px is recommended")
         );
         assert_eq!(
             scale_quality_warning(&observation(130.0, 0.9)).as_deref(),
-            Some("Detected black disk is 260 px; 60-250 px is recommended")
+            Some("Detected black disc is 260 px; 60-250 px is recommended")
         );
         assert!(scale_quality_warning(&observation(50.0, 0.4))
             .is_some_and(|warning| warning.contains("confidence 0.40")));

@@ -1,0 +1,22 @@
+## MODIFIED Requirements
+
+### Requirement: FR-SES-005 Shot kinds, statuses and the out-of-window flag
+The engine SHALL give each shot a kind (match, sighter, practice, calibration) and a status (valid, deleted, excluded, unscored). A shot outside a series window SHALL get the `out_of_window` flag and the policy of its phase (`flag`, `zero` or `reject`). In free training the sighter toggle SHALL mark the next shots as sighters.
+
+Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** a 25 m precision stage gets a shot at 190 s before the series window opens, with the policy `flag`, `zero` or `reject`
+- **THEN** with `flag` the shot has `out_of_window` and a sixth shot in the five-shot window has `out_of_window` and counts 9, with `zero` the shot has `out_of_window`, status valid, the counted values 0 and the real score 7, and with `reject` the engine creates no shot and counts one `out_of_window` rejection
+
+#### Scenario: Sighter toggle in free training
+- **WHEN** the user switches the sighter toggle on before a shot and off before the next shot in free training
+- **THEN** the first shot is sighter number 1 and the second is practice number 2, and in a match preset the toggle is refused
+
+#### Scenario: Excluded status is produced
+- **WHEN** the user excludes a shot from statistics
+- **THEN** the shot gets status excluded, it does not count in totals or statistics, it stays visible in the shot table, the user can include it again, and each change writes an audit entry
+
+#### Scenario: Out-of-window policies
+- **WHEN** a shot comes outside a series window
+- **THEN** `flag` keeps the score, `zero` counts 0 and keeps the real score, and `reject` creates no shot
