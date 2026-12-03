@@ -687,9 +687,16 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
       },
     }),
   );
+  // The station sends the preview with `Cache-Control: no-store`. Without
+  // it, Chromium 159 takes the restarted preview from its image cache and
+  // sends no new request.
   await page.route(`**/api/v1/devices/cameras/${deviceId}/preview*`, (route) => {
     previewRequests += 1;
-    return route.fulfill({ contentType: 'image/jpeg', body: Buffer.from(jpeg, 'base64') });
+    return route.fulfill({
+      contentType: 'image/jpeg',
+      headers: { 'Cache-Control': 'no-store' },
+      body: Buffer.from(jpeg, 'base64'),
+    });
   });
 
   await page.goto('/');
