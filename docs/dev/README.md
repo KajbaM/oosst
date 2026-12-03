@@ -20,7 +20,7 @@ npm --prefix web run build
 cargo run -p oosst-station
 ```
 
-Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--help`.
+Open <http://127.0.0.1:8080>. The station embeds the built web UI. Station flags: `--port <n>`, `--open`/`--no-open`, `--tray`/`--no-tray`, `--simulate <scenario.json>`, `--portable`, `--version`, `--help`.
 
 For UI work, keep the station running and start Vite in a second terminal. Vite runs at <http://127.0.0.1:5173> and proxies the station:
 
@@ -37,6 +37,7 @@ npm --prefix web run dev
 | App settings | `$XDG_CONFIG_HOME/oosst/settings.v1.json` | `OOSST_APP_SETTINGS_PATH` |
 | Port | 8080 | `OOSST_PORT` |
 | Tray icon | on | `OOSST_NO_TRAY=1` turns it off |
+| More allowed browser origins | the dev-server origins | `OOSST_ALLOWED_ORIGINS` (comma-separated, `docs/design/14` §9) |
 
 ## Checks
 
@@ -55,9 +56,11 @@ npm --prefix web run e2e  # builds the UI, starts a station on port 18080 with a
 
 `cargo xtask ci` needs `cargo-deny` (`cargo install cargo-deny --locked`).
 
+`tools/vm/test-all.sh` runs the gates of the CI job on this host and in the test VMs (Ubuntu 22.04, Windows 10, Windows 11), and prints a pass or fail summary for each gate and each platform. See [`tools/vm/README.md`](../../tools/vm/README.md).
+
 ## Hardware
 
-Real hardware is needed for the camera and microphone adapters, the calibration and the release acceptance (M6 and the release checklist). The simulator is for development and UI tests. On Linux, OOSST uses V4L2 cameras and the system audio inputs. Windows support is planned (`openspec/changes/windows-support`).
+Real hardware is needed for the camera and microphone adapters, the calibration and the release acceptance (M6 and the release checklist). The simulator is for development and UI tests. On Linux, OOSST uses V4L2 cameras and the system audio inputs. Windows support is in progress (`openspec/changes/windows-support`).
 
 ## Add a language
 

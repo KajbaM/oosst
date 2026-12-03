@@ -10,7 +10,7 @@ Q-PLAT-2 deferred Windows: M0–M6 closed on Linux, and "Windows adapters (Media
 - Audio capture on Windows through WASAPI (shared mode, the sample rates of docs/09), behind the existing audio adapter trait.
 - Device enumeration and hot-plug on Windows (FR-CAP device recovery).
 - The Windows CI job becomes required; Windows hardware checks join the release checklist.
-- Paths and the data directory on Windows (docs/16 §2: `%APPDATA%\OOSST`, portable mode next to the executable).
+- Paths and the data directory on Windows (docs/16 §2: the settings in `%APPDATA%\OOSST\`, the library in `%LOCALAPPDATA%\OOSST\`, portable mode next to the executable).
 
 Requirement ids: NFR-PORT-001 (Windows part), NFR-MAIN-004 (Windows CI). No new requirement.
 
@@ -30,4 +30,4 @@ None. The existing requirements apply on Windows; the change adds the adapters a
 
 - `crates/oosst-station` (or a platform crate): `camera/windows.rs`, `audio/windows.rs`, feature-gated `windows` crate dependencies (ADR for the crate choice).
 - CI and packaging (`ci-release-process`, `distribution-packaging`).
-- docs/21 Q-PLAT-2 becomes "done" when the adapters pass the hardware checks.
+- docs/21 Q-PLAT-2 gets the status Closed when the adapters pass the hardware checks.

@@ -9,10 +9,5 @@ Roadmap milestone M9 — Hardening and release 1.0 is not built yet. This umbrel
 ## Impact
 No delta spec. Linked changes carry the requirement deltas.
 
-## Milestone definition (from the roadmap)
-**Scope:**
-- Performance tuning; full 2 h soak; settings coverage test (E2E-07); the complete golden dataset set; accessibility pass.
-- Packaging: Windows zip + MSI, Linux AppImage + deb.
-- User documentation (in-app help and a quick start). Release checklist.
-
-**Acceptance:** all Must requirements are covered and passing. Release checklist (`19` §8) complete.
+## Milestone definition
+The scope and the acceptance criteria of M9 are in `docs/design/20-roadmap-and-milestones.md`, section "M9 — Hardening and release 1.0". Tasks 1.1 to 1.5 follow that scope.

@@ -1,6 +1,6 @@
 # Gives the logged-in user write access to the USB test camera, so QEMU can
-# pass it through to the Windows test VMs (tools/windows-vm/README.md).
-# Install: sudo cp tools/windows-vm/99-oosst-vm-usb.rules /etc/udev/rules.d/
+# pass it through to the test VMs (tools/vm/README.md).
+# Install: sudo cp tools/vm/99-oosst-vm-usb.rules /etc/udev/rules.d/
 #          sudo udevadm control --reload-rules && sudo udevadm trigger
 # Add one line for each other device that you pass through.
 SUBSYSTEM=="usb", ATTR{idVendor}=="0c46", ATTR{idProduct}=="64ab", TAG+="uaccess"

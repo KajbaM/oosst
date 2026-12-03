@@ -1,6 +1,6 @@
 # Sets up the OOSST build tools in a Windows test VM (windows-support,
-# design decision 8). On the host, run `tools/windows-vm/vm.sh git-serve` and
-# `tools/windows-vm/vm.sh setup-serve`. Then, in an administrator PowerShell
+# design decision 8). On the host, run `tools/vm/vm.sh git-serve` and
+# `tools/vm/vm.sh setup-serve`. Then, in an administrator PowerShell
 # in the VM:
 #   irm http://10.0.2.2:8000/guest-setup.ps1 | iex
 # With a copy of this file:

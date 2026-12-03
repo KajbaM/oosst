@@ -78,7 +78,7 @@ The `windows` crate is large, so the station enables only the needed features. `
 
 1. Linux, every edit: `cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings` (needs `mingw-w64` for the linker and `dlltool`). The pure `mf_model` tests run in the normal Linux `cargo test`.
 2. Linux, smoke: build the `x86_64-pc-windows-gnu` test binaries and run them with Wine (`CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`). Wine is not used for camera results: its Media Foundation capture is not reliable.
-3. Two VMs on QEMU/KVM (`qemu-xhci`, USB passthrough of the camera and the microphone): Windows 10 22H2 and Windows 11 (UEFI and `swtpm`). Each VM runs the MSVC toolchain, `cargo xtask ci`, `cargo xtask web`, the e2e suite and the manual device checks. The Windows 10 VM is the main development VM, because it is the older API level; the Windows 11 VM confirms each batch. The VM start script is in `tools/windows-vm/`.
+3. Two VMs on QEMU/KVM (`qemu-xhci`, USB passthrough of the camera and the microphone): Windows 10 22H2 and Windows 11 (UEFI and `swtpm`). Each VM runs the MSVC toolchain, `cargo xtask ci`, `cargo xtask web`, the e2e suite and the manual device checks. The Windows 10 VM is the main development VM, because it is the older API level; the Windows 11 VM confirms each batch. The VM start script is in `tools/vm/`. The same folder has an Ubuntu 22.04 VM and `test-all.sh`, one command for the gates on the host and in the VMs (`m9-hardening-release` task 1.5).
 4. CI on `windows-latest` (MSVC) confirms once per batch (memory rule: no trial and error on CI).
 
 Timing results in the VM are not valid for NFR-LAT or NFR-PERF. The release checklist (docs/19 §8) runs on real PCs with Windows 10 and Windows 11.
@@ -96,4 +96,4 @@ Timing results in the VM are not valid for NFR-LAT or NFR-PERF. The release chec
 
 ## Open questions
 
-- Q-PLAT-2 stays open until the hardware checks pass. Its status changes to "in progress" with this change.
+- Q-PLAT-2 has the status Decided while this change runs. It gets the status Closed when the hardware checks pass.
