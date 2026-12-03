@@ -158,8 +158,15 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     let drops = end_doc["camera"]["performance"]["pipeline_drops"]
         .as_u64()
         .unwrap_or(0);
+    // The frames that the simulated camera skipped because it was late
+    // (`replay-determinism` design D8). They are not pipeline drops, but a
+    // soak with many of them does not run at 250 fps.
+    let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
+    let late = simulator["camera"]["frames_late"].as_u64().unwrap_or(0);
+    let delivered = simulator["camera"]["frames_delivered"].as_u64().unwrap_or(0);
     eprintln!(
-        "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms (max {p95_max:.2}), drops {drops}"
+        "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms (max {p95_max:.2}), drops {drops}, camera late {late} of {}",
+        late + delivered
     );
     assert!(
         rss_end.saturating_sub(rss_start) < RSS_GROWTH_LIMIT_KB,
