@@ -33,13 +33,16 @@ export default defineConfig({
   // The presets test opens the New session dialog. A session of a parallel
   // test can hide the New session button or open the end summary, so it
   // runs with the equipment test, after the shared-station tests. The
-  // session metadata test opens the dialog too, so it runs there as well.
+  // session metadata test creates and ends sessions. When it ran in
+  // parallel with the presets test, the end summary of its session covered
+  // the New session button of the presets test (CI, 2026-12-03). So it runs
+  // alone, after the equipment-switch tests.
   // The wizard tests start their own simulator stations. Their shots pass
   // the aiming gate only when the simulated camera gets enough CPU time, so
   // they run last, one test at a time, when no other test runs.
   // The mode tests (timer bar, elimination markers, conformity) run timed
   // sessions and read the live view. A session of a parallel test replaces
-  // their session, so they run alone, after the equipment-switch tests.
+  // their session, so they run alone, after the session metadata test.
   // E2E-11 starts its own station with LAN access on. It runs after the
   // wizard tests, so its station does not take CPU time from them.
   // E2E-14, the sound event log test and the calibration panel test start
@@ -65,14 +68,15 @@ export default defineConfig({
     },
     {
       name: 'equipment-switch',
-      testMatch: /(equipment|presets|sessionMeta)\.spec\.ts/,
+      testMatch: /(equipment|presets)\.spec\.ts/,
       dependencies: ['settings-effect'],
     },
+    { name: 'session-meta', testMatch: /sessionMeta\.spec\.ts/, dependencies: ['equipment-switch'] },
     // The signal test needs Web Audio without a user gesture (ADR-015).
     {
       name: 'session-modes',
       testMatch: /modes\.spec\.ts/,
-      dependencies: ['equipment-switch'],
+      dependencies: ['session-meta'],
       use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
     },
     { name: 'calibration-wizard', testMatch: /wizard\.spec\.ts/, dependencies: ['session-modes'] },
