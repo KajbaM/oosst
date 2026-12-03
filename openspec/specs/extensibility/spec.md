@@ -1,7 +1,7 @@
 # Extensibility Specification
 
 ## Purpose
-Requirements for extensibility. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Extension points for future sensors: the stream-kind registry, the source-adapter interface, the analyzer registry, the reserved protocol channels, the device cards and the generic timeline lane. Narrative: `docs/design/18-extensibility-and-future-sensors.md`.
 
 ## Requirements
 

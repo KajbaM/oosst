@@ -1,7 +1,7 @@
 # Capture Specification
 
 ## Purpose
-Requirements for capture. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Camera and microphone capture in the station: device lists, modes, controls, frame and audio timestamps, disconnect handling and the simulated devices. Narrative: `docs/design/08-vision-pipeline.md` §1–§2, `docs/design/09-shot-detection-and-av-sync.md` §2 and `docs/design/14-system-architecture.md` §8.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
-# Nfr Security Specification
+# NFR Security Specification
 
 ## Purpose
-Requirements for nfr security. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Security and privacy: local access by default, no outbound connections, input validation, client tokens, dependency checks and physiology data in exports. Narrative: `docs/design/14-system-architecture.md` §9 and `docs/design/17-api-and-protocol.md`.
 
 ## Requirements
 

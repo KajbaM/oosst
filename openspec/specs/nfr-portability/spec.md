@@ -1,7 +1,7 @@
-# Nfr Portability Specification
+# NFR Portability Specification
 
 ## Purpose
-Requirements for nfr portability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The supported operating systems, browsers and camera formats, the platform rules of the core, and session files that open on each platform. Narrative: `docs/design/15-technology-decisions.md` and `docs/design/14-system-architecture.md` §8.
 
 ## Requirements
 

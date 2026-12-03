@@ -1,7 +1,7 @@
 # Live View Specification
 
 ## Purpose
-Requirements for live view. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The Live view: target and trace drawing, the last-shot card and the shot table, distance mode, session controls, the nudge pad, the phase and timer display, and the live replay. Narrative: `docs/design/13-ui-ux-specification.md` §5.1.
 
 ## Requirements
 

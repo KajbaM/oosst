@@ -1,7 +1,7 @@
 # Analysis Parity Specification
 
 ## Purpose
-Requirements for the analysis feature set. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Analysis features that match those of established optical shooting trainers (FR-PAR ids): auto-replay, trace colours, zoom, preview mode, scope graphs, model compare and the PDF report. Parity analysis: `docs/design/03-analysis-feature-set.md`.
 
 ## Requirements
 

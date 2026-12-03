@@ -1,7 +1,7 @@
 # Shot Detection Specification
 
 ## Purpose
-Requirements for shot detection. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Detection of shots from the audio: onset detection, features, gates G1 to G7, decision timing, shot time and position, snippets, the audio meter, fingerprints and the sound event log. Narrative and algorithms: `docs/design/09-shot-detection-and-av-sync.md`.
 
 ## Requirements
 

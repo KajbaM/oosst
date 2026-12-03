@@ -1,7 +1,7 @@
 # Data Storage Specification
 
 ## Purpose
-Requirements for data storage. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The library database, continuous persistence, stream chunks, recompute, datasets, import, export, backups and the diagnostics bundle. Narrative: `docs/design/16-data-model-and-storage.md`.
 
 ## Requirements
 

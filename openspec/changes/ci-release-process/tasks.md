@@ -16,6 +16,7 @@
 - [x] 3.2 Write `RELEASING.md` with the hardware matrix and point docs/19 §8 to it. Verify: review.
 
 - Progress (2026-11-21): `ci.yml` uses the composite action `.github/actions/setup` (Node 22), adds the `openspec` and `changelog` jobs, and the names, links and placeholder gates run inside `cargo xtask ci`; `nightly.yml` and `release.yml` exist. Tasks 2.1 to 2.3 need a run on GitHub (not done from this machine). CODEOWNERS needs the owner's account.
+- Progress (2026-12-03): `ci.yml` and `nightly.yml` run on GitHub. In run 46664887050 (2026-12-01) `cargo xtask ci` and `cargo xtask web` pass on Ubuntu and Windows; the Ubuntu e2e runs of that day each had one timing failure (openspec/GAPS.md, "Flaky tests"). The nightly 2 h soak failed on 2026-11-28 and 2026-12-01 (openspec/GAPS.md, "Soak"). Open: 2.1 on a pull request, 2.2 with a passing soak, 2.3 with a test tag.
 
 ## 4. Windows required
 

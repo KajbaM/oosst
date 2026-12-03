@@ -1,7 +1,7 @@
 # Modes Specification
 
 ## Purpose
-Requirements for modes. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Session modes: the preset and phase engine, the built-in presets, windows and their policies, signals, the preset editor, finals markers, the ISSF-conformity flag and per-phase targets. Narrative: `docs/design/12-sessions-modes-and-workflow.md` §3, §5 and §6.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
-# Nfr Performance Specification
+# NFR Performance Specification
 
 ## Purpose
-Requirements for nfr performance. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Performance limits of the station and the UI: frame rate, vision time, CPU, memory, rendering, start time, replay open time and bundle size. Budgets: `docs/design/08-vision-pipeline.md` §9; measurement: `docs/design/19-testing-and-quality.md`.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ The station SHALL sustain the camera frame rate up to 250 fps at 640×480 in tra
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the nightly workflow runs the ignored test `nfr_rel_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` (MJPEG 640×480) at 250 fps with 2 WebSocket clients
+- **WHEN** the nightly workflow runs the ignored test `nfr_rel_002_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` (MJPEG 640×480) at 250 fps with 2 WebSocket clients
 - **THEN** `camera.performance.pipeline_drops` of `GET /api/v1/diagnostics` is 0 at the end
 
 ### Requirement: NFR-PERF-002 Vision processing per frame (track mode, cascade)

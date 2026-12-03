@@ -1,7 +1,7 @@
 # Calibration Specification
 
 ## Purpose
-Requirements for calibration. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The transform from a raw detection to the aim point, and the calibration of orientation, scale, roll, A/V offset and zero, with calibration profiles and versions. Narrative and formulas: `docs/design/10-coordinates-and-calibration.md`.
 
 ## Requirements
 

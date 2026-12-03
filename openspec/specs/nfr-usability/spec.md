@@ -1,7 +1,7 @@
-# Nfr Usability Specification
+# NFR Usability Specification
 
 ## Purpose
-Requirements for nfr usability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Usability: first-time setup, readability at a distance, keyboard access, contrast and colour-vision-safe palettes, error messages and touch targets. Narrative: `docs/design/13-ui-ux-specification.md`.
 
 ## Requirements
 

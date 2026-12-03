@@ -1,7 +1,7 @@
 # Simulator Specification
 
 ## Purpose
-Requirements for simulator. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The simulator for development and tests: scenario files, the ground truth of a scenario and the simulator controls in the UI. Narrative: `docs/design/19-testing-and-quality.md` §4.
 
 ## Requirements
 

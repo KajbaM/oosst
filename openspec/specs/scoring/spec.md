@@ -1,7 +1,7 @@
 # Scoring Specification
 
 ## Purpose
-Requirements for scoring. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Target definitions and scoring: integer and decimal scores in integer micrometres, the inner ten, totals, projectile overrides, rescoring and custom targets. Narrative, algorithm and test vectors: `docs/design/07-targets-and-scoring.md`.
 
 ## Requirements
 

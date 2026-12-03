@@ -1,7 +1,7 @@
 # Metrics Specification
 
 ## Purpose
-Requirements for metrics. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Per-shot metrics, group statistics, the metric registry, correlations, brush-window values and statistics per scope. Narrative and formulas: `docs/design/11-metrics-and-analytics.md`.
 
 ## Requirements
 

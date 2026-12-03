@@ -1,7 +1,7 @@
-# Nfr I18N Specification
+# NFR Internationalisation (i18n) Specification
 
 ## Purpose
-Requirements for nfr i18n. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Languages and formats: the message catalogue, number and date formats, added languages and voice cues. Narrative: `docs/design/13-ui-ux-specification.md` §10.3 and `docs/design/21-open-questions-and-assumptions.md` §9.
 
 ## Requirements
 

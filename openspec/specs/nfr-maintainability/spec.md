@@ -1,7 +1,7 @@
-# Nfr Maintainability Specification
+# NFR Maintainability Specification
 
 ## Purpose
-Requirements for nfr maintainability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Rules that keep the code base maintainable: the pure core, test coverage, defaults defined once, CI gates, spec updates, determinism and neutral names. Contributor rules: `AGENTS.md`; quality gates: `docs/design/19-testing-and-quality.md`.
 
 ## Requirements
 
@@ -108,7 +108,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** `changed_shots` is empty, the stored shots do not change, and `computed_with` is the core version
 
 ### Requirement: NFR-MAIN-007 No commercial product names in the repository
-Tracked files SHALL NOT contain the name of a commercial shooting-training or scoring product from the deny list in `xtask` . Features SHALL use neutral, descriptive terms. CI SHALL fail when a deny-listed name appears.
+Tracked files SHALL NOT contain the name of a commercial shooting-training or scoring product from the deny list in `xtask`. Features SHALL use neutral, descriptive terms. CI SHALL fail when a deny-listed name appears.
 
 Priority: M (Must) · Milestone: M9 · Ref: AGENTS.md · Origin: project owner request, 2026-11-20
 

@@ -1,7 +1,7 @@
-# Ui General Specification
+# UI General Specification
 
 ## Purpose
-Requirements for ui general. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+General UI rules: the top bar and the footer, view settings per browser, keyboard shortcuts, banners and toasts, the message catalogue, themes and responsive layouts. Narrative: `docs/design/13-ui-ux-specification.md`.
 
 ## Requirements
 

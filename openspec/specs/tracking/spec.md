@@ -1,7 +1,7 @@
 # Tracking Specification
 
 ## Purpose
-Requirements for tracking. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Tracking of the aim over time: the aiming state machine, episodes, non-shot episodes, the post-shot window and the tracking quality. Narrative: `docs/design/08-vision-pipeline.md` §6.3 and §7.
 
 ## Requirements
 

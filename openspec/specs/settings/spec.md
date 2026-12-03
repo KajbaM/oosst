@@ -1,7 +1,7 @@
 # Settings Specification
 
 ## Purpose
-Requirements for settings. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The Settings view and the settings model: forms from the schema, the device, detection, calibration, profile, network and data pages, the About section, settings transfer and effective values. Reference: `docs/design/appendix-a-configuration-reference.md`; UI: `docs/design/13-ui-ux-specification.md` §7.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
-# Nfr Reliability Specification
+# NFR Reliability Specification
 
 ## Purpose
-Requirements for nfr reliability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Reliability of the station: no lost shots, long sessions without degradation, device recovery, slow clients, refused imports and backups. Narrative: `docs/design/14-system-architecture.md` §10 and `docs/design/19-testing-and-quality.md` §2.7.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the nightly workflow runs the ignored test `nfr_rel_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` at 250 fps with 2 WebSocket clients
+- **WHEN** the nightly workflow runs the ignored test `nfr_rel_002_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` at 250 fps with 2 WebSocket clients
 - **THEN** after the warm-up the resident memory grows by less than 50 MB, `camera.performance.pipeline_drops` is 0, the aim latency p95 at the end is at most 1.1 × the p95 at the start, and each client receives more than 50 aim messages per second and no `gap` message
 
 ### Requirement: NFR-REL-003 Camera and microphone disconnects are detected within 1 s

@@ -2,9 +2,9 @@
 
 ## Context
 
-- Developer and agent docs: `docs/design` (narrative, ADRs), `openspec/` (requirements, changes), `AGENTS.md` files.
+- Developer and agent docs: `docs/design` (narrative, ADRs), `openspec/` (requirements, changes), the root `AGENTS.md`.
 - The station embeds `web/dist` with rust-embed and serves it.
-- The root has an untracked `faq.md` draft by the owner.
+- The root had an untracked `faq.md` draft by the owner. Task 2.2 merged it into `docs/user/faq.md`.
 
 ## Decisions
 

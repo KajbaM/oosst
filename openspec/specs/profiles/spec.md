@@ -1,7 +1,7 @@
 # Profiles Specification
 
 ## Purpose
-Requirements for profiles. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Shooter profiles, equipment profiles and the readiness checklist. Narrative: `docs/design/16-data-model-and-storage.md` §4 and `docs/design/13-ui-ux-specification.md` §3.
 
 ## Requirements
 

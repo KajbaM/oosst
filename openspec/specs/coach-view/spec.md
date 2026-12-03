@@ -1,7 +1,7 @@
 # Coach View Specification
 
 ## Purpose
-Requirements for coach view. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The Coach view: the panel grid, the camera preview, the composite, notes and tags, the sound event log, the shot drawer and the calibration panel. Narrative: `docs/design/13-ui-ux-specification.md` §5.2.
 
 ## Requirements
 

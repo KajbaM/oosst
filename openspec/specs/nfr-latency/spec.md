@@ -1,7 +1,7 @@
-# Nfr Latency Specification
+# NFR Latency Specification
 
 ## Purpose
-Requirements for nfr latency. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Latency limits from capture and from the shot to the clients, for commands and for signal cues. Narrative: `docs/design/14-system-architecture.md` §3–§4 and `docs/design/17-api-and-protocol.md` §6.
 
 ## Requirements
 

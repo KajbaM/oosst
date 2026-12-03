@@ -1,7 +1,7 @@
 # Replay Specification
 
 ## Purpose
-Requirements for replay. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Replay and analysis in History: session selection, shot replay, timeline lanes, shot and episode overlays, charts, exports, session delete and the shot table columns. Narrative: `docs/design/13-ui-ux-specification.md` §6.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # Detection Specification
 
 ## Purpose
-Requirements for detection. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Detection of the black aiming disc in each frame: the detectors, fusion, candidate selection, search modes, validity gates, spikes, gaps, display smoothing, debug outputs and live parameters. Narrative and algorithms: `docs/design/08-vision-pipeline.md`.
 
 ## Requirements
 

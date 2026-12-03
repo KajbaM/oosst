@@ -1,7 +1,7 @@
 # Network Specification
 
 ## Purpose
-Requirements for network. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Network access to the station: the WebSocket protocol, the REST API, LAN access, pairing, mDNS, the list of paired clients and the request origin checks. Narrative: `docs/design/17-api-and-protocol.md`.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
-# Nfr Installability Specification
+# NFR Installability Specification
 
 ## Purpose
-Requirements for nfr installability. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Installation of the station: the download per OS, the browser start, the data directory, updates and Linux device permissions. Narrative: `docs/design/16-data-model-and-storage.md` §2 and `docs/design/14-system-architecture.md` §13.
 
 ## Requirements
 

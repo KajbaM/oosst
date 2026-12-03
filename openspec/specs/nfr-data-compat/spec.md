@@ -1,7 +1,7 @@
-# Nfr Data Compat Specification
+# NFR Data Compatibility Specification
 
 ## Purpose
-Requirements for nfr data compat. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Compatibility of stored data: the library schema version, migrations, older and newer files, and the storage size of a session. Narrative: `docs/design/16-data-model-and-storage.md`.
 
 ## Requirements
 

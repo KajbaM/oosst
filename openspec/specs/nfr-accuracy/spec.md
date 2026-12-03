@@ -1,7 +1,7 @@
-# Nfr Accuracy Specification
+# NFR Accuracy Specification
 
 ## Purpose
-Requirements for nfr accuracy. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+Accuracy limits for the shot time, detection, scoring, phase timers and shot detection. Each requirement names the design document with the limits; the test methods are in `docs/design/19-testing-and-quality.md`.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # Sessions Specification
 
 ## Purpose
-Requirements for sessions. Migrated from `docs/design`. Narrative detail stays in the referenced documents.
+The session lifecycle: create, start, pause, end, discard and recovery, shot kinds and statuses, series, undo and the session details. Narrative: `docs/design/12-sessions-modes-and-workflow.md` §1, §2, §4 and §8.
 
 ## Requirements
 
