@@ -40,3 +40,4 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - `oosst-station replay` gave other shot decisions when the CPU was busy. A replay now drops no frame and no audio sample, its timeouts follow the recorded data, and it fails with the counts when it loses data.
 - A shot decision could reach the session before the camera samples that it used, and the re-arm rule then rejected the shot.
 - The calibration wizard said "The wizard result is not stored" twice.
+- The memory of a long session grew with each shot: the station kept a copy of the whole aiming episode for each shot.

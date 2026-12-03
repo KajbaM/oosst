@@ -448,6 +448,14 @@ fn nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only() {
             points.iter().all(|p| p.t_us <= shot.t_us),
             "shot {id}: no point after the shot"
         );
+        // An in-place `collect` keeps the allocation of the whole episode
+        // for each shot, and a long session then grows by tens of MB.
+        assert!(
+            points.capacity() <= points.len() + points.len() / 10,
+            "shot {id}: capacity {} for {} kept samples",
+            points.capacity(),
+            points.len()
+        );
     }
 }
 

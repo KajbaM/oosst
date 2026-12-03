@@ -623,10 +623,12 @@ impl Actor {
             let from_us = shot.t_us
                 - i64::from(self.settings.metrics.control_time_ms) * 1000
                 - PATCH_MARGIN_US;
-            let kept = points
-                .into_iter()
-                .filter(|point| (from_us..=shot.t_us).contains(&point.t_us))
-                .collect();
+            // A new allocation of the exact size: an in-place `collect`
+            // keeps the allocation of the whole episode for each shot, and
+            // a 2 h session then grows by tens of MB (NFR-REL-002).
+            let in_window = |point: &&TracePoint| (from_us..=shot.t_us).contains(&point.t_us);
+            let mut kept = Vec::with_capacity(points.iter().filter(in_window).count());
+            kept.extend(points.iter().filter(in_window).copied());
             self.shot_points.insert(shot.id, kept);
             let view = &mut self.snapshot.shots[index];
             view.followthrough_complete = true;
