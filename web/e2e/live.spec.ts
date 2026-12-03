@@ -14,7 +14,10 @@ test.afterEach(async ({ request }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) await endRunningSession(request);
 });
 
-test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot', async ({ page }) => {
+test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot', async ({
+  page,
+  request,
+}) => {
   const trace = new Map<number, string>();
   let shotMatchesTrace = false;
   page.on('websocket', (socket) =>
@@ -36,7 +39,10 @@ test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated 
   );
   await page.goto('/');
   await expect(page.getByText('STATION CONNECTED')).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-core-version', '0.1.0');
+  // The UI runs the same core version as the station (A2). The version
+  // comes from the station, so a release version bump needs no test change.
+  const about = (await (await request.get('/api/v1/about')).json()) as { core_version: string };
+  await expect(page.locator('html')).toHaveAttribute('data-core-version', about.core_version);
   await expect(
     page.locator('canvas[aria-label="Target with live aiming trace and shot markers"]'),
   ).toBeVisible();
