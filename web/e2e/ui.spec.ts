@@ -272,7 +272,8 @@ test('FR-UI-003 FR-PAR-003 NFR-USA-003 shortcuts, help overlay and rebinding', a
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'manual');
   const ring10 = Number(await canvas.getAttribute('data-zoom'));
   await page.keyboard.press('9');
-  expect(Number(await canvas.getAttribute('data-zoom'))).toBeLessThan(ring10);
+  // The canvas gets the new zoom with the next render, not in the key press.
+  await expect.poll(async () => Number(await canvas.getAttribute('data-zoom'))).toBeLessThan(ring10);
   await page.keyboard.press('Escape');
   await expect(canvas).toHaveAttribute('data-zoom-mode', 'fit_black');
   await page.keyboard.press('z');

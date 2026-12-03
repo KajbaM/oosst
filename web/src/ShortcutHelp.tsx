@@ -48,12 +48,19 @@ export default function ShortcutHelp({ bindings, onBind, onReset, onClose, onCap
   useEffect(() => {
     onCapture(capturing !== null);
     if (!capturing) return;
+    // The listener takes one key only. React removes it with the next
+    // effect, after the paint; a key in that time (for example Escape to
+    // close the dialog) must reach the global shortcuts.
+    let done = false;
     const listener = (event: KeyboardEvent) => {
+      if (done) return;
       event.preventDefault();
       event.stopPropagation();
       const combo = comboFromEvent(event);
       if (!combo) return;
+      done = true;
       if (combo !== 'Esc') onBind(capturing, combo);
+      onCapture(false);
       setCapturing(null);
     };
     window.addEventListener('keydown', listener, true);

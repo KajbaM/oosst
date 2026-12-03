@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { t } from './i18n';
 import { jsonCodec, useViewSetting } from './viewSettings';
 
@@ -279,10 +279,15 @@ function typingTarget(target: EventTarget | null, combo: string): boolean {
  * captures a new key). A shortcut of one view acts only while `view` is it.
  */
 export function useGlobalShortcuts(bindings: ShortcutBindings, paused: boolean, view?: string) {
+  // The listener reads `paused` when a key comes. The layout effect sets it
+  // before the paint, so a key right after a rebinding is not lost.
+  const pausedRef = useRef(paused);
+  useLayoutEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
   useEffect(() => {
-    if (paused) return;
     const listener = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat) return;
+      if (pausedRef.current || event.defaultPrevented || event.repeat) return;
       const combo = comboFromEvent(event);
       if (!combo) return;
       const focusedText = typingTarget(event.target, combo);
@@ -296,5 +301,5 @@ export function useGlobalShortcuts(bindings: ShortcutBindings, paused: boolean, 
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  }, [bindings, paused, view]);
+  }, [bindings, view]);
 }
