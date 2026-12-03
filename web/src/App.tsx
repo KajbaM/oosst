@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LiveTrace, group_summary_json } from '../pkg/oosst_wasm';
 import {
   Activity,
@@ -79,6 +79,7 @@ import TargetSwapDialog from './TargetSwapDialog';
 import SignalOutput from './SignalOutput';
 import { signalOutput } from './cueOutput';
 import { liveTimer } from './timerCountdown';
+import { createTraceRefresh, type TraceRefresh } from './traceRefresh';
 import type {
   AimPoint,
   CameraSettingsSnapshot,
@@ -93,6 +94,18 @@ import type {
   TraceSettingsConfig,
   WireEvent,
 } from './types';
+
+// The refresh interval of the live trace in a view that does not show it
+// (only the status footer reads it there, NFR-PERF-005).
+const HIDDEN_TRACE_REFRESH_MS = 1000;
+
+// The live messages (timers, state, perf) re-render App several times per
+// second during a session. These views re-render only when their props
+// change, so a session does not keep the page busy (NFR-PERF-005).
+const SettingsPage = memo(CameraSettings);
+const ToolsPage = memo(ToolsView);
+const DiagnosticsPage = memo(DiagnosticsView);
+const HistoryPage = memo(HistoryView);
 
 const defaultSnapshot: Snapshot = {
   session_id: null,
@@ -193,10 +206,16 @@ export default function App() {
   const [stationPerf, setStationPerf] = useState<StationPerf | null>(null);
   const connected = streamStatus?.state === 'connected';
   // FR-NET-003: hide the controls that the role cannot use. The station checks each command.
-  const access = accessOf(streamStatus);
+  const role = streamStatus?.role ?? null;
+  const permissions = streamStatus?.permissions ?? null;
+  const access = useMemo(() => accessOf({ role, permissions }), [role, permissions]);
   const can = (name: string) => allows(access, name);
-  const sections = settingsSections(access);
-  const controlAccess = controls(access);
+  const sections = useMemo(() => settingsSections(access), [access]);
+  const controlAccess = useMemo(() => controls(access), [access]);
+  const settingsPageSections = useMemo(
+    () => ({ ...sections, wizard: controlAccess.calibrationWizard }),
+    [sections, controlAccess.calibrationWizard],
+  );
   // docs/17 §1: the deep link `/coach` opens the Coach view (FR-COACH-001).
   const [view, setView] = useState<'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'>(() =>
     toolFromHash(window.location.hash) ? 'tools' : window.location.pathname === '/coach' ? 'coach' : 'live',
@@ -227,6 +246,15 @@ export default function App() {
   useEffect(() => {
     if (view === 'settings' && !sections.tab) setView('live');
   }, [view, sections.tab]);
+  // Only the Live and Coach views show the live trace. The other views
+  // compute it at most once per second, for the status footer (NFR-PERF-005).
+  const liveTraceShown = view === 'live' || view === 'coach';
+  const liveTraceShownRef = useRef(liveTraceShown);
+  const traceRefreshRef = useRef<TraceRefresh | null>(null);
+  useEffect(() => {
+    liveTraceShownRef.current = liveTraceShown;
+    traceRefreshRef.current?.setVisible(liveTraceShown);
+  }, [liveTraceShown]);
   const [historySelection, setHistorySelection] = useState<{ id: string | null; shot: number | null }>({
     id: null,
     shot: null,
@@ -275,11 +303,7 @@ export default function App() {
     let active = true;
     const liveTrace = new LiveTrace();
     traceRef.current = liveTrace;
-    // Coalesce refreshes to one per animation frame: aim events can arrive
-    // faster than the display refresh.
-    let frame = 0;
     const computeView = () => {
-      frame = 0;
       if (!active) return;
       const render = JSON.parse(liveTrace.render_json()) as TraceRender;
       const shot =
@@ -297,9 +321,16 @@ export default function App() {
       const graph = JSON.parse(liveTrace.live_graph_json()) as LiveGraphPoint[];
       setLiveView({ trace: render, live, graph });
     };
-    const refreshTrace = () => {
-      if (!frame) frame = window.requestAnimationFrame(computeView);
-    };
+    // Coalesce refreshes to one per animation frame (aim events can arrive
+    // faster than the display refresh), or to one per second in a view
+    // without the live trace.
+    const traceRefresh = createTraceRefresh({
+      compute: computeView,
+      visible: liveTraceShownRef.current,
+      backgroundMs: HIDDEN_TRACE_REFRESH_MS,
+    });
+    traceRefreshRef.current = traceRefresh;
+    const refreshTrace = () => traceRefresh.request();
     refreshRef.current = refreshTrace;
     let sessionId: string | null | undefined;
     let targetId: string | undefined;
@@ -450,7 +481,8 @@ export default function App() {
       active = false;
       streamRef.current = null;
       signalOutput.attach(null);
-      window.cancelAnimationFrame(frame);
+      traceRefresh.dispose();
+      traceRefreshRef.current = null;
       stream.stop();
       traceRef.current = null;
       snapshotHandler.current = null;
@@ -973,13 +1005,13 @@ export default function App() {
       <BannerStack banners={banners} />
 
       {view === 'settings' ? (
-        <CameraSettings sections={{ ...sections, wizard: controlAccess.calibrationWizard }} />
+        <SettingsPage sections={settingsPageSections} />
       ) : view === 'tools' ? (
-        <ToolsView e2eP50Ms={streamStatus?.e2eP50Ms ?? null} e2eP95Ms={streamStatus?.e2eP95Ms ?? null} />
+        <ToolsPage e2eP50Ms={streamStatus?.e2eP50Ms ?? null} e2eP95Ms={streamStatus?.e2eP95Ms ?? null} />
       ) : view === 'diagnostics' ? (
-        <DiagnosticsView simulatorControls={can('sim.shot')} bundle={sections.network} />
+        <DiagnosticsPage simulatorControls={can('sim.shot')} bundle={sections.network} />
       ) : view === 'history' ? (
-        <HistoryView
+        <HistoryPage
           initialSessionId={historySelection.id}
           initialShotNumber={historySelection.shot}
           controls={controlAccess}

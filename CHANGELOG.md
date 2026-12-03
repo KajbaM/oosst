@@ -41,3 +41,4 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - A shot decision could reach the session before the camera samples that it used, and the re-arm rule then rejected the shot.
 - The calibration wizard said "The wizard result is not stored" twice.
 - The memory of a long session grew with each shot: the station kept a copy of the whole aiming episode for each shot.
+- During a session, the Settings, History, Tools and Diagnostics views rendered again many times per second, and the page reacted slowly.

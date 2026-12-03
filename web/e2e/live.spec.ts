@@ -8,6 +8,12 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
 
+// A failed test can leave its session running. The next test of this file
+// then cannot start a session, so one failure would fail the tests after it.
+test.afterEach(async ({ request }, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) await endRunningSession(request);
+});
+
 test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot', async ({ page }) => {
   const trace = new Map<number, string>();
   let shotMatchesTrace = false;
