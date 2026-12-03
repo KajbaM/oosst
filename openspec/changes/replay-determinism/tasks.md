@@ -18,7 +18,7 @@
 - [ ] 3.1 Run the test of 1.2 and `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` 10 times each under the CPU load of 1.1. Verify: 20 of 20 pass; write any actor wall-clock difference (design, Risks) into the task notes.
 - [x] 3.2 Run `cargo xtask golden`. Verify: `synthetic_ap10_steady` passes without a change of `expected.json`.
 - [x] 3.3 Update docs/14 rule A4 and docs/19 §3.2 (design D7), and the FR-DATA-009 entries in `openspec/GAPS.md` ("Flaky tests"). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
-- [ ] 3.4 Run `cargo xtask ci`, `cargo xtask web`, and the full e2e suite. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
+- [x] 3.4 Run `cargo xtask ci`, `cargo xtask web`, and the full e2e suite. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
 
 ## Task notes
 
@@ -64,6 +64,10 @@ The criterion "20 of 20 pass under the CPU load of 1.1" is not met. Each failure
 - Actor wall-clock differences (design, Risks): the held `sound` messages without an envelope are released after `SOUND_HOLD` on the wall clock (`release_held_sounds`). That changes only the time of a message, not a decision.
 
 The record step uses the simulated camera in real time, as `fr_cap_011` does (proposal, "Out of scope"; `openspec/GAPS.md`). The test messages now name the frame count of the recording. Proposal for the owner: change the criterion of 3.1 to "the replays of recorded datasets under the 1.1 load give the same decisions" (done above), and track the record step with `fr_cap_011`.
+
+### 3.4 Gates (2026-12-03)
+
+`cargo xtask ci` passed (9 min 21 s). `cargo xtask web` passed after a Prettier fix of `wizard.spec.ts`. Two full e2e runs: 143 and 142 passed; FR-PRO-001 failed in both and FR-UI-003 in the second (both pass alone), so the 33 dependent tests did not run. Project by project with `--no-deps`, the 33 passed except NFR-LAT-002, which is near its limit on this host also without this change. Details: `openspec/GAPS.md`, "Flaky tests".
 
 ## Workflow follow-up
 
