@@ -15,7 +15,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 3. Move the entries of `## [Unreleased]` in `CHANGELOG.md` to a new section `## [x.y.z] - <date>`.
 4. Commit: "Release x.y.z". Open a pull request and merge it after CI passes.
 5. Tag the merge commit: `git tag vx.y.z && git push origin vx.y.z`.
-6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux archive and creates a draft release with the changelog section as notes.
+6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and creates a draft release with the changelog section as notes.
 7. Do the release checklist below on the draft artifacts.
 8. Publish the draft release on GitHub.
 
@@ -44,4 +44,4 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 
 - Branch protection on `main`: pull requests only, the CI job `test (ubuntu-22.04)` and the jobs `openspec` and `changelog` required, linear history, no force push.
 - Private vulnerability reporting on (see `SECURITY.md`).
-- Set the owner's GitHub account in `.github/CODEOWNERS` and remove the comment sign.
+- Reported content on, for all users (Settings → Moderation options → Reported content), so that conduct reports reach the maintainers (see `CODE_OF_CONDUCT.md`).

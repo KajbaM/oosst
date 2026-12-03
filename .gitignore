@@ -17,3 +17,15 @@
 
 # Windows ISO files
 /windows_iso/
+# Local files that must not go into the public repository.
+.env
+.env.*
+*.pem
+*.key
+/.vscode/
+/.idea/
+.DS_Store
+Thumbs.db
+*.swp
+/web/coverage/
+/web/blob-report/

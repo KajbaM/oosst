@@ -12,4 +12,10 @@ OOSST is a project for shooters, coaches and developers of all backgrounds.
 
 ## What happens when a rule is broken
 
-The maintainers can remove comments, issues or code, and can block a person from the project. Report a problem to the maintainers by e-mail (see `SECURITY.md` for the contact). We keep reports confidential.
+The maintainers can remove comments, issues or code, and can block a person from the project. Report a problem to the maintainers on GitHub:
+
+1. Open the menu (**…**) of the comment, issue or pull request.
+2. Select **Report content**.
+3. Select **Report to repository admins**.
+
+Only the maintainers see the report, and we keep it confidential. For content that breaks the GitHub rules, you can also select **Report abuse to GitHub Support**.

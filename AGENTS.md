@@ -25,13 +25,13 @@ No requirement has the migration placeholder scenario ("the result satisfies the
 
 ## OpenSpec workflow
 
-- Requirements live in `openspec/specs/`. Open work lives in `openspec/changes/`. Open M0–M6 gaps are in `openspec/GAPS.md`.
+- Requirements live in `openspec/specs/`. Open work lives in `openspec/changes/`. Known gaps and flaky tests are in `openspec/GAPS.md`.
 - Start work with `/opsx:propose "<idea>"`. Build with `/opsx:apply`. Finish with `/opsx:archive`.
 - Run `openspec validate --all --strict` before each commit that touches `openspec/`.
 - Do not edit `docs/archive/`. It keeps the frozen requirement tables 04, 05 and `traceability.md`; `openspec/specs/` is normative. `cargo xtask ci` checks that each FR and NFR id in the archive has a requirement in `openspec/specs/` or in an open change (`spec-consolidation` phase 3, 2026-12-01).
   - Exception 2026-11-20 (project owner): commercial product names were removed from the frozen snapshots (`neutral-terminology`, NFR-MAIN-007).
 - Do not use the names of commercial shooting-training or scoring products anywhere in the repository. Use neutral, descriptive terms. `cargo xtask names` checks this.
-- OpenSpec needs Node 22.12 or newer. Use `export PATH=~/.local/opt/node22/bin:$PATH`.
+- OpenSpec needs Node 22.12 or newer. If the system Node is older, put the `bin` folder of a Node 22 installation first in `PATH`.
 
 ## Specification and engineering rules
 
