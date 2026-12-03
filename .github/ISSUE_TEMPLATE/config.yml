@@ -1,0 +1,9 @@
+# The "New issue" page (https://github.com/KajbaM/oosst/issues/new/choose).
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/KajbaM/oosst/security/advisories/new
+    about: Report a vulnerability privately. Do not open a public issue for it (SECURITY.md).
+  - name: User guide and FAQ
+    url: https://github.com/KajbaM/oosst/blob/main/docs/user/faq.md
+    about: Many questions have an answer in the FAQ and the troubleshooting page.
