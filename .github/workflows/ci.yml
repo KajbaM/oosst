@@ -18,6 +18,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Q-PLAT-2: Windows is deferred; its job reports portability but does not block.
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # A job takes 35 to 55 minutes. A test hung on 2026-12-03 (run
+    # 47220062929) and the job ran until it was cancelled after 55 minutes;
+    # without a limit it runs 6 hours.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

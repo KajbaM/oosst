@@ -406,6 +406,15 @@ async fn fr_shot_008_interpolation_record_is_persisted() {
     let _ = std::fs::remove_file(path);
 }
 
+/// Fails the test with the name of the step when `future` does not finish
+/// in 30 s. The quit test hung once in CI on 2026-12-03 (run 47220062929)
+/// and gave no hint where it waited.
+async fn within<T>(step: &str, future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), future)
+        .await
+        .unwrap_or_else(|_| panic!("{step} did not finish in 30 s"))
+}
+
 #[tokio::test]
 async fn nfr_inst_002_quit_commits_and_closes_the_library() {
     let folder = std::env::temp_dir().join(format!("oosst-quit-{}", uuid::Uuid::now_v7()));
@@ -417,27 +426,45 @@ async fn nfr_inst_002_quit_commits_and_closes_the_library() {
     let actor = tokio::spawn(run_actor_with_history(receiver, events, Some(writer)));
     let (reply, result) = oneshot::channel();
     let spec = spec("Quit", &default_target(), "simulator");
-    commands
-        .send(Command::NewSession { spec, reply })
+    within(
+        "new session",
+        commands.send(Command::NewSession { spec, reply }),
+    )
+    .await
+    .expect("new session");
+    within("new session reply", result)
         .await
-        .expect("new session");
-    result.await.expect("reply").expect("created");
+        .expect("reply")
+        .expect("created");
     let (reply, snapshot) = oneshot::channel();
-    commands.send(Command::Snapshot(reply)).await.expect("snap");
-    let id = snapshot.await.expect("reply").session_id.expect("id");
+    within("snapshot", commands.send(Command::Snapshot(reply)))
+        .await
+        .expect("snap");
+    let id = within("snapshot reply", snapshot)
+        .await
+        .expect("reply")
+        .session_id
+        .expect("id");
 
     // Ctrl-C and the tray Quit send Shutdown: the actor commits, closes the
     // library, replies and stops.
     let (reply, closed) = oneshot::channel();
-    commands
-        .send(Command::Shutdown(reply))
+    within("shutdown", commands.send(Command::Shutdown(reply)))
         .await
         .expect("shutdown");
-    closed.await.expect("reply").expect("closed");
-    actor.await.expect("actor stops");
+    within("shutdown reply", closed)
+        .await
+        .expect("reply")
+        .expect("closed");
+    within("actor stop", actor).await.expect("actor stops");
     assert!(commands.is_closed(), "the actor takes no more commands");
     assert!(
-        store.writer().delete("other".to_owned()).await.is_err(),
+        within(
+            "delete after close",
+            store.writer().delete("other".to_owned())
+        )
+        .await
+        .is_err(),
         "the writer is closed"
     );
     // The WAL is checkpointed into the database file.
