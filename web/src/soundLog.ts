@@ -174,10 +174,19 @@ export function mergeSoundLog(log: SoundLog, update: SoundLogUpdate): SoundLog {
 }
 
 /**
+ * The waits before the second and the third read of the stored rows, ms.
+ * The station stores the rows of the last second with its next periodic
+ * save (`storage.stream_flush_ms`), so the first read after a page load or
+ * a reconnection can miss the newest decisions (E2E-14).
+ */
+export const STORED_READ_DELAYS_MS: readonly number[] = [1500, 2500];
+
+/**
  * The log of the current session. `receive` applies each state and sound
  * message. The hook reads the stored rows of session `sessionId` at the
  * start, for a new session and after each new connection (`connection`
- * changes), so the older events get their envelopes.
+ * changes), and two more times after `STORED_READ_DELAYS_MS`, so the older
+ * events get their envelopes.
  */
 export function useSoundLog(sessionId: string | null, connection: number) {
   const [log, setLog] = useState<SoundLog>(EMPTY_SOUND_LOG);
@@ -188,14 +197,21 @@ export function useSoundLog(sessionId: string | null, connection: number) {
   useEffect(() => {
     if (!sessionId || connection < 0) return;
     let active = true;
-    requestJson<unknown>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/sound-events`)
-      .then((rows) => {
-        if (active) receive({ stored: { sessionId, rows } });
-      })
-      // A new session has no stored rows yet. The live messages give the envelopes.
-      .catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (next: number) => {
+      requestJson<unknown>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/sound-events`)
+        .then((rows) => {
+          if (active) receive({ stored: { sessionId, rows } });
+        })
+        // A new session has no stored rows yet. The live messages give the envelopes.
+        .catch(() => {});
+      const delay = STORED_READ_DELAYS_MS[next];
+      if (delay !== undefined) timer = setTimeout(() => read(next + 1), delay);
+    };
+    read(0);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [sessionId, connection, receive]);
   return { log, receive };
