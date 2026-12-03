@@ -6,7 +6,7 @@
 
 ## 2. UI strings and tests
 
-- [ ] 2.1 Use "disc" for the shape in `web/src/i18n.ts` and in the station message "Detected black disc …"; use "Shot table" for the accessible name of the shot table and for the History hint. Update the tests that read these strings. Verify: `cargo test -p oosst-station --bin oosst-station platform`, `npm --prefix web test`, and the e2e files `wizard`, `coach` and `history`.
+- [x] 2.1 Use "disc" for the shape in `web/src/i18n.ts` and in the station message "Detected black disc …"; use "Shot table" for the accessible name of the shot table and for the History hint. Update the tests that read these strings. Verify: `cargo test -p oosst-station --bin oosst-station platform`, `npm --prefix web test`, and the e2e files `wizard`, `coach` and `history`.
 
 ## 3. Status notes
 
