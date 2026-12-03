@@ -31,8 +31,8 @@ This document describes the system's components, runtime structure, data flows, 
 │  │ / MediaFdn / │          │ (core::vision) │             │  Session actor   │        │ hub      │─┼─▶ WS clients
 │  │  Simulator)  │          └────────────────┘             │ (core::session,  │        └──────────┘ │
 │  ├──────────────┤ samples  ┌────────────────┐ SoundEvent  │  core::metrics,  │ persist ┌──────────┐ │
-│  │ Audio (cpal /│────────▶│ Audio DSP      │────────────▶│  core::scoring)  │───────▶│ Storage  │ │
-│  │  Simulator)  │          │ (core::audio)  │             │                  │        │ (SQLite) │ │
+│  │ Audio (native│────────▶│ Audio DSP      │────────────▶│  core::scoring)  │───────▶│ Storage  │ │
+│  │ / Simulator) │          │ (core::audio)  │             │                  │        │ (SQLite) │ │
 │  ├──────────────┤          └────────────────┘   commands  └──────────────────┘        └──────────┘ │
 │  │ Sensors (BLE │──── future streams ──────────────────────────▲   ▲ timers                         │
 │  │  /Serial)    │                                              │   │                                │
@@ -153,13 +153,15 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - *Bandwidth (FR-CAP-002):* the mode list has a bandwidth estimate per mode against the USB link speed from sysfs. `ENOSPC` at stream start gives an error that names a lower mode (docs/21 Q-CAP-2).
 
 ### 8.2 Camera, Windows (Media Foundation)
+*Status (2026-12-03):* not built yet. The work is in `openspec/changes/windows-support`.
+
 - **Capture:** Source Reader in asynchronous mode, or `IMFMediaSource`. Native media types are enumerated for format, size and frame rate. Sample times are QPC-based.
 - **Controls:** `IAMCameraControl` and `IAMVideoProcAmp` obtained from the media source (KS property sets). They cover exposure, gain, brightness, contrast, gamma, sharpness, white balance, focus, zoom, backlight compensation and power-line frequency. Each has range, step, default and auto/manual flags.
 - **Exposure units:** Windows reports exposure in log2 seconds (for example −7 ≈ 7.8 ms). The adapter shows both the native value and the derived µs.
 - The control model exposed to the UI is the same as on Linux: key, name, type, min, max, step, default, current, flags, unit and display conversion.
 
 ### 8.3 Audio
-- A cross-platform audio library (cpal or equivalent): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
+- A cross-platform audio library (miniaudio, ADR-009; the first design named cpal): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
 - Requirements: ≤ 5.4 ms periods where the device allows it, and capture timestamps per callback.
 - *Implementation:* miniaudio (ALSA/PulseAudio on Linux). Stable input ids, the camera microphone preference and the fallback rules are in docs/21 Q-AUD-1. A stop callback or 500 ms without audio is a loss; the station opens the input again every 1 s while capture is wanted (docs/21 Q-CAP-4).
 
@@ -193,15 +195,15 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 |---|---|
 | Camera unplugged | Status red, "camera lost" banner, retry every 1 s. On return: reopen, re-apply controls, resume. The session continues (pause recommended automatically). |
 | Audio device lost | Same pattern. No shots are accepted while the device is lost (warning banner). |
-| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in Replay). Up to the last flush (≤ 1 s of trace) is kept, and **all committed shots** are kept. |
+| Station crash | On restart, sessions in `running` or `paused` state are marked `recovered` (terminal; opened in History). Up to the last flush (≤ 1 s of trace) is kept, and **all committed shots** are kept. |
 | Disk full or DB error | The session is paused, an alert is shown, and an export to another location is offered. |
 | Client disconnect | No effect on the pipeline. The client reconnects and resumes from its last seq. |
 
 ## 11. Observability
-- Structured logging (`tracing`) to rotating files under the data directory. The level is adjustable at runtime.
+- Structured logging (`tracing`) to rotating files under the data directory. The level is adjustable at runtime. *Not built (checked 2026-12-03): the station writes the log to standard output only; `station.log_level` changes the level at runtime (FR-SET-010).*
 - The `perf` channel and the UI footer show capture fps, processing fps, dropped frames, rejected detections, tracking quality, pipeline latency p50/p95, CPU and the audio clock-model residual.
-- **Latency test mode:** the camera is pointed at the screen while the UI flashes a pattern. The station measures glass-to-glass latency (`19-testing-and-quality.md` §7).
-- **Diagnostics bundle** export (zip): logs, effective settings, device descriptions and control dumps, the last 30 s of raw samples and audio, and versions. Used for bug reports.
+- **Latency test mode:** the camera is pointed at the screen while the UI flashes a pattern. A 240 fps phone video or a photodiode measures the glass-to-glass latency; the station shows its own latency (Tools → Latency test, `13` §9, `19-testing-and-quality.md` §7).
+- **Diagnostics bundle** export, used for bug reports. *Implementation (FR-DATA-008):* one JSON file with the station diagnostics, the versions and the app and camera settings. The first design also had the logs, the device control dumps and the last 30 s of raw samples and audio in a zip; these parts are not built.
 
 ## 12. Repository layout (monorepo)
 ```
@@ -218,8 +220,10 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 /data/targets/*.json        ← built-in target definitions (from this spec)
 /data/presets/*.json        ← built-in session mode presets
 /schemas/                   ← JSON Schemas of the data files
-/testdata/                  ← small golden datasets in-repo; large ones fetched by script
-/tools/                     ← scripts (dataset recording, release, lint helpers)
+/testdata/                  ← small golden datasets, simulator scenarios and test fixtures
+/xtask/                     ← developer commands (`cargo xtask ci`, `web`, `golden`, `package`, …)
+/tools/vm/                  ← test VMs for Ubuntu and Windows (`tools/vm/README.md`)
+/packaging/                 ← desktop file, icon and AppImage files of the Linux packages
 /.github/workflows/         ← CI (Windows + Linux), release packaging
 ```
 

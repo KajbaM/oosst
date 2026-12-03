@@ -28,6 +28,8 @@ Contents:
 - `backups/`: automatic daily online backups. The last 7 are kept.
 - `exports/`: the default export folder.
 - `logs/`: rotating log files.
+
+*Not built (checked 2026-12-03):* the station makes no `exports/` or `logs/` folder. Exports are browser downloads, and the log goes to standard output (`14` §11).
 - `targets/`: optional custom target JSON files, also importable into the database.
 
 ## 3. Entity overview
@@ -354,7 +356,7 @@ Readers **must** ignore unknown kinds gracefully. The generic timeline viewer ca
 ## 6. Recomputation
 
 The core library exposes deterministic, pure functions:
-- `effective_aim(session, t_range)`: applies the effective calibration timeline to the raw `aim.v1` samples (`10-coordinates-and-calibration.md` §8).
+- `effective_aim(session, t_range)`: applies the effective calibration timeline to the raw `aim.v1` samples (`10-coordinates-and-calibration.md` §8). *Open (`21` Q-DATA-9):* the station rewrites the stored `aim.v1` chunks after a correction, and does not derive the effective aim at read time.
 - `score_shot(shot, target_def, scoring_mode)`: `07-targets-and-scoring.md`.
 - `shot_metrics(session, shot)` and `group_stats(shots)`: `11-metrics-and-analytics.md`.
 

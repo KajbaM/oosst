@@ -45,7 +45,7 @@
 - Camera on the gun detecting the black aiming circle (any UVC camera; global-shutter mono recommended). Audio shot detection with handling-noise and neighbour-shot rejection.
 - Session modes: free training, ISSF match simulation (preparation/sighting/match with time limits), ISSF 10 m final simulation, 25 m timed and duel series, custom drills.
 - Shooter and equipment profiles, calibration profiles, history and progress.
-- Live, Coach, Replay/Analysis, History, Settings, Wizards and Tools (target printing, calculators).
+- The views Live, Coach, History (replay and analysis), Settings (with the calibration wizard), Tools (target printing, calculators) and Diagnostics (`13`).
 - LAN coach access with pairing and roles. Multiple simultaneous clients.
 - Export: `.oosst` session files, CSV, JSON, PDF report, PNG/SVG.
 

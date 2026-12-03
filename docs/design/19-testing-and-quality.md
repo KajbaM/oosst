@@ -45,7 +45,7 @@ These implement the table in `08-vision-pipeline.md` §10.
 
 ### 2.4 Audio tests
 - Synthetic clicks, thumps, neighbour shots and noise beds, at 44.1 and 48 kHz (`09-shot-detection-and-av-sync.md` §11).
-- Recorded snippet corpus in `testdata/audio/`: dry-fire clicks, air pistol, .22, handling noise and neighbours. Each file has expected decisions.
+- Recorded snippet corpus in `testdata/audio/`: dry-fire clicks, air pistol, .22, handling noise and neighbours. Each file has expected decisions. *Not built yet: `testdata/audio/` does not exist (`openspec/GAPS.md`).*
 
 ### 2.5 Golden-dataset regression (station level)
 See §3.
@@ -55,7 +55,7 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
 
 | ID | Scenario |
 |---|---|
-| E2E-01 | New session → 10 simulated shots → shot list, scores and totals are correct |
+| E2E-01 | New session → 10 simulated shots → shot table, scores and totals are correct |
 | E2E-02 | **Two clients** (shooter + coach contexts) receive **identical** aim sample sets (same seqs, no gaps) for a 60 s session. This is the regression test for the destructive-drain defect. |
 | E2E-03 | Client disconnects for 5 s and reconnects. The trace is complete after recovery (no missing segment). |
 | E2E-04 | Undo, restore, delete and promote, with totals and the audit log updated |
@@ -240,8 +240,8 @@ The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 exa
   - A `camera_disconnect` sets every control to its default (the device lost power). The station re-applies the stored values when it opens the camera again (FR-CAP-007).
 
 ## 5. Requirement traceability
-- Every requirement in `04-functional-requirements.md` and `05-non-functional-requirements.md` must be covered by at least one automated test, or by a manual test in the release checklist (§8). The mapping is kept in a generated `docs/traceability.md`.
-- CI produces a traceability report listing uncovered requirement ids. A milestone cannot close while it has uncovered **Must** requirements.
+- Every requirement in `openspec/specs/` must be covered by at least one automated test, or by a manual test in the release checklist (§8). A test names the requirement id that it covers (AGENTS.md, workflow rule 3). `docs/archive/traceability.md` is the frozen mapping of 2026-11-09 (history only).
+- `cargo xtask traceability --list` lists the requirement ids without a test (`xtask/src/traceability.rs`, NFR-MAIN-002). `cargo xtask ci` fails when the uncovered **Must** requirements are more than its `LIMIT`. A milestone cannot close while it has uncovered **Must** requirements.
 
 ## 6. Settings coverage rule
 Every key in the settings schema must have:

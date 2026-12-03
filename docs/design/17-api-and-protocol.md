@@ -606,6 +606,6 @@ Presets, implementation status (FR-MOD-002, FR-MOD-005; added 2026-11-17):
 - The station serves the matching UI build, so in normal operation client and server versions always match. A version mismatch (for example a cached PWA) triggers a reload prompt.
 
 ## 6. Performance requirements
-- Aim samples must be handed to client sockets within **≤ 10 ms p95 after frame arrival** at the host, and **≤ 25 ms p95 after mid-exposure capture time** at 100 fps (`05-non-functional-requirements.md` NFR-LAT-001).
+- Aim samples must be handed to client sockets within **≤ 10 ms p95 after frame arrival** at the host, and **≤ 25 ms p95 after mid-exposure capture time** at 100 fps (NFR-LAT-001, `openspec/specs/nfr-latency/`).
 - Per-client send queues are bounded at 4 MB. Past that limit, the server removes the oldest queued messages of that client. It removes `preview` frames first. For each channel that lost messages, the client gets one `gap` (`reason: "slow_client"`) before the next message of that channel. The client then recovers over REST or accepts the gap. *Refined 2026-11-05:* the first version stopped `aim` for that client. Drop-oldest keeps the live view current, and the gap stays explicit. Other clients and the session actor do not wait (A4).
 - Serialising one aim batch must take ≤ 50 µs. Batching is time-driven (≤ 16 ms) so the client draws smooth 60 Hz updates.

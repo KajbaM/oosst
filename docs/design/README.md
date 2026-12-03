@@ -2,7 +2,7 @@
 
 This folder is the narrative specification of OOSST. Everything learned from five earlier prototypes, plus research on commercial optical trainers, ISSF rules, browser and WASM capabilities and future sensors, is condensed here.
 
-> **Spec version:** 1.0-draft · **Date:** 2026-10-30 · **Status:** ready for review, then implementation from milestone M0.
+> **Spec version:** 1.0-draft · **First date:** 2026-10-30 · **Status:** implementation in progress. The milestone state is in [`20`](20-roadmap-and-milestones.md) and in `openspec/changes/`. These documents are kept up to date with the code.
 
 ## What OOSST is
 - A **USB camera mounted on the gun** watches the paper target.
@@ -29,15 +29,15 @@ This folder is the narrative specification of OOSST. Everything learned from fiv
 | 00 | [Vision and scope](00-vision-and-scope.md) | Goals, personas, in and out of scope, success criteria |
 | 01 | [Glossary](01-glossary.md) | Shooting, analysis and system terms |
 | 02 | [Legacy analysis and lessons](02-legacy-analysis-and-lessons.md) | What the five prototypes did, their defects, what to keep |
-| 03 | [analysis feature parity](03-analysis-feature-set.md) | Analysis feature inventory mapped to OOSST requirements |
-| 04 | [Functional requirements](../archive/04-functional-requirements.md) | All FR-* requirements with priority and milestone |
-| 05 | [Non-functional requirements](../archive/05-non-functional-requirements.md) | Performance, latency, accuracy, reliability, portability, security |
+| 03 | [Analysis feature set](03-analysis-feature-set.md) | Analysis feature inventory mapped to OOSST requirements |
+| 04 | [Functional requirements](../archive/04-functional-requirements.md) | Frozen FR-* table of 2026-11-09 (history only); the requirements are in `openspec/specs/` |
+| 05 | [Non-functional requirements](../archive/05-non-functional-requirements.md) | Frozen NFR-* table of 2026-11-09 (history only); the requirements are in `openspec/specs/` |
 | 06 | [Hardware and physical setup](06-hardware-and-physical-setup.md) | Camera, lens/FOV maths, mounting, target printing and heights, lighting, mic, PC |
 | 07 | [Targets and scoring](07-targets-and-scoring.md) | Official ISSF target tables, scoring algorithm (integer/decimal/X), test vectors |
 | 08 | [Vision pipeline](08-vision-pipeline.md) | Capture contract, detectors D1–D4, fusion, gating (no spikes or gaps), episodes |
 | 09 | [Shot detection and A/V sync](09-shot-detection-and-av-sync.md) | Audio onset, neighbour and handling-noise rejection, tap-test sync, shot position |
 | 10 | [Coordinates and calibration](10-coordinates-and-calibration.md) | Frames, transforms, scale, roll, zeroing methods, calibration versions |
-| 11 | [Metrics and analytics](11-metrics-and-analytics.md) | classic metrics (T, 10.0, 10a0, S1, S2, DA, …), group statistics, correlations |
+| 11 | [Metrics and analytics](11-metrics-and-analytics.md) | Classic metrics (T, 10.0, 10a0, S1, S2, DA, …), group statistics, correlations |
 | 12 | [Sessions, modes and workflow](12-sessions-modes-and-workflow.md) | Lifecycle, phases, ISSF match/final/25 m presets, drills, signals |
 | 13 | [UI/UX specification](13-ui-ux-specification.md) | Views, components, rendering rules, colour modes, shortcuts, visual design |
 | 14 | [System architecture](14-system-architecture.md) | Components, threads, clocks, data flows, adapters, deployment, repo layout |

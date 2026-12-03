@@ -1,8 +1,8 @@
 # 20 — Roadmap and Milestones
 
-> **Tracking moved.** Open milestones M7–M10 are OpenSpec changes in `openspec/changes/`. This file stays the milestone narrative. Open M0–M6 gaps: `openspec/GAPS.md`.
+> **Tracking moved.** Milestone work is tracked as OpenSpec changes in `openspec/changes/`. The M7 and M8 changes are archived; the open milestone changes are `m9-hardening-release` and `m10-hole-detection`. This file stays the milestone narrative. Known gaps: `openspec/GAPS.md`.
 
-The project is built in **milestones**. Each milestone ends in a working, tested increment. Milestones are ordered so that everything can be developed and verified **without hardware**, using the simulator, until real devices are added in M6. Each milestone lists its scope, its requirement areas (see `04-functional-requirements.md`) and **acceptance criteria**. A milestone is done only when all its criteria pass in CI on Windows and Linux (`19-testing-and-quality.md` §9). **Exception (Q-PLAT-2, decided 2026-11-05):** Windows support is deferred; M0–M6 close on Linux only, and the Windows adapters, Windows CI and Windows packaging are completed before 1.0.
+The project is built in **milestones**. Each milestone ends in a working, tested increment. Milestones are ordered so that everything can be developed and verified **without hardware**, using the simulator, until real devices are added in M6. Each milestone lists its scope, its requirement areas (the requirements are in `openspec/specs/`) and **acceptance criteria**. A milestone is done only when all its criteria pass in CI on Windows and Linux (`19-testing-and-quality.md` §9). **Exception (Q-PLAT-2, decided 2026-11-05):** Windows support is deferred; M0–M6 close on Linux only, and the Windows adapters, Windows CI and Windows packaging are completed before 1.0 (change `windows-support`, started 2026-12-01).
 
 Requirement area prefixes:
 - Devices and processing: FR-CAP capture, FR-DET detection, FR-TRK tracking, FR-SHOT shot detection, FR-CAL calibration, FR-SCO scoring, FR-MET metrics.
@@ -94,7 +94,7 @@ Requirement area prefixes:
 **Scope:**
 - Linux V4L2 adapter: modes, full control enumeration and setting, timestamps, hot-plug, control re-apply.
 - Windows Media Foundation adapter with KS camera controls.
-- Audio adapter (WASAPI/ALSA via cpal) with capture timestamps.
+- Audio adapter (WASAPI/ALSA via miniaudio, ADR-009) with capture timestamps.
 - Device manager UI with dynamically generated camera controls (`13` §7.1). Microphone settings with meter and event log.
 - Calibration wizard: orientation, image quality, scale lock, roll, tap test, zeroing.
 - Calibration profiles and versions. Retroactive recalibration.
@@ -156,6 +156,4 @@ Requirement area prefixes:
 | **M15 — Languages** | Slovenian catalogue, voice clips | NFR-I18N |
 
 ## Suggested work-breakdown style for AI agents
-- **One pull request = one coherent slice** of ≤ ~800 changed lines, with tests. Examples: "D2 radial edge fit + accuracy tests", "WS aim channel + replay buffer + gap message".
-- Each pull request states the requirement ids it implements, and updates `docs/traceability.md`.
-- Start every milestone by writing or extending the **tests from the spec** (vectors, acceptance tests), then implement. This is the test-first rule in `AGENTS.md`.
+The work rules (small pull requests with requirement ids, test first) are in the root `AGENTS.md` §2. Examples of one coherent slice: "D2 radial edge fit + accuracy tests", "WS aim channel + replay buffer + gap message".

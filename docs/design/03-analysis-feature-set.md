@@ -4,7 +4,7 @@
 
 The user's requirement: cover the analysis functions that established optical shooting trainers provide. This document lists those functions, as described in public product documentation, in neutral terms. Each feature is mapped to OOSST requirements, with its status: **v1** (in release 1.0), **later** (post-1.0 milestone), **n/a** (not applicable to OOSST's hardware or scope), or **better** (OOSST intentionally goes further).
 
-Requirements marked `FR-PAR-*` are defined in §10 of this document. All other ids are in `04-functional-requirements.md`.
+Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirement ids, `FR-PAR-*` included, are defined in `openspec/specs/`.
 
 ---
 
@@ -34,7 +34,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 | **Preview mode** (view only, shots not registered) | FR-PAR-008 | v1 |
 | Multiple sensors / "Firing Point" number | Station lane id (FR-PAR-019); multi-station dashboard later (M12) | v1 / later |
 
-## 3. Shot list parameters
+## 3. Shot table parameters
 
 | Conventional term | Classic definition | OOSST metric | Status |
 |---|---|---|---|
@@ -125,7 +125,7 @@ Requirements marked `FR-PAR-*` are defined in §10 of this document. All other i
 
 | Conventional term | OOSST | Status |
 |---|---|---|
-| Layout: toolbar (Match toggle, open, model, print, save), tab strip of graphs, left shot list with Replay/Sightings/All traces, central target with the big last score and match clock | Live, Coach and Replay views (`13`) | v1 |
+| Layout: toolbar (Match toggle, open, model, print, save), tab strip of graphs, left shot list with Replay/Sightings/All traces, central target with the big last score and match clock | Live, Coach and History views (`13`) | v1 |
 | **Space** = replay the aiming trace | Space = replay the last or selected shot | v1 |
 | F2 calibration window, F4 info, F5–F11 graphs, F12 full screen | Browsers reserve some F-keys. OOSST uses **K** for the calibration panel. History shows the analysis views as separate panels; v1 has no Alt+1…Alt+9 keys for them (owner decision 2026-12-01). F11 stays the browser's full screen. | v1 (adapted) |
 | Number keys 1–9, 0 zoom to the ring | Same (FR-PAR-003) | v1 |

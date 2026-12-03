@@ -70,13 +70,13 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
 ### 4.1 D1 — Threshold blob with weighted moments (fast; default primary)
 1. **Threshold value T** (`d1.threshold_mode`):
    - `fixed`: T = `d1.threshold` (0–255, default 80).
-   - `otsu` (**default**): Otsu's method on the ROI histogram. The value is held with hysteresis: T updates only when the new Otsu value differs by > 3, and it is smoothed with EMA α = 0.2. If no candidate with confidence > 0 results, D1 retries once with Otsu of the darker class (pixels < T); this rescues full-frame acquisition under uneven light, where the disk is a tiny fraction of the histogram (Q-DET-6).
+   - `otsu` (**default**): Otsu's method on the ROI histogram. The value is held with hysteresis: T updates only when the new Otsu value differs by > 3, and it is smoothed with EMA α = 0.2. If no candidate with confidence > 0 results, D1 retries once with Otsu of the darker class (pixels < T); this rescues full-frame acquisition under uneven light, where the disc is a tiny fraction of the histogram (Q-DET-6).
    - `adaptive`: T(p) = local mean over a box of side `2·r_expected` − `d1.adaptive_c` (default 7). Without a known scale, `otsu` is used (Q-DET-4).
 2. Binary mask M = (I < T). Dark pixels are 1.
-3. **Morphological close** with a disk of diameter `k_close`. This fills the white ring lines and numbers inside the black area.
+3. **Morphological close** with a disc of diameter `k_close`. This fills the white ring lines and numbers inside the black area.
    - `auto` (**default**): k_close = max(3, ceil(2.5 × ring_line_width_px)), where ring_line_width_px = ring line width in nominal mm (from the target definition) × s.
    - Fallback when the scale is unknown: 5 px.
-4. **Morphological open** with a disk of diameter `k_open` (default 3) to remove specks.
+4. **Morphological open** with a disc of diameter `k_open` (default 3) to remove specks.
 5. **Connected components** (8-connectivity) with stats: area A, bounding box, first and second moments, perimeter P (from the contour) and a border-touch flag.
 6. **Candidate filters.** All thresholds are configurable:
    - A within [π·r_min², π·r_max²]. r_min and r_max come from `d1.r_min_px`/`r_max_px`, or **automatically ±25 % around r_expected** once the scale is locked.
@@ -84,8 +84,8 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
    - Eccentricity from second moments ≤ `d1.max_eccentricity` (default 0.6).
 7. **Sub-pixel centre (weighted moments).**
    - Fill the blob's holes (background regions not connected to the outside), so ring lines, pellet holes and a white centre dot that closing left open still count as black.
-   - Estimate the background level I_bg(p) as a robust plane over the annulus [1.2r, 1.5r] and the foreground level I_fg(p) as a robust plane over the disk [0, 0.6r]. The plane's constant term starts from the median; its slope removes the bias of a linear illumination gradient (Q-DET-1).
-   - For pixels within 3 px of the filled blob, compute the weight w(p) = clamp((I_bg(p) − I(p)) / (I_bg(p) − I_fg(p)), 0, 1). This is the fractional coverage of each pixel by the black disk.
+   - Estimate the background level I_bg(p) as a robust plane over the annulus [1.2r, 1.5r] and the foreground level I_fg(p) as a robust plane over the disc [0, 0.6r]. The plane's constant term starts from the median; its slope removes the bias of a linear illumination gradient (Q-DET-1).
+   - For pixels within 3 px of the filled blob, compute the weight w(p) = clamp((I_bg(p) − I(p)) / (I_bg(p) − I_fg(p)), 0, 1). This is the fractional coverage of each pixel by the black disc.
    - Pixels more than 3 px inside the filled blob get w = 1. This prevents white ring lines from reducing the area.
    - Coordinates are raw image coordinates (`10` §2): the centre of pixel (x, y) is (x, y). Centre = Σ w·p / Σ w, and r = sqrt(Σw / π).
 8. **Border handling.** If the blob touches the ROI or frame border, D1 marks `border_touch = true`, exempts it from the circularity and eccentricity filters and multiplies its confidence by 0.5 (Q-DET-2). The final centre is then taken from **D2 with a fixed radius** (§4.2), which is unbiased for partial circles.
@@ -124,8 +124,8 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
   1. As the acquisition fallback when D1 finds no candidate.
   2. Optionally as a validator in `consensus` fusion.
 
-### 4.4 D4 — Normalised cross-correlation with a disk template (optional)
-- Template: an anti-aliased dark disk of radius r_expected on a light background, with an annulus margin of 0.5r.
+### 4.4 D4 — Normalised cross-correlation with a disc template (optional)
+- Template: an anti-aliased dark disc of radius r_expected on a light background, with an annulus margin of 0.5r.
 - Computed on the ROI (downscaled if r_expected > 60 px), using FFT or integral-image NCC.
 - The sub-pixel peak comes from a 2D quadratic fit on the 3×3 neighbourhood.
 - Robust to blur and noise. It is slower and needs a known scale.
@@ -214,7 +214,7 @@ HOLD_LOST ──(no valid sample > trace_gap_ms)──▶ NO_TARGET   [aiming ep
   1. NO_TARGET.
   2. The end of the post-shot window (`post_shot_ms`, default 1500 ms) after an accepted shot.
   3. Session pause or end.
-- After a shot's post-shot window ends, the episode is held and **shot acquisition does not re-arm while aim remains inside the whole target canvas**. The boundary is the full rectangular 800x800 fit-canvas footprint in nominal coordinates (the outer scoring diameter spans 520 units), not the scoring circle or black disk. Zoom/pan do not change this acquisition boundary. Aim must remain continuously outside that rectangle (or the detected target must remain lost) for `trace.outside_hold_ms`, default 1500 ms, before returning to start another episode/shot. A short return inside cancels an incomplete countdown. The station-wide duration is configurable in Settings -> Trace behavior and persisted; allowed range 100-10000 ms. It also governs unshot visibility exits; a stream gap alone does not prove a canvas exit. Camera capture/detection continues to observe visibility while the displayed completed trace remains latched. This supersedes the earlier immediate/scoring-area exit rule per the user's 2026-11-03 clarification.
+- After a shot's post-shot window ends, the episode is held and **shot acquisition does not re-arm while aim remains inside the whole target canvas**. The boundary is the full rectangular 800x800 fit-canvas footprint in nominal coordinates (the outer scoring diameter spans 520 units), not the scoring circle or black disc. Zoom/pan do not change this acquisition boundary. Aim must remain continuously outside that rectangle (or the detected target must remain lost) for `trace.outside_hold_ms`, default 1500 ms, before returning to start another episode/shot. A short return inside cancels an incomplete countdown. The station-wide duration is configurable in Settings → Trace behavior and persisted; allowed range 100-10000 ms. It also governs unshot visibility exits; a stream gap alone does not prove a canvas exit. Camera capture/detection continues to observe visibility while the displayed completed trace remains latched. This supersedes the earlier immediate/scoring-area exit rule per the user's 2026-11-03 clarification.
 - *Refined 2026-11-16 (FR-TRK-002, ADR-014).* A target loss counts toward `trace.outside_hold_ms` whatever the aiming state is. The held trace makes the aiming state leave TRACKING, so the station sends each camera frame without a target to the held trace as a target loss. A sample inside the canvas cancels an incomplete countdown. A camera stall (no frames) still uses the `tracking_lost` path.
 - *Refined 2026-11-16 (FR-TRK-002, ADR-014).* While the trace is held, the core keeps each aim sample inside the canvas in a **held run**. A gap longer than `trace.trace_gap_ms` between held samples starts a new held run. A shorter gap that is longer than the gap break sets a path break. A sample outside the canvas or a target loss adds no sample and sets a path break. The re-arm clears the held runs. The station records the held runs in the `aim.v1` stream (`16` §5.3). The live display does not draw the held runs: the completed trace stays latched.
 - Episodes without a shot are **non-shot episodes** (aimed but not fired). They are stored if their duration ≥ `trace_min_duration_ms` (default 2000) and discarded otherwise. Discarded episodes are counted in session statistics.
@@ -292,13 +292,13 @@ The pipeline must sustain the camera rate up to 250 fps at 640×480 without drop
 
 | Case | Requirement |
 |---|---|
-| Full disk r = 50 px, blur σ = 1 px, Gaussian noise σ = 4 levels | Centre RMS error ≤ 0.03 px (cascade), ≤ 0.08 px (D1 only) |
-| As above with white ring lines (2 px wide) inside the disk | Bias ≤ 0.05 px |
-| 40 % of the disk outside the frame, locked radius | Centre error ≤ 0.2 px |
+| Full disc r = 50 px, blur σ = 1 px, Gaussian noise σ = 4 levels | Centre RMS error ≤ 0.03 px (cascade), ≤ 0.08 px (D1 only) |
+| As above with white ring lines (2 px wide) inside the disc | Bias ≤ 0.05 px |
+| 40 % of the disc outside the frame, locked radius | Centre error ≤ 0.2 px |
 | MJPEG compression quality 70 | Centre RMS error ≤ 0.1 px |
 | One-frame impostor blob 30 px away (spike) | Rejected; never appears in output |
 | Uneven illumination (linear gradient of 40 levels across the frame) | Otsu or adaptive mode keeps detection; bias ≤ 0.1 px |
-| Pellet hole (white disk r = 0.04R) inside the black area | Bias ≤ 0.05 px (D2 rejects the inner edge; D1 masks it via close) |
+| Pellet hole (white disc r = 0.04R) inside the black area | Bias ≤ 0.05 px (D2 rejects the inner edge; D1 masks it via close) |
 
 The test module `oosst_core::vision::accuracy_tests` checks each row with the default cascade (`LiveD1`, `D2`, `D3` from the default settings) on 640×480 frames, with 20 seeded sub-pixel centres per row. Row 5 runs the tracker with the cascade. The detector unit tests check each method alone.
 

@@ -88,7 +88,7 @@ The preset `discipline` field accepts an exact discipline id, a list of ids, a p
 - **Light:** a full-window frame in green or red, plus a large text label.
 - Signals play on the **shooter display client** by default. Each client can choose: play, mute, or visual only.
   - *Refined 2026-11-15 (FR-NET-003, FR-MOD-004).* The default choice of a client comes from `display.signals`. A value other than null applies to each client. The value null (the schema default) gives `play` on the station computer (the `owner` client) and `visual` on a paired `coach` or `viewer` client. The client takes its role from `welcome.data.role` (`17` §3.2). Each client can change its choice in the view setting `live.signals` (`13` §1.1). The web client derives the default in `web/src/signalChoice.ts` from the schema, so the default is defined once (A3).
-- **Voice clip ids** (English text). The repository ships the clips, or generates them with text-to-speech at build time. If a clip is missing, speech synthesis is used at runtime:
+- **Voice clip ids** (English text). The repository ships the clips, or generates them with text-to-speech at build time. If a clip is missing, speech synthesis is used at runtime. *Implementation (ADR-015):* the product ships no recorded clips; each voice cue uses the speech synthesis of the browser, with the text of the catalogue key `signals.voice.<clip id>`:
 
   | Clip id | Text |
   |---|---|
@@ -204,7 +204,7 @@ Finals exist in ISSF only for 10 m AR/AP, 50 m 3P, 25 m RFP and 25 m Pistol (wom
   - *Refined 2026-11-17 (FR-MOD-005).* `oosst-wasm` exports the core validator as `validate_preset_json(preset_json)`. The output is `{ok, problems}`. Each problem has `path` and `message`. `path` is the JSON path of the field, for example `phases[0].windows.open_s`. `path` is null when the JSON does not parse. The station validates again on save.
 - Presets are exported and imported as JSON.
 
-## 7. Session summary (at end, and in Replay)
+## 7. Session summary (at end, and in History)
 - Totals per phase and series (integer and decimal), X count, and count per ring.
 - Average score per shot; best and worst series.
 - Group statistics per series and session (`11-metrics-and-analytics.md`).
@@ -230,4 +230,4 @@ The station session actor uses the core engine (`oosst_core::session`) for all r
 - **Cancel and discard.** Cancel (CREATED) and a committed discard delete the stored session and its samples. When the station stops during the undo window, it deletes the discarded session at the next start.
 
 ## 9. Requirements cross-reference
-FR-SES-* and FR-MOD-* in `04-functional-requirements.md`, and FR-PAR-008 in `03-analysis-feature-set.md`, implement this document.
+FR-SES-* (`openspec/specs/sessions/`), FR-MOD-* (`openspec/specs/modes/`) and FR-PAR-008 (`openspec/specs/analysis-parity/`) implement this document.
