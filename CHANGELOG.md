@@ -4,6 +4,8 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-04
+
 ### Added
 
 - Live aiming trace with time, speed, score-zone and group colours; replay with a transport, loop window and speeds; quick replay of the last shot.

@@ -1325,14 +1325,14 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "oosst-codec"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "jpeg-encoder",
 ]
 
 [[package]]
 name = "oosst-core"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "criterion",
  "jpeg-encoder",
@@ -1349,7 +1349,7 @@ dependencies = [
 
 [[package]]
 name = "oosst-station"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -1395,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "oosst-wasm"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "libm",
  "oosst-core",
@@ -2597,7 +2597,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "oosst-core",
  "serde_json",
