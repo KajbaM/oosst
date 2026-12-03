@@ -65,6 +65,22 @@ The criterion "20 of 20 pass under the CPU load of 1.1" is not met. Each failure
 
 The record step uses the simulated camera in real time, as `fr_cap_011` does (proposal, "Out of scope"; `openspec/GAPS.md`). The test messages now name the frame count of the recording. Proposal for the owner: change the criterion of 3.1 to "the replays of recorded datasets under the 1.1 load give the same decisions" (done above), and track the record step with `fr_cap_011`.
 
+### CI run of pull request 26 (2026-12-03, run 47142500551)
+
+`fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` failed on Ubuntu again, now with the record step only:
+
+- The record step recorded 1342 frames, `complete: true`, at 89 fps instead of 100 fps (`driver_gaps` 161).
+- The two replays gave the same result, with 0 lost data: 0 shots, and both sound events `not_aiming`. The slow-pipeline test passed.
+- Reproduced on this host: `record-raw --simulate` on 2 CPUs (`taskset -c 0,1`) with a busy loop on each. One of three recordings gave the same result (1230 frames, `complete: true`, both shots `not_aiming`). The other two had `complete: false`, and the simulator gave three sound events at other times.
+- The cause is in the recording. The stored sound events give "Need 300 ms of continuous tracking before trigger" (G4). The simulated camera skips frames when it is more than 3 frames late (`sim/camera.rs`, `LATE_FRAMES`). The recording then has gaps of 50 ms within 300 ms before each shot. `trace.gap_break_ms` "auto" is 40 ms at 100 fps, so G4 rejects the shot. This is correct for that dataset.
+- Frame loss alone does not change the decisions: the same 1454-frame dataset without every 9th, 5th or 3rd frame (no gap of more than 40 ms) gave both shots.
+
+So the replay is deterministic, but the test is not: its record step depends on the CPU. Options for the owner (none is done):
+
+1. A lossless simulator for `record-raw --simulate`: the simulated camera renders each frame of the scenario, also when it is late, and the record taps wait (as the replay does, design D1). The real-time simulator of a live session keeps the skip rule.
+2. The simulated camera renders ahead of time into a queue, so its own CPU time does not make gaps. This also helps `fr_cap_011` and the soak drops, because a real camera does not use the host CPU to make a frame.
+3. The test replays a committed dataset instead of a new recording. This changes the FR-DATA-009 test, so it needs a spec change.
+
 ### 3.4 Gates (2026-12-03)
 
 `cargo xtask ci` passed (9 min 21 s). `cargo xtask web` passed after a Prettier fix of `wizard.spec.ts`. Two full e2e runs: 143 and 142 passed; FR-PRO-001 failed in both and FR-UI-003 in the second (both pass alone), so the 33 dependent tests did not run. Project by project with `--no-deps`, the 33 passed except NFR-LAT-002, which is near its limit on this host also without this change. Details: `openspec/GAPS.md`, "Flaky tests".
