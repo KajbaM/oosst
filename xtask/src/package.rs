@@ -59,6 +59,13 @@ pub fn deb_version(version: &str) -> String {
     version.replacen('-', "~", 1)
 }
 
+/// The file name of the `.deb`. It has the release version, not the Debian
+/// version, because GitHub changes `~` in a release asset name to `.`, and
+/// `SHA256SUMS` must name the file that the release has (NFR-MAIN-008).
+pub fn deb_file_name(version: &str) -> String {
+    format!("oosst_{version}_amd64.deb")
+}
+
 fn which(tool: &str) -> bool {
     Command::new("sh")
         .args(["-c", &format!("command -v {tool}")])
@@ -140,7 +147,7 @@ pub fn linux(root: &Path) -> Result<(), String> {
         deb_control(&deb_version(&version), size_kib),
     )
     .map_err(|e| e.to_string())?;
-    let deb = dist.join(format!("oosst_{}_amd64.deb", deb_version(&version)));
+    let deb = dist.join(deb_file_name(&version));
     run(Command::new("dpkg-deb")
         .args(["--root-owner-group", "--build"])
         .arg(&deb_root)
@@ -195,6 +202,16 @@ mod tests {
             read("web/public/favicon.svg"),
             "copy packaging/linux/oosst.svg to web/public/favicon.svg"
         );
+    }
+
+    #[test]
+    fn nfr_main_008_release_asset_names_have_no_tilde() {
+        // GitHub changes `~` in an asset name to `.`, and SHA256SUMS then
+        // names a file that the release does not have (2026-12-03,
+        // v0.9.0-rc.1). The control file keeps the Debian version.
+        assert_eq!(deb_file_name("1.0.0"), "oosst_1.0.0_amd64.deb");
+        assert_eq!(deb_file_name("1.0.0-rc.2"), "oosst_1.0.0-rc.2_amd64.deb");
+        assert!(!deb_file_name("1.0.0-rc.2").contains('~'));
     }
 
     #[test]
