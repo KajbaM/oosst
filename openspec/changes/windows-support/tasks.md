@@ -10,7 +10,8 @@
 
 ## 2. Adapters
 
-- [ ] 2.0 Write the tests first for `camera/mf_model.rs` (formats, USB identity from the symbolic link, exposure log2 units, QPC time units, the control table), then implement it. Verify: the tests pass in the Linux `cargo test`.
+- [x] 2.0 Write the tests first for `camera/mf_model.rs` (formats, USB identity from the symbolic link, exposure log2 units, QPC time units, the control table), then implement it. Verify: the tests pass in the Linux `cargo test`.
+  - Result (2026-12-04): `camera/mf_model.rs` with 19 tests in `mf_model_tests.rs`: subtypes to FourCC, USB identity and camera id, exposure log2 units, the KS control table, the model descriptions and the KS writes, 100 ns and QPC time. `nodes.rs` compiles on Windows too, so both adapters use one id format. docs/21 has a Windows note in Q-CAP-1 and the assumption A-CAP-1. The tests pass in the Linux `cargo test`. The clippy for `x86_64-pc-windows-gnu` passes.
 - [ ] 2.1 Media Foundation camera adapter with format negotiation and KS controls (design decisions 2 to 5). Verify: tests pass on windows-latest CI (with a virtual camera where available) and on a real UVC camera on Windows 10 and Windows 11 (manual).
 - [ ] 2.2 Verify WASAPI capture through miniaudio (design decision 6): period, stop callback, loss after 500 ms, reopen every 1 s. Add the camera microphone match if the name match is not enough. Verify: tests pass on CI and on a real microphone on Windows 10 and Windows 11 (manual).
 - [ ] 2.3 Device enumeration and hot-plug. Verify: E2E-13 passes on Windows with the simulator and a manual unplug test passes.

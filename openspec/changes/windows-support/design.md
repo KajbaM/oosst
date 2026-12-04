@@ -35,12 +35,12 @@ The `windows` crate is large, so the station enables only the needed features. `
 
 ### 2. Module layout
 
-- `camera/mf_model.rs` (compiled on every platform): pure functions with no Windows calls. The Linux CI tests them.
-  - Media subtype GUID to the V4L2 FourCC of `SourceFormat` (`MJPG`, `YUY2` to `YUYV`, `NV12`, `L8` and `Y800` to `GREY`).
-  - USB identity from the symbolic link (`\\?\usb#vid_0c46&pid_64ab&mi_00#...`) to `DeviceIdentity` and the stable camera id of docs/21 Q-CAP-1.
+- `camera/mf_model.rs` (compiled on Windows and in tests): pure functions with no Windows calls. The Linux CI tests them.
+  - Media subtype GUID to the V4L2 FourCC of `SourceFormat` (`MJPG`, `YUY2` to `YUYV`, `UYVY`, `NV12`, `I420` and `IYUV` to `YU12`, `L8`, `Y800` and `Y8` to `GREY`, `L16` and `Y16` to `Y16 `).
+  - USB identity from the symbolic link (`\\?\usb#vid_0c46&pid_64ab&mi_00#...`) to `DeviceIdentity` and the stable camera id of docs/21 Q-CAP-1. The id uses `nodes::fallback_id`, so `nodes.rs` compiles on Windows too.
   - Exposure: the log2-seconds value of `CameraControl_Exposure` to µs and back (docs/14 §8.2).
-  - The KS control table: property id, stable key, unit and display conversion, in the same control model as V4L2.
-  - Time: 100 ns QPC units to µs, and the device timestamp to `DriverStamp`.
+  - The KS control table: property id, stable key, unit and display conversion, in the same control model as V4L2. The key is the V4L2 control id of the same function. A KS function without a V4L2 control gets a key of the KS block (`0x0098_1a00`). The exposure is a menu of the log2 values with the µs as labels.
+  - Time: 100 ns QPC units to µs, and the device timestamp to `DriverStamp` (end of exposure, docs/21 A-CAP-1).
 - `camera/media_foundation.rs` (`#[cfg(windows)]`): the device calls. It replaces `native_other.rs` on Windows. `native_other.rs` stays for other platforms.
 - `camera.rs` selects the native module by `cfg` (Linux: `v4l2`, Windows: `media_foundation`, else `native_other`).
 

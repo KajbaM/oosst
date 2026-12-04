@@ -1,5 +1,9 @@
 //! Stable camera ids on Linux (FR-CAP-001, FR-CAP-008, docs/14 §8.1).
 //!
+//! The Windows adapter uses the same id format and the same identity
+//! match (`mf_model.rs`, docs/21 Q-CAP-1). Only the node list reads Linux
+//! devices.
+//!
 //! The id of a V4L2 node is, in this order:
 //! 1. its `/dev/v4l/by-id` alias (udev makes it from the USB vendor,
 //!    product and serial number);
@@ -14,10 +18,9 @@
 //! controls and calibrations therefore stay with the camera.
 
 use oosst_core::devices::identity::{match_identity, DeviceIdentity, IdentityMatch};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::{collections::BTreeMap, path::PathBuf};
 
 /// One V4L2 node with its stable id.
 #[derive(Clone, Debug)]
@@ -93,6 +96,7 @@ pub fn assign_stored_ids(nodes: &mut [Node], stored: &BTreeMap<String, DeviceIde
 }
 
 /// The by-id alias of a node, if udev made one.
+#[cfg(target_os = "linux")]
 fn by_id_alias(by_id_dir: &Path, path: &Path) -> Option<String> {
     let target = std::fs::canonicalize(path).ok()?;
     std::fs::read_dir(by_id_dir)
@@ -103,6 +107,7 @@ fn by_id_alias(by_id_dir: &Path, path: &Path) -> Option<String> {
 }
 
 /// Lists the V4L2 nodes with their stable ids.
+#[cfg(target_os = "linux")]
 pub fn list(stored: &BTreeMap<String, DeviceIdentity>) -> Vec<Node> {
     let sys_root = Path::new(super::sysfs::SYS_ROOT);
     let mut nodes: Vec<Node> = v4l::context::enum_devices()
