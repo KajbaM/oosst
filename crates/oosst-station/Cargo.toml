@@ -28,7 +28,7 @@ libm.workspace = true
 # `log` output reaches `tracing`; the async API is not used.
 mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 mime_guess = "2"
-miniz_oxide = "0.8"
+miniz_oxide = "0.9"
 # QR code of the pairing URL as SVG, no image crates (FR-NET-003, ADR-013).
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 miniaudio = { package = "om-fork-miniaudio", version = "0.12.2" }
