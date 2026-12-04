@@ -9,3 +9,5 @@ repository.workspace = true
 [dependencies]
 oosst-core = { path = "../crates/oosst-core" }
 serde_json.workspace = true
+# SHA256SUMS of the Windows zip; the Windows runner has no `sha256sum`.
+sha2 = "0.11"

@@ -15,7 +15,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 3. Read the new section `## [x.y.z] - <date>` in `CHANGELOG.md`. Correct the entries if necessary.
 4. Commit: "Release x.y.z". Open a pull request and merge it after CI passes.
 5. Tag the merge commit: `git tag vx.y.z && git push origin vx.y.z`.
-6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and creates a draft release with the changelog section as notes.
+6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and the experimental Windows zip, and creates a draft release with the changelog section as notes. The Windows job runs a smoke test of the zip (`packaging/windows/smoke-test.ps1`). If the Windows job fails, the draft has the Linux packages only.
 7. Do the release checklist below on the draft artifacts.
 8. Publish the draft release on GitHub.
 
@@ -29,6 +29,7 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 | Quick start | A person who has not used OOSST follows `docs/user/quick-start.md` without help. |
 | First setup (NFR-USA-001) | A person who has not used OOSST connects the camera and the microphone and completes the calibration wizard with the in-app texts only, without the user guide. Record the time: 20 minutes or less passes. Note each step where the person stops for more than 1 minute. |
 | Upgrade | Install over the previous release; the library migrates and keeps all sessions. |
+| Windows zip (experimental) | On Windows 10 or 11, extract the zip and double-click `oosst-simulator.cmd`. The browser opens OOSST, and a new session shows the simulated aiming trace. |
 | Stereo microphone | Open a stereo input. Speak near one side: Settings → Microphone shows "STEREO · CHANNEL n" of that side within 2 s. Set "Channel of a stereo input" to the mean: it shows "2 CHANNELS MIXED". A dry-fire shot is detected in both modes (`audio.channel_mode`, docs/09 §2). |
 
 ## Hardware matrix

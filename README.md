@@ -34,7 +34,7 @@ A small camera on your pistol or rifle sees the target. OOSST draws your aiming 
 
 ## Get started
 
-1. [Install OOSST on Linux](docs/user/install/linux.md). Windows support comes later.
+1. [Install OOSST on Linux](docs/user/install/linux.md). For Windows there is an [experimental zip](docs/user/install/windows.md) with the simulator only; cameras do not work on Windows yet.
 2. Do the [quick start](docs/user/quick-start.md): your first scored shot in 10 steps, with the built-in simulator. You do not need a camera for it.
 3. Read the [user guide](docs/user/index.md). For problems, see [troubleshooting](docs/user/troubleshooting.md) and the [FAQ](docs/user/faq.md).
 
@@ -52,7 +52,7 @@ You can also help when you [report a bug](docs/user/faq.md#i-found-a-bug-what-do
 
 ## Status
 
-Version 0.8.0 is the first public release. It runs on Linux; Windows support comes later. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
+Version 0.8.0 is the first public release. It runs on Linux. The Windows zip is experimental: it runs the simulator, and cameras do not work on Windows yet. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
 
 ## For developers
 

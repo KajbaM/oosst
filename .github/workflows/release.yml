@@ -44,8 +44,34 @@ jobs:
             dist/SHA256SUMS
             dist/oosst.cdx.json
 
+  # The experimental Windows zip (simulator only; the Windows camera adapter
+  # of ADR-019 is not done yet).
+  build-windows:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: npm --prefix web run build
+      - run: cargo xtask licenses
+      - run: cargo xtask package windows
+      # The packaged station starts, and a session gets simulator frames.
+      - shell: pwsh
+        run: |
+          $folder = (Get-ChildItem dist -Directory -Filter 'oosst-*-windows-x86_64').FullName
+          ./packaging/windows/smoke-test.ps1 $folder
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+
   publish-draft:
-    needs: build-linux
+    needs: [build-linux, build-windows]
+    # A failed Windows build does not stop the release of the Linux packages:
+    # the Windows zip is experimental.
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -53,6 +79,18 @@ jobs:
         with:
           name: linux
           path: dist
+      - if: needs.build-windows.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: dist-windows
+      # One SHA256SUMS for all assets.
+      - run: |
+          if [ -d dist-windows ]; then
+            cp dist-windows/*.zip dist/
+            cat dist-windows/SHA256SUMS >> dist/SHA256SUMS
+          fi
+          cd dist && sha256sum --check SHA256SUMS
       # A draft: the owner checks the release checklist (RELEASING.md) and
       # publishes it by hand.
       - env:

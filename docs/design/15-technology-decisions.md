@@ -399,7 +399,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Consequences:**
 - The licence list has the SPDX expression of each component, not the full licence texts. A later release can add the texts.
-- The Windows packages (zip, msi) come with `windows-support`.
+- The Windows packages (zip, msi) come with `windows-support`. From release 0.8.0 (owner decision 2026-12-04), the release workflow also builds an experimental Windows zip (`cargo xtask package windows`): the station with the simulator, without the camera adapter of ADR-019. A smoke test (`packaging/windows/smoke-test.ps1`) starts the packaged station, starts a session and waits for 100 processed simulator frames. A failed Windows build does not stop the Linux release. The msi comes with `windows-support`.
 
 ## ADR-018 - JPEG encoding in its own optimised crate
 
@@ -423,7 +423,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 ## ADR-019 - Windows camera adapter: Media Foundation through the `windows` crate
 
-**Status:** Proposed (2026-12-01, `windows-support`, NFR-PORT-001, Q-PLAT-2).
+**Status:** Accepted (2026-12-04, project owner; proposed 2026-12-01, `windows-support`, NFR-PORT-001, Q-PLAT-2).
 
 **Context:** On Windows, the station has no native camera adapter. The capture boundary (`FrameSource`, docs/18 §2) needs the native frame bytes, a driver timestamp on a clock that the station can read (A7), and the KS camera controls (docs/14 §8.2). The microphone already uses miniaudio, which has a WASAPI backend.
 

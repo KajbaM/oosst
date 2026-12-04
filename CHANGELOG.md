@@ -20,6 +20,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - Tools: reduced-distance, height and lens calculators, and a target print tool.
 - User guide in `docs/user/`.
 - Import of a conflicting `.oosst` session as a copy with new ids (Replace, Copy or Cancel).
+- An experimental Windows zip (`oosst-<version>-windows-x86_64.zip`) with the station and the simulator. Cameras do not work on Windows yet.
 
 ### Changed
 
