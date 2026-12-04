@@ -39,7 +39,20 @@ jobs:
       # docs/20 M1: oosst-core line coverage >= 85 %.
       - if: runner.os == 'Linux'
         run: cargo xtask coverage
-      - run: npx --prefix web playwright install --with-deps chromium
+      # The apt mirror stalled once for 34 minutes in this step (2026-12-04,
+      # run 47230157630). On Linux each try stops after 8 minutes, and the
+      # step tries 3 times.
+      - if: runner.os == 'Linux'
+        timeout-minutes: 30
+        run: |
+          for try in 1 2 3; do
+            timeout 480 npx --prefix web playwright install --with-deps chromium && exit 0
+            echo "Browser install try $try failed or stopped after 8 minutes"
+          done
+          exit 1
+      - if: runner.os != 'Linux'
+        timeout-minutes: 15
+        run: npx --prefix web playwright install --with-deps chromium
       # Build the station first. The Playwright web server starts it with
       # `cargo run` and waits 120 s only, which a cold build exceeds.
       - run: cargo build -p oosst-station
