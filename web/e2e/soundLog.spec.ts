@@ -119,6 +119,25 @@ async function openSoundLog(): Promise<Locator> {
 
 const row = (panel: Locator, id: number) => panel.locator(`tr[data-event-id="${id}"]`);
 
+/**
+ * Expects the waveform of sound event `id` in `panel`. The waveforms draw
+ * only while the panel is on the screen, and the panels above the log grow
+ * when the shots come (shot table, statistics). That can move the log off
+ * the screen after a scroll (E2E-14 in CI on 2026-12-04: after the page
+ * reload, the first `state` came after the scroll). So the check scrolls
+ * to the row again on each try.
+ */
+async function expectWaveform(panel: Locator, id: number): Promise<void> {
+  const target = row(panel, id);
+  await expect(target).toBeAttached();
+  await expect(async () => {
+    await target.scrollIntoViewIfNeeded();
+    await expect(target.getByRole('img', { name: `Waveform of sound event ${id}` })).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 10_000 });
+}
+
 test('E2E-14 neighbour shots and handling noise are rejected with reasons shown', async ({ request }) => {
   test.setTimeout(240_000);
   const panel = await openSoundLog();
@@ -170,16 +189,12 @@ test('E2E-14 neighbour shots and handling noise are rejected with reasons shown'
   await expect(neighbourRow).toContainText('Rejected');
   await expect(neighbourRow).toContainText('Too quiet (neighbour)');
   await expect(neighbourRow).toContainText('dBFS');
-  await expect(
-    neighbourRow.getByRole('img', { name: `Waveform of sound event ${neighbour.id}` }),
-  ).toBeVisible();
+  await expectWaveform(panel, neighbour.id);
   const handlingRow = row(panel, handling.id);
   await expect(handlingRow).toHaveAttribute('data-decision', 'rejected');
   await expect(handlingRow).toHaveAttribute('data-reason', 'rise');
   await expect(handlingRow).toContainText('Not impulsive');
-  await expect(
-    handlingRow.getByRole('img', { name: `Waveform of sound event ${handling.id}` }),
-  ).toBeVisible();
+  await expectWaveform(panel, handling.id);
   const accepted = panel.locator('tr[data-decision="accepted"]');
   expect(await accepted.count()).toBeGreaterThanOrEqual(own);
   await expect(accepted.first()).toContainText('Accepted');
@@ -193,9 +208,7 @@ test('E2E-14 neighbour shots and handling noise are rejected with reasons shown'
   // waveforms come from the stored rows of the live session.
   await page.reload();
   const reloaded = page.locator('[data-panel="sound"]');
-  await reloaded.scrollIntoViewIfNeeded();
-  for (const id of [neighbour.id, handling.id])
-    await expect(row(reloaded, id).getByRole('img', { name: `Waveform of sound event ${id}` })).toBeVisible();
+  for (const id of [neighbour.id, handling.id]) await expectWaveform(reloaded, id);
 });
 
 test('FR-SHOT-012 what-if shows old and new decisions and applies the values', async ({ request }) => {

@@ -6,7 +6,7 @@
 
 ## 2. Workflows
 
-- [ ] 2.1 Refactor `ci.yml` with the composite setup action; add the names and link checks as required steps. Verify: CI passes on a pull request.
+- [x] 2.1 Refactor `ci.yml` with the composite setup action; add the names and link checks as required steps. Verify: CI passes on a pull request.
 - [ ] 2.2 Add `nightly.yml` (soak, golden set, coverage, cross-check). Verify: a manual `workflow_dispatch` run passes.
 - [x] 2.3 Add `release.yml`. Verify: a tag `v0.9.0-rc.1` on a test branch creates a draft release with the Linux artifacts (then delete the draft and the tag).
 
@@ -19,6 +19,7 @@
 - Correction (2026-12-03): `xtask version` did not move the "Unreleased" entries of `CHANGELOG.md` to the new section, which the NFR-MAIN-009 scenario requires. It does now (`nfr_main_009_version_moves_unreleased_to_a_new_section`, `nfr_main_009_version_sets_versions_and_changelog`). An offline dry run of `release.yml` in a scratch worktree (`cargo xtask version 0.9.0-rc.1`, `release-check`, the notes extraction, `licenses`, `package linux`, `sbom`) is the check before the test tag of 2.3.
 - Check of 2.3 (2026-12-03, owner approval): the tag `v0.9.0-rc.1` on a test branch ran `release.yml` (run 47097063081). The check, build and publish jobs passed, and the draft release "OOSST 0.9.0-rc.1" (prerelease) had the tarball, the deb, the AppImage, `SHA256SUMS`, the SBOM and the changelog section as notes. One defect: GitHub changes `~` in an asset name to `.`, so `SHA256SUMS` named `oosst_0.9.0~rc.1_amd64.deb` and the release had `oosst_0.9.0.rc.1_amd64.deb`. The deb file name now has the release version (`deb_file_name`, test `nfr_main_008_release_asset_names_have_no_tilde`); the control file keeps `0.9.0~rc.1`. The draft, the tag and the test branch are deleted.
 - Check of 2.1 (2026-12-03): pull request 25 ran CI (run 47096785390). The `openspec` and `changelog` jobs passed. `cargo xtask ci` failed on Ubuntu (`fr_data_009`) and on Windows (`fr_cap_011`), the same flake as on `main` on 2026-12-02 (openspec/GAPS.md, "Flaky tests"). 2.1 stays open until the replay flake is fixed.
+- Check of 2.1 (2026-12-04): CI passed on pull request 27 (run 47211252151): `test (ubuntu-22.04)`, `test (windows-latest)`, `openspec` and `changelog`. One Playwright test passed only on the retry (FR-MOD-005, fixed in pull request 28). Pull requests 28 and 29 passed too. The replay flake of `fr_data_009` is fixed by `replay-determinism` (tasks 2.1 to 2.5).
 - Progress (2026-12-03): `ci.yml` and `nightly.yml` run on GitHub. In run 46664887050 (2026-12-01) `cargo xtask ci` and `cargo xtask web` pass on Ubuntu and Windows; the Ubuntu e2e runs of that day each had one timing failure (openspec/GAPS.md, "Flaky tests"). The nightly 2 h soak failed on 2026-11-28 and 2026-12-01 (openspec/GAPS.md, "Soak"). Open: 2.1 on a pull request, 2.2 with a passing soak, 2.3 with a test tag.
 
 ## 4. Windows required
