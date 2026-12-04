@@ -341,6 +341,14 @@ pub enum StoredJob {
     /// Change the title, notes, tags and conditions (FR-SES-008). The
     /// actor runs it on each session that it holds, also an active one.
     Meta(oosst_core::session::SessionMetaPatch),
+    /// Import a `.oosst` file of this session (FR-DATA-005). When the actor
+    /// holds the ended session, it reloads the stored session after the
+    /// import, so its next save cannot write the old content again (A5).
+    /// The actor refuses to replace the session that it runs.
+    Import {
+        path: std::path::PathBuf,
+        on_conflict: history::archive::OnConflict,
+    },
 }
 
 impl StoredJob {
@@ -355,6 +363,9 @@ impl StoredJob {
             Self::SetKind(request) => writer.set_kind(id, request).await,
             Self::Delete { window } => writer.delete_from_history(id, window).await,
             Self::Meta(patch) => writer.update_meta(id, patch).await,
+            Self::Import { path, on_conflict } => {
+                writer.import_session(path, id, on_conflict).await
+            }
         }
     }
 }
@@ -680,6 +691,22 @@ impl Actor {
         self.derived_stale = true;
     }
 
+    /// True when a periodic save has something to write: the session is not
+    /// ended, or rows wait for the writer. The actor does not write an ended
+    /// or recovered session again when it did not change, so the stored
+    /// session stays equal to a file exported from it (FR-DATA-005).
+    fn periodic_save_due(&self) -> bool {
+        !matches!(self.snapshot.status.as_str(), "ended" | "recovered")
+            || !self.recorded_points.is_empty()
+            || !self.pending_shifts.is_empty()
+            || !self.pending_deletes.is_empty()
+            || !self.pending_snippets.is_empty()
+            || !self.pending_streams.audio_env.is_empty()
+            || !self.pending_streams.perf.is_empty()
+            || !self.pending_calibration_events.is_empty()
+            || !self.pending_profiles.is_empty()
+    }
+
     pub(crate) fn publish_state(&mut self) {
         self.publish_pending = false;
         self.sync_snapshot();
@@ -762,7 +789,9 @@ async fn run_stored_job(
     id: String,
     job: StoredJob,
 ) -> Result<Value, String> {
-    commit_history(actor, Some(writer), saved).await?;
+    if actor.dirty || actor.periodic_save_due() {
+        commit_history(actor, Some(writer), saved).await?;
+    }
     // The engine of the held session makes a shot change (A5), as in Live.
     let shot_change = match &job {
         StoredJob::ExcludeShot(request) => Some((
@@ -1002,14 +1031,30 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::StoredJob { id, job, reply }) => {
                     let status = actor.snapshot.status.as_str();
-                    let held = actor.snapshot.session_id.as_deref() == Some(id.as_str())
+                    let same = actor.snapshot.session_id.as_deref() == Some(id.as_str());
+                    // The file must not replace the rows that the actor
+                    // still writes (A5, FR-DATA-005).
+                    let replaces_active = same
+                        && matches!(status, "created" | "running" | "paused")
+                        && matches!(
+                            job,
+                            StoredJob::Import {
+                                on_conflict: history::archive::OnConflict::Replace,
+                                ..
+                            }
+                        );
+                    let held = same
                         && (matches!(status, "ended" | "recovered")
                             || (matches!(job, StoredJob::Meta(_)) && status != "discarded"));
-                    let result = match writer.as_ref().filter(|_| held) {
-                        Some(writer) => {
-                            Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
+                    let result = if replaces_active {
+                        Some(Err(history::archive::ACTIVE.to_owned()))
+                    } else {
+                        match writer.as_ref().filter(|_| held) {
+                            Some(writer) => {
+                                Some(run_stored_job(&mut actor, writer, &mut saved, id, job).await)
+                            }
+                            None => None,
                         }
-                        None => None,
                     };
                     let _ = reply.send(result);
                 }
@@ -1085,7 +1130,7 @@ pub async fn run_actor_with_history(
         // early, so the actor tick and the write fit in the interval.
         let flush = Duration::from_millis(u64::from(actor.settings.storage.stream_flush_ms))
             .saturating_sub(FLUSH_MARGIN);
-        if actor.dirty || last_flush.elapsed() >= flush {
+        if actor.dirty || (last_flush.elapsed() >= flush && actor.periodic_save_due()) {
             match commit_history(&mut actor, writer.as_ref(), &mut saved).await {
                 Ok(()) => last_flush = Instant::now(),
                 Err(error) => {

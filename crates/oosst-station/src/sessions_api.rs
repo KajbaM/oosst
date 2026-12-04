@@ -218,6 +218,20 @@ pub async fn recompute(
 /// session `id`, else on the history writer.
 async fn stored_job(state: &AppState, id: String, job: StoredJob) -> Result<Json<Value>, ApiError> {
     let store = store(state)?;
+    run_stored_job(state, &store, id, job)
+        .await
+        .map(Json)
+        .map_err(writer_error)
+}
+
+/// Runs `job` on the session actor when it holds session `id` (A5), else on
+/// the history writer.
+pub(crate) async fn run_stored_job(
+    state: &AppState,
+    store: &HistoryStore,
+    id: String,
+    job: StoredJob,
+) -> Result<Value, String> {
     let (reply, result) = tokio::sync::oneshot::channel();
     let command = Command::StoredJob {
         id: id.clone(),
@@ -228,11 +242,10 @@ async fn stored_job(state: &AppState, id: String, job: StoredJob) -> Result<Json
         Ok(()) => result.await.ok().flatten(),
         Err(_) => None,
     };
-    let result = match held {
+    match held {
         Some(result) => result,
         None => job.run(store.writer(), id).await,
-    };
-    result.map(Json).map_err(writer_error)
+    }
 }
 
 /// The status of a refused history writer job.
