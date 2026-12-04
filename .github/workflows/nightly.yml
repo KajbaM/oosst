@@ -5,6 +5,11 @@ on:
     - cron: '0 2 * * *'
   workflow_dispatch:
 
+# The jobs only read the repository (code scanning,
+# actions/missing-workflow-permissions). The caches use the runner token.
+permissions:
+  contents: read
+
 jobs:
   long:
     runs-on: ubuntu-22.04
