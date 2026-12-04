@@ -62,7 +62,8 @@ fn main() -> ExitCode {
         "sbom" => third_party::sbom(&root),
         "package" => match std::env::args().nth(2).as_deref() {
             Some("linux") => package::linux(&root),
-            _ => Err("usage: cargo xtask package linux".to_owned()),
+            Some("windows") => package::windows(&root),
+            _ => Err("usage: cargo xtask package <linux|windows>".to_owned()),
         },
         "release-check" => match std::env::args().nth(2) {
             Some(tag) => release::release_check(&root, &tag),

@@ -20,6 +20,7 @@
 ## 3. Windows packages
 
 - [ ] 3.1 After `windows-support`: add `packaging/windows/` (WiX) and `cargo xtask package windows` (zip, msi). Verify: install and uninstall on Windows 11 keep the data directory (manual, recorded here).
+  - Progress (2026-12-04, owner decision: release 0.8.0 has an experimental Windows zip with the simulator, no camera): `cargo xtask package windows` makes `oosst-<version>-windows-x86_64.zip` (station, `oosst-simulator.cmd`, the scenario `basic_ap10.json`, `README.txt`, licence and docs) and `SHA256SUMS`. The release workflow job `build-windows` builds it and runs `packaging/windows/smoke-test.ps1` (the station starts in portable mode, a session gets 100 processed simulator frames). `publish-draft` adds the zip and its checksum to the draft; a failed Windows job does not stop the Linux release. Open: the msi (WiX), and the install and uninstall check on Windows 11.
 
 ## 4. Docs
 

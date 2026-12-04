@@ -9,6 +9,12 @@
 //!   the `PATH`; otherwise the step is skipped with a message),
 //! - `SHA256SUMS`.
 //!
+//! `cargo xtask package windows` (on Windows) builds the release binary and
+//! makes in `dist/` the experimental `oosst-<version>-windows-x86_64.zip`
+//! (binary, simulator start file and scenario, licence, docs) and
+//! `SHA256SUMS`. The Windows camera adapter is not done yet (ADR-019), so
+//! the zip is for the simulator.
+//!
 //! The web UI must be built first (`npm --prefix web run build`); the
 //! station embeds it.
 
@@ -187,9 +193,122 @@ pub fn linux(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The name of the Windows zip and of the folder in it.
+pub fn windows_name(version: &str) -> String {
+    format!("oosst-{version}-windows-x86_64")
+}
+
+/// The scenarios of the simulator that the Windows zip carries.
+pub const WINDOWS_SCENARIOS: [&str; 1] = ["basic_ap10.json"];
+
+/// One line of `SHA256SUMS` in the format of `sha256sum` (text mode).
+pub fn sha256sum_line(bytes: &[u8], name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{hex}  {name}\n")
+}
+
+/// Builds the experimental Windows zip (NFR-INST-001, distribution-packaging
+/// task 3.1). It runs on Windows: the zip comes from the `tar.exe` of
+/// Windows (bsdtar), which selects the zip format by the file name.
+pub fn windows(root: &Path) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("`cargo xtask package windows` runs on Windows only".to_owned());
+    }
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).map_err(|e| e.to_string())?;
+    let version = crate::release::workspace_version(&manifest).ok_or("no workspace version")?;
+    if !root.join("web/dist/index.html").is_file() {
+        return Err("web/dist is missing; run `npm --prefix web run build` first".to_owned());
+    }
+    run(Command::new("cargo").current_dir(root).args([
+        "build",
+        "--release",
+        "-p",
+        "oosst-station",
+    ]))?;
+    let dist = root.join("dist");
+    let _ = std::fs::remove_dir_all(&dist);
+    std::fs::create_dir_all(&dist).map_err(|e| e.to_string())?;
+    let name = windows_name(&version);
+    let folder = dist.join(&name);
+    let files = root.join("packaging/windows");
+    copy(
+        &root.join("target/release/oosst-station.exe"),
+        &folder.join("oosst-station.exe"),
+    )?;
+    copy(&files.join("README.txt"), &folder.join("README.txt"))?;
+    copy(
+        &files.join("oosst-simulator.cmd"),
+        &folder.join("oosst-simulator.cmd"),
+    )?;
+    for scenario in WINDOWS_SCENARIOS {
+        copy(
+            &root.join("testdata/scenarios").join(scenario),
+            &folder.join("scenarios").join(scenario),
+        )?;
+    }
+    for doc in [
+        "LICENSE",
+        "README.md",
+        "CHANGELOG.md",
+        "THIRD_PARTY_LICENSES.txt",
+    ] {
+        let path = root.join(doc);
+        if path.is_file() {
+            copy(&path, &folder.join(doc))?;
+        }
+    }
+    let zip = format!("{name}.zip");
+    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
+    run(
+        Command::new(Path::new(&system_root).join(r"System32\tar.exe"))
+            .current_dir(&dist)
+            .args(["-a", "-c", "-f", &zip, &name]),
+    )?;
+    let bytes = std::fs::read(dist.join(&zip)).map_err(|e| e.to_string())?;
+    std::fs::write(dist.join("SHA256SUMS"), sha256sum_line(&bytes, &zip))
+        .map_err(|e| e.to_string())?;
+    eprintln!("xtask package: dist/{zip}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nfr_inst_001_windows_zip_name_and_files() {
+        assert_eq!(windows_name("0.8.0"), "oosst-0.8.0-windows-x86_64");
+        assert_eq!(
+            windows_name("1.0.0-rc.1"),
+            "oosst-1.0.0-rc.1-windows-x86_64"
+        );
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for file in ["README.txt", "oosst-simulator.cmd"] {
+            assert!(
+                root.join("packaging/windows").join(file).is_file(),
+                "{file}"
+            );
+        }
+        for scenario in WINDOWS_SCENARIOS {
+            assert!(root.join("testdata/scenarios").join(scenario).is_file());
+        }
+        // The start file names the scenario that the zip carries.
+        let start = std::fs::read_to_string(root.join("packaging/windows/oosst-simulator.cmd"))
+            .expect("start file");
+        assert!(start.contains(r"scenarios\basic_ap10.json"));
+        assert!(start.contains("\r\n"), "a cmd file has CRLF line ends");
+    }
+
+    #[test]
+    fn nfr_main_008_sha256sums_line_matches_sha256sum() {
+        // `printf abc | sha256sum`.
+        assert_eq!(
+            sha256sum_line(b"abc", "a.zip"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.zip\n"
+        );
+    }
 
     /// The application icon of the packages and the browser icon of the
     /// station UI are one mark: the files must not differ.
