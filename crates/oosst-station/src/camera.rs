@@ -20,7 +20,16 @@ mod luma;
 // Only the V4L2 adapter opens a camera without a saved mode yet.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) mod mode_choice;
-#[cfg(target_os = "linux")]
+// The pure model of the Media Foundation adapter (windows-support design
+// 2). Task 2.1 calls it from the Windows adapter; until then only the
+// tests use it.
+#[cfg(any(windows, test))]
+#[cfg_attr(all(windows, not(test)), allow(dead_code))]
+pub(crate) mod mf_model;
+// The Windows model uses the id format of the V4L2 adapter (docs/21
+// Q-CAP-1). Only the V4L2 adapter uses the node list yet.
+#[cfg(any(target_os = "linux", windows, test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod nodes;
 pub(crate) mod preview;
 mod source;
