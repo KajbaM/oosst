@@ -118,11 +118,12 @@ The script passes the USB test camera `0c46:64ab` (video and microphone) to the 
 QEMU needs write access to the USB device node. Install the udev rule once:
 
 ```
-sudo cp tools/vm/99-oosst-vm-usb.rules /etc/udev/rules.d/
+sudo rm -f /etc/udev/rules.d/99-oosst-vm-usb.rules
+sudo cp tools/vm/70-oosst-vm-usb.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-Then disconnect the camera and connect it again. For other devices, add a line to the rule and set `OOSST_VM_USB` (for example `OOSST_VM_USB=0c46:64ab,046d:0825`). Set `OOSST_VM_USB=` to start without passthrough.
+Then disconnect the camera and connect it again. Check: `getfacl /dev/bus/usb/<bus>/<device>` (the numbers from `lsusb -d 0c46:64ab`) shows a line `user:<your user>:rw-`. The file number must be below 73, because `73-seat-late.rules` applies the `uaccess` tag. For other devices, add a line to the rule and set `OOSST_VM_USB` (for example `OOSST_VM_USB=0c46:64ab,046d:0825`). Set `OOSST_VM_USB=` to start without passthrough.
 
 ## Install Windows
 

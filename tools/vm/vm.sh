@@ -251,7 +251,7 @@ usb_args() {
     local node
     node=$(lsusb -d "$id" | head -1 | awk '{printf "/dev/bus/usb/%s/%s", $2, substr($4, 1, 3)}')
     if [[ ! -w $node ]]; then
-      echo "vm.sh: no write access to $node ($id). Install tools/vm/99-oosst-vm-usb.rules (see README.md)" >&2
+      echo "vm.sh: no write access to $node ($id). Install tools/vm/70-oosst-vm-usb.rules (see README.md)" >&2
     fi
     qemu_usb+=(-device "usb-host,bus=xhci.0,vendorid=0x$vendor,productid=0x$product")
   done
