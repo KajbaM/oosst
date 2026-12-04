@@ -66,4 +66,4 @@ v4l = "0.14"
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
-tokio-tungstenite = "0.29"
+tokio-tungstenite = "0.30"
