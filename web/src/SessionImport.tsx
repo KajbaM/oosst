@@ -12,6 +12,30 @@ interface Conflict {
 /** The conflict choice of a repeated import (docs/17 `on_conflict`). */
 type Choice = 'replace' | 'copy';
 
+/** The two sessions of a 409 `conflict` answer (docs/17 §4.4). */
+export interface ConflictDetails {
+  stored: Conflict['stored'];
+  file: Conflict['incoming'];
+}
+
+/**
+ * The details of a 409 answer when its code is `conflict`, else null. The
+ * station also answers 409 `invalid_state` when the file would replace the
+ * session that runs in Live (FR-DATA-005); that answer is an error, not a
+ * conflict prompt.
+ */
+export function conflictDetails(text: string): ConflictDetails | null {
+  try {
+    const body = JSON.parse(text) as {
+      error?: { code?: unknown; details?: Partial<ConflictDetails> | null };
+    };
+    const details = body.error?.code === 'conflict' ? body.error.details : null;
+    return details?.stored && details.file ? { stored: details.stored, file: details.file } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Import of a `.oosst` session file (FR-DATA-005, docs/16 §7). A session
  * with the same id and other content asks Replace, Copy or Cancel
@@ -34,12 +58,8 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
         body: file,
       });
       const text = await response.text();
-      if (response.status === 409) {
-        const details = (
-          JSON.parse(text) as {
-            error: { details: { stored: Conflict['stored']; file: Conflict['incoming'] } };
-          }
-        ).error.details;
+      const details = response.status === 409 ? conflictDetails(text) : null;
+      if (details) {
         setConflict({ file, stored: details.stored, incoming: details.file });
         return;
       }

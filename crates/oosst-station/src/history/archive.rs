@@ -15,8 +15,10 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 /// Columns of the session row that only the library uses; they do not
-/// change the identity of a session.
-const LIBRARY_ONLY: [&str; 1] = ["discard_after_utc"];
+/// change the identity of a session. `updated_utc` is the time of the last
+/// write: the session actor saves the session that it holds every
+/// `storage.stream_flush_ms`, also when nothing changed (FR-DATA-005).
+const LIBRARY_ONLY: [&str; 2] = ["discard_after_utc", "updated_utc"];
 
 /// Rows that hang on a session child, not on the session: `(table, filter)`.
 /// `?1` is the session id; `{s}` is the source schema.
@@ -67,6 +69,10 @@ const JSON_SESSION_ID: [(&str, &str); 2] = [
     ("session", "snapshot_json"),
     ("audit_entry", "payload_json"),
 ];
+
+/// The error of an import that would replace the session that runs in
+/// Live (FR-DATA-005, A5). The API answers 409.
+pub const ACTIVE: &str = "The session is active in Live. End the session, then replace it.";
 
 /// The conflict choice of an import (FR-DATA-005, docs/16 §7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

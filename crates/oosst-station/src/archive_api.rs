@@ -6,7 +6,9 @@
 //!   as the body: 200 `{status: imported|replaced|copied|identical, id}`,
 //!   409 `conflict` with `details {id, stored, file}`, 400 for a refused
 //!   file or another `on_conflict` value. `copied` gives the new session id
-//!   (Q-DATA-12).
+//!   (Q-DATA-12). 409 `invalid_state` for a replace of the session that
+//!   runs in Live. The session actor runs the import when it holds the
+//!   session, and reloads it after the import (A5).
 
 use crate::history::archive;
 use crate::shooters_api::{blocking, store, ApiError};
@@ -141,12 +143,18 @@ pub async fn import(
         .map_err(|error| ApiError::internal(error.to_string()))?
     };
     let result = match checked {
-        Ok(id) => history.writer().import_session(path, id, on_conflict).await,
+        // Through the session actor: it may hold this session (A5).
+        Ok(id) => {
+            let job = crate::session_actor::StoredJob::Import { path, on_conflict };
+            crate::sessions_api::run_stored_job(&state, &history, id, job).await
+        }
         Err(message) => Err(message),
     };
     let _ = std::fs::remove_dir_all(&folder);
     let answer = result.map_err(|message| {
-        if message.starts_with(archive::REFUSED) {
+        if message == archive::ACTIVE {
+            ApiError::new(StatusCode::CONFLICT, "invalid_state", message)
+        } else if message.starts_with(archive::REFUSED) {
             let mut refused =
                 ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", message.clone());
             refused.details = serde_json::json!({ "problems": [message] });

@@ -4,6 +4,12 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Fixed
+
+- The import of a `.oosst` file with Replace now stays in the library when the replaced session is the last session of Live. Before, the station wrote the old session over it again within 1 s.
+- An import of a file of the session that you just ended now gives "identical". Before, the station could save the ended session again and the import gave a conflict.
+- Replace of the session that runs in Live now gives an error. End the session, then replace it.
+
 ## [0.8.0] - 2026-12-04
 
 ### Added

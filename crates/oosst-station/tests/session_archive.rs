@@ -217,6 +217,10 @@ async fn fr_data_005_nfr_port_005_export_import_identical_conflict_and_replace()
     let (status, answer) = import(port_a, &file, "?on_conflict=replace").await;
     assert_eq!(status, 200, "{answer}");
     assert_eq!(answer["status"], "replaced");
+    // The actor still holds the ended session (A5). Its next periodic save
+    // (`storage.stream_flush_ms`, 1000 ms) must not write the old content
+    // over the replaced session (Windows CI, 2026-12-04, run 47287911788).
+    tokio::time::sleep(Duration::from_millis(2500)).await;
     let (_, detail) = json_request(
         port_a,
         "GET",
@@ -737,4 +741,52 @@ async fn fr_data_005_invalid_conflict_choice() {
     assert_eq!(annotations(port, &case.id).await.len(), 2);
     drop(case.station);
     let _ = std::fs::remove_dir_all(&case.folder);
+}
+
+/// FR-DATA-005, A5: a Replace import of the session that runs in Live is
+/// refused with 409 `invalid_state`. The session continues.
+#[tokio::test]
+async fn fr_data_005_replace_of_the_active_session_is_refused() {
+    let _serial = SERIAL.lock().await;
+    let folder = folder("archive-active");
+    let station = start(&folder, &["--simulate", SHOTS]).await;
+    let port = station.port;
+    let body =
+        json!({"title": "Active", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
+    let (status, session) = json_request(port, "POST", "/api/v1/session", Some(body)).await;
+    assert_eq!(status, 200, "{session}");
+    let id = session["session_id"].as_str().expect("id").to_owned();
+    // The actor saves the active session within `storage.stream_flush_ms`.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let file = loop {
+        let (status, _, file) = raw(
+            port,
+            "GET",
+            &format!("/api/v1/history/sessions/{id}/export.oosst"),
+            &[],
+        )
+        .await;
+        if status == 200 {
+            break file;
+        }
+        assert!(Instant::now() < deadline, "session not stored");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+
+    let (status, answer) = import(port, &file, "?on_conflict=replace").await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(answer["error"]["code"], "invalid_state");
+
+    let (_, live) = json_request(port, "GET", "/api/v1/session", None).await;
+    assert_eq!(live["session_id"], id.as_str());
+    assert!(
+        matches!(
+            live["status"].as_str(),
+            Some("created" | "running" | "paused")
+        ),
+        "{}",
+        live["status"]
+    );
+    drop(station);
+    let _ = std::fs::remove_dir_all(&folder);
 }
