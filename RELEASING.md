@@ -15,7 +15,7 @@ This page is for the maintainers. It tells how to make a release and what to che
 3. Read the new section `## [x.y.z] - <date>` in `CHANGELOG.md`. Correct the entries if necessary.
 4. Commit: "Release x.y.z". Open a pull request and merge it after CI passes.
 5. Tag the merge commit: `git tag vx.y.z && git push origin vx.y.z`.
-6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and the experimental Windows zip, and creates a draft release with the changelog section as notes. The Windows job runs a smoke test of the zip (`packaging/windows/smoke-test.ps1`). If the Windows job fails, the draft has the Linux packages only.
+6. The release workflow checks the tag (`cargo xtask release-check`), runs the gates, builds the Linux packages (AppImage, `.deb` and `.tar.gz`, with `SHA256SUMS` and the SBOM) and the experimental Windows zip, and creates a draft release with the changelog section as notes. The Windows job runs a smoke test of the zip (`packaging/windows/smoke-test.ps1`). If the Windows job fails, the draft has the Linux packages only. A pull request that changes the release pipeline (`release.yml`, `xtask/src/package.rs`, `packaging/`) runs the same build jobs as a dry run: no tag check and no release.
 7. Do the release checklist below on the draft artifacts.
 8. Publish the draft release on GitHub.
 
