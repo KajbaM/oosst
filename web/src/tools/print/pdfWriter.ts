@@ -69,7 +69,7 @@ function content(item: Primitive): string {
 }
 
 /** The PDF document of the pages, as bytes. */
-export function pdfDocument(pages: PrintPage[]): Uint8Array {
+export function pdfDocument(pages: PrintPage[]): Uint8Array<ArrayBuffer> {
   // Objects: 1 catalog, 2 page tree, 3 font, then a page and its content per sheet.
   const objects: string[] = [];
   const pageIds = pages.map((_, index) => 4 + index * 2);

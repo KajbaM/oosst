@@ -8,6 +8,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 - Updated dependencies: `zstd` 0.14 (zstd 1.6.0), `miniz_oxide` 0.9, `tokio-tungstenite` 0.30 (tests only), `ksni` 0.3.8, `sha2` 0.11.3.
 - Updated dependencies: `globals` 17.15, `@types/node` 22.20.7.
+- Updated dependencies: TypeScript 5.9 (development only). The PDF writer returns a `Uint8Array<ArrayBuffer>`, which TypeScript 5.7 and later need for a `Blob`.
 
 ### Fixed
 
