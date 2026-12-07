@@ -3,7 +3,7 @@
 ## 1. Spec and test
 
 - [x] 1.1 Modify NFR-REL-002 (delta spec) with concrete scenarios for the memory warm-up. Update docs/19 §2.7. Verify: `openspec validate --all --strict`.
-- [ ] 1.2 Read the memory start value after `OOSST_SOAK_WARMUP_SECONDS` (default 600 s, at most a quarter of the soak) in `soak.rs`, and keep the latency start value at 60 s. Print both start values. Verify: a 300 s soak (`OOSST_SOAK_SECONDS=300`) passes its memory check and prints the start points.
+- [x] 1.2 Read the memory start value after `OOSST_SOAK_WARMUP_SECONDS` (default 600 s, at most a quarter of the soak) in `soak.rs`, and keep the latency start value at 60 s. Print both start values. Verify: a 300 s soak (`OOSST_SOAK_SECONDS=300`) passes its memory check and prints the start points.
 
 ## 2. Measurement
 
