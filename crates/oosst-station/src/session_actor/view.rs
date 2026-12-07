@@ -23,6 +23,18 @@ fn one() -> u32 {
     1
 }
 
+/// The data of a `shot.created` or `shot.updated` message (docs/17 §3.6,
+/// FR-NET-010): the shot record, the revision of the shot list after the
+/// change, and for `shot.created` the index of the shot in the full list.
+#[derive(Serialize)]
+pub struct ShotEvent<'a> {
+    #[serde(flatten)]
+    pub shot: &'a ShotView,
+    pub shots_revision: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+}
+
 /// One shot in full form (docs/17 §3.6 `shot.created` data).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ShotView {
@@ -326,6 +338,16 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot_delay_us: Option<i64>,
     pub shots: Vec<ShotView>,
+    /// The number of earlier shots that a bounded `state` message leaves
+    /// out (FR-NET-010, docs/17 §3.4). The full snapshot (REST, History)
+    /// has 0.
+    #[serde(default)]
+    pub shots_offset: u32,
+    /// The revision of the shot list (FR-NET-010). Each change of the shot
+    /// list increments it and sends one `shot.*` message with the new
+    /// value (`Actor::emit_shot`). A new session starts at 0.
+    #[serde(default)]
+    pub shots_revision: u64,
     /// Session zero offset Z added to simulated aims (docs/10 §4.6); camera
     /// sessions keep Z in the camera calibration instead.
     #[serde(default)]
@@ -497,6 +519,8 @@ impl Default for Snapshot {
             elapsed_us: 0,
             shot_delay_us: None,
             shots: Vec::new(),
+            shots_offset: 0,
+            shots_revision: 0,
             zero_x_mm: 0.0,
             zero_y_mm: 0.0,
             corrections: Vec::new(),

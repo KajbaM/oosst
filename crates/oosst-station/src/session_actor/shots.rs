@@ -430,26 +430,24 @@ impl Actor {
             source: Some(pending.source.to_owned()),
         };
         view.apply_engine(shot);
-        let data = json!(view);
         // Shots are kept in time order (late and promoted decisions).
         let index = self
             .snapshot
             .shots
             .partition_point(|other| (other.t_us, other.id) <= (view.t_us, view.id));
         self.snapshot.shots.insert(index, view);
-        self.emit("shot.created", "shot", shot.t_us, data);
+        self.emit_shot_record("shot.created", shot.t_us, index);
         self.wizard_shot(shot.kind, pending.x_mm, pending.y_mm);
     }
 
     /// `shot.updated` with the full record after an engine change.
     pub(crate) fn on_shot_updated(&mut self, shot: &Shot) {
-        let Some(view) = self.snapshot.shots.iter_mut().find(|v| v.id == shot.id.0) else {
+        let Some(index) = self.snapshot.shots.iter().position(|v| v.id == shot.id.0) else {
             return;
         };
-        view.apply_engine(shot);
-        let data = json!(view);
+        self.snapshot.shots[index].apply_engine(shot);
         let t_us = self.clock_us;
-        self.emit("shot.updated", "shot", t_us, data);
+        self.emit_shot_record("shot.updated", t_us, index);
     }
 
     fn previous_shot_us(&self, t_us: i64) -> Option<i64> {
@@ -633,8 +631,7 @@ impl Actor {
             let view = &mut self.snapshot.shots[index];
             view.followthrough_complete = true;
             view.metrics = metrics;
-            let data = json!(view);
-            self.emit("shot.updated", "shot", shot.t_us, data);
+            self.emit_shot_record("shot.updated", shot.t_us, index);
             self.mark_changed();
         }
     }
@@ -705,12 +702,12 @@ impl Actor {
         }
         if !patch.is_empty() {
             let t_us = self.clock_us;
-            self.emit(
-                "shot.metrics_patch",
-                "shot",
-                t_us,
-                json!({"metrics": patch}),
-            );
+            let data = json!({"metrics": patch});
+            self.emit_shot("shot.metrics_patch", t_us, |_, shots_revision| {
+                let mut data = data;
+                data["shots_revision"] = json!(shots_revision);
+                data
+            });
         }
     }
 
@@ -963,6 +960,9 @@ impl Actor {
                 .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
             moved.push((shot.id, position, score));
         }
+        // A refused rescore sends no `shot.updated`; the station sends it
+        // for the moved shot (FR-NET-010, design D3).
+        let mut unsent = Vec::new();
         for (id, position, score) in moved {
             if let Some(shot) = self.snapshot.shots.iter_mut().find(|shot| shot.id == id) {
                 shot.x_mm = position.x_mm;
@@ -979,8 +979,17 @@ impl Actor {
                     position_mm: Some([position.x_mm, position.y_mm]),
                 },
             };
+            // An accepted rescore sends `shot.updated` for the shot with
+            // its new place and score (`on_shot_updated`).
             if let Err(error) = self.apply_command(rescore) {
                 tracing::warn!(id, %error, "rescore after correction refused");
+                unsent.push(id);
+            }
+        }
+        let t_us = self.clock_us;
+        for id in unsent {
+            if let Some(index) = self.snapshot.shots.iter().position(|shot| shot.id == id) {
+                self.emit_shot_record("shot.updated", t_us, index);
             }
         }
         self.trace_gate

@@ -1,0 +1,223 @@
+//! FR-NET-010 (docs/17 §3.4, §3.6): each change of the shot list sends one
+//! `shot.*` message with the next `shots_revision`, so a client that
+//! applies the messages has the full shot list of the session.
+
+use super::tests::{act, run_simulator, simulator_actor};
+use super::view::SoundSource;
+use super::*;
+use oosst_core::correction::CorrectionScope;
+
+/// A client that applies the `shot.*` messages by the rules of the
+/// `state-recent-shots` design (D4).
+#[derive(Default)]
+struct Client {
+    revision: u64,
+    shots: Vec<Value>,
+}
+
+impl Client {
+    fn apply(&mut self, event: &ServerEvent) {
+        if !event.kind.starts_with("shot.") {
+            return;
+        }
+        let revision = event.data["shots_revision"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("{} has no shots_revision", event.kind));
+        assert_eq!(
+            revision,
+            self.revision + 1,
+            "{} skips a revision",
+            event.kind
+        );
+        self.revision = revision;
+        let mut record = event.data.clone();
+        if let Some(fields) = record.as_object_mut() {
+            fields.remove("shots_revision");
+            fields.remove("index");
+        }
+        match event.kind {
+            "shot.created" => {
+                let index = event.data["index"].as_u64().expect("index") as usize;
+                self.shots.insert(index, record);
+            }
+            "shot.updated" => {
+                let slot = self
+                    .shots
+                    .iter_mut()
+                    .find(|shot| shot["id"] == record["id"])
+                    .expect("updated shot is known");
+                *slot = record;
+            }
+            "shot.metrics_patch" => {
+                let patch = event.data["metrics"].as_object().expect("metrics");
+                for (key, values) in patch {
+                    for (id, value) in values.as_object().expect("values by id") {
+                        let id: u64 = id.parse().expect("shot id");
+                        let shot = self
+                            .shots
+                            .iter_mut()
+                            .find(|shot| shot["id"] == id)
+                            .expect("patched shot is known");
+                        if shot["metrics"].is_null() {
+                            shot["metrics"] = json!({});
+                        }
+                        shot["metrics"][key] = value.clone();
+                    }
+                }
+            }
+            other => panic!("unknown shot message {other}"),
+        }
+    }
+
+    /// Applies the waiting messages, then compares with the snapshot.
+    fn check(
+        &mut self,
+        actor: &Actor,
+        receiver: &mut broadcast::Receiver<ServerEvent>,
+        step: &str,
+    ) {
+        while let Ok(event) = receiver.try_recv() {
+            self.apply(&event);
+        }
+        assert_eq!(
+            self.revision, actor.snapshot.shots_revision,
+            "{step}: revision"
+        );
+        let expected = serde_json::to_value(&actor.snapshot.shots).expect("shots");
+        assert_eq!(Value::Array(self.shots.clone()), expected, "{step}: shots");
+    }
+}
+
+#[test]
+fn fr_net_010_shot_messages_rebuild_the_full_list() {
+    let (mut actor, mut receiver) = simulator_actor("issf_10m_air_pistol");
+    let mut client = Client::default();
+    assert_eq!(actor.snapshot.shots_revision, 0);
+    assert_eq!(actor.snapshot.shots_offset, 0);
+
+    // Automatic shots, each with its follow-through and its metrics patch.
+    let cycle_us = oosst_core::simulator_cycle(1).shot_us - oosst_core::simulator_cycle(0).shot_us;
+    let mut until_us = 0;
+    for _ in 0..22 {
+        until_us += cycle_us;
+        run_simulator(&mut actor, until_us);
+        client.check(&actor, &mut receiver, "automatic shot");
+    }
+    assert!(
+        actor.snapshot.shots.len() >= 20,
+        "{}",
+        actor.snapshot.shots.len()
+    );
+
+    // A late shot: a rejected decision before the last shot is promoted
+    // (docs/09 §5.3), so the station inserts it before the last shot.
+    let last_us = actor.snapshot.shots.last().expect("shot").t_us;
+    let late_us = last_us - 2_000_000;
+    assert!(actor
+        .decide_shot(
+            late_us,
+            SoundSource::Simulator,
+            super::tests::camera_aim(1.0, 1.0),
+            false,
+        )
+        .is_err());
+    let rejected = actor
+        .snapshot
+        .sound_events
+        .iter()
+        .rev()
+        .find(|event| !event.accepted)
+        .expect("rejected decision")
+        .id;
+    actor
+        .action("shot.promote", &json!({"sound_event_id": rejected}))
+        .expect("promote");
+    let index = actor
+        .snapshot
+        .shots
+        .iter()
+        .position(|shot| shot.t_us == late_us)
+        .expect("late shot is stored");
+    assert!(
+        index + 1 < actor.snapshot.shots.len(),
+        "the late shot is not last"
+    );
+    client.check(&actor, &mut receiver, "late shot");
+
+    // Its follow-through.
+    until_us += cycle_us;
+    run_simulator(&mut actor, until_us);
+    client.check(&actor, &mut receiver, "follow-through");
+
+    // A placement correction (FR-CAL-014) moves the shots of the session:
+    // one `shot.updated` for each moved shot.
+    actor
+        .correct_last_shot(0.5, -0.5, CorrectionScope::Session)
+        .expect("correction");
+    let before = client.revision;
+    let counted = actor
+        .snapshot
+        .shots
+        .iter()
+        .filter(|shot| shot.counts_in_statistics())
+        .count() as u64;
+    client.check(&actor, &mut receiver, "correction");
+    // One `shot.updated` for each moved shot, then at most one metrics
+    // patch: no duplicate messages.
+    let steps = client.revision - before;
+    assert!(
+        steps == counted || steps == counted + 1,
+        "{steps} messages for {counted} moved shots"
+    );
+
+    // A deletion and a restore.
+    let id = actor.snapshot.shots[3].id;
+    actor
+        .action("shot.delete", &json!({"shot_id": id}))
+        .expect("delete");
+    client.check(&actor, &mut receiver, "deletion");
+    actor
+        .action("shot.restore", &json!({"shot_id": id}))
+        .expect("restore");
+    client.check(&actor, &mut receiver, "restore");
+
+    // More shots up to 25 and beyond.
+    while actor.snapshot.shots.len() < 26 {
+        until_us += cycle_us;
+        run_simulator(&mut actor, until_us);
+        client.check(&actor, &mut receiver, "more shots");
+    }
+    act(&mut actor, "session.end").expect("end");
+    client.check(&actor, &mut receiver, "end");
+    assert!(client.revision > 26 * 2, "{}", client.revision);
+}
+
+#[test]
+fn fr_net_010_reload_and_rollback_move_the_revision_forward() {
+    let (mut actor, mut receiver) = simulator_actor("issf_10m_air_pistol");
+    let cycle_us = oosst_core::simulator_cycle(1).shot_us - oosst_core::simulator_cycle(0).shot_us;
+    run_simulator(&mut actor, 3 * cycle_us);
+    while receiver.try_recv().is_ok() {}
+    let committed = actor.snapshot.clone();
+    let before = actor.snapshot.shots_revision;
+    assert!(before > 0);
+
+    // A History job changed the stored shots: one `shot.updated` for each
+    // changed shot.
+    let mut stored = actor.snapshot.clone();
+    stored.shots[0].x_mm += 1.0;
+    actor.reload_stored(stored);
+    let mut updated = Vec::new();
+    while let Ok(event) = receiver.try_recv() {
+        if event.kind.starts_with("shot.") {
+            updated.push((event.kind, event.data["shots_revision"].as_u64()));
+        }
+    }
+    assert_eq!(updated, [("shot.updated", Some(before + 1))]);
+    assert_eq!(actor.snapshot.shots_revision, before + 1);
+
+    // A rollback to the committed snapshot never goes back in revision, so
+    // a client with a newer list loads the list again.
+    actor.rollback(committed, actor.engine.clone());
+    assert_eq!(actor.snapshot.shots_revision, before + 2);
+}

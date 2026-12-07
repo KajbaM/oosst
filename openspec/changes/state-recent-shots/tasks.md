@@ -4,10 +4,10 @@ The change has two pull requests, each at or below about 800 changed lines. Pull
 
 ## 1. Pull request A: the revision on the station (design D2, D3)
 
-- [ ] 1.1 Write the actor test `fr_net_010_shot_messages_rebuild_the_full_list`: a scripted session with 25 shots, a late shot, a follow-through update, a correction (FR-CAL-014), a deletion and a metrics patch. A test client applies each `shot.*` message by the design D4 rules. After each command its list and revision equal the snapshot. The test fails before 1.2 and 1.3.
-- [ ] 1.2 Add `shots_offset` and `shots_revision` (serde defaults) to `Snapshot`. Add `ShotEvent` (flattened shot, `shots_revision`, `index` for `shot.created`). Send every `shot.*` message through one method that increments the revision. Add `shots_revision` to `shot.metrics_patch`.
-- [ ] 1.3 Send `shot.updated` for each shot that the placement correction moves. Check the other paths that change `snapshot.shots` (design D3). Verify: 1.1 passes; `cargo test -p oosst-station`.
-- [ ] 1.4 Test that a stored snapshot without the new fields loads with 0, and that a recovered session keeps its revision. Verify: `cargo test -p oosst-station history`.
+- [x] 1.1 Write the actor test `fr_net_010_shot_messages_rebuild_the_full_list`: a scripted session with 25 shots, a late shot, a follow-through update, a correction (FR-CAL-014), a deletion and a metrics patch. A test client applies each `shot.*` message by the design D4 rules. After each command its list and revision equal the snapshot. The test fails before 1.2 and 1.3.
+- [x] 1.2 Add `shots_offset` and `shots_revision` (serde defaults) to `Snapshot`. Add `ShotEvent` (flattened shot, `shots_revision`, `index` for `shot.created`). Send every `shot.*` message through one method that increments the revision. Add `shots_revision` to `shot.metrics_patch`.
+- [x] 1.3 Send `shot.updated` for each shot that the placement correction moves. Check the other paths that change `snapshot.shots` (design D3). Verify: 1.1 passes; `cargo test -p oosst-station`.
+- [x] 1.4 Test that a stored snapshot without the new fields loads with 0, and that a recovered session keeps its revision. Verify: `cargo test -p oosst-station history`.
 
 ## 2. Pull request A: the UI shot list (design D4)
 

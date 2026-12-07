@@ -9,6 +9,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - Updated dependencies: `zstd` 0.14 (zstd 1.6.0), `miniz_oxide` 0.9, `tokio-tungstenite` 0.30 (tests only), `ksni` 0.3.8, `sha2` 0.11.3.
 - Updated dependencies: `globals` 17.15, `@types/node` 22.20.7.
 - Updated dependencies: TypeScript 5.9 (development only). The PDF writer returns a `Uint8Array<ArrayBuffer>`, which TypeScript 5.7 and later need for a `Blob`.
+- Protocol (FR-NET-010): each `shot.created`, `shot.updated` and `shot.metrics_patch` message has `shots_revision`, the revision of the shot list after the change. `shot.created` also has `index`, the place of the shot in the full list. The session snapshot has `shots_revision` and `shots_offset`. A placement correction that the engine cannot rescore still sends `shot.updated`.
 
 ### Fixed
 
