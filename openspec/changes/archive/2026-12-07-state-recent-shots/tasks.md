@@ -25,7 +25,7 @@ The change has two pull requests, each at or below about 800 changed lines. Pull
 
 - [x] 4.1 Update docs/17 §3.4 (fields `shots_offset`, `shots_revision`, the client rule) and §3.6 (`shots_revision` and `index` in the `shot` messages). Add a "Changed" entry to `CHANGELOG.md` for client authors. Verify: `cargo xtask links`, `openspec validate --all --strict`.
 - [x] 4.2 Measure the size of a `state` message at 900 shots before and after (a release build, the soak scenario). Write the values in `openspec/GAPS.md` ("Soak").
-- [ ] 4.3 Run the 2 h soak (`OOSST_SOAK_SECONDS=7200`) on a host that is not in the low-power profile, or read the next nightly run. Write the result in `openspec/GAPS.md`. If the growth is still at or above 50 MB, write the next step there (proposal, "Out of scope").
+- [x] 4.3 Run the 2 h soak (`OOSST_SOAK_SECONDS=7200`) on a host that is not in the low-power profile, or read the next nightly run. Write the result in `openspec/GAPS.md`. If the growth is still at or above 50 MB, write the next step there (proposal, "Out of scope").
 
 ## Workflow follow-up
 

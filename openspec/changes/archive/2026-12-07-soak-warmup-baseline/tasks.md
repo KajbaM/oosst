@@ -7,7 +7,7 @@
 
 ## 2. Measurement
 
-- [ ] 2.1 Run the 2 h soak with `state-recent-shots` (its task 4.3). Write the result in `openspec/GAPS.md` ("Soak").
+- [x] 2.1 Run the 2 h soak with `state-recent-shots` (its task 4.3). Write the result in `openspec/GAPS.md` ("Soak").
 
 ## Workflow follow-up
 

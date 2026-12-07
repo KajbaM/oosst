@@ -19,13 +19,21 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** it sets `PRAGMA journal_mode=WAL` and `PRAGMA synchronous=FULL`, and it publishes nothing of a command that the library did not commit
 
 ### Requirement: NFR-REL-002 Two-hour soak without degradation
-A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7).
+A simulated camera session of 2 hours at 250 fps with 2 connected clients SHALL show no degradation: resident memory growth below 50 MB after a warm-up of 600 s, no pipeline drop, no accumulating aim latency, and no gap for the clients (`19-testing-and-quality.md` §2.7). The warm-up lets the bounded replay rings of the hub fill (docs/17 §3.3).
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the nightly workflow runs the ignored test `nfr_rel_002_soak_memory_drops_and_latency_stay_bounded` in release mode with `OOSST_SOAK_SECONDS` 7200, on `basic_ap10.json` at 250 fps with 2 WebSocket clients
-- **THEN** after the warm-up the resident memory grows by less than 50 MB, `camera.performance.pipeline_drops` is 0, the aim latency p95 at the end is at most 1.1 × the p95 at the start, and each client receives more than 50 aim messages per second and no `gap` message
+- **THEN** the resident memory at the end is less than 50 MB above the value after the 600 s warm-up, `camera.performance.pipeline_drops` is 0, the aim latency p95 at the end is at most 1.1 × the p95 at 60 s, and each client receives more than 50 aim messages per second and no `gap` message
+
+#### Scenario: The ring fill is not growth
+- **WHEN** the resident memory grows by 10 MB in the first 600 s while the replay rings fill, and by 30 MB from 600 s to the end of the 2 h soak
+- **THEN** the memory check passes, because the growth after the warm-up is 30 MB
+
+#### Scenario: A short manual soak still measures growth
+- **WHEN** a developer runs the soak with `OOSST_SOAK_SECONDS` 600
+- **THEN** the memory start value is read after 150 s (a quarter of the soak), and the latency start value after 60 s
 
 ### Requirement: NFR-REL-003 Camera and microphone disconnects are detected within 1 s
 The station SHALL detect a camera or microphone disconnect within 1 s of the last data, SHALL show it in the diagnostics, SHALL open the device again automatically, and SHALL apply the stored camera controls again after the reopen.
