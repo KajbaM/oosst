@@ -14,6 +14,11 @@ updates:
       # The types follow the Node major version of CI and the release (22).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint 8 does not accept TypeScript 7 as a peer
+      # dependency, so `npm ci` fails (pull request 43). Remove this entry
+      # when typescript-eslint supports TypeScript 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
