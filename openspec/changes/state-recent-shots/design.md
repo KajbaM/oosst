@@ -72,6 +72,9 @@ Rules:
 - `shot.*` with revision + 1: apply it (`shot.created` at `index`; `shot.updated` by shot `id`; `shot.metrics_patch` by shot id). A lower revision: ignore it. A higher revision: load.
 - Another `session_id`, or a `gap` on the `shot` or `state` channel: load.
 - Only one load runs at a time. A message that arrives during a load and needs a load starts one more load after it.
+- A snapshot with `shots_offset` 0 has the complete list. The UI takes it without a load when its revision is not lower, also for another session (added during the implementation: a short session and a new session need no load).
+- The older message name `shot` (no revision; e2e mocks use it) appends a shot when no shot has its number, as before this change.
+- A `shot.*` message during a load starts one more load only when its revision is higher than the revision of the loaded list.
 
 `shot.updated` finds the shot by `id`, not by `number`. A late shot changes the numbers of the later shots.
 

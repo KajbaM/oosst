@@ -61,6 +61,7 @@ import { t } from './i18n';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
 import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
+import { LiveShots } from './liveShots';
 import { StationStream, laneLabel, stationSocketUrl } from './stream';
 import type { StreamStatus } from './stream';
 import SessionSetupFields, { emptySetup, setupRequest, type SessionSetup } from './SessionSetupFields';
@@ -342,7 +343,16 @@ export default function App() {
       liveTrace.set_outside_hold_ms(settings.outside_hold_ms);
       refreshTrace();
     };
-    const acceptSnapshot = (next: Snapshot) => {
+    // FR-NET-010: `state` has only the last shots; this keeps the full list.
+    const liveShots = new LiveShots({
+      load: () => requestJson<Snapshot>('/api/v1/session'),
+      loaded: (loaded) => {
+        if (active) acceptSnapshot(loaded);
+      },
+    });
+    const showLiveShots = () => setSnapshot((current) => ({ ...current, shots: liveShots.shots }));
+    const acceptSnapshot = (received: Snapshot) => {
+      const next: Snapshot = { ...received, shots: liveShots.accept(received) };
       if (next.session_id !== sessionId || next.target_id !== targetId) {
         liveTrace.reset();
         lastShotNumber = 0;
@@ -420,24 +430,15 @@ export default function App() {
         } else if (event.type === 'signal.cue') {
           // FR-MOD-004: schedule the cue at its time on the client clock.
           signalOutput.receive(event.data);
-        } else if (event.type === 'shot.updated' && isShot(event.data)) {
-          // Edits, renumbering and follow-through carry the full record.
-          const updated = event.data;
-          setSnapshot((current) => ({
-            ...current,
-            shots: current.shots.map((existing) => (existing.number === updated.number ? updated : existing)),
-          }));
+        } else if (event.type === 'shot.updated' || event.type === 'shot.metrics_patch') {
+          // Edits, renumbering, follow-through and MPI metrics (FR-NET-010).
+          if (liveShots.applyShotMessage(event.type, event.data)) showLiveShots();
         } else if ((event.type === 'shot.created' || event.type === 'shot') && isShot(event.data)) {
           const shot = event.data;
           liveTrace.observe_shot(event.t_us ?? shot.t_us);
           lastShotNumber = Math.max(lastShotNumber, shot.number);
           refreshTrace();
-          setSnapshot((current) => ({
-            ...current,
-            shots: current.shots.some((existing) => existing.number === shot.number)
-              ? current.shots
-              : [...current.shots, shot],
-          }));
+          if (liveShots.applyShotMessage(event.type, event.data)) showLiveShots();
         } else if (event.type === 'trace_settings' && typeof event.data === 'object' && event.data !== null) {
           receivedTraceSettings = true;
           acceptTraceSettings(event.data as TraceSettingsConfig, event.t_us ?? 0);
@@ -468,6 +469,8 @@ export default function App() {
         } else if (event.type === 'error') {
           setError((event.data as { message?: string })?.message ?? t('app.stationError'));
         } else if (event.type === 'gap') {
+          // A missed `shot` or `state` message: load the shot list again.
+          liveShots.gap(event.ch);
           liveTrace.break_path();
           refreshTrace();
           setError(t('app.liveStreamGapWas'));
