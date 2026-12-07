@@ -11,6 +11,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - Updated dependencies: TypeScript 5.9 (development only). The PDF writer returns a `Uint8Array<ArrayBuffer>`, which TypeScript 5.7 and later need for a `Blob`.
 - Protocol (FR-NET-010): each `shot.created`, `shot.updated` and `shot.metrics_patch` message has `shots_revision`, the revision of the shot list after the change. `shot.created` also has `index`, the place of the shot in the full list. The session snapshot has `shots_revision` and `shots_offset`. A placement correction that the engine cannot rescore still sends `shot.updated`.
 - The UI keeps the full shot list of the live session itself (`web/src/liveShots.ts`). It applies each `shot.*` message by revision, also `shot.metrics_patch`, and loads `GET /api/v1/session` again after a missed message or a `gap`.
+- Protocol (FR-NET-010, docs/17 §3.4): each `state` message, the `welcome` snapshot and the `snapshot` reply have only the last 20 shots of the live session, with `shots_offset`. Before, they had all shots: about 2.8 MB of JSON at 900 shots, about once each second. Client authors: get the full list from `GET /api/v1/session`, and keep it with the `shot.*` messages and `shots_revision`.
 
 ### Fixed
 

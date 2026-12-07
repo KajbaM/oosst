@@ -17,14 +17,14 @@ The change has two pull requests, each at or below about 800 changed lines. Pull
 
 ## 3. Pull request B: the bounded `state` (design D1)
 
-- [ ] 3.1 Write the tests `fr_net_010_state_carries_the_last_20_shots` (25 shots: 20 shots, `shots_offset` 5) and `fr_net_010_rest_session_keeps_all_shots` (25 shots, offset 0, the same revision as `state`). Add a `welcome` and a `snapshot` reply case. The tests fail before 3.2.
-- [ ] 3.2 Bound the wire form in `publish_state` (design D1, constant `STATE_SHOTS` = 20). Verify: 3.1 passes; `cargo xtask ci`.
-- [ ] 3.3 Run the e2e tests with long sessions (History, coach, shot table, report, export) and the full e2e suite. Verify: `npm --prefix web run e2e` passes with no changed expectation.
+- [x] 3.1 Write the tests `fr_net_010_state_carries_the_last_20_shots` (25 shots: 20 shots, `shots_offset` 5) and `fr_net_010_rest_session_keeps_all_shots` (25 shots, offset 0, the same revision as `state`). Add a `welcome` and a `snapshot` reply case. The tests fail before 3.2.
+- [x] 3.2 Bound the wire form in `publish_state` (design D1, constant `STATE_SHOTS` = 20). Verify: 3.1 passes; `cargo xtask ci`.
+- [x] 3.3 Run the e2e tests with long sessions (History, coach, shot table, report, export) and the full e2e suite. Verify: `npm --prefix web run e2e` passes with no changed expectation.
 
 ## 4. Documentation and measurement
 
-- [ ] 4.1 Update docs/17 §3.4 (fields `shots_offset`, `shots_revision`, the client rule) and §3.6 (`shots_revision` and `index` in the `shot` messages). Add a "Changed" entry to `CHANGELOG.md` for client authors. Verify: `cargo xtask links`, `openspec validate --all --strict`.
-- [ ] 4.2 Measure the size of a `state` message at 900 shots before and after (a release build, the soak scenario). Write the values in `openspec/GAPS.md` ("Soak").
+- [x] 4.1 Update docs/17 §3.4 (fields `shots_offset`, `shots_revision`, the client rule) and §3.6 (`shots_revision` and `index` in the `shot` messages). Add a "Changed" entry to `CHANGELOG.md` for client authors. Verify: `cargo xtask links`, `openspec validate --all --strict`.
+- [x] 4.2 Measure the size of a `state` message at 900 shots before and after (a release build, the soak scenario). Write the values in `openspec/GAPS.md` ("Soak").
 - [ ] 4.3 Run the 2 h soak (`OOSST_SOAK_SECONDS=7200`) on a host that is not in the low-power profile, or read the next nightly run. Write the result in `openspec/GAPS.md`. If the growth is still at or above 50 MB, write the next step there (proposal, "Out of scope").
 
 ## Workflow follow-up

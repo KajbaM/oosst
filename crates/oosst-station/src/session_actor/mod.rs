@@ -740,8 +740,21 @@ impl Actor {
     pub(crate) fn publish_state(&mut self) {
         self.publish_pending = false;
         self.sync_snapshot();
-        let data = serde_json::to_value(&self.snapshot).unwrap_or(Value::Null);
+        // FR-NET-010: the last `STATE_SHOTS` shots, not the whole session.
+        let data = self.snapshot.wire_value();
         self.emit("state", "state", self.clock_us, data);
+    }
+
+    /// The full snapshot for `GET /api/v1/session` and the other readers
+    /// of `Command::Snapshot`: all shots, `shots_offset` 0 (FR-NET-010).
+    pub(crate) fn rest_snapshot(&mut self) -> Snapshot {
+        self.refresh_clock();
+        if self.derived_stale {
+            self.sync_snapshot();
+        } else {
+            self.sync_clock_views();
+        }
+        self.snapshot.clone()
     }
 }
 
@@ -975,13 +988,7 @@ pub async fn run_actor_with_history(
                     actor.perf_record(at, record, drops_total);
                 }
                 Some(Command::Snapshot(reply)) => {
-                    actor.refresh_clock();
-                    if actor.derived_stale {
-                        actor.sync_snapshot();
-                    } else {
-                        actor.sync_clock_views();
-                    }
-                    let _ = reply.send(actor.snapshot.clone());
+                    let _ = reply.send(actor.rest_snapshot());
                 }
                 Some(Command::Diagnostics(reply)) => {
                     actor.refresh_clock();
