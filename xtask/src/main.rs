@@ -31,6 +31,7 @@ mod package;
 mod placeholders;
 mod release;
 mod settings_check;
+mod test_retry;
 mod third_party;
 mod traceability;
 
@@ -128,8 +129,9 @@ fn rust_gates(root: &Path) -> Result<(), String> {
             "warnings",
         ],
     )?;
-    // Run every test binary, so one CI run reports all failures.
-    run(root, "cargo", &["test", "--workspace", "--no-fail-fast"])?;
+    // Run every test binary, so one CI run reports all failures. In CI a
+    // failed test runs once more (docs/19 §2.6).
+    test_retry::run(root)?;
     eprintln!("xtask: no commercial product names (NFR-MAIN-007)");
     names_check::run(root)?;
     eprintln!("xtask: documentation links (NFR-USA-007)");

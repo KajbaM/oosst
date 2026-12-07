@@ -55,6 +55,8 @@ These run Playwright against `oosst-station --simulate <scenario>` with a tempor
 
 *(2026-12-03, project owner)* CI runs a failed end-to-end test one more time (`retries` in `web/playwright.config.ts`); local runs do not retry. A test that passes only on the retry is "flaky": the report shows it, and it gets an entry in `openspec/GAPS.md`, "Flaky tests". A retry does not change the 100 % pass rule of §1: a test that fails twice fails the gate.
 
+*(2026-12-07, project owner)* The same rule applies to the Rust tests of `cargo xtask ci`: in CI (`CI` set), the failed tests run one more time, by exact name (`xtask/src/test_retry.rs`). `OOSST_TEST_RETRIES` sets another count; local runs do not retry. A test that passes only on the retry is "flaky": the run prints a warning, a GitHub annotation and a line in the job summary, and the test gets an entry in `openspec/GAPS.md`, "Flaky tests". There is no retry when more than 5 tests fail, when a doc test fails, or when the build fails. GitHub runners are slow and shared, so a test with real-time timing can miss its limit once. A retry never changes a limit of a test.
+
 The end-to-end tests must cover:
 
 | ID | Scenario |
