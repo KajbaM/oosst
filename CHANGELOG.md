@@ -10,6 +10,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - An import of a file of the session that you just ended now gives "identical". Before, the station could save the ended session again and the import gave a conflict.
 - Replace of the session that runs in Live now gives an error. End the session, then replace it.
 
+### Security
+
+- `serde_json` 1.0.157 fixes RUSTSEC-2026-0649 (a `RawValue` from a map could hold more than one JSON value) and RUSTSEC-2026-0650 (stack overflow in the parse of deeply nested input).
+
 ## [0.8.0] - 2026-12-04
 
 ### Added
