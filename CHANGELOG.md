@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- Updated dependencies: `zstd` 0.14 (zstd 1.6.0), `miniz_oxide` 0.9, `tokio-tungstenite` 0.30 (tests only), `ksni` 0.3.8, `sha2` 0.11.3.
+
 ### Fixed
 
 - The import of a `.oosst` file with Replace now stays in the library when the replaced session is the last session of Live. Before, the station wrote the old session over it again within 1 s.
