@@ -1991,3 +1991,38 @@ async fn nfr_perf_007_ninety_minute_session_opens_within_two_seconds() {
     drop(store);
     cleanup(&path);
 }
+
+/// FR-NET-010: a stored snapshot without the shot list fields loads with
+/// 0 (A12, no migration), and a recovered session keeps its revision.
+#[tokio::test]
+async fn fr_net_010_stored_snapshot_keeps_the_shot_revision() {
+    let mut old = serde_json::to_value(snapshot("old", "ended", Vec::new())).expect("json");
+    let fields = old.as_object_mut().expect("object");
+    assert!(fields.remove("shots_revision").is_some());
+    assert!(fields.remove("shots_offset").is_some());
+    let loaded: Snapshot = serde_json::from_value(old).expect("old snapshot loads");
+    assert_eq!((loaded.shots_revision, loaded.shots_offset), (0, 0));
+
+    let path = temp_path("revision");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut running = snapshot(
+        "revision-test",
+        "running",
+        vec![legacy_shot(1, 1_000_000, 1.0, 108)],
+    );
+    running.shots_revision = 7;
+    writer.save(running, Vec::new()).await.expect("committed");
+    drop(writer);
+    drop(store);
+    let (reopened, writer) = HistoryStore::open(path.clone()).expect("reopen");
+    let detail = reopened
+        .session("revision-test")
+        .expect("session")
+        .expect("exists");
+    assert_eq!(detail["snapshot"]["status"], "recovered");
+    assert_eq!(detail["snapshot"]["shots_revision"], 7);
+    assert_eq!(detail["snapshot"]["shots_offset"], 0);
+    drop(writer);
+    drop(reopened);
+    cleanup(&path);
+}

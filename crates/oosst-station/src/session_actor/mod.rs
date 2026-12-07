@@ -25,6 +25,8 @@ mod tests_modes;
 #[cfg(test)]
 mod tests_rearm;
 #[cfg(test)]
+mod tests_revision;
+#[cfg(test)]
 mod tests_runtime;
 #[cfg(test)]
 mod tests_sound;
@@ -681,6 +683,34 @@ impl Actor {
             t_us,
             data,
             audience: crate::access::Class::Public,
+        });
+    }
+
+    /// Sends one `shot.*` message (FR-NET-010). It increments
+    /// `shots_revision` first; `data` gets the snapshot and the new
+    /// revision. Each change of `snapshot.shots` goes through this method.
+    pub(crate) fn emit_shot(
+        &mut self,
+        kind: &'static str,
+        t_us: i64,
+        data: impl FnOnce(&Snapshot, u64) -> Value,
+    ) {
+        self.snapshot.shots_revision += 1;
+        let value = data(&self.snapshot, self.snapshot.shots_revision);
+        self.emit(kind, "shot", t_us, value);
+    }
+
+    /// Sends `shot.created` or `shot.updated` for the shot at `index`.
+    /// The callers give the index of a shot that they have just inserted or
+    /// found in `snapshot.shots` (a proven invariant for the indexing).
+    pub(crate) fn emit_shot_record(&mut self, kind: &'static str, t_us: i64, index: usize) {
+        let created = kind == "shot.created";
+        self.emit_shot(kind, t_us, |snapshot, shots_revision| {
+            json!(view::ShotEvent {
+                shot: &snapshot.shots[index],
+                shots_revision,
+                index: created.then_some(index as u32),
+            })
         });
     }
 

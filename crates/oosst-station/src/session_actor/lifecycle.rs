@@ -568,7 +568,30 @@ impl Actor {
                 }
             }
         }
-        self.snapshot.shots = stored.shots;
+        // One `shot.updated` for each changed shot (FR-NET-010). A History
+        // job changes shots in place; when the shot ids differ, the list is
+        // replaced and the revision moves by one without a message, so the
+        // clients load the full list (design D4).
+        let same_ids = stored.shots.len() == self.snapshot.shots.len()
+            && stored
+                .shots
+                .iter()
+                .zip(&self.snapshot.shots)
+                .all(|(new, old)| new.id == old.id);
+        if same_ids {
+            let t_us = self.clock_us;
+            for (index, shot) in stored.shots.into_iter().enumerate() {
+                let changed = serde_json::to_value(&shot).ok()
+                    != serde_json::to_value(&self.snapshot.shots[index]).ok();
+                if changed {
+                    self.snapshot.shots[index] = shot;
+                    self.emit_shot_record("shot.updated", t_us, index);
+                }
+            }
+        } else {
+            self.snapshot.shots = stored.shots;
+            self.snapshot.shots_revision += 1;
+        }
         self.snapshot.corrections = stored.corrections;
         self.snapshot.zero_x_mm = stored.zero_x_mm;
         self.snapshot.zero_y_mm = stored.zero_y_mm;
@@ -581,7 +604,11 @@ impl Actor {
     /// Restores the last committed state after a failed write and pauses a
     /// running session (NFR-REL-001: nothing uncommitted is published).
     pub(crate) fn rollback(&mut self, snapshot: Snapshot, engine: Option<SessionState>) {
+        // The revision never goes back: a client with the newer list sees a
+        // higher revision and loads the list again (FR-NET-010).
+        let revision = self.snapshot.shots_revision.max(snapshot.shots_revision) + 1;
         self.snapshot = snapshot;
+        self.snapshot.shots_revision = revision;
         self.engine = engine;
         self.pending_shot = None;
         if self.engine.as_ref().map(|e| e.status) == Some(SessionStatus::Running) {
