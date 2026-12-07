@@ -5,6 +5,11 @@
 //! ≤ 1.1 × p95 at the start). In a release build the aim latency p95 is at
 //! most 25 ms plus one frame period (NFR-LAT-001).
 //!
+//! The memory growth counts from the end of a memory warm-up of 600 s
+//! (`OOSST_SOAK_WARMUP_SECONDS`, at most a quarter of the soak), when the
+//! bounded replay rings of the hub are full (NFR-REL-002, OpenSpec change
+//! `soak-warmup-baseline`). The latency start value is read after 60 s.
+//!
 //! The test is ignored in the normal run. The duration is
 //! `OOSST_SOAK_SECONDS` (default 1800 s, the docs/20 M4 soak that runs by
 //! hand; the nightly run sets 7200 s). Run it in release mode:
@@ -127,9 +132,19 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         .await;
     }
 
-    // Warm-up, then the start values.
+    // Warm-up, then the start values. The memory start value comes later,
+    // after the replay rings of the hub are full (NFR-REL-002).
+    let memory_warmup = Duration::from_secs(
+        std::env::var("OOSST_SOAK_WARMUP_SECONDS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(600)
+            .min(seconds / 4),
+    );
+    let session_started = Instant::now();
     tokio::time::sleep(Duration::from_secs(60.min(seconds / 4).max(5))).await;
-    let rss_start = rss_kb(pid);
+    let rss_early = rss_kb(pid);
+    let mut rss_start = None;
     let start_doc = diagnostics(port).await;
     let p95_start = start_doc["session"]["aim_latency_ms"]["p95"]
         .as_f64()
@@ -148,10 +163,20 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         if let Some(p95) = doc["session"]["aim_latency_ms"]["p95"].as_f64() {
             p95_max = p95_max.max(p95);
         }
+        if rss_start.is_none() && session_started.elapsed() >= memory_warmup {
+            rss_start = Some(rss_kb(pid));
+            eprintln!(
+                "soak: memory start value after {} s: {} kB (at 60 s: {rss_early} kB)",
+                session_started.elapsed().as_secs(),
+                rss_start.unwrap_or(0)
+            );
+        }
     }
 
     let end_doc = diagnostics(port).await;
     let rss_end = rss_kb(pid);
+    // A run shorter than its warm-ups has no later start value.
+    let rss_start = rss_start.unwrap_or(rss_early);
     let p95_end = end_doc["session"]["aim_latency_ms"]["p95"]
         .as_f64()
         .unwrap_or(0.0);
@@ -176,9 +201,9 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         rss_end.saturating_sub(rss_start)
     );
     assert!(
-        rss_start.max(rss_end) <= RSS_LIMIT_KB,
+        rss_early.max(rss_start).max(rss_end) <= RSS_LIMIT_KB,
         "resident memory {} kB is above {RSS_LIMIT_KB} kB",
-        rss_start.max(rss_end)
+        rss_early.max(rss_start).max(rss_end)
     );
     assert_eq!(drops, 0, "pipeline drops in track mode");
     // NFR-LAT-001: p95 ≤ 25 ms after the mid-exposure time, plus one frame

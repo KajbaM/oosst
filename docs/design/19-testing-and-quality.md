@@ -80,7 +80,7 @@ The end-to-end tests must cover:
 | E2E-17 | The trace colour preset "OOSST default" and a custom interval recolour the last second at the shot (visual regression). The "Trace colors" select offers only "OOSST default", the custom intervals and the colour modes (`21` Q-UX-2). |
 
 ### 2.7 Soak and performance
-- **Soak:** a 2-hour simulated session at 250 fps with two clients connected. Resident memory growth < 50 MB. No dropped frames in track mode. No accumulating latency (p95 at the end ≤ 1.1 × p95 at the start).
+- **Soak:** a 2-hour simulated session at 250 fps with two clients connected. Resident memory growth < 50 MB, counted from the end of a 600 s warm-up (`OOSST_SOAK_WARMUP_SECONDS`), when the bounded replay rings of the hub are full (NFR-REL-002, *2026-12-07, project owner*). No dropped frames in track mode. No accumulating latency (p95 at the end ≤ 1.1 × p95 at 60 s).
 - **Benchmarks** (criterion): luma extraction, D1, D2, D3, the full cascade, audio onset per 256-sample block, stream encoding, and scoring of 10⁶ shots.
   - `cargo bench -p oosst-core --bench vision` (luma extraction for every uncompressed format and MJPEG decode, D1, D2, D3, every fusion mode, tracker per frame) and `--bench scoring` (10⁶ shots, `aim.v1` chunk encode/decode). Inputs are rendered by `vision::synth` with fixed seeds at the `08` §9 resolution (640×480, base case r = 50 px) and are shared by all bench binaries (`benches/common`). Audio onset benchmarks belong to the audio core (M3).
 - **Budget gate** (`08` §9, NFR-PERF-002, `20` M2): `cargo xtask bench` runs `benches/budgets.rs` in release and fails if any stage is over budget.
