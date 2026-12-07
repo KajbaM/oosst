@@ -562,7 +562,27 @@ impl Default for Snapshot {
     }
 }
 
+/// The number of shots in a `state` message, the `welcome` snapshot and
+/// the `snapshot` reply (docs/17 §3.4 "the last 20 shots", FR-NET-010).
+/// It is not a setting: no user sees it, and docs/17 gives the number.
+pub const STATE_SHOTS: usize = 20;
+
 impl Snapshot {
+    /// The wire form of `state` (FR-NET-010, design D1 of the OpenSpec
+    /// change `state-recent-shots`): the last `STATE_SHOTS` shots and
+    /// `shots_offset`. The full list moves out and back without a copy;
+    /// only the last shots are copied. The snapshot keeps all shots.
+    pub fn wire_value(&mut self) -> Value {
+        let all = std::mem::take(&mut self.shots);
+        let start = all.len().saturating_sub(STATE_SHOTS);
+        self.shots = all[start..].to_vec();
+        self.shots_offset = u32::try_from(start).unwrap_or(u32::MAX);
+        let value = serde_json::to_value(&*self).unwrap_or(Value::Null);
+        self.shots = all;
+        self.shots_offset = 0;
+        value
+    }
+
     /// Applies a metadata change (FR-SES-008). A field that the patch
     /// does not give keeps its value. The caller validates the patch.
     pub fn apply_meta(&mut self, patch: oosst_core::session::SessionMetaPatch) {

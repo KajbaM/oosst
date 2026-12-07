@@ -129,7 +129,11 @@ If the protocol is incompatible, the server sends `{"type":"error","data":{"code
 Sent on `welcome` and on `{"type":"snapshot.get"}`:
 - Station status: devices, fps, warnings.
 - Active session: id, shooter, target id, mode and phase, timers, settings relevant to display, series summary.
-- The last 20 shots, in full form (§3.6).
+- The last 20 shots, in full form (§3.6), in `shots`. The same bound applies to each `state` message (FR-NET-010):
+  - `shots_offset`: the number of earlier shots that the message leaves out (0 when the session has 20 shots or fewer).
+  - `shots_revision`: the revision of the shot list. Each change of the shot list increments it and sends one `shot.*` message with the new value (§3.6). A new session starts at 0.
+  - `GET /api/v1/session` and History always have all shots, with `shots_offset` 0.
+  - Client rule: keep the full list. Take a message with `shots_offset` 0 as the full list. For a message with the same revision as the list, keep the first `shots_offset` shots and append the shots of the message. Apply each `shot.*` message with the revision + 1. Load `GET /api/v1/session` after a higher revision than expected, a `gap` on the `shot` or `state` channel, or a bounded list of another session. Ignore a lower revision.
 - The current episode id and its `t_start_us`. The client fetches the episode's samples so far over REST, or subscribes to `aim` from `episode.first_seq`.
 
 ### 3.5 Channels
@@ -202,7 +206,8 @@ The client configures the preview with `{"type":"preview.config","data":{"max_fp
 ```
 - Decimal scores always travel as integer **`score_tenths`** (106 = 10.6). Clients format them; they never compute them.
 - `shot.updated` follows after the post-shot window, adding follow-through metrics. It is also sent after an edit or a recomputation of **that** shot (rescore, recalibration), and always carries the full updated record.
-- **`shot.metrics_patch`** `{metrics: {"p10a0": {"<shot_id>": 71.5, …}, …}}` is one batched message for metric changes that affect many shots at once. Example: every new shot moves the session MPI and therefore every 10a0 value (`11` §2.2). It avoids flooding the `shot` channel.
+- Each `shot.created`, `shot.updated` and `shot.metrics_patch` carries **`shots_revision`**, the revision of the shot list after its change (§3.4, FR-NET-010). `shot.created` also carries **`index`**, the place of the new shot in the full list (shots are in time order, so a late or promoted shot goes before later shots). A client finds the shot of `shot.updated` by `id`, because a late shot changes the numbers of the later shots.
+- **`shot.metrics_patch`** `{metrics: {"p10a0": {"<shot_id>": 71.5, …}, …}, shots_revision: 42}` is one batched message for metric changes that affect many shots at once. Example: every new shot moves the session MPI and therefore every 10a0 value (`11` §2.2). It avoids flooding the `shot` channel.
 - Series and session summaries are sent as part of `state`.
 
 ### 3.7 Commands

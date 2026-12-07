@@ -221,3 +221,105 @@ fn fr_net_010_reload_and_rollback_move_the_revision_forward() {
     actor.rollback(committed, actor.engine.clone());
     assert_eq!(actor.snapshot.shots_revision, before + 2);
 }
+
+/// The `state` messages that the actor sent since the last call.
+fn states(receiver: &mut broadcast::Receiver<ServerEvent>) -> Vec<Value> {
+    let mut states = Vec::new();
+    while let Ok(event) = receiver.try_recv() {
+        if event.kind == "state" {
+            states.push(event.data);
+        }
+    }
+    states
+}
+
+/// Runs automatic simulator shots until the session has `count` shots.
+fn shots_until(actor: &mut Actor, count: usize) {
+    let cycle_us = oosst_core::simulator_cycle(1).shot_us - oosst_core::simulator_cycle(0).shot_us;
+    let mut until_us = actor.clock_us;
+    while actor.snapshot.shots.len() < count {
+        until_us += cycle_us;
+        run_simulator(actor, until_us);
+    }
+}
+
+#[test]
+fn fr_net_010_state_carries_the_last_20_shots() {
+    let (mut actor, mut receiver) = simulator_actor("issf_10m_air_pistol");
+    shots_until(&mut actor, 25);
+    let total = actor.snapshot.shots.len();
+    states(&mut receiver);
+    actor.publish_state();
+    let state = states(&mut receiver).pop().expect("state");
+    let shots = state["shots"].as_array().expect("shots");
+    assert_eq!(shots.len(), view::STATE_SHOTS);
+    assert_eq!(state["shots_offset"], total - view::STATE_SHOTS);
+    let expected =
+        serde_json::to_value(&actor.snapshot.shots[total - view::STATE_SHOTS..]).expect("shots");
+    assert_eq!(
+        Value::Array(shots.clone()),
+        expected,
+        "the last shots in order"
+    );
+    assert_eq!(state["shots_revision"], actor.snapshot.shots_revision);
+    // The actor keeps the full list.
+    assert_eq!(actor.snapshot.shots.len(), total);
+    assert_eq!(actor.snapshot.shots_offset, 0);
+}
+
+#[test]
+fn fr_net_010_short_session_state_has_all_shots() {
+    let (mut actor, mut receiver) = simulator_actor("issf_10m_air_pistol");
+    shots_until(&mut actor, 12);
+    states(&mut receiver);
+    actor.publish_state();
+    let state = states(&mut receiver).pop().expect("state");
+    assert_eq!(
+        state["shots"].as_array().expect("shots").len(),
+        actor.snapshot.shots.len()
+    );
+    assert_eq!(state["shots_offset"], 0);
+}
+
+#[tokio::test]
+async fn fr_net_010_rest_session_keeps_all_shots() {
+    let (events, mut receiver) = broadcast::channel(1 << 16);
+    let mut actor = Actor::new(events);
+    actor
+        .new_session(super::tests::spec(
+            "rest",
+            "issf_10m_air_pistol",
+            "simulator",
+        ))
+        .expect("session");
+    actor.set_manual_clock(0);
+    shots_until(&mut actor, 25);
+    states(&mut receiver);
+    actor.publish_state();
+    let state = states(&mut receiver).pop().expect("state");
+    // `GET /api/v1/session` answers with the snapshot of `Command::Snapshot`.
+    let rest = actor.rest_snapshot();
+    assert_eq!(rest.shots.len(), actor.snapshot.shots.len());
+    assert!(rest.shots.len() >= 25);
+    assert_eq!(rest.shots_offset, 0);
+    assert_eq!(
+        rest.shots_revision,
+        state["shots_revision"].as_u64().expect("revision")
+    );
+}
+
+#[test]
+fn fr_net_010_welcome_fallback_is_bounded_too() {
+    let mut snapshot = Snapshot {
+        shots: (1..=25)
+            .map(|number| super::tests::shot_view(number, 0.0, 0.0))
+            .collect(),
+        ..Snapshot::default()
+    };
+    let value = snapshot.wire_value();
+    assert_eq!(value["shots"].as_array().expect("shots").len(), 20);
+    assert_eq!(value["shots"][0]["number"], 6);
+    assert_eq!(value["shots_offset"], 5);
+    assert_eq!(snapshot.shots.len(), 25, "the snapshot keeps all shots");
+    assert_eq!(snapshot.shots_offset, 0);
+}
