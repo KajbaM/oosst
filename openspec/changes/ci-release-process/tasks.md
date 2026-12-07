@@ -9,6 +9,7 @@
 - [x] 2.1 Refactor `ci.yml` with the composite setup action; add the names and link checks as required steps. Verify: CI passes on a pull request.
 - [ ] 2.2 Add `nightly.yml` (soak, golden set, coverage, cross-check). Verify: a manual `workflow_dispatch` run passes.
 - [x] 2.3 Add `release.yml`. Verify: a tag `v0.9.0-rc.1` on a test branch creates a draft release with the Linux artifacts (then delete the draft and the tag).
+- [x] 2.4 Retry a failed Rust test once in CI, as the Playwright tests do (project owner, 2026-12-07; docs/19 §2.6). Write the tests first (`ci_test_retry_*` in `xtask/src/test_retry.rs`). Verify: `CI=true cargo xtask ci` with a test that fails once passes and names it as flaky.
 
 ## 3. Repository rules
 

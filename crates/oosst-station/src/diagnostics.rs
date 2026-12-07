@@ -355,7 +355,18 @@ mod tests {
         state.stats.event_sent();
         state.stats.lagged(7);
 
-        let Json(doc) = diagnostics(State(state.clone()), Some(Extension(Role::Owner))).await;
+        // The endpoint waits ACTOR_TIMEOUT (250 ms) for the actor. The other
+        // unit tests run at the same time, and on a busy CI runner the actor
+        // can answer later (Windows CI, 2026-12-04, run 47408009531). This
+        // test checks the content of the document, so it asks again until
+        // the actor answers. The end of this test checks the timeout case.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let doc = loop {
+            let Json(doc) = diagnostics(State(state.clone()), Some(Extension(Role::Owner))).await;
+            if doc["session"]["available"] == true || Instant::now() >= deadline {
+                break doc;
+            }
+        };
         assert_eq!(doc["schema"], SCHEMA);
         assert_eq!(doc["station"]["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(doc["station"]["core_version"], oosst_core::VERSION);
