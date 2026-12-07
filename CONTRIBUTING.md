@@ -12,7 +12,7 @@ Thank you for your help. This page tells how to propose a change.
 1. Open an issue, or comment on an existing one, so that we agree on the scope.
 2. Describe the change as an OpenSpec change in `openspec/changes/<name>/` (proposal, delta specs, design, tasks).
 3. Write the tests first, then the code. Put the requirement ids in the test names.
-4. Keep one pull request for one change, about 800 changed lines or fewer.
+4. Keep one pull request for one change, about 800 changed lines or fewer. For larger or dependent work, use a stack of pull requests (`AGENTS.md`, workflow rule 3).
 5. Run `cargo xtask ci`, `cargo xtask web` and `npm --prefix web run e2e` before you open the pull request.
 6. Update the user guide (`docs/user/`) when the change changes what a user sees or does.
 
