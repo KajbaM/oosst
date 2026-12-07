@@ -11,9 +11,9 @@ The change has two pull requests, each at or below about 800 changed lines. Pull
 
 ## 2. Pull request A: the UI shot list (design D4)
 
-- [ ] 2.1 Write vitest tests for `web/src/liveShots.ts`, one for each D4 rule: load, `state` with the same, a higher and a lower revision, `state` with an offset larger than the list, `shot.created` at `index`, `shot.updated` by `id` after a renumbering, `shot.metrics_patch`, a missed revision, another session, a `gap`, and one load at a time.
-- [ ] 2.2 Write `web/src/liveShots.ts` and the new fields in `web/src/types.ts`. Verify: 2.1 passes.
-- [ ] 2.3 Use `liveShots` in `App.tsx`: `acceptSnapshot`, the `shot.*` handlers, `gap`. Keep `snapshot.shots` as the full list for the components. Verify: `npm --prefix web test`, `npm --prefix web run e2e` (all files), `cargo xtask web`.
+- [x] 2.1 Write vitest tests for `web/src/liveShots.ts`, one for each D4 rule: load, `state` with the same, a higher and a lower revision, `state` with an offset larger than the list, `shot.created` at `index`, `shot.updated` by `id` after a renumbering, `shot.metrics_patch`, a missed revision, another session, a `gap`, and one load at a time.
+- [x] 2.2 Write `web/src/liveShots.ts` and the new fields in `web/src/types.ts`. Verify: 2.1 passes.
+- [x] 2.3 Use `liveShots` in `App.tsx`: `acceptSnapshot`, the `shot.*` handlers, `gap`. Keep `snapshot.shots` as the full list for the components. Verify: `npm --prefix web test`, `npm --prefix web run e2e` (all files), `cargo xtask web`.
 
 ## 3. Pull request B: the bounded `state` (design D1)
 

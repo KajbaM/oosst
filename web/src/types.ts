@@ -40,6 +40,8 @@ export interface Shot {
   counted_tenths?: number;
   sound_event_id?: number | null;
   followthrough_complete?: boolean;
+  /** Shot metrics; `shot.metrics_patch` changes the MPI-relative values. */
+  metrics?: Record<string, unknown> | null;
 }
 
 /** Totals over valid shots from the core (`oosst_core::session::Totals`). */
@@ -163,7 +165,12 @@ export interface Snapshot {
   elapsed_us: number;
   /** Session clock of every `t_us`, pauses included. */
   now_us?: number;
+  /** The full list in REST and History; the last 20 shots in `state` (FR-NET-010). */
   shots: Shot[];
+  /** The number of earlier shots that a `state` message leaves out (FR-NET-010). */
+  shots_offset?: number;
+  /** The revision of the shot list (FR-NET-010). */
+  shots_revision?: number;
   zero_x_mm?: number;
   zero_y_mm?: number;
   corrections?: CorrectionRecord[];
