@@ -1611,11 +1611,12 @@ async fn history_metrics(
 async fn session_snapshot_value(state: &AppState) -> Option<Value> {
     let (reply, result) = oneshot::channel();
     state.commands.send(Command::Snapshot(reply)).await.ok()?;
-    let snapshot = time::timeout(Duration::from_millis(250), result)
+    let mut snapshot = time::timeout(Duration::from_millis(250), result)
         .await
         .ok()?
         .ok()?;
-    serde_json::to_value(snapshot).ok()
+    // The same bounded form as a `state` message (FR-NET-010).
+    Some(snapshot.wire_value())
 }
 
 async fn index() -> Response {

@@ -537,7 +537,7 @@ fn fr_live_001_camera_coordinate_is_scored_and_stored() {
     assert_eq!(shot.kind, ShotKind::Sighter);
 }
 
-fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
+pub(super) fn shot_view(number: usize, x_mm: f64, y_mm: f64) -> ShotView {
     let t0 = (number as i64 - 1) * 10_000_000;
     ShotView {
         id: number as u32 - 1,
