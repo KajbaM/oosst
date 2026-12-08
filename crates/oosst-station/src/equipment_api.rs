@@ -195,6 +195,8 @@ fn send_lane(state: &AppState, settings: &Settings) {
         data: json!({"name": lane.name, "id": state.network.station_id(),
             "lane_number": lane.number}),
         audience: crate::access::Class::Read,
+        text: None,
+        session_id: None,
     });
 }
 

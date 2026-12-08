@@ -342,6 +342,8 @@ fn publish(state: &AppState, kind: &'static str, data: Value) {
         t_us,
         data,
         audience: crate::access::Class::Owner,
+        text: None,
+        session_id: None,
     });
 }
 

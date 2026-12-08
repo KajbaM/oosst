@@ -165,6 +165,8 @@ impl Actor {
             t_us,
             data,
             audience: crate::access::Class::Public,
+            text: None,
+            session_id: None,
         });
     }
 
@@ -227,6 +229,8 @@ impl Actor {
                     t_us,
                     data: json!({"seq": sample.seq, "t_us": t_us}),
                     audience: crate::access::Class::Public,
+                    text: None,
+                    session_id: None,
                 });
             }
             self.camera_rejected(t_us);
@@ -301,6 +305,8 @@ impl Actor {
             t_us,
             data: json!({}),
             audience: crate::access::Class::Public,
+            text: None,
+            session_id: None,
         });
     }
 

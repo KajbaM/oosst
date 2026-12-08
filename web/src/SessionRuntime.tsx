@@ -212,7 +212,8 @@ export function DiscardToast({ snapshot, onUndo }: DiscardToastProps) {
 }
 
 interface RejectedShotsProps {
-  events: SoundEvent[];
+  /** The sound log of the session, newest first (FR-NET-011: not the bounded `state` list). */
+  events: Pick<SoundEvent, 'id' | 'accepted' | 'reason' | 'message' | 'promoted' | 'shot_id' | 'x_mm'>[];
   /** Absent when the role cannot promote (FR-NET-003). */
   onPromote?: (id: number) => void;
   /** Restores the shot of a `manual_reject` event. Absent when the role cannot restore. */
@@ -221,10 +222,7 @@ interface RejectedShotsProps {
 
 /** Recent rejected shot decisions with their reasons (A10), Promote and Restore. */
 export function RejectedShots({ events, onPromote, onRestore }: RejectedShotsProps) {
-  const rejected = events
-    .filter((event) => !event.accepted)
-    .slice(-5)
-    .reverse();
+  const rejected = events.filter((event) => !event.accepted).slice(0, 5);
   if (!rejected.length) return null;
   return (
     <section className="rejected-shots" aria-label={t('session.rejectedShots')}>

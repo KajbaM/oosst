@@ -20,7 +20,7 @@ These are many large, short-lived allocations on the runtime workers. They are t
 ## What Changes
 
 - **Bounded lists.** The `state` message, the `welcome` snapshot and the `snapshot` reply carry the last 20 `episodes` and the last 20 `sound_events`, with `episodes_offset` and `sound_events_offset`, as for shots (FR-NET-010). `GET /api/v1/session` and History keep the full lists.
-- **The UI keeps its sound log.** The sound log keeps the older events of the same session when a `state` message has only the last 20. The UI does not use `episodes` of `state`.
+- **The UI keeps its sound log.** The sound log keeps the older events of the same session when a `state` message has only the last 20. The rejected-shots list reads the sound log. The UI does not use `episodes` of `state`.
 - **One serialization, no `Value` tree.** The actor serializes the wire view of the snapshot once into JSON text. The event carries the text in a shared buffer, so the channels clone a pointer, and the hub stores the text without a second conversion.
 - **No copy of all episodes for each publish.** The snapshot gets only the episodes that changed since the last sync.
 - `audit` and `corrections` stay full. They grow only with user actions. Task 1.1 measures them; the design gives the rule if they must be bounded too.
@@ -41,7 +41,7 @@ The change does not modify NFR-REL-002, NFR-PERF-003 or NFR-PERF-004. Its goal i
 ## Impact
 
 - Station: `session_actor/view.rs` (`wire_value`), `session_actor/mod.rs` (`publish_state`, `emit`, the staging channel), `session_actor/lifecycle.rs` (`sync_snapshot`), `session_actor/episodes.rs`, `hub.rs` (`ServerEvent`, `ingest`), the `welcome` and `snapshot` replies.
-- UI: `web/src/soundLog.ts` (`mergeSoundLog`), `web/src/types.ts` (generated protocol types).
+- UI: `web/src/soundLog.ts` (`mergeSoundLog`), `web/src/SessionRuntime.tsx` and `web/src/App.tsx` (`RejectedShots` reads the sound log), `web/src/types.ts` (protocol types).
 - Tests: `session_actor/tests_revision.rs`, `session_actor/tests_sound.rs`, `what_if_tests.rs`, `hub_tests.rs`, `web/src/soundLog.test.ts`, e2e tests that read `state` lists.
 - Docs: docs/17 §3.4, `openspec/GAPS.md` ("Soak").
 

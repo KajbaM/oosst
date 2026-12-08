@@ -104,6 +104,26 @@ struct ServerEvent {
     /// `withheld` message in its place to each other connection.
     #[serde(skip_serializing)]
     audience: access::Class,
+    /// The JSON text of the data when the producer wrote it once: the
+    /// `state` message (FR-NET-011, design D2 of `state-bounded-lists`).
+    /// `data` is then `Null`, and a clone of the event clones a pointer.
+    #[serde(skip_serializing)]
+    text: Option<Arc<str>>,
+    /// The `session_id` of the data of a `state` text, for the clock reset
+    /// of the hub (FR-MOD-004). `None` for an event with `data`.
+    #[serde(skip_serializing)]
+    session_id: Option<Value>,
+}
+
+impl ServerEvent {
+    /// The data as a `Value`: `data`, or the parsed `text` (tests).
+    #[cfg(test)]
+    fn value(&self) -> Value {
+        self.text.as_deref().map_or_else(
+            || self.data.clone(),
+            |text| serde_json::from_str(text).unwrap_or(Value::Null),
+        )
+    }
 }
 
 #[derive(Deserialize)]
@@ -384,6 +404,8 @@ async fn station_main() -> anyhow::Result<()> {
                 t_us,
                 data,
                 audience: crate::access::Class::Public,
+                text: None,
+                session_id: None,
             });
         }));
     if let Err(error) = equipment_api::start(&state).await {

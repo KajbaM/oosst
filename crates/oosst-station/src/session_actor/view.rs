@@ -391,12 +391,20 @@ pub struct Snapshot {
     /// The most recent shot decisions (bounded; counts are in `rejections`).
     #[serde(default)]
     pub sound_events: Vec<SoundEventView>,
+    /// The number of earlier sound events that a bounded `state` message
+    /// leaves out (FR-NET-011, docs/17 §3.4). The full snapshot has 0.
+    #[serde(default)]
+    pub sound_events_offset: u32,
     /// Rejected decisions per reason, engine and station gates (A10).
     #[serde(default)]
     pub rejections: BTreeMap<String, u32>,
     /// Shot episodes and stored non-shot episodes (FR-TRK-003).
     #[serde(default)]
     pub episodes: Vec<EpisodeView>,
+    /// The number of earlier episodes that a bounded `state` message
+    /// leaves out (FR-NET-011, docs/17 §3.4). The full snapshot has 0.
+    #[serde(default)]
+    pub episodes_offset: u32,
     /// Non-shot episodes shorter than `trace.trace_min_duration_ms`.
     #[serde(default)]
     pub episodes_discarded: u32,
@@ -536,8 +544,10 @@ impl Default for Snapshot {
             actions: SessionActions::default(),
             audit: Vec::new(),
             sound_events: Vec::new(),
+            sound_events_offset: 0,
             rejections: BTreeMap::new(),
             episodes: Vec::new(),
+            episodes_offset: 0,
             episodes_discarded: 0,
             aiming_state: None,
             current_episode_id: None,
@@ -567,20 +577,48 @@ impl Default for Snapshot {
 /// It is not a setting: no user sees it, and docs/17 gives the number.
 pub const STATE_SHOTS: usize = 20;
 
+/// The number of episodes and of sound events in a `state` message, the
+/// `welcome` snapshot and the `snapshot` reply (FR-NET-011, docs/17 §3.4).
+/// It is not a setting, for the same reason as `STATE_SHOTS`.
+pub const STATE_EVENTS: usize = 20;
+
+/// Puts a copy of the last `keep` entries of `list` in its place and
+/// returns the full list and the number of entries left out.
+fn take_last<T: Clone>(list: &mut Vec<T>, keep: usize) -> (Vec<T>, u32) {
+    let all = std::mem::take(list);
+    let start = all.len().saturating_sub(keep);
+    *list = all[start..].to_vec();
+    (all, u32::try_from(start).unwrap_or(u32::MAX))
+}
+
 impl Snapshot {
-    /// The wire form of `state` (FR-NET-010, design D1 of the OpenSpec
-    /// change `state-recent-shots`): the last `STATE_SHOTS` shots and
-    /// `shots_offset`. The full list moves out and back without a copy;
-    /// only the last shots are copied. The snapshot keeps all shots.
-    pub fn wire_value(&mut self) -> Value {
-        let all = std::mem::take(&mut self.shots);
-        let start = all.len().saturating_sub(STATE_SHOTS);
-        self.shots = all[start..].to_vec();
-        self.shots_offset = u32::try_from(start).unwrap_or(u32::MAX);
-        let value = serde_json::to_value(&*self).unwrap_or(Value::Null);
-        self.shots = all;
+    /// The wire form of `state` as JSON text (FR-NET-010, FR-NET-011,
+    /// design D1 and D2 of the OpenSpec change `state-bounded-lists`): the
+    /// last `STATE_SHOTS` shots, the last `STATE_EVENTS` episodes and sound
+    /// events, and their offsets. The full lists move out and back without
+    /// a copy; only the last entries are copied. The snapshot keeps all
+    /// entries. One serialization, no `Value` tree.
+    pub fn wire_json(&mut self) -> std::sync::Arc<str> {
+        let (shots, shots_offset) = take_last(&mut self.shots, STATE_SHOTS);
+        let (episodes, episodes_offset) = take_last(&mut self.episodes, STATE_EVENTS);
+        let (sound_events, sound_offset) = take_last(&mut self.sound_events, STATE_EVENTS);
+        self.shots_offset = shots_offset;
+        self.episodes_offset = episodes_offset;
+        self.sound_events_offset = sound_offset;
+        let text = serde_json::to_string(&*self).unwrap_or_else(|_| "null".to_owned());
+        self.shots = shots;
+        self.episodes = episodes;
+        self.sound_events = sound_events;
         self.shots_offset = 0;
-        value
+        self.episodes_offset = 0;
+        self.sound_events_offset = 0;
+        text.into()
+    }
+
+    /// `wire_json` as a `Value`, for the `welcome` of a station without a
+    /// `state` message yet, and for tests.
+    pub fn wire_value(&mut self) -> Value {
+        serde_json::from_str(&self.wire_json()).unwrap_or(Value::Null)
     }
 
     /// Applies a metadata change (FR-SES-008). A field that the patch

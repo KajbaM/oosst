@@ -184,8 +184,13 @@ export interface Snapshot {
   sighter?: boolean;
   actions?: SessionActions;
   audit?: AuditRecord[];
+  /** The full list in REST and History; the last 20 in `state` (FR-NET-011). */
   sound_events?: SoundEvent[];
+  /** The number of earlier sound events that a `state` message leaves out (FR-NET-011). */
+  sound_events_offset?: number;
   rejections?: Record<string, number>;
+  /** The number of earlier episodes that a `state` message leaves out (FR-NET-011). */
+  episodes_offset?: number;
   episodes_discarded?: number;
   discard_at_us?: number | null;
   /** Effective projectile diameter (FR-SCO-006). */

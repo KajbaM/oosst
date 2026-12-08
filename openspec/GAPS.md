@@ -193,4 +193,17 @@ The code closes these items. Their traceability rows are out of date.
     - `main` failed the memory check. 4 and 2 workers passed the memory check and failed the p95 drift check.
     - A fourth run on the same evening (19:10 to 20:11) combined `actor-flush-load` (commit `48f2c93`) and 4 runtime workers: `rss 95704 → 137184 kB (+41.5 MB), p95 6.64 → 9.01 ms (1.36 ×, max 9.03), drops 0, camera late 0 of 914325`; CPU test 19.6 % with 15 threads. The `history-writer` CPU went down from 20 s to 10 s (the light periodic write). The p95 drift stays at about 1.3 ×, so the 1.18 × of the `actor-flush-load` soak was not repeatable. The next candidate for the drift is the `state` work that grows with each shot (`state-bounded-lists`).
     - The RSS every 300 s (kB), from 300 s to 3600 s: `main` 84320, 98800, 106244, 118044, 126128, 131756, 138608, 144144, 149960, 148076, 152112, 159912; 4 workers 82172, 95000, 101420, 107304, 112508, 114656, 120236, 119596, 126524, 129500, 130044, 134388; 2 workers 82268, 93492, 99952, 103312, 107056, 109400, 111844, 113964, 117052, 119304, 122120, 122804.
+  - The `state` message before and after `state-bounded-lists` (2026-12-08, release build, `nfr_rel_002_actor_load_at_900_shots`: an actor with a manual clock, a camera session at 250 fps, a shot every 8 s; the stack `actor-flush-load`, `runtime-threads`, `state-bounded-lists`):
+
+    | Shots | `state` before | `state` after | `episodes` before → after | `sound_events` before → after | `summary` | `publish_state` p50 before → after |
+    |---|---|---|---|---|---|---|
+    | 100 | 60203 B | 34970 B | 14453 → 2901 B | 17168 → 3441 B | 2249 B | 0.42 → 0.18 ms |
+    | 300 | 111400 B | 38752 B | 44201 → 2981 B | 34977 → 3501 B | 5737 B | 0.87 → 0.41 ms |
+    | 600 | 161345 B | 43973 B | 88901 → 2981 B | 35001 → 3501 B | 10957 B | 1.44 → 0.75 ms |
+    | 900 | 211265 B | 49193 B | 133601 → 2981 B | 35001 → 3501 B | 16177 B | 2.03 → 1.09 ms |
+
+    - `shots` is 25267 B in both (20 shots, `state-recent-shots`). `audit` and `corrections` are 2 B each, so they stay full (design D1).
+    - The rest of the growth is `summary`: the totals of each series, about 17 B for each shot. The UI shows them, so the change does not bound them.
+    - `publish_state` still grows with the session (1.09 ms at 900 shots), because `sync_snapshot` computes the core summary from all shots.
+    - Larger actor work that grows with the session, in the same run: a shot takes p50 28.2 ms at 900 shots (1.8 ms at 100), and a write after a change takes p50 13.4 ms (2.0 ms at 100). Both are the same before and after this change. They are the next candidates for the p95 drift of the soak.
   - The kept samples follow the `metrics.control_time_ms` of the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window; a recompute of the stored session gives the exact values.

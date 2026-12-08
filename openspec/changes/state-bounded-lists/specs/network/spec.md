@@ -21,6 +21,6 @@ Priority: S (Should) · Milestone: M9 · Ref: 17 §3.4 · Origin: OpenSpec chang
 - **WHEN** the sound log of the UI shows 25 sound events of the live session, and a `state` message with the last 20 sound events arrives
 - **THEN** the sound log still shows the 25 sound events
 
-#### Scenario: The size of a state message does not grow with the episodes
+#### Scenario: The lists of a state message do not grow with the session
 - **WHEN** an actor-level session reaches 300 shots and then 900 shots with the same shot cycle
-- **THEN** the JSON length of the `state` message at 900 shots is at most 10 % larger than at 300 shots
+- **THEN** the JSON length of `shots`, `episodes` and `sound_events` together in the `state` message at 900 shots is at most 10 % larger than at 300 shots

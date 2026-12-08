@@ -1330,7 +1330,7 @@ export default function App() {
                             {t('app.showDeleted')}
                           </label>
                           <RejectedShots
-                            events={snapshot.sound_events ?? []}
+                            events={soundLog.log.events}
                             onPromote={
                               can('shot.promote')
                                 ? (id) => void command('shot.promote', { sound_event_id: id })
