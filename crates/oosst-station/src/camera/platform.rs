@@ -867,7 +867,7 @@ fn encode_limited_jpeg(
 
 /// The preview JPEG of one raw frame: an MJPEG frame as it is, else the
 /// luma plane encoded as JPEG.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(super) fn encode_preview_jpeg(
     frame: &[u8],
     geometry: &super::luma::FrameGeometry<'_>,
@@ -881,14 +881,14 @@ pub(super) fn encode_preview_jpeg(
 }
 
 /// The longest wait for the first frame after the stream starts.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(super) const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The longest wait for a frame after the first frame: four frame
 /// periods, from 300 ms to 800 ms. A stall longer than this is a lost
 /// camera, so the station detects a disconnect within 1 s (NFR-REL-003,
 /// docs/21 Q-CAP-3).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(super) fn lost_timeout(period_us: i64) -> Duration {
     Duration::from_micros((period_us.max(1) as u64).saturating_mul(4))
         .clamp(Duration::from_millis(300), Duration::from_millis(800))
@@ -896,7 +896,7 @@ pub(super) fn lost_timeout(period_us: i64) -> Duration {
 
 /// Nominal frame period of a camera mode, µs (1/30 s when the driver
 /// reports a degenerate interval).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(super) fn nominal_period_us(mode: &super::CameraModeSetting) -> i64 {
     let period = 1_000_000.0 * f64::from(mode.interval_numerator)
         / f64::from(mode.interval_denominator.max(1));
@@ -909,7 +909,7 @@ pub(super) fn nominal_period_us(mode: &super::CameraModeSetting) -> i64 {
 
 /// The start mode of a camera without a saved mode: a mode that the
 /// device reports, chosen with the `camera.*` schema keys (FR-CAP-002, A3).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(super) fn default_mode(
     id: &str,
     settings: &CameraSettingsStore,

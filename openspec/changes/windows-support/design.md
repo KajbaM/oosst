@@ -47,12 +47,14 @@ The `windows` crate is large, so the station enables only the needed features. `
 ### 3. Capture path
 
 - One capture thread (T1) per open camera. The thread initialises COM in the multithreaded apartment and calls `MFStartup` through a process-wide reference count.
-- The thread opens an `IMFSourceReader` in synchronous mode on the device source and blocks in `ReadSample`. This matches `FrameSource::next_frame`, which blocks until the next frame. No callback thread and no lock is added (A4).
+- The thread opens an `IMFSourceReader` in asynchronous mode on the device source. `next_frame` keeps one `ReadSample` request in the reader and waits for the result with the loss timeout. The callback runs on a Media Foundation work queue thread. It only sends the sample, the stream flags and the arrival instant through a bounded channel (4 entries) and never waits; a full channel is counted (A4, A10). No lock is added.
+  - Change of 2026-12-04 (task 2.1): the first version used the synchronous mode. A synchronous `ReadSample` has no timeout. In the Windows 10 VM, neither `IMFMediaSource::Shutdown` nor `IMFSourceReader::Flush` on another thread ended a blocked `ReadSample` (`Flush` blocked too). A stalled camera then blocked the capture thread for ever, and the loss rule below could not apply.
 - The reader delivers the native media type without a conversion (`MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING` off), so MJPEG stays compressed and the vision worker decodes luma as on Linux.
-- `RawFrame.bytes` is the contiguous buffer of the sample. `sequence` counts the samples; a `MF_SOURCE_READERF_STREAMTICK` flag or a timestamp gap of more than 1.5 frame periods counts as a driver drop.
+- `RawFrame.bytes` is the contiguous buffer of the sample. `sequence` counts the samples; a `MF_SOURCE_READERF_STREAMTICK` flag or a timestamp gap of more than 1.5 frame periods counts as a driver drop. The frame period of this rule is the median of the last 5 frame intervals, but not shorter than the nominal period of the mode. Change of 2026-12-04: with the nominal period, a camera with a dynamic frame rate (auto exposure in low light) counted 1090 drops in 1192 frames in the Windows 10 VM. That camera ran at 15 fps in a 30 fps mode. The low delivered rate shows in the frame rate warning (FR-CAP-012) instead.
 - Frame time (A7, docs/08 §1): the sample attribute `MFSampleExtension_DeviceTimestamp` (QPC, 100 ns) when the driver sets it, else the sample time. `driver_origin_us` reads `QueryPerformanceCounter` at the origin instant, so the pipeline maps the stamp to the session clock as on Linux. Without either value, the arrival instant is the frame time and the frame is flagged (FR-CAP-003).
 - Thread priority: `SetThreadPriority` with `THREAD_PRIORITY_TIME_CRITICAL` for T1 (docs/14 §3). The station already sets the 1 ms timer resolution.
-- Loss: a failed `ReadSample`, `MF_SOURCE_READERF_ERROR` or no frame for 4 frame periods (the `lost_timeout` rule of the V4L2 adapter) ends the source. The pipeline reopens the device as on Linux.
+- Exposure read-back: a helper thread reads `CameraControl_Exposure` every 1 s, as the V4L2 adapter does. The capture thread only loads the last value.
+- Loss: a failed `ReadSample`, a failed status in the callback, `MF_SOURCE_READERF_ERROR`, an `MEVideoCaptureDeviceRemoved` event or no frame for 4 frame periods (the `lost_timeout` rule of the V4L2 adapter, 2 s for the first frame) ends the source. The pipeline reopens the device as on Linux.
 
 ### 4. Enumeration, presence and hot-plug
 
