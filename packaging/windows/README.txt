@@ -15,7 +15,7 @@ What does not work yet
 - Cameras. The Windows camera adapter is not done. The station shows no
   camera.
 - The microphone is not tested on Windows.
-- There is no installer, no start menu entry and no status tray icon.
+- There is no installer and no start menu entry.
 
 Start OOSST with the simulator
 ------------------------------
@@ -25,7 +25,13 @@ Start OOSST with the simulator
    signature. Click "More info", then click "Run anyway".
 3. The browser opens OOSST. If it does not open, open
    http://127.0.0.1:8080/ in your browser.
-4. To stop OOSST, close the console window.
+4. An icon in the notification area of the taskbar shows the state of
+   OOSST: a green ring (ready), a red circle (a session runs), two amber
+   bars (the session is paused) or an orange triangle (the camera is
+   lost). Click the icon to open OOSST in the browser. Right-click the
+   icon for the menu.
+5. To stop OOSST, click Quit in the menu of the icon, or close the
+   console window.
 
 oosst-station.exe without options starts the station without the
 simulator. Run "oosst-station.exe --help" in a terminal for the options.

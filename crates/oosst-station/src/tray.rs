@@ -3,20 +3,26 @@
 //! The tray icon shows the station state and gives two actions: Open UI
 //! and Quit. A pure model maps a state to the tray content and an action
 //! to its effect. On Linux, a task shows the model through the
-//! StatusNotifierItem D-Bus protocol (`ksni`).
+//! StatusNotifierItem D-Bus protocol (`ksni`). On Windows, the thread
+//! `oosst-tray` shows it as a notification area icon (ADR-021).
 //!
 //! The task runs on the async runtime. It reads the state once per second
 //! from the stream hub and the camera link, and it never sends to the
 //! session actor. Thus it does not block the actor or the real-time path
 //! (A4).
 //!
-//! Other platforms have no tray yet (docs/21 Q-PLAT-2), so only the tests
-//! use the model there.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+//! macOS has no tray yet (docs/21 Q-PLAT-1), so only the tests use the
+//! model there.
+#![cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 
 use crate::device_link::LinkStatus;
 use std::sync::Arc;
 use tokio::sync::Notify;
+
+#[cfg(any(windows, test))]
+mod icon;
+#[cfg(windows)]
+mod win32;
 
 /// The station state that the tray shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,7 +189,9 @@ pub fn start(enabled: bool, inputs: Inputs) {
     }
     #[cfg(target_os = "linux")]
     tokio::spawn(linux::run(inputs));
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    tokio::spawn(win32::run(inputs));
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         drop(inputs);
         tracing::info!("no status tray on this platform; use the console URL");

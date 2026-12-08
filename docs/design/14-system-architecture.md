@@ -252,4 +252,5 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - **Linux:** AppImage, `.deb` and `.tar.gz`.
 - A double-click starts the station, opens the default browser at `http://localhost:<port>/`, and shows a tray/console indicator.
 - On a Linux desktop with a status tray, a tray icon shows the station state (Ready, Session runs, Session paused, Camera lost). Its menu gives Open UI and Quit. Quit stops the station as Ctrl-C does: the session actor commits the open data and closes the history library. `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Without a tray host, the station logs one warning and continues (ADR-011).
+- On Windows, an icon in the notification area of the taskbar shows the same four states, with one shape and colour for each state. A click on the icon opens the UI, and its right-click menu gives Open UI and Quit (ADR-021).
 - CI matrix: `windows-latest` and `ubuntu-22.04`. It builds, then runs unit, property, golden and end-to-end tests (Playwright against the station in simulator mode), and packages.

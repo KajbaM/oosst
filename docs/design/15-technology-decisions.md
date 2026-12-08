@@ -200,7 +200,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - `--no-tray` or `OOSST_NO_TRAY=1` disables the tray. Tests and the Playwright stations use this. When no D-Bus session bus or no StatusNotifierWatcher is available, the station logs one warning and continues without a tray.
 
 **Consequences:**
-- Windows and macOS have no tray yet (docs/21 Q-PLAT-2). `tray-icon` (native Win32 tray, no GTK on Windows) is the first candidate for Windows. The pure tray model in `oosst-station/src/tray.rs` stays the same for each platform.
+- Windows has its tray from ADR-021 (Win32 notification area icon through the `windows` crate; `tray-icon` was rejected there). macOS has no tray (docs/21 Q-PLAT-1). The pure tray model in `oosst-station/src/tray.rs` is the same for each platform.
 - Tray texts are English only. They are not in the UI i18n catalogue.
 
 ## ADR-012 - LAN access, roles and pairing
@@ -468,3 +468,25 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - A blocking call on a runtime worker (A4, A5) has a larger effect with 4 workers. The soak aim latency p95 and the multi-client e2e tests show such a call.
 - Blocking work stays on the blocking pool (`spawn_blocking`) with its default size.
 - If 2 workers give the same aim latency and CPU time in the soak, the constant can go down (`docs/21` Q-PERF-2).
+
+## ADR-021 - Windows tray: a notification area icon through the `windows` crate
+
+**Status:** Proposed (2026-12-08, `windows-tray`, NFR-INST-002).
+
+**Context:** ADR-011 gives the Linux tray (`ksni`). On Windows the station showed only a console window. ADR-011 named `tray-icon` as the first candidate for Windows. The station already depends on the `windows` crate for the Media Foundation camera (ADR-019).
+
+**Decision:** on Windows the station shows a notification area icon with `Shell_NotifyIconW` and the window and menu functions of `user32`, through the `windows` crate (`oosst-station/src/tray/win32.rs`). The thread `oosst-tray` makes a hidden top-level window and runs the Win32 message loop. The tray task on the async runtime reads the state once per second, as on Linux, and posts a changed state to the window. The window sends menu actions to the task through a bounded channel with `try_send`. The station draws one icon for each state from pixels (`tray/icon.rs`): a green ring (Ready), a red circle (Session runs), two amber bars (Session paused), an orange warning triangle (Camera lost).
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| `windows` crate, own window (selected) | No new crate: four more API features of a dependency that the station has. About 300 lines. |
+| `tray-icon` 0.26 | Rejected: it adds `muda`, `png`, `crossbeam-channel` and other crates. It also needs a Win32 message loop on the calling thread, so the thread model is the same. |
+| Icon files in the executable resources | Not now: a resource needs a build script and `.ico` files. The msi (`distribution-packaging` 3.1) can add an application icon later. |
+
+**Consequences:**
+- A left click opens the UI, and the right-click menu has the state line, Open UI and Quit, from the same model as Linux. Quit stops the station as Ctrl-C does.
+- The window is a top-level window, not a message-only window, because only a top-level window gets the `TaskbarCreated` broadcast. After a restart of Explorer the station adds the icon again.
+- When the station stops, the window deletes the icon, so no old icon stays in the notification area.
+- The Win32 part has no automatic test. The icon pixels, the model and the id mapping have tests; the Windows VMs check the icon by hand (`windows-tray` task 2.1).
