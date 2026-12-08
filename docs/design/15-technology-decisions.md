@@ -427,7 +427,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 **Context:** On Windows, the station has no native camera adapter. The capture boundary (`FrameSource`, docs/18 §2) needs the native frame bytes, a driver timestamp on a clock that the station can read (A7), and the KS camera controls (docs/14 §8.2). The microphone already uses miniaudio, which has a WASAPI backend.
 
-**Decision:** The Windows camera adapter uses Media Foundation (`IMFSourceReader` in synchronous mode on the capture thread) and the KS interfaces `IAMCameraControl` and `IAMVideoProcAmp`, through the `windows` crate. The station enables only the needed crate features. The pure mapping code (formats, USB identity, exposure units, time units, control table) is in a module that compiles on every platform, so the Linux CI tests it. Audio stays on miniaudio (WASAPI shared mode).
+**Decision:** The Windows camera adapter uses Media Foundation (`IMFSourceReader`; the capture thread waits for each sample of the asynchronous reader) and the KS interfaces `IAMCameraControl` and `IAMVideoProcAmp`, through the `windows` crate. The station enables only the needed crate features. The pure mapping code (formats, USB identity, exposure units, time units, control table) is in a module that compiles on every platform, so the Linux CI tests it. Audio stays on miniaudio (WASAPI shared mode).
 
 **Options that we examined:**
 
@@ -444,6 +444,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - Release builds use the MSVC toolchain. The `x86_64-pc-windows-gnu` target is for local checks on Linux only.
 - The adapter supports Windows 10 22H2 and Windows 11 (NFR-PORT-001). It uses no API that only Windows 11 has.
 - Timing results in a virtual machine are not valid for NFR-LAT or NFR-PERF; the release checklist runs on real PCs with Windows 10 and Windows 11.
+- Change of 2026-12-04 (`windows-support` task 2.1): the reader is asynchronous, not synchronous. A synchronous `ReadSample` has no timeout, and in the Windows 10 VM no call from another thread ended a blocked `ReadSample`. The callback sends each sample through a bounded channel, and the capture thread waits with the loss timeout (docs/21 Q-CAP-3, `windows-support` design 3).
 
 ## ADR-020 - Station async runtime: a fixed number of worker threads
 

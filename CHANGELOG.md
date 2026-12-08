@@ -6,7 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Added
 
-- Cameras on Windows (experimental): the Media Foundation adapter lists USB cameras with a stable id, finds a connected camera without an open of the device, and reads and writes the KS camera controls. Modes, the preview and the capture follow.
+- Cameras on Windows (experimental): the Media Foundation adapter lists USB cameras with a stable id, finds a connected camera without an open of the device, reads and writes the KS camera controls, reports and selects the modes, and captures frames for sessions and the setup view with the asynchronous source reader. Tested on Windows 10 only.
 
 ### Changed
 

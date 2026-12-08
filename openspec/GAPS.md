@@ -19,7 +19,7 @@ These changes are archived (2026-11-18 and 2026-11-19, `openspec/changes/archive
 
 Do these items on real devices or on the reference laptop. The simulator cannot close them.
 
-- FR-CAP-001, FR-CAP-005: Windows enumeration and KS controls (change `windows-support`, tasks 2.1 and 2.3).
+- FR-CAP-001, FR-CAP-005: Windows enumeration, capture and KS controls work with one USB camera in the Windows 10 VM (2026-12-04). Open: Windows 11, and a virtual camera for a CI run on `windows-latest` (change `windows-support`, tasks 2.1 and 2.3).
 - FR-CAP-002: MJPEG bandwidth estimate and the ENOSPC path on a real camera.
 - FR-CAP-008, NFR-REL-003: unplug tests with the WN camera and microphone (Q-CAP-3, Q-CAP-4).
 - FR-CAP-009: detect a stream that PipeWire moves to another source.

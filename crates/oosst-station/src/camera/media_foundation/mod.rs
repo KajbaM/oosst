@@ -1,23 +1,24 @@
 //! The Windows camera adapter (Media Foundation, ADR-019, windows-support
-//! design 2 to 5): device enumeration, presence and the KS controls. The
-//! modes, the single-frame preview and the capture stream follow in the
-//! next pull request (the source reader); until then they fail with a
-//! clear message, as on other platforms.
+//! design 2 to 5): device enumeration, modes, KS controls, the
+//! single-frame preview and the capture stream. The camera pipeline in
+//! `platform.rs` uses this adapter, as it uses `v4l2.rs` on Linux.
 //!
 //! The pure mappings are in `mf_model.rs` and `mf_stream.rs`; the Linux
 //! tests cover them. This module only makes the Windows calls.
 //!
 //! Each device call enters COM and starts Media Foundation for its own
-//! duration (`com::Session`).
-// The capture stream of the next pull request uses the rest of `com` and
-// `ks` (the capture priority, the QPC clock, the exposure read).
-#![allow(dead_code)]
+//! duration (`com::Session`). The capture stream keeps both on the
+//! pipeline thread until the stream ends.
 
+mod capture;
 mod com;
 mod devices;
 mod ks;
+mod reader;
 
-use super::platform::reapply_on_open;
+use super::luma::FrameGeometry;
+use super::mf_stream::modes_report;
+use super::platform::{default_mode, encode_preview_jpeg, preview_quality, reapply_on_open};
 use super::{CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource};
 use com::Session;
 use ks::KsDevice;
@@ -67,27 +68,117 @@ pub fn presence(
     devices::presence(id, settings)
 }
 
-pub fn modes(_id: &str, _settings: &CameraSettingsStore) -> Result<Value, String> {
-    Err("Camera modes are not implemented on Windows yet".to_owned())
+/// The native modes of the camera (FR-CAP-002).
+pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> {
+    let _session = Session::start()?;
+    let camera = devices::find(id, settings)?;
+    let device = camera.open()?;
+    let reader = reader::reader(&device)?;
+    let types: Vec<_> = reader::native_types(&reader)?
+        .into_iter()
+        .map(|(native, _)| native)
+        .collect();
+    Ok(super::bandwidth::annotate_modes(
+        modes_report(id, &types),
+        None,
+    ))
 }
 
+/// Checks a mode against the native types of the camera, selects it once
+/// on the device and stores it (FR-CAP-002).
 pub fn set_mode(
-    _id: &str,
-    _mode: &CameraModeSetting,
-    _settings: &CameraSettingsStore,
+    id: &str,
+    requested: &CameraModeSetting,
+    settings: &CameraSettingsStore,
 ) -> Result<CameraModeSetting, String> {
-    Err("Camera mode selection is not implemented on Windows yet".to_owned())
+    if requested.width == 0
+        || requested.height == 0
+        || requested.interval_numerator == 0
+        || requested.interval_denominator == 0
+    {
+        return Err("Resolution and frame interval must be positive".to_owned());
+    }
+    if requested.fourcc.len() != 4 {
+        return Err("Pixel format must be a four-character code".to_owned());
+    }
+    let _session = Session::start()?;
+    let camera = devices::find(id, settings)?;
+    let device = camera.open()?;
+    let reader = reader::reader(&device)?;
+    let types = reader::native_types(&reader)?;
+    reader::select(&reader, &types, requested)?;
+    if settings.mode_for(id).as_ref() != Some(requested) {
+        settings.save_mode(id, requested.clone())?;
+    }
+    Ok(requested.clone())
 }
 
-pub fn preview_frame(_id: &str, _settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
-    Err("Camera preview is not implemented on Windows yet".to_owned())
+/// Opens the camera in its saved mode, or in the start mode of the
+/// `camera.*` keys. The stored control values are re-applied first when
+/// `camera.reapply_on_open` is true (FR-CAP-007, docs/21 Q-CAP-6).
+fn open(id: &str, settings: &CameraSettingsStore) -> Result<capture::MfSource, String> {
+    let mode = match settings.mode_for(id) {
+        Some(mode) => mode,
+        None => default_mode(id, settings)?,
+    };
+    let session = Session::start()?;
+    let (device, ks) = {
+        let camera = devices::find(id, settings)?;
+        if let Err(error) = settings.refresh_identity(id, &camera.identity) {
+            tracing::warn!(camera = id, %error, "Could not store the camera identity");
+        }
+        let device = camera.open()?;
+        let ks = KsDevice::of(&device.source);
+        (device, ks)
+    };
+    if reapply_on_open(settings) {
+        for (control, error) in ks::reapply(&ks, &settings.saved_controls(id)) {
+            tracing::warn!(camera = id, control, %error, "Could not re-apply a camera control");
+        }
+    }
+    // `session` moves into the source last, so each COM object of this
+    // function is released before COM stops.
+    let source = capture::open(session, device, ks, &mode)?;
+    if settings.mode_for(id).as_ref() != Some(&mode) {
+        settings.save_mode(id, mode)?;
+    }
+    Ok(source)
 }
 
+/// One JPEG frame of the camera for the setup view.
+pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>, String> {
+    let mut source = open(id, settings)?;
+    let format = source.format().clone();
+    for attempt in 1..=8 {
+        let frame = source.next_frame()?;
+        if frame.bytes.is_empty() {
+            tracing::warn!(camera = id, attempt, "Retrying empty camera frame");
+            continue;
+        }
+        let geometry = FrameGeometry {
+            width: format.width,
+            height: format.height,
+            stride: format.stride,
+            fourcc: &format.fourcc,
+            y16_bits: settings.tracking.app.load().camera.y16_bits,
+        };
+        match encode_preview_jpeg(&frame.bytes, &geometry, preview_quality(settings)) {
+            Ok(jpeg) => return Ok(jpeg),
+            Err(error) if error.starts_with("Camera returned an incomplete") => {
+                tracing::warn!(camera = id, attempt, %error, "Retrying incomplete camera frame");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err("Camera did not return a complete frame after eight captures".to_owned())
+}
+
+/// Opens the capture stream of the camera (windows-support design 3).
 pub(super) fn open_source(
-    _id: &str,
-    _settings: &CameraSettingsStore,
+    id: &str,
+    settings: &CameraSettingsStore,
 ) -> Result<Box<dyn FrameSource>, String> {
-    Err("Native camera capture is not implemented on Windows yet".to_owned())
+    open(id, settings).map(|source| Box::new(source) as Box<dyn FrameSource>)
 }
 
 /// The KS controls of the camera (FR-CAP-005). Like the V4L2 adapter, it
@@ -125,3 +216,7 @@ pub fn set_control(
     settings.save_control(id, control_id, read_back.clone())?;
     Ok(read_back)
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
