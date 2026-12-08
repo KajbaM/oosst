@@ -21,8 +21,8 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    # Q-PLAT-2: Windows is deferred; its job reports portability but does not block.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # A failure on Windows blocks the merge, as on Linux (NFR-MAIN-004,
+    # ci-release-process task 4.1).
     # A job takes 35 to 55 minutes. A test hung on 2026-12-03 (run
     # 47220062929) and the job ran until it was cancelled after 55 minutes;
     # without a limit it runs 6 hours.
@@ -55,13 +55,14 @@ jobs:
             echo "Browser install try $try failed or stopped after 8 minutes"
           done
           exit 1
-      - if: runner.os != 'Linux'
-        timeout-minutes: 15
-        run: npx --prefix web playwright install --with-deps chromium
       # Build the station first. The Playwright web server starts it with
       # `cargo run` and waits 120 s only, which a cold build exceeds.
       - run: cargo build -p oosst-station
+      # NFR-PORT-002: on Windows the suite runs on the installed Edge, so
+      # CI tests Chrome (Linux) and Edge (Windows).
       - run: npm --prefix web run e2e
+        env:
+          OOSST_E2E_CHANNEL: ${{ runner.os == 'Windows' && 'msedge' || '' }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
