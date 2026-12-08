@@ -84,7 +84,16 @@ fn list(context: &Context) -> Result<Listed, String> {
         &borrowed,
         &crate::camera::sysfs::sound_cards(std::path::Path::new(crate::camera::sysfs::SYS_ROOT)),
     );
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    let infos = names
+        .iter()
+        .zip(&devices)
+        .map(|(name, device)| AudioInputInfo {
+            name: name.clone(),
+            usb: super::windows_endpoint::input_usb_identity(device, name),
+        })
+        .collect();
+    #[cfg(not(any(target_os = "linux", windows)))]
     let infos = names
         .iter()
         .map(|name| AudioInputInfo {

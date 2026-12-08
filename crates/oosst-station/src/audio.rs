@@ -18,8 +18,12 @@
 //! again every second ([`AudioService::supervise`]), with the same
 //! preference and fallback rules ([`input`]).
 
+#[cfg(any(windows, test))]
+mod endpoint;
 mod envelope_tail;
 mod input;
+#[cfg(windows)]
+mod windows_endpoint;
 
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
