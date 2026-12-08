@@ -5,7 +5,7 @@ One pull request, at or below about 800 changed lines.
 ## 1. CPU time for each thread name (design D4)
 
 - [x] 1.1 Write a unit test for the `/proc` parse of `thread_cpu` with fixed `comm` and `stat` texts (a name with a space and a `)`, a trailing `-N`). Then add `thread_cpu` to `tests/common` and print its table at the end of `tests/soak.rs` and for the window of `tests/cpu.rs`. Verify: the unit test passes; `OOSST_SOAK_SECONDS=120 cargo test --release -p oosst-station --test soak -- --ignored --nocapture` prints the table.
-- [ ] 1.2 Run `tests/cpu.rs` and a 1 h soak on `main` with 1.1 on an idle host. Write the table, the thread count, the aim latency p95 and the resident memory in `openspec/GAPS.md` ("Soak"). Verify: the entry names the commit and the host.
+- [x] 1.2 Run `tests/cpu.rs` and a 1 h soak on `main` with 1.1 on an idle host. Write the table, the thread count, the aim latency p95 and the resident memory in `openspec/GAPS.md` ("Soak"). Verify: the entry names the commit and the host.
 
 ## 2. Fixed runtime and thread names (design D1 to D3)
 
