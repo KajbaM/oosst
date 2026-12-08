@@ -53,6 +53,7 @@ Exit status: 0 when all gates pass, 1 when a gate fails or times out, 2 when no 
 Notes:
 
 - The guests get the committed state only. Commit your change before a VM run. The command tells you when the working tree has uncommitted changes.
+- From a `git worktree`, `vm.sh git-serve` serves the main repository. The guests then test the HEAD commit of the worktree, because the worktree shares its commits and branches with the main repository.
 - Only one run at a time (lock file `~/vms/oosst/test-all.lock`).
 - Each gate has a time limit (`OOSST_GATE_TIMEOUT`, default 5400 s).
 - If port 18080 of the host is in use (for example by the forward of the Windows 10 VM), the host e2e suite uses a free port (`OOSST_E2E_PORT`).
@@ -113,7 +114,7 @@ To start again from a new image: `tools/vm/vm.sh ubuntu stop`, `rm -r ~/vms/ooss
 
 ## USB passthrough
 
-The script passes the USB test camera `0c46:64ab` (video and microphone) to the Windows VMs. While the VM runs, the host cannot use the camera. The Ubuntu VM and `test-all.sh` pass no USB device by default: the simulator is enough for the gates.
+The script passes the USB test cameras `0c46:64ab` and `32e6:9221` (video and microphone; each one when it is connected) to the Windows VMs. While the VM runs, the host cannot use the camera. The Ubuntu VM and `test-all.sh` pass no USB device by default: the simulator is enough for the gates.
 
 QEMU needs write access to the USB device node. Install the udev rule once:
 
@@ -189,6 +190,8 @@ tools/vm/vm.sh win10 stop
 - Ubuntu: the key comes from the cloud-init seed. The remote shell is bash. Read `~/.oosst-env` first for Node and cargo.
 - `vm.sh <os> wait-ssh [seconds]` waits for the key login. Exit status 0: the login works. 2: the VM refuses the key (Windows: run `guest-setup.ps1` again with `vm.sh setup-serve`). 1: no answer.
 - `vm.sh <os> status` tells if the VM runs. `vm.sh <os> stop` pushes the ACPI power button through the QMP socket of QEMU (`~/vms/oosst/<os>/qmp.sock`) and waits for the shutdown (`OOSST_VM_STOP_TIMEOUT`, default 180 s). Then it stops QEMU. A VM that an older `vm.sh` started has no QMP socket: shut it down in the guest.
+- `vm.sh <os> usb-del <vendor:product>` disconnects a passed-through USB device from the running VM, and `vm.sh <os> usb-add <vendor:product>` connects it again (QMP `device_del` and `device_add`). Use them for the unplug tests of the camera and the microphone (FR-CAP-008, E2E-13).
+- `OOSST_VM_AUDIO=hda` adds an Intel HD Audio card with a silent input ("Line In"). Use it for the WASAPI checks when no USB microphone is connected.
 - The host keys of the VMs are in `~/vms/oosst/known_hosts`, not in `~/.ssh/known_hosts`.
 
 An agent with this access is an administrator of the VM. Keep the VMs free of personal data and credentials.

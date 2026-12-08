@@ -1,4 +1,4 @@
-# Gives the logged-in user write access to the USB test camera, so QEMU can
+# Gives the logged-in user write access to the USB test cameras, so QEMU can
 # pass it through to the test VMs (tools/vm/README.md).
 # The number must be below 73: 73-seat-late.rules applies the uaccess tag, so a
 # later rule adds the tag too late and the user gets no access.
@@ -6,3 +6,4 @@
 #          sudo udevadm control --reload-rules && sudo udevadm trigger
 # Add one line for each other device that you pass through.
 SUBSYSTEM=="usb", ATTR{idVendor}=="0c46", ATTR{idProduct}=="64ab", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="32e6", ATTR{idProduct}=="9221", TAG+="uaccess"
