@@ -1,10 +1,15 @@
-//! The actor work and the heap parts of a long session (NFR-REL-002,
-//! OpenSpec change `actor-flush-load`, design D1). The ignored measurement
-//! prints them at 100, 300, 600 and 900 shots.
+//! Periodic writes of the actor (FR-DATA-002, docs/16 §5, OpenSpec change
+//! `actor-flush-load`): a periodic write without a state change is light,
+//! each `FULL_WRITE_EVERY`-th write is full, and a rollback goes back to
+//! the last full write. The ignored measurement gives the actor work and
+//! the heap parts at 900 shots (NFR-REL-002, design D1).
 
+use super::tests::spec;
+use super::tests_runtime::camera_shot;
 use super::*;
 use crate::session_api::default_target;
-use std::path::PathBuf;
+use rusqlite::Connection;
+use std::path::{Path, PathBuf};
 
 /// The camera frame period at 250 fps.
 const FRAME_US: i64 = 4_000;
@@ -22,7 +27,7 @@ fn camera_actor() -> (Actor, Instant) {
     let mut actor = Actor::new(events);
     actor.recording = true;
     actor
-        .new_session(super::tests::spec("flush", &default_target(), "camera"))
+        .new_session(spec("flush", &default_target(), "camera"))
         .expect("session");
     let origin = actor.clock_origin.expect("session clock");
     (actor, origin)
@@ -60,6 +65,208 @@ fn feed_at(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64, x_mm: f
     }
 }
 
+/// `(snapshot now_us, duration_us, last aim chunk end)` of the stored session.
+fn stored(path: &Path, id: &str) -> (i64, i64, i64) {
+    let connection = Connection::open(path).expect("reader");
+    connection
+        .query_row(
+            "SELECT json_extract(snapshot_json,'$.now_us'), duration_us,
+                (SELECT coalesce(max(c.t1_us),0) FROM stream_chunk c JOIN stream s ON s.id=c.stream_id
+                 WHERE s.session_id=session.id AND s.kind='aim.v1')
+            FROM session WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("session row")
+}
+
+/// Samples up to `to_us` after the last shot, so its follow-through ends,
+/// then a full write: the session state is stored and not `dirty`.
+async fn settle(
+    actor: &mut Actor,
+    origin: Instant,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+    from_us: i64,
+    to_us: i64,
+) {
+    feed(actor, origin, from_us, to_us);
+    commit_history(actor, Some(writer), saved)
+        .await
+        .expect("full write");
+}
+
+/// Shots every 4 s from 4 s; each shot is committed as the actor loop does.
+async fn shots(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+    count: usize,
+) -> i64 {
+    let mut t_us = 0;
+    for k in 0..count {
+        t_us = (k as i64 + 1) * 4_000_000;
+        camera_shot(actor, t_us, (k % 5) as f64).expect("shot");
+        commit_history(actor, Some(writer), saved)
+            .await
+            .expect("full write");
+    }
+    t_us
+}
+
+#[tokio::test]
+async fn fr_data_002_periodic_write_without_a_change() {
+    let path = library("light-write");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let mut t_us = shots(&mut actor, &writer, &mut saved, 900).await;
+    settle(
+        &mut actor,
+        origin,
+        &writer,
+        &mut saved,
+        t_us,
+        t_us + 2_000_000,
+    )
+    .await;
+    t_us += 2_000_000;
+    let id = actor.snapshot.session_id.clone().expect("session id");
+    assert_eq!(actor.snapshot.shots.len(), 900);
+    assert!(!actor.dirty);
+    let mut before = stored(&path, &id);
+    let mut full = Vec::new();
+    for write in 1..=20 {
+        feed(&mut actor, origin, t_us, t_us + 1_000_000);
+        t_us += 1_000_000;
+        assert!(
+            !actor.dirty,
+            "write {write}: a sample changed the session state"
+        );
+        periodic_write(&mut actor, Some(&writer), &mut saved)
+            .await
+            .expect("periodic write");
+        let after = stored(&path, &id);
+        assert!(after.1 > before.1, "write {write}: duration_us {after:?}");
+        assert!(
+            after.2 > before.2 && after.2 >= t_us - 2 * FRAME_US,
+            "write {write}: no new aim chunk ({after:?}, clock {t_us})"
+        );
+        if after.0 != before.0 {
+            full.push(write);
+        }
+        before = after;
+    }
+    assert_eq!(full, [10, 20], "writes with snapshot_json");
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
+#[tokio::test]
+async fn fr_data_002_recovered_session_after_a_quiet_period() {
+    let path = library("quiet-recovery");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let mut t_us = shots(&mut actor, &writer, &mut saved, 20).await;
+    settle(
+        &mut actor,
+        origin,
+        &writer,
+        &mut saved,
+        t_us,
+        t_us + 2_000_000,
+    )
+    .await;
+    t_us += 2_000_000;
+    let id = actor.snapshot.session_id.clone().expect("session id");
+    // 9 s without a change, with a periodic write each second.
+    for _ in 0..9 {
+        feed(&mut actor, origin, t_us, t_us + 1_000_000);
+        t_us += 1_000_000;
+        periodic_write(&mut actor, Some(&writer), &mut saved)
+            .await
+            .expect("periodic write");
+    }
+    // The process stops without a last write.
+    drop((writer, store, actor));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("reopen");
+    let connection = Connection::open(&path).expect("reader");
+    let (status, shots): (String, i64) = connection
+        .query_row(
+            "SELECT status,(SELECT count(*) FROM shot WHERE session_id=session.id) FROM session WHERE id=?1",
+            [&id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("session row");
+    assert_eq!(status, "recovered");
+    assert_eq!(shots, 20);
+    let (now_us, duration_us, aim_end_us) = stored(&path, &id);
+    assert!(
+        aim_end_us >= t_us - 2 * FRAME_US,
+        "aim {aim_end_us}, clock {t_us}"
+    );
+    assert!(
+        duration_us >= t_us - 1_000_000,
+        "duration {duration_us}, clock {t_us}"
+    );
+    assert!(
+        now_us >= t_us - 10_000_000,
+        "snapshot {now_us}, clock {t_us}"
+    );
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
+/// NFR-REL-001 with light writes (design D3): a failed full write goes
+/// back to the last full write, which is also the stored state.
+#[tokio::test]
+async fn nfr_rel_001_rollback_after_light_writes_matches_the_stored_session() {
+    let path = library("light-rollback");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let mut t_us = shots(&mut actor, &writer, &mut saved, 3).await;
+    settle(
+        &mut actor,
+        origin,
+        &writer,
+        &mut saved,
+        t_us,
+        t_us + 2_000_000,
+    )
+    .await;
+    t_us += 2_000_000;
+    let id = actor.snapshot.session_id.clone().expect("session id");
+    for _ in 0..2 {
+        feed(&mut actor, origin, t_us, t_us + 1_000_000);
+        t_us += 1_000_000;
+        periodic_write(&mut actor, Some(&writer), &mut saved)
+            .await
+            .expect("periodic write");
+    }
+    assert_eq!(saved.light_writes, 2);
+    camera_shot(&mut actor, t_us + 4_000_000, 1.0).expect("fourth shot");
+    assert_eq!(actor.snapshot.shots.len(), 4);
+    writer.close().await.expect("closed");
+    let error = commit_history(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect_err("closed writer");
+    assert!(error.starts_with("History write failed"), "{error}");
+    let live = serde_json::to_value(&actor.snapshot.shots).expect("live");
+    drop((writer, store));
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("reopen");
+    let stored = writer
+        .stored_snapshot(id)
+        .await
+        .expect("read")
+        .expect("stored session");
+    assert_eq!(live, serde_json::to_value(&stored.shots).expect("stored"));
+    assert_eq!(actor.snapshot.shots.len(), 3);
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 /// Median and p95 in ms of the last 100 values.
 fn stats(values: &[f64]) -> String {
     let mut last: Vec<f64> = values.iter().rev().take(100).copied().collect();
@@ -80,12 +287,15 @@ fn ms(started: Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1000.0
 }
 
-/// The write of the actor loop after a command or a tick: a full write,
-/// after a change and each `storage.stream_flush_ms`.
+/// The write of the actor loop after a command or a tick: full after a
+/// change, else periodic (light or full).
 async fn loop_write(actor: &mut Actor, writer: &history::HistoryWriter, saved: &mut Saved) {
-    commit_history(actor, Some(writer), saved)
-        .await
-        .expect("write");
+    if actor.dirty {
+        commit_history(actor, Some(writer), saved).await
+    } else {
+        periodic_write(actor, Some(writer), saved).await
+    }
+    .expect("write");
 }
 
 /// Design D1 of `actor-flush-load`: the actor work and the heap parts of a
@@ -100,10 +310,7 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
     let path = library("actor-load");
     let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
     let (mut actor, origin) = camera_actor();
-    let mut saved = Saved {
-        snapshot: Snapshot::default(),
-        engine: None,
-    };
+    let mut saved = Saved::default();
     let (mut changed, mut periodic, mut publish, mut shot) = (vec![], vec![], vec![], vec![]);
     let total: usize = std::env::var("OOSST_LOAD_SHOTS")
         .ok()
