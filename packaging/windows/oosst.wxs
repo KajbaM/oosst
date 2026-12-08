@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer of OOSST (NFR-INST-001, ADR-022, distribution-packaging
+  task 3.1). WiX 5 builds it: `cargo xtask package windows`.
+
+  - A per-user install: no administrator rights, the program goes to
+    %LOCALAPPDATA%\Programs\OOSST, and the start menu entries go to the start
+    menu of the user.
+  - The installer does not touch the data of OOSST (%LOCALAPPDATA%\OOSST and
+    %APPDATA%\OOSST). An uninstall keeps the library and the settings.
+  - Each component has a registry value under HKCU as its key path, as Windows
+    Installer needs for a per-user install.
+  - Never change the UpgradeCode: a new version replaces the old version only
+    when the UpgradeCode is the same (xtask test nfr_inst_001_msi_source).
+
+  Variables from xtask: Version (MSI form, for example 0.9.0), SourceDir (the
+  folder of the zip contents), IconFile, and ThirdPartyFile when the notices
+  file exists.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="OOSST" Manufacturer="OOSST project" Version="$(var.Version)"
+           UpgradeCode="1211503C-74C4-47BB-A75D-512982B25F0C" Scope="perUser"
+           Language="1033" Compressed="yes">
+    <SummaryInformation Description="OOSST station" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of OOSST is installed. Uninstall it first." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="OosstIcon" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="OosstIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/KajbaM/oosst" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="OOSST">
+          <Directory Id="ScenarioFolder" Name="scenarios" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MenuFolder" Name="OOSST" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="OOSST">
+      <Component Id="Station" Directory="INSTALLFOLDER" Guid="E535F2AE-FEBB-41C1-A7AD-067FE2E99FF6">
+        <RegistryValue Root="HKCU" Key="Software\OOSST\Installer" Name="Station"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <File Id="StationExe" Source="$(var.SourceDir)\oosst-station.exe" />
+        <File Id="ReadmeTxt" Source="$(var.SourceDir)\README.txt" />
+        <File Id="SimulatorCmd" Source="$(var.SourceDir)\oosst-simulator.cmd" />
+        <File Id="License" Source="$(var.SourceDir)\LICENSE" />
+        <File Id="ReadmeMd" Source="$(var.SourceDir)\README.md" />
+        <File Id="Changelog" Source="$(var.SourceDir)\CHANGELOG.md" />
+        <?ifdef ThirdPartyFile ?>
+        <File Id="ThirdParty" Source="$(var.ThirdPartyFile)" />
+        <?endif ?>
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveUserPrograms" Directory="UserPrograms" On="uninstall" />
+      </Component>
+
+      <Component Id="Scenarios" Directory="ScenarioFolder" Guid="DE4CE83E-5A88-4DFF-8871-FBA10409E5F8">
+        <RegistryValue Root="HKCU" Key="Software\OOSST\Installer" Name="Scenarios"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <File Id="BasicScenario" Source="$(var.SourceDir)\scenarios\basic_ap10.json" />
+        <RemoveFolder Id="RemoveScenarioFolder" On="uninstall" />
+      </Component>
+
+      <Component Id="Shortcuts" Directory="MenuFolder" Guid="A4D1AC83-69D7-49FD-930D-C455943955EB">
+        <RegistryValue Root="HKCU" Key="Software\OOSST\Installer" Name="Shortcuts"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <Shortcut Id="StationShortcut" Name="OOSST"
+                  Description="Start the OOSST station. The browser opens the user interface."
+                  Target="[INSTALLFOLDER]oosst-station.exe" WorkingDirectory="INSTALLFOLDER"
+                  Icon="OosstIcon" />
+        <Shortcut Id="SimulatorShortcut" Name="OOSST simulator"
+                  Description="Start OOSST with the simulated camera and microphone."
+                  Target="[INSTALLFOLDER]oosst-station.exe"
+                  Arguments='--simulate "[INSTALLFOLDER]scenarios\basic_ap10.json"'
+                  WorkingDirectory="INSTALLFOLDER" Icon="OosstIcon" />
+        <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

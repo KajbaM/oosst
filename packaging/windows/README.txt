@@ -1,40 +1,53 @@
 OOSST for Windows (experimental)
 ================================
 
-This zip is an experimental build of OOSST for Windows 10 and Windows 11.
-It runs the station with a simulated camera and microphone.
+This is an experimental build of OOSST for Windows 10 and Windows 11.
+The station works with a USB camera and a microphone, or with a simulated
+camera and microphone. The Windows build is tested less than the Linux
+build. Report problems on the issues page of the project (see below).
 
-What works
-----------
-- The station, and the user interface in your browser.
-- Sessions, shots, History and the library.
-- The simulated camera and microphone.
-
-What does not work yet
-----------------------
-- Cameras. The Windows camera adapter is not done. The station shows no
-  camera.
-- The microphone is not tested on Windows.
-- There is no installer and no start menu entry.
-
-Start OOSST with the simulator
-------------------------------
-1. Extract the zip to a folder.
-2. Double-click oosst-simulator.cmd.
+Install with the msi
+--------------------
+1. Double-click oosst-<version>-windows-x86_64.msi.
    Windows can show "Windows protected your PC", because the files have no
    signature. Click "More info", then click "Run anyway".
-3. The browser opens OOSST. If it does not open, open
+2. The installer needs no administrator rights. It installs OOSST for
+   your Windows user in %LOCALAPPDATA%\Programs\OOSST and adds two entries
+   to the start menu: "OOSST" and "OOSST simulator".
+3. To remove OOSST, open Settings > Apps, select OOSST and click
+   Uninstall. Your data stays (see below).
+
+Use the zip (portable)
+----------------------
+1. Extract the zip to a folder.
+2. Double-click oosst-station.exe to start OOSST with your camera, or
+   oosst-simulator.cmd to start it with the simulated camera and
+   microphone.
+3. To remove OOSST, delete the folder. Your data stays (see below).
+
+Start and stop OOSST
+--------------------
+1. Start OOSST from the start menu, or from the folder of the zip.
+   A console window opens.
+2. The browser opens OOSST. If it does not open, open
    http://127.0.0.1:8080/ in your browser.
-4. An icon in the notification area of the taskbar shows the state of
+3. An icon in the notification area of the taskbar shows the state of
    OOSST: a green ring (ready), a red circle (a session runs), two amber
    bars (the session is paused) or an orange triangle (the camera is
-   lost). Click the icon to open OOSST in the browser. Right-click the
-   icon for the menu.
-5. To stop OOSST, click Quit in the menu of the icon, or close the
+   lost). Windows can hide a new icon behind the arrow "^" of the
+   notification area. Click the icon to open OOSST in the browser.
+   Right-click the icon for the menu.
+4. To stop OOSST, click Quit in the menu of the icon, or close the
    console window.
 
-oosst-station.exe without options starts the station without the
-simulator. Run "oosst-station.exe --help" in a terminal for the options.
+oosst-station.exe --help in a terminal shows the options.
+
+Camera and microphone
+---------------------
+- OOSST uses USB cameras through Media Foundation. In Settings, the
+  Camera setup section shows the camera, its modes and its controls.
+- When the camera has a microphone, OOSST selects that microphone
+  automatically. In Settings, the microphone section shows the inputs.
 
 Where OOSST keeps your data
 ---------------------------
@@ -44,7 +57,8 @@ Where OOSST keeps your data
   oosst-station.exe. OOSST then keeps all data in the folder "data"
   beside the executable.
 
-To remove OOSST, delete the folder. Your data stays in the folders above.
+An uninstall does not delete these folders. To delete your data too,
+delete them.
 
 Report problems on the issues page of the project:
 https://github.com/KajbaM/oosst/issues

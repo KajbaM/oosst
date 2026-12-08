@@ -25,6 +25,8 @@ $packages = @(
     # runner has LLVM already. bindgen 0.71 makes opaque structs with
     # libclang 22 or newer, so keep the version of the Linux host (18).
     @{ Id = 'LLVM.LLVM'; Version = '18.1.8' },
+    # The .NET SDK runs WiX 5, which builds the msi (ADR-022).
+    @{ Id = 'Microsoft.DotNet.SDK.8' },
     @{ Id = 'Microsoft.VisualStudio.2022.BuildTools';
        Override = '--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended' }
 )
@@ -46,7 +48,12 @@ $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'
 # Make the new tools visible in this session.
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
             [Environment]::GetEnvironmentVariable('Path', 'User') + ';' +
-            "$env:USERPROFILE\.cargo\bin"
+            "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\.dotnet\tools"
+
+# WiX 5 for `cargo xtask package windows` (the version of release.yml).
+if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
+    & dotnet tool install --global wix --version 5.0.2
+}
 
 # SSH access from the host (`vm.sh <os> ssh`, also for agents). The port
 # forward of vm.sh listens on the loopback address of the host only. Key

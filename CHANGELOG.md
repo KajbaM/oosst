@@ -9,6 +9,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - Cameras on Windows (experimental): the Media Foundation adapter lists USB cameras with a stable id, finds a connected camera without an open of the device, reads and writes the KS camera controls, reports and selects the modes, and captures frames for sessions and the setup view with the asynchronous source reader. Tested on Windows 10 only.
 - Microphones on Windows: the station reads the USB identity of each input from the device tree, so the automatic microphone selection finds the camera's microphone by its USB vendor and product id, as on Linux (FR-CAP-009). Before, only a match of the camera name in the input name was possible.
 - Status icon on Windows (NFR-INST-002): an icon in the notification area of the taskbar shows the station state (Ready, Session runs, Session paused, Camera lost). A click opens the UI, and the right-click menu gives Open UI and Quit. `--no-tray` and `OOSST_NO_TRAY=1` disable it, as on Linux.
+- Windows installer (NFR-INST-001): the release has `oosst-<version>-windows-x86_64.msi`. It installs OOSST for the current user without administrator rights, in `%LOCALAPPDATA%\Programs\OOSST`, with the start menu entries "OOSST" and "OOSST simulator". An uninstall keeps the library and the settings. The Windows README and the install page of the user guide describe the camera, the microphone, the tray icon and the msi.
 
 ### Changed
 
