@@ -131,6 +131,7 @@ The `08` §9 budgets apply to the reference laptop (i5-8250U). `cargo xtask benc
 | ID | Item | Default | Status |
 |---|---|---|---|
 | A-PERF-1 | Calibration-kernel time on the reference laptop, T_ref (`T_REF_CALIB_US` in `xtask/src/bench.rs`) | **360 µs, estimated:** 195 µs measured on an Intel Core Ultra 7 155H performance core (pinned, 2026-11-05), × 1.85, the approximate single-thread performance ratio of the 155H to the i5-8250U in public aggregates (Geekbench 6, Cinebench R23 and PassMark single thread all give ≈ 1.8–1.9). The stage/kernel time ratios were stable within ±15 % across this machine's P-, E- and LP-E-cores, which supports a single factor. Override with `OOSST_BENCH_REF_CALIB_US` or `OOSST_BENCH_FACTOR`. | Replace by a measurement on the reference laptop (M6 release checklist) |
+| Q-PERF-2 | Number of runtime worker threads of the station (NFR-PERF-009, ADR-020) | **4**, a constant (`RUNTIME_WORKERS`). The runtime work was about 0.14 of one core at 250 fps with two clients (2026-12-08). The soak with 2 and with 4 workers decides if 2 are enough (`runtime-threads` task 3.1). | Verify |
 
 ## 7. Device handling defaults (M6)
 

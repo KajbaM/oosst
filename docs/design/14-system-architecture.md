@@ -68,7 +68,25 @@ This document describes the system's components, runtime structure, data flows, 
 | **T5 session actor** | Normal-high | Single writer. Applies AimSamples, SoundCandidates, Commands and Timer ticks to the session state. Decides shots (gates need vision context); interpolates positions; scores; computes metrics; manages episodes, phases and timers; emits events. | `SessionInbox` (MPSC, bounded 4096) → `Hub` events + `StorageQueue` ops |
 | **T6 storage** | Normal | SQLite transactions: shots and commands **immediately** (then an acknowledgement to the actor); events and small rows within ≤ 250 ms; stream chunks every `storage.stream_flush_ms` (default 1000 ms) | `StorageQueue` → SQLite (WAL) |
 | **T7 preview** | Low | Only while subscribed: downscale + JPEG-encode the latest luma at ≤ 25 fps | Preview slot → `Hub.preview` |
-| **Tokio pool** | Normal | HTTP, WebSocket and per-client sender tasks; REST queries use a read-only SQLite connection pool | `Hub` → clients; client commands → `SessionInbox` |
+| **Tokio pool** | Normal | 4 worker threads (ADR-020) and a blocking pool. HTTP, WebSocket and per-client sender tasks; REST queries use a read-only SQLite connection pool | `Hub` → clients; client commands → `SessionInbox` |
+
+Thread names (NFR-PERF-009). Each thread that the station starts has a name of at most 15 bytes, so a tool and the soak can show the CPU time of each part. A `std::thread::spawn` without a name fails clippy (`clippy.toml`).
+
+| Name | Thread |
+|---|---|
+| `oosst-station` | Main thread; runs the station in `block_on` |
+| `oosst-rt` | Runtime worker threads (4) and the blocking pool |
+| `cam-capture` | Camera capture (T1) of a session. The capture of a preview without a session runs on a blocking pool thread (`oosst-rt`) |
+| `cam-vision` | Vision (T2) |
+| `cam-preview` | Preview and debug output (T7) |
+| `camera-exposure` | V4L2 exposure control |
+| `audio-worker` | Audio DSP (T4) |
+| `history-writer` | SQLite writer (T6) |
+| `mdns-events` | mDNS events |
+| `sim-camera`, `sim-render-N` | Simulated camera |
+| `sim-mic`, `sim-mic-play` | Simulated microphone |
+
+The audio callback thread (T3) and the threads of other libraries have the names that their library gives.
 
 Rules:
 - The SessionInbox is bounded. If it fills (pathological), AimSamples are dropped and counted. **SoundCandidates and Commands are never dropped.** They use a separate reserved capacity.

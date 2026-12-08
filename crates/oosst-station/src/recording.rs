@@ -701,26 +701,31 @@ mod tests {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let producer = {
             let (tap, stop) = (std::sync::Arc::clone(&tap), std::sync::Arc::clone(&stop));
-            std::thread::spawn(move || {
-                // Noise does not compress, so each frame costs the writer time.
-                let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-                let bytes: Vec<u8> = (0..640 * 480)
-                    .map(|_| {
-                        state ^= state << 13;
-                        state ^= state >> 7;
-                        state ^= state << 17;
-                        state as u8
-                    })
-                    .collect();
-                let started = Instant::now();
-                let mut seq = 0;
-                while !stop.load(Ordering::Relaxed) && started.elapsed() < Duration::from_secs(6) {
-                    let mut frame = record(seq);
-                    frame.bytes.clone_from(&bytes);
-                    tap.push_frame(started, frame);
-                    seq += 1;
-                }
-            })
+            std::thread::Builder::new()
+                .name("test-producer".to_owned())
+                .spawn(move || {
+                    // Noise does not compress, so each frame costs the writer time.
+                    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+                    let bytes: Vec<u8> = (0..640 * 480)
+                        .map(|_| {
+                            state ^= state << 13;
+                            state ^= state >> 7;
+                            state ^= state << 17;
+                            state as u8
+                        })
+                        .collect();
+                    let started = Instant::now();
+                    let mut seq = 0;
+                    while !stop.load(Ordering::Relaxed)
+                        && started.elapsed() < Duration::from_secs(6)
+                    {
+                        let mut frame = record(seq);
+                        frame.bytes.clone_from(&bytes);
+                        tap.push_frame(started, frame);
+                        seq += 1;
+                    }
+                })
+                .expect("producer thread")
         };
         let started = Instant::now();
         let manifest = write_dataset(

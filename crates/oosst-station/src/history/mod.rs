@@ -361,18 +361,21 @@ impl HistoryWriter {
         let (sender, mut receiver) = mpsc::channel::<WriteRequest>(128);
         let stats = Arc::new(HistoryStats::default());
         let thread_stats = Arc::clone(&stats);
-        std::thread::spawn(move || {
-            while let Some(request) = receiver.blocking_recv() {
-                let result = match &request.op {
-                    Op::Save(save) if !save.snapshot.shots.is_empty() => {
-                        Err("test storage failure".to_owned())
-                    }
-                    _ => Ok(Value::Null),
-                };
-                thread_stats.record(&result);
-                let _ = request.reply.send(result);
-            }
-        });
+        std::thread::Builder::new()
+            .name("history-writer".to_owned())
+            .spawn(move || {
+                while let Some(request) = receiver.blocking_recv() {
+                    let result = match &request.op {
+                        Op::Save(save) if !save.snapshot.shots.is_empty() => {
+                            Err("test storage failure".to_owned())
+                        }
+                        _ => Ok(Value::Null),
+                    };
+                    thread_stats.record(&result);
+                    let _ = request.reply.send(result);
+                }
+            })
+            .expect("test History writer thread");
         Self { sender, stats }
     }
 
@@ -967,37 +970,40 @@ impl HistoryStore {
             stats: Arc::clone(&stats),
         };
         let thread_stats = Arc::clone(&stats);
-        std::thread::spawn(move || loop {
-            let request = match receiver.try_recv() {
-                Ok(request) => request,
-                Err(mpsc::error::TryRecvError::Empty) => {
-                    if let Some(id) = stale.pop() {
-                        let control_ms = oosst_core::metrics::default_control_ms();
-                        if let Err(message) = writer.handle(&Op::Recompute {
-                            id: id.clone(),
-                            control_ms,
-                        }) {
-                            tracing::warn!(%id, %message, "recompute at startup failed");
+        std::thread::Builder::new()
+            .name("history-writer".to_owned())
+            .spawn(move || loop {
+                let request = match receiver.try_recv() {
+                    Ok(request) => request,
+                    Err(mpsc::error::TryRecvError::Empty) => {
+                        if let Some(id) = stale.pop() {
+                            let control_ms = oosst_core::metrics::default_control_ms();
+                            if let Err(message) = writer.handle(&Op::Recompute {
+                                id: id.clone(),
+                                control_ms,
+                            }) {
+                                tracing::warn!(%id, %message, "recompute at startup failed");
+                            }
+                            continue;
                         }
-                        continue;
+                        match receiver.blocking_recv() {
+                            Some(request) => request,
+                            None => break,
+                        }
                     }
-                    match receiver.blocking_recv() {
-                        Some(request) => request,
-                        None => break,
-                    }
+                    Err(mpsc::error::TryRecvError::Disconnected) => break,
+                };
+                if matches!(request.op, Op::Close) {
+                    let result = writer.close();
+                    thread_stats.record(&result);
+                    let _ = request.reply.send(result);
+                    break;
                 }
-                Err(mpsc::error::TryRecvError::Disconnected) => break,
-            };
-            if matches!(request.op, Op::Close) {
-                let result = writer.close();
+                let result = writer.handle(&request.op);
                 thread_stats.record(&result);
                 let _ = request.reply.send(result);
-                break;
-            }
-            let result = writer.handle(&request.op);
-            thread_stats.record(&result);
-            let _ = request.reply.send(result);
-        });
+            })
+            .map_err(|error| format!("Could not start the History writer: {error}"))?;
         let writer = HistoryWriter { sender, stats };
         Ok((
             Arc::new(Self {

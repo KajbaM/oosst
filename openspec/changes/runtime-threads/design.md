@@ -6,7 +6,7 @@ See proposal.md, "Why", for the problem. The current code:
 
 - `main.rs` uses `#[tokio::main]`. Tokio then starts one worker thread for each processor core, plus a blocking pool of up to 512 threads that stop after 10 s without work. All runtime threads have the name `tokio-rt-worker`.
 - The station starts these threads with `std::thread::spawn`, without a name:
-  - the camera pipeline (`camera/platform.rs`; capture and vision, T1 and T2 of docs/14 §3);
+  - the camera pipeline (`camera/platform.rs`; capture, T1 of docs/14 §3); its vision (T2) and preview (T7) threads are scoped threads of it and get its name;
   - the audio worker (`audio.rs`; T4);
   - the History writer (`history/mod.rs`; T6);
   - the simulated microphone (`sim/microphone.rs`, two threads).
@@ -66,7 +66,9 @@ Each thread that the station starts uses `std::thread::Builder::new().name(...)`
 |---|---|---|
 | `oosst-station` | main thread (`block_on`) | - |
 | `oosst-rt` | runtime workers and blocking pool | Tokio pool |
-| `cam-pipeline` | camera capture and vision | T1, T2 |
+| `cam-capture` | camera capture of a session (a preview without a session captures on the blocking pool) | T1 |
+| `cam-vision` | vision | T2 |
+| `cam-preview` | preview and debug output | T7 |
 | `camera-exposure` | V4L2 exposure control (exists) | - |
 | `audio-worker` | audio DSP | T4 |
 | `history-writer` | SQLite writer | T6 |

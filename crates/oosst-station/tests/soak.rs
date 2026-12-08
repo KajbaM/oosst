@@ -16,6 +16,9 @@
 //! `OOSST_SOAK_SECONDS=7200 cargo test --release -p oosst-station --test soak -- --ignored`.
 
 mod common;
+#[cfg(target_os = "linux")]
+#[path = "common/threads.rs"]
+mod threads;
 
 use common::{json_request, start};
 use futures_util::{SinkExt, StreamExt};
@@ -191,6 +194,16 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     let delivered = simulator["camera"]["frames_delivered"]
         .as_u64()
         .unwrap_or(0);
+    // NFR-PERF-009: the CPU time of each thread kind since the start.
+    #[cfg(target_os = "linux")]
+    eprintln!(
+        "soak CPU for each thread kind over {} s:\n{}",
+        session_started.elapsed().as_secs(),
+        threads::table(
+            &threads::thread_cpu(pid),
+            session_started.elapsed().as_secs_f64()
+        )
+    );
     eprintln!(
         "soak {seconds} s: rss {rss_start} → {rss_end} kB, p95 {p95_start:.2} → {p95_end:.2} ms (max {p95_max:.2}), drops {drops}, camera late {late} of {}",
         late + delivered
