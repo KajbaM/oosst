@@ -213,6 +213,29 @@ mod tests {
         ] {
             assert!(ci.contains(gate), "the test job does not {gate}");
         }
+        // A Windows failure blocks the merge (ci-release-process 4.1): no
+        // job continues on an error.
+        assert!(!ci.contains("continue-on-error"), "a CI job does not block");
+    }
+
+    #[test]
+    fn nfr_port_002_the_windows_ci_job_runs_the_playwright_suite_on_edge() {
+        let root = crate::workspace_root();
+        let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci.yml");
+        assert!(
+            ci.contains("OOSST_E2E_CHANNEL: ${{ runner.os == 'Windows' && 'msedge' || '' }}"),
+            "the Windows e2e does not use Edge"
+        );
+        let config = std::fs::read_to_string(root.join("web/playwright.config.ts"))
+            .expect("playwright config");
+        assert!(
+            config.contains("process.env.OOSST_E2E_CHANNEL"),
+            "the Playwright config does not read OOSST_E2E_CHANNEL"
+        );
+        assert!(
+            config.contains("...devices['Desktop Chrome'], channel"),
+            "the Playwright projects do not use the channel"
+        );
     }
 
     #[test]

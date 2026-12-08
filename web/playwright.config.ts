@@ -11,6 +11,10 @@ process.env.OOSST_NO_TRAY = '1';
 const fixtureId = randomUUID();
 // OOSST_E2E_PORT lets several checkouts run the suite at the same time.
 const port = process.env.OOSST_E2E_PORT ?? '18080';
+// OOSST_E2E_CHANNEL selects an installed browser, for example `msedge`
+// (NFR-PORT-002; the Windows CI job). Without it, the tests use the
+// Chromium of Playwright.
+const channel = process.env.OOSST_E2E_CHANNEL || undefined;
 const fixtureSettings = join(tmpdir(), `oosst-e2e-${fixtureId}.json`);
 const userSettings =
   process.env.OOSST_SETTINGS_PATH ??
@@ -26,7 +30,7 @@ export default defineConfig({
   // The `github` reporter adds the failed and the flaky tests to the
   // summary of the workflow run.
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
-  use: { baseURL: `http://127.0.0.1:${port}`, ...devices['Desktop Chrome'] },
+  use: { baseURL: `http://127.0.0.1:${port}`, ...devices['Desktop Chrome'], channel },
   // All tests share one station. The equipment test changes the current
   // equipment profile, which holds equipment-scoped settings that other
   // tests read. It runs only after all other tests are complete.
