@@ -309,6 +309,13 @@ Chunk duration target: 1 s, or ≤ 512 records for irregular streams. The writer
 
 Crash safety (§1.3): the station writes the open chunk at every commit, under its final `chunk_index`, and replaces it until the chunk closes. The session actor commits at least every `storage.stream_flush_ms` (default 1000 ms). A crash therefore loses only the samples after the last commit.
 
+The session actor has two kinds of write (FR-DATA-002, OpenSpec change `actor-flush-load`):
+
+- **Full write:** the session snapshot (`snapshot_json`), the rows that changed, the new samples and the new attachments. The actor makes a full write after each change of the session state (a shot, an edit, a lifecycle change, a sound event, an episode end), and each tenth periodic write.
+- **Light write:** the new samples of the open chunks, `duration_us` and `updated_utc` only. The actor makes a light write when `storage.stream_flush_ms` has passed and the state did not change since the last full write. Its cost does not grow with the number of shots.
+
+A recovered session therefore has all shots and samples up to the last write, and its snapshot is at most 10 × `storage.stream_flush_ms` old in the fields that change without a state change (clock, timer, aiming state). After a failed write, the actor goes back to the state of the last full write, which is also the stored state.
+
 The chunk duration target is `storage.chunk_target_ms`. The writer closes a chunk before the first record that is at least the target after the chunk's `t0_us`, or when an irregular or CBOR chunk holds 512 records, whichever comes first (Q-DATA-3). Compression is applied to the payload only, never to the header: the pure core (`oosst-core::stream`) encodes and decodes uncompressed payloads, and the station storage adapter compresses with zstd when `storage.compress = zstd`, sets flag bit 0 and stores `codec = zstd`. Readers decompress, clear the bit and decode. Readers reject unknown versions, unknown flag bits and a non-zero reserved field with a clear error (NFR-DATA-002).
 
 ### 5.2 Layouts

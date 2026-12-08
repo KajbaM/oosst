@@ -130,10 +130,7 @@ async fn fr_mod_007_history_summary_keeps_the_conformity_reasons() {
         .action("timer.extend", &json!({"seconds": 10}))
         .expect("extend");
     act(&mut actor, "session.end").expect("end");
-    let mut saved = Saved {
-        snapshot: Snapshot::default(),
-        engine: None,
-    };
+    let mut saved = Saved::default();
     commit_history(&mut actor, Some(&writer), &mut saved)
         .await
         .expect("saved");

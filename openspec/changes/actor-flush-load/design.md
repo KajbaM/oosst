@@ -49,11 +49,17 @@ The actor keeps `writes_since_full: u32`. After a command or tick:
 - not `dirty`, flush time passed, `periodic_save_due()`, and `writes_since_full + 1 < 10`: light write. `writes_since_full += 1`.
 - not `dirty`, flush time passed, `periodic_save_due()`, and `writes_since_full + 1 = 10`: full commit. `writes_since_full = 0`.
 
-A light write sends a new `Op::Flush` with the new aim points, the streams, the snippets, the calibration events, `duration_us` and the session id. The writer stores them in one transaction as `save` does now (`aim.write`, `streams.write`, snippet and calibration event inserts) and runs `UPDATE session SET duration_us=?, updated_utc=now`. It does not serialize the snapshot and it does not run `rows::sync`. On a failure the actor puts the rows back into its pending lists and runs the same rollback as now.
+A light write is a `SaveRequest` with `light: Some(LightWrite { duration_us })`, the new aim points and the stream records. Its snapshot is the `Arc` of the last full write, without a copy; the aim and stream writers read only its session id, input mode and status, which a light write never changes. The writer (`save_light`) stores the samples in one transaction (`aim.write`, `streams.write`) and runs `UPDATE session SET duration_us=?, updated_utc=now`. It does not serialize the snapshot and it does not run `rows::sync`. On a failure the actor puts the samples back into its pending lists and runs the same rollback as a full write.
 
 The factor 10 is a constant (`FULL_WRITE_EVERY`), not a setting. The recovered snapshot is then at most 10 × `storage.stream_flush_ms` old. docs/21 gets an open question if it must be a setting.
 
-Pending shifts, deletes and profiles always come with `dirty`, so a light write never has them. The light write asserts this in debug builds.
+A light write also needs: no pending shift, delete, profile, snippet or calibration event, the same session id, input mode and status as the last full write. Snippets update `sound_event` rows, and only a full write stores these rows. The writer asserts in debug builds that a light request has no shift, snippet or calibration event.
+
+Audit of the snapshot changes (task 2.1, 2026-12-08):
+
+- These call `mark_changed`, so the next write is full: a shot and each shot change, a sound event (also a rejected decision), the end of an episode, each effect of the session engine (status, phase, audit, target swap start and end), a stored or capped snippet, a session warning, a correction and a zero change.
+- These change without `mark_changed`: `now_us`, `elapsed_us`, `timer`, `summary`, `actions`, `aiming_state`, `current_episode_id`, `phase_accepts_shots`, the target swap countdown (`sync_swap`) and `snippets_dropped`. `sync_snapshot` derives all of them from the engine and the episode tracker, except `snippets_dropped`, which is a diagnostic count. A crash can lose at most 10 s of them. `duration_us` stays current, because each light write stores it.
+- Each episode end is a full write. If the measurement shows that episode ends make most writes full, a later change can store the episode rows in the light write.
 
 Alternatives:
 

@@ -535,10 +535,7 @@ async fn fr_mod_005_stored_session_keeps_the_preset_that_the_engine_runs() {
                 .await
                 .expect("changed");
         }
-        let mut saved = Saved {
-            snapshot: Snapshot::default(),
-            engine: None,
-        };
+        let mut saved = Saved::default();
         commit_history(&mut actor, Some(&writer), &mut saved)
             .await
             .expect("saved");

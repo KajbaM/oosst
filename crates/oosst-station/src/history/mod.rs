@@ -137,7 +137,9 @@ pub struct StreamRecords {
 
 /// One commit of the session actor (NFR-REL-001).
 pub struct SaveRequest {
-    pub snapshot: Snapshot,
+    /// Shared with the rollback state of the actor: one copy for each
+    /// commit (OpenSpec change `actor-flush-load`, design D3).
+    pub snapshot: Arc<Snapshot>,
     pub points: Vec<RecordedPoint>,
     pub shifts: Vec<SampleShift>,
     pub extra: Extra,
@@ -153,13 +155,24 @@ pub struct SaveRequest {
     /// (FR-MOD-005). The first save writes it to `mode_preset_json`.
     /// `None` takes the built-in preset `snapshot.preset_id`.
     pub preset_json: Option<String>,
+    /// A light periodic write (FR-DATA-002, docs/16 §5): only the new
+    /// stream samples and the session duration. `None` is a full write.
+    pub light: Option<LightWrite>,
+}
+
+/// The session values of a light periodic write (FR-DATA-002). The
+/// snapshot of its request is the snapshot of the last full write.
+#[derive(Clone, Copy, Debug)]
+pub struct LightWrite {
+    /// The active session time, for `session.duration_us`.
+    pub duration_us: i64,
 }
 
 impl SaveRequest {
     #[cfg(test)]
     pub fn new(snapshot: Snapshot) -> Self {
         Self {
-            snapshot,
+            snapshot: Arc::new(snapshot),
             points: Vec::new(),
             shifts: Vec::new(),
             extra: Extra::default(),
@@ -169,6 +182,7 @@ impl SaveRequest {
             streams: StreamRecords::default(),
             settings: Arc::new(Settings::default()),
             preset_json: None,
+            light: None,
         }
     }
 }
@@ -1433,7 +1447,10 @@ fn delete(connection: &mut Connection, id: &str) -> Result<(), String> {
 }
 
 fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
-    let snapshot = &request.snapshot;
+    if let Some(light) = request.light {
+        return save_light(writer, request, light);
+    }
+    let snapshot = &*request.snapshot;
     let Some(id) = snapshot.session_id.as_ref() else {
         return Ok(());
     };
@@ -1564,6 +1581,36 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     for snippet in &request.snippets {
         rows::insert_snippet(&transaction, id, snippet)?;
     }
+    transaction.commit().map_err(error)
+}
+
+/// The light periodic write (FR-DATA-002, docs/16 §5): the new stream
+/// samples, `duration_us` and `updated_utc` in one transaction. It does not
+/// write `snapshot_json` or the rows of the snapshot. The actor sends it
+/// only when the session state did not change since its last full write,
+/// so the request has no shift, snippet or calibration event.
+fn save_light(writer: &mut Writer, request: &SaveRequest, light: LightWrite) -> Result<(), String> {
+    debug_assert!(
+        request.shifts.is_empty()
+            && request.snippets.is_empty()
+            && request.calibration_events.is_empty(),
+        "a light write carries only stream samples"
+    );
+    let Some(id) = request.snapshot.session_id.as_ref() else {
+        return Ok(());
+    };
+    let transaction = writer.connection.transaction().map_err(error)?;
+    writer.aim.write(&transaction, request)?;
+    writer.streams.write(&transaction, request)?;
+    transaction
+        .execute(
+            &format!(
+                "UPDATE session SET duration_us=?2,updated_utc={now} WHERE id=?1",
+                now = schema::NOW_UTC
+            ),
+            params![id, light.duration_us],
+        )
+        .map_err(error)?;
     transaction.commit().map_err(error)
 }
 
