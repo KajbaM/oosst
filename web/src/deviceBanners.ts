@@ -6,6 +6,8 @@ import { t } from './i18n';
  * Device banners of a live camera session (FR-CAP-008, FR-CAP-012,
  * NFR-REL-003, docs/14 §10). The station detects a lost device and opens
  * it again by itself; the banner shows the reason and that it reconnects.
+ * The station stops the session capture while the session is paused, so a
+ * paused session gets no "no frames" banner and no frame rate warning.
  */
 export type DeviceBanner = Omit<Banner, 'action'>;
 
@@ -19,7 +21,11 @@ function reconnecting(retries: number): string {
   return retries > 0 ? t('banners.reconnectingAttempt', { value: retries + 1 }) : t('banners.reconnecting');
 }
 
-export function deviceBanners(doc: StationDiagnostics, cameraStalled: boolean): DeviceBanner[] {
+export function deviceBanners(
+  doc: StationDiagnostics,
+  cameraStalled: boolean,
+  paused: boolean,
+): DeviceBanner[] {
   const banners: DeviceBanner[] = [];
   const performance = doc.camera.performance;
   const cameraLink = doc.camera.link;
@@ -32,6 +38,8 @@ export function deviceBanners(doc: StationDiagnostics, cameraStalled: boolean): 
       tone: 'error',
       text: t('banners.cameraLostPauseSession', { reason, reconnecting: reconnecting(cameraLink.retries) }),
     });
+  } else if (paused) {
+    // No capture runs during a pause (FR-CAP-008); the camera is not lost.
   } else if (!performance?.running || cameraStalled) {
     banners.push({
       id: 'camera',

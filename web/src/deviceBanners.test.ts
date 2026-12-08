@@ -47,13 +47,13 @@ function doc(): StationDiagnostics {
 
 describe('FR-CAP-008 device loss banners', () => {
   it('shows no banner while both devices deliver data', () => {
-    expect(deviceBanners(doc(), false)).toEqual([]);
+    expect(deviceBanners(doc(), false, false)).toEqual([]);
   });
 
   it('NFR-USA-005 shows the camera loss reason and that the station reconnects', () => {
     const value = doc();
     value.camera.link = link('lost', 'Camera disconnected: the device node is gone', 2);
-    expect(deviceBanners(value, false)).toEqual([
+    expect(deviceBanners(value, false, false)).toEqual([
       {
         id: 'camera',
         tone: 'error',
@@ -73,7 +73,7 @@ describe('FR-CAP-008 device loss banners', () => {
       error: 'Microphone lost: no audio for 500 ms',
       link: link('lost', 'Microphone lost: no audio for 500 ms'),
     };
-    const banners = deviceBanners(value, false);
+    const banners = deviceBanners(value, false, false);
     expect(banners).toHaveLength(1);
     expect(banners[0].text).toBe(
       'Microphone lost: no audio for 500 ms. Reconnecting… No shots are detected.',
@@ -81,6 +81,27 @@ describe('FR-CAP-008 device loss banners', () => {
     expect(audioHealth(value).health).toBe('error');
     expect(lossReason('Camera lost: no frame for 800 ms', 'Camera lost:')).toBe('no frame for 800 ms');
     expect(lossReason(null, 'Camera lost:')).toBe('');
+  });
+
+  it('fr_cap_008 shows no camera banner while a paused session has stopped the capture', () => {
+    const value = doc();
+    value.camera.performance = { ...performance, running: false, rate: undefined };
+    value.camera.link = link('idle');
+    expect(deviceBanners(value, true, true)).toEqual([]);
+    expect(deviceBanners(value, true, false).map((banner) => banner.id)).toEqual(['camera']);
+
+    value.camera.link = link('lost', 'Camera disconnected: the device node is gone');
+    value.audio = { running: false, link: link('lost', 'Microphone lost: no audio for 500 ms') };
+    expect(deviceBanners(value, true, true).map((banner) => banner.id)).toEqual(['camera', 'microphone']);
+  });
+
+  it('fr_cap_012 shows no frame rate warning while the session is paused', () => {
+    const value = doc();
+    value.camera.performance = {
+      ...performance,
+      rate: { requested_fps: 50, delivered_fps: 25.0, delivered_pct: 50, warn_pct: 95, low: true },
+    };
+    expect(deviceBanners(value, false, true)).toEqual([]);
   });
 
   it('warns when the selected camera is disconnected and no capture runs', () => {
@@ -97,7 +118,7 @@ describe('FR-CAP-012 low delivered frame rate', () => {
       ...performance,
       rate: { requested_fps: 50, delivered_fps: 25.0, delivered_pct: 50, warn_pct: 95, low: true },
     };
-    expect(deviceBanners(value, false)).toEqual([
+    expect(deviceBanners(value, false, false)).toEqual([
       {
         id: 'camera-rate',
         tone: 'warn',
