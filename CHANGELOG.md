@@ -7,6 +7,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 ### Added
 
 - Cameras on Windows (experimental): the Media Foundation adapter lists USB cameras with a stable id, finds a connected camera without an open of the device, reads and writes the KS camera controls, reports and selects the modes, and captures frames for sessions and the setup view with the asynchronous source reader. Tested on Windows 10 only.
+- Microphones on Windows: the station reads the USB identity of each input from the device tree, so the automatic microphone selection finds the camera's microphone by its USB vendor and product id, as on Linux (FR-CAP-009). Before, only a match of the camera name in the input name was possible.
 
 ### Changed
 

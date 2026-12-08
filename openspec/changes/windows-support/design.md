@@ -70,7 +70,9 @@ The `windows` crate is large, so the station enables only the needed features. `
 ### 6. Audio (WASAPI through miniaudio)
 
 - No new adapter. miniaudio selects WASAPI on Windows. The task verifies the shared-mode period, the stop callback, the 500 ms loss rule and the 1 s reopen on a real microphone.
-- `list` on Windows has no USB information for an input today. The camera microphone preference (docs/21 Q-AUD-1) needs it. The adapter reads the container id of the audio endpoint and the camera device with the configuration manager and matches them. This is a later task if the name match is enough on the test devices.
+- The camera microphone preference (docs/21 Q-AUD-1) needs the USB identity of each input, as on Linux. A name match alone is not sufficient: Windows often names the input of a camera "Microphone (USB Audio Device)", without the product name of the camera.
+- The adapter reads the WASAPI endpoint id of each input from the miniaudio device id. The device instance id of the endpoint is `SWD\MMDEVAPI\<endpoint id>`. The configuration manager (`CM_Locate_DevNodeW`, `CM_Get_Parent`, `CM_Get_Device_IDW`) gives the chain of parents. The first `USB\VID_…&PID_…` parent gives the vendor id and product id. A parent that is not composite gives the serial number. The core rule `camera_microphone` then matches the input and the camera by vendor id and product id, as on Linux (`audio/endpoint.rs`, Linux tests; `audio/windows_endpoint.rs`).
+- The device identity has no container id field. The parent chain gives the same result for a USB camera and needs no change of the stored identity (A12). Change of 2026-12-08: before, this decision used the container id.
 
 ### 7. Folders
 

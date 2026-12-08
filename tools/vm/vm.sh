@@ -38,6 +38,9 @@
 #                     connected; default Ubuntu: none). Empty: no
 #                     passthrough.
 #   OOSST_VM_NET      user (default) or none (for a local-account install)
+#   OOSST_VM_AUDIO    hda: add an Intel HD Audio card with an input and an
+#                     output (no host sound), for the WASAPI checks without
+#                     a USB microphone. Default: no sound card.
 #   OOSST_VM_DISPLAY  QEMU display (default: gtk). spice-app adds the
 #                     shared clipboard (needs virt-viewer on the host).
 #                     none starts the VM without a window (for agents).
@@ -324,6 +327,12 @@ run_vm() {
   [[ $os == win11 ]] && start_tpm
   local qemu_usb=()
   [[ -n $usb ]] && usb_args
+  if [[ ${OOSST_VM_AUDIO:-} == hda ]]; then
+    # The guest sees "Line In" and "Speakers (High Definition Audio
+    # Device)". The input gives silence.
+    args+=(-audiodev none,id=snd0 -device ich9-intel-hda
+           -device hda-duplex,audiodev=snd0)
+  fi
   exec qemu-system-x86_64 "${args[@]}" "${tpm_args[@]}" "${qemu_usb[@]}"
 }
 
