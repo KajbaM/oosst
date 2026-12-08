@@ -490,3 +490,32 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - The window is a top-level window, not a message-only window, because only a top-level window gets the `TaskbarCreated` broadcast. After a restart of Explorer the station adds the icon again.
 - When the station stops, the window deletes the icon, so no old icon stays in the notification area.
 - The Win32 part has no automatic test. The icon pixels, the model and the id mapping have tests; the Windows VMs check the icon by hand (`windows-tray` task 2.1).
+
+## ADR-022 - Windows installer: a per-user msi built with WiX 5
+
+**Status:** Proposed (2026-12-08, `distribution-packaging` task 3.1, NFR-INST-001).
+
+**Context:** docs/14 §13 lists a portable zip and an optional MSI installer for Windows. The release workflow builds the zip since release 0.8.0. The station needs no administrator rights (NFR-INST-001), and the user data stays in `%LOCALAPPDATA%\OOSST` and `%APPDATA%\OOSST` (docs/16 §2).
+
+**Decision:** `cargo xtask package windows` also builds `oosst-<version>-windows-x86_64.msi` with WiX 5.0.2 (`wix build`, `packaging/windows/oosst.wxs`) from the folder of the zip contents.
+
+- Per-user install (`Scope="perUser"`): no administrator rights and no UAC prompt. The program goes to `%LOCALAPPDATA%\Programs\OOSST`. The start menu of the user gets "OOSST" and "OOSST simulator".
+- Each component has a registry value under `HKCU\Software\OOSST\Installer` as its key path, as Windows Installer needs for a per-user install.
+- A fixed upgrade code and `MajorUpgrade`: a new msi replaces the installed version. The msi version is `major.minor.patch` without the pre-release part, and the same version can replace itself, so a release can replace its release candidate.
+- The msi has no dialogs other than the progress of Windows Installer. The application icon (`packaging/windows/oosst.ico`, from `packaging/linux/oosst.svg`) shows in the start menu and in Settings → Apps.
+- The release workflow installs WiX with `dotnet tool install --global wix --version 5.0.2`, then runs `packaging/windows/msi-test.ps1`: the msi installs without a dialog, the installed station starts and makes its library, and the uninstall removes the program and keeps the library.
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| WiX 5 (selected) | Free tool (MS-RL), a `dotnet` global tool on the `windows-latest` runner. |
+| WiX 6 or later | Not now: these versions come with the Open Source Maintenance Fee agreement, which the project owner has not reviewed. |
+| WiX 3 (`cargo-wix`) | Rejected: old schema and tools; not installed on new runner images. |
+| A per-machine msi | Rejected: it needs administrator rights, and NFR-INST-001 asks for an install without them. |
+| An installer program (NSIS, Inno Setup) | Rejected: an msi is the format that administrators know; the zip covers the portable use. |
+
+**Consequences:**
+- The msi and the files in it have no code signature. Windows SmartScreen shows a warning until the project has a certificate (`distribution-packaging` design, owner decision before 1.0).
+- The executable has no icon resource; only the shortcuts and the Apps list show the icon.
+- Two Windows users on one computer each install OOSST for themselves.

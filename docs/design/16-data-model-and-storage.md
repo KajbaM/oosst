@@ -23,6 +23,8 @@ This document defines the persistent data model, the storage layout, the binary 
 
 *Implementation (2026-11-21, NFR-INST-007):* the Linux packages do not change the locations. The deb installs the executable to `/usr/bin/oosst-station`, the desktop file to `/usr/share/applications/oosst.desktop` and the icon to `/usr/share/icons/hicolor/scalable/apps/oosst.svg`; the AppImage and the archive run from any folder. The library stays in `$XDG_DATA_HOME/oosst/` and the settings in `$XDG_CONFIG_HOME/oosst/`; an uninstall does not delete them. *Implementation (2026-11-27, NFR-INST-003, A-PORT-1):* `crates/oosst-station/src/locations.rs` resolves the folders once at start. `--portable` or a file `portable` beside the executable puts the settings files and the library in `data/` beside the executable (for an AppImage, beside the AppImage file). `station.portable` in the stored settings puts only the library there. `station.data_dir` puts the library in that folder and wins over the portable folder. The `OOSST_HISTORY_PATH`, `OOSST_SETTINGS_PATH` and `OOSST_APP_SETTINGS_PATH` variables win over all. The station logs the folders at start; Settings → Data shows the library path.
 
+*Implementation (2026-12-08, NFR-INST-001, ADR-022):* the Windows msi installs for the current user only: the executable, the docs and the simulator scenario to `%LOCALAPPDATA%\Programs\OOSST\`, and the start menu entries "OOSST" and "OOSST simulator" to the start menu of the user. It does not change the data locations of the table, and an uninstall does not delete them. The installed station is not portable.
+
 Contents:
 - `oosst.db`: the library database, in WAL mode.
 - `backups/`: automatic daily online backups. The last 7 are kept.

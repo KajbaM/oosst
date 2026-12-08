@@ -10,10 +10,12 @@
 //! - `SHA256SUMS`.
 //!
 //! `cargo xtask package windows` (on Windows) builds the release binary and
-//! makes in `dist/` the experimental `oosst-<version>-windows-x86_64.zip`
-//! (binary, simulator start file and scenario, licence, docs) and
-//! `SHA256SUMS`. The Windows camera adapter is not done yet (ADR-019), so
-//! the zip is for the simulator.
+//! makes in `dist/`:
+//! - `oosst-<version>-windows-x86_64.zip` (binary, simulator start file and
+//!   scenario, licence, docs), the portable package,
+//! - `oosst-<version>-windows-x86_64.msi` (with WiX 5, `wix` on the `PATH`;
+//!   ADR-022), the per-user installer with the same files,
+//! - `SHA256SUMS`.
 //!
 //! The web UI must be built first (`npm --prefix web run build`); the
 //! station embeds it.
@@ -198,6 +200,30 @@ pub fn windows_name(version: &str) -> String {
     format!("oosst-{version}-windows-x86_64")
 }
 
+/// The WiX version that builds the msi (ADR-022). WiX 6 and later come
+/// with the Open Source Maintenance Fee agreement, which the project owner
+/// has not reviewed, so the release workflow installs this version.
+pub const WIX_VERSION: &str = "5.0.2";
+
+/// The msi product version of a release version: `major.minor.patch`
+/// without the pre-release part, because Windows Installer compares only
+/// numbers. `None`: the version has no three numbers, or a number is out of
+/// the msi range (255.255.65535).
+pub fn msi_version(version: &str) -> Option<String> {
+    let core = version.split(['-', '+']).next()?;
+    let parts: Vec<u32> = core
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    match parts.as_slice() {
+        [major, minor, patch] if *major <= 255 && *minor <= 255 && *patch <= 65_535 => {
+            Some(format!("{major}.{minor}.{patch}"))
+        }
+        _ => None,
+    }
+}
+
 /// The scenarios of the simulator that the Windows zip carries.
 pub const WINDOWS_SCENARIOS: [&str; 1] = ["basic_ap10.json"];
 
@@ -209,7 +235,7 @@ pub fn sha256sum_line(bytes: &[u8], name: &str) -> String {
     format!("{hex}  {name}\n")
 }
 
-/// Builds the experimental Windows zip (NFR-INST-001, distribution-packaging
+/// Builds the Windows zip and msi (NFR-INST-001, distribution-packaging
 /// task 3.1). It runs on Windows: the zip comes from the `tar.exe` of
 /// Windows (bsdtar), which selects the zip format by the file name.
 pub fn windows(root: &Path) -> Result<(), String> {
@@ -266,11 +292,63 @@ pub fn windows(root: &Path) -> Result<(), String> {
             .current_dir(&dist)
             .args(["-a", "-c", "-f", &zip, &name]),
     )?;
-    let bytes = std::fs::read(dist.join(&zip)).map_err(|e| e.to_string())?;
-    std::fs::write(dist.join("SHA256SUMS"), sha256sum_line(&bytes, &zip))
-        .map_err(|e| e.to_string())?;
-    eprintln!("xtask package: dist/{zip}");
+    let msi = format!("{name}.msi");
+    build_msi(root, &folder, &version, &dist.join(&msi))?;
+    let mut sums = String::new();
+    for artifact in [&zip, &msi] {
+        let bytes = std::fs::read(dist.join(artifact)).map_err(|e| e.to_string())?;
+        sums.push_str(&sha256sum_line(&bytes, artifact));
+        eprintln!("xtask package: dist/{artifact}");
+    }
+    std::fs::write(dist.join("SHA256SUMS"), sums).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Builds the msi from the folder of the zip contents with WiX
+/// (`packaging/windows/oosst.wxs`, ADR-022).
+fn build_msi(root: &Path, folder: &Path, version: &str, msi: &Path) -> Result<(), String> {
+    let product = msi_version(version)
+        .ok_or_else(|| format!("{version} has no msi form (major.minor.patch)"))?;
+    let found = Command::new("wix").arg("--version").output().map_err(|_| {
+        format!(
+            "WiX is missing. Install it: dotnet tool install --global wix --version {WIX_VERSION}"
+        )
+    })?;
+    let installed = String::from_utf8_lossy(&found.stdout);
+    if !installed.trim().starts_with("5.") {
+        return Err(format!(
+            "WiX {} is installed; the msi needs WiX {WIX_VERSION} (ADR-022)",
+            installed.trim()
+        ));
+    }
+    let mut command = Command::new("wix");
+    command.current_dir(root).args([
+        "build",
+        "packaging/windows/oosst.wxs",
+        "-arch",
+        "x64",
+        // No debug file beside the msi in `dist/`.
+        "-pdbtype",
+        "none",
+        "-d",
+        &format!("Version={product}"),
+        "-d",
+        &format!("SourceDir={}", folder.display()),
+        "-d",
+        &format!(
+            "IconFile={}",
+            root.join("packaging/windows/oosst.ico").display()
+        ),
+        "-o",
+        &msi.display().to_string(),
+    ]);
+    let notices = folder.join("THIRD_PARTY_LICENSES.txt");
+    if notices.is_file() {
+        command.args(["-d", &format!("ThirdPartyFile={}", notices.display())]);
+    } else {
+        eprintln!("xtask package: THIRD_PARTY_LICENSES.txt is missing; run `cargo xtask licenses` for a release");
+    }
+    run(&mut command)
 }
 
 #[cfg(test)]
@@ -299,6 +377,53 @@ mod tests {
             .expect("start file");
         assert!(start.contains(r"scenarios\basic_ap10.json"));
         assert!(start.contains("\r\n"), "a cmd file has CRLF line ends");
+    }
+
+    #[test]
+    fn nfr_inst_001_msi_version_drops_the_pre_release() {
+        assert_eq!(msi_version("0.8.0").as_deref(), Some("0.8.0"));
+        assert_eq!(msi_version("1.0.0-rc.1").as_deref(), Some("1.0.0"));
+        assert_eq!(msi_version("1.2.3+build.5").as_deref(), Some("1.2.3"));
+        assert_eq!(msi_version("1.2"), None);
+        assert_eq!(msi_version("256.0.0"), None);
+        assert_eq!(msi_version("1.0.x"), None);
+    }
+
+    /// The msi source names each file of the zip, installs for the user
+    /// only, and keeps its upgrade code (ADR-022).
+    #[test]
+    fn nfr_inst_001_msi_source() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let source =
+            std::fs::read_to_string(root.join("packaging/windows/oosst.wxs")).expect("oosst.wxs");
+        // A new upgrade code makes a second product: the old version then
+        // stays installed beside the new one.
+        assert!(source.contains(r#"UpgradeCode="1211503C-74C4-47BB-A75D-512982B25F0C""#));
+        assert!(source.contains(r#"Scope="perUser""#));
+        for file in [
+            "oosst-station.exe",
+            "README.txt",
+            "oosst-simulator.cmd",
+            "LICENSE",
+            "README.md",
+            "CHANGELOG.md",
+        ] {
+            assert!(
+                source.contains(&format!(r"$(var.SourceDir)\{file}")),
+                "{file}"
+            );
+        }
+        for scenario in WINDOWS_SCENARIOS {
+            assert!(
+                source.contains(&format!(r"scenarios\{scenario}")),
+                "{scenario}"
+            );
+        }
+        assert!(root.join("packaging/windows/oosst.ico").is_file());
+        // The release workflow installs the WiX version of xtask.
+        let release = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
+            .expect("release.yml");
+        assert!(release.contains(&format!("wix --version {WIX_VERSION}")));
     }
 
     #[test]
