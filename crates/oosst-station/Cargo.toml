@@ -60,16 +60,21 @@ windows-sys = { version = "0.61", features = ["Win32_Media", "Win32_Storage_File
 # The Media Foundation camera adapter (ADR-019, windows-support design 1):
 # COM wrappers for the source reader, the KS camera controls
 # (`IAMCameraControl`, `IAMVideoProcAmp`) and the device interface list of
-# the configuration manager.
+# the configuration manager. The notification area icon of the tray
+# (ADR-021): shell, window, menu and icon functions.
 windows = { version = "0.101", default-features = false, features = [
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Media_DirectShow",
     "Win32_Media_KernelStreaming",
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
     "Win32_System_Performance",
+    "Win32_System_LibraryLoader",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
     "std",
 ] }
 # The `implement` macro for the source reader callback (windows-support
