@@ -19,6 +19,8 @@ mod swap;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_flush;
+#[cfg(test)]
 mod tests_meta;
 #[cfg(test)]
 mod tests_modes;
