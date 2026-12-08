@@ -1145,37 +1145,41 @@ impl AudioService {
         let simulator = self.simulator.clone();
         let link = Arc::clone(&self.link);
         let camera = self.camera.load_full();
-        *worker = Some(std::thread::spawn(move || {
-            let result = capture(
-                &run,
-                &queues,
-                &ids,
-                &ready,
-                simulator,
-                camera.as_deref(),
-                &link,
-            );
-            if let Err(error) = result {
-                run.running.store(false, Ordering::Release);
-                *run.error
-                    .write()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.clone());
-                let _ = ready.try_send(Err(error));
-            }
-            // A loss after a successful open (FR-CAP-008). A requested
-            // stop leaves no error.
-            let error = run
-                .error
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone();
-            if let (Some(error), true) = (error, run.opened.load(Ordering::Acquire)) {
-                let last = run.last_data_us.load(Ordering::Acquire);
-                let last_data_at = (last != i64::MIN)
-                    .then(|| run.epoch + Duration::from_micros(last.max(0) as u64));
-                link.lost(&run.config.device_id, &error, last_data_at);
-            }
-        }));
+        let spawned = std::thread::Builder::new()
+            .name("audio-worker".to_owned())
+            .spawn(move || {
+                let result = capture(
+                    &run,
+                    &queues,
+                    &ids,
+                    &ready,
+                    simulator,
+                    camera.as_deref(),
+                    &link,
+                );
+                if let Err(error) = result {
+                    run.running.store(false, Ordering::Release);
+                    *run.error
+                        .write()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.clone());
+                    let _ = ready.try_send(Err(error));
+                }
+                // A loss after a successful open (FR-CAP-008). A requested
+                // stop leaves no error.
+                let error = run
+                    .error
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
+                if let (Some(error), true) = (error, run.opened.load(Ordering::Acquire)) {
+                    let last = run.last_data_us.load(Ordering::Acquire);
+                    let last_data_at = (last != i64::MIN)
+                        .then(|| run.epoch + Duration::from_micros(last.max(0) as u64));
+                    link.lost(&run.config.device_id, &error, last_data_at);
+                }
+            })
+            .map_err(|error| format!("Could not start the audio worker: {error}"))?;
+        *worker = Some(spawned);
         result
             .recv_timeout(Duration::from_secs(10))
             .map_err(|error| error.to_string())?

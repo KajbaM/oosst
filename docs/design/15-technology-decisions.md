@@ -444,3 +444,26 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 - Release builds use the MSVC toolchain. The `x86_64-pc-windows-gnu` target is for local checks on Linux only.
 - The adapter supports Windows 10 22H2 and Windows 11 (NFR-PORT-001). It uses no API that only Windows 11 has.
 - Timing results in a virtual machine are not valid for NFR-LAT or NFR-PERF; the release checklist runs on real PCs with Windows 10 and Windows 11.
+
+## ADR-020 - Station async runtime: a fixed number of worker threads
+
+**Status:** Proposed (2026-12-08, `runtime-threads`, NFR-PERF-009).
+
+**Context:** `#[tokio::main]` starts one runtime worker thread for each processor core. On a 22-core development host, the station had 37 threads; 14 runtime workers had no CPU time after 36 minutes, and the runtime work was about 0.14 of one core (`openspec/GAPS.md`, "Soak", 2026-12-08). Each thread that allocates gets its own glibc arena, so more threads keep more free memory. The structure of the station also changed with the host.
+
+**Decision:** `main` builds a multi-thread runtime with 4 worker threads (`RUNTIME_WORKERS`) and the thread name `oosst-rt`. The value is a constant, not a setting. The diagnostics show the value that the runtime uses (`station.runtime_workers`).
+
+**Options that we examined:**
+
+| Option | Result |
+|---|---|
+| 4 worker threads | **Selected**: the session actor, the input loop and two client senders can run at the same time; the same structure on each host |
+| One worker for each core (`#[tokio::main]`) | Rejected: many idle threads and arenas on large hosts; behaviour changes with the host |
+| A current-thread runtime | Rejected: a slow handler, for example a large JSON reply, delays the actor and the aim latency |
+| `min(cores, 4)` | Rejected: the structure again changes with the host; 4 waiting threads on 2 cores cost nothing |
+| `MALLOC_ARENA_MAX` | Not part of this decision: an allocator setting on Linux only; the allocator decision is separate |
+
+**Consequences:**
+- A blocking call on a runtime worker (A4, A5) has a larger effect with 4 workers. The soak aim latency p95 and the multi-client e2e tests show such a call.
+- Blocking work stays on the blocking pool (`spawn_blocking`) with its default size.
+- If 2 workers give the same aim latency and CPU time in the soak, the constant can go down (`docs/21` Q-PERF-2).

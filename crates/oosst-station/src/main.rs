@@ -161,8 +161,20 @@ fn raise_timer_resolution() {
     }
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+/// Worker threads of the async runtime: a fixed number, not one for each
+/// processor core (NFR-PERF-009, docs/15 ADR-020).
+const RUNTIME_WORKERS: usize = 4;
+
+fn main() -> anyhow::Result<()> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(RUNTIME_WORKERS)
+        .thread_name("oosst-rt")
+        .enable_all()
+        .build()?
+        .block_on(station_main())
+}
+
+async fn station_main() -> anyhow::Result<()> {
     logging::init();
     #[cfg(windows)]
     raise_timer_resolution();

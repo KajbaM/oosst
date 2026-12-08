@@ -4,15 +4,15 @@ One pull request, at or below about 800 changed lines.
 
 ## 1. CPU time for each thread name (design D4)
 
-- [ ] 1.1 Write a unit test for the `/proc` parse of `thread_cpu` with fixed `comm` and `stat` texts (a name with a space and a `)`, a trailing `-N`). Then add `thread_cpu` to `tests/common` and print its table at the end of `tests/soak.rs` and for the window of `tests/cpu.rs`. Verify: the unit test passes; `OOSST_SOAK_SECONDS=120 cargo test --release -p oosst-station --test soak -- --ignored --nocapture` prints the table.
+- [x] 1.1 Write a unit test for the `/proc` parse of `thread_cpu` with fixed `comm` and `stat` texts (a name with a space and a `)`, a trailing `-N`). Then add `thread_cpu` to `tests/common` and print its table at the end of `tests/soak.rs` and for the window of `tests/cpu.rs`. Verify: the unit test passes; `OOSST_SOAK_SECONDS=120 cargo test --release -p oosst-station --test soak -- --ignored --nocapture` prints the table.
 - [ ] 1.2 Run `tests/cpu.rs` and a 1 h soak on `main` with 1.1 on an idle host. Write the table, the thread count, the aim latency p95 and the resident memory in `openspec/GAPS.md` ("Soak"). Verify: the entry names the commit and the host.
 
 ## 2. Fixed runtime and thread names (design D1 to D3)
 
-- [ ] 2.1 Write the tests first: `nfr_perf_009_runtime_has_a_fixed_worker_count` (`station.runtime_workers` is 4 in `GET /api/v1/diagnostics`) and `nfr_perf_009_each_station_thread_has_a_name` (Linux: a station with `--simulate` for 10 s; each name of `/proc/<pid>/task/*/comm` is in the docs/14 §3 list, and no name is `tokio-rt-worker`). Verify: both fail on `main`.
-- [ ] 2.2 Replace `#[tokio::main]` with the runtime builder (`RUNTIME_WORKERS` = 4, `thread_name("oosst-rt")`), and add `station.runtime_workers` to the diagnostics. Verify: the first test of 2.1 passes.
-- [ ] 2.3 Count the `std::thread::spawn` calls in `oosst-station` tests. Give each station thread its name of design D2 (camera pipeline, audio worker, History writer, simulated microphone, the Windows camera adapter). Add the clippy rule, or the `cargo xtask` check if the count is high (design D2). Verify: the second test of 2.1 passes; a `std::thread::spawn` in `src/main.rs` fails `cargo clippy -p oosst-station -- -D warnings` (try it, then remove it); Windows clippy (`x86_64-pc-windows-gnu`) passes.
-- [ ] 2.4 Update docs/14 §3 (a name column in the thread table, the runtime workers, the backend thread names), docs/15 (ADR-020), docs/17 (`station.runtime_workers`), docs/19 §2.7 (the soak prints CPU for each thread name) and docs/21 (the worker count question). Add the `CHANGELOG.md` line. Verify: `cargo xtask links`; `openspec validate --all --strict`.
+- [x] 2.1 Write the tests first: `nfr_perf_009_runtime_has_a_fixed_worker_count` (`station.runtime_workers` is 4 in `GET /api/v1/diagnostics`) and `nfr_perf_009_each_station_thread_has_a_name` (Linux: a station with `--simulate` for 10 s; each name of `/proc/<pid>/task/*/comm` is in the docs/14 §3 list, and no name is `tokio-rt-worker`). Verify: both fail on `main`.
+- [x] 2.2 Replace `#[tokio::main]` with the runtime builder (`RUNTIME_WORKERS` = 4, `thread_name("oosst-rt")`), and add `station.runtime_workers` to the diagnostics. Verify: the first test of 2.1 passes.
+- [x] 2.3 Count the `std::thread::spawn` calls in `oosst-station` tests. Give each station thread its name of design D2 (camera pipeline, audio worker, History writer, simulated microphone, the Windows camera adapter). Add the clippy rule, or the `cargo xtask` check if the count is high (design D2). Verify: the second test of 2.1 passes; a `std::thread::spawn` in `src/main.rs` fails `cargo clippy -p oosst-station -- -D warnings` (try it, then remove it); Windows clippy (`x86_64-pc-windows-gnu`) passes.
+- [x] 2.4 Update docs/14 §3 (a table of the thread names, the runtime workers, the backend thread names), docs/15 (ADR-020), docs/17 (`station.runtime_workers`), docs/19 §2.7 (the soak prints CPU for each thread name) and docs/21 (the worker count question). Add the `CHANGELOG.md` line. Verify: `cargo xtask links`; `openspec validate --all --strict`.
 
 ## 3. Verification
 

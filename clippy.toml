@@ -34,6 +34,8 @@ disallowed-methods = [
     { path = "f32::powi", reason = "A15: powi is platform dependent" },
     { path = "f32::hypot", reason = "A15: use libm::hypotf" },
     { path = "f32::mul_add", reason = "A15: no FMA" },
+    # NFR-PERF-009: each thread has a name (docs/14 §3).
+    { path = "std::thread::spawn", reason = "NFR-PERF-009: use std::thread::Builder with a name of at most 15 bytes" },
 ]
 disallowed-types = [
     { path = "std::collections::HashMap", reason = "A15/§4: deterministic iteration; use BTreeMap" },

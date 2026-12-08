@@ -134,21 +134,24 @@ pub fn ensure_session_capture(
         }
     }
     let (ready, result) = std::sync::mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let (sender, receiver) = tokio::sync::mpsc::channel(2);
-        drop(receiver);
-        if let Err(error) = stream_pipeline(
-            &id,
-            &settings,
-            sender,
-            true,
-            Some(&ready),
-            PreviewLimits::default(),
-        ) {
-            let _ = ready.try_send(Err(error.clone()));
-            tracing::warn!(camera=id, %error, "Session camera capture failed");
-        }
-    });
+    std::thread::Builder::new()
+        .name("cam-capture".to_owned())
+        .spawn(move || {
+            let (sender, receiver) = tokio::sync::mpsc::channel(2);
+            drop(receiver);
+            if let Err(error) = stream_pipeline(
+                &id,
+                &settings,
+                sender,
+                true,
+                Some(&ready),
+                PreviewLimits::default(),
+            ) {
+                let _ = ready.try_send(Err(error.clone()));
+                tracing::warn!(camera=id, %error, "Session camera capture failed");
+            }
+        })
+        .map_err(|error| format!("Could not start the camera pipeline: {error}"))?;
     result
         .recv_timeout(Duration::from_secs(5))
         .map_err(|error| error.to_string())?
@@ -312,336 +315,349 @@ fn stream_pipeline(
         let debug = &debug;
         let fourcc = &format.fourcc;
         let period_us = format.period_us;
-        scope.spawn(move || {
-            let mut app = settings.tracking.app.load_full();
-            let mut target = settings.tracking.target_id.load_full();
-            let measure_radius = &settings.tracking.measure_radius;
-            let mut measuring = measure_radius.load(Ordering::Acquire);
-            // A new calibration version rebuilds the configuration
-            // (FR-CAL-015). Only the `Arc` is compared (A4).
-            let mut versions = settings.calibration_versions();
-            let mut tracker = oosst_core::vision::Tracker::new(tracker_config(
-                settings,
-                id,
-                &app,
-                target.as_deref(),
-                period_us,
-                (format.width, format.height),
-                measuring,
-            ));
-            // The scale hints are visible in diagnostics (docs/10 §4.2).
-            let mut scale = tracker.config().scale;
-            counters
-                .tracker_scale
-                .store(Some(std::sync::Arc::new(scale)));
-            let mut detector = build_detector(&app);
-            // The luma buffer of the next frame. It is the buffer of an
-            // earlier frame when no reader holds that frame (A4).
-            let mut spare_luma = Vec::new();
-            // Frame means for the flicker check (FR-PAR-011). The report is
-            // made every 25 frames; the mean uses every 8th pixel (A4).
-            let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
-            let mut flicker_frames = 0_u32;
-            while running.load(Ordering::Acquire) || !captured.is_empty() {
-                let Some(frame) = captured.pop() else {
-                    std::thread::park_timeout(Duration::from_millis(1));
-                    continue;
-                };
-                // Test hook of `replay`: a slow vision thread (FR-DATA-009,
-                // docs/19 §3.2). Only a lossless source reads it.
-                if lossless {
-                    let delay_us = settings.replay_vision_delay_us();
-                    if delay_us > 0 {
-                        std::thread::sleep(Duration::from_micros(delay_us));
-                    }
-                }
-                let processing_started_at = std::time::Instant::now();
-                let (now_app, now_target, now_measuring, now_versions) = (
-                    settings.tracking.app.load_full(),
-                    settings.tracking.target_id.load_full(),
-                    measure_radius.load(Ordering::Acquire),
-                    settings.calibration_versions(),
-                );
-                if !std::sync::Arc::ptr_eq(&now_app, &app)
-                    || now_target != target
-                    || now_measuring != measuring
-                    || !std::sync::Arc::ptr_eq(&now_versions, &versions)
-                {
-                    if !std::sync::Arc::ptr_eq(&now_app, &app) {
-                        let kept = same_detection(&now_app, &app).then(|| detector.stats());
-                        detector = build_detector(&now_app);
-                        // Counters restart when the detection settings
-                        // change, so they show the new choice's cost.
-                        if let Some(stats) = kept {
-                            detector.restore_stats(stats);
+        let vision = std::thread::Builder::new()
+            .name("cam-vision".to_owned())
+            .spawn_scoped(scope, move || {
+                let mut app = settings.tracking.app.load_full();
+                let mut target = settings.tracking.target_id.load_full();
+                let measure_radius = &settings.tracking.measure_radius;
+                let mut measuring = measure_radius.load(Ordering::Acquire);
+                // A new calibration version rebuilds the configuration
+                // (FR-CAL-015). Only the `Arc` is compared (A4).
+                let mut versions = settings.calibration_versions();
+                let mut tracker = oosst_core::vision::Tracker::new(tracker_config(
+                    settings,
+                    id,
+                    &app,
+                    target.as_deref(),
+                    period_us,
+                    (format.width, format.height),
+                    measuring,
+                ));
+                // The scale hints are visible in diagnostics (docs/10 §4.2).
+                let mut scale = tracker.config().scale;
+                counters
+                    .tracker_scale
+                    .store(Some(std::sync::Arc::new(scale)));
+                let mut detector = build_detector(&app);
+                // The luma buffer of the next frame. It is the buffer of an
+                // earlier frame when no reader holds that frame (A4).
+                let mut spare_luma = Vec::new();
+                // Frame means for the flicker check (FR-PAR-011). The report is
+                // made every 25 frames; the mean uses every 8th pixel (A4).
+                let mut flicker = oosst_core::vision::flicker::FlickerDetector::default();
+                let mut flicker_frames = 0_u32;
+                while running.load(Ordering::Acquire) || !captured.is_empty() {
+                    let Some(frame) = captured.pop() else {
+                        std::thread::park_timeout(Duration::from_millis(1));
+                        continue;
+                    };
+                    // Test hook of `replay`: a slow vision thread (FR-DATA-009,
+                    // docs/19 §3.2). Only a lossless source reads it.
+                    if lossless {
+                        let delay_us = settings.replay_vision_delay_us();
+                        if delay_us > 0 {
+                            std::thread::sleep(Duration::from_micros(delay_us));
                         }
                     }
-                    (app, target, measuring, versions) =
-                        (now_app, now_target, now_measuring, now_versions);
-                    tracker.set_config(tracker_config(
-                        settings,
-                        id,
-                        &app,
-                        target.as_deref(),
-                        period_us,
-                        (format.width, format.height),
-                        measuring,
-                    ));
-                    if tracker.config().scale != scale {
-                        scale = tracker.config().scale;
-                        counters
-                            .tracker_scale
-                            .store(Some(std::sync::Arc::new(scale)));
+                    let processing_started_at = std::time::Instant::now();
+                    let (now_app, now_target, now_measuring, now_versions) = (
+                        settings.tracking.app.load_full(),
+                        settings.tracking.target_id.load_full(),
+                        measure_radius.load(Ordering::Acquire),
+                        settings.calibration_versions(),
+                    );
+                    if !std::sync::Arc::ptr_eq(&now_app, &app)
+                        || now_target != target
+                        || now_measuring != measuring
+                        || !std::sync::Arc::ptr_eq(&now_versions, &versions)
+                    {
+                        if !std::sync::Arc::ptr_eq(&now_app, &app) {
+                            let kept = same_detection(&now_app, &app).then(|| detector.stats());
+                            detector = build_detector(&now_app);
+                            // Counters restart when the detection settings
+                            // change, so they show the new choice's cost.
+                            if let Some(stats) = kept {
+                                detector.restore_stats(stats);
+                            }
+                        }
+                        (app, target, measuring, versions) =
+                            (now_app, now_target, now_measuring, now_versions);
+                        tracker.set_config(tracker_config(
+                            settings,
+                            id,
+                            &app,
+                            target.as_deref(),
+                            period_us,
+                            (format.width, format.height),
+                            measuring,
+                        ));
+                        if tracker.config().scale != scale {
+                            scale = tracker.config().scale;
+                            counters
+                                .tracker_scale
+                                .store(Some(std::sync::Arc::new(scale)));
+                        }
                     }
-                }
-                let mut luma = std::mem::take(&mut spare_luma);
-                let geometry = FrameGeometry {
-                    width: format.width,
-                    height: format.height,
-                    stride: format.stride,
-                    fourcc,
-                    y16_bits: app.camera.y16_bits,
-                };
-                if decode_luma_into(&frame.bytes, &geometry, &mut luma).is_err() {
-                    counters.decode_errors.fetch_add(1, Ordering::Relaxed);
-                    spare_luma = luma;
-                    continue;
-                }
-                let Some(luma_frame) =
-                    oosst_core::vision::LumaFrame::packed(format.width, format.height, &luma)
-                else {
-                    counters.decode_errors.fetch_add(1, Ordering::Relaxed);
-                    spare_luma = luma;
-                    continue;
-                };
-                let sequence = u64::from(frame.sequence);
-                // Mid-exposure driver time, else the arrival time with the
-                // fallback counted (FR-CAP-003).
-                let arrival_us = session_us(started_at, frame.arrived_at);
-                let time = frame_time(frame.stamp, frame.exposure_us, driver_origin_us, arrival_us);
-                counters.count_frame_time(&time, arrival_us);
-                // `record-raw` (FR-DATA-009): a copy of the frame as captured
-                // goes to the bounded recorder queue; it never waits (A4).
-                if let Some(tap) = settings.recorder.load().as_ref() {
-                    if let Some(pixel) = oosst_core::dataset::FrameFormat::from_fourcc(fourcc) {
-                        tap.push_frame(
-                            started_at,
-                            oosst_core::dataset::FrameRecord {
-                                t_us: time.t_us,
-                                seq: sequence,
-                                width: format.width,
-                                height: format.height,
-                                format: pixel,
-                                exposure_us: frame.exposure_us.unwrap_or(0),
-                                bytes: frame.bytes.clone(),
-                            },
-                        );
-                    }
-                }
-                if let Some(mean) = oosst_core::vision::flicker::subsampled_mean(
-                    &luma,
-                    format.width as usize,
-                    format.height as usize,
-                    8,
-                ) {
-                    flicker.push(time.t_us, mean);
-                    flicker_frames = flicker_frames.wrapping_add(1);
-                    if flicker_frames.is_multiple_of(25) {
-                        let report = flicker.report(app.ui.footer.flicker_warn_pct);
-                        counters.flicker.store(report.map(std::sync::Arc::new));
-                    }
-                }
-                // One atomic read; no debug work without a client mode
-                // (FR-DET-012, A4).
-                let debug_request = demand.request();
-                if let Some(request) = debug_request {
-                    detector.request_debug(request);
-                }
-                let released = tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
-                // Image quality of the held circle in this frame (FR-CAL-003),
-                // with the flicker report every 25 frames.
-                if flicker_frames.is_multiple_of(25) {
-                    if let Some(held) = released.held {
-                        let quality = oosst_core::vision::quality::image_quality(
-                            &luma_frame,
-                            f64::from(held.u_px),
-                            f64::from(held.v_px),
-                            f64::from(held.r_px),
-                            frame.exposure_us.map(f64::from),
-                        );
-                        counters
-                            .image_quality
-                            .store(Some(std::sync::Arc::new(quality)));
-                    }
-                }
-                if let Some(frame) = debug_request.and_then(|_| detector.take_debug()) {
-                    counters.debug.frames.fetch_add(1, Ordering::Relaxed);
-                    let item = DebugItem {
-                        seq: sequence,
-                        t_us: time.t_us,
+                    let mut luma = std::mem::take(&mut spare_luma);
+                    let geometry = FrameGeometry {
                         width: format.width,
                         height: format.height,
-                        frame,
+                        stride: format.stride,
+                        fourcc,
+                        y16_bits: app.camera.y16_bits,
                     };
-                    if push_latest(debug, item) {
-                        counters.debug.dropped.fetch_add(1, Ordering::Relaxed);
+                    if decode_luma_into(&frame.bytes, &geometry, &mut luma).is_err() {
+                        counters.decode_errors.fetch_add(1, Ordering::Relaxed);
+                        spare_luma = luma;
+                        continue;
+                    }
+                    let Some(luma_frame) =
+                        oosst_core::vision::LumaFrame::packed(format.width, format.height, &luma)
+                    else {
+                        counters.decode_errors.fetch_add(1, Ordering::Relaxed);
+                        spare_luma = luma;
+                        continue;
+                    };
+                    let sequence = u64::from(frame.sequence);
+                    // Mid-exposure driver time, else the arrival time with the
+                    // fallback counted (FR-CAP-003).
+                    let arrival_us = session_us(started_at, frame.arrived_at);
+                    let time =
+                        frame_time(frame.stamp, frame.exposure_us, driver_origin_us, arrival_us);
+                    counters.count_frame_time(&time, arrival_us);
+                    // `record-raw` (FR-DATA-009): a copy of the frame as captured
+                    // goes to the bounded recorder queue; it never waits (A4).
+                    if let Some(tap) = settings.recorder.load().as_ref() {
+                        if let Some(pixel) = oosst_core::dataset::FrameFormat::from_fourcc(fourcc) {
+                            tap.push_frame(
+                                started_at,
+                                oosst_core::dataset::FrameRecord {
+                                    t_us: time.t_us,
+                                    seq: sequence,
+                                    width: format.width,
+                                    height: format.height,
+                                    format: pixel,
+                                    exposure_us: frame.exposure_us.unwrap_or(0),
+                                    bytes: frame.bytes.clone(),
+                                },
+                            );
+                        }
+                    }
+                    if let Some(mean) = oosst_core::vision::flicker::subsampled_mean(
+                        &luma,
+                        format.width as usize,
+                        format.height as usize,
+                        8,
+                    ) {
+                        flicker.push(time.t_us, mean);
+                        flicker_frames = flicker_frames.wrapping_add(1);
+                        if flicker_frames.is_multiple_of(25) {
+                            let report = flicker.report(app.ui.footer.flicker_warn_pct);
+                            counters.flicker.store(report.map(std::sync::Arc::new));
+                        }
+                    }
+                    // One atomic read; no debug work without a client mode
+                    // (FR-DET-012, A4).
+                    let debug_request = demand.request();
+                    if let Some(request) = debug_request {
+                        detector.request_debug(request);
+                    }
+                    let released =
+                        tracker.process(&luma_frame, time.t_us, sequence, &detector, None);
+                    // Image quality of the held circle in this frame (FR-CAL-003),
+                    // with the flicker report every 25 frames.
+                    if flicker_frames.is_multiple_of(25) {
+                        if let Some(held) = released.held {
+                            let quality = oosst_core::vision::quality::image_quality(
+                                &luma_frame,
+                                f64::from(held.u_px),
+                                f64::from(held.v_px),
+                                f64::from(held.r_px),
+                                frame.exposure_us.map(f64::from),
+                            );
+                            counters
+                                .image_quality
+                                .store(Some(std::sync::Arc::new(quality)));
+                        }
+                    }
+                    if let Some(frame) = debug_request.and_then(|_| detector.take_debug()) {
+                        counters.debug.frames.fetch_add(1, Ordering::Relaxed);
+                        let item = DebugItem {
+                            seq: sequence,
+                            t_us: time.t_us,
+                            width: format.width,
+                            height: format.height,
+                            frame,
+                        };
+                        if push_latest(debug, item) {
+                            counters.debug.dropped.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    counters.processing_us.fetch_add(
+                        processing_started_at.elapsed().as_micros() as u64,
+                        Ordering::Relaxed,
+                    );
+                    counters.processed.fetch_add(1, Ordering::Relaxed);
+                    // Released samples lag one frame (spike look-ahead). The
+                    // sample time is the frame time of its own frame.
+                    counters.record_released(
+                        &released,
+                        |t_us| session_instant(started_at, t_us),
+                        (format.width, format.height),
+                    );
+                    counters
+                        .tracker
+                        .store(Some(std::sync::Arc::new(*tracker.counters())));
+                    counters
+                        .detection
+                        .store(Some(std::sync::Arc::new(DetectionSnapshot::of(&detector))));
+                    counters
+                        .last_driver_timestamp_us
+                        .store(frame.stamp.map_or(0, |stamp| stamp.t_us), Ordering::Relaxed);
+                    let latest = std::sync::Arc::new(LatestLumaFrame {
+                        luma,
+                        width: format.width,
+                        height: format.height,
+                        arrived_at: frame.arrived_at,
+                    });
+                    // An MJPEG frame goes to the preview as the camera sent it
+                    // when it is not wider than the client limit.
+                    let preview_frame = if fourcc == "MJPG" && format.width <= limits.max_width {
+                        PreviewFrame::Jpeg(frame.bytes)
+                    } else {
+                        PreviewFrame::Luma(std::sync::Arc::clone(&latest))
+                    };
+                    if push_latest(preview, preview_frame) {
+                        counters.preview_superseded.fetch_add(1, Ordering::Relaxed);
+                    }
+                    // Push the preview first: it releases the preview's
+                    // reference to the earlier frame, so its buffer is free
+                    // for the next frame more often.
+                    if let Some(previous) = counters.latest_frame.swap(Some(latest)) {
+                        if let Ok(previous) = std::sync::Arc::try_unwrap(previous) {
+                            spare_luma = previous.luma;
+                        }
                     }
                 }
-                counters.processing_us.fetch_add(
-                    processing_started_at.elapsed().as_micros() as u64,
-                    Ordering::Relaxed,
-                );
-                counters.processed.fetch_add(1, Ordering::Relaxed);
-                // Released samples lag one frame (spike look-ahead). The
-                // sample time is the frame time of its own frame.
-                counters.record_released(
-                    &released,
-                    |t_us| session_instant(started_at, t_us),
-                    (format.width, format.height),
-                );
-                counters
-                    .tracker
-                    .store(Some(std::sync::Arc::new(*tracker.counters())));
-                counters
-                    .detection
-                    .store(Some(std::sync::Arc::new(DetectionSnapshot::of(&detector))));
-                counters
-                    .last_driver_timestamp_us
-                    .store(frame.stamp.map_or(0, |stamp| stamp.t_us), Ordering::Relaxed);
-                let latest = std::sync::Arc::new(LatestLumaFrame {
-                    luma,
-                    width: format.width,
-                    height: format.height,
-                    arrived_at: frame.arrived_at,
-                });
-                // An MJPEG frame goes to the preview as the camera sent it
-                // when it is not wider than the client limit.
-                let preview_frame = if fourcc == "MJPG" && format.width <= limits.max_width {
-                    PreviewFrame::Jpeg(frame.bytes)
-                } else {
-                    PreviewFrame::Luma(std::sync::Arc::clone(&latest))
-                };
-                if push_latest(preview, preview_frame) {
-                    counters.preview_superseded.fetch_add(1, Ordering::Relaxed);
-                }
-                // Push the preview first: it releases the preview's
-                // reference to the earlier frame, so its buffer is free
-                // for the next frame more often.
-                if let Some(previous) = counters.latest_frame.swap(Some(latest)) {
-                    if let Ok(previous) = std::sync::Arc::try_unwrap(previous) {
-                        spare_luma = previous.luma;
-                    }
-                }
-            }
-        });
+            });
         let preview_sender = frames.clone();
         // The preview thread also sends the debug data (FR-DET-012). It
         // runs while a preview client or a debug client is present.
-        scope.spawn(move || {
-            let mut next_preview_at = Duration::ZERO;
-            let mut debug_output = DebugOutput::default();
-            while running.load(Ordering::Acquire) {
-                let open = !preview_sender.is_closed();
-                if !open && demand.request().is_none() && debug.is_empty() {
-                    std::thread::park_timeout(Duration::from_millis(40));
-                    continue;
-                }
-                debug_output.collect(debug, &counters.debug);
-                let now = started_at.elapsed();
-                let ready = (open && !preview.is_empty()) || debug_output.has_pending();
-                if now < next_preview_at || !ready {
-                    std::thread::park_timeout(Duration::from_millis(1));
-                    continue;
-                }
-                debug_output.publish(now, demand, &counters.debug, |item| {
-                    settings.calibrated_centres(id, item.width, item.height)
-                });
-                next_preview_at = advance_preview_deadline(next_preview_at, now, limits.interval());
-                let Some(frame) = preview.pop().filter(|_| open) else {
-                    continue;
-                };
-                let jpeg = match frame {
-                    PreviewFrame::Jpeg(bytes) => Ok(bytes),
-                    PreviewFrame::Luma(frame) => encode_limited_jpeg(
-                        &frame.luma,
-                        frame.width,
-                        frame.height,
-                        preview_quality(settings),
-                        limits,
-                    ),
-                };
-                match jpeg {
-                    Ok(jpeg) => {
-                        if preview_sender.try_send(Ok(jpeg)).is_ok() {
-                            counters.preview_sent.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            counters.backpressure_drops.fetch_add(1, Ordering::Relaxed);
+        let preview_thread = std::thread::Builder::new()
+            .name("cam-preview".to_owned())
+            .spawn_scoped(scope, move || {
+                let mut next_preview_at = Duration::ZERO;
+                let mut debug_output = DebugOutput::default();
+                while running.load(Ordering::Acquire) {
+                    let open = !preview_sender.is_closed();
+                    if !open && demand.request().is_none() && debug.is_empty() {
+                        std::thread::park_timeout(Duration::from_millis(40));
+                        continue;
+                    }
+                    debug_output.collect(debug, &counters.debug);
+                    let now = started_at.elapsed();
+                    let ready = (open && !preview.is_empty()) || debug_output.has_pending();
+                    if now < next_preview_at || !ready {
+                        std::thread::park_timeout(Duration::from_millis(1));
+                        continue;
+                    }
+                    debug_output.publish(now, demand, &counters.debug, |item| {
+                        settings.calibrated_centres(id, item.width, item.height)
+                    });
+                    next_preview_at =
+                        advance_preview_deadline(next_preview_at, now, limits.interval());
+                    let Some(frame) = preview.pop().filter(|_| open) else {
+                        continue;
+                    };
+                    let jpeg = match frame {
+                        PreviewFrame::Jpeg(bytes) => Ok(bytes),
+                        PreviewFrame::Luma(frame) => encode_limited_jpeg(
+                            &frame.luma,
+                            frame.width,
+                            frame.height,
+                            preview_quality(settings),
+                            limits,
+                        ),
+                    };
+                    match jpeg {
+                        Ok(jpeg) => {
+                            if preview_sender.try_send(Ok(jpeg)).is_ok() {
+                                counters.preview_sent.fetch_add(1, Ordering::Relaxed);
+                            } else {
+                                counters.backpressure_drops.fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                        Err(_) => {
+                            counters.preview_errors.fetch_add(1, Ordering::Relaxed);
                         }
                     }
-                    Err(_) => {
-                        counters.preview_errors.fetch_add(1, Ordering::Relaxed);
-                    }
                 }
-            }
-        });
+            });
         let mut previous_sequence: Option<u32> = None;
         let mut rate = oosst_core::devices::rate::RateMeter::default();
         let mut last_arrival: Option<std::time::Instant> = None;
         let mut last_read: Option<std::time::Instant> = None;
-        let capture_result = loop {
-            if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
-                break Ok(());
-            }
-            // The time outside `next_frame` since the last read (A10).
-            let read_at = std::time::Instant::now();
-            if let Some(last) = last_read {
-                let gap =
-                    u64::try_from(read_at.duration_since(last).as_micros()).unwrap_or(u64::MAX);
-                counters.max_read_gap_us.fetch_max(gap, Ordering::Relaxed);
-            }
-            let frame = match source.next_frame() {
-                Ok(frame) => frame,
-                Err(error) => break Err(error),
-            };
-            let read_done = std::time::Instant::now();
-            if last_read.is_none() {
-                let first = u64::try_from(read_done.duration_since(started_at).as_micros())
-                    .unwrap_or(u64::MAX);
-                counters
-                    .first_frame_us
-                    .store(first.max(1), Ordering::Relaxed);
-            }
-            last_read = Some(read_done);
-            if last_arrival.is_none() && selected {
-                settings.link.connected(id);
-            }
-            last_arrival = Some(frame.arrived_at);
-            // Delivered rate over the last 2 s (FR-CAP-012); no allocation.
-            rate.push(
-                i64::try_from(
-                    frame
-                        .arrived_at
-                        .saturating_duration_since(started_at)
-                        .as_micros(),
-                )
-                .unwrap_or(i64::MAX),
-            );
-            counters
-                .delivered_fps_bits
-                .store(rate.fps().unwrap_or(f64::NAN).to_bits(), Ordering::Relaxed);
-            if let Some(previous) = previous_sequence {
-                let distance = frame.sequence.wrapping_sub(previous);
-                if distance > 1 && distance < u32::MAX / 2 {
-                    counters
-                        .driver_gaps
-                        .fetch_add(u64::from(distance - 1), Ordering::Relaxed);
+        let started = vision.as_ref().and(preview_thread.as_ref()).map(|_| ());
+        let capture_result = if let Err(error) = started {
+            Err(format!("Could not start the camera threads: {error}"))
+        } else {
+            loop {
+                if frames.is_closed() && !counters.session_capture.load(Ordering::Acquire) {
+                    break Ok(());
                 }
-            }
-            previous_sequence = Some(frame.sequence);
-            counters.captured.fetch_add(1, Ordering::Relaxed);
-            let stop = || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
-            if hand_over(captured, frame, lossless, stop) {
-                counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
+                // The time outside `next_frame` since the last read (A10).
+                let read_at = std::time::Instant::now();
+                if let Some(last) = last_read {
+                    let gap =
+                        u64::try_from(read_at.duration_since(last).as_micros()).unwrap_or(u64::MAX);
+                    counters.max_read_gap_us.fetch_max(gap, Ordering::Relaxed);
+                }
+                let frame = match source.next_frame() {
+                    Ok(frame) => frame,
+                    Err(error) => break Err(error),
+                };
+                let read_done = std::time::Instant::now();
+                if last_read.is_none() {
+                    let first = u64::try_from(read_done.duration_since(started_at).as_micros())
+                        .unwrap_or(u64::MAX);
+                    counters
+                        .first_frame_us
+                        .store(first.max(1), Ordering::Relaxed);
+                }
+                last_read = Some(read_done);
+                if last_arrival.is_none() && selected {
+                    settings.link.connected(id);
+                }
+                last_arrival = Some(frame.arrived_at);
+                // Delivered rate over the last 2 s (FR-CAP-012); no allocation.
+                rate.push(
+                    i64::try_from(
+                        frame
+                            .arrived_at
+                            .saturating_duration_since(started_at)
+                            .as_micros(),
+                    )
+                    .unwrap_or(i64::MAX),
+                );
+                counters
+                    .delivered_fps_bits
+                    .store(rate.fps().unwrap_or(f64::NAN).to_bits(), Ordering::Relaxed);
+                if let Some(previous) = previous_sequence {
+                    let distance = frame.sequence.wrapping_sub(previous);
+                    if distance > 1 && distance < u32::MAX / 2 {
+                        counters
+                            .driver_gaps
+                            .fetch_add(u64::from(distance - 1), Ordering::Relaxed);
+                    }
+                }
+                previous_sequence = Some(frame.sequence);
+                counters.captured.fetch_add(1, Ordering::Relaxed);
+                let stop =
+                    || frames.is_closed() && !counters.session_capture.load(Ordering::Acquire);
+                if hand_over(captured, frame, lossless, stop) {
+                    counters.pipeline_drops.fetch_add(1, Ordering::Relaxed);
+                }
             }
         };
         running.store(false, Ordering::Release);

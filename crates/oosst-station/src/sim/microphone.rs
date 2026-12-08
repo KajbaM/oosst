@@ -62,17 +62,22 @@ pub fn start(
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
     if let Some(playback) = simulator.playback.clone() {
-        let thread = std::thread::spawn(move || {
-            play_dataset(&simulator, &playback, &mut deliver, || {
-                stopped.load(Ordering::Acquire)
-            });
-        });
+        let thread = std::thread::Builder::new()
+            .name("sim-mic-play".to_owned())
+            .spawn(move || {
+                play_dataset(&simulator, &playback, &mut deliver, || {
+                    stopped.load(Ordering::Acquire)
+                });
+            })
+            .map_err(|error| format!("Could not start the simulated microphone: {error}"))?;
         return Ok(SimMicrophone {
             stop,
             thread: Some(thread),
         });
     }
-    let thread = std::thread::spawn(move || {
+    let thread = std::thread::Builder::new()
+        .name("sim-mic".to_owned())
+        .spawn(move || {
         let mut consumed = simulator.events().len();
         let mut script_changes = simulator.script_changes();
         let mut mic = MicSynth::new(&simulator.scenario, &simulator.sounds());
@@ -132,7 +137,8 @@ pub fn start(
                 .fetch_add(1, Ordering::Relaxed);
             deliver(&block, simulator.instant_at(host_us));
         }
-    });
+    })
+    .map_err(|error| format!("Could not start the simulated microphone: {error}"))?;
     Ok(SimMicrophone {
         stop,
         thread: Some(thread),

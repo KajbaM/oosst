@@ -13,6 +13,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - The UI keeps the full shot list of the live session itself (`web/src/liveShots.ts`). It applies each `shot.*` message by revision, also `shot.metrics_patch`, and loads `GET /api/v1/session` again after a missed message or a `gap`.
 - Protocol (FR-NET-010, docs/17 §3.4): each `state` message, the `welcome` snapshot and the `snapshot` reply have only the last 20 shots of the live session, with `shots_offset`. Before, they had all shots: about 2.8 MB of JSON at 900 shots, about once each second. Client authors: get the full list from `GET /api/v1/session`, and keep it with the `shot.*` messages and `shots_revision`.
 - History (FR-DATA-002): when the live session did not change since the last write, the periodic write stores only the new trace samples and the session duration. The full session snapshot is written after each change and at least every 10 s. Before, the station wrote the full snapshot each second, also without a change: about 1.7 MB at 900 shots, while the session actor waited. A recovered session can now be up to 10 s old in its clock and timer; its shots and samples are complete.
+- Station (NFR-PERF-009): the async runtime has 4 worker threads, not one for each processor core, and each station thread has a name (`top -H` and `/proc` show it). `GET /api/v1/diagnostics` shows `station.runtime_workers`. The soak and the CPU test print the CPU time of each thread name.
 
 ### Fixed
 

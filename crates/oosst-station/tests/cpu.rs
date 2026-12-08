@@ -10,6 +10,10 @@
 //! normal run; the nightly workflow runs it in release mode (a debug build
 //! is not optimised).
 
+#[cfg(target_os = "linux")]
+#[path = "common/threads.rs"]
+mod threads;
+
 use serde_json::{json, Value};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
@@ -79,11 +83,22 @@ async fn nfr_perf_003_station_cpu_at_100_fps_mjpeg_is_at_most_35_pct() {
         .expect("replay");
     tokio::time::sleep(Duration::from_secs(4)).await;
     // Measure 10 s in the middle of the 20 s dataset.
+    #[cfg(target_os = "linux")]
+    let threads0 = threads::thread_cpu(child.id());
     let (cpu0, wall0) = (cpu_seconds(&child), Instant::now());
     tokio::time::sleep(Duration::from_secs(10)).await;
     let (cpu1, wall1) = (cpu_seconds(&child), Instant::now());
     let pct = (cpu1 - cpu0) / (wall1 - wall0).as_secs_f64() * 100.0;
     eprintln!("station CPU at 100 fps MJPEG 640x480: {pct:.1} % of one core");
+    // NFR-PERF-009: the CPU time of each thread kind in the window.
+    #[cfg(target_os = "linux")]
+    eprintln!(
+        "station CPU for each thread kind:\n{}",
+        threads::table(
+            &threads::difference(&threads0, &threads::thread_cpu(child.id())),
+            (wall1 - wall0).as_secs_f64()
+        )
+    );
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&folder);
     assert!(pct > 0.0, "no CPU measured");

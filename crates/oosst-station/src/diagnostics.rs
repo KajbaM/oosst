@@ -262,6 +262,10 @@ pub fn build(state: &AppState, actor: Result<ActorDiagnostics, String>) -> Value
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
             "uptime_s": stats.started.elapsed().as_secs_f64(),
+            // The worker threads of the async runtime (NFR-PERF-009).
+            "runtime_workers": tokio::runtime::Handle::try_current()
+                .ok()
+                .map(|runtime| runtime.metrics().num_workers()),
             // The active log level (`station.log_level`, FR-SET-010).
             "log_level": crate::logging::current().map(|level| level.to_string().to_lowercase()),
             // Device groups on Linux (NFR-INST-005); null elsewhere.
