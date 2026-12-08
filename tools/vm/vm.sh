@@ -19,6 +19,9 @@
 # status       Show if the VM runs. Exit status 0 when it runs.
 # stop         Shut down the VM with the ACPI power button. After
 #              OOSST_VM_STOP_TIMEOUT seconds, stop QEMU.
+# usb-add <vendor:product>  Connect a USB device of the host to the running
+#              VM (QMP device_add), for example after an unplug test.
+# usb-del <vendor:product>  Disconnect it from the VM (an unplug test).
 # git-serve    Serve this repository read-only to the VMs at git://10.0.2.2/<name>.
 # setup-serve  Serve guest-setup.ps1 and the SSH public key of the host to
 #              the VMs at http://10.0.2.2:8000/.
@@ -30,8 +33,9 @@
 #   OOSST_VM_CPUS     virtual CPUs (default: 8)
 #   OOSST_VM_DISK     disk size at create (default: 100G Windows, 60G Ubuntu)
 #   OOSST_VM_USB      USB devices to pass through, vendor:product, comma
-#                     separated (default Windows: 0c46:64ab, the test camera
-#                     with its microphone; default Ubuntu: none). Empty: no
+#                     separated (default Windows: 0c46:64ab and 32e6:9221,
+#                     the test cameras with their microphones, when
+#                     connected; default Ubuntu: none). Empty: no
 #                     passthrough.
 #   OOSST_VM_NET      user (default) or none (for a local-account install)
 #   OOSST_VM_DISPLAY  QEMU display (default: gtk). spice-app adds the
@@ -56,9 +60,12 @@ ovmf=/usr/share/OVMF
 die() { echo "vm.sh: $*" >&2; exit 1; }
 
 if [[ ${1:-} == git-serve ]]; then
-  echo "Serving $repo at git://10.0.2.2/$(basename "$repo") (read-only). Stop with Ctrl-C."
+  # A worktree serves its main repository: the guests fetch `oosst`, and
+  # the worktree shares its commits and branches with it.
+  served=$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")
+  echo "Serving $served at git://10.0.2.2/$(basename "$served") (read-only). Stop with Ctrl-C."
   exec git daemon --reuseaddr --listen=127.0.0.1 --export-all \
-    --base-path="$(dirname "$repo")" "$repo"
+    --base-path="$(dirname "$served")" "$served"
 fi
 
 if [[ ${1:-} == setup-serve ]]; then
@@ -94,7 +101,7 @@ if [[ $os == ubuntu ]]; then
   usb=${OOSST_VM_USB-}
   disk_size=${OOSST_VM_DISK:-60G}
 else
-  usb=${OOSST_VM_USB-0c46:64ab}
+  usb=${OOSST_VM_USB-0c46:64ab,32e6:9221}
   disk_size=${OOSST_VM_DISK:-100G}
 fi
 dir=$vm_dir/$os
@@ -253,7 +260,7 @@ usb_args() {
     if [[ ! -w $node ]]; then
       echo "vm.sh: no write access to $node ($id). Install tools/vm/70-oosst-vm-usb.rules (see README.md)" >&2
     fi
-    qemu_usb+=(-device "usb-host,bus=xhci.0,vendorid=0x$vendor,productid=0x$product")
+    qemu_usb+=(-device "usb-host,bus=xhci.0,id=usb-$vendor$product,vendorid=0x$vendor,productid=0x$product")
   done
 }
 
@@ -360,17 +367,22 @@ wait_ssh() {
   return 1
 }
 
-# Send one QMP command to the QEMU of this VM.
+# Send one QMP command to the QEMU of this VM. The optional second
+# argument is the JSON object of the command arguments.
 qmp() {
-  python3 - "$qmp_sock" "$1" <<'EOF'
+  python3 - "$qmp_sock" "$1" "${2:-}" <<'EOF'
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX)
 s.settimeout(10)
 s.connect(sys.argv[1])
 f = s.makefile('rw')
 f.readline()  # greeting
+arguments = json.loads(sys.argv[3]) if sys.argv[3] else None
 for command in ('qmp_capabilities', sys.argv[2]):
-    f.write(json.dumps({'execute': command}) + '\n')
+    message = {'execute': command}
+    if command != 'qmp_capabilities' and arguments is not None:
+        message['arguments'] = arguments
+    f.write(json.dumps(message) + '\n')
     f.flush()
     while True:
         line = f.readline()
@@ -406,6 +418,22 @@ stop_vm() {
   wait_exit "$pid" 20 || kill "$pid"
 }
 
+# usb-add and usb-del: the QMP id is usb-<vendor><product>.
+usb_hotplug() {
+  local action=$1 id=${2:-}
+  [[ $id =~ ^([0-9a-fA-F]{4}):([0-9a-fA-F]{4})$ ]] || die "usage: vm.sh $os $action <vendor:product>"
+  local vendor=${BASH_REMATCH[1]} product=${BASH_REMATCH[2]}
+  [[ -n $(vm_pid) ]] || die "the $os VM does not run"
+  if [[ $action == usb-del ]]; then
+    qmp device_del "{\"id\": \"usb-$vendor$product\"}"
+    echo "Disconnected $id from the $os VM."
+    return
+  fi
+  lsusb -d "$id" >/dev/null 2>&1 || die "USB device $id is not connected to the host"
+  qmp device_add "{\"driver\": \"usb-host\", \"bus\": \"xhci.0\", \"id\": \"usb-$vendor$product\", \"vendorid\": $((16#$vendor)), \"productid\": $((16#$product))}"
+  echo "Connected $id to the $os VM."
+}
+
 setup_ubuntu() {
   [[ $os == ubuntu ]] || die "setup is for the Ubuntu VM. Windows: see README.md (guest-setup.ps1)."
   [[ -n $(vm_pid) ]] || die "the ubuntu VM does not run; start it with: OOSST_VM_DISPLAY=none vm.sh ubuntu run &"
@@ -427,5 +455,6 @@ case $action in
     pid=$(vm_pid)
     if [[ -n $pid ]]; then echo "The $os VM runs (PID $pid)."; else echo "The $os VM does not run."; exit 1; fi ;;
   stop) stop_vm ;;
+  usb-add|usb-del) usb_hotplug "$action" "${3:-}" ;;
   *) die "$usage" ;;
 esac

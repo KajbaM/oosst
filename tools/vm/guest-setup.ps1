@@ -61,6 +61,10 @@ if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction Silentl
     New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' `
         -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
 }
+# The OpenSSH capability makes its rule for the Private profile only. The VM
+# network can be Public (Windows 11, 2026-12-08): then the firewall drops the
+# SSH connections of the host.
+Set-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -Profile Any -Enabled True
 New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -PropertyType String -Force `
     -Value 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' | Out-Null
 try {

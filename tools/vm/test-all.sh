@@ -239,7 +239,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-served_name=$(basename "$repo")
+# A worktree serves its main repository (vm.sh git-serve).
+served_name=$(basename "$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")")
 git_served() { timeout 10 git ls-remote --heads "git://127.0.0.1/$served_name" >/dev/null 2>&1; }
 
 ensure_git_serve() {
