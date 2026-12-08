@@ -283,6 +283,39 @@ fn stats(values: &[f64]) -> String {
     )
 }
 
+/// The JSON text of the `state` message of the actor.
+fn state_text(actor: &mut Actor) -> String {
+    actor.snapshot.wire_value().to_string()
+}
+
+/// Task 1.1 of `state-bounded-lists`: the JSON length of the `state`
+/// message and of each list field in it (design D1 rule for `audit` and
+/// `corrections`).
+fn state_fields(actor: &mut Actor, count: usize) -> String {
+    let state: Value = serde_json::from_str(&state_text(actor)).expect("state json");
+    let length = |field: &str| state.get(field).map_or(0, |value| value.to_string().len());
+    let mut other: Vec<(usize, &String)> = state
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(field, _)| {
+            !["shots", "episodes", "sound_events", "audit", "corrections"].contains(&field.as_str())
+        })
+        .map(|(field, value)| (value.to_string().len(), field))
+        .collect();
+    other.sort_unstable_by(|a, b| b.cmp(a));
+    format!(
+        "state {count} shots: total {}, shots {}, episodes {}, sound_events {}, audit {}, corrections {}, largest other {:?}",
+        state.to_string().len(),
+        length("shots"),
+        length("episodes"),
+        length("sound_events"),
+        length("audit"),
+        length("corrections"),
+        &other[..other.len().min(3)]
+    )
+}
+
 fn ms(started: Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1000.0
 }
@@ -363,7 +396,7 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
                 })
                 .sum();
             let snapshot = serde_json::to_vec(&actor.snapshot).expect("json").len();
-            let state = actor.snapshot.wire_value().to_string().len();
+            let state = state_text(&mut actor).len();
             let engine_shots = actor.engine.as_ref().map_or(0, |engine| {
                 engine.shots.capacity() * std::mem::size_of::<oosst_core::session::Shot>()
             });
@@ -380,6 +413,7 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
                 actor.snapshot.episodes.len(),
                 actor.snapshot.sound_events.len()
             );
+            eprintln!("{}", state_fields(&mut actor, count));
         }
     }
     drop((writer, store));

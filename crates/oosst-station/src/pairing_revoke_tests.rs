@@ -288,6 +288,8 @@ async fn fr_ui_004_pairing_events_reach_owner_clients_only() {
         t_us: 0,
         data: json!({"level": "info", "message": "for all"}),
         audience: crate::access::Class::Public,
+        text: None,
+        session_id: None,
     };
     assert!(rig.events.send(notice).is_ok(), "the hub runs");
     assert_eq!(log_until(&mut owner, "notice").await.len(), 1);

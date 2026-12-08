@@ -6,7 +6,9 @@ import type { Snapshot, SoundEvent } from './types';
  * The sound event log of the current session (FR-SHOT-010, FR-COACH-006,
  * docs/17 §3.9).
  *
- * The session state has the last 200 decisions without their envelopes.
+ * A `state` message has the last 20 decisions without their envelopes
+ * (FR-NET-011). The log keeps the older events of the same session, up to
+ * 200.
  * The `sound` message of a decision and each later `sound.updated` message
  * have the full event with the envelope. The station sends all messages
  * in order, so the latest value of an event is correct. An envelope stays
@@ -57,7 +59,7 @@ export const EMPTY_SOUND_LOG: SoundLog = {
   stored: { sessionId: null, byId: new Map() },
 };
 
-/** The session state keeps the last 200 decisions (docs/17 §4.4). */
+/** The log keeps the last 200 decisions of the session (docs/17 §4.4). */
 const LOG_LIMIT = 200;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -136,7 +138,8 @@ const newestFirst = (a: SoundLogEvent, b: SoundLogEvent) => b.t_us - a.t_us || b
  * Applies a session state, a `sound` / `sound.updated` message or the
  * stored rows of the live session to the log. A state of another session
  * starts a new log. A state keeps the events of newer messages that it
- * does not have yet. An event without an envelope gets the stored one.
+ * does not have yet, and the older events of the same session that it
+ * leaves out. An event without an envelope gets the stored one.
  */
 export function mergeSoundLog(log: SoundLog, update: SoundLogUpdate): SoundLog {
   if ('stored' in update) {
@@ -157,8 +160,11 @@ export function mergeSoundLog(log: SoundLog, update: SoundLogUpdate): SoundLog {
     });
     const ids = new Set(events.map((event) => event.id));
     const newest = events.reduce((max, event) => Math.max(max, event.id), -1);
-    const ahead = previous.filter((event) => !ids.has(event.id) && event.id > newest);
-    const all = [...merged, ...ahead].sort(newestFirst).slice(0, LOG_LIMIT);
+    const oldest = events.reduce((min, event) => Math.min(min, event.id), Infinity);
+    // Newer events from messages, and the older events of the same session
+    // that a bounded state leaves out (FR-NET-011, `sound_events_offset`).
+    const kept = previous.filter((event) => !ids.has(event.id) && (event.id > newest || event.id < oldest));
+    const all = [...merged, ...kept].sort(newestFirst).slice(0, LOG_LIMIT);
     return { sessionId, events: all, stored: log.stored };
   }
   const event = fromMessage(update.message);

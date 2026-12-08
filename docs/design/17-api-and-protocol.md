@@ -134,6 +134,11 @@ Sent on `welcome` and on `{"type":"snapshot.get"}`:
   - `shots_revision`: the revision of the shot list. Each change of the shot list increments it and sends one `shot.*` message with the new value (§3.6). A new session starts at 0.
   - `GET /api/v1/session` and History always have all shots, with `shots_offset` 0.
   - Client rule: keep the full list. Take a message with `shots_offset` 0 as the full list. For a message with the same revision as the list, keep the first `shots_offset` shots and append the shots of the message. Apply each `shot.*` message with the revision + 1. Load `GET /api/v1/session` after a higher revision than expected, a `gap` on the `shot` or `state` channel, or a bounded list of another session. Ignore a lower revision.
+- The last 20 episodes in `episodes` and the last 20 sound events in `sound_events`. The same bound applies to each `state` message (FR-NET-011):
+  - `episodes_offset` and `sound_events_offset`: the number of earlier entries that the message leaves out (0 when the session has 20 or fewer). The lists have no revision.
+  - `GET /api/v1/session` and History always have the full lists, with both offsets 0. The `episode` channel (§3.5) sends each episode, and the `sound` channel sends each sound event.
+  - Client rule for sound events: keep the earlier events of the same session whose `id` is lower than the lowest `id` of the message. Replace an event with the same `id`.
+- `audit` and `corrections` are full lists. They grow only when a user acts.
 - The current episode id and its `t_start_us`. The client fetches the episode's samples so far over REST, or subscribes to `aim` from `episode.first_seq`.
 
 ### 3.5 Channels

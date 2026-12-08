@@ -227,7 +227,7 @@ fn states(receiver: &mut broadcast::Receiver<ServerEvent>) -> Vec<Value> {
     let mut states = Vec::new();
     while let Ok(event) = receiver.try_recv() {
         if event.kind == "state" {
-            states.push(event.data);
+            states.push(event.value());
         }
     }
     states
@@ -322,4 +322,126 @@ fn fr_net_010_welcome_fallback_is_bounded_too() {
     assert_eq!(value["shots_offset"], 5);
     assert_eq!(snapshot.shots.len(), 25, "the snapshot keeps all shots");
     assert_eq!(snapshot.shots_offset, 0);
+}
+
+/// The entries and the offset of `list` in a `state` message.
+fn bounded(state: &Value, list: &str) -> (Vec<Value>, u64) {
+    let entries = state[list].as_array().expect("list").clone();
+    let offset = state[format!("{list}_offset")].as_u64().expect("offset");
+    (entries, offset)
+}
+
+/// A simulator session with more than `STATE_EVENTS` episodes and sound
+/// events.
+fn long_session() -> (Actor, broadcast::Receiver<ServerEvent>) {
+    let (mut actor, receiver) = simulator_actor("issf_10m_air_pistol");
+    shots_until(&mut actor, 30);
+    actor.sync_snapshot();
+    assert!(actor.snapshot.episodes.len() > view::STATE_EVENTS);
+    assert!(actor.snapshot.sound_events.len() > view::STATE_EVENTS);
+    (actor, receiver)
+}
+
+#[test]
+fn fr_net_011_long_session_sends_bounded_lists() {
+    let (mut actor, mut receiver) = long_session();
+    states(&mut receiver);
+    actor.publish_state();
+    let state = states(&mut receiver).pop().expect("state");
+    let full = [
+        ("episodes", serde_json::to_value(&actor.snapshot.episodes)),
+        (
+            "sound_events",
+            serde_json::to_value(&actor.snapshot.sound_events),
+        ),
+    ];
+    for (list, all) in full {
+        let all = all.expect("json");
+        let all = all.as_array().expect("array");
+        let (entries, offset) = bounded(&state, list);
+        assert_eq!(entries.len(), view::STATE_EVENTS, "{list}");
+        assert_eq!(offset as usize, all.len() - view::STATE_EVENTS, "{list}");
+        assert_eq!(entries, all[offset as usize..], "the last {list} in order");
+    }
+    // The actor keeps the full lists.
+    assert!(actor.snapshot.episodes.len() > view::STATE_EVENTS);
+    assert_eq!(actor.snapshot.episodes_offset, 0);
+    assert_eq!(actor.snapshot.sound_events_offset, 0);
+}
+
+#[test]
+fn fr_net_011_short_session_sends_full_lists() {
+    let (mut actor, mut receiver) = simulator_actor("issf_10m_air_pistol");
+    shots_until(&mut actor, 8);
+    states(&mut receiver);
+    actor.publish_state();
+    let state = states(&mut receiver).pop().expect("state");
+    let (episodes, episodes_offset) = bounded(&state, "episodes");
+    let (sound_events, sound_offset) = bounded(&state, "sound_events");
+    assert!(!episodes.is_empty() && !sound_events.is_empty());
+    assert_eq!(episodes.len(), actor.snapshot.episodes.len());
+    assert_eq!(sound_events.len(), actor.snapshot.sound_events.len());
+    assert_eq!((episodes_offset, sound_offset), (0, 0));
+}
+
+#[test]
+fn fr_net_011_rest_keeps_the_full_lists() {
+    let (mut actor, mut receiver) = long_session();
+    actor.publish_state();
+    states(&mut receiver);
+    // `GET /api/v1/session` answers with the snapshot of `Command::Snapshot`.
+    let rest = serde_json::to_value(actor.rest_snapshot()).expect("json");
+    assert_eq!(
+        rest["episodes"].as_array().map(Vec::len),
+        Some(actor.snapshot.episodes.len())
+    );
+    assert_eq!(
+        rest["sound_events"].as_array().map(Vec::len),
+        Some(actor.snapshot.sound_events.len())
+    );
+    assert_eq!(rest["episodes_offset"], 0);
+    assert_eq!(rest["sound_events_offset"], 0);
+}
+
+/// `base` with `count` shots and episodes and at most 200 sound events
+/// (`SOUND_EVENT_LIMIT`), copied from its own entries.
+fn grown(base: &Snapshot, count: usize) -> Snapshot {
+    let mut snapshot = base.clone();
+    snapshot.shots = (0..count)
+        .map(|index| base.shots[index % base.shots.len()].clone())
+        .collect();
+    snapshot.episodes = (0..count)
+        .map(|index| {
+            let mut episode = base.episodes[index % base.episodes.len()].clone();
+            episode.id = index as u64;
+            episode
+        })
+        .collect();
+    snapshot.sound_events = (0..count.min(super::SOUND_EVENT_LIMIT))
+        .map(|index| {
+            let mut event = base.sound_events[index % base.sound_events.len()].clone();
+            event.id = index as u64;
+            event
+        })
+        .collect();
+    snapshot
+}
+
+#[test]
+fn fr_net_011_state_lists_do_not_grow_with_the_session() {
+    let (actor, _receiver) = long_session();
+    // The JSON length of the three bounded lists in the `state` text.
+    let lists = |count: usize| {
+        let state: Value =
+            serde_json::from_str(&grown(&actor.snapshot, count).wire_json()).expect("json");
+        ["shots", "episodes", "sound_events"]
+            .iter()
+            .map(|list| state[*list].to_string().len())
+            .sum::<usize>()
+    };
+    let (at_300, at_900) = (lists(300), lists(900));
+    assert!(
+        at_900 * 10 <= at_300 * 11,
+        "lists at 900 shots {at_900} bytes, at 300 shots {at_300} bytes"
+    );
 }

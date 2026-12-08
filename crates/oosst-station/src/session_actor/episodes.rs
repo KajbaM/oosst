@@ -61,6 +61,9 @@ pub struct EpisodeTracker {
     last_sample_us: Option<i64>,
     pub stored: Vec<EpisodeView>,
     pub discarded: u32,
+    /// The lowest index of `stored` that changed since the last
+    /// `sync_into` (FR-NET-011, design D3 of `state-bounded-lists`).
+    changed_from: usize,
 }
 
 impl EpisodeTracker {
@@ -73,7 +76,24 @@ impl EpisodeTracker {
             last_sample_us: None,
             stored: Vec::new(),
             discarded: 0,
+            changed_from: 0,
         }
+    }
+
+    /// Makes `episodes` equal to `stored`. It copies only the episodes
+    /// from the lowest changed index (design D3), so a sync usually copies
+    /// one or two episodes, not all of them.
+    pub fn sync_into(&mut self, episodes: &mut Vec<EpisodeView>) {
+        let from = self.changed_from.min(episodes.len());
+        episodes.truncate(from);
+        episodes.extend_from_slice(&self.stored[from..]);
+        self.changed_from = self.stored.len();
+    }
+
+    /// The next `sync_into` copies all episodes: the caller replaced the
+    /// list that it keeps (a rollback to an earlier snapshot).
+    pub fn resync_all(&mut self) {
+        self.changed_from = 0;
     }
 
     pub fn state(&self) -> AimingState {
@@ -162,11 +182,13 @@ impl EpisodeTracker {
         if episode.is_some() && episode == self.current() {
             return (self.shot(shot_id, t_us), Vec::new());
         }
-        if let Some(stored) = self
+        if let Some(index) = self
             .stored
-            .iter_mut()
-            .find(|stored| Some(stored.id) == episode)
+            .iter()
+            .position(|stored| Some(stored.id) == episode)
         {
+            self.changed_from = self.changed_from.min(index);
+            let stored = &mut self.stored[index];
             stored.shot_ids.push(shot_id);
             stored.kind = EpisodeKind::Shot;
             return (Some(stored.id), Vec::new());
@@ -367,6 +389,58 @@ mod tests {
         assert_eq!(t.stored[0].kind, EpisodeKind::NonShot);
         assert_eq!(t.stored[0].end_reason, EpisodeEndReason::TargetLost);
         assert!(t.stored[0].t_end_us - t.stored[0].t_start_us >= 2_000_000);
+    }
+
+    /// Syncs `synced` and compares it with `stored`.
+    fn follows(t: &mut EpisodeTracker, synced: &mut Vec<EpisodeView>) {
+        t.sync_into(synced);
+        let json = |episodes: &[EpisodeView]| serde_json::to_value(episodes).expect("json");
+        assert_eq!(json(synced), json(&t.stored));
+    }
+
+    /// FR-NET-011, design D3 of `state-bounded-lists`: a sync copies only
+    /// the changed episodes, and the synced list still equals `stored`
+    /// after each step: new non-shot and shot episodes, a late shot that
+    /// attaches to an earlier episode, and a rollback of the list.
+    #[test]
+    fn fr_trk_003_snapshot_episodes_follow_the_tracker() {
+        let mut t = tracker();
+        let mut synced = Vec::new();
+        follows(&mut t, &mut synced);
+        // Three non-shot episodes of 3 s.
+        for start in [0, 5_000_000, 10_000_000] {
+            feed(&mut t, start, start + 3_000_000, true, Some(start));
+            feed(
+                &mut t,
+                start + 3_000_000,
+                start + 5_000_000,
+                false,
+                Some(start),
+            );
+            follows(&mut t, &mut synced);
+        }
+        assert_eq!(synced.len(), 3);
+        // A shot episode.
+        feed(&mut t, 15_000_000, 18_000_000, true, Some(15_000_000));
+        t.shot(1, 18_000_000);
+        feed(&mut t, 18_000_000, 19_600_000, true, Some(15_000_000));
+        assert_eq!(t.advance(19_600_000, Some(15_000_000)).len(), 1);
+        follows(&mut t, &mut synced);
+        assert_eq!(synced.len(), 4);
+        // A promoted late shot attaches to the first episode.
+        let first = Some(t.stored[0].id);
+        let (attached, changes) = t.attach_promoted(2, 2_000_000, first, (0, 3_000_000), 100);
+        assert_eq!((attached, changes.len()), (first, 0));
+        follows(&mut t, &mut synced);
+        assert_eq!(synced[0].kind, EpisodeKind::Shot);
+        assert_eq!(synced[0].shot_ids, vec![2]);
+        // A rollback gives the caller an earlier list with a stale entry.
+        let mut stale = synced.clone();
+        stale[0].kind = EpisodeKind::NonShot;
+        stale.truncate(2);
+        synced = stale;
+        t.resync_all();
+        follows(&mut t, &mut synced);
     }
 
     #[test]

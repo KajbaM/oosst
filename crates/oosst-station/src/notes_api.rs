@@ -164,6 +164,8 @@ async fn run(
         t_us: 0,
         data: data.clone(),
         audience: crate::access::Class::Public,
+        text: None,
+        session_id: None,
     });
     Ok(data)
 }

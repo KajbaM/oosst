@@ -407,6 +407,8 @@ impl ShotDecider {
             t_us: snapshot.now_us,
             data: event,
             audience: crate::access::Class::Public,
+            text: None,
+            session_id: None,
         });
         true
     }

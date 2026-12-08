@@ -609,6 +609,10 @@ impl Actor {
         let revision = self.snapshot.shots_revision.max(snapshot.shots_revision) + 1;
         self.snapshot = snapshot;
         self.snapshot.shots_revision = revision;
+        // The earlier snapshot has earlier episodes: copy all at the next sync.
+        if let Some(tracker) = self.episodes.as_mut() {
+            tracker.resync_all();
+        }
         self.engine = engine;
         self.pending_shot = None;
         if self.engine.as_ref().map(|e| e.status) == Some(SessionStatus::Running) {
@@ -633,8 +637,9 @@ impl Actor {
     pub(crate) fn sync_snapshot(&mut self) {
         self.derived_stale = false;
         self.snapshot.now_us = self.clock_us;
-        if let Some(tracker) = self.episodes.as_ref() {
-            self.snapshot.episodes.clone_from(&tracker.stored);
+        if let Some(tracker) = self.episodes.as_mut() {
+            // Only the changed episodes (FR-NET-011, design D3).
+            tracker.sync_into(&mut self.snapshot.episodes);
             self.snapshot.episodes_discarded = tracker.discarded;
             self.snapshot.aiming_state = Some(tracker.state());
             self.snapshot.current_episode_id = tracker.current();

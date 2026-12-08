@@ -656,6 +656,20 @@ impl Actor {
     }
 
     pub(crate) fn emit(&mut self, kind: &'static str, ch: &'static str, t_us: i64, data: Value) {
+        self.send_event(kind, ch, t_us, data, None, None);
+    }
+
+    /// Sends one event: `data`, or the JSON `text` of a `state` message
+    /// with its `session_id` (FR-NET-011, design D2).
+    fn send_event(
+        &mut self,
+        kind: &'static str,
+        ch: &'static str,
+        t_us: i64,
+        data: Value,
+        text: Option<Arc<str>>,
+        session_id: Option<Value>,
+    ) {
         let seq = match ch {
             "shot" => {
                 self.shot_seq += 1;
@@ -685,6 +699,8 @@ impl Actor {
             t_us,
             data,
             audience: crate::access::Class::Public,
+            text,
+            session_id,
         });
     }
 
@@ -742,9 +758,18 @@ impl Actor {
     pub(crate) fn publish_state(&mut self) {
         self.publish_pending = false;
         self.sync_snapshot();
-        // FR-NET-010: the last `STATE_SHOTS` shots, not the whole session.
-        let data = self.snapshot.wire_value();
-        self.emit("state", "state", self.clock_us, data);
+        // FR-NET-010, FR-NET-011: the last shots, episodes and sound events,
+        // written once as JSON text.
+        let text = self.snapshot.wire_json();
+        let session_id = Value::from(self.snapshot.session_id.clone());
+        self.send_event(
+            "state",
+            "state",
+            self.clock_us,
+            Value::Null,
+            Some(text),
+            Some(session_id),
+        );
     }
 
     /// The full snapshot for `GET /api/v1/session` and the other readers
@@ -1227,6 +1252,8 @@ pub async fn run_actor_with_history(
                 t_us: actor.clock_us,
                 data: json!({"message": "History write failed; session stopped"}),
                 audience: crate::access::Class::Public,
+                text: None,
+                session_id: None,
             });
             actor.publish_state();
         } else if actor.publish_pending {
@@ -1265,6 +1292,8 @@ pub async fn run_actor_with_history(
                         t_us: actor.clock_us,
                         data: json!({"message": error}),
                         audience: crate::access::Class::Public,
+                        text: None,
+                        session_id: None,
                     });
                     actor.publish_state();
                     while let Ok(event) = pending.try_recv() {

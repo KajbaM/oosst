@@ -72,6 +72,30 @@ describe('FR-COACH-006 sound event log', () => {
     expect(log.events.map((item) => item.envelope)).toEqual([null]);
   });
 
+  it('fr_net_011_ui_keeps_its_sound_log', () => {
+    // 25 events of session s1 from `sound` messages, then a state with the
+    // last 20 (`sound_events_offset` 5).
+    const all = Array.from({ length: 25 }, (_, id) => event(id, id % 2 === 0, id % 2 === 0 ? null : 'level'));
+    let log = EMPTY_SOUND_LOG;
+    log = mergeSoundLog(log, { snapshot: { session_id: 's1', sound_events: [] } });
+    for (const item of all) log = mergeSoundLog(log, message(item, { envelope: envelope(item.id) }));
+    log = mergeSoundLog(log, { snapshot: { session_id: 's1', sound_events: all.slice(5) } });
+    expect(ids(log)).toEqual(all.map((item) => item.id).reverse());
+    // The older events keep their envelopes.
+    expect(log.events[24].envelope?.values[2]).toBe(0);
+    // A state of another session drops them.
+    log = mergeSoundLog(log, { snapshot: { session_id: 's2', sound_events: all.slice(20) } });
+    expect(ids(log)).toEqual([24, 23, 22, 21, 20]);
+    // The log keeps at most the newest 200 events.
+    const many = Array.from({ length: 230 }, (_, id) => event(id, true, null));
+    log = mergeSoundLog(EMPTY_SOUND_LOG, { snapshot: { session_id: 's3', sound_events: [] } });
+    for (const item of many) log = mergeSoundLog(log, message(item, {}));
+    log = mergeSoundLog(log, { snapshot: { session_id: 's3', sound_events: many.slice(210) } });
+    expect(log.events).toHaveLength(200);
+    expect(log.events[0].id).toBe(229);
+    expect(log.events[199].id).toBe(30);
+  });
+
   it('fr_coach_006_stored_envelopes_fill_older_rows', () => {
     // The stored row `number` is the live event id, `detail.t_us` the live time.
     const row = (number: number, tUs: number, peak: number | null) => ({

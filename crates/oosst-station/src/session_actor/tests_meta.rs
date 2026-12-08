@@ -36,8 +36,9 @@ async fn state_with_notes(events: &mut broadcast::Receiver<ServerEvent>, expecte
             .await
             .expect("state in time")
             .expect("open channel");
-        if event.kind == "state" && event.data["notes"] == expected {
-            return event.data;
+        let data = event.value();
+        if event.kind == "state" && data["notes"] == expected {
+            return data;
         }
     }
 }

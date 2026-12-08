@@ -17,6 +17,8 @@ fn event(kind: &'static str, ch: &'static str, t_us: i64, data: Value) -> Server
         t_us,
         data,
         audience: crate::access::Class::Public,
+        text: None,
+        session_id: None,
     }
 }
 
@@ -381,6 +383,52 @@ fn fr_net_002_snapshot_carries_latest_state_messages_only() {
     assert_eq!(reply["type"], "snapshot");
     assert_eq!(reply["id"], "s-1");
     assert_eq!(reply["data"]["channels"]["state"]["last_seq"], 4);
+}
+
+/// FR-NET-011: the hub keeps the bounded text of a `state` message as it
+/// is, so the `welcome` snapshot and the `snapshot` reply are bounded.
+#[test]
+fn fr_net_011_welcome_and_snapshot_reply_are_bounded() {
+    let hub = hub(HubConfig::default());
+    let episode = |id: u64| {
+        json!({"id": id, "t_start_us": 0, "t_end_us": 1, "kind": "non_shot", "shot_ids": [],
+            "valid_samples": 1, "end_reason": "target_lost", "preview": false})
+    };
+    let sound = |id: u64| {
+        json!({"id": id, "t_us": 0, "source": "audio", "accepted": false, "reason": "level",
+            "message": "level", "shot_id": null, "x_mm": null, "y_mm": null})
+    };
+    let mut snapshot: crate::session_actor::view::Snapshot = serde_json::from_value(json!({
+        "session_id": "s1", "status": "running", "title": "", "target_id": "t",
+        "input_mode": "camera", "elapsed_us": 0, "shots": [],
+        "episodes": (0..25).map(episode).collect::<Vec<_>>(),
+        "sound_events": (0..25).map(sound).collect::<Vec<_>>(),
+    }))
+    .expect("snapshot");
+    let text = snapshot.wire_json();
+    hub.ingest(
+        ServerEvent {
+            text: Some(text),
+            session_id: Some(json!("s1")),
+            ..event("state", "state", 5, Value::Null)
+        },
+        Instant::now(),
+    );
+    let check = |session: &Value| {
+        for list in ["episodes", "sound_events"] {
+            assert_eq!(session[list].as_array().map(Vec::len), Some(20), "{list}");
+            assert_eq!(session[list][0]["id"], 5, "{list}");
+            assert_eq!(session[format!("{list}_offset")], 5, "{list}");
+        }
+        assert_eq!(session["session_id"], "s1");
+    };
+    let client = connect(&hub, &[ALL], true);
+    let welcome = &drain(&hub, &client)[0];
+    check(&welcome["data"]["snapshot"]["session"]);
+    check(&welcome["data"]["snapshot"]["messages"][0]["data"]);
+    hub.push_snapshot(&client, Some(json!("s-1")));
+    let reply = &drain(&hub, &client)[0];
+    check(&reply["data"]["snapshot"]["session"]);
 }
 
 #[test]

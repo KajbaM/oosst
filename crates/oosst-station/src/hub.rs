@@ -480,7 +480,11 @@ impl Hub {
     /// Sequences one producer event and fans it out.
     pub fn ingest(&self, event: ServerEvent, now: Instant) {
         let station_us = self.station_us(now);
-        let data_text = event.data.to_string();
+        // A `state` message comes as text (FR-NET-011, design D2): keep it.
+        let data_text: std::borrow::Cow<'_, str> = match event.text.as_deref() {
+            Some(text) => text.into(),
+            None => event.data.to_string().into(),
+        };
         let mut inner = self.lock();
         inner.counters.ingested += 1;
         // Only events stamped with the current session time estimate the
@@ -489,7 +493,11 @@ impl Hub {
         // A new session starts its clock at 0: the offsets of the old session
         // must not stay in the minimum (FR-MOD-004).
         if event.ch == "state" {
-            if let Some(session) = event.data.get("session_id") {
+            let session = event
+                .session_id
+                .as_ref()
+                .or_else(|| event.data.get("session_id"));
+            if let Some(session) = session {
                 if inner.clock_session.as_ref() != Some(session) {
                     inner.clock.clear();
                     inner.clock_session = Some(session.clone());
