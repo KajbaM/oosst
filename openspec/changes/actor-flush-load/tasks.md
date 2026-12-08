@@ -4,8 +4,8 @@ The change has three stacked pull requests, each at or below about 800 changed l
 
 ## 1. Pull request A: the measurement (design D1)
 
-- [ ] 1.1 Write the ignored test `nfr_rel_002_actor_load_at_900_shots` in `session_actor`: a manual clock, a History writer on a temporary library, camera samples at 250 Hz, a shot every 8 s up to 900 shots. Print the median and p95 time of the full commits, the periodic writes, `publish_state` and the metrics patch over the last 100 of each, and the bytes of each part (design D1). Verify: `cargo test --release -p oosst-station nfr_rel_002_actor_load_at_900_shots -- --ignored --nocapture` prints all values.
-- [ ] 1.2 Run 1.1 on `main` on an idle host. Write the numbers in `openspec/GAPS.md` ("Soak"), with the allocator results of 2026-12-08. Verify: the GAPS entry names the commit and the host.
+- [x] 1.1 Write the ignored test `nfr_rel_002_actor_load_at_900_shots` in `session_actor`: a manual clock, a History writer on a temporary library, camera samples at 250 Hz, a shot every 8 s up to 900 shots. Print the median and p95 time of the full commits, the periodic writes, `publish_state` and the metrics patch over the last 100 of each, and the bytes of each part (design D1). Verify: `cargo test --release -p oosst-station nfr_rel_002_actor_load_at_900_shots -- --ignored --nocapture` prints all values.
+- [x] 1.2 Run 1.1 on `main` on an idle host. Write the numbers in `openspec/GAPS.md` ("Soak"), with the allocator results of 2026-12-08. Verify: the GAPS entry names the commit and the host.
 
 ## 2. Pull request B: the light periodic write (design D2)
 
@@ -17,10 +17,12 @@ The change has three stacked pull requests, each at or below about 800 changed l
 ## 3. Pull request B: one snapshot copy for each commit (design D3)
 
 - [x] 3.1 Write a test that a failed full commit after light writes rolls back to the last full commit, and that the live session then equals the stored session. The test fails before 3.2 only if the rollback state is wrong.
-- [ ] 3.2 Make `SaveRequest.snapshot` and `Saved.snapshot` an `Arc<Snapshot>`. Clone the engine for a full commit only. Verify: 3.1 passes; `cargo xtask ci`; Windows clippy.
-- [ ] 3.3 Run 1.1 again and write the numbers next to those of 1.2. Verify: the periodic write time at 900 shots does not grow with the shot count (compare 300, 600 and 900 shots).
+- [x] 3.2 Make `SaveRequest.snapshot` and `Saved.snapshot` an `Arc<Snapshot>`. Clone the engine for a full commit only. Verify: 3.1 passes; `cargo xtask ci`; Windows clippy.
+- [x] 3.3 Run 1.1 again and write the numbers next to those of 1.2. Verify: the periodic write time at 900 shots does not grow with the shot count (compare 300, 600 and 900 shots).
 
 ## 4. Pull request C: smaller kept samples (design D4, only if 1.2 shows `shot_points` as 25 % or more of the heap growth for each shot)
+
+Not in this change (2026-12-08): the kept samples are most of the live heap growth, but the live heap grows by only about 2.5 MB in 1000 s, and the allocator keeps most of the resident memory growth (`openspec/GAPS.md`, "Soak"). A later change can do this group.
 
 - [ ] 4.1 Write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch`: a session of 50 shots gives bit-equal patch values with the compact and the full samples. Check if the 0.5 s margin is necessary, and add a test for the window edge. If 1.2 shows less than 25 %, write that in design D4 and tick 4.1 to 4.3 without the change.
 - [ ] 4.2 Add the compact sample type (core, one implementation, A2) and use it in `shot_points`. Verify: 4.1 passes; the existing test `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` passes with its capacity check.
