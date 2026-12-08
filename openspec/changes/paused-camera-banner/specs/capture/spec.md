@@ -1,0 +1,26 @@
+## MODIFIED Requirements
+
+### Requirement: FR-CAP-008 Detect camera and microphone disconnects within 1 s
+The station SHALL detect the loss of the camera or the microphone within 1 s of the last data, also when the microphone stops without an error (500 ms watchdog). It SHALL show the loss with its reason in the diagnostics and in a banner, open the device again by itself, apply the stored camera controls again and keep the session running. A renumbered camera node SHALL keep its stored id.
+
+Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Behaviour matches the referenced specification
+- **WHEN** the simulated camera and then the simulated microphone disconnect for 3 s during a camera session, and then the audio stops for 2 s (`crates/oosst-station/tests/device_recovery.rs`)
+- **THEN** each loss has `last_detection_ms` ≤ 1000 and shows within 1.5 s with an error that contains "disconnected", each device returns to `connected` with 1 recovery, the stall is lost after 500 to 1000 ms with "Microphone lost: no audio for 500 ms", and the session stays `running`
+
+#### Scenario: Loss banners
+- **WHEN** the diagnostics show a lost camera with 2 retries and a lost microphone (`web/src/deviceBanners.test.ts`)
+- **THEN** the banner is "Camera lost: Camera disconnected: the device node is gone. Reconnecting (attempt 3)… Pause the session if this takes long.", the microphone banner is "Microphone lost: no audio for 500 ms. Reconnecting… No shots are detected.", and connected devices show no banner
+
+#### Scenario: Live page recovers
+- **WHEN** the simulator disconnects the microphone for 5 s, or the camera for 6 s, during a session (`web/e2e/devices.spec.ts`; `web/e2e/live.spec.ts`, E2E-13)
+- **THEN** the banner "Microphone lost" with "Reconnecting", or "Camera lost", shows and then hides, the microphone has 1 recovery with `last_detection_ms` ≤ 1000, new shots come after the camera recovery, and the session stays running
+
+#### Scenario: Renumbered camera node
+- **WHEN** the stored camera `video0` with serial `SN1` comes back as `video2` (`crates/oosst-station/src/camera/nodes.rs`)
+- **THEN** `video2` gets the id `video0`, its metadata node keeps its own id, a camera with another serial keeps its id, and two equal cameras without a serial keep their ids
+
+#### Scenario: Paused session
+- **WHEN** the session is paused, the station has stopped the session capture (`running: false`, link `idle`) and the processed frame count does not change (`web/src/deviceBanners.test.ts`)
+- **THEN** the Live page shows no camera banner, and a lost camera or a lost microphone still shows its loss banner

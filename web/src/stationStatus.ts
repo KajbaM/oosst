@@ -424,7 +424,7 @@ export function stationBanners(input: BannerInput): Omit<Banner, 'action'>[] {
   }
   const live = snapshot.status === 'running' || snapshot.status === 'paused';
   if (doc && live && snapshot.input_mode === 'camera') {
-    banners.push(...deviceBanners(doc, input.cameraStalled));
+    banners.push(...deviceBanners(doc, input.cameraStalled, snapshot.status === 'paused'));
   }
   if (snapshot.input_mode === 'camera' && snapshot.session_id && input.settings) {
     const age = calibrationAgeDays(input.settings, snapshot.target_id, input.now_ms);
