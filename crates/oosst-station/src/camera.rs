@@ -21,21 +21,18 @@ mod luma;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) mod mode_choice;
 // The pure model of the Media Foundation adapter (windows-support design
-// 2). Task 2.1 calls it from the Windows adapter; until then only the
-// tests use it.
+// 2). The Windows adapter uses it; the Linux tests cover it. The source
+// reader of the next pull request uses the rest of both modules.
 #[cfg(any(windows, test))]
 #[cfg_attr(all(windows, not(test)), allow(dead_code))]
 pub(crate) mod mf_model;
-// The pure stream part of the Media Foundation adapter (modes report,
-// stride, drop count). The Windows adapter of the next pull requests uses
-// it; until then only the tests use it.
 #[cfg(any(windows, test))]
 #[cfg_attr(all(windows, not(test)), allow(dead_code))]
 pub(crate) mod mf_stream;
-// The Windows model uses the id format of the V4L2 adapter (docs/21
-// Q-CAP-1). Only the V4L2 adapter uses the node list yet.
+// The Windows adapter uses the id format and the identity match of the
+// V4L2 adapter (docs/21 Q-CAP-1).
 #[cfg(any(target_os = "linux", windows, test))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 mod nodes;
 pub(crate) mod preview;
 mod source;
@@ -1534,8 +1531,13 @@ mod platform;
 #[path = "camera/v4l2.rs"]
 mod native;
 
+/// The platform camera adapter: Media Foundation on Windows (ADR-019).
+#[cfg(windows)]
+#[path = "camera/media_foundation/mod.rs"]
+mod native;
+
 /// The platform camera adapter of other platforms (docs/21 Q-PLAT-2).
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 #[path = "camera/native_other.rs"]
 mod native;
 

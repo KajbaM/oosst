@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- Cameras on Windows (experimental): the Media Foundation adapter lists USB cameras with a stable id, finds a connected camera without an open of the device, and reads and writes the KS camera controls. Modes, the preview and the capture follow.
+
 ### Changed
 
 - Updated dependencies: `zstd` 0.14 (zstd 1.6.0), `miniz_oxide` 0.9, `tokio-tungstenite` 0.30 (tests only), `ksni` 0.3.8, `sha2` 0.11.3.
