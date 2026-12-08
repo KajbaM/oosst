@@ -865,6 +865,60 @@ fn encode_limited_jpeg(
     encode_luma_jpeg(&small, small_w, small_h, quality)
 }
 
+/// The preview JPEG of one raw frame: an MJPEG frame as it is, else the
+/// luma plane encoded as JPEG.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) fn encode_preview_jpeg(
+    frame: &[u8],
+    geometry: &super::luma::FrameGeometry<'_>,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
+    if geometry.fourcc == "MJPG" {
+        return Ok(frame.to_vec());
+    }
+    let luma = super::luma::decode_luma(frame, geometry)?;
+    encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
+}
+
+/// The longest wait for the first frame after the stream starts.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The longest wait for a frame after the first frame: four frame
+/// periods, from 300 ms to 800 ms. A stall longer than this is a lost
+/// camera, so the station detects a disconnect within 1 s (NFR-REL-003,
+/// docs/21 Q-CAP-3).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) fn lost_timeout(period_us: i64) -> Duration {
+    Duration::from_micros((period_us.max(1) as u64).saturating_mul(4))
+        .clamp(Duration::from_millis(300), Duration::from_millis(800))
+}
+
+/// Nominal frame period of a camera mode, µs (1/30 s when the driver
+/// reports a degenerate interval).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) fn nominal_period_us(mode: &super::CameraModeSetting) -> i64 {
+    let period = 1_000_000.0 * f64::from(mode.interval_numerator)
+        / f64::from(mode.interval_denominator.max(1));
+    if period.is_finite() && period >= 1.0 {
+        period.round() as i64
+    } else {
+        33_333
+    }
+}
+
+/// The start mode of a camera without a saved mode: a mode that the
+/// device reports, chosen with the `camera.*` schema keys (FR-CAP-002, A3).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) fn default_mode(
+    id: &str,
+    settings: &CameraSettingsStore,
+) -> Result<super::CameraModeSetting, String> {
+    let report = super::native::modes(id, settings)?;
+    super::mode_choice::choose(&report, &settings.tracking.app.load().camera)
+        .ok_or_else(|| "The camera reports no capture mode".to_owned())
+}
+
 pub(super) fn encode_luma_jpeg(
     luma: &[u8],
     width: u32,

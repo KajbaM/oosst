@@ -28,6 +28,8 @@ pub struct Node {
     pub id: String,
     pub path: PathBuf,
     pub identity: DeviceIdentity,
+    /// The USB link speed. Only the V4L2 adapter reads it (sysfs).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub speed_mbps: Option<u32>,
 }
 
