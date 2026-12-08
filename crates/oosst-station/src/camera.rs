@@ -26,6 +26,12 @@ pub(crate) mod mode_choice;
 #[cfg(any(windows, test))]
 #[cfg_attr(all(windows, not(test)), allow(dead_code))]
 pub(crate) mod mf_model;
+// The pure stream part of the Media Foundation adapter (modes report,
+// stride, drop count). The Windows adapter of the next pull requests uses
+// it; until then only the tests use it.
+#[cfg(any(windows, test))]
+#[cfg_attr(all(windows, not(test)), allow(dead_code))]
+pub(crate) mod mf_stream;
 // The Windows model uses the id format of the V4L2 adapter (docs/21
 // Q-CAP-1). Only the V4L2 adapter uses the node list yet.
 #[cfg(any(target_os = "linux", windows, test))]

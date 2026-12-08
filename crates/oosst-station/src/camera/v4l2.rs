@@ -4,9 +4,10 @@
 
 use super::controls::{ControlInput, ControlKind, ControlSpec};
 use super::frame_time::v4l2_stamp;
-use super::luma::{decode_luma, FrameGeometry};
+use super::luma::FrameGeometry;
 use super::platform::{
-    buffer_count, encode_luma_jpeg, preview_quality, reapply_on_open, session_us,
+    buffer_count, default_mode, encode_preview_jpeg, lost_timeout, nominal_period_us,
+    preview_quality, reapply_on_open, session_us, FIRST_FRAME_TIMEOUT,
 };
 use super::{
     CameraControl, CameraDevice, CameraModeSetting, CameraSettingsStore, FrameSource, RawFrame,
@@ -347,18 +348,6 @@ pub fn preview_frame(id: &str, settings: &CameraSettingsStore) -> Result<Vec<u8>
     Err("Camera did not return a complete frame after eight captures".to_owned())
 }
 
-fn encode_preview_jpeg(
-    frame: &[u8],
-    geometry: &FrameGeometry<'_>,
-    quality: u8,
-) -> Result<Vec<u8>, String> {
-    if geometry.fourcc == "MJPG" {
-        return Ok(frame.to_vec());
-    }
-    let luma = decode_luma(frame, geometry)?;
-    encode_luma_jpeg(&luma, geometry.width, geometry.height, quality)
-}
-
 /// The V4L2 capture stream of one device (memory-mapped buffers).
 struct V4l2Source {
     _device: Device,
@@ -482,17 +471,6 @@ fn monotonic_now_us() -> Option<i64> {
     (result == 0).then(|| i64::from(now.tv_sec) * 1_000_000 + i64::from(now.tv_nsec) / 1_000)
 }
 
-/// The longest wait for the first frame after the stream starts.
-const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// The longest wait for a frame after the first frame: four frame
-/// periods, from 300 ms to 800 ms. A stall longer than this is a lost
-/// camera, so the station detects a disconnect within 1 s (NFR-REL-003).
-pub(super) fn lost_timeout(period_us: i64) -> Duration {
-    Duration::from_micros((period_us.max(1) as u64).saturating_mul(4))
-        .clamp(Duration::from_millis(300), Duration::from_millis(800))
-}
-
 /// The error text of a failed frame wait (FR-CAP-002, FR-CAP-008).
 fn capture_error(error: &std::io::Error, timeout: Duration, bandwidth_message: &str) -> String {
     match error.raw_os_error() {
@@ -551,26 +529,6 @@ impl FrameSource for V4l2Source {
         let monotonic_us = monotonic_now_us()?;
         Some(monotonic_us - session_us(origin, now))
     }
-}
-
-/// Nominal frame period of a camera mode, µs (1/30 s when the driver
-/// reports a degenerate interval).
-fn nominal_period_us(mode: &CameraModeSetting) -> i64 {
-    let period = 1_000_000.0 * f64::from(mode.interval_numerator)
-        / f64::from(mode.interval_denominator.max(1));
-    if period.is_finite() && period >= 1.0 {
-        period.round() as i64
-    } else {
-        33_333
-    }
-}
-
-/// The start mode of a camera without a saved mode: a mode that the
-/// device reports, chosen with the `camera.*` schema keys (FR-CAP-002, A3).
-fn default_mode(id: &str, settings: &CameraSettingsStore) -> Result<CameraModeSetting, String> {
-    let report = modes(id, settings)?;
-    super::mode_choice::choose(&report, &settings.tracking.app.load().camera)
-        .ok_or_else(|| "The camera reports no capture mode".to_owned())
 }
 
 /// Opens the V4L2 node of the device in its saved mode.

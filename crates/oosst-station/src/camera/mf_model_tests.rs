@@ -502,6 +502,14 @@ fn fr_cap_006_model_writes_map_to_ks_set_calls() {
         ks_write(0x0098_1a4c, ControlInput::Boolean(false), kelvin).map(|write| write.value),
         Ok(0)
     );
+    // The property of a key: the value key and the key of the automatic
+    // mode give the same property.
+    for key in [sim::EXPOSURE_ABSOLUTE, sim::AUTO_EXPOSURE] {
+        let entry = ks_entry(key).expect("exposure");
+        assert_eq!((entry.set, entry.property), (KsSet::CameraControl, 4));
+    }
+    assert_eq!(ks_entry(0x0098_1a4c).map(|entry| entry.property), Some(6));
+    assert!(ks_entry(sim::SENSOR_TEMPERATURE).is_none());
     assert!(ks_write(sim::BRIGHTNESS, ControlInput::Integer(1 << 40), kelvin).is_err());
     assert!(ks_write(sim::BRIGHTNESS, ControlInput::Press, kelvin).is_err());
     assert!(ks_write(sim::SENSOR_TEMPERATURE, ControlInput::Integer(1), kelvin).is_err());

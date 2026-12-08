@@ -220,6 +220,9 @@ pub fn exposure_log2_to_us(value: i32) -> Option<u32> {
 /// The `CameraControl_Exposure` value of an exposure time, µs: the
 /// nearest integer of log2 seconds (the limit between -7 and -6 is 2^-6.5
 /// s). `None` for 0 µs. Implements FR-CAP-007 (docs/14 §8.2).
+// The adapter writes the log2 value of the exposure menu; only the tests
+// convert a time to it yet.
+#[cfg_attr(all(windows, not(test)), allow(dead_code))]
 pub fn exposure_us_to_log2(exposure_us: u32) -> Option<i32> {
     if exposure_us == 0 {
         return None;
@@ -563,14 +566,22 @@ pub struct KsWrite {
     pub flags: i32,
 }
 
+/// The KS property of a model key: the key of its value or of its
+/// automatic mode. The adapter reads the property with `Get` before it
+/// makes a write with [`ks_write`]. Implements FR-CAP-006 (windows-support
+/// design 5).
+pub fn ks_entry(key: u32) -> Option<&'static KsControl> {
+    KS_CONTROLS
+        .iter()
+        .find(|entry| entry.key == key || auto_key(entry) == key)
+}
+
 /// The KS write of a validated model value. A value write sets the manual
 /// mode. A change of the automatic mode keeps `current`, the value that
 /// `Get` gives now. Implements FR-CAP-006 (windows-support design 5).
 pub fn ks_write(key: u32, input: ControlInput, current: KsValue) -> Result<KsWrite, String> {
-    let entry = KS_CONTROLS
-        .iter()
-        .find(|entry| entry.key == key || auto_key(entry) == key)
-        .ok_or_else(|| "Control is not supported by this camera".to_owned())?;
+    let entry =
+        ks_entry(key).ok_or_else(|| "Control is not supported by this camera".to_owned())?;
     let auto = entry.key != key;
     let write = |value, flags| KsWrite {
         set: entry.set,
