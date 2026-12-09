@@ -198,6 +198,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 - **WHEN** a sound card has the USB identity of the camera (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/camera/sysfs.rs`)
 - **THEN** its input wins over a name match, a card of the same model with the serial `SN9` is not this camera, an onboard card has no USB identity, and the short camera name "Cam" matches no input
 
+#### Scenario: No input at all
+- **WHEN** no audio input is connected, for example after the unplug of the only USB microphone (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/audio/input.rs`)
+- **THEN** `auto` and `default` are `Missing`, with or without a camera, and the loss reason is "Microphone lost: no audio input is connected"
+
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
 
