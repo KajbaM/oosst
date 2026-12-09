@@ -2,17 +2,15 @@
 //! (FR-CAP-001, FR-CAP-008, windows-support design 4).
 
 use super::com::{error_text, take_co_string};
-use crate::camera::mf_model::{camera_id_in_tree, device_identity, link_instance_id};
+use crate::camera::mf_model::{
+    camera_id_in_tree, device_identity, link_instance_id, usb_device_instance,
+};
 use crate::camera::nodes::{assign_stored_ids, check_id, Node};
 use crate::camera::CameraSettingsStore;
 use oosst_core::devices::identity::DeviceIdentity;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use windows::core::{GUID, PCWSTR, PWSTR};
-use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_Get_Device_Interface_ListW, CM_Get_Device_Interface_List_SizeW,
-    CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CR_BUFFER_SMALL, CR_SUCCESS,
-};
+use windows::core::{GUID, PWSTR};
 use windows::Win32::Media::KernelStreaming::KSCATEGORY_VIDEO_CAMERA;
 use windows::Win32::Media::MediaFoundation::{
     IMFActivate, IMFAttributes, IMFMediaSource, MFCreateAttributes, MFEnumDeviceSources,
@@ -37,6 +35,8 @@ pub struct Camera {
     /// The symbolic link of the device interface.
     pub link: String,
     pub identity: DeviceIdentity,
+    /// The USB link speed, Mbit/s, when it is known (FR-CAP-002).
+    pub speed_mbps: Option<u32>,
     activate: IMFActivate,
 }
 
@@ -131,11 +131,13 @@ pub fn list(stored: &BTreeMap<String, DeviceIdentity>) -> Result<Vec<Camera>, St
             let name = string_attribute(activate, &MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME)
                 .unwrap_or_default();
             let parents = link_parents(&link);
+            let speed_mbps = usb_device_instance(&link, &parents)
+                .and_then(|device| crate::windows_device_tree::usb_port_speed(&device));
             Node {
                 id: camera_id_in_tree(&link, &parents),
                 identity: device_identity(&link, &name, &parents),
                 path: PathBuf::from(link),
-                speed_mbps: None,
+                speed_mbps,
             }
         })
         .collect();
@@ -147,6 +149,7 @@ pub fn list(stored: &BTreeMap<String, DeviceIdentity>) -> Result<Vec<Camera>, St
             id: node.id,
             link: node.path.to_string_lossy().into_owned(),
             identity: node.identity,
+            speed_mbps: node.speed_mbps,
             activate,
         })
         .collect();
@@ -168,46 +171,7 @@ pub fn find(id: &str, settings: &CameraSettingsStore) -> Result<Camera, String> 
 /// (`KSCATEGORY_VIDEO_CAMERA`) from the configuration manager. It does not
 /// open a device.
 fn interface_links() -> Result<Vec<String>, String> {
-    // The list can grow between the two calls; try again then.
-    for _ in 0..3 {
-        let mut length = 0_u32;
-        // SAFETY: the out pointer points to a local value, the GUID is a
-        // constant and no device instance is given.
-        let result = unsafe {
-            CM_Get_Device_Interface_List_SizeW(
-                &mut length,
-                &KSCATEGORY_VIDEO_CAMERA,
-                PCWSTR::null(),
-                CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
-            )
-        };
-        if result != CR_SUCCESS {
-            return Err(format!("The device interface list failed ({})", result.0));
-        }
-        let mut buffer = vec![0_u16; length as usize];
-        // SAFETY: the buffer has `length` elements, as the size call gave.
-        let result = unsafe {
-            CM_Get_Device_Interface_ListW(
-                &KSCATEGORY_VIDEO_CAMERA,
-                PCWSTR::null(),
-                &mut buffer,
-                CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
-            )
-        };
-        if result == CR_BUFFER_SMALL {
-            continue;
-        }
-        if result != CR_SUCCESS {
-            return Err(format!("The device interface list failed ({})", result.0));
-        }
-        // A list of null-terminated strings, with one more null at the end.
-        return Ok(buffer
-            .split(|&unit| unit == 0)
-            .filter(|link| !link.is_empty())
-            .map(String::from_utf16_lossy)
-            .collect());
-    }
-    Err("The device interface list changed during the read".to_owned())
+    crate::windows_device_tree::interface_list(&KSCATEGORY_VIDEO_CAMERA, None)
 }
 
 /// The identity of the camera when it is present. It reads the device

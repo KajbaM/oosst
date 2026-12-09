@@ -252,6 +252,44 @@ fn fr_cap_001_composite_camera_takes_the_serial_of_its_usb_device() {
 }
 
 #[test]
+fn fr_cap_002_usb_device_of_a_camera_link() {
+    // A composite camera: the parent USB device of the same vendor and
+    // product id, not the interface of the link.
+    assert_eq!(
+        usb_device_instance(COMPOSITE, &composite_parents("SN0042")).as_deref(),
+        Some(r"USB\VID_0C46&PID_64AB\SN0042")
+    );
+    // A device that is not composite is the device of its link.
+    assert_eq!(
+        usb_device_instance(WITH_SERIAL, &[]).as_deref(),
+        link_instance_id(WITH_SERIAL).as_deref()
+    );
+    // No USB device: a link that is not USB, or no parent of this camera.
+    assert_eq!(usb_device_instance(ROOT, &[]), None);
+    assert_eq!(usb_device_instance(COMPOSITE, &[]), None);
+    let other = vec![r"USB\VID_046D&PID_0825\A1B2C3D4".to_owned()];
+    assert_eq!(usb_device_instance(COMPOSITE, &other), None);
+}
+
+#[test]
+fn fr_cap_002_usb_speed_from_the_hub_port() {
+    // `USB_DEVICE_SPEED`: low, full, high and SuperSpeed.
+    assert_eq!(usb_speed_mbps(0, None), Some(1), "1.5 Mbit/s, as on Linux");
+    assert_eq!(usb_speed_mbps(1, None), Some(12));
+    assert_eq!(usb_speed_mbps(2, None), Some(480));
+    assert_eq!(usb_speed_mbps(3, None), Some(5_000));
+    assert_eq!(usb_speed_mbps(9, None), None);
+    // The V2 flags: operating at SuperSpeed (bit 0) or SuperSpeedPlus
+    // (bit 2). A SuperSpeed device can report high speed in the older
+    // structure.
+    assert_eq!(usb_speed_mbps(2, Some(0b0001)), Some(5_000));
+    assert_eq!(usb_speed_mbps(2, Some(0b0101)), Some(10_000));
+    // Capable but not operating at SuperSpeed (bits 1 and 3): the speed of
+    // the older structure.
+    assert_eq!(usb_speed_mbps(2, Some(0b1010)), Some(480));
+}
+
+#[test]
 fn fr_cap_008_equal_cameras_without_serial_differ_by_their_instance() {
     let first = link_identity(COMPOSITE, "USB Camera");
     let second = link_identity(&COMPOSITE.replace("2a1f3c5", "3b2e4d6"), "USB Camera");
