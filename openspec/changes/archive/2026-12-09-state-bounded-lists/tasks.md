@@ -28,8 +28,10 @@ One pull request, at or below about 800 changed lines. If the UI part makes it l
 ## 5. Docs and verification
 
 - [x] 5.1 Update docs/17 §3.4 (the two bounded lists, the offsets, the client rule for sound events) and add the `CHANGELOG.md` line. Verify: `cargo xtask links`; `openspec validate --all --strict`.
-- [ ] 5.2 Run 1.1 again and write the numbers next to those of 1.1 in `openspec/GAPS.md`. Run a 1 h soak and write the resident memory, the aim latency p95 and, with change `runtime-threads`, the CPU for each thread name. Verify: the GAPS entry has the before and after values.
-- [ ] 5.3 Run `cargo xtask ci`, Windows clippy, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+- [x] 5.2 Run 1.1 again and write the numbers next to those of 1.1 in `openspec/GAPS.md`. Run a 1 h soak and write the resident memory, the aim latency p95 and, with change `runtime-threads`, the CPU for each thread name. Verify: the GAPS entry has the before and after values.
+  - Result (2026-12-09): the `state` sizes before and after are in `openspec/GAPS.md` ("Soak", 2026-12-08). In place of a local 1 h soak, the Nightly 2 h soaks on `main` with the three changes (runs 48235679817 and 48325367778) give the resident memory, the p95 and the CPU for each thread name (`openspec/GAPS.md`, "Soak", 2026-12-09).
+- [x] 5.3 Run `cargo xtask ci`, Windows clippy, `npm --prefix web test` and `npm --prefix web run e2e`. Verify: all pass.
+  - Result (2026-12-09, `main` at `ac70f89` with the merged changes, idle 22-core Linux host): `cargo xtask ci` passed, `cargo xtask web` passed (81 files, 314 tests), the e2e suite gave 177 passed and 1 skipped (E2E-02 included), and the clippy for `x86_64-pc-windows-gnu` passed.
 
 ## Workflow follow-up
 

@@ -31,7 +31,8 @@ Not in this change (2026-12-08): the kept samples are most of the live heap grow
 ## 5. Verification
 
 - [ ] 5.1 Run the 2 h soak (`OOSST_SOAK_SECONDS=7200`) on an idle host with the default allocator, and with the allocator that the comparison of 2026-12-08 selects. Write both results in `openspec/GAPS.md` ("Soak"). If the memory or the p95 drift check still fails, write the next step there (proposal, "Out of scope"). Verify: the GAPS entry has both runs.
-- [ ] 5.2 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e` on the stack top. Verify: all pass.
+- [x] 5.2 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e` on the stack top. Verify: all pass.
+  - Result (2026-12-09, `main` at `ac70f89` with the merged changes, idle 22-core Linux host): `cargo xtask ci` passed, `cargo xtask web` passed (81 files, 314 tests), the e2e suite gave 177 passed and 1 skipped (E2E-02 included), and the clippy for `x86_64-pc-windows-gnu` passed.
 
 ## Workflow follow-up
 
