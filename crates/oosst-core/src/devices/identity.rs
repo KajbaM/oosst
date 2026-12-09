@@ -264,21 +264,25 @@ pub enum MicChoice {
     Input(usize, MicReason),
     /// The system default input.
     SystemDefault(MicReason),
-    /// The selected input is not connected. The station does not use a
-    /// different microphone in its place: a wrong microphone can detect
-    /// the shots of other shooters. It reports the input as lost and
-    /// tries again.
+    /// The selected input is not connected, or no input is connected at
+    /// all. The station does not use a different microphone in its place:
+    /// a wrong microphone can detect the shots of other shooters. It
+    /// reports the input as lost and tries again.
     Missing,
 }
 
 /// Applies the microphone preference and fallback rules (FR-CAP-009,
-/// docs/09 §2, docs/21 Q-AUD-1).
+/// docs/09 §2, docs/21 Q-AUD-1). With no input at all, every selection is
+/// missing: the system default has no input to open.
 pub fn choose_microphone(
     selection: MicSelection<'_>,
     ids: &[String],
     inputs: &[AudioInputInfo],
     camera: Option<&DeviceIdentity>,
 ) -> MicChoice {
+    if ids.is_empty() {
+        return MicChoice::Missing;
+    }
     match selection {
         MicSelection::SystemDefault => MicChoice::SystemDefault(MicReason::SystemDefault),
         MicSelection::Input(id) => ids
@@ -437,6 +441,24 @@ mod tests {
             ..DeviceIdentity::default()
         };
         assert_eq!(camera_microphone(&short, &inputs()), None);
+    }
+
+    /// Without any input (a Windows PC after the unplug of its only USB
+    /// microphone), `auto` and `default` have no input to open: the input
+    /// is lost, and the presence check shows it as not connected.
+    #[test]
+    fn fr_cap_009_no_input_at_all_is_missing() {
+        let camera = usb("1bcf", "2c99", None, "3-1");
+        for selection in [MicSelection::Auto, MicSelection::SystemDefault] {
+            assert_eq!(
+                choose_microphone(selection, &[], &[], Some(&camera)),
+                MicChoice::Missing
+            );
+            assert_eq!(
+                choose_microphone(selection, &[], &[], None),
+                MicChoice::Missing
+            );
+        }
     }
 
     #[test]

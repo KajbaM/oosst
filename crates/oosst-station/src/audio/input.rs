@@ -147,6 +147,20 @@ pub fn present(device_id: &str, camera: Option<&DeviceIdentity>) -> Result<bool,
     ))
 }
 
+/// The loss reason of a missing input (FR-CAP-008, FR-CAP-009). `auto`
+/// and `default` are missing only when no input is connected at all.
+fn missing_reason(device_id: &str) -> String {
+    match MicSelection::parse(Some(device_id)) {
+        MicSelection::Input(_) => format!(
+            "Microphone lost: the selected input {} is not connected",
+            device_id.strip_prefix("mic:").unwrap_or(device_id)
+        ),
+        MicSelection::Auto | MicSelection::SystemDefault => {
+            "Microphone lost: no audio input is connected".to_owned()
+        }
+    }
+}
+
 /// Applies the preference and fallback rules to `device_id`. A selected
 /// input that is not connected is an error: the station does not use a
 /// different microphone in its place (docs/21 Q-AUD-1).
@@ -174,9 +188,27 @@ pub fn resolve(
             name: "System default input".to_owned(),
             reason,
         }),
-        MicChoice::Missing => Err(format!(
-            "Microphone lost: the selected input {} is not connected",
-            device_id.strip_prefix("mic:").unwrap_or(device_id)
-        )),
+        MicChoice::Missing => Err(missing_reason(device_id)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::missing_reason;
+
+    /// FR-CAP-008, A10: the loss reason names the missing input, or says
+    /// that no input is connected (not the miniaudio text "generic").
+    #[test]
+    fn fr_cap_008_missing_input_reason_names_the_cause() {
+        assert_eq!(
+            missing_reason("mic:USB Audio"),
+            "Microphone lost: the selected input USB Audio is not connected"
+        );
+        for selection in ["auto", "default"] {
+            assert_eq!(
+                missing_reason(selection),
+                "Microphone lost: no audio input is connected"
+            );
+        }
     }
 }

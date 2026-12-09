@@ -365,3 +365,64 @@ fn fr_data_009_dataset_microphone_waits_for_a_slow_worker() {
     run.running.store(false, Ordering::Release);
     sink.wait_for_space(PERIOD);
 }
+
+/// FR-CAP-008: the device link shows the loss before the input closes.
+/// In the Windows 10 and Windows 11 VMs (2026-12-09) the close of a
+/// removed USB microphone blocked for about 2 s, and the loss came 2.0 s to
+/// 2.3 s after the last audio. A requested stop gives no loss.
+#[test]
+fn fr_cap_008_microphone_loss_shows_before_the_input_closes() {
+    use crate::device_link::{DeviceLink, LinkStatus};
+    let link = DeviceLink::default();
+    let run = run_with(Settings::default());
+    run.opened.store(true, Ordering::Release);
+    run.last_data_us.store(0, Ordering::Release);
+    link.connected(&run.config.device_id);
+    let mut seen_at_close = None;
+    let result = end_capture(
+        &run,
+        &link,
+        Err("Microphone lost: no audio for 500 ms".to_owned()),
+        || seen_at_close = Some(link.snapshot()),
+    );
+    assert_eq!(
+        result,
+        Err("Microphone lost: no audio for 500 ms".to_owned())
+    );
+    let seen = seen_at_close.expect("the input closed");
+    assert_eq!(seen.status, LinkStatus::Lost);
+    assert_eq!(seen.losses, 1);
+    assert_eq!(
+        seen.last_error.as_deref(),
+        Some("Microphone lost: no audio for 500 ms")
+    );
+    assert!(!run.running.load(Ordering::Acquire));
+
+    // The stop callback of a removed input: no error from the loop.
+    let link = DeviceLink::default();
+    let run = run_with(Settings::default());
+    run.opened.store(true, Ordering::Release);
+    link.connected(&run.config.device_id);
+    device_stopped(&run, "Microphone lost: the audio input stopped");
+    let mut seen_at_close = None;
+    assert_eq!(
+        end_capture(&run, &link, Ok(()), || seen_at_close =
+            Some(link.snapshot())),
+        Ok(())
+    );
+    assert_eq!(
+        seen_at_close.map(|state| (state.status, state.losses)),
+        Some((LinkStatus::Lost, 1))
+    );
+
+    // A requested stop: no error, so the link does not show a loss.
+    let link = DeviceLink::default();
+    let run = run_with(Settings::default());
+    run.opened.store(true, Ordering::Release);
+    link.connected(&run.config.device_id);
+    run.running.store(false, Ordering::Release);
+    let mut closed = false;
+    assert_eq!(end_capture(&run, &link, Ok(()), || closed = true), Ok(()));
+    assert!(closed);
+    assert_eq!(link.snapshot().status, LinkStatus::Connected);
+}
