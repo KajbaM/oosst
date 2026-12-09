@@ -16,8 +16,10 @@ One pull request, at or below about 800 changed lines.
 
 ## 3. Verification
 
-- [ ] 3.1 Run `tests/cpu.rs` and a 1 h soak with 4 workers, and with 2 workers (a local build only). Write the three runs next to 1.2 in `openspec/GAPS.md`: CPU for each thread name, thread count, aim latency p95, resident memory. Keep 4 unless 2 gives the same p95 and CPU; else update ADR-020 and the constant. Verify: the GAPS entry has the runs.
-- [ ] 3.2 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e` (E2E-02 included). Verify: all pass.
+- [x] 3.1 Run `tests/cpu.rs` and a 1 h soak with 4 workers, and with 2 workers (a local build only). Write the three runs next to 1.2 in `openspec/GAPS.md`: CPU for each thread name, thread count, aim latency p95, resident memory. Keep 4 unless 2 gives the same p95 and CPU; else update ADR-020 and the constant. Verify: the GAPS entry has the runs.
+  - Result (2026-12-08): the three runs are in `openspec/GAPS.md` ("Soak", "Runtime threads"). 2 workers gave the same p95 and CPU as 4 workers, with less memory growth (29.6 MB against 42.1 MB, one run each). The project owner keeps 4 workers (2026-12-08). ADR-020 is Accepted, and docs/21 Q-PERF-2 is Decided. The constant does not change.
+- [x] 3.2 Run `cargo xtask ci`, `npm --prefix web test` and `npm --prefix web run e2e` (E2E-02 included). Verify: all pass.
+  - Result (2026-12-09, `main` at `ac70f89` with the merged changes, idle 22-core Linux host): `cargo xtask ci` passed, `cargo xtask web` passed (81 files, 314 tests), the e2e suite gave 177 passed and 1 skipped (E2E-02 included), and the clippy for `x86_64-pc-windows-gnu` passed.
 
 ## Workflow follow-up
 

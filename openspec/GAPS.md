@@ -207,4 +207,17 @@ The code closes these items. Their traceability rows are out of date.
     - The rest of the growth is `summary`: the totals of each series, about 17 B for each shot. The UI shows them, so the change does not bound them.
     - `publish_state` still grows with the session (1.09 ms at 900 shots), because `sync_snapshot` computes the core summary from all shots.
     - Larger actor work that grows with the session, in the same run: a shot takes p50 28.2 ms at 900 shots (1.8 ms at 100), and a write after a change takes p50 13.4 ms (2.0 ms at 100). Both are the same before and after this change. They are the next candidates for the p95 drift of the soak.
+  - Allocator comparison (started 2026-12-08, idle 22-core Linux host, release build, commit `3234e4d`, before `actor-flush-load`): one 2 h soak with mimalloc as the global allocator (a local `mimalloc` feature, not committed) gave `rss 207344 → 275776 kB (+68.4 MB), p95 6.53 → 9.39 ms (max 1065.94), drops 774, camera late 1018 of 1814410`. The start value after the warm-up was about twice the glibc value (96188 kB), and the growth was not smaller than with glibc. The run with glibc and `MALLOC_ARENA_MAX=2` was stopped before its end, and the jemalloc run did not start. So the comparison selected no allocator.
+  - Nightly 2 h soaks before and after the stack `actor-flush-load`, `runtime-threads` and `state-bounded-lists` (pull requests 60 to 62, merged 2026-12-08; GitHub `ubuntu-22.04` runner with 4 vCPU). The memory start value is after the 600 s warm-up, except on 2026-12-07:
+
+    | Run | Commit | RSS start → end | Growth | p95 start → end | Drops, camera late |
+    |---|---|---|---|---|---|
+    | 47808248870 (2026-12-07) | `f4f017e` | 54340 → 200128 kB (at 60 s) | 145.8 MB | 23.42 → 52.00 ms | 221, 59560 |
+    | 48065274876 (2026-12-08) | `2342499` | 93320 → 163452 kB | 70.1 MB | 13.49 → 218.57 ms | 56, 20092 |
+    | 48235679817 (2026-12-09) | `1f62786` | 90280 → 154200 kB | 63.9 MB | 8.40 → 12.80 ms | 46, 20359 |
+    | 48325367778 (2026-12-09) | `4beb4da` | 90468 → 153788 kB | 63.3 MB | 22.09 → 18.09 ms | 208, 58813 |
+
+    - The two runs after the stack stop at the first check, the memory growth (limit 50 MB). The later checks would also fail on the runner: the pipeline drops (46 and 208, limit 0) and the largest aim latency p95 (406.62 and 71.49 ms). The p95 values of the runner move between runs by more than the drift limit (1.1 ×) in both directions, so these runs do not show if the drift is fixed.
+    - CPU for each thread name in run 48325367778 (7260 s): `sim-render` 10965 s (1.51 core, test load), `cam-vision` 3211 s (0.44 core), `oosst-rt` 1310 s (0.18 core, 7 threads), `audio-worker` 171 s, `history-writer` 41.5 s, `sim-camera` 35.8 s, `sim-mic` 21.1 s, `cam-capture` 14.1 s, `cam-preview` 1.8 s; 17 threads. The test load uses most of the 4 vCPU, which explains the drops and the late camera frames.
+    - Next: the memory growth after the warm-up is about 63 MB on the runner and 41.5 MB on the idle development host (1 h). The remaining options are an allocator ADR in docs/15, 2 runtime workers (docs/21 Q-PERF-2), and the compact kept samples (`actor-flush-load` design D4). The project owner decides.
   - The kept samples follow the `metrics.control_time_ms` of the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window; a recompute of the stored session gives the exact values.

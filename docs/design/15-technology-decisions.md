@@ -448,7 +448,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 
 ## ADR-020 - Station async runtime: a fixed number of worker threads
 
-**Status:** Proposed (2026-12-08, `runtime-threads`, NFR-PERF-009).
+**Status:** Accepted (2026-12-08, project owner, with 4 workers; proposed 2026-12-08, `runtime-threads`, NFR-PERF-009).
 
 **Context:** `#[tokio::main]` starts one runtime worker thread for each processor core. On a 22-core development host, the station had 37 threads; 14 runtime workers had no CPU time after 36 minutes, and the runtime work was about 0.14 of one core (`openspec/GAPS.md`, "Soak", 2026-12-08). Each thread that allocates gets its own glibc arena, so more threads keep more free memory. The structure of the station also changed with the host.
 
