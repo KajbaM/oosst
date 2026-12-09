@@ -171,6 +171,32 @@ fn nfr_data_001_nfr_inst_004_nfr_usa_005_newer_schema_versions_are_refused_witho
     cleanup(&path);
 }
 
+/// NFR-INST-008: an older station refuses a newer database with the
+/// schema version of the database and the highest version that it reads,
+/// and changes nothing. The upgrade with a backup has its own test
+/// (`nfr_data_001_nfr_inst_003_nfr_inst_004_v1_fixture_migrates_to_v2_without_data_loss`).
+#[test]
+fn nfr_inst_008_newer_database_is_refused_with_both_schema_versions() {
+    let path = temp_path("downgrade");
+    std::fs::write(&path, V1_FIXTURE).expect("fixture");
+    let connection = Connection::open(&path).expect("database");
+    connection
+        .pragma_update(None, "user_version", LATEST_VERSION + 1)
+        .expect("version");
+    drop(connection);
+    let before = std::fs::read(&path).expect("bytes");
+    let error = HistoryStore::open(path.clone()).err().expect("refused");
+    assert_eq!(
+        error,
+        format!(
+            "The history database has schema version {}; this station reads versions up to {LATEST_VERSION}. Install a newer station. No changes made",
+            LATEST_VERSION + 1
+        )
+    );
+    assert_eq!(std::fs::read(&path).expect("bytes"), before);
+    cleanup(&path);
+}
+
 /// NFR-DATA-001, FR-DATA-001: the version-1 fixture of the first release
 /// migrates to version 2 without data loss, and reads return what the
 /// version-1 code returned.
