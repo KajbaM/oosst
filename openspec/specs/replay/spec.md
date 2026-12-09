@@ -25,7 +25,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6 · Origin: `docs/archive/04-f
 ### Requirement: FR-REP-002 Shot replay
 The shot replay SHALL show the ghost trace and the progressive trace up to the playhead, in the colour modes of the trace. Its transport SHALL step ±1 sample and ±100 ms, jump to the shot, play at 0.1× to 4×, and loop a window around the shot.
 
-In History, Previous shot and Next shot SHALL scroll only the scroll area of the shot list to show the selected row. They SHALL NOT scroll the page.
+In History, Previous shot and Next shot SHALL scroll only the scroll area of the shot table to show the selected row. They SHALL NOT scroll the page.
 
 Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -38,11 +38,11 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §6.1 · Origin: `docs/archive/04
 - **THEN** the replay loads the next valid shot, and the list selects its row and scrolls its own area to show the row
 
 #### Scenario: Navigation keeps the page in place
-- **WHEN** the replay is in view, the shot list is below it, and the user presses Next shot or Previous shot
+- **WHEN** the replay is in view, the shot table is below it, and the user presses Next shot or Previous shot
 - **THEN** the page scroll position does not change
 
 #### Scenario: Row out of the list area
-- **WHEN** the next shot's row is below the visible part of the shot list scroll area
+- **WHEN** the next shot's row is below the visible part of the shot table scroll area
 - **THEN** the list area scrolls until the row is fully visible in it, and the header row stays visible
 
 #### Scenario: Previous shot at the start
@@ -130,7 +130,7 @@ History SHALL overlay the traces of up to 10 shots that the user selects, each i
 Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Compare three shots at the shot point
-- **WHEN** the user ticks shots 1, 2 and 4 in the History shot list and selects Compare with "At shot point"
+- **WHEN** the user ticks shots 1, 2 and 4 in the History shot table and selects Compare with "At shot point"
 - **THEN** the target shows three traces in three colours, each shot point is at the target centre, and the legend lists shots 1, 2 and 4
 
 #### Scenario: Absolute coordinates
@@ -165,7 +165,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/archive/
 - **THEN** the target shows the trace of episode 2 without a shot marker, and Play, step and seek work as for a shot
 
 #### Scenario: Back to a shot
-- **WHEN** the user then selects a shot in the shot list
+- **WHEN** the user then selects a shot in the shot table
 - **THEN** the target shows that shot, and no episode is selected
 
 #### Scenario: Episode route

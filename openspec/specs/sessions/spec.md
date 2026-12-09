@@ -92,7 +92,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 12 §1, §3.1, §4 · Origin: `docs/
 
 #### Scenario: Excluded status is produced
 - **WHEN** the user excludes a shot from statistics
-- **THEN** the shot gets status excluded, it does not count in totals or statistics, it stays visible in the shot list, the user can include it again, and each change writes an audit entry
+- **THEN** the shot gets status excluded, it does not count in totals or statistics, it stays visible in the shot table, the user can include it again, and each change writes an audit entry
 
 #### Scenario: Out-of-window policies
 - **WHEN** a shot comes outside a series window

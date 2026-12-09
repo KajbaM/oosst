@@ -86,7 +86,7 @@ Priority: M (Must) · Milestone: M5 · Ref: 13 §2 · Origin: `docs/archive/04-f
 - **THEN** only `owner` connections receive it, and each `coach` or `viewer` connection gets a `withheld` message with the same `seq` and no data
 
 ### Requirement: FR-UI-005 Complete i18n catalogue for English
-The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components.
+The UI SHALL take each user-visible string from the `en` catalogue in `web/src/i18n.ts`, with no hard-coded string in the components. NFR-I18N-001 gives the full catalogue rules.
 
 Priority: M (Must) · Milestone: M5 · Ref: NFR-I18N · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -117,7 +117,7 @@ Priority: M (Must) · Milestone: M7 · Ref: 13 §11 · Origin: `docs/archive/04-
 
 #### Scenario: Phone viewer
 - **WHEN** the UI opens at a phone width of 390 px
-- **THEN** it shows the live target, the last shot and the shot list in one column
+- **THEN** it shows the live target, the last shot and the shot table in one column
 
 #### Scenario: Laptop
 - **WHEN** the Live view opens at 1366×768
