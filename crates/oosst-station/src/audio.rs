@@ -1161,25 +1161,14 @@ impl AudioService {
                     camera.as_deref(),
                     &link,
                 );
+                // `capture` reports a loss after the open itself
+                // (`end_capture`, FR-CAP-008).
                 if let Err(error) = result {
                     run.running.store(false, Ordering::Release);
                     *run.error
                         .write()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.clone());
                     let _ = ready.try_send(Err(error));
-                }
-                // A loss after a successful open (FR-CAP-008). A requested
-                // stop leaves no error.
-                let error = run
-                    .error
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                if let (Some(error), true) = (error, run.opened.load(Ordering::Acquire)) {
-                    let last = run.last_data_us.load(Ordering::Acquire);
-                    let last_data_at = (last != i64::MIN)
-                        .then(|| run.epoch + Duration::from_micros(last.max(0) as u64));
-                    link.lost(&run.config.device_id, &error, last_data_at);
                 }
             })
             .map_err(|error| format!("Could not start the audio worker: {error}"))?;
@@ -1521,7 +1510,7 @@ fn capture(
     if let Some(device) = &native {
         device.start().map_err(|error| error.to_string())?;
     }
-    let _simulated_input = match simulated {
+    let simulated_input = match simulated {
         Some(simulator) => {
             *run.input
                 .write()
@@ -1550,6 +1539,54 @@ fn capture(
     };
     run.opened.store(true, Ordering::Release);
     let _ = ready.send(Ok(()));
+    let result = watch(run, queues, link, &samples, &periods, &mut worker);
+    end_capture(run, link, result, move || {
+        drop(simulated_input);
+        drop(native);
+    })
+}
+
+/// Ends a capture after its input opened (FR-CAP-008). A loss goes to the
+/// device link first; then `close` closes the input. The close of a removed
+/// WASAPI input can block for about 2 s, so a report after the close is too
+/// late for the 1 s limit. A requested stop leaves no error and no report.
+fn end_capture(
+    run: &AudioRun,
+    link: &crate::device_link::DeviceLink,
+    result: Result<(), String>,
+    close: impl FnOnce(),
+) -> Result<(), String> {
+    if let Err(error) = &result {
+        run.running.store(false, Ordering::Release);
+        *run.error
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.clone());
+    }
+    let error = run
+        .error
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some(error) = error {
+        let last = run.last_data_us.load(Ordering::Acquire);
+        let last_data_at =
+            (last != i64::MIN).then(|| run.epoch + Duration::from_micros(last.max(0) as u64));
+        link.lost(&run.config.device_id, &error, last_data_at);
+    }
+    close();
+    result
+}
+
+/// The capture loop of the DSP worker: the watchdog, the clock model and
+/// the detector. Returns when the run stops or the input is lost.
+fn watch(
+    run: &Arc<AudioRun>,
+    queues: &WorkerQueues,
+    link: &crate::device_link::DeviceLink,
+    samples: &ArrayQueue<AudioSample>,
+    periods: &ArrayQueue<(u64, i64)>,
+    worker: &mut Worker,
+) -> Result<(), String> {
     let opened_at = Instant::now();
     let mut seen = run.captured.load(Ordering::Relaxed);
     let mut last_data_at: Option<Instant> = None;
