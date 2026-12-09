@@ -59,17 +59,21 @@ claxon = "0.4"
 windows-sys = { version = "0.61", features = ["Win32_Media", "Win32_Storage_FileSystem"] }
 # The Media Foundation camera adapter (ADR-019, windows-support design 1):
 # COM wrappers for the source reader, the KS camera controls
-# (`IAMCameraControl`, `IAMVideoProcAmp`) and the device interface list of
-# the configuration manager. The notification area icon of the tray
+# (`IAMCameraControl`, `IAMVideoProcAmp`), the device interface list of
+# the configuration manager and the USB hub port speed (FR-CAP-002). The notification area icon of the tray
 # (ADR-021): shell, window, menu and icon functions.
 windows = { version = "0.101", default-features = false, features = [
     "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Usb",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Media_DirectShow",
     "Win32_Media_KernelStreaming",
     "Win32_Media_MediaFoundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_IO",
     "Win32_System_Performance",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",

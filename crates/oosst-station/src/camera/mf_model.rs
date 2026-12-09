@@ -207,6 +207,51 @@ pub fn device_identity(link: &str, name: &str, parents: &[String]) -> DeviceIden
     identity
 }
 
+/// The device instance id of the USB device of a camera: the device of
+/// its link when the camera is not composite, else the parent USB device
+/// of the same vendor and product id (`parents`, the nearest parent
+/// first). The hub port of this device gives the link speed (FR-CAP-002).
+/// `None`: the camera is not on USB, or no parent is its USB device.
+pub fn usb_device_instance(link: &str, parents: &[String]) -> Option<String> {
+    let usb = parse_usb_link(link)?;
+    if usb.interface.is_none() {
+        return link_instance_id(link);
+    }
+    parents
+        .iter()
+        .find(|parent| {
+            parse_usb_link(parent).is_some_and(|device| {
+                device.interface.is_none()
+                    && device.vendor_id == usb.vendor_id
+                    && device.product_id == usb.product_id
+            })
+        })
+        .cloned()
+}
+
+/// The USB link speed, Mbit/s, of a hub port: `speed` is the
+/// `USB_DEVICE_SPEED` of `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX`
+/// (0 low, 1 full, 2 high, 3 SuperSpeed), and `v2_flags` the flags of
+/// `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2`, when the hub gives
+/// them. A SuperSpeed device can report high speed in the older
+/// structure; the V2 flags tell the speed it operates at (bit 0
+/// SuperSpeed, bit 2 SuperSpeedPlus). Low speed (1.5 Mbit/s) is 1, as on
+/// Linux. Implements FR-CAP-002 (docs/21 Q-CAP-2).
+pub fn usb_speed_mbps(speed: u8, v2_flags: Option<u32>) -> Option<u32> {
+    match v2_flags {
+        Some(flags) if flags & 0b100 != 0 => return Some(10_000),
+        Some(flags) if flags & 0b001 != 0 => return Some(5_000),
+        _ => {}
+    }
+    match speed {
+        0 => Some(1),
+        1 => Some(12),
+        2 => Some(480),
+        3 => Some(5_000),
+        _ => None,
+    }
+}
+
 /// The stable camera id of a symbolic link and the parents of its device
 /// ([`device_identity`]), in the format of the V4L2
 /// adapter: `usb-<vendor>_<product>-<serial or instance>-index<N>`, with

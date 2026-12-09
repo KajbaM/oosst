@@ -46,7 +46,7 @@ pub fn enumerate(settings: &CameraSettingsStore) -> Vec<CameraDevice> {
                 driver: Some("Media Foundation".to_owned()),
                 available: true,
                 diagnostic: None,
-                usb_speed_mbps: None,
+                usb_speed_mbps: camera.speed_mbps,
                 identity: Some(camera.identity.clone()),
                 path: camera.link.clone(),
                 id: camera.id.clone(),
@@ -80,7 +80,7 @@ pub fn modes(id: &str, settings: &CameraSettingsStore) -> Result<Value, String> 
         .collect();
     Ok(super::bandwidth::annotate_modes(
         modes_report(id, &types),
-        None,
+        camera.speed_mbps,
     ))
 }
 
