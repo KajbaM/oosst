@@ -22,7 +22,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the UI formats a message with values for its `{name}` arguments
 - **THEN** each argument with a value is replaced, an argument without a value stays as `{name}`, and a key that is not in the catalogue shows the key
 
-### Requirement: NFR-I18N-002 Locale-aware number and date formats
+### Requirement: NFR-I18N-002 Locale date formats, dot decimal scores and metric units
 The UI SHALL show dates and times in the browser locale. Scores and metric values SHALL use a dot decimal point with the decimals of `13` §10.3 in every language. Units SHALL always be metric.
 
 Priority: M (Must) · Milestone: - · Ref: 13 §10.3, 21 Q-I18N-2 · Origin: `docs/archive/05-non-functional-requirements.md`

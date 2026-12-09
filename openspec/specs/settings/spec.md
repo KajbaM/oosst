@@ -256,7 +256,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §7.4 · Origin: `docs/archive/04
 - **THEN** the form shows nine number inputs with their schema defaults, the patch sets the whole `metrics.release_quality_weights` object with `v` 3, a part that is not a number is refused by the core validator, and Reset gives `v` 6 back
 
 ### Requirement: FR-SET-009 Data page (location, backups, export/import, delete)
-The Settings page SHALL have a Data section with the library location and size, the backups (automatic daily backups, 7 kept, a manual backup and a restore), the settings and session file transfers, and the deletion of all sessions after a confirmation.
+The Settings page SHALL have a Data section with the library location and size, the backups (the automatic daily backups of FR-DATA-006, a manual backup and a restore), the settings and session file transfers, and the deletion of all sessions after a confirmation.
 
 Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -266,7 +266,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7–8 · Origin: `docs/archive/
 
 #### Scenario: Daily backups
 - **WHEN** the station runs on a day without an automatic backup
-- **THEN** it writes one, and it keeps only the newest 7 automatic backups
+- **THEN** it writes one, and it keeps only the newest `storage.backups_keep` automatic backups (default 7)
 
 #### Scenario: Backup now
 - **WHEN** the owner selects "Backup now"

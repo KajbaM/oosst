@@ -71,8 +71,8 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 - **WHEN** the station binary starts with `--simulate testdata/scenarios/basic_ap10.json`, and a camera session starts as soon as `GET /` answers (`crates/oosst-station/tests/startup.rs`)
 - **THEN** `GET /` answers 200, and `GET /api/v1/diagnostics` shows the camera link and the audio link as `connected` at most 5 s after the start
 
-### Requirement: NFR-PERF-007 Open a 90-minute session in Replay (summary, shots, first trace) ≤ 2 s
-The station SHALL answer the reads that open a 90-minute session in Replay (session detail, shot rows with metrics, first shot with its trace) in 2 s or less in total.
+### Requirement: NFR-PERF-007 Open a 90-minute session in History (summary, shots, first trace) ≤ 2 s
+The station SHALL answer the reads that open a 90-minute session in History (session detail, shot rows with metrics, first shot with its trace) in 2 s or less in total.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 

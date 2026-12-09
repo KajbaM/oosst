@@ -43,8 +43,8 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the station runs on Windows 10 or Windows 11 without `--no-tray` (`crates/oosst-station/src/tray/win32.rs`; `nfr_inst_002_tray_icon_pixels_have_one_colour_for_each_state`, manual check in the Windows VMs)
 - **THEN** an icon in the notification area shows the station state in its colour and tooltip, a left click opens the UI, the right-click menu gives Open UI and Quit, and Quit stops the station as Ctrl-C does
 
-### Requirement: NFR-INST-003 All data lives in one data directory (16-data-model-and-storage.md §2)
-The station SHALL keep all its data in one data directory (`16-data-model-and-storage.md` §2): on Linux `$XDG_DATA_HOME/oosst/`, with the library `oosst.db` and the `backups/` folder next to it. Portable mode SHALL keep everything next to the executable.
+### Requirement: NFR-INST-003 Library and backups in one data directory (16-data-model-and-storage.md §2)
+The station SHALL keep the library `oosst.db` and its `backups/` folder in one data directory (`16-data-model-and-storage.md` §2): on Linux `$XDG_DATA_HOME/oosst/`. The settings files SHALL be in the settings folder of the OS (on Linux `$XDG_CONFIG_HOME/oosst/`). Portable mode SHALL keep everything next to the executable.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 

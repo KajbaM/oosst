@@ -6,7 +6,7 @@ Security and privacy: local access by default, no outbound connections, input va
 ## Requirements
 
 ### Requirement: NFR-SEC-001 The station binds to localhost by default
-The station SHALL listen on `127.0.0.1` only while `network.lan_enabled` is false, which is the default. LAN access SHALL be opt-in. A remote client SHALL pair to get a token with the role `coach` or `viewer`, and SHALL never get the role `owner`.
+The station SHALL listen as FR-NET-001 specifies: on `127.0.0.1` only while `network.lan_enabled` is false, which is the default. LAN access SHALL be opt-in. A remote client SHALL pair to get a token with the role `coach` or `viewer`, and SHALL never get the role `owner`.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 

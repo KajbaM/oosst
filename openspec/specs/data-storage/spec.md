@@ -123,6 +123,14 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** a client imports with an `on_conflict` value other than `replace` or `copy`
 - **THEN** the station answers 400 `invalid_args` and the library does not change
 
+#### Scenario: Replace of the held ended session stays
+- **WHEN** the user ends a session in Live, and then imports a file of the same session with other content with `on_conflict=replace`
+- **THEN** the answer has `"status": "replaced"`, and 2 s later the stored session still has the content of the file
+
+#### Scenario: Replace of the active session is refused
+- **WHEN** a client imports a file with `on_conflict=replace` for the created, running or paused session
+- **THEN** the station answers 409 `invalid_state`, the session continues, and the library does not change
+
 ### Requirement: FR-DATA-004 Session export formats
 The system SHALL export a session as a `.oosst` session file, CSV of the shots and of the trace, a JSON summary, a PDF report and PNG or SVG images of the target.
 
@@ -160,7 +168,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 16 §7 · Origin: `docs/archive/04-f
 - **WHEN** the user exports the PDF report
 - **THEN** the file is a PDF of the selected report sections (FR-PAR-015, docs/13 §8)
 
-### Requirement: FR-DATA-006 Automatic daily backups (7 kept)
+### Requirement: FR-DATA-006 Automatic daily backups with a keep count
 The station SHALL write an automatic backup of the library at the start and then once per day, SHALL keep the newest `storage.backups_keep` automatic backups (default 7) and every manual backup, and SHALL restore a backup on request when no session is open.
 
 Priority: S (Should) · Milestone: M9 · Ref: 16 §8 · Origin: `docs/archive/04-functional-requirements.md`

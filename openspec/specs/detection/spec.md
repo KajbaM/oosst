@@ -11,11 +11,11 @@ D1 SHALL find dark blobs with a fixed, Otsu (default, hysteresis 3, EMA 0.2) or 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** D1 runs on 24 seeded sub-pixel centres of the base disk (r 50 px, blur σ 1 px, noise σ 4 levels) in a 200×200 frame (`crates/oosst-core/src/vision/d1/tests.rs`)
+- **WHEN** D1 runs on 24 seeded sub-pixel centres of the base disc (r 50 px, blur σ 1 px, noise σ 4 levels) in a 200×200 frame (`crates/oosst-core/src/vision/d1/tests.rs`)
 - **THEN** with a locked scale the centre RMS is at most 0.08 px, the maximum error is at most 0.2 px and the mean radius error is below 0.3 px, and without a scale the RMS is at most 0.08 px
 
 #### Scenario: Ring lines, pellet hole and gradient
-- **WHEN** the disk has 2 px white ring lines, a pellet hole of radius 0.04R, or a linear gradient of 40 levels (`crates/oosst-core/src/vision/d1/tests.rs`)
+- **WHEN** the disc has 2 px white ring lines, a pellet hole of radius 0.04R, or a linear gradient of 40 levels (`crates/oosst-core/src/vision/d1/tests.rs`)
 - **THEN** the ring lines (with `k_close` 5 and 3) and the hole give a bias of at most 0.05 px and an RMS of at most 0.08 px, and the gradient gives a bias and an RMS of at most 0.1 px in the Otsu and the adaptive mode
 
 #### Scenario: Threshold modes
@@ -23,33 +23,33 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §4.1 · Origin: `docs/archive/04
 - **THEN** a histogram with spikes at 30 and 200 gives Otsu 115, a one-level histogram gives no threshold, a held level 100 stays for Otsu 103 and 97 and moves to 102 for 110 and to 99 for 96, 40 updates toward 150 end in 147 to 150, and the adaptive mask (half side 5, c 7) marks the 36 pixels of a dark square on a ramp
 
 #### Scenario: Filters, border blob and acquisition under uneven light
-- **WHEN** D1 gets a small blob, a dark bar, a blank frame, a disk 30 % outside the frame, and a 22 px disk in 640×480 with a 60-level gradient, blur σ 1.8 and noise σ 5 (`crates/oosst-core/src/vision/d1/tests.rs`)
-- **THEN** the r 15 px blob is 1 of 2 components and rejected by size, the bar is rejected by circularity or eccentricity, the blank frame gives nothing, the border blob has `border_touch` and a confidence of at most 0.5 (a full disk above 0.8), and both Otsu and adaptive find the 22 px disk within 0.1 px, a radius within 0.5 px and a confidence above 0.8
+- **WHEN** D1 gets a small blob, a dark bar, a blank frame, a disc 30 % outside the frame, and a 22 px disc in 640×480 with a 60-level gradient, blur σ 1.8 and noise σ 5 (`crates/oosst-core/src/vision/d1/tests.rs`)
+- **THEN** the r 15 px blob is 1 of 2 components and rejected by size, the bar is rejected by circularity or eccentricity, the blank frame gives nothing, the border blob has `border_touch` and a confidence of at most 0.5 (a full disc above 0.8), and both Otsu and adaptive find the 22 px disc within 0.1 px, a radius within 0.5 px and a confidence above 0.8
 
 #### Scenario: Closing kernel and radius limits follow the settings
 - **WHEN** D1 computes `k_close` and the radius limits (`crates/oosst-core/src/vision/d1/tests.rs`)
 - **THEN** without a ring-line ratio `k_close` is 5, the ratio 0.03 gives 5 at r 50 px and 31 at r 1000 px, `d1.k_close` 7 gives 7, r_expected 40 px gives the limits 30 to 50 px, and without a scale the limits are `d1.r_min_px` and `d1.r_max_px`
 
 ### Requirement: FR-DET-002 D2 radial edge circle fit
-D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale it SHALL fit only the centre. A partial disk with a free radius SHALL not give a valid result.
+D2 SHALL cast `d2.rays` rays from an initial estimate, take the strongest dark-to-light edge on each ray, reject weak, out-of-frame and ambiguous rays, and fit a circle with RANSAC, a Taubin fit and Gauss-Newton steps. With a locked scale it SHALL fit only the centre. A partial disc with a free radius SHALL not give a valid result.
 
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.2 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** D2 refines 24 seeded base disks (r 50 px, blur σ 1 px, noise σ 4 levels) in 160×160 frames from an estimate up to 3 px off with a radius up to 2 px off (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **WHEN** D2 refines 24 seeded base discs (r 50 px, blur σ 1 px, noise σ 4 levels) in 160×160 frames from an estimate up to 3 px off with a radius up to 2 px off (`crates/oosst-core/src/vision/d2_tests.rs`)
 - **THEN** the centre RMS is at most 0.03 px with a free and with a locked radius, 2 px ring lines and pellet holes give a bias and an RMS of at most 0.05 px, MJPEG quality 70 gives an RMS of at most 0.1 px, and a 40-level gradient gives a bias of at most 0.1 px
 
 #### Scenario: Partial disk
-- **WHEN** 40 % of the disk is outside the frame (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **WHEN** 40 % of the disc is outside the frame (`crates/oosst-core/src/vision/d2_tests.rs`)
 - **THEN** with a locked radius the maximum error is at most 0.2 px, also from an estimate 0.25R into the frame with radius 0.8R, the fit is valid with a fixed radius, `border_touch` and out-of-frame rays, and with a free radius the fit is not valid and D2 gives no candidate
 
 #### Scenario: Rays, quality and inputs
-- **WHEN** D2 runs on a full disk, a blank frame and without an estimate (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **WHEN** D2 runs on a full disc, a blank frame and without an estimate (`crates/oosst-core/src/vision/d2_tests.rs`)
 - **THEN** it casts 90 rays, finds at least 85 inliers, a coverage above 0.99, a residual below 0.2 px, a contrast of 175 ± 15 and a radius within 0.1 px, the confidence is the inlier fraction × (1 − residual/1.5), a blank frame gives no valid fit with each ray weak, out of frame or ambiguous, and a prediction gives a result only together with r_expected
 
 #### Scenario: Outliers and determinism
-- **WHEN** D2 meets an extra dark disk on the edge band, a 0.15R pellet hole near the edge, a track ROI that cuts the disk, and the same input two times (`crates/oosst-core/src/vision/d2_tests.rs`)
-- **THEN** the extra disk gives an RMS of at most 0.05 px, the large hole gives a bias of at most 0.05 px, the cut ROI gives `border_touch` and an error below 0.2 px, and the two results are equal
+- **WHEN** D2 meets an extra dark disc on the edge band, a 0.15R pellet hole near the edge, a track ROI that cuts the disc, and the same input two times (`crates/oosst-core/src/vision/d2_tests.rs`)
+- **THEN** the extra disc gives an RMS of at most 0.05 px, the large hole gives a bias of at most 0.05 px, the cut ROI gives `border_touch` and an error below 0.2 px, and the two results are equal
 
 ### Requirement: FR-DET-003 D3 gradient Hough detector
 D3 SHALL vote Sobel edge pixels toward the darker side into a centre accumulator on a frame downscaled by `tracking.acquire_downscale`, and SHALL pick the best radius for the top `d3.max_peaks` peaks. It SHALL keep only candidates whose interior is darker than the annulus by `d3.min_contrast`. The cascade SHALL use D3 when D1 finds nothing.
@@ -57,16 +57,16 @@ D3 SHALL vote Sobel edge pixels toward the darker side into a centre accumulator
 Priority: M (Must) · Milestone: M2 · Ref: 08 §4.3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** D3 searches 20 seeded disks of radius 30 to 90 px in 640×480 frames without hints (`crates/oosst-core/src/vision/d3_tests.rs`)
+- **WHEN** D3 searches 20 seeded discs of radius 30 to 90 px in 640×480 frames without hints (`crates/oosst-core/src/vision/d3_tests.rs`)
 - **THEN** each best candidate is within 1 px of the centre and within 1 px of the radius, with a confidence above 0.8 and no `border_touch`, and blank or noise-only frames (noise σ 0, 4 and 10 levels, 40-level gradient) and a ring with a light interior give no candidate
 
 #### Scenario: Edges, partial disks and peaks
-- **WHEN** D3 gets a disk with ring lines, a partial disk, three disks and a noise-free disk on pixel (60, 50) (`crates/oosst-core/src/vision/d3_tests.rs`)
-- **THEN** it picks the outer edge within 1 px, finds the partial disk with r_expected 50 px within 1.5 px with `border_touch` and no 50 px disk with r_expected 150 px, gives 3 candidates or 1 with `max_peaks` 1, stays within 1 px in an ROI with downscale 1, 2 and 4, and gives (60, 50) within 0.1 px
+- **WHEN** D3 gets a disc with ring lines, a partial disc, three discs and a noise-free disc on pixel (60, 50) (`crates/oosst-core/src/vision/d3_tests.rs`)
+- **THEN** it picks the outer edge within 1 px, finds the partial disc with r_expected 50 px within 1.5 px with `border_touch` and no 50 px disc with r_expected 150 px, gives 3 candidates or 1 with `max_peaks` 1, stays within 1 px in an ROI with downscale 1, 2 and 4, and gives (60, 50) within 0.1 px
 
 #### Scenario: D3 starts the cascade when D1 fails
 - **WHEN** the cascade runs with D1 absent or without a D1 candidate (`crates/oosst-core/src/vision/fusion_tests.rs`)
-- **THEN** D3 gives the initial estimate and D2 refines it, the method bits are D3 and D2, and 20 seeded disks give a centre RMS of at most 0.03 px
+- **THEN** D3 gives the initial estimate and D2 refines it, the method bits are D3 and D2, and 20 seeded discs give a centre RMS of at most 0.03 px
 
 ### Requirement: FR-DET-005 Fusion modes single, cascade and consensus
 The fused detector SHALL support `single` (only `detector.primary`), `cascade` (D1, else D3, refined by D2; `cascade_refine` and `cascade_fallback` switch the stages off) and `consensus` (median, outlier cut, inverse-variance mean). Each output SHALL carry the method bitmask. It SHALL count runs, hits, use and time per method.
@@ -75,7 +75,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/archive/04-f
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the default cascade (`LiveD1`, D2, D3 from the default settings) runs the `08` §10 rows on 20 seeded 640×480 frames (`crates/oosst-core/src/vision/accuracy_tests.rs`)
-- **THEN** the method bits are D1 and D2, the full disk gives an RMS of at most 0.03 px (D1 alone at most 0.08 px), ring lines and pellet holes give a bias of at most 0.05 px, a disk 40 % outside with a locked radius gives at most 0.2 px with the D2 bit, MJPEG quality 70 gives an RMS of at most 0.1 px, and a 40-level gradient gives a bias of at most 0.1 px
+- **THEN** the method bits are D1 and D2, the full disc gives an RMS of at most 0.03 px (D1 alone at most 0.08 px), ring lines and pellet holes give a bias of at most 0.05 px, a disc 40 % outside with a locked radius gives at most 0.2 px with the D2 bit, MJPEG quality 70 gives an RMS of at most 0.1 px, and a 40-level gradient gives a bias of at most 0.1 px
 
 #### Scenario: Cascade order and fallback confidence
 - **WHEN** the cascade runs with test detectors (`crates/oosst-core/src/vision/fusion_tests.rs`)
@@ -87,7 +87,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/archive/04-f
 
 #### Scenario: Stage switches and counters
 - **WHEN** the fusion settings change and the detector runs (`crates/oosst-core/src/vision/fusion_config_tests.rs`)
-- **THEN** `cascade_refine` false runs only D1 and keeps confidence 0.9, `cascade_fallback` false never runs D3, all 7 configurations find a synthetic disk within their tolerance (0.05 px for the cascade), only the methods that ran are counted and timed, an absent D4 is counted as unavailable, and an older document without the switches gives the full cascade
+- **THEN** `cascade_refine` false runs only D1 and keeps confidence 0.9, `cascade_fallback` false never runs D3, all 7 configurations find a synthetic disc within their tolerance (0.05 px for the cascade), only the methods that ran are counted and timed, an absent D4 is counted as unavailable, and an older document without the switches gives the full cascade
 
 #### Scenario: Detection methods panel
 - **WHEN** the user changes the Detection methods panel in Settings (`web/e2e/live.spec.ts`)
@@ -103,12 +103,12 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §5 · Origin: `docs/archive/04-f
 - **THEN** the size score is 1 for r 50 px of 50 px or without r_expected, 0.5 for 56.25 px and 0 for 70 px, the proximity score is 0.5 without a prediction, 1 − 10/80 for 10 px with r_expected 40 px, 0.9 with the candidate radius 50 px, and 0 at 300 px, and a centred candidate of confidence 0.8 scores 0.4 × 0.8 + 0.3 + 0.3
 
 #### Scenario: Ranking and ties
-- **WHEN** a number blob (confidence 0.95, r 45 px) and the disk (confidence 0.9, r 50.5 px) near the prediction are ranked (`crates/oosst-core/src/vision/select.rs`, `crates/oosst-core/src/vision/fusion_tests.rs`)
-- **THEN** the disk wins, equal scores keep the input order, the candidate near the prediction wins over a far and a small candidate, and without hints the highest confidence wins
+- **WHEN** a number blob (confidence 0.95, r 45 px) and the disc (confidence 0.9, r 50.5 px) near the prediction are ranked (`crates/oosst-core/src/vision/select.rs`, `crates/oosst-core/src/vision/fusion_tests.rs`)
+- **THEN** the disc wins, equal scores keep the input order, the candidate near the prediction wins over a far and a small candidate, and without hints the highest confidence wins
 
 #### Scenario: D1 picks the disk over a distractor
-- **WHEN** D1 sees the disk and a second dark disk in the same ROI (`crates/oosst-core/src/vision/d1/tests.rs`)
-- **THEN** with a locked scale the size score selects the disk within 0.2 px, with only a prediction the proximity selects it, and with an equal-size twin the twin near the prediction wins
+- **WHEN** D1 sees the disc and a second dark disc in the same ROI (`crates/oosst-core/src/vision/d1/tests.rs`)
+- **THEN** with a locked scale the size score selects the disc within 0.2 px, with only a prediction the proximity selects it, and with an equal-size twin the twin near the prediction wins
 
 ### Requirement: FR-DET-007 Acquire, track and re-acquire search modes with a predicted ROI
 The tracker SHALL search the full frame in acquire mode and a square ROI of side 2·`tracking.roi_factor`·r_expected around the constant-velocity Kalman prediction in track mode. When track mode fails it SHALL search the full frame of the same frame. It SHALL return to acquire mode after `tracking.acquire_after_ms` without a valid sample.
@@ -116,8 +116,8 @@ The tracker SHALL search the full frame in acquire mode and a square ROI of side
 Priority: M (Must) · Milestone: M2 · Ref: 08 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** a 20 px disk moves 3 px and 1.5 px per frame at 100 fps, then leaves the frame, then appears at (250, 60) (`crates/oosst-core/src/vision/tracker_tests.rs`)
-- **THEN** frame 0 is acquire mode, frames 1 to 29 are track mode with an ROI narrower than 100 px that holds the disk and a prediction within 1 px after frame 5, the lost frames are track mode with a same-frame re-acquire until 100 ms have passed and then acquire mode, and the return frame is valid with the `ACQUIRE` flag within 1 px
+- **WHEN** a 20 px disc moves 3 px and 1.5 px per frame at 100 fps, then leaves the frame, then appears at (250, 60) (`crates/oosst-core/src/vision/tracker_tests.rs`)
+- **THEN** frame 0 is acquire mode, frames 1 to 29 are track mode with an ROI narrower than 100 px that holds the disc and a prediction within 1 px after frame 5, the lost frames are track mode with a same-frame re-acquire until 100 ms have passed and then acquire mode, and the return frame is valid with the `ACQUIRE` flag within 1 px
 
 #### Scenario: Kalman prediction
 - **WHEN** the Kalman filter gets 300 px/s and −120 px/s motion at 100 fps with ±1 ms time jitter (`crates/oosst-core/src/vision/kalman.rs`)
@@ -166,7 +166,7 @@ Priority: M (Must) · Milestone: M2 · Ref: 08 §6.2 · Origin: `docs/archive/04
 - **THEN** each new valid sample is held as provisional for one frame, the released spike carries its seq to retract, a rejected sample is not held, without the filter nothing is held and a one-frame jump stays valid, a step that stays is not a spike, and a 25 px spike in a 3 px per frame sway is caught
 
 #### Scenario: Impostor disk never appears in the output
-- **WHEN** the tracker with the default cascade sees a disk that moves 1 px per frame and on frame 10 only an impostor disk 30 px away (`crates/oosst-core/src/vision/accuracy_tests.rs`)
+- **WHEN** the tracker with the default cascade sees a disc that moves 1 px per frame and on frame 10 only an impostor disc 30 px away (`crates/oosst-core/src/vision/accuracy_tests.rs`)
 - **THEN** frame 10 is not valid and has `SPIKE` or `REJECTED`, the 19 valid samples are within 0.1 px of the true position, and the 20 frames give 20 samples
 
 ### Requirement: FR-DET-010 Gap handling
@@ -218,7 +218,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §8.2 · Origin: `docs/archive/04
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the default cascade runs with `DebugRequest::ALL` (`crates/oosst-core/src/vision/debug_tests.rs`)
-- **THEN** the result is the same as without the request, one take ends the request, the call has the ROI, the fused circle, the bits D1 and D2 and the candidates, the mask is at most 160 px and shows the disk, and D2 gives at least 50 edge points, at least 90 % of them inliers within 1.5 px of the radius
+- **THEN** the result is the same as without the request, one take ends the request, the call has the ROI, the fused circle, the bits D1 and D2 and the candidates, the mask is at most 160 px and shows the disc, and D2 gives at least 50 edge points, at least 90 % of them inliers within 1.5 px of the radius
 
 #### Scenario: Debug vectors follow the preview
 - **WHEN** a client sends preview.config with debug set to roi, edges or all
@@ -258,7 +258,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 08 §11 · Origin: `docs/archive/04-
 - **THEN** an out-of-range rays value 400 is not sent, "Apply parameters" shows "Applied. The station uses these values from the next frame." and the station holds rays 120, `fixed_radius` on and `min_contrast` 40, the radius tolerance 15 and the gap break 150 ms are stored, the threshold 999 is clamped to 255, and each reset restores the defaults
 
 ### Requirement: FR-DET-014 Live results and counters per detection method
-Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disk and gave the result. It SHALL show the rejection counters by reason. The station SHALL report the counters of the fused detector and of the tracker gates.
+Settings → Detection methods SHALL show, for each detector, a live result (centre, radius, confidence, time) and how often it ran, found the disc and gave the result. It SHALL show the rejection counters by reason. The station SHALL report the counters of the fused detector and of the tracker gates.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §7.3 · Origin: `docs/archive/04-functional-requirements.md`
 

@@ -36,7 +36,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the memory start value is read after 150 s (a quarter of the soak), and the latency start value after 60 s
 
 ### Requirement: NFR-REL-003 Camera and microphone disconnects are detected within 1 s
-The station SHALL detect a camera or microphone disconnect within 1 s of the last data, SHALL show it in the diagnostics, SHALL open the device again automatically, and SHALL apply the stored camera controls again after the reopen.
+The station SHALL detect a camera or microphone disconnect within 1 s of the last data and SHALL recover the device as FR-CAP-008 specifies. FR-CAP-008 gives the full behaviour; this requirement keeps the reliability scenarios.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -90,8 +90,8 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the user imports a settings file with an invalid setting and an invalid preset, or with an unknown `schema`
 - **THEN** the station answers 400 `invalid_args` with each problem in `details.problems` (with the prefix `settings:`, `presets[0]:` or `schema:`), and the settings and the custom presets do not change
 
-### Requirement: NFR-REL-006 Automatic daily database backup (7 kept)
-The station SHALL write an automatic backup of the library each day, SHALL keep the newest 7 automatic backups, and SHALL let the owner restore a backup from the Data page.
+### Requirement: NFR-REL-006 Automatic daily database backup
+The station SHALL write and prune the automatic backups of the library as FR-DATA-006 specifies (each day; the newest `storage.backups_keep` are kept, default 7), and SHALL let the owner restore a backup from the Data page.
 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -100,7 +100,7 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 - **THEN** it writes `backups/oosst-<UTC stamp>-auto.db` next to the library with `VACUUM INTO` within one hour, and logs a failed backup and tries again in the next hourly check
 
 #### Scenario: Seven automatic backups
-- **WHEN** the backup folder has 9 automatic backups and 1 manual backup
+- **WHEN** the backup folder has 9 automatic backups and 1 manual backup, and `storage.backups_keep` has its default 7
 - **THEN** the prune deletes the 2 oldest automatic backups and keeps the manual backup
 
 #### Scenario: Restore through the UI

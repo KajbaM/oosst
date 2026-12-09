@@ -181,6 +181,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 - **WHEN** the stored camera `video0` with serial `SN1` comes back as `video2` (`crates/oosst-station/src/camera/nodes.rs`)
 - **THEN** `video2` gets the id `video0`, its metadata node keeps its own id, a camera with another serial keeps its id, and two equal cameras without a serial keep their ids
 
+#### Scenario: Paused session
+- **WHEN** the session is paused, the station has stopped the session capture (`running: false`, link `idle`) and the processed frame count does not change (`web/src/deviceBanners.test.ts`)
+- **THEN** the Live page shows no camera banner, and a lost camera or a lost microphone still shows its loss banner
+
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
 The station SHALL list the audio inputs with the stable ids `mic:<name>` (duplicates numbered `#2` and up) and SHALL open the selected input. With the selection `auto` (the default) it SHALL prefer the microphone of the selected camera, found by USB identity or by name, else the system default. It SHALL never replace a lost selected input with another input.
 
