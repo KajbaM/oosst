@@ -239,12 +239,7 @@ async fn station_main() -> anyhow::Result<()> {
         Ok(cli::Parsed::RecordRaw(options, record)) => (options, Some(record), None),
         Ok(cli::Parsed::Replay(options, replay)) => (options, None, Some(replay)),
         Ok(cli::Parsed::Version) => {
-            println!(
-                "oosst-station {} (core {}, library schema {})",
-                env!("CARGO_PKG_VERSION"),
-                oosst_core::VERSION,
-                history::LATEST_VERSION
-            );
+            println!("{}", cli::version_line());
             return Ok(());
         }
         Ok(cli::Parsed::Help) => {

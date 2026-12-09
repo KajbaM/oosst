@@ -264,6 +264,17 @@ pub fn open_browser(url: &str) -> std::io::Result<()> {
         .map(|_| ())
 }
 
+/// The `--version` line: the release, the core and the library schema
+/// version (NFR-INST-006).
+pub fn version_line() -> String {
+    format!(
+        "oosst-station {} (core {}, library schema {})",
+        env!("CARGO_PKG_VERSION"),
+        oosst_core::VERSION,
+        crate::history::LATEST_VERSION
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,6 +393,26 @@ mod tests {
         assert_eq!(run(&["--help"], None), Ok(Parsed::Help));
         assert_eq!(run(&["--version"], None), Ok(Parsed::Version));
         assert_eq!(run(&["-V"], None), Ok(Parsed::Version));
+    }
+
+    /// NFR-INST-006: `--version` names the release, the core and the
+    /// library schema version.
+    #[test]
+    fn nfr_inst_006_version_names_the_release_core_and_schema() {
+        // For example "oosst-station 1.0.0 (core 1.0.0, library schema 10)".
+        let line = version_line();
+        let rest = line
+            .strip_prefix(&format!(
+                "oosst-station {} (core ",
+                env!("CARGO_PKG_VERSION")
+            ))
+            .expect("release version first");
+        let (core, schema) = rest
+            .strip_suffix(')')
+            .and_then(|rest| rest.split_once(", library schema "))
+            .expect("core and schema version");
+        assert_eq!(core, oosst_core::VERSION);
+        assert_eq!(schema.parse::<u32>(), Ok(crate::history::LATEST_VERSION));
     }
 
     #[test]
