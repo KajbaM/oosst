@@ -65,6 +65,8 @@ mod sources;
 mod target_registry;
 mod targets_api;
 mod tray;
+#[cfg(windows)]
+mod windows_device_tree;
 mod wizard_api;
 mod ws;
 mod zero;

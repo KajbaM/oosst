@@ -2,7 +2,7 @@
 //! (FR-CAP-001, FR-CAP-008, windows-support design 4).
 
 use super::com::{error_text, take_co_string};
-use crate::camera::mf_model::{camera_id, link_identity};
+use crate::camera::mf_model::{camera_id_in_tree, device_identity, link_instance_id};
 use crate::camera::nodes::{assign_stored_ids, check_id, Node};
 use crate::camera::CameraSettingsStore;
 use oosst_core::devices::identity::DeviceIdentity;
@@ -21,6 +21,15 @@ use windows::Win32::Media::MediaFoundation::{
     MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK,
 };
 use windows::Win32::System::Com::CoTaskMemFree;
+
+/// The instance ids of the parents of the device of a symbolic link, the
+/// nearest parent first. Empty when the link has no device instance or the
+/// device is not in the device tree.
+fn link_parents(link: &str) -> Vec<String> {
+    link_instance_id(link)
+        .map(|instance| crate::windows_device_tree::parents(&instance))
+        .unwrap_or_default()
+}
 
 /// One video capture device of Media Foundation with its stable id.
 pub struct Camera {
@@ -121,9 +130,10 @@ pub fn list(stored: &BTreeMap<String, DeviceIdentity>) -> Result<Vec<Camera>, St
             .unwrap_or_default();
             let name = string_attribute(activate, &MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME)
                 .unwrap_or_default();
+            let parents = link_parents(&link);
             Node {
-                id: camera_id(&link),
-                identity: link_identity(&link, &name),
+                id: camera_id_in_tree(&link, &parents),
+                identity: device_identity(&link, &name, &parents),
                 path: PathBuf::from(link),
                 speed_mbps: None,
             }
@@ -222,11 +232,14 @@ pub fn presence(id: &str, settings: &CameraSettingsStore) -> Option<DeviceIdenti
     // stored name after the match.
     let mut nodes: Vec<Node> = links
         .iter()
-        .map(|link| Node {
-            id: camera_id(link),
-            identity: link_identity(link, ""),
-            path: PathBuf::from(link),
-            speed_mbps: None,
+        .map(|link| {
+            let parents = link_parents(link);
+            Node {
+                id: camera_id_in_tree(link, &parents),
+                identity: device_identity(link, "", &parents),
+                path: PathBuf::from(link),
+                speed_mbps: None,
+            }
         })
         .collect();
     assign_stored_ids(&mut nodes, &stored);

@@ -163,6 +163,61 @@ pub fn link_identity(link: &str, name: &str) -> DeviceIdentity {
     identity
 }
 
+/// The device instance id of a symbolic link, for example
+/// `usb\vid_0c46&pid_64ab&mi_00\6&2a1f3c5&0&0000`, in lowercase (the
+/// configuration manager ignores the case). `None`: the link has no
+/// enumerator, device and instance segment.
+pub fn link_instance_id(link: &str) -> Option<String> {
+    let segments = segments(link);
+    let [enumerator, device, instance, ..] = segments.as_slice() else {
+        return None;
+    };
+    (!enumerator.is_empty()
+        && !device.is_empty()
+        && !instance.is_empty()
+        && !instance.starts_with('{'))
+    .then(|| format!(r"{enumerator}\{device}\{instance}"))
+}
+
+/// The identity of a camera from its symbolic link, its friendly name and
+/// the instance ids of the parents of its device, the nearest parent
+/// first. The link of a composite camera (camera and microphone) has no
+/// serial number; the parent USB device of the same vendor and product
+/// has it. With that serial number the id does not change with the USB
+/// port, and the camera and its microphone have the same serial number.
+/// Without it, the identity is [`link_identity`]. Implements FR-CAP-001
+/// (windows-support design 2, docs/21 Q-CAP-1).
+pub fn device_identity(link: &str, name: &str, parents: &[String]) -> DeviceIdentity {
+    let mut identity = link_identity(link, name);
+    if identity.serial.is_some() || identity.vendor_id.is_none() {
+        return identity;
+    }
+    let serial = parents
+        .iter()
+        .filter_map(|parent| parse_usb_link(parent))
+        .filter(|parent| {
+            Some(&parent.vendor_id) == identity.vendor_id.as_ref()
+                && Some(&parent.product_id) == identity.product_id.as_ref()
+        })
+        .find_map(|parent| parent.serial);
+    if serial.is_some() {
+        identity.serial = serial;
+        identity.usb_port = None;
+    }
+    identity
+}
+
+/// The stable camera id of a symbolic link and the parents of its device
+/// ([`device_identity`]), in the format of the V4L2
+/// adapter: `usb-<vendor>_<product>-<serial or instance>-index<N>`, with
+/// N the `mi_NN` interface number (0 for a device that is not
+/// composite). A camera that is not on USB gets an id from its link. The
+/// interface class and the case of the link have no effect. Implements
+/// FR-CAP-001 (windows-support design 2, docs/21 Q-CAP-1).
+pub fn camera_id_in_tree(link: &str, parents: &[String]) -> String {
+    super::nodes::fallback_id(&link_name(link), &device_identity(link, "", parents))
+}
+
 /// The id of a camera that is not on USB: the enumerator, device and
 /// instance segments of the link, without the interface class.
 fn link_name(link: &str) -> String {
@@ -187,16 +242,6 @@ fn link_name(link: &str) -> String {
     } else {
         name
     }
-}
-
-/// The stable camera id of a symbolic link, in the format of the V4L2
-/// adapter: `usb-<vendor>_<product>-<serial or instance>-index<N>`, with
-/// N the `mi_NN` interface number (0 for a device that is not
-/// composite). A camera that is not on USB gets an id from its link. The
-/// interface class and the case of the link have no effect. Implements
-/// FR-CAP-001 (windows-support design 2, docs/21 Q-CAP-1).
-pub fn camera_id(link: &str) -> String {
-    super::nodes::fallback_id(&link_name(link), &link_identity(link, ""))
 }
 
 /// µs per second.
