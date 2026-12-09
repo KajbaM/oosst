@@ -39,6 +39,10 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the station runs on a Linux desktop with a status tray
 - **THEN** a tray icon shows the station state and gives Open UI and Quit actions
 
+#### Scenario: Windows notification area icon
+- **WHEN** the station runs on Windows 10 or Windows 11 without `--no-tray` (`crates/oosst-station/src/tray/win32.rs`; `nfr_inst_002_tray_icon_pixels_have_one_colour_for_each_state`, manual check in the Windows VMs)
+- **THEN** an icon in the notification area shows the station state in its colour and tooltip, a left click opens the UI, the right-click menu gives Open UI and Quit, and Quit stops the station as Ctrl-C does
+
 ### Requirement: NFR-INST-003 All data lives in one data directory (16-data-model-and-storage.md §2)
 The station SHALL keep all its data in one data directory (`16-data-model-and-storage.md` §2): on Linux `$XDG_DATA_HOME/oosst/`, with the library `oosst.db` and the `backups/` folder next to it. Portable mode SHALL keep everything next to the executable.
 
@@ -81,3 +85,42 @@ Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-
 #### Scenario: No missing group
 - **WHEN** the process is a member of both groups, or the system has no group of that name
 - **THEN** the check has no hint, and a group that the system does not have has the value `null`
+
+### Requirement: NFR-INST-006 One self-contained executable
+Each platform build SHALL be one executable that contains the web UI and the user guide, needs no runtime other than the operating system libraries, and prints its version and the core version with `--version`.
+
+Priority: M (Must) · Milestone: M9 · Ref: 14, 16 §2 · Origin: project owner request, 2026-11-20
+
+#### Scenario: Run from a fresh machine
+- **WHEN** a user downloads the Linux `.tar.gz`, unpacks it and starts `oosst-station` on a clean Ubuntu 22.04
+- **THEN** the station starts, opens the browser and serves the UI with no other install step
+
+#### Scenario: Version
+- **WHEN** the user runs `oosst-station --version`
+- **THEN** it prints the release version, the core version and the library schema version, for example `oosst-station 1.0.0 (core 1.0.0, library schema 10)`
+
+### Requirement: NFR-INST-007 Release artifacts per platform
+Each release SHALL publish, per supported platform, the artifacts of the packaging table (Linux: AppImage, `.deb`, `.tar.gz`; Windows: `.zip`, `.msi`), each with a SHA-256 checksum, an SBOM and the third-party licence notices.
+
+Priority: M (Must) · Milestone: M9 · Ref: 20 M9 · Origin: project owner request, 2026-11-20
+
+#### Scenario: Linux artifacts
+- **WHEN** the release workflow builds version 1.0.0
+- **THEN** the release has `oosst-1.0.0-x86_64.AppImage`, `oosst_1.0.0_amd64.deb` and `oosst-1.0.0-linux-x86_64.tar.gz`, each with a `.sha256` file, and one `oosst-1.0.0.cdx.json` and `THIRD_PARTY_LICENSES.txt`
+
+#### Scenario: Deb install and remove
+- **WHEN** the user installs the `.deb` and then removes it
+- **THEN** the install adds a desktop entry and an icon, and the removal keeps the data directory
+
+### Requirement: NFR-INST-008 Upgrades keep the data and refuse downgrades
+A new version SHALL open the data directory of an older version, back up the database and migrate it. An older version SHALL refuse a newer database with a message that names the schema version of the database and the highest schema version that it reads.
+
+Priority: M (Must) · Milestone: M9 · Ref: 16 §2, A12 · Origin: project owner request, 2026-11-20
+
+#### Scenario: Upgrade
+- **WHEN** version 1.1.0 starts on the data directory of version 1.0.0
+- **THEN** it writes a backup, migrates the database, and the saved sessions open in History
+
+#### Scenario: Downgrade
+- **WHEN** version 1.0.0 starts on a database of version 1.1.0
+- **THEN** it does not open the database and shows "The history database has schema version 11; this station reads versions up to 10. Install a newer station. No changes made" (the database stores its schema version, not the release that wrote it)
