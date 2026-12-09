@@ -11,6 +11,11 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A composite camera (video and microphone) as Media Foundation lists it.
+/// The id of a link without the parents of its device.
+fn camera_id(link: &str) -> String {
+    camera_id_in_tree(link, &[])
+}
+
 const COMPOSITE: &str = r"\\?\usb#vid_0c46&pid_64ab&mi_00#6&2a1f3c5&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global";
 /// The same camera as the configuration manager lists it: other case,
 /// other interface class.
@@ -177,6 +182,73 @@ fn fr_cap_001_link_that_is_not_usb_gives_an_id_from_the_link() {
     assert_eq!(link_identity(bad, "Camera").vendor_id, None);
     assert_eq!(camera_id(bad), "usb-vid_xyz_pid_0825-1");
     assert_eq!(camera_id(""), "unknown-camera");
+}
+
+/// The parents of the camera function of the USB camera `32e6:9221` in
+/// the Windows VMs (2026-12-09), the nearest parent first.
+fn composite_parents(serial: &str) -> Vec<String> {
+    vec![
+        format!(r"USB\VID_0C46&PID_64AB\{serial}"),
+        r"USB\ROOT_HUB30\4&1d2c3b4a&0&0".to_owned(),
+        r"PCI\VEN_1B36&DEV_000D&SUBSYS_11001AF4&REV_01\3&2411e6fe&0&10".to_owned(),
+    ]
+}
+
+#[test]
+fn fr_cap_001_composite_camera_takes_the_serial_of_its_usb_device() {
+    assert_eq!(
+        link_instance_id(COMPOSITE).as_deref(),
+        Some(r"usb\vid_0c46&pid_64ab&mi_00\6&2a1f3c5&0&0000")
+    );
+    assert_eq!(link_instance_id(ROOT).as_deref(), Some(r"root\image\0000"));
+    assert_eq!(link_instance_id(""), None);
+    let parents = composite_parents("SN0042");
+    let identity = device_identity(COMPOSITE, "USB Camera", &parents);
+    assert_eq!(identity.serial.as_deref(), Some("sn0042"));
+    assert_eq!((identity.usb_port, identity.interface), (None, Some(0)));
+    assert_eq!(
+        camera_id_in_tree(COMPOSITE, &parents),
+        "usb-0c46_64ab-sn0042-index0"
+    );
+    // The id does not change with the USB port: the instance segment of
+    // the link is not used when the serial number is known.
+    let moved = COMPOSITE.replace("2a1f3c5", "9f9f9f9");
+    assert_eq!(
+        camera_id_in_tree(&moved, &parents),
+        "usb-0c46_64ab-sn0042-index0"
+    );
+    // The camera and its microphone have the same serial number, so the
+    // microphone of this camera is found and a camera of the same model is
+    // not this camera.
+    let microphone = crate::audio::endpoint::usb_identity(
+        "Microphone (USB Camera)",
+        &[
+            vec![r"USB\VID_0C46&PID_64AB&MI_02\6&2A1F3C5&0&0002".to_owned()],
+            parents.clone(),
+        ]
+        .concat(),
+    )
+    .expect("USB microphone");
+    assert_eq!(microphone.serial, identity.serial);
+    // Without a serial number on the USB device, or without the parents,
+    // the instance segment stays the place.
+    let generated = composite_parents("5&3a4b5c6d&0&2");
+    assert_eq!(
+        device_identity(COMPOSITE, "USB Camera", &generated),
+        link_identity(COMPOSITE, "USB Camera")
+    );
+    assert_eq!(camera_id_in_tree(COMPOSITE, &[]), camera_id(COMPOSITE));
+    // A parent of another device does not give its serial number.
+    let other = vec![r"USB\VID_046D&PID_0825\A1B2C3D4".to_owned()];
+    assert_eq!(
+        device_identity(COMPOSITE, "USB Camera", &other).serial,
+        None
+    );
+    // A link with its own serial number keeps it.
+    assert_eq!(
+        device_identity(WITH_SERIAL, "Webcam", &parents),
+        link_identity(WITH_SERIAL, "Webcam")
+    );
 }
 
 #[test]

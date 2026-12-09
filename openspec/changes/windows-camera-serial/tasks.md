@@ -1,0 +1,7 @@
+## 1. Camera serial number
+
+- [x] 1.1 Write the test first: a composite camera takes the serial number of its parent USB device, its id does not change with the instance segment, its microphone has the same serial number, and a parent of another device or a generated instance gives no serial number (`fr_cap_001_composite_camera_takes_the_serial_of_its_usb_device`). Then implement `device_identity` and `camera_id_in_tree`. Verify: `cargo test -p oosst-station`.
+- [x] 1.2 Read the parents of each camera device in the Windows camera list and in the presence check (`windows_device_tree.rs`). Verify: Windows clippy (`x86_64-pc-windows-gnu`).
+- [x] 1.3 Check the USB camera `32e6:9221` in the Windows 10 and Windows 11 VMs. Verify: the id is `usb-32e6_9221-251226001-index0`, the identity has the serial number, `auto` finds the camera microphone, and a preview gives frames.
+  - Result (2026-12-09): with empty settings files, both VMs list the camera as `usb-32e6_9221-251226001-index0` with the serial number `251226001`. `auto` finds the camera microphone, and a 7 s preview delivered 100.5 fps in both VMs. In Windows 10, an unplug and replug changed the presence of the new id to false and back to true. With the settings of the earlier build, the station kept the stored id `usb-32e6_9221-6_86144e9_0_0000-index0`: the stored identity matched the camera, so the user did not select the camera again.
+- [x] 1.4 Update docs/21 Q-CAP-1. Verify: `openspec validate --all --strict`.

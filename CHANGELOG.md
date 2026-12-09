@@ -13,6 +13,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Cameras on Windows (FR-CAP-001): a USB camera with a microphone now gets the serial number of its USB device, as on Linux. Its id, for example `usb-32e6_9221-251226001-index0`, no longer changes when the camera is connected to another USB port.
 - Tests (NFR-INST-006, NFR-INST-008): the `--version` line and the refusal of a newer history database have tests with the requirement ids. The behaviour does not change.
 - CI (NFR-MAIN-004, NFR-PORT-002): a failed gate on Windows now blocks a pull request, as on Linux. The Windows job runs the Playwright suite on the installed Edge (`OOSST_E2E_CHANNEL=msedge`); the Linux job keeps Chromium.
 - Updated dependencies: `zstd` 0.14 (zstd 1.6.0), `miniz_oxide` 0.9, `tokio-tungstenite` 0.30 (tests only), `ksni` 0.3.8, `sha2` 0.11.3.

@@ -19,7 +19,7 @@
 //! preference and fallback rules ([`input`]).
 
 #[cfg(any(windows, test))]
-mod endpoint;
+pub(crate) mod endpoint;
 mod envelope_tail;
 mod input;
 #[cfg(windows)]
