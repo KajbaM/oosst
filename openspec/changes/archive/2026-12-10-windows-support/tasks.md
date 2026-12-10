@@ -32,7 +32,8 @@
 - [x] 3.1 Windows paths and portable mode (docs/16 §2, design decision 7). Write the test first: the folder rule takes the environment as input. Verify: station tests pass on Windows.
   - Progress (2026-12-01): `locations::os_folders_from` with the tests `nfr_port_001_windows_folders_are_appdata_and_localappdata` and `nfr_inst_007_linux_folders_follow_xdg_and_home`; docs/16 §2 names the settings folder. The cross clippy for `x86_64-pc-windows-gnu` passes. Open: the run on Windows.
   - Result (2026-12-03): the station tests pass on Windows. `cargo xtask ci` passes in the Windows 10 VM after commit e08685b, which sets the Windows folders in the station tests (task 1.2).
-- [ ] 3.2 Make the Windows CI job required (with `ci-release-process` 4.1). Verify: CI passes.
+- [x] 3.2 Make the Windows CI job required (with `ci-release-process` 4.1). Verify: CI passes.
+  - Result (2026-12-10): the project owner added `test (windows-latest)` to the required checks of the ruleset "main". CI passed on Windows in pull requests 79 and 80 (runs 48492557938, 48492563315), with the e2e suite on Edge.
 
 ## Workflow follow-up
 

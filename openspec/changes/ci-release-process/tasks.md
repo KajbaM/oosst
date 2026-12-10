@@ -25,8 +25,9 @@
 
 ## 4. Windows required
 
-- [ ] 4.1 After `windows-support`: make the Windows CI job required and add Edge to the Playwright projects on Windows (NFR-MAIN-004, NFR-PORT-002). Verify: CI passes on Windows.
+- [x] 4.1 After `windows-support`: make the Windows CI job required and add Edge to the Playwright projects on Windows (NFR-MAIN-004, NFR-PORT-002). Verify: CI passes on Windows.
   - Progress (2026-12-08): `ci.yml` has no `continue-on-error` now, and the Windows job runs the e2e suite with `OOSST_E2E_CHANNEL=msedge` (`web/playwright.config.ts` passes the channel to Playwright). `nfr_main_004_*` checks both. Open: the owner adds `test (windows-latest)` to the required checks of the ruleset "main"; then CI must pass on Windows.
+  - Result (2026-12-10): `test (windows-latest)` is a required check of the ruleset "main" (project owner). CI passed on Windows in pull requests 79 and 80 (runs 48492557938, 48492563315).
 
 ## Workflow follow-up
 
