@@ -4,8 +4,8 @@ Each group is one pull request of a stack (about 800 changed lines or fewer). Ru
 
 ## 1. Measurement (design D1)
 
-- [ ] 1.1 Extend `nfr_rel_002_actor_load_at_900_shots` (`session_actor/tests_flush.rs`) with the work for each camera sample (p50, p99), the parts of `sync_snapshot` (`session::summary`, `available_actions`, the episode sync), the parts of a shot (scoring and engine, `patch_mpi_metrics`) and the parts of a full write (`sync_snapshot`, snapshot copy, engine copy, wait for the writer; in the writer `snapshot_json` and the row compare). Verify: the test prints all parts at 100, 300, 600 and 900 shots; write the table into the task notes.
-- [ ] 1.2 Write the test `nfr_lat_001_aim_latency_stages_add_up_to_the_aim_latency` first: for simulated camera samples with known instants, the three stage values (frame to vision end, vision end to actor, actor to emission) add up to the aim latency of each sample. Then record the two instants for each camera sample, keep the stage p95 values in the actor, and show them as `session.aim_latency_stages_ms` in `GET /api/v1/diagnostics`. Update docs/17 (diagnostics). Verify: the test passes; `cargo test -p oosst-station diagnostics` passes.
+- [x] 1.1 Extend `nfr_rel_002_actor_load_at_900_shots` (`session_actor/tests_flush.rs`) with the work for each camera sample (p50, p99), the parts of `sync_snapshot` (`session::summary`, `available_actions`, the episode sync), the parts of a shot (scoring and engine, `patch_mpi_metrics`) and the parts of a full write (`sync_snapshot`, snapshot copy, engine copy, wait for the writer; in the writer `snapshot_json` and the row compare). Verify: the test prints all parts at 100, 300, 600 and 900 shots; write the table into the task notes.
+- [x] 1.2 Write the test `nfr_lat_001_aim_latency_stages_add_up_to_the_aim_latency` first: for simulated camera samples with known instants, the three stage values (frame to vision end, vision end to actor, actor to emission) add up to the aim latency of each sample. Then record the two instants for each camera sample, keep the stage p95 values in the actor, and show them as `session.aim_latency_stages_ms` in `GET /api/v1/diagnostics`. Update docs/17 (diagnostics). Verify: the test passes; `cargo test -p oosst-station diagnostics` passes.
 - [ ] 1.3 Print the stage p95 values at the start and the end of the soak (`tests/soak.rs`), and run a 1 h soak. Verify: the task notes name the stage that grows and the size of each D2 to D8 part at 900 shots. Mark in the notes which of D2 to D8 are necessary (10 % or more of a step at 900 shots, or of the drift).
 
 ## 2. Guard tests for unchanged results
@@ -35,6 +35,63 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 ## Task notes
 
 <!-- Tables of 1.1 and 1.3, the parts that are necessary, and the before and after values of 3.x and 4.x. -->
+
+### 1.1 Actor steps and their parts (2026-12-10, before the fixes)
+
+Release build, idle development host, `systemd-inhibit`, one run (47.7 s). Values in ms. The camera sample and tick values are of the last 2000 samples and 240 ticks before the count. Each part is the p50 of 21 runs of the part alone (row compare: 5 runs).
+
+| Step or part | 100 shots | 300 | 600 | 900 | 900 / 100 |
+|---|---|---|---|---|---|
+| Camera sample, p50 | 0.0004 | 0.0004 | 0.0004 | 0.0004 | 1.0 |
+| Camera sample, p99 | 0.0012 | 0.0016 | 0.0014 | 0.0012 | 1.0 |
+| Tick (30 Hz), p50 | 0.0001 | 0.0002 | 0.0003 | 0.0005 | 5 |
+| Tick (30 Hz), p99 | 0.21 | 0.45 | 0.79 | 1.12 | 5.4 |
+| Shot, p50 | 1.75 | 8.45 | 18.75 | 28.74 | 16.4 |
+| `patch_mpi_metrics` | 3.17 | 10.16 | 20.01 | 30.87 | 9.7 |
+| Write after a change, p50 | 1.85 | 4.21 | 9.43 | 13.45 | 7.3 |
+| Periodic write, p50 | 0.65 | 0.73 | 0.88 | 0.96 | 1.5 |
+| `publish_state`, p50 | 0.18 | 0.41 | 0.76 | 1.10 | 6.1 |
+| `sync_snapshot` | 0.116 | 0.345 | 0.666 | 1.043 | 9.0 |
+| `available_actions` | 0.114 | 0.329 | 0.640 | 1.005 | 8.8 |
+| `session::summary` | 0.002 | 0.008 | 0.019 | 0.031 | 15 |
+| Episodes and rest of `sync_snapshot` | 0.000 | 0.008 | 0.007 | 0.006 | - |
+| Snapshot copy | 0.198 | 0.606 | 1.159 | 1.858 | 9.4 |
+| Engine copy | 0.004 | 0.013 | 0.025 | 0.037 | 9.3 |
+| Writer `snapshot_json` | 0.143 | 0.443 | 0.844 | 1.189 | 8.3 |
+| Writer row compare | 0.411 | 1.212 | 2.336 | 3.304 | 8.0 |
+
+- The work for each camera sample does not grow. At 900 shots a sample takes 0.4 µs (p50) and 1.2 µs (p99) in the actor.
+- The shot is almost only `patch_mpi_metrics` (30.9 ms of 28.7 ms; the patch of the measurement runs after the shot, with one more shot in the session).
+- `sync_snapshot` is almost only `available_actions`. `available_actions` clones the engine 13 times, not 9 as the proposal says.
+- `session::summary` is 0.03 ms at 900 shots, less than 10 % of each step. D4 is not necessary.
+- The engine copy is 0.04 ms, less than 1 % of a write. The engine part of D6 is not necessary.
+- In a write after a change at 900 shots (13.45 ms): row compare 3.30 (25 %), snapshot copy 1.86 (14 %), `snapshot_json` 1.19 (9 %), `sync_snapshot` 1.04 (8 %). The rest, about 6 ms, is the SQL work of the writer.
+- These stops are rare: one shot and about 3 writes after a change in 8 s, about 70 ms in all at 900 shots. At 250 fps they delay about 18 samples. The p95 of the 5 s window (about 1250 samples) moves only when more than about 63 samples are late. So these steps alone do not explain the soak drift. The stage values of 1.2 and 1.3 must show the cause.
+
+### 1.3 Soak of 1 h with the latency stages (2026-12-10)
+
+Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECONDS=3600`. The test failed on the drift check: p95 6.50 → 8.61 ms (limit 7.15 ms), max 9.03 ms. Memory 91748 → 123840 kB after the warm-up (31 MB, limit 50 MB). Drops 0, camera late 0 of 914324.
+
+| Time (s) | Shots | Aim latency p95 | Frame to vision p95 | Vision to actor p95 | In actor p95 |
+|---|---|---|---|---|---|
+| 60 | 4 | 6.50 | 5.709 | 3.760 | 0.002 |
+| 660 | 43 | 6.61 | 5.546 | 3.804 | 0.002 |
+| 1560 | 105 | 7.60 | 5.805 | 3.816 | 0.002 |
+| 2160 | 145 | 6.71 | 5.673 | 4.266 | 0.002 |
+| 2760 | 187 | 8.65 | 5.782 | 4.259 | 0.002 |
+| 3660 | 248 | 8.61 | 5.616 | 4.071 | 0.002 |
+
+- No stage grows. The p95 of each stage stays in its range from start to end. The actor stage stays at 2 µs.
+- The total p95 grows, so the stages of the slow samples change together: more samples have a long vision stage and a long wait for the input tick at the same time. A probable cause is the mix of provisional samples (sent before the look-ahead frame) and classified samples (sent after it, about 4 ms later). The 5 ms input tick and the 4 ms frame period move against each other. The share of samples that the input loop forwards only as classified then changes. This is not confirmed yet.
+- The soak scenario has a shot every 14.5 s, so the 1 h soak reaches 248 shots, not 450. At 248 shots a shot takes about 7 ms in the actor (1.1).
+- Result: the actor work of D2 to D8 does not cause the drift. None of D2 to D8 is necessary for the soak check. They make the shot and write steps flat (the new NFR-REL-002 scenario), but they do not fix the drift.
+
+### 2.1 Guard test on `main` (2026-12-10)
+
+`nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute` fails on `main`, so it is not yet a guard:
+
+- After the session placement correction (shot 60), the live `aap_off_mm` of shot 1 is 0.0, and the recompute of the stored session gives 2.55. The correction patches the centre values only.
+- Without the correction, the live values of shots 1 to 120 equal the recompute, bit for bit. The promoted late shot (121) has no live `aap_dev_mm` (null), and the recompute gives 1.414.
 
 ## Workflow follow-up
 

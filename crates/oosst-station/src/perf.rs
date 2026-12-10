@@ -85,6 +85,85 @@ impl LatencyWindow {
     }
 }
 
+/// The aim latency split into its stages, each over the last 5 s, in ms
+/// (NFR-LAT-001, NFR-REL-002, `shot-work-flat` design D1). For each
+/// sample the three stages add up to the aim latency.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct LatencyStages {
+    /// Frame time to the end of the tracker call that released the sample.
+    /// A classified sample includes the look-ahead frame (FR-DET-009).
+    pub frame_to_vision: Latency,
+    /// End of vision to the start of the sample in the session actor: the
+    /// wait for the input tick and the wait in the command queue.
+    pub vision_to_actor: Latency,
+    /// Start of the sample in the session actor to its `aim` emission.
+    pub in_actor: Latency,
+}
+
+/// The three stages of the aim latency of one sample: frame time to vision
+/// end, vision end to actor arrival, actor arrival to emission. Each instant
+/// is limited to the range of the instants before and after it, so the
+/// stages are never negative and add up to `emitted - frame_at` (0 when
+/// `emitted` is before `frame_at`).
+pub fn latency_stages(
+    frame_at: Instant,
+    vision_end: Instant,
+    arrival: Instant,
+    emitted: Instant,
+) -> [Duration; 3] {
+    let emitted = emitted.max(frame_at);
+    let vision_end = vision_end.max(frame_at).min(emitted);
+    let arrival = arrival.max(vision_end).min(emitted);
+    [
+        vision_end - frame_at,
+        arrival - vision_end,
+        emitted - arrival,
+    ]
+}
+
+/// The aim latency windows of the session actor: the total and, for the
+/// samples with a vision end and an arrival instant, its three stages.
+#[derive(Debug, Default)]
+pub struct AimLatency {
+    total: LatencyWindow,
+    stages: [LatencyWindow; 3],
+}
+
+impl AimLatency {
+    /// Records one sample that the actor sends at `emitted`.
+    pub fn record(
+        &mut self,
+        emitted: Instant,
+        frame_at: Instant,
+        vision_end: Option<Instant>,
+        arrival: Option<Instant>,
+    ) {
+        self.total
+            .record(emitted, emitted.saturating_duration_since(frame_at));
+        if let (Some(vision_end), Some(arrival)) = (vision_end, arrival) {
+            let stages = latency_stages(frame_at, vision_end, arrival, emitted);
+            for (window, stage) in self.stages.iter_mut().zip(stages) {
+                window.record(emitted, stage);
+            }
+        }
+    }
+
+    /// The percentiles of the aim latency, as [`LatencyWindow::percentiles`].
+    pub fn percentiles(&self, now: Instant) -> Option<Latency> {
+        self.total.percentiles(now)
+    }
+
+    /// The percentiles of each stage; `None` without staged samples.
+    pub fn stages(&self, now: Instant) -> Option<LatencyStages> {
+        let [vision, forward, actor] = &self.stages;
+        Some(LatencyStages {
+            frame_to_vision: vision.percentiles(now)?,
+            vision_to_actor: forward.percentiles(now)?,
+            in_actor: actor.percentiles(now)?,
+        })
+    }
+}
+
 /// The median and the 95th percentile of a histogram with bins of
 /// `bin_us`, ms. A percentile is the upper edge of its bin, so the value is
 /// never below the true one. `None` without counts.
@@ -454,6 +533,57 @@ mod tests {
         let next = window.message(at(1), Some(&with_bins(100, 6, 100)), None, None);
         assert_eq!(next["lat_arrival_ms"]["p50"], 3.5, "{next}");
         assert_eq!(next["lat_arrival_ms"]["samples"], 100);
+    }
+
+    #[test]
+    fn nfr_lat_001_aim_latency_stages_add_up_to_the_aim_latency() {
+        let frame = Instant::now();
+        let at = |us: u64| frame + Duration::from_micros(us);
+        // (vision end, arrival, emission) in µs after the frame time.
+        let cases = [
+            (4_000, 6_500, 6_700),
+            (8_000, 8_000, 8_000),
+            (0, 0, 25_000),
+            // Out of order instants (a late vision end, an early arrival).
+            (9_000, 7_000, 8_000),
+            (3_000, 1_000, 5_000),
+        ];
+        let mut latency = AimLatency::default();
+        for (vision, arrival, emitted) in cases {
+            let stages = latency_stages(frame, at(vision), at(arrival), at(emitted));
+            assert_eq!(
+                stages.iter().sum::<Duration>(),
+                Duration::from_micros(emitted),
+                "{vision} {arrival} {emitted}: {stages:?}"
+            );
+            latency.record(at(emitted), frame, Some(at(vision)), Some(at(arrival)));
+        }
+        assert_eq!(
+            latency_stages(frame, at(4_000), at(6_500), at(6_700)),
+            [
+                Duration::from_micros(4_000),
+                Duration::from_micros(2_500),
+                Duration::from_micros(200)
+            ]
+        );
+        // An emission before the frame time has no latency.
+        let early = latency_stages(at(5_000), at(1_000), at(2_000), at(3_000));
+        assert_eq!(early, [Duration::ZERO; 3]);
+        let now = at(25_000);
+        let stages = latency.stages(now).expect("stages");
+        assert_eq!(latency.percentiles(now).expect("total").samples, 5);
+        assert_eq!(
+            (
+                stages.frame_to_vision.samples,
+                stages.vision_to_actor.samples
+            ),
+            (5, 5)
+        );
+        // A sample without stage instants counts in the total only.
+        latency.record(now, frame, None, Some(now));
+        assert_eq!(latency.percentiles(now).expect("total").samples, 6);
+        assert_eq!(latency.stages(now).expect("stages").in_actor.samples, 5);
+        assert_eq!(AimLatency::default().stages(now), None);
     }
 
     #[test]

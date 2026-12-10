@@ -243,6 +243,9 @@ impl Default for PipelineCounters {
 
 struct TimedDetection {
     at: Instant,
+    /// The end of the tracker call that released the sample (the aim
+    /// latency stages, `shot-work-flat` design D1).
+    vision_end: Instant,
     /// The tracker's released sample (docs/08 §8.1); only VALID samples
     /// carry a usable centre.
     sample: oosst_core::vision::AimSample,
@@ -265,6 +268,7 @@ impl PipelineCounters {
         at: impl Fn(i64) -> Instant,
         (width, height): (u32, u32),
     ) {
+        let vision_end = Instant::now();
         for item in released.iter() {
             let sample = item.sample;
             if sample.is_valid() {
@@ -273,6 +277,7 @@ impl PipelineCounters {
             self.history[sample.seq as usize % self.history.len()].store(Some(Arc::new(
                 TimedDetection {
                     at: at(sample.t_us),
+                    vision_end,
                     sample,
                     interpolated_join: item.interpolated_join,
                     width,
@@ -285,6 +290,7 @@ impl PipelineCounters {
         self.held.store(released.held.map(|sample| {
             Arc::new(TimedDetection {
                 at: at(sample.t_us),
+                vision_end,
                 sample,
                 interpolated_join: released.held_interpolated_join,
                 width,
@@ -556,6 +562,9 @@ pub struct TrackingInputs {
 pub struct CameraSample {
     /// The frame time as an instant.
     pub at: Instant,
+    /// The end of the tracker call that released the sample, for the aim
+    /// latency stages (`shot-work-flat` design D1). `None` in tests.
+    pub vision_end: Option<Instant>,
     /// The released tracker sample: frame seq, raw pixels, confidence,
     /// methods and flags. The `REJ_*` flag bits give the reject reason.
     pub sample: oosst_core::vision::AimSample,
@@ -685,6 +694,7 @@ impl CameraSettingsStore {
             counters.history[index % counters.history.len()].store(Some(Arc::new(
                 TimedDetection {
                     at,
+                    vision_end: at,
                     interpolated_join: false,
                     width: 96,
                     height: 96,
@@ -887,6 +897,7 @@ impl CameraSettingsStore {
                 .and_then(|(u, v)| calibration.transform.raw_to_aim(u, v).ok());
             CameraSample {
                 at: sample.at,
+                vision_end: Some(sample.vision_end),
                 sample: sample.sample,
                 raw_frame: aim.map(|_| crate::history::RawFrame {
                     width_px: calibration.camera.image_width,

@@ -36,6 +36,7 @@ impl Rig {
             }
             self.actor.camera_sample(camera::CameraSample {
                 at: self.origin + Duration::from_micros(t_us as u64),
+                vision_end: None,
                 sample,
                 aim: visible.then_some(oosst_core::AimPosition {
                     x_mm: 0.0,

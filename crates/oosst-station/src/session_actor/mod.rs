@@ -446,7 +446,7 @@ pub struct Actor {
     /// A10).
     pub(crate) camera_counts: diagnostics::CameraSampleCounts,
     /// Frame time to `aim` emission of camera samples (FR-NET-005).
-    pub(crate) aim_latency: crate::perf::LatencyWindow,
+    pub(crate) aim_latency: crate::perf::AimLatency,
     /// The actor already reported the current tracking loss from rejected
     /// samples, so a stall report of the input loop does not repeat it.
     pub(crate) camera_loss_reported: bool,
@@ -549,7 +549,7 @@ impl Actor {
             last_aim_us: 0,
             aim_seq: 0,
             camera_counts: diagnostics::CameraSampleCounts::default(),
-            aim_latency: crate::perf::LatencyWindow::default(),
+            aim_latency: crate::perf::AimLatency::default(),
             camera_loss_reported: false,
             camera_provisional: None,
             shot_seq: 0,
@@ -616,6 +616,7 @@ impl Actor {
             events_broadcast,
             internal_lagged_events,
             aim_latency_ms: self.aim_latency.percentiles(Instant::now()),
+            aim_latency_stages_ms: self.aim_latency.stages(Instant::now()),
         }
     }
 
