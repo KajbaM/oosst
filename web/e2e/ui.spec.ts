@@ -771,10 +771,12 @@ test('E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and co
   const replayUs = async () => Number(await canvas.getAttribute('data-replay-us'));
   const shotUs = await shotTrace(page, mock);
   const tracePoints = await canvas.getAttribute('data-trace-points');
-  await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
-  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
+  // At 0.1× the replay of this 2 s trace takes 20 s. At 1× it can end
+  // before the next check on a loaded machine (seen in the Windows 11 VM).
   await page.getByLabel('Replay speed').selectOption('0.1');
   await expect(canvas).toHaveAttribute('data-replay-speed', '0.1');
+  await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
+  await expect(canvas).toHaveAttribute('data-replay-active', 'true');
   // Progressive trace: fewer colours than the complete trace early in the replay.
   await page.getByRole('button', { name: 'Pause replay', exact: true }).click();
   await page.getByRole('button', { name: 'Jump to shot' }).click();
@@ -807,10 +809,14 @@ test('E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and co
     seen.push(await replayUs());
     await page.waitForTimeout(100);
   }
-  expect(Math.min(...seen)).toBeGreaterThanOrEqual(shotUs - 500_000);
-  expect(Math.max(...seen)).toBeLessThanOrEqual(shotUs + 300_000);
+  const samples = `playhead samples (µs): ${seen.join(', ')}; shot ${shotUs}`;
+  expect(Math.min(...seen), samples).toBeGreaterThanOrEqual(shotUs - 500_000);
+  expect(Math.max(...seen), samples).toBeLessThanOrEqual(shotUs + 300_000);
   // It wrapped at least once (the playhead went back).
-  expect(seen.some((value, index) => index > 0 && value < seen[index - 1])).toBe(true);
+  expect(
+    seen.some((value, index) => index > 0 && value < seen[index - 1]),
+    samples,
+  ).toBe(true);
   await expect(canvas).toHaveAttribute('data-replay-active', 'true');
   // Colour mode change during the replay restyles the progressive trace.
   await page.getByLabel('Trace colors').selectOption('speed');
