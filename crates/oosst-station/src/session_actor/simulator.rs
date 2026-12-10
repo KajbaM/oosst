@@ -181,6 +181,7 @@ impl Actor {
     /// feeds the session without a second `aim` message, or, as a spike,
     /// sends `aim.retract` with the frame seq.
     pub(crate) fn camera_sample(&mut self, camera: crate::camera::CameraSample) {
+        let arrival = Instant::now();
         if self.snapshot.input_mode != "camera" || !self.simulator_tracking() {
             return;
         }
@@ -210,7 +211,7 @@ impl Actor {
         if camera.provisional {
             if let Some(data) = data {
                 self.camera_provisional = Some(sample.seq);
-                self.record_latency(camera.at);
+                self.record_latency(&camera, arrival);
                 self.emit_aim_data(t_us, sample.seq, data);
             }
             return;
@@ -248,17 +249,17 @@ impl Actor {
             self.raw_frame = camera.raw_frame;
         }
         if !sent {
-            self.record_latency(camera.at);
+            self.record_latency(&camera, arrival);
         }
         self.push_aim_data(t_us, aim.x_mm, aim.y_mm, (!sent).then_some(data));
     }
 
     /// Records the time from the frame time to the `aim` emission
-    /// (`lat_capture_ms`, FR-NET-005).
-    fn record_latency(&mut self, frame_at: Instant) {
-        let now = Instant::now();
+    /// (`lat_capture_ms`, FR-NET-005), and its stages with the vision end
+    /// and the arrival in the actor (`shot-work-flat` design D1).
+    fn record_latency(&mut self, camera: &crate::camera::CameraSample, arrival: Instant) {
         self.aim_latency
-            .record(now, now.saturating_duration_since(frame_at));
+            .record(Instant::now(), camera.at, camera.vision_end, Some(arrival));
     }
 
     /// A camera sample without an aim point: the aiming machine sees the

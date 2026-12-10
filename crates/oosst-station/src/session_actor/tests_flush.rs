@@ -43,6 +43,33 @@ fn feed(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64) {
 
 /// As `feed`, with the aim at `x_mm` (1000 mm is off the target).
 fn feed_at(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64, x_mm: f64) {
+    feed_timed(
+        actor,
+        origin,
+        from_us,
+        to_us,
+        x_mm,
+        &mut SampleWork::default(),
+    );
+}
+
+/// The actor work in ms for each camera sample and each 30 Hz tick
+/// (`shot-work-flat` design D1).
+#[derive(Default)]
+struct SampleWork {
+    sample: Vec<f64>,
+    tick: Vec<f64>,
+}
+
+/// As `feed_at`, and records the work for each sample and tick in `work`.
+fn feed_timed(
+    actor: &mut Actor,
+    origin: Instant,
+    from_us: i64,
+    to_us: i64,
+    x_mm: f64,
+    work: &mut SampleWork,
+) {
     actor.clock_origin = Some(origin);
     let mut t_us = from_us;
     while t_us + FRAME_US <= to_us {
@@ -51,17 +78,22 @@ fn feed_at(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64, x_mm: f
         actor.tick_engine();
         // The actor loop ticks at 30 Hz: episodes and follow-through.
         if (t_us / FRAME_US) % 8 == 0 {
+            let started = Instant::now();
             actor.tick();
+            work.tick.push(ms(started));
         }
         let at = origin + Duration::from_micros(t_us.unsigned_abs());
+        let started = Instant::now();
         actor.camera_sample(camera::CameraSample {
             at,
+            vision_end: None,
             sample: camera::valid_test_sample((t_us / FRAME_US).unsigned_abs(), 48.0, 48.0, 20.0),
             aim: Some(oosst_core::AimPosition { x_mm, y_mm: 0.0 }),
             interpolated_join: false,
             provisional: false,
             raw_frame: None,
         });
+        work.sample.push(ms(started));
     }
 }
 
@@ -267,6 +299,172 @@ async fn nfr_rel_001_rollback_after_light_writes_matches_the_stored_session() {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// The shot, metric, episode, series and phase rows of a session, as text.
+fn row_dump(path: &Path) -> Vec<String> {
+    let connection = Connection::open(path).expect("reader");
+    let mut dump = Vec::new();
+    for (table, order) in [
+        ("shot", "number"),
+        ("shot_metric", "shot_id,key"),
+        ("episode", "number"),
+        ("series", "run,kind,\"index\""),
+        ("phase", "\"index\""),
+    ] {
+        let mut statement = connection
+            .prepare(&format!("SELECT * FROM {table} ORDER BY {order}"))
+            .expect("select");
+        let columns = statement.column_count();
+        let rows = statement
+            .query_map([], |row| {
+                let values: Vec<String> = (0..columns)
+                    .map(|index| format!("{:?}", row.get_ref(index).map(|v| v.to_owned())))
+                    .collect();
+                Ok(format!("{table}: {}", values.join("|")))
+            })
+            .expect("rows");
+        dump.extend(rows.map(|row| row.expect("row")));
+    }
+    dump
+}
+
+/// Task 2.1 of `shot-work-flat`: the guard for the fixes. A camera session
+/// of 200 shots, written as the actor loop writes it, with a placement
+/// correction, a promoted decision and a deleted shot. At the end the live
+/// metric values of each shot equal a recompute of the stored session
+/// (FR-DATA-007, FR-MET-002), and the stored rows equal the rows of a full
+/// rewrite (FR-DATA-002).
+#[tokio::test]
+#[ignore = "fails on main: live metrics after a correction and of a promoted shot (shot-work-flat 2.1 note)"]
+async fn nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute() {
+    use oosst_core::correction::CorrectionScope;
+    let path = library("live-recompute");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let mut t_us = 0;
+    for count in 1..=200_usize {
+        // As the load test: 8 s for each shot, the aim off the target for
+        // 1.6 s before the shot (re-arm, FR-SHOT-004).
+        for second in 0..8 {
+            if second == 5 {
+                feed_at(&mut actor, origin, t_us, t_us + 1_000_000, 1000.0);
+            } else if second == 6 {
+                feed_at(&mut actor, origin, t_us, t_us + 600_000, 1000.0);
+                feed(&mut actor, origin, t_us + 600_000, t_us + 1_000_000);
+            } else {
+                feed(&mut actor, origin, t_us, t_us + 1_000_000);
+            }
+            t_us += 1_000_000;
+            actor.publish_state();
+            loop_write(&mut actor, &writer, &mut saved).await;
+        }
+        let x_mm = (count % 5) as f64 - 2.0;
+        let y_mm = (count % 3) as f64 - 1.0;
+        actor
+            .decide_shot(
+                t_us,
+                view::SoundSource::Camera,
+                super::tests::camera_aim(x_mm, y_mm),
+                false,
+            )
+            .expect("shot");
+        match count {
+            // A placement correction of the whole session (FR-CAL-014).
+            60 => drop(
+                actor
+                    .correct_last_shot(0.5, -0.5, CorrectionScope::Session)
+                    .expect("correction"),
+            ),
+            // A rejected decision 2 s before the last shot, then promoted
+            // (docs/09 §5.3): a late shot before the last shot.
+            120 => {
+                assert!(actor
+                    .decide_shot(
+                        t_us - 2_000_000,
+                        view::SoundSource::Camera,
+                        super::tests::camera_aim(1.0, 1.0),
+                        false,
+                    )
+                    .is_err());
+                let rejected = actor
+                    .snapshot
+                    .sound_events
+                    .iter()
+                    .rev()
+                    .find(|event| !event.accepted)
+                    .expect("rejected decision")
+                    .id;
+                actor
+                    .action("shot.promote", &json!({"sound_event_id": rejected}))
+                    .expect("promote");
+            }
+            // A deleted shot (FR-SES-008).
+            150 => {
+                let id = actor.snapshot.shots[140].id;
+                actor
+                    .action("shot.delete", &json!({"shot_id": id}))
+                    .expect("delete");
+            }
+            _ => {}
+        }
+    }
+    settle(
+        &mut actor,
+        origin,
+        &writer,
+        &mut saved,
+        t_us,
+        t_us + 3_000_000,
+    )
+    .await;
+    let id = actor.snapshot.session_id.clone().expect("session id");
+    let shots = actor.snapshot.shots.len();
+    assert_eq!(shots, 201, "200 shots and the promoted shot");
+
+    // Live metric values against a recompute of the stored session.
+    let control_ms = actor.settings.metrics.control_time_ms;
+    let recomputed = store
+        .session_metrics(&id, control_ms)
+        .expect("read")
+        .expect("stored session");
+    let rows = recomputed["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), shots);
+    let mut compared = 0;
+    for (shot, row) in actor.snapshot.shots.iter().zip(rows) {
+        assert_eq!(row["number"], json!(shot.number));
+        let live = shot.metrics.as_ref().expect("live metrics");
+        for (key, value) in row["metrics"].as_object().expect("metrics") {
+            if value.is_number() || live.get(key).is_some_and(Value::is_number) {
+                assert_eq!(
+                    live.get(key),
+                    Some(value),
+                    "shot {} metric {key}: live {:?}, recompute {value}",
+                    shot.number,
+                    live.get(key)
+                );
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > shots * 5, "{compared} metric values compared");
+
+    // The stored rows against a full rewrite with an empty row cache.
+    let before = row_dump(&path);
+    let stored = writer
+        .stored_snapshot(id)
+        .await
+        .expect("read")
+        .expect("stored snapshot");
+    history::full_row_rewrite(&path, &stored, &actor.storage_extra());
+    let after = row_dump(&path);
+    assert_eq!(before.len(), after.len());
+    for (before, after) in before.iter().zip(&after) {
+        assert_eq!(before, after);
+    }
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}
+
 /// Median and p95 in ms of the last 100 values.
 fn stats(values: &[f64]) -> String {
     let mut last: Vec<f64> = values.iter().rev().take(100).copied().collect();
@@ -316,6 +514,63 @@ fn state_fields(actor: &mut Actor, count: usize) -> String {
     )
 }
 
+/// p50 and the quantile `q` in ms of the last `last` values.
+fn quantiles(values: &[f64], last: usize, q: f64) -> String {
+    let mut tail: Vec<f64> = values.iter().rev().take(last).copied().collect();
+    if tail.is_empty() {
+        return "-".into();
+    }
+    tail.sort_by(f64::total_cmp);
+    let at = |q: f64| tail[((tail.len() - 1) as f64 * q) as usize];
+    format!(
+        "p50 {:.4} p{:.0} {:.4} ms (n {})",
+        at(0.5),
+        q * 100.0,
+        at(q),
+        tail.len()
+    )
+}
+
+/// The p50 in ms of 21 runs of `part`.
+fn part_ms<T>(mut part: impl FnMut() -> T) -> f64 {
+    let mut times: Vec<f64> = (0..21)
+        .map(|_| {
+            let started = Instant::now();
+            std::hint::black_box(part());
+            ms(started)
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times[times.len() / 2]
+}
+
+/// Task 1.1 of `shot-work-flat` (design D1): the parts of `sync_snapshot`,
+/// of a shot and of a full write, each the p50 of repeated runs of the part
+/// alone. The repeated runs do not change the session: `sync_snapshot` and
+/// the patch give the same values again, and the copies are dropped.
+fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
+    let engine = actor.engine.clone().expect("engine");
+    let summary = part_ms(|| oosst_core::session::summary(&engine));
+    let actions = part_ms(|| lifecycle::available_actions(&engine));
+    let sync = part_ms(|| actor.sync_snapshot());
+    let patch = part_ms(|| actor.patch_mpi_metrics());
+    let snapshot_copy = part_ms(|| actor.snapshot.clone());
+    let engine_copy = part_ms(|| actor.engine.clone());
+    let json = part_ms(|| serde_json::to_string(&actor.snapshot).expect("json"));
+    let extra = actor.storage_extra();
+    let rows = {
+        let mut times: Vec<f64> = (0..5)
+            .map(|_| history::row_compare_ms(path, &actor.snapshot, &extra))
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times[times.len() / 2]
+    };
+    format!(
+        "parts {count} shots (p50 ms): sync_snapshot {sync:.3} (summary {summary:.3}, available_actions {actions:.3}, episodes and rest {:.3}); shot: patch_mpi_metrics {patch:.3}; full write: snapshot copy {snapshot_copy:.3}, engine copy {engine_copy:.3}, writer snapshot_json {json:.3}, writer row compare {rows:.3}",
+        (sync - summary - actions).max(0.0)
+    )
+}
+
 fn ms(started: Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1000.0
 }
@@ -331,10 +586,10 @@ async fn loop_write(actor: &mut Actor, writer: &history::HistoryWriter, saved: &
     .expect("write");
 }
 
-/// Design D1 of `actor-flush-load`: the actor work and the heap parts of a
-/// recording camera session at 250 fps with a shot every 8 s, at 100, 300,
-/// 600 and 900 shots (`OOSST_LOAD_SHOTS` sets another last count). It
-/// prints only. Run it in release mode on an idle
+/// Design D1 of `actor-flush-load` and of `shot-work-flat`: the actor work,
+/// its parts and the heap parts of a recording camera session at 250 fps
+/// with a shot every 8 s, at 100, 300, 600 and 900 shots (`OOSST_LOAD_SHOTS`
+/// sets another last count). It prints only. Run it in release mode on an idle
 /// host: `cargo test --release -p oosst-station --bin oosst-station
 /// nfr_rel_002_actor_load_at_900_shots -- --ignored --nocapture`.
 #[tokio::test]
@@ -345,6 +600,7 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
     let (mut actor, origin) = camera_actor();
     let mut saved = Saved::default();
     let (mut changed, mut periodic, mut publish, mut shot) = (vec![], vec![], vec![], vec![]);
+    let mut work = SampleWork::default();
     let total: usize = std::env::var("OOSST_LOAD_SHOTS")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -356,12 +612,26 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
         // default `trace.outside_hold_ms` (re-arm, FR-SHOT-004).
         for second in 0..8 {
             if second == 5 {
-                feed_at(&mut actor, origin, t_us, t_us + 1_000_000, 1000.0);
+                feed_timed(
+                    &mut actor,
+                    origin,
+                    t_us,
+                    t_us + 1_000_000,
+                    1000.0,
+                    &mut work,
+                );
             } else if second == 6 {
-                feed_at(&mut actor, origin, t_us, t_us + 600_000, 1000.0);
-                feed(&mut actor, origin, t_us + 600_000, t_us + 1_000_000);
+                feed_timed(&mut actor, origin, t_us, t_us + 600_000, 1000.0, &mut work);
+                feed_timed(
+                    &mut actor,
+                    origin,
+                    t_us + 600_000,
+                    t_us + 1_000_000,
+                    0.0,
+                    &mut work,
+                );
             } else {
-                feed(&mut actor, origin, t_us, t_us + 1_000_000);
+                feed_timed(&mut actor, origin, t_us, t_us + 1_000_000, 0.0, &mut work);
             }
             t_us += 1_000_000;
             let started = Instant::now();
@@ -414,6 +684,16 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
                 actor.snapshot.sound_events.len()
             );
             eprintln!("{}", state_fields(&mut actor, count));
+            eprintln!(
+                "samples {count} shots: camera sample {}, tick {}",
+                quantiles(&work.sample, 2000, 0.99),
+                quantiles(&work.tick, 240, 0.99)
+            );
+            eprintln!("{}", step_parts(&mut actor, &path, count));
+        }
+        if count % 100 == 0 {
+            work.sample.clear();
+            work.tick.clear();
         }
     }
     drop((writer, store));

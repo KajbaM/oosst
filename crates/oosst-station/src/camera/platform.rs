@@ -1058,6 +1058,7 @@ mod tests {
             counters.history[seq as usize % counters.history.len()].store(Some(
                 std::sync::Arc::new(super::super::TimedDetection {
                     at: start + std::time::Duration::from_micros(seq * 4_000),
+                    vision_end: start + std::time::Duration::from_micros(seq * 4_000),
                     sample,
                     interpolated_join: seq.is_multiple_of(5) && seq > 0,
                     width: 96,
@@ -1127,6 +1128,7 @@ mod tests {
         for (index, slot) in counters.history.iter().enumerate().take(41) {
             slot.store(Some(std::sync::Arc::new(super::super::TimedDetection {
                 at: started + std::time::Duration::from_millis(index as u64 * 10),
+                vision_end: started + std::time::Duration::from_millis(index as u64 * 10),
                 sample: super::super::valid_test_sample(
                     index as u64,
                     47.5 + index as f64 - 30.0,
@@ -1152,6 +1154,7 @@ mod tests {
             counters.history[index].store(Some(std::sync::Arc::new(
                 super::super::TimedDetection {
                     at: at(index as u64 * 10),
+                    vision_end: at(index as u64 * 10),
                     sample,
                     interpolated_join: false,
                     width: 96,
@@ -1179,6 +1182,7 @@ mod tests {
                 if index <= last {
                     slot.store(Some(std::sync::Arc::new(super::super::TimedDetection {
                         at: at(index as u64 * 10),
+                        vision_end: at(index as u64 * 10),
                         sample: super::super::valid_test_sample(index as u64, 47.5, 47.5, 20.0),
                         interpolated_join: false,
                         width: 96,

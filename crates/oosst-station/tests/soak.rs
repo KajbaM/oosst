@@ -46,6 +46,22 @@ fn folder() -> PathBuf {
     folder
 }
 
+/// The shot count, the aim latency p95 and the p95 of its stages in a
+/// diagnostics document (NFR-REL-002, `shot-work-flat` design D1).
+fn latency_line(doc: &Value) -> String {
+    let session = &doc["session"];
+    let p95 = |value: &Value| value["p95"].as_f64().unwrap_or(f64::NAN);
+    let stages = &session["aim_latency_stages_ms"];
+    format!(
+        "shots {}: aim latency p95 {:.2} ms; stage p95: frame to vision {:.3}, vision to actor {:.3}, in actor {:.3} ms",
+        session["shots"],
+        p95(&session["aim_latency_ms"]),
+        p95(&stages["frame_to_vision"]),
+        p95(&stages["vision_to_actor"]),
+        p95(&stages["in_actor"])
+    )
+}
+
 /// The base scenario at 250 fps, long enough for the soak.
 fn scenario(folder: &std::path::Path, seconds: u64) -> String {
     let mut value: Value =
@@ -152,6 +168,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     let p95_start = start_doc["session"]["aim_latency_ms"]["p95"]
         .as_f64()
         .unwrap_or(0.0);
+    eprintln!("soak: start {}", latency_line(&start_doc));
     let aims_start: Vec<u64> = counters
         .iter()
         .map(|(aims, _)| aims.load(Ordering::Relaxed))
@@ -165,6 +182,15 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         let doc = diagnostics(port).await;
         if let Some(p95) = doc["session"]["aim_latency_ms"]["p95"].as_f64() {
             p95_max = p95_max.max(p95);
+        }
+        // The trend of the latency stages, each 5 min (`shot-work-flat`
+        // design D1).
+        if started.elapsed().as_secs() % 300 < 30 {
+            eprintln!(
+                "soak: {} s {}",
+                session_started.elapsed().as_secs(),
+                latency_line(&doc)
+            );
         }
         if rss_start.is_none() && session_started.elapsed() >= memory_warmup {
             rss_start = Some(rss_kb(pid));
@@ -180,6 +206,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     let rss_end = rss_kb(pid);
     // A run shorter than its warm-ups has no later start value.
     let rss_start = rss_start.unwrap_or(rss_early);
+    eprintln!("soak: end {}", latency_line(&end_doc));
     let p95_end = end_doc["session"]["aim_latency_ms"]["p95"]
         .as_f64()
         .unwrap_or(0.0);

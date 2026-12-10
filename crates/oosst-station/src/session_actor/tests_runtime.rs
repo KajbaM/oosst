@@ -553,6 +553,7 @@ fn camera_frame(origin: Instant, index: u64, valid: bool) -> camera::CameraSampl
     }
     camera::CameraSample {
         at: origin + Duration::from_millis(index * 10),
+        vision_end: None,
         sample,
         aim: valid.then_some(oosst_core::AimPosition {
             x_mm: 0.0,
@@ -716,6 +717,44 @@ fn fr_net_005_camera_samples_feed_the_aim_latency_window() {
         .expect("latency");
     assert_eq!(latency.samples, 10);
     assert!(actor.diagnostics(0, 0).aim_latency_ms.is_some());
+}
+
+/// NFR-LAT-001 (`shot-work-flat` design D1): a camera sample with a vision
+/// end instant adds its three latency stages, and the diagnostics show them.
+/// The stages of each sample add up to its aim latency.
+#[test]
+fn nfr_lat_001_camera_samples_feed_the_aim_latency_stages() {
+    let (sender, _rx) = broadcast::channel(1 << 12);
+    let mut actor = Actor::new(sender);
+    actor
+        .new_session(spec("camera", &default_target(), "camera"))
+        .expect("session");
+    let origin = actor.clock_origin.expect("session clock");
+    // Without a vision end: the total only.
+    actor.camera_sample(camera_frame(origin, 0, true));
+    assert!(actor.diagnostics(0, 0).aim_latency_stages_ms.is_none());
+    for index in 1..=10 {
+        let mut frame = camera_frame(origin, index, true);
+        frame.vision_end = Some(frame.at + Duration::from_millis(4));
+        actor.camera_sample(frame);
+    }
+    let diagnostics = actor.diagnostics(0, 0);
+    let stages = diagnostics.aim_latency_stages_ms.expect("stages");
+    assert_eq!(diagnostics.aim_latency_ms.expect("latency").samples, 11);
+    assert_eq!(
+        (
+            stages.frame_to_vision.samples,
+            stages.vision_to_actor.samples,
+            stages.in_actor.samples
+        ),
+        (10, 10, 10)
+    );
+    assert!(stages.frame_to_vision.p50 <= 4.0, "{stages:?}");
+    let json = serde_json::to_value(&diagnostics).expect("json");
+    assert!(
+        json["aim_latency_stages_ms"]["in_actor"]["p95"].is_number(),
+        "{json}"
+    );
 }
 
 /// FR-MET-002: the session actor computes shot metrics with the

@@ -1590,6 +1590,43 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     transaction.commit().map_err(error)
 }
 
+/// The time in ms of the row compare of a full write (`rows::sync` with a
+/// filled row cache, so no row changes), for the actor load test
+/// (NFR-REL-002, `shot-work-flat` design D1). It writes in a transaction
+/// that it rolls back.
+#[cfg(test)]
+pub(crate) fn row_compare_ms(path: &std::path::Path, snapshot: &Snapshot, extra: &Extra) -> f64 {
+    let Some(id) = snapshot.session_id.as_deref() else {
+        return 0.0;
+    };
+    let mut connection = Connection::open(path).expect("row compare connection");
+    let transaction = connection.transaction().expect("transaction");
+    let mut cache = rows::RowCache::default();
+    rows::sync(&transaction, id, snapshot, extra, &mut cache).expect("fill the row cache");
+    let started = std::time::Instant::now();
+    rows::sync(&transaction, id, snapshot, extra, &mut cache).expect("row compare");
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
+/// Writes every normalised row of the stored session again with an empty
+/// row cache, as the first write of a session does (`shot-work-flat` task
+/// 2.1). The upserts keep the row ids.
+#[cfg(test)]
+pub(crate) fn full_row_rewrite(path: &std::path::Path, snapshot: &Snapshot, extra: &Extra) {
+    let id = snapshot.session_id.as_deref().expect("stored session");
+    let mut connection = Connection::open(path).expect("rewrite connection");
+    let transaction = connection.transaction().expect("transaction");
+    rows::sync(
+        &transaction,
+        id,
+        snapshot,
+        extra,
+        &mut rows::RowCache::default(),
+    )
+    .expect("full rewrite");
+    transaction.commit().expect("commit");
+}
+
 /// The light periodic write (FR-DATA-002, docs/16 §5): the new stream
 /// samples, `duration_us` and `updated_utc` in one transaction. It does not
 /// write `snapshot_json` or the rows of the snapshot. The actor sends it
