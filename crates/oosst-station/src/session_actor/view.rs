@@ -683,6 +683,17 @@ pub fn unix_ms() -> u128 {
         .map_or(0, |elapsed| elapsed.as_millis())
 }
 
+/// The previous shot of a shot at `t_us` for `interval_s`, with the core
+/// rule (FR-MET-002, Q-MET-5): the live session and History use it.
+pub fn previous_shot_us(shots: &[ShotView], t_us: i64) -> Option<i64> {
+    oosst_core::metrics::previous_shot_us(
+        shots
+            .iter()
+            .map(|shot| (shot.t_us, shot.counts_in_results())),
+        t_us,
+    )
+}
+
 /// The shots as the core centre computation sees them (FR-MET-002, docs/11
 /// §2.2): the series key is the (run, kind, series index) of the shot.
 pub fn center_shots(shots: &[ShotView]) -> Vec<oosst_core::metrics::CenterShot> {

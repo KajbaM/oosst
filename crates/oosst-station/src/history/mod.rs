@@ -1183,9 +1183,7 @@ impl HistoryStore {
                 &target,
                 &analysis_shot(shot),
                 shot.t_us,
-                index
-                    .checked_sub(1)
-                    .map(|previous| snapshot.shots[previous].t_us),
+                crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us),
                 centers[index],
                 &params,
             );
@@ -1227,12 +1225,7 @@ impl HistoryStore {
             .position(|other| other.number == number)
             .unwrap_or_default();
         let center = snapshot_centers(&snapshot, &params)[index];
-        let previous = snapshot
-            .shots
-            .iter()
-            .rev()
-            .find(|other| other.number < shot.number)
-            .map(|shot| shot.t_us);
+        let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us);
         let metrics = oosst_core::metrics::shot_metrics(
             &points,
             &target,

@@ -280,12 +280,7 @@ pub(super) fn rederive(
         let own = shot_target(view, &snapshot.target_id)?;
         let target = own.as_ref().unwrap_or(&session_target);
         let points = read_points(transaction, id, view)?;
-        let previous = snapshot
-            .shots
-            .iter()
-            .rev()
-            .find(|other| other.number < view.number)
-            .map(|other| other.t_us);
+        let previous = crate::session_actor::view::previous_shot_us(&snapshot.shots, view.t_us);
         let values = shot_metrics(
             &points,
             target,
