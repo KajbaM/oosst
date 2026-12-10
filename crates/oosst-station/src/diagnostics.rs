@@ -137,6 +137,9 @@ pub struct ActorDiagnostics {
     /// The stages of the aim latency over the last 5 s (NFR-REL-002,
     /// `shot-work-flat` design D1); `None` without staged camera samples.
     pub aim_latency_stages_ms: Option<crate::perf::LatencyStages>,
+    /// Failed computations of live metrics from the stored session
+    /// (FR-MET-002, A10).
+    pub metrics_job_failures: u64,
 }
 
 /// Camera sample counters of the session actor (FR-TRK-001, A10).

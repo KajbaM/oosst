@@ -208,6 +208,14 @@ enum Op {
         id: String,
         control_ms: u32,
     },
+    /// The metrics of the shots `numbers` of a stored session, computed as
+    /// the recompute job does, without a write (FR-MET-002, the live
+    /// session after a correction, a promotion or a shot edit).
+    ShotMetrics {
+        id: String,
+        numbers: Vec<usize>,
+        control_ms: u32,
+    },
     /// Shot correction of a stored session (FR-CAL-011).
     CorrectShot {
         id: String,
@@ -452,6 +460,24 @@ impl HistoryWriter {
     /// Runs the recompute job of one session (FR-DATA-007).
     pub async fn recompute(&self, id: String, control_ms: u32) -> Result<Value, String> {
         self.send(Op::Recompute { id, control_ms }).await
+    }
+
+    /// The metrics of the shots `numbers` of the stored session `id`, after
+    /// the writes before this request (`live-metrics-consistency` D1). The
+    /// answer has the form of `HistoryStore::session_metrics`, with the
+    /// rows of these shots only.
+    pub async fn shot_metrics(
+        &self,
+        id: String,
+        numbers: Vec<usize>,
+        control_ms: u32,
+    ) -> Result<Value, String> {
+        self.send(Op::ShotMetrics {
+            id,
+            numbers,
+            control_ms,
+        })
+        .await
     }
 
     /// Corrects a shot of an ended or recovered session (FR-CAL-011,
@@ -808,6 +834,12 @@ impl Writer {
                 }
                 result
             }
+            Op::ShotMetrics {
+                id,
+                numbers,
+                control_ms,
+            } => metrics_rows(&self.connection, id, *control_ms, Some(numbers))
+                .map(|rows| rows.unwrap_or(Value::Null)),
             Op::CorrectShot { id, correction } => {
                 self.cache.clear();
                 self.aim.forget(id);
@@ -1165,33 +1197,7 @@ impl HistoryStore {
     }
 
     pub fn session_metrics(&self, id: &str, control_ms: u32) -> Result<Option<Value>, String> {
-        let connection = self.reader()?;
-        let Some(detail) = session_detail(&connection, id)? else {
-            return Ok(None);
-        };
-        let snapshot: Snapshot =
-            serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
-        let target: oosst_core::Target =
-            serde_json::from_value(detail["target"].clone()).map_err(error)?;
-        let params = stored_metric_params(&connection, id, control_ms)?;
-        let centers = snapshot_centers(&snapshot, &params);
-        let mut rows = Vec::new();
-        for (index, shot) in snapshot.shots.iter().enumerate() {
-            let points = read_points(&connection, id, shot)?;
-            let metrics = oosst_core::metrics::shot_metrics(
-                &points,
-                &target,
-                &analysis_shot(shot),
-                shot.t_us,
-                crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us),
-                centers[index],
-                &params,
-            );
-            rows.push(json!({"number":shot.number,"metrics":metrics}));
-        }
-        Ok(Some(
-            json!({"control_ms":control_ms,"definitions":oosst_core::metrics::definitions(),"rows":rows}),
-        ))
+        metrics_rows(&self.reader()?, id, control_ms, None)
     }
 
     #[cfg(test)]
@@ -1276,6 +1282,46 @@ const LANE_SQL: &str = "CASE WHEN settings_json IS NULL THEN NULL ELSE json_obje
 fn lane_value(text: Option<String>) -> Value {
     text.and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or(Value::Null)
+}
+
+/// The metrics of the shots of a stored session, from its stored samples
+/// (FR-MET-002, FR-DATA-007): all shots, or only the shots `numbers`. The
+/// History metrics read and the live session (`HistoryWriter::shot_metrics`)
+/// use it.
+fn metrics_rows(
+    connection: &Connection,
+    id: &str,
+    control_ms: u32,
+    numbers: Option<&[usize]>,
+) -> Result<Option<Value>, String> {
+    let Some(detail) = session_detail(connection, id)? else {
+        return Ok(None);
+    };
+    let snapshot: Snapshot = serde_json::from_value(detail["snapshot"].clone()).map_err(error)?;
+    let target: oosst_core::Target =
+        serde_json::from_value(detail["target"].clone()).map_err(error)?;
+    let params = stored_metric_params(connection, id, control_ms)?;
+    let centers = snapshot_centers(&snapshot, &params);
+    let mut rows = Vec::new();
+    for (index, shot) in snapshot.shots.iter().enumerate() {
+        if numbers.is_some_and(|numbers| !numbers.contains(&shot.number)) {
+            continue;
+        }
+        let points = read_points(connection, id, shot)?;
+        let metrics = oosst_core::metrics::shot_metrics(
+            &points,
+            &target,
+            &analysis_shot(shot),
+            shot.t_us,
+            crate::session_actor::view::previous_shot_us(&snapshot.shots, shot.t_us),
+            centers[index],
+            &params,
+        );
+        rows.push(json!({"number":shot.number,"metrics":metrics}));
+    }
+    Ok(Some(
+        json!({"control_ms":control_ms,"definitions":oosst_core::metrics::definitions(),"rows":rows}),
+    ))
 }
 
 fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, String> {

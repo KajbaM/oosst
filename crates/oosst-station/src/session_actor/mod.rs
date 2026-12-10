@@ -9,6 +9,7 @@
 
 mod episodes;
 mod lifecycle;
+mod metrics_job;
 pub mod mpi;
 pub mod notes;
 mod shots;
@@ -20,6 +21,8 @@ mod swap;
 mod tests;
 #[cfg(test)]
 mod tests_flush;
+#[cfg(test)]
+mod tests_live_metrics;
 #[cfg(test)]
 mod tests_meta;
 #[cfg(test)]
@@ -478,6 +481,11 @@ pub struct Actor {
     /// Pre- and post-shot samples per shot id, kept in memory to recompute
     /// MPI-relative metrics (`shot.metrics_patch`).
     shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
+    /// Shots whose live metrics wait for a computation from the stored
+    /// session (`live-metrics-consistency` D1).
+    metrics_stale: std::collections::BTreeSet<u32>,
+    /// Failed computations of live metrics from the stored session (A10).
+    metrics_job_failures: u64,
     /// `signal.cue`s already sent ahead of time (docs/17 §3.5).
     announced_cues: BTreeSet<(i64, String)>,
     /// Projectile sources of the session; a target swap uses them again.
@@ -569,6 +577,8 @@ impl Actor {
             runs: Vec::new(),
             run_points: VecDeque::new(),
             shot_points: BTreeMap::new(),
+            metrics_stale: std::collections::BTreeSet::new(),
+            metrics_job_failures: 0,
             announced_cues: BTreeSet::new(),
             projectile_sources: oosst_core::targets::ProjectileSources::default(),
             last_timer_us: i64::MIN,
@@ -620,6 +630,7 @@ impl Actor {
             internal_lagged_events,
             aim_latency_ms: self.aim_latency.percentiles(Instant::now()),
             aim_latency_stages_ms: self.aim_latency.stages(Instant::now()),
+            metrics_job_failures: self.metrics_job_failures,
         }
     }
 
@@ -1062,6 +1073,7 @@ pub async fn run_actor_with_history(
     let mut internal_lagged = 0_u64;
     let mut ticker = time::interval(Duration::from_millis(33));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut metrics_job: Option<metrics_job::MetricsJob> = None;
     loop {
         // A command that failed must not publish what it staged.
         let mut failed = false;
@@ -1263,6 +1275,14 @@ pub async fn run_actor_with_history(
                 }
             },
             _ = ticker.tick() => actor.tick(),
+            Some(answer) = async {
+                let job = metrics_job.as_mut()?;
+                Some((&mut job.answer).await.unwrap_or_else(|error| Err(error.to_string())))
+            }, if metrics_job.is_some() => {
+                if let Some(job) = metrics_job.take() {
+                    actor.finish_metrics_job(job, answer);
+                }
+            }
         }
         if failed {
             // Nothing of a failed command is published (NFR-REL-001).
@@ -1327,6 +1347,13 @@ pub async fn run_actor_with_history(
         for event in outgoing {
             events_broadcast += 1;
             let _ = events.send(event);
+        }
+        // Live metrics from the stored session, after the full write that
+        // stored the change (`live-metrics-consistency` D1).
+        if metrics_job.is_none() {
+            if let Some(writer) = writer.as_ref() {
+                metrics_job = actor.start_metrics_job(writer);
+            }
         }
     }
 }

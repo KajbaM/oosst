@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// The camera frame period at 250 fps.
 const FRAME_US: i64 = 4_000;
 
-fn library(name: &str) -> PathBuf {
+pub(super) fn library(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-{name}-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("folder");
     folder.join("oosst.db")
@@ -22,7 +22,7 @@ fn library(name: &str) -> PathBuf {
 
 /// A recording camera session and its clock origin. The tests set the
 /// session clock themselves (`feed`), so the samples have exact times.
-fn camera_actor() -> (Actor, Instant) {
+pub(super) fn camera_actor() -> (Actor, Instant) {
     let (events, _) = broadcast::channel(1 << 16);
     let mut actor = Actor::new(events);
     actor.recording = true;
@@ -37,12 +37,12 @@ fn camera_actor() -> (Actor, Instant) {
 /// up to `to_us`. The aim does not leave the target, so no episode ends.
 /// The session clock follows the samples; `camera_shot` clears the origin
 /// for its manual clock, so `feed` sets it again.
-fn feed(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64) {
+pub(super) fn feed(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64) {
     feed_at(actor, origin, from_us, to_us, 0.0);
 }
 
 /// As `feed`, with the aim at `x_mm` (1000 mm is off the target).
-fn feed_at(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64, x_mm: f64) {
+pub(super) fn feed_at(actor: &mut Actor, origin: Instant, from_us: i64, to_us: i64, x_mm: f64) {
     feed_timed(
         actor,
         origin,
@@ -114,7 +114,7 @@ fn stored(path: &Path, id: &str) -> (i64, i64, i64) {
 
 /// Samples up to `to_us` after the last shot, so its follow-through ends,
 /// then a full write: the session state is stored and not `dirty`.
-async fn settle(
+pub(super) async fn settle(
     actor: &mut Actor,
     origin: Instant,
     writer: &history::HistoryWriter,
@@ -299,6 +299,62 @@ async fn nfr_rel_001_rollback_after_light_writes_matches_the_stored_session() {
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
 
+/// 8 s of camera samples with a write each second, as the actor loop
+/// writes, then a shot at (`x_mm`, `y_mm`). The aim leaves the target for
+/// 1.6 s before the shot (re-arm, FR-SHOT-004). Returns the shot time.
+pub(super) async fn shot_cycle(
+    actor: &mut Actor,
+    origin: Instant,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+    mut t_us: i64,
+    (x_mm, y_mm): (f64, f64),
+) -> i64 {
+    for second in 0..8 {
+        if second == 5 {
+            feed_at(actor, origin, t_us, t_us + 1_000_000, 1000.0);
+        } else if second == 6 {
+            feed_at(actor, origin, t_us, t_us + 600_000, 1000.0);
+            feed(actor, origin, t_us + 600_000, t_us + 1_000_000);
+        } else {
+            feed(actor, origin, t_us, t_us + 1_000_000);
+        }
+        t_us += 1_000_000;
+        loop_write(actor, writer, saved).await;
+    }
+    actor
+        .decide_shot(
+            t_us,
+            view::SoundSource::Camera,
+            super::tests::camera_aim(x_mm, y_mm),
+            false,
+        )
+        .expect("shot");
+    t_us
+}
+
+/// The full writes and the metrics jobs that the actor loop runs after a
+/// change, until no shot waits (`live-metrics-consistency` D1).
+pub(super) async fn run_metrics_jobs(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+) {
+    for _ in 0..10 {
+        if actor.dirty {
+            commit_history(actor, Some(writer), saved)
+                .await
+                .expect("full write");
+        }
+        let Some(mut job) = actor.start_metrics_job(writer) else {
+            return;
+        };
+        let answer = (&mut job.answer).await.expect("metrics answer");
+        actor.finish_metrics_job(job, answer);
+    }
+    panic!("the metrics jobs do not end");
+}
+
 /// The shot, metric, episode, series and phase rows of a session, as text.
 fn row_dump(path: &Path) -> Vec<String> {
     let connection = Connection::open(path).expect("reader");
@@ -334,7 +390,6 @@ fn row_dump(path: &Path) -> Vec<String> {
 /// (FR-DATA-007, FR-MET-002), and the stored rows equal the rows of a full
 /// rewrite (FR-DATA-002).
 #[tokio::test]
-#[ignore = "fails on main: live metrics after a correction and of a promoted shot (shot-work-flat 2.1 note)"]
 async fn nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute() {
     use oosst_core::correction::CorrectionScope;
     let path = library("live-recompute");
@@ -417,6 +472,7 @@ async fn nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute() {
         t_us + 3_000_000,
     )
     .await;
+    run_metrics_jobs(&mut actor, &writer, &mut saved).await;
     let id = actor.snapshot.session_id.clone().expect("session id");
     let shots = actor.snapshot.shots.len();
     assert_eq!(shots, 201, "200 shots and the promoted shot");
@@ -587,7 +643,11 @@ fn ms(started: Instant) -> f64 {
 
 /// The write of the actor loop after a command or a tick: full after a
 /// change, else periodic (light or full).
-async fn loop_write(actor: &mut Actor, writer: &history::HistoryWriter, saved: &mut Saved) {
+pub(super) async fn loop_write(
+    actor: &mut Actor,
+    writer: &history::HistoryWriter,
+    saved: &mut Saved,
+) {
     if actor.dirty {
         commit_history(actor, Some(writer), saved).await
     } else {
