@@ -710,3 +710,90 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
     drop((writer, store));
     let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
 }
+
+/// FR-MET-002 (`live-metrics-consistency` task 1.2, Q-MET-5): after a
+/// delete of shot 5 and then shot 6, `interval_s` of shot 6 is the time
+/// from shot 4 to shot 6, live, in the History metrics read and in the
+/// recompute job.
+#[tokio::test]
+async fn fr_met_002_fr_data_007_interval_after_a_deleted_shot() {
+    let path = library("interval");
+    let (store, writer) = history::HistoryStore::open(path.clone()).expect("database");
+    let (mut actor, origin) = camera_actor();
+    let mut saved = Saved::default();
+    let mut t_us = 0;
+    for count in 1..=6_u32 {
+        // 8 s for each shot, the aim off the target for 1.6 s before the
+        // shot (re-arm, FR-SHOT-004).
+        for second in 0..8 {
+            if second == 5 {
+                feed_at(&mut actor, origin, t_us, t_us + 1_000_000, 1000.0);
+            } else if second == 6 {
+                feed_at(&mut actor, origin, t_us, t_us + 600_000, 1000.0);
+                feed(&mut actor, origin, t_us + 600_000, t_us + 1_000_000);
+            } else {
+                feed(&mut actor, origin, t_us, t_us + 1_000_000);
+            }
+            t_us += 1_000_000;
+            loop_write(&mut actor, &writer, &mut saved).await;
+        }
+        if count == 6 {
+            let id = actor.snapshot.shots[4].id;
+            actor
+                .action("shot.delete", &json!({"shot_id": id}))
+                .expect("delete");
+        }
+        actor
+            .decide_shot(
+                t_us,
+                view::SoundSource::Camera,
+                super::tests::camera_aim(f64::from(count % 3), 0.0),
+                false,
+            )
+            .expect("shot");
+    }
+    settle(
+        &mut actor,
+        origin,
+        &writer,
+        &mut saved,
+        t_us,
+        t_us + 3_000_000,
+    )
+    .await;
+    super::tests::act(&mut actor, "session.end").expect("end");
+    commit_history(&mut actor, Some(&writer), &mut saved)
+        .await
+        .expect("full write");
+    let id = actor.snapshot.session_id.clone().expect("session id");
+    let shots = &actor.snapshot.shots;
+    let expected = (shots[5].t_us - shots[3].t_us) as f64 / 1_000_000.0;
+    let live = shots[5].metrics.as_ref().expect("metrics")["interval_s"].clone();
+    assert_eq!(live, json!(expected), "live");
+    let control_ms = actor.settings.metrics.control_time_ms;
+    let read = store
+        .session_metrics(&id, control_ms)
+        .expect("read")
+        .expect("session");
+    assert_eq!(
+        read["rows"][5]["metrics"]["interval_s"],
+        json!(expected),
+        "History read"
+    );
+    writer
+        .recompute(id.clone(), control_ms)
+        .await
+        .expect("recompute");
+    let connection = Connection::open(&path).expect("reader");
+    let recomputed: f64 = connection
+        .query_row(
+            "SELECT m.value FROM shot_metric m JOIN shot s ON s.id=m.shot_id
+             WHERE s.session_id=?1 AND s.number=6 AND m.key='interval_s'",
+            [&id],
+            |row| row.get(0),
+        )
+        .expect("stored interval");
+    assert_eq!(recomputed, expected, "recompute job");
+    drop((writer, store));
+    let _ = std::fs::remove_dir_all(path.parent().expect("folder"));
+}

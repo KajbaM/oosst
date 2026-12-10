@@ -42,6 +42,8 @@ The classic definitions follow the public descriptions of commercial optical tra
 | `aap_off` | AAPc | mm | Distance from the AAP to the target centre ("accuracy of aiming" for this shot) | optional |
 | `dt_prev` | Δt | s | Time since the previous valid shot of any scoring kind | optional |
 
+The "previous valid shot" of `dt_prev` and `interval_s` is the latest shot before the shot that counts in the results. A deleted, excluded, rejected or calibration shot is not a valid shot. The core function `metrics::previous_shot_us` gives it, and the live session, History and the recompute job use it (FR-MET-002, Q-MET-5).
+
 ### 2.1 Aiming time T
 `T = t_s − t_enter`. Here t_enter is the start of the **last continuous stay** of the aim point inside the **aiming zone** before t_s. Tracking gaps shorter than `trace_gap_ms` (HOLD_LOST) do not interrupt the stay.
 

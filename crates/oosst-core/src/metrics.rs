@@ -340,6 +340,20 @@ pub fn timing_analysis(times: &[i64]) -> TimingAnalysis {
     }
 }
 
+/// The time of the previous shot of the shot at `t_us`, for `interval_s`:
+/// the latest shot before it that counts in the results (docs/11 §2,
+/// Q-MET-5). A deleted, excluded, rejected or calibration shot is not a
+/// previous shot. `shots` gives the time and the counting state of each
+/// shot of the session, in any order. The live session, the History reads
+/// and the recompute job use this one rule (A2, FR-MET-002).
+pub fn previous_shot_us(shots: impl IntoIterator<Item = (i64, bool)>, t_us: i64) -> Option<i64> {
+    shots
+        .into_iter()
+        .filter(|&(shot_us, counts)| counts && shot_us < t_us)
+        .map(|(shot_us, _)| shot_us)
+        .max()
+}
+
 /// The metrics of one shot: runs every registered analyzer on the aim
 /// trace (FR-MET-001, FR-EXT-003). `center` is the absolute-ten centre for
 /// 10a0 (docs/11 §2.2).
@@ -439,3 +453,5 @@ mod props;
 mod registry_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_previous;

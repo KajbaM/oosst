@@ -451,12 +451,7 @@ impl Actor {
     }
 
     fn previous_shot_us(&self, t_us: i64) -> Option<i64> {
-        self.snapshot
-            .shots
-            .iter()
-            .filter(|shot| shot.counts_in_results() && shot.t_us < t_us)
-            .map(|shot| shot.t_us)
-            .max()
+        super::view::previous_shot_us(&self.snapshot.shots, t_us)
     }
 
     /// The 10a0 centre and the group MPI of shot `id` (FR-MET-002, docs/11
