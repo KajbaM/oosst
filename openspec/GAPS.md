@@ -220,4 +220,17 @@ The code closes these items. Their traceability rows are out of date.
     - The two runs after the stack stop at the first check, the memory growth (limit 50 MB). The later checks would also fail on the runner: the pipeline drops (46 and 208, limit 0) and the largest aim latency p95 (406.62 and 71.49 ms). The p95 values of the runner move between runs by more than the drift limit (1.1 ×) in both directions, so these runs do not show if the drift is fixed.
     - CPU for each thread name in run 48325367778 (7260 s): `sim-render` 10965 s (1.51 core, test load), `cam-vision` 3211 s (0.44 core), `oosst-rt` 1310 s (0.18 core, 7 threads), `audio-worker` 171 s, `history-writer` 41.5 s, `sim-camera` 35.8 s, `sim-mic` 21.1 s, `cam-capture` 14.1 s, `cam-preview` 1.8 s; 17 threads. The test load uses most of the 4 vCPU, which explains the drops and the late camera frames.
     - Next: the memory growth after the warm-up is about 63 MB on the runner and 41.5 MB on the idle development host (1 h). The remaining options are an allocator ADR in docs/15, 2 runtime workers (docs/21 Q-PERF-2), and the compact kept samples (`actor-flush-load` design D4). The project owner decides.
+  - Allocator soaks after the stack (`actor-flush-load` task 5.1, 2026-12-09 21:04 to 2026-12-10 03:07, idle 22-core Linux host, Intel Core Ultra 7 155H, `balanced` platform profile, on mains power, no VM, release build, commit `e403cd0` with the code of `ac70f89`). One 2 h soak after the other, with the same test binary; the memory start value is after the 600 s warm-up:
+
+    | Allocator | RSS start → end | Growth | p95 start → end | Largest p95 | `oosst-rt` CPU | Result |
+    |---|---|---|---|---|---|---|
+    | glibc | 97668 → 161324 kB | 62.2 MiB | 6.75 → 10.88 ms (1.61 ×) | 12.55 ms | 1149 s | memory check fails |
+    | jemalloc (`LD_PRELOAD`) | 95100 → 145416 kB | 49.1 MiB | 6.56 → 8.13 ms (1.24 ×) | 9.23 ms | 680 s | p95 drift check fails |
+    | glibc, `MALLOC_ARENA_MAX=2` | 94348 → 135748 kB | 40.4 MiB | 6.97 → 11.02 ms (1.58 ×) | 11.79 ms | 1133 s | p95 drift check fails |
+
+    - All three runs: 0 pipeline drops, 0 late camera frames, and the NFR-LAT-001 check (largest p95 ≤ 29 ms) passes. `cam-vision` used about 2000 s (0.28 core) in each run.
+    - Memory: with glibc the growth is above the limit (50 MiB). jemalloc is just below it, and two glibc arenas are 10 MiB below it. So an allocator setting is enough for the memory check on this host. On the 4-vCPU runner the glibc growth is about the same (63.3 MB, run 48325367778).
+    - jemalloc halves the CPU of the `oosst-rt` threads (680 s against 1149 s).
+    - The p95 drift check fails with each allocator (1.24 × to 1.61 ×; the limit is 1.1 ×). So the allocator does not cause the drift. The next candidates are the actor work that grows with the session: a shot takes p50 28 ms at 900 shots, and a write after a change 13 ms (see the `actor-flush-load` table above).
+    - Next, for the project owner: (1) an allocator ADR in docs/15 (jemalloc is not usable with MSVC; mimalloc gave a high start value on 2026-12-08), or `MALLOC_ARENA_MAX=2` on Linux only; (2) a change that measures and removes the shot work that grows with the session, for the p95 drift.
   - The kept samples follow the `metrics.control_time_ms` of the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window; a recompute of the stored session gives the exact values.
