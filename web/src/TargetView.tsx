@@ -10,6 +10,7 @@ import {
   type DisplayPreferences,
 } from './displayPreferences';
 import ReplayTransport, { REPLAY_SPEEDS, type LoopWindow } from './ReplayTransport';
+import { playheadAt } from './replayClock';
 import TraceColorEditor from './TraceColorEditor';
 import { t } from './i18n';
 import { formatScore } from './score';
@@ -588,11 +589,14 @@ export default function TargetView({
     const start = loopActive && !autoPlaying ? loopStart() : first;
     const end = loopActive && !autoPlaying ? loopEnd() : last;
     let origin = Math.max(start, Math.min(end, playhead ?? start));
+    // The replay reads performance.now() in each frame. It does not use the
+    // time stamp of the animation frame (see replayClock.ts).
     let started = performance.now();
     let frame = 0;
-    const step = (now: number) => {
+    const step = () => {
       if (id !== playId.current || interrupted.current) return;
-      let at = origin + (now - started) * 1000 * playSpeed;
+      const now = performance.now();
+      let at = playheadAt(origin, started, now, playSpeed);
       if (at >= end) {
         if (loopActive && !autoPlaying) {
           origin = start;
