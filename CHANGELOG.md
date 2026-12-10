@@ -13,6 +13,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Station (NFR-REL-002, NFR-LAT-001): the input loop asks the session actor each 20 ms for the session fields that it reads, not for a copy of the whole snapshot with all shots. The copy grew with the session and stopped the actor 50 times each second, while the camera samples waited.
 - Diagnostics (NFR-REL-002, NFR-LAT-001): `GET /api/v1/diagnostics` shows the aim latency in three stages, `session.aim_latency_stages_ms`: frame time to the end of vision, end of vision to the session actor, and the work in the actor. The soak test prints them each 5 min, and the actor load test prints the parts of each actor step.
 - Cameras on Windows (FR-CAP-002): the camera list and the modes report now give the USB link speed (for example 480 Mbit/s), so each mode shows its bandwidth level against the USB budget and a lower mode when it does not fit. Before, the level on Windows was always `unknown`.
 - Cameras on Windows (FR-CAP-001): a USB camera with a microphone now gets the serial number of its USB device, as on Linux. Its id, for example `usb-32e6_9221-251226001-index0`, no longer changes when the camera is connected to another USB port.
