@@ -61,7 +61,7 @@ Found while reading the code for 2.x (design, Risks):
 - The dataset camera gave a late frame the arrival time `now`. `frame_time` uses the arrival time when the driver stamp is more than 1 s older than the arrival, so a lag of more than 1 s would change the frame times. The dataset camera now gives the dataset time as the arrival time.
 - The session actor runs the episode stall check (`trace_gap_us`), the post-shot end and the trace gate on its session clock, which follows the wall clock. A lag longer than the trace gap would end an episode, and the re-arm rule could then reject a shot. In a replay, the actor clock now follows the newest camera sample that reached the actor, with the same rule as the decider (design D3).
 
-### 3.1 Load runs (2026-12-03): open, owner decision
+### 3.1 Load runs (2026-12-03): open, owner decision (see also the runs of 2026-12-10 below)
 
 The criterion "20 of 20 pass under the CPU load of 1.1" is not met. Each failure comes from the record step of the tests, not from the replay:
 
@@ -72,6 +72,19 @@ The criterion "20 of 20 pass under the CPU load of 1.1" is not met. Each failure
 - Actor wall-clock differences (design, Risks): the held `sound` messages without an envelope are released after `SOUND_HOLD` on the wall clock (`release_held_sounds`). That changes only the time of a message, not a decision.
 
 The record step uses the simulated camera in real time, as `fr_cap_011` does (proposal, "Out of scope"; `openspec/GAPS.md`). The test messages now name the frame count of the recording. Proposal for the owner: change the criterion of 3.1 to "the replays of recorded datasets under the 1.1 load give the same decisions" (done above), and track the record step with `fr_cap_011`.
+
+### 3.1 Load runs again with the render-ahead camera (2026-12-10)
+
+Commit `034b856` (`main`, with the render-ahead camera of group 4), debug build, the load of 1.1 (44 busy loops on 22 cores), each test 10 times, one run after the other (09:22 to 10:01).
+
+| Test | Passed | Recording (frames of about 1500, `complete`) | Both replays the same | Failures |
+|---|---|---|---|---|
+| `fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions` | 9 of 10 | 676 to 1536; `complete: false` in 6 | 10 of 10 | 1: no shot in the recording (676 frames) |
+| `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` | 2 of 10 | 889 to 1518; `complete: false` in 3 | 10 of 10 | 1: no shot; 3: shot count different from `truth.json`; 4: positions different from `truth.json` |
+
+- The replays: in all 20 runs the two replays of a dataset gave the same shots, sound decisions and counts. Dropped frames, dropped audio samples, dropped audio periods and cursor jumps were 0 in all 40 replays. 5 datasets had 1 or 2 timeout decisions, the same number in both replays of the dataset: a timeout on the data clock is a part of the dataset, not of the run.
+- The recording: each failure comes from the record step (`record-raw --simulate`). The render-ahead camera does not keep the recording complete when the host has twice as many busy threads as cores. The simulated camera still runs in real time.
+- So the criterion "20 of 20 pass under the CPU load of 1.1" is still not met, and the cause is the same as on 2026-12-03. The proposal above stays: change the criterion to "the replays of recorded datasets under the 1.1 load give the same decisions" (met: 40 of 40 replay pairs on 2026-12-10, 20 of 20 on 2026-12-03). For the record step, option 1 (a lossless simulator for `record-raw --simulate`) is the recommended fix, because the same weakness makes `fr_cap_011` and `fr_cal_010` flaky (openspec/GAPS.md, "Flaky tests").
 
 ### CI run of pull request 26 (2026-12-03, run 47142500551)
 
