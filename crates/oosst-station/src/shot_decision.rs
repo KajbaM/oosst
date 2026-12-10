@@ -20,8 +20,8 @@
 
 use crate::{
     audio::{EnvelopeRecord, SoundCandidate},
-    session_actor::AudioMeta,
-    AppState, Command, ServerEvent, Snapshot,
+    session_actor::{AudioMeta, InputView},
+    AppState, Command, ServerEvent,
 };
 use oosst_core::audio::event_record::{
     envelope_window, envelope_window_complete, ENVELOPE_HALF_WINDOW_US,
@@ -128,7 +128,7 @@ impl ShotDecider {
     pub async fn poll(
         &mut self,
         state: &AppState,
-        snapshot: &Snapshot,
+        snapshot: &InputView,
         active: bool,
         camera_id: Option<&str>,
         forwarded: Forwarded,
@@ -234,7 +234,7 @@ impl ShotDecider {
     async fn decide(
         &mut self,
         state: &AppState,
-        snapshot: &Snapshot,
+        snapshot: &InputView,
         active: bool,
         camera_id: Option<&str>,
         pending: Pending,
@@ -415,7 +415,7 @@ impl ShotDecider {
 }
 
 /// Reason code of a rejection by the session actor.
-fn actor_reason(message: &str, snapshot: &Snapshot) -> RejectReason {
+fn actor_reason(message: &str, snapshot: &InputView) -> RejectReason {
     // The engine refuses with "Shot rejected (<code>): …".
     let engine_code = message
         .strip_prefix("Shot rejected (")
@@ -489,6 +489,7 @@ fn decision_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Snapshot;
     use crate::{app_settings, audio, camera, diagnostics};
     use std::time::Duration;
     use tokio::sync::{broadcast, mpsc};
@@ -610,7 +611,13 @@ mod tests {
             };
             assert!(
                 decider
-                    .poll(&self.state, &self.snapshot, true, Some(CAMERA), forwarded)
+                    .poll(
+                        &self.state,
+                        &InputView::from(&self.snapshot),
+                        true,
+                        Some(CAMERA),
+                        forwarded,
+                    )
                     .await
             );
         }
@@ -676,7 +683,13 @@ mod tests {
         };
         assert!(
             decider
-                .poll(&h.state, &h.snapshot, true, Some(CAMERA), before)
+                .poll(
+                    &h.state,
+                    &InputView::from(&h.snapshot),
+                    true,
+                    Some(CAMERA),
+                    before
+                )
                 .await
         );
         assert!(h.events().is_empty(), "decided on a sample not forwarded");
@@ -686,7 +699,13 @@ mod tests {
         };
         assert!(
             decider
-                .poll(&h.state, &h.snapshot, true, Some(CAMERA), after)
+                .poll(
+                    &h.state,
+                    &InputView::from(&h.snapshot),
+                    true,
+                    Some(CAMERA),
+                    after
+                )
                 .await
         );
         let events = h.events();
@@ -720,7 +739,7 @@ mod tests {
                 decider
                     .poll(
                         &h.state,
-                        &h.snapshot,
+                        &InputView::from(&h.snapshot),
                         true,
                         Some("other-camera"),
                         Forwarded::default()
@@ -968,7 +987,13 @@ mod tests {
         h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
         assert!(
             decider
-                .poll(&h.state, &h.snapshot, false, None, Forwarded::default())
+                .poll(
+                    &h.state,
+                    &InputView::from(&h.snapshot),
+                    false,
+                    None,
+                    Forwarded::default()
+                )
                 .await
         );
         let events = h.events();
@@ -1041,7 +1066,7 @@ mod tests {
 
     #[test]
     fn fr_ses_003_engine_refusals_keep_their_reason_code() {
-        let snapshot = Snapshot::default();
+        let snapshot = InputView::default();
         assert_eq!(
             actor_reason("Shot rejected (preview): Preview mode", &snapshot),
             RejectReason::Preview

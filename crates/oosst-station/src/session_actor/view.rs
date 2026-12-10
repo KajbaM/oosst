@@ -324,6 +324,38 @@ pub struct EpisodeView {
     pub preview: bool,
 }
 
+/// The session fields that the input loop and the shot decider read each
+/// input tick (NFR-REL-002, NFR-LAT-004). The actor sends this small copy,
+/// not the whole snapshot: the copy of all shots grows with the session,
+/// and the camera samples wait in the command queue of the actor while it
+/// copies.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InputView {
+    pub session_id: Option<String>,
+    pub status: String,
+    pub input_mode: String,
+    pub target_id: String,
+    pub preview: bool,
+    pub phase_accepts_shots: Option<bool>,
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
+    pub now_us: i64,
+}
+
+impl From<&Snapshot> for InputView {
+    fn from(snapshot: &Snapshot) -> Self {
+        Self {
+            session_id: snapshot.session_id.clone(),
+            status: snapshot.status.clone(),
+            input_mode: snapshot.input_mode.clone(),
+            target_id: snapshot.target_id.clone(),
+            preview: snapshot.preview,
+            phase_accepts_shots: snapshot.phase_accepts_shots,
+            fire_mode: snapshot.fire_mode,
+            now_us: snapshot.now_us,
+        }
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Snapshot {
     pub session_id: Option<String>,

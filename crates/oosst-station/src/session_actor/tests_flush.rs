@@ -554,6 +554,9 @@ fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
     let actions = part_ms(|| lifecycle::available_actions(&engine));
     let sync = part_ms(|| actor.sync_snapshot());
     let patch = part_ms(|| actor.patch_mpi_metrics());
+    // The request of the input loop each 20 ms (`input-view`).
+    let input_view = part_ms(|| actor.input_view());
+    let rest_snapshot = part_ms(|| actor.rest_snapshot());
     let snapshot_copy = part_ms(|| actor.snapshot.clone());
     let engine_copy = part_ms(|| actor.engine.clone());
     let json = part_ms(|| serde_json::to_string(&actor.snapshot).expect("json"));
@@ -566,7 +569,7 @@ fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
         times[times.len() / 2]
     };
     format!(
-        "parts {count} shots (p50 ms): sync_snapshot {sync:.3} (summary {summary:.3}, available_actions {actions:.3}, episodes and rest {:.3}); shot: patch_mpi_metrics {patch:.3}; full write: snapshot copy {snapshot_copy:.3}, engine copy {engine_copy:.3}, writer snapshot_json {json:.3}, writer row compare {rows:.3}",
+        "parts {count} shots (p50 ms): sync_snapshot {sync:.3} (summary {summary:.3}, available_actions {actions:.3}, episodes and rest {:.3}); shot: patch_mpi_metrics {patch:.3}; full write: snapshot copy {snapshot_copy:.3}, engine copy {engine_copy:.3}, writer snapshot_json {json:.3}, writer row compare {rows:.3}; input loop: input_view {input_view:.4}, rest_snapshot {rest_snapshot:.3}",
         (sync - summary - actions).max(0.0)
     )
 }

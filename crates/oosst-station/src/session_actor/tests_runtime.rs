@@ -757,6 +757,26 @@ fn nfr_lat_001_camera_samples_feed_the_aim_latency_stages() {
     );
 }
 
+/// NFR-REL-002: the input view of the input loop has the same session
+/// fields as the snapshot of `GET /api/v1/session`, also right after a
+/// change, and it does not copy the shots.
+#[test]
+fn nfr_rel_002_input_view_has_the_snapshot_fields() {
+    let (mut actor, _rx) = simulator_actor(&default_target());
+    run_simulator(&mut actor, oosst_core::simulator_cycle(1).shot_us + 100_000);
+    let view = actor.input_view();
+    assert_eq!(view, InputView::from(&actor.rest_snapshot()));
+    assert_eq!(view.status, "running");
+    assert_eq!(view.input_mode, "simulator");
+    assert!(view.session_id.is_some());
+    // A change marks the derived views stale; the input view syncs them.
+    act(&mut actor, "session.pause").expect("pause");
+    assert!(actor.derived_stale);
+    let paused = actor.input_view();
+    assert_eq!(paused.status, "paused");
+    assert_eq!(paused, InputView::from(&actor.rest_snapshot()));
+}
+
 /// FR-MET-002: the session actor computes shot metrics with the
 /// `metrics.*` values of the session settings.
 #[test]

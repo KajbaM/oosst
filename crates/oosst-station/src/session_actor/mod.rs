@@ -51,7 +51,7 @@ use tokio::{
     sync::{broadcast, mpsc, oneshot},
     time::{self, MissedTickBehavior},
 };
-pub use view::{ShotView, Snapshot};
+pub use view::{InputView, ShotView, Snapshot};
 pub use wizard::{WizardReply, WizardRequest, WizardStart};
 
 /// A refused session command with its docs/17 §3.7 rejection code. The
@@ -203,6 +203,9 @@ pub enum Command {
         drops_total: Option<u64>,
     },
     Snapshot(oneshot::Sender<Snapshot>),
+    /// The session fields of the input loop (NFR-REL-002), without a copy
+    /// of the shots.
+    InputView(oneshot::Sender<InputView>),
     /// Stop the actor (Ctrl-C or the tray Quit, NFR-INST-002): commit the
     /// open session data, close the history library, reply and exit.
     Shutdown(oneshot::Sender<Result<(), String>>),
@@ -776,13 +779,28 @@ impl Actor {
     /// The full snapshot for `GET /api/v1/session` and the other readers
     /// of `Command::Snapshot`: all shots, `shots_offset` 0 (FR-NET-010).
     pub(crate) fn rest_snapshot(&mut self) -> Snapshot {
+        self.sync_for_read();
+        self.snapshot.clone()
+    }
+
+    /// The session fields of the input loop, as [`rest_snapshot`] gives
+    /// them, without a copy of the shots (NFR-REL-002).
+    ///
+    /// [`rest_snapshot`]: Self::rest_snapshot
+    pub(crate) fn input_view(&mut self) -> InputView {
+        self.sync_for_read();
+        InputView::from(&self.snapshot)
+    }
+
+    /// Brings the snapshot up to date for a reader: the clock views always,
+    /// the derived views only after a change.
+    fn sync_for_read(&mut self) {
         self.refresh_clock();
         if self.derived_stale {
             self.sync_snapshot();
         } else {
             self.sync_clock_views();
         }
-        self.snapshot.clone()
     }
 }
 
@@ -1095,6 +1113,9 @@ pub async fn run_actor_with_history(
                 }
                 Some(Command::Snapshot(reply)) => {
                     let _ = reply.send(actor.rest_snapshot());
+                }
+                Some(Command::InputView(reply)) => {
+                    let _ = reply.send(actor.input_view());
                 }
                 Some(Command::Diagnostics(reply)) => {
                     actor.refresh_clock();

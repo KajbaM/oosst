@@ -1830,8 +1830,8 @@ async fn run_inputs(state: AppState) {
     // The camera that the last housekeeping tick forwards from, with the
     // session target.
     let mut forwarding: Option<(String, String)> = None;
-    // The snapshot, camera-session flag and camera of the last housekeeping tick.
-    let mut last: Option<(session_actor::Snapshot, bool, Option<String>)> = None;
+    // The input view, camera-session flag and camera of the last housekeeping tick.
+    let mut last: Option<(session_actor::InputView, bool, Option<String>)> = None;
     loop {
         ticker.tick().await;
         let housekeeping = tick.is_multiple_of(HOUSEKEEPING_TICKS);
@@ -1865,8 +1865,15 @@ async fn run_inputs(state: AppState) {
             }
             continue;
         }
+        // Only the session fields: a copy of the whole snapshot would grow
+        // with the session and stop the actor each 20 ms (NFR-REL-002).
         let (reply, result) = oneshot::channel();
-        if state.commands.send(Command::Snapshot(reply)).await.is_err() {
+        if state
+            .commands
+            .send(Command::InputView(reply))
+            .await
+            .is_err()
+        {
             break;
         }
         let Ok(snapshot) = result.await else { break };
@@ -1948,7 +1955,7 @@ async fn run_inputs(state: AppState) {
 async fn audio_step(
     state: &AppState,
     decider: &mut shot_decision::ShotDecider,
-    snapshot: &session_actor::Snapshot,
+    snapshot: &session_actor::InputView,
     (active, selected): (bool, Option<&str>),
     forwarded: shot_decision::Forwarded,
 ) -> bool {
