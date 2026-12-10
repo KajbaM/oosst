@@ -14,11 +14,13 @@ The aim latency is the time from the frame time to the `aim` emission of the ses
 A code reading on 2026-12-10 found these causes:
 
 - **The metrics patch runs for all shots.** After each shot, `patch_mpi_metrics` (`session_actor/shots.rs`) runs the centre analyzers again on the kept samples of every shot, because the new shot moves the MPI. At 900 shots this is 900 analyzer runs for each new shot.
-- **`sync_snapshot` copies the engine 9 times.** `available_actions` (`session_actor/lifecycle.rs`) clones the whole engine, with all its shots, once for each of 9 commands to test them. `sync_snapshot` runs at each `publish_state` (each second) and at each full write. `session::summary` also goes through all shots each time.
+- **`sync_snapshot` copies the engine 26 times.** `available_actions` (`session_actor/lifecycle.rs`) clones the whole engine, with all its shots, once for each of 13 commands to test them, and `apply_mut` clones it again. `sync_snapshot` runs at each `publish_state` (each second) and at each full write. `session::summary` also goes through all shots each time.
 - **Each full write formats every shot row.** The writer formats one row text for each shot and each episode to compare it with its row cache (`history/rows.rs`), also when only one shot changed. The actor waits for the writer.
 - **Each full write copies the snapshot and the engine.** `commit_history` (`session_actor/mod.rs`) makes one snapshot copy (since `actor-flush-load`) and one engine copy for the rollback state.
 
 The measurement does not yet show which part of the latency drift each cause makes. It also does not measure the work for each camera sample, which runs 250 times each second. So this change measures first, as `actor-flush-load` did.
+
+**Update 2026-12-10 (after task group 1).** The measurement found the main cause of the drift outside these steps: the input loop asked the actor each 20 ms for a copy of the whole snapshot. The change `input-view` removes that request, and a 1 h soak with it passes the drift check (p95 1.02 ×). The work for each camera sample is flat (0.4 µs). So this change no longer fixes the drift. It keeps its other goal: the shot, write and `publish_state` steps of the actor do not grow with the session (the NFR-REL-002 scenario). A shot of 28 ms and a write of 13.6 ms at 900 shots still delay the camera samples behind them, and the 1 h soak with `input-view` still shows a small trend that correlates with the shot count. The task notes have the numbers.
 
 ## What Changes
 

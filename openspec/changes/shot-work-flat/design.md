@@ -17,6 +17,7 @@ Current state of the code (`main` at `034b856`):
 **Goals:**
 
 - Each step of the actor work (a camera sample, a shot, a write, `publish_state`) takes about the same time at 900 shots as at 100 shots (the NFR-REL-002 scenario: at most 2 ×).
+- Not a goal since 2026-12-10: the fix of the soak drift. `input-view` fixes its main cause (proposal, "Update").
 - Numbers before and after each fix, from the same measurement.
 - The same results: shots, scores, metric values, stored rows and published messages, bit for bit.
 
@@ -53,11 +54,11 @@ Alternative: run the patch once each second for all new shots together. This mak
 
 ### D3. Allowed commands without a copy of the engine
 
-The core gets one check for each lifecycle command, which `apply_mut` also uses (A2: one implementation of the session rules). `SessionState::allows(&self, &EngineCommand) -> bool` runs the check only. `available_actions` calls it, not `apply_mut` on a clone. A property test compares `allows` with `apply_mut(..).is_ok()` on a clone for random states and all commands.
+The core gets one check for each lifecycle command, which `apply_mut` also uses (A2: one implementation of the session rules). `SessionState::allows(&self, &EngineCommand) -> bool` runs the check only. `available_actions` calls it, not `apply_mut` on a clone. Today `available_actions` makes 26 engine copies: one for each of 13 commands, and one more in `apply_mut`. A property test compares `allows` with `apply_mut(..).is_ok()` on a clone for random states and all commands.
 
 Alternative: compute `available_actions` only when the engine changed. This still copies the engine 9 times for each shot. Keep it as an addition, not as the fix.
 
-### D4. Summary only after an engine change
+### D4. Summary only after an engine change (not necessary: task 1.1)
 
 `sync_snapshot` computes `session::summary` only when the engine changed since the last computation (a revision counter of the actor). If D1 shows the summary as large also for each shot, the core gets an incremental summary for each series, and the session totals come from the series totals. A test compares the incremental summary with `session::summary` after each event of recorded sessions.
 
