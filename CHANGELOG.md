@@ -30,6 +30,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Fixed
 
+- Trace replay (FR-REP-002): the playhead now reads `performance.now()` in each animation frame. Before, it used the time stamp of the frame callback. In a loaded Windows 11 VM that time stamp stayed the same for more than 1.5 s, and it was up to 1.4 s behind `performance.now()`. The replay then stopped, or showed a point before the start of the loop window. The playhead also never moves back before the position where the replay started.
 - A paused camera session no longer shows the error banner "Camera lost: no frames". The station stops the camera capture during a pause, so the camera is not lost. The camera and microphone loss banners still show during a pause.
 - Microphone loss (FR-CAP-008, FR-CAP-009): the station now shows the loss of a microphone within 1 s also on Windows. Before, the close of a removed USB microphone blocked for about 2 s, and the loss showed 2 s after the last audio. With no audio input at all, the loss reason is now "Microphone lost: no audio input is connected" (before: "generic"), and the input shows as not connected.
 - The import of a `.oosst` file with Replace now stays in the library when the replaced session is the last session of Live. Before, the station wrote the old session over it again within 1 s.
