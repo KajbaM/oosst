@@ -393,6 +393,9 @@ test('FR-LIVE-002 trace lifecycle and shot colors', async ({ page }, testInfo) =
   await expect(canvas).toHaveAttribute('data-trace-first-us', '0');
   await expect(canvas).toHaveAttribute('data-trace-shot-us', '2000000');
   await expect(canvas).toHaveAttribute('data-trace-phase', 'waiting_for_exit');
+  // At 0.1× the replay of this 3.55 s trace takes 35.5 s. At 1× it can end
+  // before the next check on a loaded machine (seen in the Windows 10 VM).
+  await page.getByLabel('Replay speed').selectOption('0.1');
   await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-replay-active', 'true');
   await page.getByRole('button', { name: 'Pause replay', exact: true }).click();
