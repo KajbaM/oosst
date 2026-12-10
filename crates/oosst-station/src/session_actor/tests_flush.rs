@@ -557,6 +557,13 @@ fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
     // The request of the input loop each 20 ms (`input-view`).
     let input_view = part_ms(|| actor.input_view());
     let rest_snapshot = part_ms(|| actor.rest_snapshot());
+    // NFR-LAT-001 scenario of `input-view`: the request of the input loop
+    // does not grow with the session, and it has the snapshot values.
+    assert!(
+        input_view <= 0.01,
+        "input_view {input_view} ms at {count} shots"
+    );
+    assert_eq!(actor.input_view(), InputView::from(&actor.rest_snapshot()));
     let snapshot_copy = part_ms(|| actor.snapshot.clone());
     let engine_copy = part_ms(|| actor.engine.clone());
     let json = part_ms(|| serde_json::to_string(&actor.snapshot).expect("json"));
@@ -592,7 +599,8 @@ async fn loop_write(actor: &mut Actor, writer: &history::HistoryWriter, saved: &
 /// Design D1 of `actor-flush-load` and of `shot-work-flat`: the actor work,
 /// its parts and the heap parts of a recording camera session at 250 fps
 /// with a shot every 8 s, at 100, 300, 600 and 900 shots (`OOSST_LOAD_SHOTS`
-/// sets another last count). It prints only. Run it in release mode on an idle
+/// sets another last count). It prints the values, and it checks the input
+/// view of the input loop (`input-view`). Run it in release mode on an idle
 /// host: `cargo test --release -p oosst-station --bin oosst-station
 /// nfr_rel_002_actor_load_at_900_shots -- --ignored --nocapture`.
 #[tokio::test]
