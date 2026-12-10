@@ -10,7 +10,7 @@ Each group is one pull request of a stack (about 800 changed lines or fewer). Ru
 
 ## 2. Guard tests for unchanged results
 
-- [ ] 2.1 (Waits for `live-metrics-consistency`: the test fails on `main`, see the task notes.) Write the test `nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute`: an actor camera session of 200 shots with a correction, a promotion and a delete; at the end, the metric values of each shot in the snapshot equal a recompute of the stored session (FR-DATA-007), and the stored shot and episode rows equal the rows of a full rewrite. Verify: it passes on `main` before any fix.
+- [x] 2.1 (Done with `live-metrics-consistency` group 2: the test failed on `main`, see the task notes; it passes with that change and is no longer ignored.) Write the test `nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute`: an actor camera session of 200 shots with a correction, a promotion and a delete; at the end, the metric values of each shot in the snapshot equal a recompute of the stored session (FR-DATA-007), and the stored shot and episode rows equal the rows of a full rewrite. Verify: it passes on `main` before any fix.
 
 ## 3. Fixes (only the parts that 1.3 marks as necessary)
 

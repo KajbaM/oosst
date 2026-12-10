@@ -761,6 +761,10 @@ impl Actor {
             stored.shot_id = Some(id);
             true
         });
+        // The live trace no longer has the samples of a late shot, and the
+        // next shot gets a new previous shot (`live-metrics-consistency`).
+        self.mark_metrics_stale(id);
+        self.mark_next_shot_stale(event.t_us);
         Ok(())
     }
 
@@ -954,6 +958,11 @@ impl Actor {
             let score = rescore(target, position)
                 .map_err(|error| format!("Could not score corrected shot: {error:?}"))?;
             moved.push((shot.id, position, score));
+        }
+        // The moved shots get their metrics from the stored samples after
+        // the next full write (`live-metrics-consistency` D1).
+        for (id, _, _) in &moved {
+            self.metrics_stale.insert(*id);
         }
         // A refused rescore sends no `shot.updated`; the station sends it
         // for the moved shot (FR-NET-010, design D3).
