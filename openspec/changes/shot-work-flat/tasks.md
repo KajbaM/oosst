@@ -6,11 +6,11 @@ Each group is one pull request of a stack (about 800 changed lines or fewer). Ru
 
 - [x] 1.1 Extend `nfr_rel_002_actor_load_at_900_shots` (`session_actor/tests_flush.rs`) with the work for each camera sample (p50, p99), the parts of `sync_snapshot` (`session::summary`, `available_actions`, the episode sync), the parts of a shot (scoring and engine, `patch_mpi_metrics`) and the parts of a full write (`sync_snapshot`, snapshot copy, engine copy, wait for the writer; in the writer `snapshot_json` and the row compare). Verify: the test prints all parts at 100, 300, 600 and 900 shots; write the table into the task notes.
 - [x] 1.2 Write the test `nfr_lat_001_aim_latency_stages_add_up_to_the_aim_latency` first: for simulated camera samples with known instants, the three stage values (frame to vision end, vision end to actor, actor to emission) add up to the aim latency of each sample. Then record the two instants for each camera sample, keep the stage p95 values in the actor, and show them as `session.aim_latency_stages_ms` in `GET /api/v1/diagnostics`. Update docs/17 (diagnostics). Verify: the test passes; `cargo test -p oosst-station diagnostics` passes.
-- [ ] 1.3 Print the stage p95 values at the start and the end of the soak (`tests/soak.rs`), and run a 1 h soak. Verify: the task notes name the stage that grows and the size of each D2 to D8 part at 900 shots. Mark in the notes which of D2 to D8 are necessary (10 % or more of a step at 900 shots, or of the drift).
+- [x] 1.3 Print the stage p95 values at the start and the end of the soak (`tests/soak.rs`), and run a 1 h soak. Verify: the task notes name the stage that grows and the size of each D2 to D8 part at 900 shots. Mark in the notes which of D2 to D8 are necessary (10 % or more of a step at 900 shots, or of the drift).
 
 ## 2. Guard tests for unchanged results
 
-- [ ] 2.1 Write the test `nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute`: an actor camera session of 200 shots with a correction, a promotion and a delete; at the end, the metric values of each shot in the snapshot equal a recompute of the stored session (FR-DATA-007), and the stored shot and episode rows equal the rows of a full rewrite. Verify: it passes on `main` before any fix.
+- [ ] 2.1 (Waits for `live-metrics-consistency`: the test fails on `main`, see the task notes.) Write the test `nfr_rel_002_fr_met_002_live_metrics_equal_a_recompute`: an actor camera session of 200 shots with a correction, a promotion and a delete; at the end, the metric values of each shot in the snapshot equal a recompute of the stored session (FR-DATA-007), and the stored shot and episode rows equal the rows of a full rewrite. Verify: it passes on `main` before any fix.
 
 ## 3. Fixes (only the parts that 1.3 marks as necessary)
 
@@ -28,7 +28,7 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 ## 4. Verification
 
 - [ ] 4.1 Run the actor load test (1.1) after the fixes. Verify: at 900 shots each step is at most 2 × its p50 at 100 shots (the NFR-REL-002 scenario); write the before and after table into the task notes and into `openspec/GAPS.md` ("Soak").
-- [ ] 4.2 Run the 2 h soak with glibc on the idle development host. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
+- [ ] 4.2 Run the 2 h soak with glibc on the idle development host, with `input-view`. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
 - [ ] 4.3 Update docs/19 §2.7 (the actor load test and the latency stages). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [ ] 4.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
 
@@ -85,6 +85,8 @@ Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECO
 - The total p95 grows, so the stages of the slow samples change together: more samples have a long vision stage and a long wait for the input tick at the same time. A probable cause is the mix of provisional samples (sent before the look-ahead frame) and classified samples (sent after it, about 4 ms later). The 5 ms input tick and the 4 ms frame period move against each other. The share of samples that the input loop forwards only as classified then changes. This is not confirmed yet.
 - The soak scenario has a shot every 14.5 s, so the 1 h soak reaches 248 shots, not 450. At 248 shots a shot takes about 7 ms in the actor (1.1).
 - Result: the actor work of D2 to D8 does not cause the drift. None of D2 to D8 is necessary for the soak check. They make the shot and write steps flat (the new NFR-REL-002 scenario), but they do not fix the drift.
+- Later on 2026-12-10: a soak with two more measurements (the round trip of the input loop request, and the latency by sample kind) found the cause. The round trip grew from 0.033 to 1.389 ms (p50), and the p95 of the classified samples from 7.26 to 11.06 ms. The change `input-view` fixes it. Its task notes have the numbers.
+- Parts necessary for the NFR-REL-002 scenario of this change (10 % or more of a step at 900 shots): D2 (`patch_mpi_metrics`, the whole shot), D3 (`available_actions`, 91 % of `publish_state`), D5 (row compare, 25 % of a write), D6 (snapshot copy, 14 % of a write). Not necessary: D4 (summary 0.2 %) and the engine part of D6 (0.3 %). D7 with D2. D8 only after D5 and D6.
 
 ### 2.1 Guard test on `main` (2026-12-10)
 
