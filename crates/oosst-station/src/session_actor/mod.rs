@@ -35,6 +35,8 @@ mod tests_rearm;
 #[cfg(test)]
 mod tests_revision;
 #[cfg(test)]
+mod tests_rows;
+#[cfg(test)]
 mod tests_runtime;
 #[cfg(test)]
 mod tests_sound;

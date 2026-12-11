@@ -4,6 +4,7 @@
 use super::*;
 use crate::session_actor::view::{EpisodeKind, EpisodeView, SoundEventView, SoundSource};
 use oosst_core::vision::EpisodeEndReason;
+use std::sync::Arc;
 
 /// The version-1 library that the first station release wrote: two
 /// simulator sessions (one ended with an undo and a correction, one killed
@@ -80,7 +81,7 @@ fn snapshot(id: &str, status: &str, shots: Vec<ShotView>) -> Snapshot {
         target_id: "issf_10m_air_pistol".into(),
         input_mode: "simulator".into(),
         elapsed_us: 2_000_000,
-        shots,
+        shots: shots.into_iter().map(Arc::new).collect(),
         ..Default::default()
     }
 }
@@ -1843,7 +1844,7 @@ async fn fr_par_014_skips_shots_without_onset_or_samples() {
     let (store, writer) = HistoryStore::open(path.clone()).expect("database");
     let (mut state, points) = delay_session("delay-skip", "ended");
     // The last stored sample is at 2.5 s: 2.49 s + 20 ms has no sample.
-    state.shots[0].t_us = 2_490_000;
+    Arc::make_mut(&mut state.shots[0]).t_us = 2_490_000;
     writer.save(state, points).await.expect("saved");
     let result = writer
         .shot_delay("delay-skip".into(), 20_000)
@@ -1985,7 +1986,7 @@ async fn nfr_perf_007_ninety_minute_session_opens_within_two_seconds() {
             episode_start_us: start,
             ..legacy_shot(episode as usize + 1, t_shot, 0.5, 100)
         });
-        running.shots.clone_from(&shots);
+        running.shots = shots.iter().cloned().map(Arc::new).collect();
         running.elapsed_us = start + EPISODE_US;
         writer.save(running.clone(), points).await.expect("save");
     }

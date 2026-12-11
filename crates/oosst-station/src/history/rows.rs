@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use std::{
     collections::{hash_map::DefaultHasher, BTreeMap},
     hash::{Hash, Hasher},
+    sync::Arc,
 };
 
 use super::schema::NOW_UTC;
@@ -43,6 +44,15 @@ pub struct Extra {
 pub struct RowCache {
     session: Option<String>,
     rows: BTreeMap<String, u64>,
+    /// The shot record, run and source of each shot row written last. The
+    /// actor changes a shot with `Arc::make_mut`, and this cache holds the
+    /// old record, so a changed shot has a new pointer. The same pointer
+    /// gives the same row text, so the writer skips it without a format
+    /// (NFR-REL-002, `shot-work-flat` D5).
+    shots: BTreeMap<usize, (Arc<ShotView>, usize, String)>,
+    /// The shot rows formatted since the start, for the tests.
+    #[cfg(test)]
+    pub(crate) shot_formats: usize,
 }
 
 impl RowCache {
@@ -50,6 +60,7 @@ impl RowCache {
         if self.session.as_deref() != Some(session) {
             self.session = Some(session.to_owned());
             self.rows.clear();
+            self.shots.clear();
         }
         let mut hasher = DefaultHasher::new();
         text.hash(&mut hasher);
@@ -61,6 +72,26 @@ impl RowCache {
     pub fn clear(&mut self) {
         self.session = None;
         self.rows.clear();
+        self.shots.clear();
+    }
+
+    /// True when the shot row `number` was written last with the same
+    /// record (by pointer), run and source.
+    fn same_shot(
+        &self,
+        session: &str,
+        number: usize,
+        shot: &Arc<ShotView>,
+        run: usize,
+        source: &str,
+    ) -> bool {
+        self.session.as_deref() == Some(session)
+            && self
+                .shots
+                .get(&number)
+                .is_some_and(|(last, last_run, last_source)| {
+                    Arc::ptr_eq(last, shot) && *last_run == run && last_source == source
+                })
     }
 }
 
@@ -379,18 +410,30 @@ fn upsert_shot(
     transaction: &Transaction<'_>,
     id: &str,
     snapshot: &Snapshot,
-    shot: &ShotView,
+    shot: &Arc<ShotView>,
     extra: &Extra,
     cache: &mut RowCache,
 ) -> Result<(), String> {
-    let json = text(shot)?;
     let run = shot_run(snapshot, shot);
     let source = shot_source(snapshot, shot);
-    if !cache.changed(
+    let number = shot.number;
+    if cache.same_shot(id, number, shot, run, &source) {
+        return Ok(());
+    }
+    #[cfg(test)]
+    {
+        cache.shot_formats += 1;
+    }
+    let json = text(&**shot)?;
+    let changed = cache.changed(
         id,
         format!("shot:{}", shot.number),
         &format!("{run}|{source}|{json}"),
-    ) {
+    );
+    cache
+        .shots
+        .insert(number, (Arc::clone(shot), run, source.clone()));
+    if !changed {
         return Ok(());
     }
     let event = shot.sound_event_id.and_then(|event_id| {

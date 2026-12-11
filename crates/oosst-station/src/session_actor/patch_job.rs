@@ -218,7 +218,7 @@ impl Actor {
                 continue;
             };
             self.patch_keys.insert(shot.id, shot.key);
-            let view = &mut self.snapshot.shots[index];
+            let view = Arc::make_mut(&mut self.snapshot.shots[index]);
             let current = view.metrics.get_or_insert_with(|| json!({}));
             for (key, value) in PATCH_KEYS.into_iter().zip(shot.values) {
                 if current.get(key) != value.as_ref() {

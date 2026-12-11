@@ -7,6 +7,7 @@
 use super::{correction, error, exclusion, read_points, recompute};
 use rusqlite::Connection;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// The range of `shot.delay_us` (appendix A).
 const DELAY_LIMIT_US: i64 = 20_000;
@@ -61,7 +62,7 @@ pub(super) fn run(connection: &mut Connection, id: &str, delay_us: i64) -> Resul
         let points = read_points(&transaction, id, &view)?;
         match oosst_core::live::position_at(&points, t_us) {
             Some((x_mm, y_mm)) => {
-                let shot = &mut snapshot.shots[index];
+                let shot = Arc::make_mut(&mut snapshot.shots[index]);
                 shot.t_us = t_us;
                 shot.x_mm = x_mm;
                 shot.y_mm = y_mm;

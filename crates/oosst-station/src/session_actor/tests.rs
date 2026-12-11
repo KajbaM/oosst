@@ -7,6 +7,7 @@ use super::*;
 use crate::session_api::default_target;
 use oosst_core::score_shot;
 use oosst_core::session::{ShotKind, ShotStatus};
+use std::sync::Arc;
 
 pub(super) fn spec(title: &str, target_id: &str, input_mode: &str) -> NewSessionSpec {
     NewSessionSpec {
@@ -585,7 +586,9 @@ fn fr_cal_011_fr_sco_009_correction_moves_shots_in_scope_rescores_and_shifts_fut
     assert!(actor
         .correct_last_shot(0.0, 0.0, CorrectionScope::FromShot)
         .is_err());
-    actor.snapshot.shots = (1..=3).map(|number| shot_view(number, 3.0, -1.0)).collect();
+    actor.snapshot.shots = (1..=3)
+        .map(|number| Arc::new(shot_view(number, 3.0, -1.0)))
+        .collect();
     actor.recorded_points = [5_000_000, 15_000_000, 25_000_000]
         .into_iter()
         .enumerate()
@@ -667,7 +670,7 @@ fn fr_cal_014_live_series_scope_follows_the_series_after_a_delete() {
                 shot.status = ShotStatus::Deleted;
                 shot.display_number = None;
             }
-            shot
+            Arc::new(shot)
         })
         .collect();
     let plan = actor
@@ -715,7 +718,7 @@ fn fr_cal_012_zero_change_uses_the_correction_path_and_scope() {
     actor
         .new_session(spec("nudge", &default_target(), "simulator"))
         .expect("session");
-    actor.snapshot.shots = vec![shot_view(1, 3.0, -1.0)];
+    actor.snapshot.shots = vec![Arc::new(shot_view(1, 3.0, -1.0))];
     let zero_old = AimPosition {
         x_mm: actor.snapshot.zero_x_mm,
         y_mm: actor.snapshot.zero_y_mm,

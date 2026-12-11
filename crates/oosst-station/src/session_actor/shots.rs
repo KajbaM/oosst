@@ -433,7 +433,7 @@ impl Actor {
             .snapshot
             .shots
             .partition_point(|other| (other.t_us, other.id) <= (view.t_us, view.id));
-        self.snapshot.shots.insert(index, view);
+        self.snapshot.shots.insert(index, Arc::new(view));
         self.emit_shot_record("shot.created", shot.t_us, index);
         self.wizard_shot(shot.kind, pending.x_mm, pending.y_mm);
     }
@@ -443,7 +443,7 @@ impl Actor {
         let Some(index) = self.snapshot.shots.iter().position(|v| v.id == shot.id.0) else {
             return;
         };
-        self.snapshot.shots[index].apply_engine(shot);
+        Arc::make_mut(&mut self.snapshot.shots[index]).apply_engine(shot);
         let t_us = self.clock_us;
         self.emit_shot_record("shot.updated", t_us, index);
     }
@@ -622,7 +622,7 @@ impl Actor {
             kept.extend(points.iter().filter(in_window).copied());
             self.shot_points.insert(shot.id, Arc::new(kept));
             self.forget_patch_key(shot.id);
-            let view = &mut self.snapshot.shots[index];
+            let view = Arc::make_mut(&mut self.snapshot.shots[index]);
             view.followthrough_complete = true;
             view.metrics = metrics;
             self.emit_shot_record("shot.updated", shot.t_us, index);
@@ -795,7 +795,7 @@ impl Actor {
             .shots
             .iter()
             .filter(|shot| shot.counts_in_statistics())
-            .map(ShotView::correction_shot)
+            .map(|shot| shot.correction_shot())
             .collect();
         let plan = plan_last_shot_correction(
             target,
@@ -839,7 +839,7 @@ impl Actor {
             .shots
             .iter()
             .filter(|shot| shot.counts_in_statistics())
-            .map(ShotView::correction_shot)
+            .map(|shot| shot.correction_shot())
             .collect();
         let plan = plan_zero_change(
             target,
@@ -892,7 +892,13 @@ impl Actor {
         // for the moved shot (FR-NET-010, design D3).
         let mut unsent = Vec::new();
         for (id, position, score) in moved {
-            if let Some(shot) = self.snapshot.shots.iter_mut().find(|shot| shot.id == id) {
+            if let Some(shot) = self
+                .snapshot
+                .shots
+                .iter_mut()
+                .map(Arc::make_mut)
+                .find(|shot| shot.id == id)
+            {
                 shot.x_mm = position.x_mm;
                 shot.y_mm = position.y_mm;
                 shot.score_int = score.score_int;

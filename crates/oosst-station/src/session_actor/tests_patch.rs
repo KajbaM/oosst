@@ -17,7 +17,7 @@ fn actor_with(mode: TenACenter) -> (Actor, Instant) {
 
 /// 8 s of aim with an off-target pause (a new episode), then a shot at
 /// `x_mm`. The patch that the shot asks for does not run.
-fn shot(actor: &mut Actor, origin: Instant, mut t_us: i64, x_mm: f64) -> i64 {
+pub(super) fn shot(actor: &mut Actor, origin: Instant, mut t_us: i64, x_mm: f64) -> i64 {
     for second in 0..8 {
         if second == 5 {
             feed_at(actor, origin, t_us, t_us + 1_000_000, 1000.0);
@@ -41,7 +41,7 @@ fn shot(actor: &mut Actor, origin: Instant, mut t_us: i64, x_mm: f64) -> i64 {
 }
 
 /// `count` shots, each with its patch, as the actor loop runs them.
-fn session(actor: &mut Actor, origin: Instant, count: u32) -> i64 {
+pub(super) fn session(actor: &mut Actor, origin: Instant, count: u32) -> i64 {
     let mut t_us = 0;
     for number in 0..count {
         t_us = shot(actor, origin, t_us, f64::from(number % 4) - 1.5);

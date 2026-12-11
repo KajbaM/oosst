@@ -12,6 +12,7 @@ use oosst_core::{session::resummarize, settings::OutOfWindowPolicy};
 use rusqlite::{params, Connection, Transaction};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// `POST /api/v1/sessions/{id}/exclude-shot` (docs/17 §4.4).
 #[derive(Clone, Debug, Deserialize)]
@@ -99,7 +100,7 @@ pub(super) fn run(
     let action = shot
         .set_excluded(request.excluded)
         .map_err(|e| format!("Invalid shot change: {e}"))?;
-    let view = &mut snapshot.shots[index];
+    let view = Arc::make_mut(&mut snapshot.shots[index]);
     view.status = shot.status;
     (view.counted_int, view.counted_tenths) = shot.counted_values(policy);
     snapshot.audit.push(AuditRecord {
