@@ -172,6 +172,47 @@ Release build, idle development host, the code of `swf-compact` (3.1 to 3.7 done
 - The rest of the write after a change is the SQL work of the writer and `snapshot_json`, which the actor waits for. 3.8 (D8, ADR-023) removes that wait. It changes when a shot is durable, so it needs an owner decision.
 - The shot step grows with the patch input (0.15 ms at 900 shots, linear in the shot count) and the centres (`shot_centers`).
 
+### 4.1 Write after a change: work of the writer (2026-12-11, not passed)
+
+Parts of the writer in a full write (temporary timers in `history::save` and `rows::sync`, release build, p50 of the full writes at 81 to 100 and 881 to 900 shots, in ms; the host was not idle):
+
+| Part | 100 shots | 900 shots |
+|---|---|---|
+| `snapshot_json` (`serde_json::to_string`) | 0.20 | 1.78 |
+| `rows::sync` | 0.51 | 1.73 |
+| In `rows::sync`: the link update of the shot rows | 0.06 | 0.43 |
+| In `rows::sync`: episodes | 0.07 | 0.50 |
+| In `rows::sync`: series | 0.06 | 0.31 |
+| `UPDATE session` (with `snapshot_json`, 0.14 MB and 1.31 MB) | 0.15 | 1.20 |
+| Commit (WAL, `synchronous=FULL`) | 0.76 | 2.45 |
+
+Root cause of the parts that grow without need:
+
+- `snapshot_json` serialised all shots at each full write, also the shots that did not change.
+- The link update (`UPDATE shot SET episode_id=…, sound_event_id=…`) read `json_extract(snapshot_json, …)` of each shot row of the session at each full write. A camera shot has no sound event, so its row always matched the first part of the `WHERE` clause.
+- The episode loop formatted and hashed the quality JSON of each episode at each full write.
+
+Change (`history/rows.rs`):
+
+- The row cache keeps the JSON text of each shot with its `Arc` record. The same pointer gives the same text (as D5). `rows::snapshot_json` serialises the snapshot without shots, and puts the kept shot texts into the empty shot list. The text is the same as `serde_json::to_string` (A12; a `debug_assert` in `save` and the test `nfr_rel_002_snapshot_json_from_kept_shot_texts_is_unchanged`). The shot row uses the same text.
+- The link update checks only the shot rows that waited for a link after the last sync and the shot rows of this sync. A row gets a link only once, and only a write of the shot row changes its `snapshot_json`. The first sync of a writer, and the sync after a failed write, check all shot rows. Test `fr_data_002_link_checks_only_waiting_shot_rows_with_the_same_result`: the waiting rows are 3, 3, 0, 0, and the stored rows equal a full rewrite. A mutation that forgets the waiting rows makes the test fail.
+- The episode loop skips an episode that is equal to the episode of the last sync.
+- The writer keeps the shot texts in memory: about 1.3 MB at 900 shots.
+
+Actor load test, 4 runs of the old and the new binary one after the other, release build, the host was not idle (load 12 to 19 on 22 cores). Median of the 4 p50 values, in ms:
+
+| Step or part | 100 shots before | 900 shots before | 100 shots after | 900 shots after | 900 / 100 before | 900 / 100 after |
+|---|---|---|---|---|---|---|
+| Write after a change | 1.54 | 8.89 | 1.51 | 6.46 | 5.8 | 4.3 |
+| Writer `snapshot_json` (part) | 0.15 | 1.27 | 0.05 | 0.33 | 8.8 | 6.8 |
+| Writer row compare (part) | 0.23 | 1.58 | 0.24 | 0.73 | 6.9 | 3.0 |
+| Periodic write | 0.66 | 1.09 | 0.66 | 1.13 | 1.7 | 1.7 |
+| Shot | 0.24 | 0.59 | 0.24 | 0.56 | 2.5 | 2.3 |
+
+- The write after a change at 900 shots is 2.4 ms shorter (27 %), but it is still 4.3 × its value at 100 shots. The NFR-REL-002 scenario is not met, so 4.1 stays open.
+- The rest that grows is the size of `snapshot_json` (1.31 MB at 900 shots, 9 × the size at 100 shots): the `UPDATE session` writes it, and the commit writes its pages to the WAL with `synchronous=FULL`. These two parts grow by about 2.3 ms from 100 to 900 shots. With the 1.5 ms of a write at 100 shots, the limit is 3.0 ms, so the write at 900 shots cannot meet 2 × while the actor waits for this SQL work. Only D8 (3.8, an owner decision on durability) or a smaller `snapshot_json` (a data format change, A12) can meet the limit.
+- The row compare still grows by about 0.5 ms (the series spans and the source of each shot read all shots). This part is less than 10 % of the write at 900 shots.
+
 ### 4.2 Soak after the fixes (2026-12-11, first run not passed)
 
 Same host and settings as the `input-view` soak in `openspec/GAPS.md` ("Soak"), glibc, the code of `swf-compact` (`8b29d1f`), 4 to 485 shots.

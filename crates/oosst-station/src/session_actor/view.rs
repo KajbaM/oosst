@@ -312,7 +312,7 @@ pub enum EpisodeKind {
 }
 
 /// A completed aiming episode (docs/16 §4.3 `episode`, FR-TRK-002/003).
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct EpisodeView {
     pub id: u64,
     pub t_start_us: i64,

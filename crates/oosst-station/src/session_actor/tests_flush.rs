@@ -639,7 +639,14 @@ fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
     assert_eq!(actor.input_view(), InputView::from(&actor.rest_snapshot()));
     let snapshot_copy = part_ms(|| actor.snapshot.clone());
     let engine_copy = part_ms(|| actor.engine.clone());
-    let json = part_ms(|| serde_json::to_string(&actor.snapshot).expect("json"));
+    // The text of the shots comes from the cache of the writer (task 4.1).
+    let json = {
+        let mut times: Vec<f64> = (0..21)
+            .map(|_| history::snapshot_json_ms(&actor.snapshot))
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times[times.len() / 2]
+    };
     let extra = actor.storage_extra();
     let rows = {
         let mut times: Vec<f64> = (0..5)
