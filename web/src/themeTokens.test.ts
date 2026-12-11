@@ -110,3 +110,36 @@ describe('FR-UI-006 text contrast', () => {
     expect(failures).toEqual([]);
   });
 });
+
+describe('NFR-USA-003 focus ring contrast', () => {
+  it('nfr_usa_003_focus_ring_token_reaches_3_to_1_on_the_backgrounds_in_both_themes', () => {
+    // WCAG 2.1 SC 1.4.11: the focus ring (`--c-amber-50`, styles.css) is a
+    // non-text indicator, so it needs 3:1 to the colours next to it.
+    const theme = readFileSync(join(here, 'theme.css'), 'utf8');
+    const styles = readFileSync(join(here, 'styles.css'), 'utf8');
+    const aliases = new Map(
+      [...styles.slice(0, styles.indexOf('@media')).matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\)/g)].map((m) => [
+        m[1],
+        m[2],
+      ]),
+    );
+    const block = (selector: string) => {
+      const start = theme.indexOf(selector);
+      const body = theme.slice(theme.indexOf('{', start) + 1, theme.indexOf('}', start));
+      return new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    };
+    const failures: string[] = [];
+    for (const [name, tokens] of [
+      ['dark', block(':root {')],
+      ['light', block(":root[data-theme='light'] {")],
+    ] as const) {
+      const value = (token: string) => tokens.get(aliases.get(token) ?? token) ?? '';
+      for (const background of ['--surface', '--panel', '--n-07', '--n-10']) {
+        const [a, b] = [luminance(value('--c-amber-50')), luminance(value(background))].sort((x, y) => y - x);
+        const ratio = (a + 0.05) / (b + 0.05);
+        if (!(ratio >= 3)) failures.push(`${name}: --c-amber-50 on ${background} = ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});
