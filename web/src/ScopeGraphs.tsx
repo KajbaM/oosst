@@ -6,6 +6,7 @@ import type { MetricRows } from './chartData';
 import { statisticsShotsJson } from './GroupStatistics';
 import { statisticsShots } from './shotNumbers';
 import { t } from './i18n';
+import { tabListKeyDown } from './keyboard';
 import { coordinationRange, intervalBars, scopeTraceInput } from './scopeGraphData';
 import { useAppSetting } from './appSettings';
 import type { TraceAnswer } from './traceOverlay';
@@ -292,7 +293,7 @@ export default function ScopeGraphs({
             ))}
           </select>
         </label>
-        <div role="tablist" aria-label={t('scopeGraphs.title')}>
+        <div role="tablist" aria-label={t('scopeGraphs.title')} onKeyDown={tabListKeyDown}>
           {TABS.map((item) => (
             <button
               key={item}

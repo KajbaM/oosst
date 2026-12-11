@@ -3,6 +3,7 @@ import { Plus, Save, Trash2, X } from 'lucide-react';
 import { validate_target_json } from '../pkg/oosst_wasm';
 import { errorProblems } from './api';
 import { t } from './i18n';
+import { tabListKeyDown } from './keyboard';
 import { addRing, applyForm, formFields, type TargetDocument, type TargetFormFields } from './targetForm';
 import { LOGICAL_SIZE, drawTargetFace, prepareCanvas } from './targetRenderer';
 import type { Target } from './types';
@@ -117,7 +118,7 @@ export default function TargetEditor({
     <section className="target-editor" aria-label={title}>
       <header className="target-editor-header">
         <h3>{title}</h3>
-        <div role="tablist" aria-label={t('targetEditor.tabs')}>
+        <div role="tablist" aria-label={t('targetEditor.tabs')} onKeyDown={tabListKeyDown}>
           {(['form', 'json'] as const).map((item) => (
             <button
               key={item}

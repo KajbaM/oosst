@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { core_version } from '../../pkg/oosst_wasm';
 import type { MetricValues } from '../analysisPreferences';
 import { appSetting } from '../appSettings';
 import { download, exportFileName, type ExportSessionInput } from '../exports';
 import { t } from '../i18n';
+import { useDialogFocus } from '../keyboard';
 import { pdfDocument } from '../tools/print/pdfWriter';
 import type { Target } from '../types';
 import { jsonCodec, useViewSetting } from '../viewSettings';
@@ -40,6 +41,9 @@ export default function ReportDialog({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const dialog = useRef<HTMLDivElement | null>(null);
+  // NFR-USA-003: the section choice takes the focus; Escape cancels it.
+  useDialogFocus(dialog, { trap: false, onEscape: onClose });
 
   async function make() {
     setBusy(true);
@@ -68,7 +72,7 @@ export default function ReportDialog({
   }
 
   return (
-    <div className="report-dialog" role="dialog" aria-label={t('report.dialog')}>
+    <div ref={dialog} className="report-dialog" role="dialog" aria-label={t('report.dialog')}>
       <fieldset>
         <legend>{t('report.sections')}</legend>
         {REPORT_SECTIONS.map((section) => (
