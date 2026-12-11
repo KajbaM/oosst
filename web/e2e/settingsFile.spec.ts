@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * Settings file section (FR-SET-011). The import routes are mocked, so the
@@ -37,7 +38,7 @@ test('FR-SET-011 settings file export, refused import and confirmed import', asy
     });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Station');
   const band = page.getByRole('region', { name: 'Settings file' });
   // Export downloads the station file with the equipment profiles.
   await band.getByLabel('Include equipment profiles').check();

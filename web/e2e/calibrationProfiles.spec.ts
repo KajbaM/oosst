@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * FR-SET-005 (docs/13 §7.4, §7.5): Settings → Calibration lists the
@@ -66,7 +67,7 @@ test('FR-SET-005 calibration profiles, current values and the version diff', asy
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Calibration');
 
   const select = page.getByRole('combobox', { name: 'Calibration profile' });
   await expect(select).toHaveValue('p-ap');

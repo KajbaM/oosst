@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * FR-EXT-006 (docs/18 §7): Settings → Devices shows each input of the
@@ -49,7 +50,7 @@ const sources = [
 test('FR-EXT-006 every source shows as the same device card', async ({ page }) => {
   await page.route('**/api/v1/devices/sources', (route) => route.fulfill({ json: sources }));
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Camera');
   const section = page.getByRole('region', { name: 'Devices' });
   await expect(section.locator('[data-source-kind]')).toHaveCount(3);
 

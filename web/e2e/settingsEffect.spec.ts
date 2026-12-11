@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openAdvanced, openSettings, selectSettingsGroup, type SettingsGroupName } from './settingsNav';
 
 /**
  * E2E-07, docs/19 §6 (2): each field of the generic settings forms changes
@@ -54,31 +55,43 @@ async function settings(page: Page): Promise<unknown> {
   return ((await (await page.request.get('/api/v1/settings/app')).json()) as { settings: unknown }).settings;
 }
 
+/** The generic forms of each Settings group: 11 forms, one for each form group of `settingFields.ts`. */
+const FORMS_PER_GROUP: [SettingsGroupName, number][] = [
+  ['Detection', 2],
+  ['Sound', 1],
+  ['Scoring and display', 3],
+  ['Library', 1],
+  ['Station', 4],
+];
+
 test('E2E-07 each generic settings form field changes the effective value', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   await page.getByRole('tab', { name: 'Settings' }).click();
   const forms = page.locator('form.settings-form');
-  await expect(forms.first()).toBeVisible();
-  // The forms render in steps after the settings load; wait for all of them.
-  await expect.poll(() => forms.count()).toBeGreaterThan(5);
-  const count = await forms.count();
   const checked: string[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const form = forms.nth(index);
-    const changes = await changeFields(form);
-    if (changes.length === 0) continue;
-    await form.getByRole('button', { name: 'Apply' }).click();
-    await expect(form.getByRole('status')).toBeVisible();
-    const effective = await settings(page);
-    for (const change of changes) {
-      // A select holds text; a numeric enum value compares as text.
-      expect(String(valueAt(effective, change.key)), change.key).toBe(String(change.expected));
-      checked.push(change.key);
+  // FR-SET-013: the view shows one group at a time. The generic forms of each group.
+  for (const [group, expected] of FORMS_PER_GROUP) {
+    await selectSettingsGroup(page, group);
+    if (group === 'Detection') await openAdvanced(page);
+    // The forms render in steps after the settings load; wait for all of them.
+    await expect.poll(() => forms.count(), group).toBe(expected);
+    for (let index = 0; index < expected; index += 1) {
+      const form = forms.nth(index);
+      const changes = await changeFields(form);
+      if (changes.length === 0) continue;
+      await form.getByRole('button', { name: 'Apply' }).click();
+      await expect(form.getByRole('status')).toBeVisible();
+      const effective = await settings(page);
+      for (const change of changes) {
+        // A select holds text; a numeric enum value compares as text.
+        expect(String(valueAt(effective, change.key)), change.key).toBe(String(change.expected));
+        checked.push(change.key);
+      }
+      await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+      await expect(form.getByRole('status')).toBeVisible();
     }
-    await form.getByRole('button', { name: 'Reset group to defaults' }).click();
-    await expect(form.getByRole('status')).toBeVisible();
   }
   // The forms cover many keys; the list shows which.
   expect(checked.length).toBeGreaterThan(20);
@@ -88,7 +101,7 @@ test('FR-SET-006 release quality weights are one object setting with a field per
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Scoring and display');
   const form = page.getByRole('form', { name: 'Metrics' });
   const weights = form.locator('[data-setting-key="metrics.release_quality_weights"]');
   await expect(weights.getByRole('spinbutton')).toHaveCount(9);

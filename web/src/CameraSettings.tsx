@@ -20,6 +20,7 @@ import { type DebugView } from './PreviewDebugOverlay';
 import CalibrationSettings from './CalibrationSettings';
 import DeviceManager from './DeviceManager';
 import NetworkSettings from './NetworkSettings';
+import SettingsNav, { useSettingsGroup } from './SettingsNav';
 import { type PreviewOrientation } from './previewOrientation';
 import { useEquipment } from './equipment';
 import { requestJson } from './api';
@@ -164,11 +165,18 @@ export default function CameraSettings({
   const [calibration, setCalibration] = useState<CameraCalibration | null>(null);
   const [zeroX, setZeroX] = useState('0');
   const [zeroY, setZeroY] = useState('0');
-  const [orientation, setOrientation] = useState<PreviewOrientation | null>(null);
+  // The orientation that Settings → Calibration loaded, with its target. For
+  // another target, or before the Calibration group opens, the preview reads
+  // the current calibration itself.
+  const [orientation, setOrientation] = useState<{ targetId: string; value: PreviewOrientation } | null>(
+    null,
+  );
   const [error, setError] = useState('');
   // A different current equipment profile holds other equip settings
   // (FR-PRO-002): the sections read them again when `generation` changes.
   const { generation } = useEquipment();
+  // FR-SET-013: the view shows one group at a time.
+  const [group, selectGroup] = useSettingsGroup();
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
@@ -477,377 +485,409 @@ export default function CameraSettings({
     }
   }
 
-  return (
-    <main className="settings-page">
-      <header className="settings-page-heading">
-        <div>
-          <span className="eyebrow">{t('camera.deviceConfiguration')}</span>
-          <h1>{t('camera.cameraSetup')}</h1>
-          <p>{t('camera.driverSettingsReadSelected')}</p>
-        </div>
-        <button className="button button-secondary" onClick={() => void loadDevices()} disabled={loading}>
-          <RefreshCw size={15} className={loading ? 'spinning' : ''} /> {t('camera.rescanDevices')}
-        </button>
-      </header>
+  // The camera, detection and calibration groups share the preview band.
+  const vision = group === 'camera' || group === 'detection' || group === 'calibration';
 
-      <DeviceManager />
-      <TraceSettings />
-      <TrackingSettings key={`tracking-${generation}`} />
-      <DetectionSettings
-        key={`detection-${generation}`}
-        deviceId={deviceId}
-        debugView={debugView}
-        onDebugViewChange={setDebugView}
-        previewing={previewing && Boolean(selectedDevice?.available)}
-      />
-      {sections.cameraDevice && (
-        <section className="settings-band">
+  return (
+    <main className="settings-page settings-layout">
+      <SettingsNav group={group} onSelect={selectGroup} />
+      <div
+        className="settings-panel"
+        role="tabpanel"
+        id="settings-panel"
+        aria-labelledby={`settings-tab-${group}`}
+        data-settings-group={group}
+      >
+        <header className="settings-page-heading">
+          <div>
+            <span className="eyebrow">{t('settings.nav.eyebrow')}</span>
+            <h1>{t(`settings.nav.${group}`)}</h1>
+            <p>{t(`settings.nav.${group}.help`)}</p>
+          </div>
+          {group === 'camera' && (
+            <button className="button button-secondary" onClick={() => void loadDevices()} disabled={loading}>
+              <RefreshCw size={15} className={loading ? 'spinning' : ''} /> {t('camera.rescanDevices')}
+            </button>
+          )}
+        </header>
+
+        {group === 'camera' && sections.cameraDevice && (
+          <section className="settings-band">
+            <div className="settings-section-heading">
+              <span className="settings-section-icon">
+                <Camera size={17} />
+              </span>
+              <div>
+                <span className="eyebrow">{t('camera.video4linux')}</span>
+                <h2>{t('camera.cameraDevice')}</h2>
+              </div>
+            </div>
+            <div className="device-picker-row">
+              <label className="settings-label" htmlFor="camera-device">
+                {t('camera.device')}
+              </label>
+              <select
+                id="camera-device"
+                value={deviceId}
+                onChange={(event) => void selectDevice(event.target.value)}
+                disabled={loading || devices.length === 0}
+              >
+                {devices.length === 0 && <option value="">{t('camera.noV4l2DevicesFound')}</option>}
+                {devices.map((device) => (
+                  <option key={device.id} value={device.id} disabled={!device.available}>
+                    {device.name} · {device.id}
+                    {device.available ? '' : t('camera.unavailable')}
+                  </option>
+                ))}
+              </select>
+              {selectedDevice && (
+                <span className={`device-state ${selectedDevice.available ? 'device-state-ready' : ''}`}>
+                  {selectedDevice.available ? t('camera.ready') : t('camera.accessRequired')}
+                </span>
+              )}
+            </div>
+            {selectedDevice && (
+              <div className="device-detail-row" aria-label={t('camera.cameraIdentity')}>
+                <span>{selectedDevice.path}</span>
+                <span>{selectedDevice.driver ?? t('camera.v4l2')}</span>
+                <span>{selectedDevice.bus ?? t('camera.busDetailsUnavailable')}</span>
+                {identityText(selectedDevice).map((item) => (
+                  <span key={item}>{item}</span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Hidden, not removed: the band keeps its state in the other groups. */}
+        <section className="settings-band preview-band" hidden={!vision}>
           <div className="settings-section-heading">
             <span className="settings-section-icon">
               <Camera size={17} />
             </span>
             <div>
-              <span className="eyebrow">{t('camera.video4linux')}</span>
-              <h2>{t('camera.cameraDevice')}</h2>
+              <span className="eyebrow">{t('camera.liveInput')}</span>
+              <h2>{t('camera.cameraPreview')}</h2>
             </div>
-          </div>
-          <div className="device-picker-row">
-            <label className="settings-label" htmlFor="camera-device">
-              {t('camera.device')}
+            <label className="detection-threshold">
+              {t('camera.threshold')}
+              <select
+                data-setting-key="d1.threshold_mode"
+                aria-label={t('camera.thresholdMode')}
+                value={thresholdMode ?? ''}
+                disabled={thresholdMode === null}
+                onChange={(event) => {
+                  const mode = event.target.value as ThresholdMode;
+                  setThresholdMode(mode);
+                  saveD1({ threshold_mode: mode });
+                }}
+              >
+                <option value="otsu">{t('camera.automatic')}</option>
+                <option value="adaptive">{t('camera.adaptiveUnevenLight')}</option>
+                <option value="fixed">{t('camera.fixed')}</option>
+              </select>
+              {thresholdMode === 'fixed' && threshold !== null ? (
+                <ThresholdEditor
+                  value={threshold}
+                  onChange={(value) => {
+                    setThreshold(value);
+                    window.clearTimeout(thresholdTimer.current);
+                    thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
+                  }}
+                />
+              ) : (
+                <output>{t('camera.auto')}</output>
+              )}
             </label>
-            <select
-              id="camera-device"
-              value={deviceId}
-              onChange={(event) => void selectDevice(event.target.value)}
-              disabled={loading || devices.length === 0}
+            <button
+              className="button button-secondary"
+              onClick={() => void checkTarget()}
+              disabled={!selectedDevice?.available || detecting}
             >
-              {devices.length === 0 && <option value="">{t('camera.noV4l2DevicesFound')}</option>}
-              {devices.map((device) => (
-                <option key={device.id} value={device.id} disabled={!device.available}>
-                  {device.name} · {device.id}
-                  {device.available ? '' : t('camera.unavailable')}
+              <Crosshair size={15} /> {detecting ? t('camera.checking') : t('camera.findTarget')}
+            </button>
+            <button
+              className="button button-secondary preview-toggle"
+              onClick={() => setPreviewing((current) => !current)}
+              disabled={!selectedDevice?.available}
+            >
+              <Camera size={15} /> {previewing ? t('camera.stopPreview') : t('camera.startPreview')}
+            </button>
+          </div>
+          {previewing && vision && selectedDevice?.available ? (
+            <CameraPreview
+              deviceId={selectedDevice.id}
+              debugView={debugView}
+              targetId={targetId}
+              alt={t('camera.liveFrameSelectedCamera')}
+              orientation={orientation?.targetId === targetId ? orientation.value : undefined}
+              frameSize={{
+                width: activeMode?.width ?? calibration?.image_width ?? 4,
+                height: activeMode?.height ?? calibration?.image_height ?? 3,
+              }}
+              onError={() => setError(t('camera.cameraPreviewFailedCheck'))}
+            />
+          ) : (
+            <div className="camera-preview-empty">{t('camera.previewOffStartingBriefly')}</div>
+          )}
+          <PreviewLimitFields />
+          {pipelinePerformance && (
+            <div
+              className="device-detail-row camera-performance"
+              role="status"
+              aria-label={t('camera.cameraPipelinePerformance')}
+            >
+              <span>
+                {t('camera.captureFps', { capture_fps: pipelinePerformance.capture_fps.toFixed(1) })}
+              </span>
+              {pipelinePerformance.rate?.delivered_fps != null && (
+                <span className={pipelinePerformance.rate.low ? 'rate-low' : ''}>
+                  {t('camera.delivered')} {pipelinePerformance.rate.delivered_fps.toFixed(1)} {t('camera.of')}{' '}
+                  {pipelinePerformance.rate.requested_fps?.toFixed(0)} {t('unit.fps')}
+                  {pipelinePerformance.rate.low ? t('camera.belowRequestedRate') : ''}
+                </span>
+              )}
+              <span>
+                {t('camera.visionFps', { processing_fps: pipelinePerformance.processing_fps.toFixed(1) })}
+              </span>
+              <span>
+                {t('camera.previewFps', { preview_fps: pipelinePerformance.preview_fps.toFixed(1) })}
+              </span>
+              <span>
+                {t('camera.visionMsFrame', {
+                  value: (pipelinePerformance.processing_mean_us / 1000).toFixed(2),
+                })}
+              </span>
+              <span>{t('camera.driverGaps', { driver_gaps: pipelinePerformance.driver_gaps })}</span>
+              <span>{t('camera.pipelineDrops', { pipeline_drops: pipelinePerformance.pipeline_drops })}</span>
+              <span>{t('camera.decodeErrors', { decode_errors: pipelinePerformance.decode_errors })}</span>
+              {pipelinePerformance.flicker?.warn && (
+                <span className="rate-low" data-flicker-warning="">
+                  {t('readiness.camera.flicker', {
+                    hz: pipelinePerformance.flicker.light_hz,
+                    pct: pipelinePerformance.flicker.amplitude_pct.toFixed(1),
+                  })}
+                </span>
+              )}
+            </div>
+          )}
+          <div className={`detection-result ${detection?.found ? 'detection-found' : ''}`} role="status">
+            {!detection
+              ? t('camera.targetDetectionHasNot')
+              : detection.found
+                ? t('camera.darkCircleCenterPx', {
+                    center_x_px: detection.center_x_px.toFixed(1),
+                    center_y_px: detection.center_y_px.toFixed(1),
+                    diameter: (detection.radius_px * 2).toFixed(0),
+                    confidence: (detection.confidence * 100).toFixed(0),
+                    warning:
+                      detection.confidence < 0.5
+                        ? t('camera.belowTrackingGate')
+                        : detection.radius_px * 2 < 60 || detection.radius_px * 2 > 250
+                          ? t('camera.outsideRecommended60250')
+                          : '',
+                  })
+                : t('camera.noRoundDarkTarget')}
+          </div>
+          <div className="scale-lock-row">
+            <label htmlFor="scale-target">{t('camera.issfTarget')}</label>
+            <select id="scale-target" value={targetId} onChange={(event) => setTargetId(event.target.value)}>
+              {targets.map((targetOption) => (
+                <option key={targetOption.id} value={targetOption.id}>
+                  {targetOption.name}
                 </option>
               ))}
             </select>
-            {selectedDevice && (
-              <span className={`device-state ${selectedDevice.available ? 'device-state-ready' : ''}`}>
-                {selectedDevice.available ? t('camera.ready') : t('camera.accessRequired')}
-              </span>
-            )}
+            <button
+              className="button button-secondary"
+              onClick={() => void lockScale()}
+              disabled={!selectedDevice?.available || detecting}
+            >
+              <Crosshair size={15} /> {t('camera.lockScale')}
+            </button>
+            <span className="scale-lock-value">
+              {calibration
+                ? t('camera.pxMm', {
+                    px_per_nominal_mm: calibration.px_per_nominal_mm.toFixed(3),
+                    image_width: calibration.image_width,
+                    image_height: calibration.image_height,
+                  })
+                : t('camera.scaleNotLocked')}
+            </span>
           </div>
-          {selectedDevice && (
-            <div className="device-detail-row" aria-label={t('camera.cameraIdentity')}>
-              <span>{selectedDevice.path}</span>
-              <span>{selectedDevice.driver ?? t('camera.v4l2')}</span>
-              <span>{selectedDevice.bus ?? t('camera.busDetailsUnavailable')}</span>
-              {identityText(selectedDevice).map((item) => (
-                <span key={item}>{item}</span>
-              ))}
+          {calibration && (
+            <div className="zero-offset-row">
+              <label>
+                {t('camera.zeroXMm')}
+                <input
+                  type="number"
+                  min="-500"
+                  max="500"
+                  step="0.1"
+                  value={zeroX}
+                  onChange={(event) => setZeroX(event.target.value)}
+                />
+              </label>
+              <label>
+                {t('camera.zeroYMm')}
+                <input
+                  type="number"
+                  min="-500"
+                  max="500"
+                  step="0.1"
+                  value={zeroY}
+                  onChange={(event) => setZeroY(event.target.value)}
+                />
+              </label>
+              <button className="button button-secondary" onClick={() => void saveZero()}>
+                {t('camera.applyZero')}
+              </button>
+            </div>
+          )}
+          {calibration?.quality_warning && (
+            <div className="calibration-warning">
+              <AlertTriangle size={14} /> {calibration.quality_warning}
             </div>
           )}
         </section>
-      )}
 
-      <section className="settings-band preview-band">
-        <div className="settings-section-heading">
-          <span className="settings-section-icon">
-            <Camera size={17} />
-          </span>
-          <div>
-            <span className="eyebrow">{t('camera.liveInput')}</span>
-            <h2>{t('camera.cameraPreview')}</h2>
-          </div>
-          <label className="detection-threshold">
-            {t('camera.threshold')}
-            <select
-              data-setting-key="d1.threshold_mode"
-              aria-label={t('camera.thresholdMode')}
-              value={thresholdMode ?? ''}
-              disabled={thresholdMode === null}
-              onChange={(event) => {
-                const mode = event.target.value as ThresholdMode;
-                setThresholdMode(mode);
-                saveD1({ threshold_mode: mode });
-              }}
-            >
-              <option value="otsu">{t('camera.automatic')}</option>
-              <option value="adaptive">{t('camera.adaptiveUnevenLight')}</option>
-              <option value="fixed">{t('camera.fixed')}</option>
-            </select>
-            {thresholdMode === 'fixed' && threshold !== null ? (
-              <ThresholdEditor
-                value={threshold}
-                onChange={(value) => {
-                  setThreshold(value);
-                  window.clearTimeout(thresholdTimer.current);
-                  thresholdTimer.current = window.setTimeout(() => saveD1({ threshold: value }), 250);
-                }}
-              />
-            ) : (
-              <output>{t('camera.auto')}</output>
-            )}
-          </label>
-          <button
-            className="button button-secondary"
-            onClick={() => void checkTarget()}
-            disabled={!selectedDevice?.available || detecting}
-          >
-            <Crosshair size={15} /> {detecting ? t('camera.checking') : t('camera.findTarget')}
-          </button>
-          <button
-            className="button button-secondary preview-toggle"
-            onClick={() => setPreviewing((current) => !current)}
-            disabled={!selectedDevice?.available}
-          >
-            <Camera size={15} /> {previewing ? t('camera.stopPreview') : t('camera.startPreview')}
-          </button>
-        </div>
-        {previewing && selectedDevice?.available ? (
-          <CameraPreview
-            deviceId={selectedDevice.id}
+        {group === 'detection' && (
+          <DetectionSettings
+            key={`detection-${generation}`}
+            deviceId={deviceId}
             debugView={debugView}
-            targetId={targetId}
-            alt={t('camera.liveFrameSelectedCamera')}
-            orientation={orientation}
-            frameSize={{
-              width: activeMode?.width ?? calibration?.image_width ?? 4,
-              height: activeMode?.height ?? calibration?.image_height ?? 3,
-            }}
-            onError={() => setError(t('camera.cameraPreviewFailedCheck'))}
+            onDebugViewChange={setDebugView}
+            previewing={previewing && Boolean(selectedDevice?.available)}
           />
-        ) : (
-          <div className="camera-preview-empty">{t('camera.previewOffStartingBriefly')}</div>
         )}
-        <PreviewLimitFields />
-        {pipelinePerformance && (
-          <div
-            className="device-detail-row camera-performance"
-            role="status"
-            aria-label={t('camera.cameraPipelinePerformance')}
-          >
-            <span>{t('camera.captureFps', { capture_fps: pipelinePerformance.capture_fps.toFixed(1) })}</span>
-            {pipelinePerformance.rate?.delivered_fps != null && (
-              <span className={pipelinePerformance.rate.low ? 'rate-low' : ''}>
-                {t('camera.delivered')} {pipelinePerformance.rate.delivered_fps.toFixed(1)} {t('camera.of')}{' '}
-                {pipelinePerformance.rate.requested_fps?.toFixed(0)} {t('unit.fps')}
-                {pipelinePerformance.rate.low ? t('camera.belowRequestedRate') : ''}
-              </span>
-            )}
-            <span>
-              {t('camera.visionFps', { processing_fps: pipelinePerformance.processing_fps.toFixed(1) })}
-            </span>
-            <span>{t('camera.previewFps', { preview_fps: pipelinePerformance.preview_fps.toFixed(1) })}</span>
-            <span>
-              {t('camera.visionMsFrame', {
-                value: (pipelinePerformance.processing_mean_us / 1000).toFixed(2),
-              })}
-            </span>
-            <span>{t('camera.driverGaps', { driver_gaps: pipelinePerformance.driver_gaps })}</span>
-            <span>{t('camera.pipelineDrops', { pipeline_drops: pipelinePerformance.pipeline_drops })}</span>
-            <span>{t('camera.decodeErrors', { decode_errors: pipelinePerformance.decode_errors })}</span>
-            {pipelinePerformance.flicker?.warn && (
-              <span className="rate-low" data-flicker-warning="">
-                {t('readiness.camera.flicker', {
-                  hz: pipelinePerformance.flicker.light_hz,
-                  pct: pipelinePerformance.flicker.amplitude_pct.toFixed(1),
-                })}
-              </span>
-            )}
+        {group === 'detection' && <TrackingSettings key={`tracking-${generation}`} />}
+        {group === 'calibration' && (
+          <CalibrationSettings
+            key={`calibration-${generation}`}
+            targetId={targetId}
+            deviceId={selectedDevice?.available ? selectedDevice.id : ''}
+            onOrientation={(value) => setOrientation({ targetId, value })}
+            wizard={sections.wizard}
+          />
+        )}
+
+        {vision && error && (
+          <div className="settings-warning" role="alert">
+            <AlertTriangle size={17} />
+            <span>{error}</span>
           </div>
         )}
-        <div className={`detection-result ${detection?.found ? 'detection-found' : ''}`} role="status">
-          {!detection
-            ? t('camera.targetDetectionHasNot')
-            : detection.found
-              ? t('camera.darkCircleCenterPx', {
-                  center_x_px: detection.center_x_px.toFixed(1),
-                  center_y_px: detection.center_y_px.toFixed(1),
-                  diameter: (detection.radius_px * 2).toFixed(0),
-                  confidence: (detection.confidence * 100).toFixed(0),
-                  warning:
-                    detection.confidence < 0.5
-                      ? t('camera.belowTrackingGate')
-                      : detection.radius_px * 2 < 60 || detection.radius_px * 2 > 250
-                        ? t('camera.outsideRecommended60250')
-                        : '',
-                })
-              : t('camera.noRoundDarkTarget')}
-        </div>
-        <div className="scale-lock-row">
-          <label htmlFor="scale-target">{t('camera.issfTarget')}</label>
-          <select id="scale-target" value={targetId} onChange={(event) => setTargetId(event.target.value)}>
-            {targets.map((targetOption) => (
-              <option key={targetOption.id} value={targetOption.id}>
-                {targetOption.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="button button-secondary"
-            onClick={() => void lockScale()}
-            disabled={!selectedDevice?.available || detecting}
-          >
-            <Crosshair size={15} /> {t('camera.lockScale')}
-          </button>
-          <span className="scale-lock-value">
-            {calibration
-              ? t('camera.pxMm', {
-                  px_per_nominal_mm: calibration.px_per_nominal_mm.toFixed(3),
-                  image_width: calibration.image_width,
-                  image_height: calibration.image_height,
-                })
-              : t('camera.scaleNotLocked')}
-          </span>
-        </div>
-        {calibration && (
-          <div className="zero-offset-row">
-            <label>
-              {t('camera.zeroXMm')}
-              <input
-                type="number"
-                min="-500"
-                max="500"
-                step="0.1"
-                value={zeroX}
-                onChange={(event) => setZeroX(event.target.value)}
-              />
-            </label>
-            <label>
-              {t('camera.zeroYMm')}
-              <input
-                type="number"
-                min="-500"
-                max="500"
-                step="0.1"
-                value={zeroY}
-                onChange={(event) => setZeroY(event.target.value)}
-              />
-            </label>
-            <button className="button button-secondary" onClick={() => void saveZero()}>
-              {t('camera.applyZero')}
-            </button>
-          </div>
+        {group === 'camera' && !loading && devices.length === 0 && (
+          <div className="settings-empty">{t('camera.connectUvcCameraRescan')}</div>
         )}
-        {calibration?.quality_warning && (
-          <div className="calibration-warning">
-            <AlertTriangle size={14} /> {calibration.quality_warning}
-          </div>
-        )}
-      </section>
 
-      <CalibrationSettings
-        key={`calibration-${generation}`}
-        targetId={targetId}
-        deviceId={selectedDevice?.available ? selectedDevice.id : ''}
-        onOrientation={setOrientation}
-        wizard={sections.wizard}
-      />
+        {group === 'camera' && selectedDevice?.available && (
+          <>
+            <CameraControls key={`controls-${generation}`} deviceId={selectedDevice.id} onError={setError} />
 
-      {error && (
-        <div className="settings-warning" role="alert">
-          <AlertTriangle size={17} />
-          <span>{error}</span>
-        </div>
-      )}
-      {!loading && devices.length === 0 && (
-        <div className="settings-empty">{t('camera.connectUvcCameraRescan')}</div>
-      )}
-
-      {selectedDevice?.available && (
-        <>
-          <CameraControls key={`controls-${generation}`} deviceId={selectedDevice.id} onError={setError} />
-
-          {sections.cameraDevice && (
-            <section className="settings-band modes-band">
-              <div className="settings-section-heading">
-                <span className="settings-section-icon">
-                  <Camera size={17} />
-                </span>
-                <div>
-                  <span className="eyebrow">{t('camera.driverEnumeration')}</span>
-                  <h2>{t('camera.captureMode')}</h2>
-                </div>
-                <button
-                  className="button button-primary mode-apply"
-                  disabled={!modeChoice || !modes}
-                  onClick={() => void applyMode()}
-                >
-                  {t('camera.applyMode')}
-                </button>
-              </div>
-              {!modes || !modeChoice ? (
-                <div className="settings-empty">{t('camera.loadingCameraModes')}</div>
-              ) : (
-                <div className="mode-picker-grid">
-                  <label>
-                    {t('camera.pixelFormat')}
-                    <select value={modeChoice.fourcc} onChange={(event) => chooseFormat(event.target.value)}>
-                      {modes.formats.map((format) => (
-                        <option key={format.fourcc} value={format.fourcc}>
-                          {format.description} · {format.fourcc}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t('camera.resolution')}
-                    <select
-                      value={`${modeChoice.width}x${modeChoice.height}`}
-                      onChange={(event) => chooseSize(event.target.value)}
-                    >
-                      {(selectedFormat?.sizes ?? []).map((size) => (
-                        <option key={`${size.width}x${size.height}`} value={`${size.width}x${size.height}`}>
-                          {size.width} × {size.height}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t('camera.frameRate')}
-                    <select
-                      value={`${modeChoice.interval_numerator}/${modeChoice.interval_denominator}`}
-                      onChange={(event) => chooseFrameRate(event.target.value)}
-                    >
-                      {(selectedSize?.frame_rates ?? []).map((rate) => (
-                        <option
-                          key={`${rate.interval_numerator}/${rate.interval_denominator}`}
-                          value={`${rate.interval_numerator}/${rate.interval_denominator}`}
-                        >
-                          {t('camera.rateOption', {
-                            fps: rate.fps.toFixed(rate.fps % 1 === 0 ? 0 : 2),
-                            range: rate.range ? ` · ${rate.range}` : '',
-                          })}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <BandwidthNote rate={selectedRate} usb={modes.usb} onUse={(mode) => setModeChoice(mode)} />
-                  <div className="active-mode-note">
-                    {activeMode
-                      ? t('camera.activeFps', {
-                          fourcc: activeMode.fourcc,
-                          width: activeMode.width,
-                          height: activeMode.height,
-                          value: (activeMode.interval_denominator / activeMode.interval_numerator).toFixed(1),
-                        })
-                      : t('camera.modeNotYetApplied')}
+            {sections.cameraDevice && (
+              <section className="settings-band modes-band">
+                <div className="settings-section-heading">
+                  <span className="settings-section-icon">
+                    <Camera size={17} />
+                  </span>
+                  <div>
+                    <span className="eyebrow">{t('camera.driverEnumeration')}</span>
+                    <h2>{t('camera.captureMode')}</h2>
                   </div>
+                  <button
+                    className="button button-primary mode-apply"
+                    disabled={!modeChoice || !modes}
+                    onClick={() => void applyMode()}
+                  >
+                    {t('camera.applyMode')}
+                  </button>
                 </div>
-              )}
-            </section>
-          )}
-        </>
-      )}
-      <AudioSettings key={`audio-${generation}`} />
-      <ShooterProfiles />
-      <EquipmentProfiles />
-      <PresetLibrary />
-      <StationSettings />
-      <ScoringMetricsSettings />
-      <SettingsTransfer />
-      <TargetLibrary />
-      {sections.network && <NetworkSettings />}
-      {sections.network && <DataSettings />}
+                {!modes || !modeChoice ? (
+                  <div className="settings-empty">{t('camera.loadingCameraModes')}</div>
+                ) : (
+                  <div className="mode-picker-grid">
+                    <label>
+                      {t('camera.pixelFormat')}
+                      <select
+                        value={modeChoice.fourcc}
+                        onChange={(event) => chooseFormat(event.target.value)}
+                      >
+                        {modes.formats.map((format) => (
+                          <option key={format.fourcc} value={format.fourcc}>
+                            {format.description} · {format.fourcc}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t('camera.resolution')}
+                      <select
+                        value={`${modeChoice.width}x${modeChoice.height}`}
+                        onChange={(event) => chooseSize(event.target.value)}
+                      >
+                        {(selectedFormat?.sizes ?? []).map((size) => (
+                          <option key={`${size.width}x${size.height}`} value={`${size.width}x${size.height}`}>
+                            {size.width} × {size.height}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t('camera.frameRate')}
+                      <select
+                        value={`${modeChoice.interval_numerator}/${modeChoice.interval_denominator}`}
+                        onChange={(event) => chooseFrameRate(event.target.value)}
+                      >
+                        {(selectedSize?.frame_rates ?? []).map((rate) => (
+                          <option
+                            key={`${rate.interval_numerator}/${rate.interval_denominator}`}
+                            value={`${rate.interval_numerator}/${rate.interval_denominator}`}
+                          >
+                            {t('camera.rateOption', {
+                              fps: rate.fps.toFixed(rate.fps % 1 === 0 ? 0 : 2),
+                              range: rate.range ? ` · ${rate.range}` : '',
+                            })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <BandwidthNote
+                      rate={selectedRate}
+                      usb={modes.usb}
+                      onUse={(mode) => setModeChoice(mode)}
+                    />
+                    <div className="active-mode-note">
+                      {activeMode
+                        ? t('camera.activeFps', {
+                            fourcc: activeMode.fourcc,
+                            width: activeMode.width,
+                            height: activeMode.height,
+                            value: (activeMode.interval_denominator / activeMode.interval_numerator).toFixed(
+                              1,
+                            ),
+                          })
+                        : t('camera.modeNotYetApplied')}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+          </>
+        )}
+        {group === 'camera' && <DeviceManager />}
+        {group === 'sound' && <AudioSettings key={`audio-${generation}`} />}
+        {group === 'display' && <ScoringMetricsSettings />}
+        {group === 'display' && <TraceSettings />}
+        {group === 'library' && <ShooterProfiles />}
+        {group === 'library' && <EquipmentProfiles />}
+        {group === 'library' && <TargetLibrary />}
+        {group === 'library' && <PresetLibrary />}
+        {group === 'station' && <StationSettings />}
+        {group === 'station' && sections.network && <NetworkSettings />}
+        {group === 'station' && sections.network && <DataSettings />}
+        {group === 'station' && <SettingsTransfer />}
+      </div>
     </main>
   );
 }

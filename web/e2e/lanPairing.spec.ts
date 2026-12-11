@@ -7,6 +7,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { removeFolder, stopProcess } from './stationProcess';
+import { openSettings } from './settingsNav';
 
 /**
  * E2E-11 (docs/19 §2.6): pairing over the LAN and the roles (FR-NET-001,
@@ -110,7 +111,7 @@ async function startLanStation(request: APIRequestContext): Promise<Station> {
 
 async function openNetwork(page: Page, base: string): Promise<Locator> {
   await page.goto(`${base}/`);
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Station');
   const section = page.getByRole('region', { name: 'Network' });
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole('heading', { name: 'Network' })).toBeVisible();

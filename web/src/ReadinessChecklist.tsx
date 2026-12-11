@@ -4,6 +4,7 @@ import { requestJson } from './api';
 import { formatBytes } from './diagnostics';
 import { t } from './i18n';
 import { readinessLines, type Readiness, type ReadinessItem } from './readiness';
+import { readinessGroup, type SettingsGroup } from './settingsGroups';
 
 /** Time between two readiness checks while the checklist shows. */
 const REFRESH_MS = 5000;
@@ -21,7 +22,8 @@ export default function ReadinessChecklist({
   onOpenSettings,
 }: {
   targetId: string;
-  onOpenSettings?: () => void;
+  /** Opens the Settings group that fixes an item (FR-SET-013). */
+  onOpenSettings?: (group: SettingsGroup) => void;
 }) {
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [error, setError] = useState('');
@@ -71,7 +73,11 @@ export default function ReadinessChecklist({
               <span className="readiness-state">{t(`readiness.status.${item.status}`)}</span>
               <span className="readiness-detail">{lines[key]}</span>
               {item.status !== 'ok' && onOpenSettings && (
-                <button type="button" className="button button-secondary" onClick={onOpenSettings}>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => onOpenSettings(readinessGroup(key))}
+                >
                   <Settings size={14} /> {t('readiness.fix')}
                 </button>
               )}

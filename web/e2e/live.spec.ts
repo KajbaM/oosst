@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { decodeAimFrame, jsonFrame } from './aimFrames';
+import { openAdvanced, openSettings, selectSettingsGroup } from './settingsNav';
 
 // A failed test can leave its session running. The next test of this file
 // then cannot start a session, so one failure would fail the tests after it.
@@ -524,7 +525,7 @@ test('FR-LIVE-002 outside canvas duration settings reach every page', async ({ p
     '1500000',
   );
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Scoring and display');
   await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('1.5');
   await page.getByLabel('Outside canvas (seconds)').fill('2');
   await page.getByRole('button', { name: 'Apply trace settings' }).click();
@@ -535,7 +536,7 @@ test('FR-LIVE-002 outside canvas duration settings reach every page', async ({ p
     '2000000',
   );
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Scoring and display');
   await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('2');
   await observer.close();
 });
@@ -552,11 +553,12 @@ test('FR-LIVE-002 rejects invalid outside durations without changing saved setti
 
 test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('heading', { name: 'Camera setup' })).toBeVisible();
-  await expect(page.getByLabel('Device', { exact: true })).toBeVisible();
+  await openSettings(page, 'Sound');
   await expect(page.getByRole('heading', { name: 'Microphone level' })).toBeVisible();
   await expect(page.getByLabel('Input device')).toBeVisible();
+  await selectSettingsGroup(page, 'Camera');
+  await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Device', { exact: true })).toBeVisible();
   if (await page.locator('#camera-device').inputValue()) {
     await expect(page.getByRole('heading', { name: 'Capture mode' })).toBeVisible();
     await expect(page.getByLabel('Pixel format')).toBeVisible();
@@ -703,7 +705,7 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
   });
 
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Camera');
   await page.getByRole('button', { name: 'Start preview' }).click();
   const image = page.getByRole('img', { name: 'Live frame from the selected camera' });
   await expect(image).toBeVisible();
@@ -787,7 +789,7 @@ test('FR-SHOT-001 configures native threshold capture and keeps it active across
     return route.fulfill({ json: current });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Sound');
   await expect(page.getByRole('button', { name: 'Start capture' })).toBeEnabled();
   await page.getByLabel('Threshold (dBFS)').press('ArrowRight');
   await page.getByLabel('Refractory (ms)').fill('750');
@@ -799,7 +801,7 @@ test('FR-SHOT-001 configures native threshold capture and keeps it active across
   expect(current.config.av_offset_ms).toBe(12.5);
   await page.getByRole('tab', { name: 'Live' }).click();
   expect(current.running).toBe(true);
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Sound');
   await page.getByRole('button', { name: 'Stop capture' }).click();
   await expect(page.getByRole('status', { name: 'Station audio diagnostics' })).toContainText('STOPPED');
 });
@@ -932,7 +934,7 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   request,
 }) => {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
   const panel = page.getByRole('region', { name: 'Tracking and detection' });
   const radius = panel.getByLabel('Radius tolerance (%)');
   await expect(radius).toHaveValue('8');
@@ -959,7 +961,8 @@ test('FR-SET-004 FR-DET-013 D2 and D3 parameters are edited on the Detection pag
   request,
 }) => {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
+  await openAdvanced(page);
   const form = page.getByRole('form', { name: 'Detector parameters' });
   const rays = form.getByLabel('Rays', { exact: true });
   const contrast = form.getByLabel('Minimum contrast (levels)', { exact: true });
@@ -993,7 +996,8 @@ test('FR-SET-004 FR-DET-013 D2 and D3 parameters are edited on the Detection pag
   expect(saved.settings.d3.min_contrast).toBe(40);
   // A reload shows the values that the station holds.
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
+  await openAdvanced(page);
   await expect(rays).toHaveValue('120');
   await form.getByRole('button', { name: 'Reset parameters' }).click();
   await expect(rays).toHaveValue('90');
@@ -1190,7 +1194,7 @@ test('FR-SET-004 fixed dark threshold has a slider, a numeric input and a reset'
 }) => {
   await request.patch('/api/v1/settings/app', { data: { d1: { threshold_mode: null, threshold: null } } });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Camera');
   // Only the Fixed mode uses (and shows) the threshold value.
   await expect(page.getByLabel('Dark threshold', { exact: true })).toHaveCount(0);
   await page.getByLabel('Threshold mode').selectOption('fixed');
@@ -1225,7 +1229,7 @@ test('FR-SET-004 fixed dark threshold has a slider, a numeric input and a reset'
 test('FR-DET-005 detection methods panel round-trips the detector settings', async ({ page, request }) => {
   await request.patch('/api/v1/settings/app', { data: { detector: null } });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
   const panel = page.getByRole('region', { name: 'Detection methods' });
   const detector = async () => (await appSettings(request)).detector;
   await expect(panel.getByRole('radio', { name: /Cascade/ })).toBeChecked();
@@ -1257,7 +1261,7 @@ test('FR-DET-005 detection methods panel round-trips the detector settings', asy
   // Changes made through the API show up after a reload.
   await request.patch('/api/v1/settings/app', { data: { detector: { fusion: 'cascade' } } });
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
   await expect(panel.getByRole('radio', { name: /Cascade/ })).toBeChecked();
   await expect(refine).not.toBeChecked();
   await expect(fallback).not.toBeChecked();
@@ -1341,7 +1345,7 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
     });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
   const cost = page.getByRole('status', { name: 'Detection cost' });
   await expect(cost).toContainText('Measured with cascade D1/D3 → D2 over 200 detection calls');
   await expect(cost).toContainText('640 µs per call');

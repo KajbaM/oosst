@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openAdvanced, openSettings, selectSettingsGroup, SETTINGS_GROUP_NAMES } from './settingsNav';
 
 /**
  * FR-SET-001: the generic settings forms change the station settings, the
@@ -17,7 +18,8 @@ function has(document: unknown, key: string): boolean {
 
 test('fr_set_001_generic_form_changes_and_resets_a_station_setting', async ({ page, request }) => {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Detection');
+  await openAdvanced(page);
   const form = page.getByRole('form', { name: 'D1 · threshold blob' });
   const offset = form.getByLabel('Adaptive offset C (levels)', { exact: true });
   const opening = form.getByLabel('Opening kernel (px, odd)', { exact: true });
@@ -57,7 +59,7 @@ test('fr_set_001_client_controls_change_the_view_settings', async ({ page }) => 
   await expect(integer).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.live.score_mode'))).toBe('integer');
   await integer.click();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Scoring and display');
   const spike = page.getByLabel('Delay each new aim point by one frame to remove spikes (this browser)');
   await expect(spike).toBeChecked();
   await spike.uncheck();
@@ -68,12 +70,21 @@ test('fr_set_001_client_controls_change_the_view_settings', async ({ page }) => 
 test('fr_set_001_each_settings_control_names_a_schema_key', async ({ page, request }) => {
   await page.goto('/');
   await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('form', { name: 'Status bar warnings' })).toBeVisible();
-  const keys = await page
-    .locator('[data-setting-key]')
-    .evaluateAll((elements) =>
-      elements.flatMap((element) => (element.getAttribute('data-setting-key') ?? '').split(/\s+/)),
+  // FR-SET-013: the view shows one group at a time; read the keys of each group.
+  const keys: string[] = [];
+  for (const group of SETTINGS_GROUP_NAMES) {
+    await selectSettingsGroup(page, group);
+    if (group === 'Station')
+      await expect(page.getByRole('form', { name: 'Status bar warnings' })).toBeVisible();
+    if (group === 'Detection') await openAdvanced(page);
+    keys.push(
+      ...(await page
+        .locator('[data-setting-key]')
+        .evaluateAll((elements) =>
+          elements.flatMap((element) => (element.getAttribute('data-setting-key') ?? '').split(/\s+/)),
+        )),
     );
+  }
   const { settings } = (await (await request.get('/api/v1/settings/app')).json()) as { settings: unknown };
   expect(keys.filter((key) => !has(settings, key))).toEqual([]);
   // The station section shows a control for each key of its forms.

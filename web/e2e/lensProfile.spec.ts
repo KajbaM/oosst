@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 // FR-TOOL-004, FR-SET-001: the lens of the current equipment profile
 // (`lens.focal_mm`, `lens.pixel_pitch_mm`) is set in Settings → Equipment
@@ -7,7 +8,7 @@ import { expect, test } from '@playwright/test';
 // `settings-effect` project, and it resets the values at the end.
 test('FR-TOOL-004 lens of the profile gives the lens calculator start values', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Library');
   const form = page.getByRole('form', { name: 'Lens of this profile' });
   await expect(form).toBeVisible();
   await form.getByLabel(/^Focal length \(mm/).fill('8');
@@ -25,7 +26,7 @@ test('FR-TOOL-004 lens of the profile gives the lens calculator start values', a
   await expect(lens.getByLabel('Focal length (mm)')).toHaveValue('8');
 
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Library');
   await form.getByRole('button', { name: 'Reset group to defaults' }).click();
   await expect(form.getByRole('status')).toBeVisible();
   const reset = (await (await page.request.get('/api/v1/settings/app')).json()) as {
