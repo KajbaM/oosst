@@ -23,4 +23,4 @@
 ## 4. Checks
 
 - [x] 4.1 `npm --prefix web test`, `cargo xtask web`, `openspec validate --all --strict`.
-- [ ] 4.2 Full e2e suite `npm --prefix web run e2e`. Record each failure that is not caused by this change in the report (known flakes: `openspec/GAPS.md`).
+- [x] 4.2 Full e2e suite `npm --prefix web run e2e`. Record each failure that is not caused by this change in the report (known flakes: `openspec/GAPS.md`).

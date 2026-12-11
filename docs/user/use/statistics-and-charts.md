@@ -19,8 +19,8 @@ The **Charts** panel has:
 - the mean score per aiming-time bucket,
 - the time between shots against the score.
 
-A correlation needs a minimum number of shots: Settings → **Scoring and metrics** → **Minimum shots for a correlation** (default 5).
+A correlation needs a minimum number of shots: Settings → **Scoring and display** → **Analysis** → **Minimum shots for a correlation** (default 5).
 
 ## Settings
 
-Settings → **Scoring and metrics** sets the control time, the aiming zone and the other metric parameters for the next session. It also sets the analysis parameters of these charts. The [metrics reference](metrics-reference.md) lists the metric settings with their defaults.
+Settings → **Scoring and display** → **Scoring and metrics** sets the control time, the aiming zone and the other metric parameters for the next session. It also sets the analysis parameters of these charts. The [metrics reference](metrics-reference.md) lists the metric settings with their defaults.

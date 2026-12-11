@@ -117,7 +117,7 @@ The ring width is the distance between two ring lines. On the decimal scale, the
 
 ## Settings for the metrics
 
-The settings are in **Settings** → **Scoring and metrics** → **Metrics**. A change applies to the next session and to a recompute of a saved session in History.
+The settings are in **Settings** → **Scoring and display** → **Metrics**. A change applies to the next session and to a recompute of a saved session in History.
 
 | Setting | Default | Range | What it changes |
 |---|---|---|---|
@@ -130,7 +130,7 @@ The settings are in **Settings** → **Scoring and metrics** → **Metrics**. A 
 | **Follow-through window (ms)** | 500 | 100 to 1500 | The window of **Follow-through speed** and **Follow-through return**. |
 | **Release quality weights (experimental score)** | See **Release quality** below. | Not limited | The weights of **Release quality**. |
 
-In **Settings** → **Trace behavior**, two settings of the group **Trace recording** also change the metrics:
+In **Settings** → **Scoring and display**, two settings of the form **Trace recording** also change the metrics:
 
 - **Gap that ends an aiming episode (ms)** (default 1500 ms) changes where the **Aiming time** starts.
 - **Follow-through after the shot (ms)** (default 1500 ms) sets how much of the trace OOSST records after the shot. Keep it longer than the **Follow-through window (ms)**.
