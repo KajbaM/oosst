@@ -127,6 +127,15 @@ testdata/golden/<name>/
   - The end follows the data: the last frame is processed, the audio up to 2.5 s after it is handled, and no decision waits. A safety limit of 10 × the dataset duration plus 30 s fails the replay.
   - `replay` writes one line with the counts: dropped frames, dropped audio samples, dropped audio periods, cursor jumps (camera samples that the input loop did not forward) and timeout decisions. It exits with an error when one of the first four is not 0. Timeout decisions alone are not an error, because a real recording can have a gap.
   - Test hook: `OOSST_REPLAY_VISION_DELAY_US=<µs>` makes the vision thread of a replay sleep for that time per frame. The station reads it once when `replay` starts. It is not a setting. `fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions` replays with 30 ms per frame and compares with a replay without the delay.
+- *Lossless simulated recording (2026-12-11, FR-DATA-009, change `lossless-record-simulator`):* the dataset of `record-raw --simulate` does not depend on the CPU load.
+  - `record-raw --simulate` loads the scenario in record mode. A live session with the simulator and `replay` do not use the record mode.
+  - In record mode the simulated camera does not skip a late frame. It delivers each frame of the scenario in order, and a late frame keeps its scenario time as the arrival time. The scenario faults (`camera.drop_probability`, jitter, disconnects) do not change.
+  - The capture loop waits for space in the hand-off queue, and the simulated microphone waits for space in the sample ring, as for the dataset devices of a replay.
+  - The recorder taps wait for the writer in steps of 1 ms instead of dropping the oldest entry. They count the waits. The writer closes the taps when it stops, so a stop ends each wait.
+  - The recording ends on the data: the newest frame is at or after the end of the duration on the session clock, and the audio covers the same time. The writer keeps the audio up to the time of the last frame. The simulated microphone runs in real time, so it has more audio when the pipeline is late, and the dataset must not depend on the CPU load.
+  - A safety limit of 10 × the duration plus 30 s ends the recording with `complete: false` and `notes` `safety_limit` in the manifest. `record-raw` then exits with an error.
+  - The console line of `record-raw` has the late frames of the simulated camera and the tap waits.
+  - The test hook `OOSST_REPLAY_VISION_DELAY_US` also applies to `record-raw --simulate`. `fr_data_009_simulated_recording_with_a_slow_pipeline_loses_no_data` (`crates/oosst-station/tests/record_raw.rs`) records with 30 ms per frame and replays the dataset against `truth.json`.
 
 ### 3.3 Tolerances (defaults)
 | Quantity | Tolerance |

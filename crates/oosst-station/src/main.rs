@@ -287,7 +287,15 @@ async fn station_main() -> anyhow::Result<()> {
             Some(simulator)
         }
         (None, Some(path)) => {
-            let simulator = sim::SimDevices::load(path).map_err(anyhow::Error::msg)?;
+            // `record-raw --simulate` records in the record mode: the
+            // simulated devices lose no data (FR-DATA-009). A live session
+            // keeps the real-time behaviour (FR-CAP-011, A4).
+            let simulator = if record.is_some() {
+                sim::SimDevices::load_recording(path)
+            } else {
+                sim::SimDevices::load(path)
+            }
+            .map_err(anyhow::Error::msg)?;
             println!(
                 "OOSST simulator: scenario {} ({} shots)",
                 path.display(),
@@ -438,16 +446,10 @@ async fn station_main() -> anyhow::Result<()> {
     // `record-raw` (FR-DATA-009) records a dataset and exits without a server.
     if let Some(record) = record {
         let out = record.out.clone();
-        let manifest = recording::record_raw(state, record, options.simulate.as_deref())
+        let recorded = recording::record_raw(state, record, options.simulate.as_deref())
             .await
             .map_err(anyhow::Error::msg)?;
-        println!(
-            "OOSST record-raw: {} frames, {} audio samples, complete {} -> {}",
-            manifest.frames,
-            manifest.audio["samples"],
-            manifest.complete,
-            out.display()
-        );
+        println!("{}", recorded.line(&out));
         return Ok(());
     }
 
