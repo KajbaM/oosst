@@ -1,0 +1,47 @@
+# The Diagnostics view
+
+The Diagnostics view shows the health of the station: the camera, the microphone, the connections and the library. Use it when OOSST does not work as you expect, and when you report a problem.
+
+Click **Diagnostics** in the top bar. The values come from the station and refresh every second. OOSST never hides a dropped frame or an error.
+
+## The sections
+
+Each section has a mark at the right. Put the mouse pointer on the mark to see the reason.
+
+| Mark | Meaning |
+|---|---|
+| **OK** | The part works. |
+| **IDLE** | The part is not in use, for example no camera is selected or the microphone does not capture. |
+| **WARN** | The part works, but something was lost or is missing, for example dropped frames. |
+| **ERROR** | The part does not work. |
+
+| Section | What it shows |
+|---|---|
+| **Station** | The **Version** and the **Core** version of OOSST, the **Platform** and the **Uptime**. On Linux, a warning shows when your user cannot use the camera or the microphone. The warning gives the command that fixes it. |
+| **Session** | The **Status** and the **Input** of the session, the number of **Shots**, and the state of the recording. |
+| **Live stream** | The number of connected browsers and tablets (**Clients**), the sent messages, and the messages that a slow connection lost (**Lag events**, **Gaps sent**). Each connected browser or tablet has a row with its delay (latency p50 / p95 in ms) and its frame rate. |
+| **Camera** | The selected **Device**, the frame rates (**FPS cap / vis / prev**: camera, tracking and preview), and the lost frames (**Pipeline drops**, **Driver gaps**, **Decode errors**). |
+| **Audio** | The microphone state, the **Sample rate**, the **Dropped samples**, the sound **Candidates** and the **Last decision** about a sound. |
+| **History** | The folder (**Path**) and the **Size** of the library, and the writes to it (**Queued writes**, **Commits**, **Last commit**). |
+| **Settings** | Whether the settings files loaded. |
+| **Browser** | The values of this browser: the version of the OOSST code in the browser, the screen size and the language. |
+| **About** | The **OOSST version**, the **Core** and **Library schema** versions, the **Licence**, the **Source code**, and the **Licences of the third-party components**. |
+
+When the station uses the simulator, the view also shows the **Simulator controls**.
+
+## Copy the diagnostics or download the bundle
+
+- **Copy diagnostics** copies the values of the view to the clipboard. Paste them into a message or an issue.
+- **Download diagnostics bundle** saves the file `oosst-diagnostics.json`. It has the diagnostics, the versions and your settings, but no shots and no traces. Only the station computer shows this button, not a paired tablet. Read the file before you give it to another person.
+
+## When to use the Diagnostics view
+
+| You see | Look at |
+|---|---|
+| The trace jumps or the frame rate is low. | **Camera**: **Pipeline drops**, **Driver gaps** and the frame rates. Select a camera mode with a lower frame rate or resolution. |
+| No shots are detected. | **Audio**: the microphone must capture, and **Last decision** tells why OOSST rejected the last sound. |
+| A tablet shows the trace late or with breaks. | **Live stream**: the row of the tablet, **Lag events** and **Gaps sent**. |
+| The camera or the microphone is not available on Linux. | **Station**: the warning with the command for the user groups. |
+| Sessions are not saved. | **History**: **Queued writes** and **Last commit**. |
+
+See also [Troubleshooting](../troubleshooting.md). To report a problem, see [I found a bug. What do I do?](../faq.md#i-found-a-bug-what-do-i-do).

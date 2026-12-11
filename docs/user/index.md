@@ -21,10 +21,12 @@ You can try OOSST without a camera. The station has a simulator that shoots for 
 5. Train: [a session](use/sessions.md), [modes and presets](use/modes-and-presets.md), the [Live view](use/live-view.md), the [coach view on a tablet](use/coach-view.md).
 6. Read your results: [History and replay](use/history-and-replay.md), [Statistics and charts](use/statistics-and-charts.md) and the [metrics reference](use/metrics-reference.md).
 7. Save and share your sessions: [Exports](use/exports.md).
+8. Use the [Tools](use/tools.md): reduced distance, target print, lens calculator and the latency test.
 
 ## Help
 
 - [Troubleshooting](troubleshooting.md)
+- [The Diagnostics view](use/diagnostics.md)
 - [Frequently asked questions](faq.md)
 - [Glossary](glossary.md)
 - [Metrics reference](use/metrics-reference.md)

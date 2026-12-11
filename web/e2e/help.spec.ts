@@ -24,4 +24,8 @@ test('NFR-USA-008 NFR-SEC-002 Help opens the calibration page of the offline gui
     'href',
     '/help/use/history-and-replay.html',
   );
+  await page.getByRole('tab', { name: 'Tools' }).click();
+  await expect(page.locator('.topbar .help-link')).toHaveAttribute('href', '/help/use/tools.html');
+  await page.getByRole('tab', { name: 'Diagnostics' }).click();
+  await expect(page.locator('.topbar .help-link')).toHaveAttribute('href', '/help/use/diagnostics.html');
 });
