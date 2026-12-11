@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * Settings → Data (FR-SET-009). The location, the backup list and Backup
@@ -18,7 +19,7 @@ test('FR-SET-009 NFR-REL-006 data page shows backups, backs up, restores and del
     });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Station');
   const band = page.getByRole('region', { name: 'Data' });
   await expect(band.getByTestId('library-path')).not.toHaveText('');
   const rows = band.getByRole('list', { name: 'Backups' }).getByRole('listitem');

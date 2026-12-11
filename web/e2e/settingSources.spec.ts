@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * Source layer of each setting (FR-SET-012). The settings answers are the
@@ -22,7 +23,7 @@ test('FR-SET-012 settings form shows the source layer', async ({ page }) => {
     return route.fulfill({ json: { ...answer, sources } });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Station');
   const form = page.getByRole('form', { name: 'Data storage' });
   const source = (key: string) =>
     form

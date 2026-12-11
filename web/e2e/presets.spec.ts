@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { openSettings as openSettingsGroup } from './settingsNav';
 
 interface PresetItem {
   id: string;
@@ -16,7 +17,7 @@ async function presetList(request: APIRequestContext): Promise<PresetItem[]> {
 
 async function openSettings(page: Page) {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettingsGroup(page, 'Library');
 }
 
 // FR-SET-007 against the simulator station: Settings → Presets lists the
@@ -145,7 +146,7 @@ test('FR-MOD-005 copy, export and import a preset', async ({ page, request }) =>
   await page.getByRole('button', { name: 'Close dialog' }).click();
 
   // Export.
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettingsGroup(page, 'Library');
   const downloadEvent = page.waitForEvent('download');
   await copyRow.getByRole('button', { name: `Export ${copyName}` }).click();
   const download = await downloadEvent;
@@ -286,7 +287,7 @@ test('FR-SCO-008 copy, edit, validate, export, delete and import a custom target
   await page.getByRole('button', { name: 'New session' }).click();
   await expect(page.locator('option', { hasText: name })).toHaveCount(1);
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettingsGroup(page, 'Library');
 
   // Edit: remove the outer ring; the version grows.
   await row.getByRole('button', { name: `Edit ${name}` }).click();

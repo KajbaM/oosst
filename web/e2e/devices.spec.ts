@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { openSettings, selectSettingsGroup } from './settingsNav';
 
 // Device tests need a station with simulated devices (`--simulate
 // testdata/scenarios/e2e_devices.json`): a 100 fps GREY 160×120 camera on a
@@ -70,8 +71,8 @@ async function controlValue(request: APIRequestContext, id: string): Promise<unk
 
 async function openCameraSettings(page: Page) {
   await page.goto(`${base}/`);
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('heading', { name: 'Camera setup' })).toBeVisible();
+  await openSettings(page, 'Camera');
+  await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
   await expect(page.locator('#camera-device')).toHaveValue(camera);
 }
 
@@ -142,7 +143,7 @@ test('E2E-08 FR-SET-002 simulated camera controls of every type render, set and 
     [control.bitmask]: 5,
   });
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Camera');
   await expect(page.getByLabel('Brightness', { exact: true })).toHaveValue('200');
   // button: Restore Defaults sets the device values to their defaults.
   await page.getByRole('button', { name: 'Restore Defaults' }).click();
@@ -225,6 +226,8 @@ test('FR-DET-012 a debug view draws the detection vectors over the preview', asy
   const before = await debugFrames();
   await page.waitForTimeout(500);
   expect(await debugFrames()).toBe(before);
+  // The preview keeps its stream in the Detection group (FR-SET-013).
+  await selectSettingsGroup(page, 'Detection');
   await page.getByLabel('Debug view').selectOption('all');
   const overlay = page.getByRole('img', { name: 'Detection debug overlay' });
   await expect(overlay).toHaveAttribute('data-view', 'all');
@@ -250,6 +253,7 @@ test('FR-SET-004 the Detection page debug view shows the overlay on the preview'
   });
   expect(mode.ok()).toBe(true);
   await openCameraSettings(page);
+  await selectSettingsGroup(page, 'Detection');
   const detection = page.getByRole('region', { name: 'Detection methods' });
   const debugView = detection.getByLabel('Debug view');
   // The debug view needs the preview.

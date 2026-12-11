@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 // FR-PRO-001 against the simulator station: create, edit, archive and
 // restore a shooter in Settings → Profiles. The names are unique, so the
@@ -9,7 +10,7 @@ test('FR-PRO-001 creates, edits and archives a shooter profile', async ({ page, 
   const name = `Ana ${suffix}`;
   const edited = `Ana K. ${suffix}`;
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Library');
   const band = page.locator('section.shooter-profiles');
   await expect(band.getByRole('heading', { name: 'Shooters' })).toBeVisible();
 

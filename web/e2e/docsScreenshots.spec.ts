@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { stopStation } from './stationProcess';
+import { openSettings } from './settingsNav';
 
 /**
  * Screenshots of the user guide (docs/user/STYLE.md: simulator, 1280 px
@@ -76,7 +77,7 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await page.keyboard.press('Escape');
 
     // Settings: the device cards.
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openSettings(page, 'Camera');
     const devices = page.getByRole('region', { name: 'Devices' });
     await expect(devices.locator('[data-source-kind]').first()).toBeVisible();
     await devices.scrollIntoViewIfNeeded();

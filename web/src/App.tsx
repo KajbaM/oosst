@@ -28,6 +28,7 @@ import DiagnosticsView from './DiagnosticsView';
 import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
 import { toolFromHash } from './tools/toolsModel';
+import { bannerGroup, isSettingsHash, settingsHash, type SettingsGroup } from './settingsGroups';
 import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import { useAnalysisPreferences } from './analysisPreferences';
@@ -219,13 +220,21 @@ export default function App() {
   );
   // docs/17 §1: the deep link `/coach` opens the Coach view (FR-COACH-001).
   const [view, setView] = useState<'live' | 'coach' | 'settings' | 'history' | 'tools' | 'diagnostics'>(() =>
-    toolFromHash(window.location.hash) ? 'tools' : window.location.pathname === '/coach' ? 'coach' : 'live',
+    toolFromHash(window.location.hash)
+      ? 'tools'
+      : isSettingsHash(window.location.hash)
+        ? 'settings'
+        : window.location.pathname === '/coach'
+          ? 'coach'
+          : 'live',
   );
   // docs/13 §9: a `#tools/<id>` link (for example from the calibration
-  // wizard) opens the Tools view. Leaving the view removes the hash.
+  // wizard) opens the Tools view. A `#settings/<group>` link opens the
+  // Settings view at that group (FR-SET-013). Leaving the view removes the hash.
   useEffect(() => {
     const open = () => {
       if (toolFromHash(window.location.hash)) setView('tools');
+      else if (isSettingsHash(window.location.hash)) setView('settings');
     };
     window.addEventListener('hashchange', open);
     // The hash can change after the first render and before this listener.
@@ -234,19 +243,32 @@ export default function App() {
   }, []);
   const lastView = useRef(view);
   useEffect(() => {
-    // Remove the hash only when the user leaves the Tools view.
+    // Remove the hash only when the user leaves the Tools or the Settings view.
     if (lastView.current === 'tools' && view !== 'tools' && toolFromHash(window.location.hash))
+      window.history.replaceState(null, '', window.location.pathname);
+    if (lastView.current === 'settings' && view !== 'settings' && isSettingsHash(window.location.hash))
       window.history.replaceState(null, '', window.location.pathname);
     lastView.current = view;
   }, [view]);
   useEffect(() => {
     const path = view === 'coach' ? '/coach' : '/';
     if (window.location.pathname !== path && (view === 'coach' || window.location.pathname === '/coach'))
-      window.history.replaceState(null, '', view === 'tools' ? `${path}${window.location.hash}` : path);
+      window.history.replaceState(
+        null,
+        '',
+        view === 'tools' || view === 'settings' ? `${path}${window.location.hash}` : path,
+      );
   }, [view]);
   useEffect(() => {
     if (view === 'settings' && !sections.tab) setView('live');
   }, [view, sections.tab]);
+  // "Open settings" of a readiness item or a banner opens the group that
+  // fixes it (FR-SET-013). The hash change also selects the group when the
+  // Settings view shows already.
+  const openSettings = useCallback((group: SettingsGroup) => {
+    window.history.replaceState(null, '', `${window.location.pathname}${settingsHash(group)}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  }, []);
   // Only the Live and Coach views show the live trace. The other views
   // compute it at most once per second, for the status footer (NFR-PERF-005).
   const liveTraceShown = view === 'live' || view === 'coach';
@@ -776,11 +798,12 @@ export default function App() {
     wasmCoreVersion: status.wasmCoreVersion,
     cameraStalled: status.cameraStalled,
     now_ms: Date.now(),
-  }).map((banner) =>
-    banner.id === 'calibration' || banner.id === 'camera'
-      ? { ...banner, action: { label: t('app.openSettings'), onClick: () => setView('settings') } }
-      : banner,
-  );
+  }).map((banner) => {
+    const group = bannerGroup(banner.id);
+    return group
+      ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }
+      : banner;
+  });
 
   // The Live view and the Coach view use the same props (FR-COACH-001, A2).
   const targetProps: CoachPanelContext['targetView'] = {
@@ -1151,7 +1174,7 @@ export default function App() {
               snapshot.target_id && (
                 <ReadinessChecklist
                   targetId={snapshot.target_id}
-                  onOpenSettings={sections.tab ? () => setView('settings') : undefined}
+                  onOpenSettings={sections.tab ? openSettings : undefined}
                 />
               )}
             <div className="session-actions">

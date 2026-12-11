@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { openSettings, selectSettingsGroup } from './settingsNav';
 
 interface Profile {
   id: string;
@@ -53,7 +54,7 @@ test('FR-PRO-002 equipment profiles are created, edited and selected', async ({ 
   const original = (await equipment(request)).current_id;
   try {
     await page.goto('/');
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openSettings(page, 'Library');
     const band = page.locator('section.equipment-profiles');
     await expect(band.getByRole('heading', { name: 'Equipment' })).toBeVisible();
     const list = band.getByRole('list', { name: 'Equipment profiles' });
@@ -106,18 +107,24 @@ test('FR-PRO-002 equipment profiles are created, edited and selected', async ({ 
     // values stay near the default 2.0 for the sessions of other tests.
     const tracking = page.getByRole('region', { name: 'Tracking and detection' });
     const searchWindow = tracking.locator('#tracking-tracking-roi_factor');
+    // FR-SET-013: the profiles are in the Library group, the tracking in the Detection group.
     await makeCurrent(pistolRow, pistol);
+    await selectSettingsGroup(page, 'Detection');
     await expect(tracking).toContainText(`Saved to equipment profile: ${pistol}`);
     await setSearchWindow(page, '2.1');
 
     // Select the rifle profile and save a different search window into it.
+    await selectSettingsGroup(page, 'Library');
     await makeCurrent(rifleRow, rifle);
     await expect(pistolRow).not.toContainText('CURRENT');
+    await selectSettingsGroup(page, 'Detection');
     await expect(tracking).toContainText(`Saved to equipment profile: ${rifle}`);
     await setSearchWindow(page, '2.2');
 
     // Select the pistol profile again: the page shows its value.
+    await selectSettingsGroup(page, 'Library');
     await makeCurrent(pistolRow, pistol);
+    await selectSettingsGroup(page, 'Detection');
     await expect(tracking).toContainText(`Saved to equipment profile: ${pistol}`);
     await expect(searchWindow).toHaveValue('2.1');
     stored = await equipment(request);
@@ -137,11 +144,13 @@ test('FR-PRO-002 equipment profiles are created, edited and selected', async ({ 
         }),
       }),
     );
+    await selectSettingsGroup(page, 'Library');
     await rifleRow.getByRole('button', { name: `Make ${rifle} current` }).click();
     await expect(band.getByRole('alert')).toHaveText(
       'Could not change the current equipment profile: End the session before you change the equipment',
     );
     await expect(pistolRow).toContainText('CURRENT');
+    await selectSettingsGroup(page, 'Detection');
     await expect(tracking).toContainText(`Saved to equipment profile: ${pistol}`);
   } finally {
     // Restore the current profile. A parallel session can delay the change.

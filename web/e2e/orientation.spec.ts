@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 // Calibration versions need the library and no simulator (docs/10 §8). The
 // test starts its own station, so no session of another test can refuse
@@ -99,7 +100,7 @@ test('FR-CAL-015 manual orientation and roll create a version and turn the previ
 }) => {
   await mockCamera(page);
   await page.goto(`${base}/`);
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Calibration');
   await page.getByRole('button', { name: 'Start preview' }).click();
   await expect(page.locator('.camera-preview-image')).toBeVisible();
   const section = page.getByRole('region', { name: 'Calibration', exact: true });

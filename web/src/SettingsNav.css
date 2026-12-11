@@ -1,0 +1,118 @@
+/* Settings view in groups (FR-SET-013, docs/13 §7).
+   Selectors are qualified so they win over styles.css regardless of bundle order. */
+.settings-page.settings-layout {
+  width: min(100%, 1280px);
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  padding-top: 24px;
+}
+.settings-layout .settings-nav {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-layout .settings-nav-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 12px;
+  color: var(--n-74);
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-layout .settings-nav-tab:hover {
+  color: var(--paper);
+  border-color: var(--line);
+}
+.settings-layout .settings-nav-tab.active {
+  color: var(--lime);
+  border-color: var(--n-27-2);
+  background: var(--n-15-2);
+}
+.settings-layout .settings-panel {
+  min-width: 0;
+}
+.settings-layout .settings-page-heading {
+  padding-bottom: 16px;
+}
+.settings-layout .settings-page-heading h1 {
+  margin-top: 4px;
+  font-size: 21px;
+}
+.settings-layout .settings-band {
+  padding: 18px 0;
+}
+.settings-layout .settings-band:last-child {
+  border-bottom: 0;
+}
+.settings-layout .settings-section-heading {
+  margin-bottom: 14px;
+}
+
+/* A generic form puts its fields in columns, so a short field takes no full row. */
+.settings-layout .settings-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.settings-layout .settings-form > .detection-fieldset {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 20px;
+}
+.settings-layout .settings-form .detection-parameter:has(.setting-numbers) {
+  grid-column: 1 / -1;
+}
+/* The controls of a generic form have one width and one height. */
+.settings-layout .settings-form .detection-parameter > input:not([type='checkbox']),
+.settings-layout .settings-form .detection-parameter > select {
+  width: 100%;
+  max-width: 260px;
+  min-height: 30px;
+}
+.settings-layout .settings-form .detection-parameter > input[type='checkbox'] {
+  justify-self: start;
+}
+
+/* Advanced parameters are closed until the user opens them. */
+.settings-layout .settings-advanced {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.settings-layout .settings-advanced > summary {
+  padding: 12px 0 4px;
+  color: var(--n-74);
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-layout .settings-advanced > summary:hover {
+  color: var(--paper);
+}
+
+/* A narrow screen shows the groups as a row above the panel. */
+@media (max-width: 860px) {
+  .settings-page.settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .settings-layout .settings-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .settings-layout .settings-nav-tab {
+    flex: none;
+  }
+}
+@media (pointer: coarse) {
+  .settings-layout .settings-nav-tab {
+    min-height: var(--hit-min);
+  }
+}

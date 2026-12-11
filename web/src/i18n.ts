@@ -151,6 +151,27 @@ const en = {
   'settings.group.footer': 'Status bar warnings',
   'settings.station.eyebrow': 'STATION',
   'settings.station.title': 'Station settings',
+  'settings.nav.label': 'Settings groups',
+  'settings.nav.eyebrow': 'SETTINGS',
+  'settings.nav.camera': 'Camera',
+  'settings.nav.camera.help':
+    'Select the camera and its mode, start the preview and set the driver controls. The station applies each change directly.',
+  'settings.nav.detection': 'Detection',
+  'settings.nav.detection.help':
+    'Set how the station finds the target in the frame and how it tracks the aim point.',
+  'settings.nav.calibration': 'Calibration',
+  'settings.nav.calibration.help':
+    'Lock the scale, set the zero and the orientation, and run the calibration wizard.',
+  'settings.nav.sound': 'Sound',
+  'settings.nav.sound.help': 'Select the microphone and set how the station detects a shot.',
+  'settings.nav.display': 'Scoring and display',
+  'settings.nav.display.help': 'Set the metrics, the analysis values and the trace.',
+  'settings.nav.library': 'Library',
+  'settings.nav.library.help':
+    'Manage the shooters, the equipment profiles, the targets and the session presets.',
+  'settings.nav.station': 'Station',
+  'settings.nav.station.help':
+    'Set the session defaults, the lane, the data storage and the network. Export or import the settings file.',
   'settings.form.range': 'Default {default}. Range {min} to {max}.',
   'settings.form.default': 'Default {default}.',
   'settings.form.none': 'Not set',
@@ -259,6 +280,7 @@ const en = {
   'detection.param.d3.min_contrast.help':
     'The disc interior must be darker than its surround by this number of grey levels.',
   'detection.debugView': 'Debug view',
+  'detection.advanced': 'Advanced parameters: D2, D3, D1 and the tracking filter',
   'detection.debugView.help': 'Start the camera preview to see the debug overlay.',
   'calibration.eyebrow': 'EQUIPMENT AND TARGET',
   'calibration.title': 'Calibration',
@@ -2206,10 +2228,6 @@ const en = {
   'camera.scaleLockFailed': 'Scale lock failed.',
   'camera.zeroOffsetsMustValid': 'Zero offsets must be valid numbers.',
   'camera.couldNotSaveZero': 'Could not save zero offsets.',
-  'camera.deviceConfiguration': 'DEVICE CONFIGURATION',
-  'camera.cameraSetup': 'Camera setup',
-  'camera.driverSettingsReadSelected':
-    'Driver settings are read from the selected camera and applied directly.',
   'camera.rescanDevices': 'Rescan devices',
   'camera.video4linux': 'VIDEO4LINUX',
   'camera.cameraDevice': 'Camera device',

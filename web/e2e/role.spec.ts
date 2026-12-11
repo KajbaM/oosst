@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openSettings, selectSettingsGroup } from './settingsNav';
 
 /**
  * The role in the UI (FR-UI-001, FR-NET-003). The shared station is local
@@ -44,7 +45,7 @@ test('FR-UI-001 top bar shows the role badge', async ({ page }) => {
   await page.goto('/');
   const badge = page.getByLabel('Role', { exact: true });
   await expect(badge).toHaveText('OWNER');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Calibration');
   await expect(page.getByRole('region', { name: 'Calibration wizard' })).toBeVisible();
 
   // A viewer sees no session controls and no Settings view.
@@ -64,11 +65,16 @@ test('FR-UI-001 top bar shows the role badge', async ({ page }) => {
   await expect(badge).toHaveText('COACH');
   await expect(page.getByRole('button', { name: 'Pause session' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Simulate shot' })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Library');
   await expect(page.getByRole('heading', { name: 'Shooters' })).toBeVisible();
+  await selectSettingsGroup(page, 'Station');
+  await expect(page.getByRole('heading', { name: 'Station settings' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Network' })).toHaveCount(0);
+  await selectSettingsGroup(page, 'Camera');
+  await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Camera device' })).toHaveCount(0);
   // The calibration wizard is an owner route.
+  await selectSettingsGroup(page, 'Calibration');
   await expect(page.locator('#calibration-title')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Calibration wizard' })).toHaveCount(0);
 });

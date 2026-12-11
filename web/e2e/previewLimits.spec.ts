@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 // FR-SET-001: the preview limits of this browser (`preview.max_fps`,
 // `preview.max_width`, scope client) go to the station as query parameters
@@ -49,7 +50,7 @@ test.afterAll(() => {
 
 test('FR-SET-001 preview width limit of this browser reduces the preview frame', async ({ page }) => {
   await page.goto(`${base}/`);
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Camera');
   await page.getByRole('button', { name: 'Start preview' }).click();
   const image = page.getByRole('img', { name: 'Live frame from the selected camera' });
   await expect(image).toBeVisible();
@@ -67,6 +68,6 @@ test('FR-SET-001 preview width limit of this browser reduces the preview frame',
 
   // The limits stay for this browser after a reload.
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Camera');
   await expect(page.getByLabel('Maximum preview width in px (this browser)')).toHaveValue('320');
 });
