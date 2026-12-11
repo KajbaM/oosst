@@ -57,7 +57,8 @@ pub trait FrameSource: Send {
     fn driver_origin_us(&self, origin: Instant) -> Option<i64>;
 
     /// True for a source that reads a recorded dataset (`replay`,
-    /// FR-DATA-009). The capture loop then waits for space in the hand-off
+    /// FR-DATA-009), and for the simulated camera in the record mode of
+    /// `record-raw --simulate`. The capture loop then waits for space in the hand-off
     /// queue and drops no frame. A live source returns false: its capture
     /// loop never waits (A4).
     fn lossless(&self) -> bool {

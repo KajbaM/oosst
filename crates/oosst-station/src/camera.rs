@@ -622,8 +622,9 @@ pub struct CameraSettingsStore {
     versions: arc_swap::ArcSwap<CalibrationVersions>,
     /// The `record-raw` tap of the vision worker (FR-DATA-009), or none.
     pub recorder: arc_swap::ArcSwapOption<crate::recording::RecorderTap>,
-    /// The test hook `OOSST_REPLAY_VISION_DELAY_US` of `replay`, µs; 0 is
-    /// off (FR-DATA-009, docs/19 §3.2). Only a lossless source reads it.
+    /// The test hook `OOSST_REPLAY_VISION_DELAY_US` of `replay` and of
+    /// `record-raw --simulate`, µs; 0 is off (FR-DATA-009, docs/19 §3.2).
+    /// Only a lossless source reads it.
     replay_vision_delay_us: AtomicU64,
 }
 

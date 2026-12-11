@@ -46,7 +46,8 @@ impl Drop for SimMicrophone {
 
 /// Starts the microphone. `deliver` gets each period and the host instant
 /// of its first sample; it must not block (A4), except for the dataset of
-/// `replay`, which drops no sample (FR-DATA-009). `lost` gets the reason
+/// `replay` and for the record mode of `record-raw --simulate`, which drop
+/// no sample (FR-DATA-009). `lost` gets the reason
 /// when a disconnect fault stops the input. Fails during a disconnect
 /// fault.
 pub fn start(

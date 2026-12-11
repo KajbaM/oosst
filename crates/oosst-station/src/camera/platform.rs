@@ -46,8 +46,8 @@ fn push_latest<T>(queue: &crossbeam_queue::ArrayQueue<T>, item: T) -> bool {
 }
 
 /// Hands a captured frame to the vision thread. A live source drops the
-/// oldest frame when the queue is full (A4). A lossless source (`replay`,
-/// FR-DATA-009) waits in steps of 1 ms until the queue has space, or until
+/// oldest frame when the queue is full (A4). A lossless source (`replay`
+/// and `record-raw --simulate`, FR-DATA-009) waits in steps of 1 ms until the queue has space, or until
 /// `stop` returns true. Returns true when a frame was dropped (A10).
 fn hand_over<T>(
     queue: &crossbeam_queue::ArrayQueue<T>,
@@ -287,7 +287,8 @@ fn stream_pipeline(
     let started_at = std::time::Instant::now();
     // The session clock of the frames starts at `started_at` (A7).
     let driver_origin_us = source.driver_origin_us(started_at);
-    // A replay source drops no frame (FR-DATA-009).
+    // A replay source and the simulated camera in record mode drop no
+    // frame (FR-DATA-009).
     let lossless = source.lossless();
     let running = AtomicBool::new(true);
     let counters = settings.start_performance(id);
@@ -352,8 +353,9 @@ fn stream_pipeline(
                         std::thread::park_timeout(Duration::from_millis(1));
                         continue;
                     };
-                    // Test hook of `replay`: a slow vision thread (FR-DATA-009,
-                    // docs/19 §3.2). Only a lossless source reads it.
+                    // Test hook of `replay` and `record-raw --simulate`: a slow
+                    // vision thread (FR-DATA-009, docs/19 §3.2). Only a
+                    // lossless source reads it.
                     if lossless {
                         let delay_us = settings.replay_vision_delay_us();
                         if delay_us > 0 {
@@ -427,7 +429,8 @@ fn stream_pipeline(
                         frame_time(frame.stamp, frame.exposure_us, driver_origin_us, arrival_us);
                     counters.count_frame_time(&time, arrival_us);
                     // `record-raw` (FR-DATA-009): a copy of the frame as captured
-                    // goes to the bounded recorder queue; it never waits (A4).
+                    // goes to the bounded recorder queue. It never waits (A4),
+                    // except in a lossless recording of the simulated camera.
                     if let Some(tap) = settings.recorder.load().as_ref() {
                         if let Some(pixel) = oosst_core::dataset::FrameFormat::from_fourcc(fourcc) {
                             tap.push_frame(
