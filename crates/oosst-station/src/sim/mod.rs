@@ -92,16 +92,24 @@ pub struct SimDevices {
     inject: Mutex<()>,
     /// The recorded dataset of `replay` (FR-DATA-009), or none.
     pub playback: Option<Arc<dataset::Playback>>,
+    /// Record mode of `record-raw --simulate` (FR-DATA-009, design D1 of
+    /// `lossless-record-simulator`): the devices lose no data.
+    record: bool,
 }
 
 impl SimDevices {
     /// Reads and validates a scenario file.
     pub fn load(path: &Path) -> Result<Arc<Self>, String> {
-        let json = std::fs::read_to_string(path)
-            .map_err(|error| format!("Cannot read scenario {}: {error}", path.display()))?;
-        let scenario = Scenario::from_json(&json)
-            .map_err(|error| format!("Scenario {}: {error}", path.display()))?;
-        Self::new(scenario, path.to_path_buf())
+        Self::new(read_scenario(path)?, path.to_path_buf())
+    }
+
+    /// The devices of `record-raw --simulate` (FR-DATA-009): a scenario
+    /// file in record mode. The camera delivers each frame of the scenario,
+    /// and the camera and the microphone wait for the pipeline instead of
+    /// dropping data. Only `record-raw` uses it; a live session and
+    /// `replay` do not.
+    pub fn load_recording(path: &Path) -> Result<Arc<Self>, String> {
+        Self::with_playback(read_scenario(path)?, path.to_path_buf(), None, true)
     }
 
     /// The devices of `replay`: they play a recorded dataset folder
@@ -110,17 +118,23 @@ impl SimDevices {
         let playback = dataset::Playback::load(folder)?;
         let scenario = Scenario::from_json(&playback.scenario_json()?)
             .map_err(|error| format!("Dataset {}: {error}", folder.display()))?;
-        Self::with_playback(scenario, folder.to_path_buf(), Some(Arc::new(playback)))
+        Self::with_playback(
+            scenario,
+            folder.to_path_buf(),
+            Some(Arc::new(playback)),
+            false,
+        )
     }
 
     pub fn new(scenario: Scenario, path: PathBuf) -> Result<Arc<Self>, String> {
-        Self::with_playback(scenario, path, None)
+        Self::with_playback(scenario, path, None, false)
     }
 
     fn with_playback(
         scenario: Scenario,
         path: PathBuf,
         playback: Option<Arc<dataset::Playback>>,
+        record: bool,
     ) -> Result<Arc<Self>, String> {
         let target_json = crate::target_data(&scenario.target_id)
             .ok_or_else(|| format!("Unknown scenario target {}", scenario.target_id))?;
@@ -144,7 +158,21 @@ impl SimDevices {
             events,
             inject: Mutex::new(()),
             playback,
+            record,
         }))
+    }
+
+    /// True in the record mode of `record-raw --simulate` (FR-DATA-009).
+    pub fn record_mode(&self) -> bool {
+        self.record
+    }
+
+    /// True when the devices lose no data: the dataset devices of `replay`
+    /// and the devices in record mode (FR-DATA-009). The capture loop and
+    /// the audio service then wait for the pipeline. The devices of a live
+    /// session behave like real devices and never wait (A4).
+    pub fn lossless(&self) -> bool {
+        self.playback.is_some() || self.record
     }
 
     /// Scenario time of a station instant, µs.
@@ -454,6 +482,13 @@ impl SimDevices {
     }
 }
 
+/// Reads and validates a scenario file.
+fn read_scenario(path: &Path) -> Result<Scenario, String> {
+    let json = std::fs::read_to_string(path)
+        .map_err(|error| format!("Cannot read scenario {}: {error}", path.display()))?;
+    Scenario::from_json(&json).map_err(|error| format!("Scenario {}: {error}", path.display()))
+}
+
 /// Sleeps until `due`, in slices, so a stop flag is seen within 50 ms.
 pub(crate) fn sleep_until(due: Instant, stop: impl Fn() -> bool) -> bool {
     loop {
@@ -478,6 +513,63 @@ mod tests {
     fn devices() -> Arc<SimDevices> {
         let scenario = Scenario::from_json(SCENARIO).expect("scenario");
         SimDevices::new(scenario, PathBuf::from("basic_ap10.json")).expect("devices")
+    }
+
+    /// FR-DATA-009 (design D1 of `lossless-record-simulator`): only the
+    /// devices of `record-raw --simulate` have the record mode. A live
+    /// session and `replay` do not.
+    #[test]
+    fn fr_data_009_only_record_raw_sets_the_record_mode() {
+        let scenario_path = PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/scenarios/basic_ap10.json"
+        ));
+        let live = SimDevices::load(&scenario_path).expect("live devices");
+        assert!(!live.record_mode());
+        assert!(!live.lossless(), "a live session behaves like real devices");
+        let recording = SimDevices::load_recording(&scenario_path).expect("record devices");
+        assert!(recording.record_mode());
+        assert!(recording.lossless());
+        assert_eq!(recording.scenario, live.scenario);
+
+        // `replay` plays a dataset folder: lossless, but not in record mode.
+        let folder = std::env::temp_dir().join(format!("oosst-sim-mode-{}", uuid::Uuid::now_v7()));
+        let tap = crate::recording::RecorderTap::default();
+        let origin = Instant::now();
+        for seq in 0..5_u64 {
+            tap.push_frame(
+                origin,
+                oosst_core::dataset::FrameRecord {
+                    t_us: seq as i64 * 10_000,
+                    seq,
+                    width: 64,
+                    height: 48,
+                    format: oosst_core::dataset::FrameFormat::Grey8,
+                    exposure_us: 1000,
+                    bytes: vec![128; 64 * 48],
+                },
+            );
+        }
+        for index in 0..4800 {
+            tap.push_sample(0.0, index, 48_000, |_| 0);
+        }
+        let info = crate::recording::RecordingInfo {
+            target_id: "issf_10m_air_pistol".to_owned(),
+            ..crate::recording::RecordingInfo::default()
+        };
+        crate::recording::write_dataset(
+            &tap,
+            &folder,
+            Duration::from_millis(50),
+            &info,
+            |us| us,
+            |_| 0,
+        )
+        .expect("dataset");
+        let replay = SimDevices::from_dataset(&folder).expect("replay devices");
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(!replay.record_mode());
+        assert!(replay.lossless());
     }
 
     #[test]

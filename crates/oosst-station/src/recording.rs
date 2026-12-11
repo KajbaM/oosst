@@ -7,13 +7,18 @@
 //! (A4, A10). They never wait for the writer. A writer thread drains the
 //! queues, streams the frames into `frames.raw.zst` and keeps the samples
 //! for `audio.flac`.
+//!
+//! A recording of the simulated devices (`record-raw --simulate`) is
+//! lossless (design of `lossless-record-simulator`): its tap waits for the
+//! writer instead of dropping, and the writer ends on the data, not on the
+//! wall clock. It is not a real-time path (docs/14 §1, principle 3).
 
 use crossbeam_queue::ArrayQueue;
 use oosst_core::dataset::{FrameRecord, Manifest, MANIFEST_SCHEMA};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -21,6 +26,16 @@ use std::time::{Duration, Instant};
 const FRAME_QUEUE: usize = 512;
 /// Samples that the queue holds while the writer is late (4 s at 48 kHz).
 const SAMPLE_QUEUE: usize = 48_000 * 4;
+
+/// The manifest `notes` of a lossless recording that the safety limit
+/// ended (FR-DATA-009, design D4 of `lossless-record-simulator`).
+pub const SAFETY_LIMIT_REASON: &str = "safety_limit";
+
+/// The wall-clock limit of a lossless recording: 10 × the duration plus
+/// 30 s (FR-DATA-009).
+pub fn safety_limit(duration: Duration) -> Duration {
+    duration * 10 + Duration::from_secs(30)
+}
 
 /// The queues between the real-time workers and the writer.
 pub struct RecorderTap {
@@ -32,11 +47,20 @@ pub struct RecorderTap {
     audio_first: OnceLock<(u64, u32)>,
     /// Session time of the first sample. The worker maps it again every
     /// 0.1 s, so the value follows the converged audio clock model.
-    audio_start_us: std::sync::atomic::AtomicI64,
+    audio_start_us: AtomicI64,
     audio_count: AtomicU64,
     /// The instant of time 0 of the camera pipeline clock; the frame times
     /// count from it.
     frames_origin: OnceLock<Instant>,
+    /// A lossless tap waits for the writer instead of dropping the oldest
+    /// entry (`record-raw --simulate`, FR-DATA-009).
+    lossless: bool,
+    /// Set when the writer stops. It ends each wait of a lossless push.
+    closed: AtomicBool,
+    /// Pushes of a lossless tap that waited for the writer (A10).
+    pub waits: AtomicU64,
+    /// The newest frame time in the tap, on the camera pipeline clock, µs.
+    newest_frame_us: AtomicI64,
 }
 
 impl Default for RecorderTap {
@@ -47,41 +71,147 @@ impl Default for RecorderTap {
             dropped_frames: AtomicU64::new(0),
             dropped_samples: AtomicU64::new(0),
             audio_first: OnceLock::new(),
-            audio_start_us: std::sync::atomic::AtomicI64::new(0),
+            audio_start_us: AtomicI64::new(0),
             audio_count: AtomicU64::new(0),
             frames_origin: OnceLock::new(),
+            lossless: false,
+            closed: AtomicBool::new(false),
+            waits: AtomicU64::new(0),
+            newest_frame_us: AtomicI64::new(i64::MIN),
         }
     }
 }
 
 impl RecorderTap {
+    /// The tap of a lossless recording (`record-raw --simulate`,
+    /// FR-DATA-009): a push waits for space in steps of 1 ms and counts the
+    /// wait. The writer ends on the data.
+    pub fn lossless() -> Self {
+        Self {
+            lossless: true,
+            ..Self::default()
+        }
+    }
+
+    /// Ends each wait of a lossless push. The writer calls it when it
+    /// stops; a later push to a full queue drops the oldest entry.
+    pub fn close(&self) {
+        self.closed.store(true, Ordering::Release);
+    }
+
+    /// Puts `item` into `queue`. A normal tap drops the oldest entry when
+    /// the queue is full. A lossless tap waits in steps of 1 ms until the
+    /// writer makes space or closes the tap. Returns true when an entry was
+    /// dropped.
+    fn put<T>(&self, queue: &ArrayQueue<T>, item: T) -> bool {
+        if !self.lossless {
+            return queue.force_push(item).is_some();
+        }
+        let mut item = item;
+        let mut waited = false;
+        loop {
+            match queue.push(item) {
+                Ok(()) => {
+                    if waited {
+                        self.waits.fetch_add(1, Ordering::Relaxed);
+                    }
+                    return false;
+                }
+                Err(back) if self.closed.load(Ordering::Acquire) => {
+                    return queue.force_push(back).is_some();
+                }
+                Err(back) => {
+                    item = back;
+                    waited = true;
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
+
     /// Called by the vision worker with the origin of its frame clock.
-    /// Never blocks.
+    /// Never blocks, except for a lossless tap.
     pub fn push_frame(&self, origin: Instant, record: FrameRecord) {
         self.frames_origin.get_or_init(|| origin);
-        if self.frames.force_push(record).is_some() {
+        let t_us = record.t_us;
+        if self.put(&self.frames, record) {
             self.dropped_frames.fetch_add(1, Ordering::Relaxed);
         }
+        self.newest_frame_us.fetch_max(t_us, Ordering::Release);
     }
 
     /// Called by the audio worker for each sample in order, with its index
     /// and the rate. `map` gives the session time of a sample index with the
     /// current clock model; it runs for the first sample every 0.1 s.
+    /// Never blocks, except for a lossless tap.
     pub fn push_sample(&self, value: f32, index: u64, rate: u32, map: impl FnOnce(u64) -> i64) {
         let (first, rate) = *self.audio_first.get_or_init(|| (index, rate));
-        let count = self.audio_count.fetch_add(1, Ordering::Relaxed);
+        let count = self.audio_count.load(Ordering::Relaxed);
         if count.is_multiple_of(u64::from(rate / 10).max(1)) {
             self.audio_start_us.store(map(first), Ordering::Relaxed);
         }
-        if self.samples.force_push(value).is_some() {
+        if self.put(&self.samples, value) {
             self.dropped_samples.fetch_add(1, Ordering::Relaxed);
         }
+        self.audio_count.fetch_add(1, Ordering::Release);
     }
 
     /// Session time of the first sample and the rate, after the recording.
     pub fn audio_origin(&self) -> Option<(i64, u32)> {
         let (_, rate) = *self.audio_first.get()?;
         Some((self.audio_start_us.load(Ordering::Relaxed), rate))
+    }
+
+    /// The newest frame time in the tap on the session clock, µs.
+    fn newest_frame_session_us(
+        &self,
+        instant_to_session_us: impl Fn(Instant) -> i64,
+    ) -> Option<i64> {
+        let origin = self.frames_origin.get()?;
+        let newest = self.newest_frame_us.load(Ordering::Acquire);
+        (newest != i64::MIN).then(|| newest + instant_to_session_us(*origin))
+    }
+
+    /// The session time at the end of the newest sample in the tap, µs.
+    fn audio_until_session_us(&self, audio_to_session_us: impl Fn(i64) -> i64) -> Option<i64> {
+        let (start, rate) = self.audio_origin()?;
+        let count = self.audio_count.load(Ordering::Acquire);
+        let covered = i64::try_from(count.saturating_mul(1_000_000) / u64::from(rate.max(1)))
+            .unwrap_or(i64::MAX);
+        Some(audio_to_session_us(start).saturating_add(covered))
+    }
+}
+
+/// The end of a lossless recording (FR-DATA-009, design D4 of
+/// `lossless-record-simulator`): the newest frame is at or after
+/// `end_us`, and the audio covers `end_us`. All times are on the session
+/// clock, µs.
+pub fn data_reached_end(
+    newest_frame_us: Option<i64>,
+    audio_until_us: Option<i64>,
+    end_us: i64,
+) -> bool {
+    matches!(
+        (newest_frame_us, audio_until_us),
+        (Some(frame), Some(audio)) if frame >= end_us && audio >= end_us
+    )
+}
+
+/// The number of samples at `rate` from the first sample up to and
+/// including the time `span_us` after it.
+fn samples_until(span_us: i64, rate: u32) -> usize {
+    let Ok(span) = u128::try_from(span_us) else {
+        return 0;
+    };
+    usize::try_from(span * u128::from(rate) / 1_000_000 + 1).unwrap_or(usize::MAX)
+}
+
+/// Closes the tap when the writer stops, also on an error.
+struct CloseOnDrop<'a>(&'a RecorderTap);
+
+impl Drop for CloseOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.close();
     }
 }
 
@@ -90,6 +220,8 @@ struct FrameWriter {
     encoder: zstd::stream::write::Encoder<'static, std::fs::File>,
     buffer: Vec<u8>,
     count: u64,
+    /// The time of the newest written frame, µs.
+    last_us: Option<i64>,
 }
 
 impl FrameWriter {
@@ -102,6 +234,7 @@ impl FrameWriter {
             encoder,
             buffer: Vec::new(),
             count: 0,
+            last_us: None,
         })
     }
 
@@ -112,6 +245,10 @@ impl FrameWriter {
             .write_all(&self.buffer)
             .map_err(|error| format!("frames.raw.zst: {error}"))?;
         self.count += 1;
+        self.last_us = Some(
+            self.last_us
+                .map_or(record.t_us, |last| last.max(record.t_us)),
+        );
         Ok(())
     }
 
@@ -136,7 +273,8 @@ pub struct RecordingInfo {
 
 /// Drains the tap into `folder` for `duration`, then writes `audio.flac`
 /// and `manifest.json`. Runs on a blocking thread; the caller installs the
-/// tap before and removes it after.
+/// tap before and removes it after. A lossless tap ends on the data, with
+/// the [`safety_limit`] of the duration.
 pub fn write_dataset(
     tap: &RecorderTap,
     folder: &Path,
@@ -145,10 +283,35 @@ pub fn write_dataset(
     audio_to_session_us: impl Fn(i64) -> i64,
     instant_to_session_us: impl Fn(Instant) -> i64,
 ) -> Result<Manifest, String> {
+    write_dataset_until(
+        tap,
+        folder,
+        duration,
+        safety_limit(duration),
+        info,
+        audio_to_session_us,
+        instant_to_session_us,
+    )
+}
+
+/// [`write_dataset`] with the safety limit `limit` of a lossless tap.
+fn write_dataset_until(
+    tap: &RecorderTap,
+    folder: &Path,
+    duration: Duration,
+    limit: Duration,
+    info: &RecordingInfo,
+    audio_to_session_us: impl Fn(i64) -> i64,
+    instant_to_session_us: impl Fn(Instant) -> i64,
+) -> Result<Manifest, String> {
+    let _close = CloseOnDrop(tap);
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let mut frames = FrameWriter::create(&folder.join("frames.raw.zst"))?;
     let mut samples: Vec<f32> = Vec::new();
     let started = Instant::now();
+    // The end of a lossless recording on the session clock (FR-DATA-009).
+    let end_us = instant_to_session_us(started)
+        .saturating_add(i64::try_from(duration.as_micros()).unwrap_or(i64::MAX));
     // The frames count from the camera pipeline start; the dataset uses the
     // session clock (A7).
     // Each drain takes only the items that are in the tap when it starts.
@@ -172,16 +335,43 @@ pub fn write_dataset(
         }
         Ok(())
     };
-    while started.elapsed() < duration {
+    let mut safety_stop = false;
+    loop {
+        if tap.lossless {
+            // A lossless recording ends on the data (design D4). The wall
+            // clock is only a safety limit.
+            let reached = data_reached_end(
+                tap.newest_frame_session_us(&instant_to_session_us),
+                tap.audio_until_session_us(&audio_to_session_us),
+                end_us,
+            );
+            if reached {
+                break;
+            }
+            if started.elapsed() > limit {
+                safety_stop = true;
+                break;
+            }
+        } else if started.elapsed() >= duration {
+            break;
+        }
         drain(&mut frames, &mut samples)?;
         std::thread::sleep(Duration::from_millis(20));
     }
     drain(&mut frames, &mut samples)?;
+    let last_frame_us = frames.last_us;
     let count = frames.finish()?;
     // The audio worker maps sample indexes to the audio service clock; the
     // frames use the session clock (A7).
     let (audio_epoch_us, audio_rate) = tap.audio_origin().unwrap_or((0, 48_000));
     let audio_start_us = audio_to_session_us(audio_epoch_us);
+    // A lossless recording ends on the data: the audio ends at the last
+    // frame. The simulated microphone runs in real time, so it has more
+    // audio when the pipeline is late, and the dataset must not depend on
+    // the CPU load (FR-DATA-009).
+    if let (true, Some(last)) = (tap.lossless, last_frame_us) {
+        samples.truncate(samples_until(last - audio_start_us, audio_rate));
+    }
     crate::dataset_io::write_flac(&folder.join("audio.flac"), &samples, audio_rate)?;
     let dropped_frames = tap.dropped_frames.load(Ordering::Relaxed);
     let dropped_samples = tap.dropped_samples.load(Ordering::Relaxed);
@@ -201,9 +391,15 @@ pub fn write_dataset(
         frames: count,
         dropped_frames,
         dropped_audio_periods: dropped_samples,
-        complete: dropped_frames == 0 && dropped_samples == 0 && count > 0,
+        complete: !safety_stop && dropped_frames == 0 && dropped_samples == 0 && count > 0,
         scenario: info.scenario.clone(),
-        notes: String::new(),
+        // The reason of an incomplete lossless recording (design D4). The
+        // dataset format does not change (`oosst.dataset.v1`).
+        notes: if safety_stop {
+            SAFETY_LIMIT_REASON.to_owned()
+        } else {
+            String::new()
+        },
         licence: "CC-BY-4.0".to_owned(),
     };
     let text = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
@@ -212,16 +408,66 @@ pub fn write_dataset(
     Ok(manifest)
 }
 
+/// The result of `record-raw` for its console line (FR-DATA-009, A10).
+#[derive(Clone, Debug)]
+pub struct Recorded {
+    pub manifest: Manifest,
+    /// Frames that the simulated camera skipped because it was late.
+    pub late_frames: u64,
+    /// Pushes of a lossless tap that waited for the writer.
+    pub tap_waits: u64,
+}
+
+impl Recorded {
+    /// One console line with the counts of the recording in `out`.
+    pub fn line(&self, out: &Path) -> String {
+        format!(
+            "OOSST record-raw: {} frames, {} audio samples, complete {}, \
+             late frames {}, tap waits {} -> {}",
+            self.manifest.frames,
+            self.manifest.audio["samples"],
+            self.manifest.complete,
+            self.late_frames,
+            self.tap_waits,
+            out.display()
+        )
+    }
+}
+
+/// Reads the test hook [`REPLAY_VISION_DELAY_ENV`] once (FR-DATA-009,
+/// docs/19 §3.2). Only a lossless source applies the delay. It is not a
+/// setting.
+fn read_vision_delay(state: &crate::AppState) -> Result<(), String> {
+    if let Ok(value) = std::env::var(REPLAY_VISION_DELAY_ENV) {
+        let delay_us = value
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| format!("{REPLAY_VISION_DELAY_ENV}: `{value}` is not a number of µs"))?;
+        state.camera_settings.set_replay_vision_delay_us(delay_us);
+    }
+    Ok(())
+}
+
 /// `oosst-station record-raw` (FR-DATA-009): starts a camera session with
 /// the target, waits until the camera delivers frames, records for the
 /// duration through the taps, then ends the session. The station keeps
-/// running only for this command.
+/// running only for this command. With the simulated devices in record
+/// mode the recording is lossless and ends on the data; it fails when it
+/// reaches the [`safety_limit`].
 pub async fn record_raw(
     state: crate::AppState,
     record: crate::cli::RecordRaw,
     scenario: Option<&Path>,
-) -> Result<Manifest, String> {
+) -> Result<Recorded, String> {
     use axum::response::IntoResponse;
+    let simulator = state.camera_settings.simulator().cloned();
+    let lossless = simulator
+        .as_ref()
+        .is_some_and(|simulator| simulator.record_mode());
+    if lossless {
+        // The test hook applies to each lossless source (design D5).
+        read_vision_delay(&state)?;
+    }
     let body = json!({
         "title": "record-raw",
         "target_id": record.target_id,
@@ -305,7 +551,11 @@ pub async fn record_raw(
         None => -i64::try_from(session_origin.duration_since(at).as_micros()).unwrap_or(i64::MAX),
     };
     let audio_to_session = move |epoch_us: i64| session_of(audio.instant_at(epoch_us));
-    let tap = std::sync::Arc::new(RecorderTap::default());
+    let tap = std::sync::Arc::new(if lossless {
+        RecorderTap::lossless()
+    } else {
+        RecorderTap::default()
+    });
     state
         .camera_settings
         .recorder
@@ -344,10 +594,25 @@ pub async fn record_raw(
         .await;
     }
     let manifest = result??;
+    let recorded = Recorded {
+        late_frames: simulator.as_ref().map_or(0, |simulator| {
+            simulator.stats.frames_late.load(Ordering::Relaxed)
+        }),
+        tap_waits: tap.waits.load(Ordering::Relaxed),
+        manifest,
+    };
+    if recorded.manifest.notes == SAFETY_LIMIT_REASON {
+        return Err(format!(
+            "the recording did not reach the end of its duration within {} s, \
+             so it is not complete. {}",
+            safety_limit(duration).as_secs(),
+            recorded.line(&truth_folder)
+        ));
+    }
     // A synthetic recording also gets `truth.json`: the expected outputs
     // from the scenario ground truth, not from the implementation (docs/19
     // §3.2). It becomes `expected.json` of a golden dataset after review.
-    if let Some(simulator) = state.camera_settings.simulator() {
+    if let Some(simulator) = &simulator {
         let origin = crate::sim::api::session_origin_us_waiting(&state, simulator)
             .await
             .ok_or("the session clock does not run")?;
@@ -361,7 +626,7 @@ pub async fn record_raw(
         std::fs::write(truth_folder.join("truth.json"), text)
             .map_err(|error| format!("truth.json: {error}"))?;
     }
-    Ok(manifest)
+    Ok(recorded)
 }
 
 /// The expected outputs of the own shots of a scenario that fall inside the
@@ -409,8 +674,9 @@ pub fn truth_of(
 /// plays the dataset through the simulated devices and the live pipeline,
 /// then writes the shots and the sound decisions. Times are on the dataset
 /// clock (the recorded frame times), so two replays compare directly.
-/// The test hook of `replay` that delays the vision thread by this many µs
-/// per frame (FR-DATA-009, docs/19 §3.2).
+/// The test hook of `replay` and `record-raw --simulate` that delays the
+/// vision thread of a lossless source by this many µs per frame
+/// (FR-DATA-009, docs/19 §3.2).
 pub const REPLAY_VISION_DELAY_ENV: &str = "OOSST_REPLAY_VISION_DELAY_US";
 
 /// Audio after the last frame that `replay` waits for: the follow-through
@@ -494,15 +760,8 @@ pub async fn replay(
         .playback
         .clone()
         .ok_or("the station does not play a dataset")?;
-    // Test hook: a slow vision thread (FR-DATA-009, docs/19 §3.2). It is
-    // read once here; it is not a setting.
-    if let Ok(value) = std::env::var(REPLAY_VISION_DELAY_ENV) {
-        let delay_us = value
-            .trim()
-            .parse::<u64>()
-            .map_err(|_| format!("{REPLAY_VISION_DELAY_ENV}: `{value}` is not a number of µs"))?;
-        state.camera_settings.set_replay_vision_delay_us(delay_us);
-    }
+    // Test hook: a slow vision thread (FR-DATA-009, docs/19 §3.2).
+    read_vision_delay(&state)?;
     let body = json!({
         "title": "replay",
         "target_id": playback.manifest.target_id,
@@ -689,6 +948,202 @@ mod tests {
         }
         tap.push_sample(0.0, 4900, 48_000, |first| first as i64 * 10 + 7);
         assert_eq!(tap.audio_origin(), Some((1_007, 48_000)));
+    }
+
+    /// FR-DATA-009 (design D3 of `lossless-record-simulator`): a lossless
+    /// tap with a slow writer loses no frame and no sample, keeps the
+    /// order and counts the waits.
+    #[test]
+    fn fr_data_009_lossless_tap_with_a_slow_writer_loses_no_data() {
+        let tap = std::sync::Arc::new(RecorderTap::lossless());
+        let frames = FRAME_QUEUE as u64 + 40;
+        let samples = SAMPLE_QUEUE as u64 + 4_000;
+        // The vision worker and the audio worker push at the same time.
+        let frame_producer = {
+            let tap = std::sync::Arc::clone(&tap);
+            std::thread::Builder::new()
+                .name("test-frames".to_owned())
+                .spawn(move || {
+                    let origin = Instant::now();
+                    for seq in 0..frames {
+                        tap.push_frame(origin, record(seq));
+                    }
+                })
+                .expect("frame thread")
+        };
+        let sample_producer = {
+            let tap = std::sync::Arc::clone(&tap);
+            std::thread::Builder::new()
+                .name("test-samples".to_owned())
+                .spawn(move || {
+                    for index in 0..samples {
+                        tap.push_sample(index as f32, index, 48_000, |_| 0);
+                    }
+                })
+                .expect("sample thread")
+        };
+        // The writer is late: it starts after the queues are full.
+        std::thread::sleep(Duration::from_millis(100));
+        let (mut seqs, mut values) = (Vec::new(), Vec::new());
+        while seqs.len() < frames as usize || values.len() < samples as usize {
+            while let Some(frame) = tap.frames.pop() {
+                seqs.push(frame.seq);
+            }
+            while let Some(value) = tap.samples.pop() {
+                values.push(value);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        frame_producer.join().expect("frame thread");
+        sample_producer.join().expect("sample thread");
+        assert_eq!(seqs, (0..frames).collect::<Vec<_>>());
+        assert!(values.iter().enumerate().all(|(k, &v)| v == k as f32));
+        assert_eq!(tap.dropped_frames.load(Ordering::Relaxed), 0);
+        assert_eq!(tap.dropped_samples.load(Ordering::Relaxed), 0);
+        assert!(
+            tap.waits.load(Ordering::Relaxed) >= 2,
+            "a frame and a sample waited"
+        );
+    }
+
+    /// FR-DATA-009, A4: a normal tap never waits. It drops the oldest
+    /// entry and counts it, and it counts no wait.
+    #[test]
+    fn fr_data_009_normal_tap_drops_the_oldest_and_does_not_wait() {
+        let tap = RecorderTap::default();
+        assert!(!tap.lossless);
+        let started = Instant::now();
+        for seq in 0..(FRAME_QUEUE as u64 + 5) {
+            tap.push_frame(started, record(seq));
+        }
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert_eq!(tap.dropped_frames.load(Ordering::Relaxed), 5);
+        assert_eq!(tap.waits.load(Ordering::Relaxed), 0);
+    }
+
+    /// FR-DATA-009 (design D3): a stop of the writer ends the wait of a
+    /// lossless push, so a stop cannot hang. The push then drops the
+    /// oldest entry and counts it (A10).
+    #[test]
+    fn fr_data_009_close_ends_a_lossless_wait() {
+        let tap = std::sync::Arc::new(RecorderTap::lossless());
+        let origin = Instant::now();
+        for seq in 0..FRAME_QUEUE as u64 {
+            tap.push_frame(origin, record(seq));
+        }
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let pusher = {
+            let (tap, done) = (std::sync::Arc::clone(&tap), std::sync::Arc::clone(&done));
+            std::thread::Builder::new()
+                .name("test-pusher".to_owned())
+                .spawn(move || {
+                    tap.push_frame(origin, record(FRAME_QUEUE as u64));
+                    done.store(true, Ordering::Release);
+                })
+                .expect("pusher thread")
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!done.load(Ordering::Acquire), "the push waits for space");
+        tap.close();
+        pusher.join().expect("pusher");
+        assert!(done.load(Ordering::Acquire));
+        assert_eq!(tap.dropped_frames.load(Ordering::Relaxed), 1);
+    }
+
+    /// FR-DATA-009 (design D4): a lossless recording ends when the newest
+    /// frame is at or after the end of the duration and the audio covers
+    /// it.
+    #[test]
+    fn fr_data_009_lossless_recording_ends_on_the_data() {
+        let end = 15_000_000;
+        assert!(!data_reached_end(None, Some(end), end));
+        assert!(!data_reached_end(Some(end), None, end));
+        assert!(!data_reached_end(Some(end - 1), Some(end + 1), end));
+        assert!(!data_reached_end(Some(end + 1), Some(end - 1), end));
+        assert!(data_reached_end(Some(end), Some(end), end));
+        assert!(data_reached_end(Some(end + 10_000), Some(end + 5_000), end));
+        assert_eq!(
+            safety_limit(Duration::from_secs(15)),
+            Duration::from_secs(180)
+        );
+
+        // The tap gives the newest frame time and the audio end on the
+        // session clock. Session time 0 is `base`.
+        let base = Instant::now();
+        let session_of = move |at: Instant| {
+            i64::try_from(at.saturating_duration_since(base).as_micros()).unwrap_or(i64::MAX)
+        };
+        let tap = RecorderTap::lossless();
+        assert_eq!(tap.newest_frame_session_us(session_of), None);
+        assert_eq!(tap.audio_until_session_us(|us| us), None);
+        for seq in 0..3 {
+            tap.push_frame(base, record(seq));
+        }
+        for index in 0..4_800 {
+            tap.push_sample(0.0, index, 48_000, |_| 1_000);
+        }
+        assert_eq!(tap.newest_frame_session_us(session_of), Some(20_000));
+        assert_eq!(tap.audio_until_session_us(|us| us + 5), Some(101_005));
+    }
+
+    /// FR-DATA-009 (design D4): the writer of a lossless recording stops on
+    /// the data, also before the duration on the wall clock. A recording
+    /// that does not reach the end before the safety limit is not
+    /// complete, and the manifest names the reason.
+    #[test]
+    fn fr_data_009_lossless_writer_stops_on_the_data_or_the_safety_limit() {
+        let base = Instant::now();
+        let session_of = move |at: Instant| {
+            i64::try_from(at.saturating_duration_since(base).as_micros()).unwrap_or(i64::MAX)
+        };
+        let run = |frames: u64, limit: Duration| {
+            let folder =
+                std::env::temp_dir().join(format!("oosst-record-{}", uuid::Uuid::now_v7()));
+            let tap = RecorderTap::lossless();
+            for seq in 0..frames {
+                tap.push_frame(base, record(seq));
+            }
+            // 2 s of audio: more than the frames cover.
+            for index in 0..96_000 {
+                tap.push_sample(0.0, index, 48_000, |_| 0);
+            }
+            let started = Instant::now();
+            let manifest = write_dataset_until(
+                &tap,
+                &folder,
+                Duration::from_millis(300),
+                limit,
+                &RecordingInfo::default(),
+                |us| us,
+                session_of,
+            )
+            .expect("dataset");
+            let elapsed = started.elapsed();
+            let _ = std::fs::remove_dir_all(&folder);
+            assert!(
+                tap.closed.load(Ordering::Acquire),
+                "the writer closes the tap"
+            );
+            (manifest, elapsed)
+        };
+        // The frames reach 1 s and the audio 2 s: past the end of the
+        // 300 ms duration, so the writer does not wait for the wall clock.
+        // The audio ends at the last frame.
+        let (manifest, elapsed) = run(101, Duration::from_secs(30));
+        assert!(elapsed < Duration::from_millis(250), "{elapsed:?}");
+        assert!(manifest.complete);
+        assert_eq!(manifest.frames, 101);
+        assert_eq!(manifest.audio["samples"], 48_001);
+        assert_eq!(manifest.notes, "");
+        // The frames end at 50 ms: the safety limit ends the recording.
+        let (manifest, elapsed) = run(6, Duration::from_millis(400));
+        assert!(elapsed >= Duration::from_millis(400), "{elapsed:?}");
+        assert!(!manifest.complete);
+        assert_eq!(manifest.frames, 6);
+        assert_eq!(manifest.audio["samples"], 2_401);
+        assert_eq!(manifest.notes, SAFETY_LIMIT_REASON);
+        assert_eq!(samples_until(-5, 48_000), 0);
+        assert_eq!(samples_until(0, 48_000), 1);
     }
 
     #[test]
