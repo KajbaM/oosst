@@ -30,7 +30,8 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 - [ ] 4.1 Run the actor load test (1.1) after the fixes. Verify: at 900 shots each step is at most 2 × its p50 at 100 shots (the NFR-REL-002 scenario); write the before and after table into the task notes and into `openspec/GAPS.md` ("Soak").
 - [ ] 4.2 Run the 2 h soak with glibc on the idle development host, with `input-view`. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
 - [x] 4.3 Update docs/19 §2.7 (the actor load test and the latency stages). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
-- [ ] 4.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
+- [x] 4.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
+  - Result (2026-12-11, the top of the stack with `nightly-soak-fps`): all passed; e2e 176 passed, 2 skipped. The Nightly soak at 100 fps on the merged stack passed (`ci-release-process` task 2.2).
 
 ## Task notes
 

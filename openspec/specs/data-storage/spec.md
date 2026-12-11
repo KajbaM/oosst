@@ -23,7 +23,7 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §4 · Origin: `docs/archive/04-f
 - **THEN** a transactional migration adds calibration_profile, calibration_version and calibration_event, and the migration test passes on the previous-version fixture
 
 ### Requirement: FR-DATA-002 Continuous persistence
-The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms).
+The station SHALL commit each accepted shot with its trace before it publishes the shot, and SHALL write the open stream chunk at least every `storage.stream_flush_ms` (default 1000 ms). Without a state change, a periodic write SHALL store only the chunks and the duration, and the full snapshot SHALL follow at least every 10 × `storage.stream_flush_ms`.
 
 Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -38,6 +38,14 @@ Priority: M (Must) · Milestone: M4 · Ref: 16 §1 · Origin: `docs/archive/04-f
 #### Scenario: Storage failure
 - **WHEN** the library refuses the write of a new shot
 - **THEN** the command fails with "History write failed", the session goes to `paused`, and the station publishes no `shot.created` for the shot
+
+#### Scenario: Periodic write without a change
+- **WHEN** a running camera session has 900 shots, and no shot, edit or lifecycle change occurs during 20 periodic writes
+- **THEN** each of the 20 writes stores the new stream chunks, `duration_us` and `updated_utc`, and the station writes `snapshot_json` in 2 of the 20 writes
+
+#### Scenario: Recovered session after a quiet period
+- **WHEN** the station process is killed with SIGKILL 9 s after the last shot of a running session, and the station starts again
+- **THEN** the session is `recovered` with all its published shots, its `duration_us` is at most 1 s less than the session time of the last published sample, and its snapshot is at most 10 s older than that sample
 
 ### Requirement: FR-DATA-003 Stream kinds aim.v1, audio.env.v1 and sys.perf.v1 stored in chunks
 The station SHALL store the `aim.v1`, `audio.env.v1` and `sys.perf.v1` streams of a session as `stream_chunk` rows in the binary chunk format of docs/16 §5, each chunk shorter than 1 s.

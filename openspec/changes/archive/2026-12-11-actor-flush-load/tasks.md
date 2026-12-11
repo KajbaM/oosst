@@ -24,9 +24,12 @@ The change has three stacked pull requests, each at or below about 800 changed l
 
 Not in this change (2026-12-08): the kept samples are most of the live heap growth, but the live heap grows by only about 2.5 MB in 1000 s, and the allocator keeps most of the resident memory growth (`openspec/GAPS.md`, "Soak"). A later change can do this group.
 
-- [ ] 4.1 Write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch`: a session of 50 shots gives bit-equal patch values with the compact and the full samples. Check if the 0.5 s margin is necessary, and add a test for the window edge. If 1.2 shows less than 25 %, write that in design D4 and tick 4.1 to 4.3 without the change.
-- [ ] 4.2 Add the compact sample type (core, one implementation, A2) and use it in `shot_points`. Verify: 4.1 passes; the existing test `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` passes with its capacity check.
-- [ ] 4.3 Run 1.1 again and write the bytes of `shot_points` for each shot. Verify: the GAPS entry has the before and after values.
+- [x] 4.1 Write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch`: a session of 50 shots gives bit-equal patch values with the compact and the full samples. Check if the 0.5 s margin is necessary, and add a test for the window edge. If 1.2 shows less than 25 %, write that in design D4 and tick 4.1 to 4.3 without the change.
+  - Done in `shot-work-flat` task 3.5 (2026-12-11, PR #91, merged): core `KeptSamples` and `KeptPoint`, the tests `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` and `nfr_rel_002_kept_samples_include_both_window_edges`. The 0.5 s margin is necessary (without it 96 of 200 centre metric sets change).
+- [x] 4.2 Add the compact sample type (core, one implementation, A2) and use it in `shot_points`. Verify: 4.1 passes; the existing test `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` passes with its capacity check.
+  - Done in `shot-work-flat` task 3.5; `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` passes with its capacity check.
+- [x] 4.3 Run 1.1 again and write the bytes of `shot_points` for each shot. Verify: the GAPS entry has the before and after values.
+  - Done in `shot-work-flat` task 3.5: `shot_points` is 8390 bytes for each shot at 900 shots (7.6 MB), before 13984 bytes (12.6 MB). `openspec/GAPS.md` ("Soak") has the values.
 
 ## 5. Verification
 
