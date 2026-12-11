@@ -9,10 +9,14 @@
 A small camera on your pistol or rifle sees the target. OOSST draws your aiming trace live, detects the shot from its sound, scores it, and lets you replay and analyse every shot. Dry fire at home or live fire on the range, without internet.
 
 [![Licence: AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-8ed35b?style=flat-square&labelColor=171b19)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/KajbaM/oosst/ci.yml?branch=main&style=flat-square&label=CI&labelColor=171b19)](https://github.com/KajbaM/oosst/actions/workflows/ci.yml)
+[![Nightly](https://img.shields.io/github/actions/workflow/status/KajbaM/oosst/nightly.yml?branch=main&style=flat-square&label=nightly&labelColor=171b19)](https://github.com/KajbaM/oosst/actions/workflows/nightly.yml)
+[![Release](https://img.shields.io/github/v/release/KajbaM/oosst?include_prereleases&style=flat-square&label=release&color=8ed35b&labelColor=171b19)](https://github.com/KajbaM/oosst/releases)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-8ed35b?style=flat-square&labelColor=171b19)](docs/user/install/linux.md)
+[![Platform: Windows (experimental)](https://img.shields.io/badge/platform-Windows%20%28experimental%29-e0b84a?style=flat-square&labelColor=171b19)](docs/user/install/windows.md)
 [![Works offline](https://img.shields.io/badge/works-offline-8ed35b?style=flat-square&labelColor=171b19)](docs/user/safety.md)
 
-[**Install**](docs/user/install/linux.md) · [**Quick start**](docs/user/quick-start.md) · [**User guide**](docs/user/index.md) · [**FAQ**](docs/user/faq.md) · [**Support OOSST**](#support-oosst)
+**Install:** [**Linux**](docs/user/install/linux.md) · [**Windows**](docs/user/install/windows.md) · [**Quick start**](docs/user/quick-start.md) · [**User guide**](docs/user/index.md) · [**FAQ**](docs/user/faq.md) · [**Support OOSST**](#support-oosst)
 
 <br>
 
@@ -34,7 +38,7 @@ A small camera on your pistol or rifle sees the target. OOSST draws your aiming 
 
 ## Get started
 
-1. [Install OOSST on Linux](docs/user/install/linux.md). For Windows there is an [experimental zip](docs/user/install/windows.md) with the simulator only; cameras do not work on Windows yet.
+1. Install OOSST on [Linux](docs/user/install/linux.md) or on [Windows](docs/user/install/windows.md). The Windows build is experimental: it has an installer (`.msi`) and a portable zip, and it works with a USB camera and a microphone. We tested it on Windows 10 only.
 2. Do the [quick start](docs/user/quick-start.md): your first scored shot in 10 steps, with the built-in simulator. You do not need a camera for it.
 3. Read the [user guide](docs/user/index.md). For problems, see [troubleshooting](docs/user/troubleshooting.md) and the [FAQ](docs/user/faq.md).
 
@@ -52,7 +56,7 @@ You can also help when you [report a bug](docs/user/faq.md#i-found-a-bug-what-do
 
 ## Status
 
-Version 0.8.0 is the first public release. It runs on Linux. The Windows zip is experimental: it runs the simulator, and cameras do not work on Windows yet. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
+Version 0.8.0 is the first public release. It runs on Linux. Its Windows zip runs only the simulator. The next release adds the Windows installer and cameras and microphones on Windows (experimental). The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
 
 ## For developers
 
