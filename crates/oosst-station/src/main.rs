@@ -129,21 +129,25 @@ impl ServerEvent {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CameraControlRequest {
     value: Value,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CameraSelectionRequest {
     device_id: String,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ScaleLockRequest {
     target_id: String,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ZeroCalibrationRequest {
     target_id: String,
     zero_x_mm: f64,
@@ -690,18 +694,34 @@ async fn shut_down(commands: &mpsc::Sender<Command>) {
 /// (`POST /api/v1/history/import`) has a larger limit.
 pub(crate) const API_BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// Gives a 413 answer the error body of docs/17 §4 (NFR-SEC-003). The body
-/// limit of axum answers with plain text.
-async fn too_large_as_json(response: Response) -> Response {
-    if response.status() != StatusCode::PAYLOAD_TOO_LARGE {
-        return response;
+/// The longest text of a 422 rejection that the station copies into the
+/// error message. A serde message is short; a longer text is cut.
+const REJECTION_TEXT_LIMIT: usize = 4 * 1024;
+
+/// Gives the body rejections of axum the error body of docs/17 §4
+/// (NFR-SEC-003). axum answers them with plain text:
+/// - 413 (the body limit) becomes 413 `too_large`.
+/// - 422 (the JSON body does not match the type of the route, for example
+///   an unknown field) becomes 400 `invalid_args` with the serde message.
+///   No handler of the station answers 422 itself.
+async fn body_errors_as_json(response: Response) -> Response {
+    match response.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => shooters_api::ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "the request body is larger than the limit of this route",
+        )
+        .into_response(),
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            let text = axum::body::to_bytes(response.into_body(), REJECTION_TEXT_LIMIT)
+                .await
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_else(|_| "the request body does not match this route".to_owned());
+            shooters_api::ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", text)
+                .into_response()
+        }
+        _ => response,
     }
-    shooters_api::ApiError::new(
-        StatusCode::PAYLOAD_TOO_LARGE,
-        "too_large",
-        "the request body is larger than the limit of this route",
-    )
-    .into_response()
 }
 
 /// The station HTTP router behind the Origin/Host guard (FR-NET-009) and
@@ -985,7 +1005,7 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             access::check,
         ))
         .layer(axum::extract::DefaultBodyLimit::max(API_BODY_LIMIT))
-        .layer(axum::middleware::map_response(too_large_as_json))
+        .layer(axum::middleware::map_response(body_errors_as_json))
         .layer(axum::middleware::from_fn_with_state(guard, security::guard))
         .with_state(state)
 }
@@ -1049,6 +1069,7 @@ async fn audio_stop(State(state): State<AppState>) -> Result<Json<Value>, Status
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ThresholdRequest {
     threshold_dbfs: f64,
 }
@@ -1088,6 +1109,7 @@ async fn patch_app_settings(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PresetRequest {
     preset: oosst_core::settings::AudioPreset,
 }
@@ -1156,6 +1178,7 @@ async fn audio_snippet(State(state): State<AppState>, Path(id): Path<u64>) -> Re
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct FingerprintRequest {
     fire_mode: oosst_core::audio::FireMode,
     n_shots: usize,
@@ -2021,6 +2044,44 @@ async fn audio_step(
 mod tests {
     use super::*;
     use session_actor::{run_actor, NewSessionSpec};
+
+    /// Parses `valid`, then the same body with one more field. The first
+    /// parse must pass and the second must fail.
+    fn refuses_extra_field<T: serde::de::DeserializeOwned>(valid: &str) {
+        assert!(
+            serde_json::from_str::<T>(valid).is_ok(),
+            "valid body: {valid}"
+        );
+        let extra = format!("{},\"unknown_field\":1}}", valid.trim_end_matches('}'));
+        assert!(
+            serde_json::from_str::<T>(&extra).is_err(),
+            "extra field: {extra}"
+        );
+    }
+
+    /// NFR-SEC-003, A10: a request body with an unknown field gives 400,
+    /// so the station does not ignore a misspelled field.
+    #[test]
+    fn nfr_sec_003_request_bodies_refuse_unknown_fields() {
+        refuses_extra_field::<data_api::RestoreRequest>(r#"{"name":"a.sqlite"}"#);
+        refuses_extra_field::<data_api::DeleteRequest>(r#"{"confirm":"DELETE"}"#);
+        refuses_extra_field::<equipment_api::CurrentRequest>(r#"{"id":"p1"}"#);
+        refuses_extra_field::<session_api::CorrectShotRequest>(r#"{"x_mm":1.0,"y_mm":2.0}"#);
+        refuses_extra_field::<session_api::NewSessionRequest>(r#"{"title":"T"}"#);
+        refuses_extra_field::<session_api::ActionRequest>(r#"{"name":"sim.shot"}"#);
+        refuses_extra_field::<zero::ZeroRequest>(
+            r#"{"change":{"kind":"set","x_mm":0.0,"y_mm":0.0}}"#,
+        );
+        refuses_extra_field::<ThresholdRequest>(r#"{"threshold_dbfs":-20.0}"#);
+        refuses_extra_field::<PresetRequest>(r#"{"preset":"standard"}"#);
+        refuses_extra_field::<FingerprintRequest>(r#"{"fire_mode":"dry","n_shots":5}"#);
+        refuses_extra_field::<CameraControlRequest>(r#"{"value":1}"#);
+        refuses_extra_field::<CameraSelectionRequest>(r#"{"device_id":"cam0"}"#);
+        refuses_extra_field::<ScaleLockRequest>(r#"{"target_id":"t"}"#);
+        refuses_extra_field::<ZeroCalibrationRequest>(
+            r#"{"target_id":"t","zero_x_mm":0.0,"zero_y_mm":0.0}"#,
+        );
+    }
 
     /// A client route gets `index.html` as HTML, not as a download.
     #[test]
