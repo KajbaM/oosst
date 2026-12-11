@@ -1240,7 +1240,8 @@ impl Worker {
         queues: &WorkerQueues,
         sample: &AudioSample,
     ) -> Result<(), String> {
-        // `record-raw` (FR-DATA-009): the bounded tap never waits (A4).
+        // `record-raw` (FR-DATA-009): the bounded tap never waits (A4),
+        // except in a lossless recording of the simulated devices.
         if let Some(tap) = queues.recorder.load().as_ref() {
             let processor = &self.processor;
             tap.push_sample(
@@ -1340,9 +1341,9 @@ impl PeriodSink {
         self.samples.capacity() - self.samples.len()
     }
 
-    /// The dataset microphone of `replay` (FR-DATA-009) waits until the
-    /// rings have space for a period of `samples`, in steps of 1 ms, while
-    /// the capture runs. The audio callback of a real microphone never
+    /// The dataset microphone of `replay` and the simulated microphone in
+    /// record mode (FR-DATA-009) wait until the rings have space for a
+    /// period of `samples`, in steps of 1 ms, while the capture runs. The audio callback of a real microphone never
     /// calls it (A4).
     fn wait_for_space(&self, samples: usize) {
         while (self.free_samples() < samples || self.periods.is_full())
@@ -1520,10 +1521,11 @@ fn capture(
                 "reason": "selected",
             }));
             let lost_run = Arc::clone(run);
-            // The dataset microphone of `replay` drops no sample
-            // (FR-DATA-009); the scenario microphone behaves like a real
-            // one.
-            let lossless = simulator.playback.is_some();
+            // The dataset microphone of `replay` and the microphone in the
+            // record mode of `record-raw --simulate` drop no sample
+            // (FR-DATA-009); the scenario microphone of a live session
+            // behaves like a real one.
+            let lossless = simulator.lossless();
             Some(crate::sim::microphone::start(
                 simulator,
                 move |values, first_at| {

@@ -14,6 +14,10 @@
 //! - USB bandwidth (`camera.usb_speed_mbps`): a mode above the budget does
 //!   not start, as the V4L2 driver refuses it with `ENOSPC` (FR-CAP-002).
 //!
+//! In the record mode of `record-raw --simulate` (FR-DATA-009) the sensor
+//! does not skip a late frame: it delivers each frame of the scenario in
+//! order, and the capture loop waits for the vision thread.
+//!
 //! The sensor keeps the frame clock on its own thread, as camera hardware
 //! does. Render workers make the frames of the next indices ahead of their
 //! time (`render_ahead`, `replay-determinism` design D8), because one
@@ -258,10 +262,11 @@ impl FrameSource for SimCamera {
         Some(self.simulator.scenario_us(origin))
     }
 
-    /// The dataset camera of `replay` drops no frame (FR-DATA-009). The
-    /// scenario camera behaves like a real camera.
+    /// The dataset camera of `replay` and the camera in record mode drop no
+    /// frame (FR-DATA-009). The scenario camera of a live session behaves
+    /// like a real camera.
     fn lossless(&self) -> bool {
-        self.simulator.playback.is_some()
+        self.simulator.lossless()
     }
 }
 
@@ -287,8 +292,9 @@ impl SimSensor {
             let now = std::time::Instant::now();
             if due > now {
                 std::thread::sleep(due - now);
-            } else if simulator.scenario_us(now) - t_us
-                > LATE_FRAMES * step as i64 * libm::round(scenario.frame_period_us()) as i64
+            } else if !simulator.record_mode()
+                && simulator.scenario_us(now) - t_us
+                    > LATE_FRAMES * step as i64 * libm::round(scenario.frame_period_us()) as i64
             {
                 // The thread fell behind: skip to the current frame. The
                 // sequence jump shows as driver drops (A10).
@@ -321,6 +327,9 @@ impl SimSensor {
                 0
             };
             let bytes = self.rendered(&simulator, index, step)?;
+            // The frame arrives at its scenario time, also when it is late
+            // in record mode: the frame time then does not fall back to a
+            // late arrival (FR-DATA-009).
             let mut arrived_at = simulator.instant_at(t_us + jitter_us);
             if let Some(last) = self.last_arrival {
                 arrived_at = arrived_at.max(last + std::time::Duration::from_micros(1));
@@ -399,6 +408,78 @@ impl SimSensor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ACCURACY: &str = include_str!("../../../../testdata/scenarios/accuracy_ap10.json");
+
+    /// A sensor at scenario frame `next_index` of the scenario camera.
+    fn sensor(simulator: &Arc<SimDevices>, next_index: u64) -> SimSensor {
+        let [width, height] = simulator.scenario.resolution;
+        SimSensor {
+            simulator: Arc::clone(simulator),
+            width,
+            height,
+            divider: 1,
+            next_index,
+            sequence: 0,
+            last_arrival: None,
+            stop: Arc::new(AtomicBool::new(false)),
+            ahead: None,
+        }
+    }
+
+    /// Devices of the accuracy scenario (no drops, no jitter) and the frame
+    /// index that is 10 frames late.
+    fn ten_frames_late(record: bool) -> (Arc<SimDevices>, u64) {
+        let path = std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/scenarios/accuracy_ap10.json"
+        ));
+        let simulator = if record {
+            SimDevices::load_recording(&path)
+        } else {
+            let scenario =
+                oosst_core::simulator::scenario::Scenario::from_json(ACCURACY).expect("scenario");
+            SimDevices::new(scenario, path)
+        }
+        .expect("devices");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let current = frame_index_at(simulator.scenario.fps, simulator.now_us());
+        (simulator, current - 10)
+    }
+
+    /// FR-DATA-009 (design D2 of `lossless-record-simulator`): in record
+    /// mode a sensor that is 10 frames late delivers each index in order,
+    /// at its scenario time, and counts no late frame.
+    #[test]
+    fn fr_data_009_record_mode_sensor_delivers_each_late_frame() {
+        let (simulator, late) = ten_frames_late(true);
+        let mut sensor = sensor(&simulator, late);
+        for k in 0..=10_u64 {
+            let frame = sensor.next_frame().expect("frame");
+            let t_us = frame_time_us(simulator.scenario.fps, late + k);
+            assert_eq!(u64::from(frame.sequence), k);
+            assert_eq!(frame.stamp.map(|stamp| stamp.t_us), Some(t_us));
+            assert_eq!(frame.arrived_at, simulator.instant_at(t_us));
+        }
+        assert_eq!(simulator.stats.frames_late.load(Ordering::Relaxed), 0);
+        assert_eq!(simulator.stats.frames_delivered.load(Ordering::Relaxed), 11);
+    }
+
+    /// FR-CAP-011, A4: without record mode the late sensor still skips to
+    /// the current frame and counts the skipped frames.
+    #[test]
+    fn fr_cap_011_live_sensor_skips_late_frames_and_counts_them() {
+        let (simulator, late) = ten_frames_late(false);
+        let mut sensor = sensor(&simulator, late);
+        let frame = sensor.next_frame().expect("frame");
+        let skipped = simulator.stats.frames_late.load(Ordering::Relaxed);
+        assert!(skipped >= 10, "{skipped} late frames");
+        assert_eq!(u64::from(frame.sequence), skipped);
+        assert!(
+            frame.stamp.map_or(0, |stamp| stamp.t_us)
+                >= frame_time_us(simulator.scenario.fps, late + 10)
+        );
+    }
 
     #[test]
     fn fr_cap_011_frame_times_follow_the_scenario_rate() {
