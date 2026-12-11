@@ -6,6 +6,11 @@
 //! audio service then runs the same worker as for a real microphone: the
 //! clock model, the onset detector and the snippets.
 //!
+//! In the record mode of `record-raw --simulate` (FR-DATA-009) the camera
+//! clock paces the microphone too: a period does not start after the newest
+//! frame of the simulated camera, so the audio does not run ahead of a slow
+//! vision thread. A live session never waits for the camera (A4).
+//!
 //! Faults: during an `audio_dropout` window the periods are lost (the
 //! service's sample index does not advance, like a real overrun). After a
 //! `clock_jump` the host instants of the periods jump, so the clock model
@@ -114,8 +119,16 @@ pub fn start(
             }) {
                 return;
             }
-            mic.fill(&mut block);
+            // Record mode (FR-DATA-009, design D7): the audio does not run
+            // ahead of the frames that the camera delivered.
             let first_us = libm::round(mic.us_at_sample(first)) as i64;
+            while !simulator.audio_may_start(first_us) {
+                if stopped.load(Ordering::Acquire) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            mic.fill(&mut block);
             if in_fault(&events, first_us, FaultDevice::MicrophoneLink) {
                 simulator
                     .stats
@@ -179,5 +192,115 @@ fn play_dataset(
             .fetch_add(1, Ordering::Relaxed);
         deliver(&block, simulator.instant_at(libm::round(first_us) as i64));
         playback.note_audio_until(libm::ceil(end_us) as i64);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    const ACCURACY: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/scenarios/accuracy_ap10.json"
+    );
+
+    /// The duration of one period at the 48 kHz rate of the scenario, µs.
+    const PERIOD_US: i64 = PERIOD as i64 * 1_000_000 / 48_000;
+
+    /// Starts the microphone and collects the scenario time of the first
+    /// sample of each period.
+    fn collect(simulator: &Arc<SimDevices>) -> (SimMicrophone, Arc<Mutex<Vec<i64>>>) {
+        let firsts = Arc::new(Mutex::new(Vec::new()));
+        let (sink, clock) = (Arc::clone(&firsts), Arc::clone(simulator));
+        let microphone = start(
+            Arc::clone(simulator),
+            move |_, first_at| {
+                sink.lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(clock.scenario_us(first_at));
+            },
+            |_| {},
+        )
+        .expect("microphone");
+        (microphone, firsts)
+    }
+
+    fn newest(firsts: &Mutex<Vec<i64>>) -> i64 {
+        firsts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(i64::MIN)
+    }
+
+    /// FR-DATA-009 (design D7 of `lossless-record-simulator`): in record
+    /// mode the microphone delivers no audio after the newest frame of the
+    /// camera plus one period. Without a camera it runs in real time.
+    #[test]
+    fn fr_data_009_record_mode_microphone_follows_the_camera_clock() {
+        let simulator = SimDevices::load_recording(&PathBuf::from(ACCURACY)).expect("devices");
+        let first_gate = simulator.now_us() + 50_000;
+        simulator.note_camera_frame(first_gate);
+        let (microphone, firsts) = collect(&simulator);
+        std::thread::sleep(Duration::from_millis(300));
+        let reached = newest(&firsts);
+        assert!(reached <= first_gate, "{reached} after {first_gate}");
+        assert!(
+            reached > first_gate - 2 * PERIOD_US,
+            "{reached} before {first_gate}"
+        );
+
+        let second_gate = simulator.now_us() + 100_000;
+        simulator.note_camera_frame(second_gate);
+        std::thread::sleep(Duration::from_millis(300));
+        let reached = newest(&firsts);
+        assert!(reached <= second_gate, "{reached} after {second_gate}");
+        assert!(
+            reached > second_gate - 2 * PERIOD_US,
+            "{reached} before {second_gate}"
+        );
+
+        // The camera closed: the microphone runs in real time again.
+        simulator.clear_camera_clock();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(newest(&firsts) > second_gate + 100_000);
+        drop(microphone);
+    }
+
+    /// FR-CAP-011, A4: the microphone of a live session does not wait for
+    /// the camera clock.
+    #[test]
+    fn fr_cap_011_live_microphone_does_not_wait_for_the_camera() {
+        let scenario = oosst_core::simulator::scenario::Scenario::from_json(
+            &std::fs::read_to_string(ACCURACY).expect("scenario file"),
+        )
+        .expect("scenario");
+        let simulator = SimDevices::new(scenario, PathBuf::from(ACCURACY)).expect("devices");
+        let gate = simulator.now_us() + 50_000;
+        simulator.note_camera_frame(gate);
+        let (microphone, firsts) = collect(&simulator);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(newest(&firsts) > gate + 100_000);
+        drop(microphone);
+    }
+
+    /// FR-DATA-009: the dataset microphone of `replay` does not wait for
+    /// the camera clock.
+    #[test]
+    fn fr_data_009_replay_microphone_does_not_wait_for_the_camera() {
+        let folder = crate::sim::tests::dataset_folder();
+        let simulator = SimDevices::from_dataset(&folder).expect("devices");
+        let _ = std::fs::remove_dir_all(&folder);
+        let gate = simulator.now_us() + 50_000;
+        simulator.note_camera_frame(gate);
+        let (microphone, firsts) = collect(&simulator);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(newest(&firsts) > gate + 100_000);
+        drop(microphone);
     }
 }
