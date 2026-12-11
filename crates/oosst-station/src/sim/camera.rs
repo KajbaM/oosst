@@ -175,6 +175,8 @@ impl Drop for SimCamera {
                 tracing::warn!("The simulated camera thread stopped with a panic");
             }
         }
+        // No camera runs: the record mode microphone runs in real time.
+        self.simulator.clear_camera_clock();
     }
 }
 
@@ -319,6 +321,7 @@ impl SimSensor {
             let (drop_draw, jitter_draw) = frame_draws(scenario.seed, index);
             if drop_draw < scenario.camera.drop_probability {
                 stats.frames_dropped.fetch_add(1, Ordering::Relaxed);
+                simulator.note_camera_frame(t_us);
                 continue;
             }
             let jitter_us = if scenario.camera.jitter_us > 0.0 {
@@ -336,6 +339,8 @@ impl SimSensor {
             }
             self.last_arrival = Some(arrived_at);
             stats.frames_delivered.fetch_add(1, Ordering::Relaxed);
+            // The camera clock of the record mode microphone (design D7).
+            simulator.note_camera_frame(t_us);
             return Ok(RawFrame {
                 bytes,
                 sequence,
@@ -463,6 +468,23 @@ mod tests {
         }
         assert_eq!(simulator.stats.frames_late.load(Ordering::Relaxed), 0);
         assert_eq!(simulator.stats.frames_delivered.load(Ordering::Relaxed), 11);
+        // The camera clock is at the newest delivered frame (design D7).
+        assert_eq!(
+            simulator.camera_clock_us(),
+            Some(frame_time_us(simulator.scenario.fps, late + 10))
+        );
+    }
+
+    /// FR-DATA-009 (design D7): a closed camera clears the camera clock.
+    #[test]
+    fn fr_data_009_closed_camera_clears_the_camera_clock() {
+        let (simulator, _) = ten_frames_late(true);
+        let mut source = open(&simulator, &simulator.mode()).expect("open");
+        let frame = source.next_frame().expect("frame");
+        // The sensor can be up to its queue ahead of the capture thread.
+        assert!(simulator.camera_clock_us() >= frame.stamp.map(|stamp| stamp.t_us));
+        drop(source);
+        assert_eq!(simulator.camera_clock_us(), None);
     }
 
     /// FR-CAP-011, A4: without record mode the late sensor still skips to
