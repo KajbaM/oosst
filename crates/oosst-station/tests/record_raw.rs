@@ -158,9 +158,17 @@ fn fr_data_009_simulated_recording_with_a_slow_pipeline_loses_no_data() {
     let rate = manifest["audio_rate"].as_u64().unwrap_or(0);
     let samples = manifest["audio"]["samples"].as_u64().unwrap_or(0);
     assert!(rate > 0, "{manifest}");
+    let audio_s = samples as f64 / rate as f64;
+    assert!(audio_s >= 15.0, "{summary}: {manifest}");
+    // The camera clock paces the simulated microphone (design D7), so the
+    // audio does not run ahead of the frames. Between the sensor and the
+    // recorder tap the pipeline holds about 6 frames (60 ms) at each end,
+    // and the audio can be one period (5.3 ms) after the newest frame, so
+    // the two spans agree within 0.1 s.
+    let frame_s = (last - first) as f64 / 1e6;
     assert!(
-        samples as f64 / rate as f64 >= 15.0,
-        "{summary}: {manifest}"
+        (audio_s - frame_s).abs() <= 0.1,
+        "{audio_s} s of audio for {frame_s} s of frames; {summary}"
     );
 
     // A replay of the dataset gives the shots of `truth.json` within the

@@ -35,7 +35,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 
 #### Scenario: Simulated recording with a slow pipeline
 - **WHEN** `record-raw --simulate` records a 15 s scenario with a vision delay of 30 ms per frame (`OOSST_REPLAY_VISION_DELAY_US=30000`, `crates/oosst-station/tests/record_raw.rs`)
-- **THEN** the manifest has `complete` true, the dataset has each frame of the scenario that the scenario does not drop itself (`camera.drop_probability`), the audio covers the whole duration, the simulated camera reports 0 late frames, and a replay of the dataset gives the shots of `truth.json` within the docs/19 §3.3 tolerances
+- **THEN** the manifest has `complete` true, the dataset has each frame of the scenario that the scenario does not drop itself (`camera.drop_probability`), the audio covers the whole duration and the span of the frames within 0.1 s, the simulated camera reports 0 late frames, and a replay of the dataset gives the shots of `truth.json` within the docs/19 §3.3 tolerances
 
 #### Scenario: Simulated recording that hits the safety limit
 - **WHEN** a lossless recording does not reach the end of its duration within 10 × the duration plus 30 s

@@ -1480,6 +1480,13 @@ fn capture(
         samples: Arc::clone(&samples),
         periods: Arc::clone(&periods),
     };
+    // The simulated microphone in record mode waits for the camera clock,
+    // so a slow vision thread can stop its audio for more than the watchdog
+    // time (FR-DATA-009, design D7 of `lossless-record-simulator`). It
+    // reports its own disconnect faults, so the watchdog does not apply.
+    let watchdog = !simulator
+        .as_ref()
+        .is_some_and(|simulator| simulator.record_mode());
     // Simulator mode has only the simulated microphone (FR-CAP-011).
     let simulated = match simulator {
         Some(simulator) if run.config.device_id == crate::sim::MICROPHONE_ID => Some(simulator),
@@ -1541,7 +1548,7 @@ fn capture(
     };
     run.opened.store(true, Ordering::Release);
     let _ = ready.send(Ok(()));
-    let result = watch(run, queues, link, &samples, &periods, &mut worker);
+    let result = watch(run, queues, link, &samples, &periods, &mut worker, watchdog);
     end_capture(run, link, result, move || {
         drop(simulated_input);
         drop(native);
@@ -1588,6 +1595,7 @@ fn watch(
     samples: &ArrayQueue<AudioSample>,
     periods: &ArrayQueue<(u64, i64)>,
     worker: &mut Worker,
+    watchdog: bool,
 ) -> Result<(), String> {
     let opened_at = Instant::now();
     let mut seen = run.captured.load(Ordering::Relaxed);
@@ -1612,7 +1620,7 @@ fn watch(
                 Some(at) => (at, WATCHDOG),
                 None => (opened_at, FIRST_AUDIO_TIMEOUT),
             };
-            if now.saturating_duration_since(since) > limit {
+            if watchdog && now.saturating_duration_since(since) > limit {
                 return Err(format!(
                     "Microphone lost: no audio for {} ms",
                     limit.as_millis()
