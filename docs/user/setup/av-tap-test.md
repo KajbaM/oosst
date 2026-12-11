@@ -12,4 +12,4 @@ The sound reaches the computer a little earlier or later than the image. The tap
 
 ## Check
 
-The result shows the A/V offset in ms. Settings → microphone section shows the same value in **A/V offset (ms)**.
+The result shows the A/V offset in ms. Settings → **Sound** shows the same value in **A/V offset (ms)**.

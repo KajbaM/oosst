@@ -42,6 +42,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `live.signals` | Signal choice of this client: `play`, `visual` or `mute` (`12` §3.3) | `display.signals`; null gives `play` for the `owner` and `visual` for a `coach` or a `viewer` |
 | `preview.max_fps`, `preview.max_width` | Preview limits of this browser: frames per second and width in px of the camera preview. Settings → Camera has the controls below the preview. A change opens a new preview stream (`08` §8.2). | `preview.max_fps`, `preview.max_width` |
 | `composite.center_mpi` | "Centre on MPI" of the composite: the drawing moves the group so its MPI is at the target centre (§6.3) | off |
+| `settings.group` | The last group of the Settings view: `camera`, `detection`, `calibration`, `sound`, `display`, `library` or `station` (§7) | `camera` |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
 
 The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
@@ -392,6 +393,28 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - A session without raw detections (for example a version-1 session) shows that only a zero correction is possible (**Adjust shot**). The apply button is disabled. The view shows the error message of the station for a 400 or 409 response.
 
 ## 7. Settings view
+
+*Implementation (2026-12-11, FR-SET-013, change `settings-layout`):* the Settings view shows its sections in seven groups, one group at a time. A vertical tab list at the left selects the group (`web/src/SettingsNav.tsx`, model `web/src/settingsGroups.ts`). The order is the setup order:
+
+| Group | Sections |
+|---|---|
+| Camera | Camera device (owner), Camera preview, Camera controls, Capture mode (owner), Devices |
+| Detection | Camera preview, Detection methods, Tracking and detection |
+| Calibration | Camera preview, Calibration (§7.4, §7.5) |
+| Sound | Microphone (§7.2) |
+| Scoring and display | Scoring and metrics, Trace behavior (§7.4) |
+| Library | Shooters, Equipment, Targets, Presets |
+| Station | Station settings, Network (owner), Data (owner), Settings file |
+
+- The page heading shows the group name and one help sentence. "Rescan devices" is in the heading of the Camera group.
+- The tab list is a WAI-ARIA `tablist` with `aria-orientation="vertical"`. Only the selected tab is in the Tab order. The arrow keys move to the next or the previous group and wrap; Home and End go to the first and the last group. The panel is one `tabpanel`.
+- The URL hash `#settings/<group>` shows the group. A link with the hash opens the Settings view at the group; a `hashchange` selects the group while the view shows. Leaving the view removes the hash, as for `#tools/<id>` (§9). The view setting `settings.group` (§1.1) keeps the last group.
+- "Open settings" of the readiness checklist (§3) opens the group that fixes the item: camera → Camera, microphone → Sound, calibration → Calibration, disk → Station. The camera and calibration banners open Camera and Calibration.
+- Only the selected group is mounted, except the camera preview band. The band is one element for Camera, Detection and Calibration, so the preview stream continues when the user changes between these groups. In the other groups the band is hidden and the stream stops.
+- In the Detection group, the detector parameters (D2 and D3, "D1 · threshold blob", "Tracking filter and camera format") are in a `<details>` part "Advanced parameters". It is closed at each mount (`21` Q-UX-3).
+- A generic settings form puts its fields in columns of at least 220 px.
+- Below 860 px width, the tab list is a row above the panel.
+- The Help link of the view opens the user guide page `use/settings`.
 
 ### 7.1 Devices → Camera
 - Device list with name, USB id and status. A **Mode** picker (format, resolution, fps) shows the estimated bandwidth and warns if USB 2.0 is insufficient.

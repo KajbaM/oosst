@@ -10,7 +10,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 ## Steps: camera
 
-1. Click **Settings** in the top bar. The Camera setup section is at the top.
+1. Click **Settings** in the top bar, then click the group **Camera** in the list at the left.
 2. In **Camera device**, select your camera. If it is not in the list, click **Rescan devices**.
 3. In **Capture mode**, select the mode with the highest frame rate (for example 640 × 480 at 100 fps), then click **Apply mode**.
 4. Click **Start preview**. The preview shows the camera image.
@@ -21,7 +21,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 ## Steps: microphone
 
-1. In Settings, go to the microphone section.
+1. In Settings, click the group **Sound**.
 2. In **Input device**, select the microphone. The camera microphone has the mark "camera microphone".
 3. Select the **Fire mode**: **dry** for dry fire, **air** for an air gun, or **cartridge** for a gun with cartridges.
 4. Click **Start capture**. The level meter moves when there is sound.
@@ -32,7 +32,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 - The preview shows a sharp black circle, and **Find target** has a high confidence.
 - Each dry-fire click shows one sound candidate, and the noise shows none.
-- The **Devices** section at the top of Settings shows a card for the camera and for the microphone. Each card says **Connected**.
+- The **Devices** section at the bottom of the **Camera** group shows a card for the camera and for the microphone. Each card says **Connected**.
 
 ![The Devices section in Settings](../images/setup-devices.png)
 

@@ -10,7 +10,7 @@
 | The banner "Camera lost" or "Microphone lost" shows. | The USB cable is loose, or the device stopped. | Connect the device again. OOSST connects it again automatically. If this takes long, pause the session. |
 | **Find target** finds no dark circle. | The image is too dark, too bright or not sharp, or the target is not in view. | Improve the light, turn the focus ring, aim at the target, and try again. |
 | The trace jumps or breaks often. | Low light, a low frame rate, or reflections on the target. | Use more light without glare, select a mode with a higher frame rate, and check the tracking quality in the footer. |
-| No shots are detected. | The sound does not go above the threshold, or the gun was not aiming at the target. | Lower **Threshold (dBFS)** in the microphone section. A shot counts only while the trace is on the target. |
+| No shots are detected. | The sound does not go above the threshold, or the gun was not aiming at the target. | Lower **Threshold (dBFS)** in Settings → **Sound**. A shot counts only while the trace is on the target. |
 | Shots are detected without a shot. | Noise from neighbours or handling goes above the threshold. | Raise the threshold, use a contact microphone, or select the correct **Fire mode**. |
 | All shots are off in one direction. | The zero is not correct. | Do the **MPI zero** step of the [calibration](setup/calibration.md), or use **Adjust last shot**. |
 | The shots are too far from the centre or too near it. | The scale is not correct, for example after a change of distance or lens. | Do the **Scale lock** step again. |

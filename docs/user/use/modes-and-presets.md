@@ -8,7 +8,7 @@ OOSST has the ISSF qualification and final modes for 10 m air pistol and air rif
 
 ## Make your own mode
 
-1. Open **Settings**, then the Presets section.
+1. Open **Settings**, then the group **Library**. The **Presets** section is in this group.
 2. Click **Copy** on a built-in mode and type a name.
 3. Click **Edit** on your copy. The editor has three tabs: **Form**, **JSON** and **Timeline**. The timeline shows the phases and the signal times.
 4. Change the phases, times and signals. OOSST checks each change and shows a problem at its field.
