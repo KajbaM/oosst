@@ -397,13 +397,20 @@ async fn fr_mod_002_every_bundled_preset_starts_a_session() {
 /// Sends a POST with a JSON body of `size` bytes to the router of `rig`
 /// as the owner, without a socket. Returns the status and the error code.
 async fn post_size(rig: &Rig, path: &str, size: usize) -> (u16, String) {
-    use tower::ServiceExt as _;
     let head = r#"{"name":"Large","pad":""#;
     let mut body = String::with_capacity(size);
     body.push_str(head);
     body.push_str(&"a".repeat(size.saturating_sub(head.len() + 2)));
     body.push_str("\"}");
     assert_eq!(body.len(), size);
+    let (status, body) = post_raw(rig, path, body).await;
+    (status, code(&body).to_owned())
+}
+
+/// Posts `body` through the in-process router as the owner and returns the
+/// status and the JSON answer (`Value::Null` when it is not JSON).
+async fn post_raw(rig: &Rig, path: &str, body: String) -> (u16, Value) {
+    use tower::ServiceExt as _;
     let port = rig.addr.port();
     let request = axum::http::Request::builder()
         .method("POST")
@@ -424,8 +431,10 @@ async fn post_size(rig: &Rig, path: &str, size: usize) -> (u16, String) {
     let bytes = axum::body::to_bytes(answer.into_body(), 64 * 1024)
         .await
         .expect("answer body");
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, code(&body).to_owned())
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 /// NFR-SEC-003: a request body above `API_BODY_LIMIT` gets 413 before a
@@ -448,4 +457,19 @@ async fn nfr_sec_003_a_body_above_the_limit_is_refused_without_a_change() {
     // The import of a session file reads a body above the API limit and
     // refuses it because it is not an archive.
     assert_eq!(post_size(&rig, "/api/v1/history/import", size).await.0, 400);
+}
+
+/// NFR-SEC-003, A10: a body that does not match the type of the route (an
+/// unknown field, a wrong type) gets 400 `invalid_args` with the JSON error
+/// body of docs/17 §4, not the plain-text 422 of the JSON extractor.
+#[tokio::test]
+async fn nfr_sec_003_a_body_of_the_wrong_shape_gets_invalid_args() {
+    let rig = rig().await;
+    let action = "/api/v1/session/action";
+    let (status, body) = post_raw(&rig, action, r#"{"name":"session.end","bogus":1}"#.into()).await;
+    assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
+    let message = body["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("bogus"), "{body}");
+    let (status, body) = post_raw(&rig, action, r#"{"name":7}"#.into()).await;
+    assert_eq!((status, code(&body)), (400, "invalid_args"), "{body}");
 }

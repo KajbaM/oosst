@@ -110,6 +110,7 @@ pub async fn update(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CurrentRequest {
     id: String,
 }

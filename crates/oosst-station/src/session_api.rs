@@ -35,6 +35,7 @@ use tokio::sync::oneshot;
 pub(crate) type ApiError = (StatusCode, String);
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CorrectShotRequest {
     x_mm: f64,
     y_mm: f64,
@@ -52,6 +53,7 @@ pub struct SessionOverrides {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NewSessionRequest {
     #[serde(default = "default_title")]
     title: String,
@@ -99,6 +101,7 @@ impl NewSessionRequest {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ActionRequest {
     name: String,
     #[serde(default)]

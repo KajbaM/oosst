@@ -84,6 +84,7 @@ pub async fn backup(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RestoreRequest {
     name: String,
 }
@@ -113,6 +114,7 @@ pub async fn restore(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DeleteRequest {
     #[serde(default)]
     confirm: String,
