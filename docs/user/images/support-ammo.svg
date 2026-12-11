@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="52" viewBox="0 0 232 52" role="img" aria-label="Buy me ammo">
+  <title>Buy me ammo</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232925"/>
+      <stop offset="1" stop-color="#171b19"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="230" height="50" rx="25" fill="url(#bg)" stroke="#8ed35b" stroke-width="2"/>
+  <!-- Three cartridges -->
+  <g transform="translate(20 10)" fill="none" stroke="#8ed35b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <g id="round">
+      <path d="M1 14V9.5C1 5.5 2.5 2.5 4 1.5C5.5 2.5 7 5.5 7 9.5V14Z" fill="#8ed35b" fill-opacity="0.18"/>
+      <rect x="1" y="14" width="6" height="15" rx="0.8" fill="#8ed35b" fill-opacity="0.32"/>
+      <path d="M0.2 29h7.6"/>
+    </g>
+    <use href="#round" x="10"/>
+    <use href="#round" x="20"/>
+  </g>
+  <text x="62" y="32" fill="#edece5" font-family="Segoe UI, Ubuntu, Helvetica, Arial, sans-serif" font-size="17" font-weight="600">Buy me ammo</text>
+</svg>

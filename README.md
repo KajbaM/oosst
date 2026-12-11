@@ -48,7 +48,7 @@ OOSST is free, and it stays free. There is no paid version and no advertisement.
 
 <div align="center">
 
-<a href="https://buymeacoffee.com/matjazkajbb"><img src="docs/user/images/support-coffee.svg" alt="Buy me a coffee" width="232"></a>
+<a href="https://buymeacoffee.com/matjazkajbb"><img src="docs/user/images/support-ammo.svg" alt="Buy me ammo" width="232"></a>
 
 </div>
 
