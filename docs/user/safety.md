@@ -10,6 +10,6 @@
 ## Privacy
 
 - OOSST works without internet. It sends no data and has no telemetry.
-- Your sessions, shots and settings stay on your computer. See where in [Install OOSST on Linux](install/linux.md).
+- Your sessions, shots and settings stay on your computer. See where in [Install OOSST on Linux](install/linux.md#where-oosst-keeps-your-data) or [Install OOSST on Windows](install/windows.md#where-oosst-keeps-your-data).
 - A coach tablet connects only after you pair it on the station. You can remove a paired device in Settings → Network.
 - Backups are on your computer, in the `backups` folder next to the library.
