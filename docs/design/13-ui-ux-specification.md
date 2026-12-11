@@ -207,6 +207,13 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 - The help overlay (`?` or the keyboard button) lists the shortcuts and lets the user change or clear a key. A key that another action uses moves to the new action.
 - Further keys: Enter = simulated or camera shot, A = adjust the last shot, F = reset zoom, `,` / `.` = step one sample, `[` / `]` = 100 ms, J = jump to the shot, L = loop, PageUp / PageDown = previous / next shot in History (§6.1).
 - Shortcuts do not operate while a text field has the focus. Esc and function keys always operate.
+- *Keyboard access (2026-12-11, NFR-USA-003, `keyboard-accessibility`):*
+  - The first Tab of the page shows the link "Skip to main content". Enter moves the focus to the start of the view content; the address does not change.
+  - Each control shows the signal amber focus ring (`--c-amber-50`) when it has the keyboard focus, also a scroll area that the browser puts in the Tab order and a date field with a focused picker button.
+  - A tab list (view tabs, session panels, scope graphs, preset editor, target editor) selects the next and the previous tab with the arrow keys, and the first and the last tab with Home and End. Each tab stays in the Tab order. The Settings groups keep only the selected tab in the Tab order (§7).
+  - A modal dialog (New session, Keyboard shortcuts, end-of-session summary, Target change, shot correction confirmation, History delete confirmation) takes the focus when it opens: the session name, Cancel of a delete, else the first control. Tab and Shift+Tab stay in the dialog. Escape closes it. When it closes, the focus goes back to the control that opened it, or to the start of the view content when that control is gone.
+  - The Target change dialog has no Escape: the session waits for the shooter to confirm the new target or to skip.
+  - A confirmation in the page (PDF report sections, session import conflict, settings file import, backup restore, delete all sessions) takes the focus, and Escape cancels it. It does not keep the focus.
 - *Implementation (2026-11-19, FR-UI-003):* F11 toggles full screen for the whole page with the Fullscreen API (`document.documentElement.requestFullscreen()`, `document.exitFullscreen()`). The page uses the key, so the browser does not also toggle its own full screen. The help overlay lists "Full screen" in the View group, and the user can change or clear the key. When the browser refuses the change, a toast shows the reason.
 - A zoom factor of 1 frames the scoring area with a margin. A fit mode frames its circle with the same margin. Auto zoom frames the newest 2 s of the trace. It zooms out at once when the trace leaves the view. It zooms in only when the needed zoom is 1.35 times the current zoom or more.
 - Double-click on a ring zooms to that ring. Double-click outside the rings or Esc returns to the fit mode.
@@ -571,7 +578,7 @@ These are the defaults; all thresholds are configurable in Settings → Trace an
 *Help (2026-11-21, NFR-USA-008):* the top bar has a **Help** link to the page of the user guide for the current view, and the Calibration section has **Help: calibration**. The guide (`docs/user/`) is rendered at build time and served by the station at `/help/`, so it works offline.
 
 ## 12. Visual design guidelines
-- **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. Semantic green, amber and red appear **only** for status.
+- **Identity:** "range instrument". Dark graphite UI (`#15171c` background, `#1d2027` panels). Target canvases use warm **target-paper white** (`#f4f1e8`) with true black (`#0b0b0b`). One accent colour (**signal amber** `#ffb000`) for focus and selection. The focus ring is 2 px of `--c-amber-50` with a 2 px offset; it has at least 3:1 contrast to the backgrounds in both themes (NFR-USA-003). Semantic green, amber and red appear **only** for status.
 - **Typography:** a humanist UI sans (for example *Inter* or *IBM Plex Sans*) with **tabular numerals**. Scores and timers use a numeric face (for example *IBM Plex Mono* or *JetBrains Mono*) at large sizes.
 - **Iconography:** one consistent outline icon set (for example Lucide). No emoji in the product UI.
 - **Density:** 4 px spacing grid; tables use 28 px rows (compact) or 36 px (comfortable).

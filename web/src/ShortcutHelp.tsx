@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { t, type MessageKey } from './i18n';
+import { useDialogFocus } from './keyboard';
 import {
   SHORTCUTS,
   comboFromEvent,
@@ -45,6 +46,9 @@ const GESTURES: [MessageKey, MessageKey][] = [
  */
 export default function ShortcutHelp({ bindings, onBind, onReset, onClose, onCapture }: Props) {
   const [capturing, setCapturing] = useState<ShortcutAction | null>(null);
+  const dialog = useRef<HTMLElement | null>(null);
+  // NFR-USA-003: the dialog takes and keeps the focus; Escape closes it.
+  useDialogFocus(dialog, { onEscape: onClose });
   useEffect(() => {
     onCapture(capturing !== null);
     if (!capturing) return;
@@ -76,6 +80,7 @@ export default function ShortcutHelp({ bindings, onBind, onReset, onClose, onCap
       }}
     >
       <section
+        ref={dialog}
         className="shortcut-help"
         role="dialog"
         aria-modal="true"

@@ -3,6 +3,7 @@ import { Plus, Save, Trash2 } from 'lucide-react';
 import { preset_timeline_json, validate_preset_json } from '../pkg/oosst_wasm';
 import { errorProblems } from './api';
 import { t } from './i18n';
+import { tabListKeyDown } from './keyboard';
 import {
   PHASE_FIELDS,
   PRESET_FIELDS,
@@ -398,7 +399,12 @@ export default function PresetEditor(props: {
       aria-label={t('presetEditor.form')}
       onSubmit={(event) => void save(event)}
     >
-      <div className="preset-tabs" role="tablist" aria-label={t('presetEditor.tabs')}>
+      <div
+        className="preset-tabs"
+        role="tablist"
+        aria-label={t('presetEditor.tabs')}
+        onKeyDown={tabListKeyDown}
+      >
         {TABS.map((item) => (
           <button
             key={item.id}

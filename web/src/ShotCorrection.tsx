@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, X } from 'lucide-react';
 import { shot_correction_preview_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
 import { t } from './i18n';
+import { DialogFocus } from './keyboard';
 import { formatScore } from './score';
 import { recordLabel, shotLabel } from './shotNumbers';
 import { settingSchema } from './settingsSchema';
@@ -109,6 +110,7 @@ export default function ShotCorrection({
   const last = shots.at(-1);
   const [step, setStep] = useState(NUDGE_DEFAULT);
   const [confirming, setConfirming] = useState(false);
+  const confirmRef = useRef<HTMLFormElement | null>(null);
   const [scope, setScope] = useState<CorrectionScope>(initialScope);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -130,6 +132,8 @@ export default function ShotCorrection({
     onPoint({ x_mm: point.x_mm + dx * step, y_mm: point.y_mm + dy * step });
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
+      // A key that a tab list or a dialog took (NFR-USA-003) does not move the shot.
+      if (event.defaultPrevented) return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
       const direction = (
         {
@@ -250,7 +254,9 @@ export default function ShotCorrection({
             if (event.target === event.currentTarget) setConfirming(false);
           }}
         >
+          <DialogFocus target={confirmRef} onEscape={() => setConfirming(false)} />
           <form
+            ref={confirmRef}
             className="session-dialog correction-dialog"
             aria-label={t('correction.applyShotCorrection')}
             onSubmit={(event) => {

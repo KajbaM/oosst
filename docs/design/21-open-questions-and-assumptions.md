@@ -175,3 +175,10 @@ Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` 
 |---|---|---|---|
 | A-REL-1 | Source link of the About section (AGPL-3.0-or-later §13, FR-SET-010) | `Cargo.toml` `repository` of the workspace. When it is empty, the About section asks the user to get the source from the operator. | Closed 2026-11-27 (project owner): `https://github.com/KajbaM/oosst`, set in the workspace `Cargo.toml` `repository`. |
 | A-PORT-1 | Portable mode and library folder (docs/16 §2, NFR-INST-003, `station.portable`, `station.data_dir`) | `--portable` or a file `portable` beside the program keeps the settings and the library in `data/` beside the program. `station.portable` in the stored settings moves only the library there, so the user can turn it off again. `station.data_dir` moves the library and wins over the portable folder. The `OOSST_*_PATH` variables win over all. For an AppImage, "beside the program" is the folder of the AppImage file. | Closed 2026-11-27 (project owner accepted the default) |
+
+## 11. Accessibility defaults
+
+| ID | Item | Default | Status |
+|---|---|---|---|
+| A-A11Y-1 | Focus of a button that is disabled while its request runs (NFR-USA-003) | 21 components disable a button with `disabled={busy}` while the request runs (for example "Start wizard"). Chromium then moves the focus to the page body. The next Tab continues after the button, so the keyboard is not blocked, but a screen reader loses its place. The default keeps `disabled`. An option is `aria-disabled` with a click guard, which keeps the focus. | Open: the project owner decides (keyboard-accessibility, 2026-12-11) |
+| A-A11Y-2 | Tab order of a tab list (NFR-USA-003) | Each tab stays in the Tab order, and the arrow keys, Home and End also move between the tabs. NFR-USA-003 requires that Tab reaches each view tab. The Settings groups keep one tab in the Tab order (roving focus, FR-SET-013). | Default (keyboard-accessibility, 2026-12-11) |

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import { t } from './i18n';
+import { useDialogFocus } from './keyboard';
 
 /** A session deleted from History while its undo window is open (FR-REP-008). */
 export interface DeletedSession {
@@ -31,6 +32,9 @@ interface DeleteSessionDialogProps {
 export function DeleteSessionDialog({ id, title, onCancel, onDeleted }: DeleteSessionDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const dialog = useRef<HTMLFormElement | null>(null);
+  // NFR-USA-003: the dialog takes and keeps the focus (Cancel first); Escape cancels.
+  useDialogFocus(dialog, { onEscape: onCancel });
   async function remove() {
     setBusy(true);
     setError('');
@@ -53,14 +57,12 @@ export function DeleteSessionDialog({ id, title, onCancel, onDeleted }: DeleteSe
       }}
     >
       <form
+        ref={dialog}
         className="session-dialog"
         aria-label={t('history.deleteSession')}
         onSubmit={(event) => {
           event.preventDefault();
           void remove();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') onCancel();
         }}
       >
         <div className="dialog-heading">

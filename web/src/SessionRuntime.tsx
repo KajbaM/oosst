@@ -1,8 +1,10 @@
+import { useRef } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
 import { ConformityFlag } from './Conformity';
 import { SummaryStatistics } from './GroupStatistics';
 import { hasMessage, t } from './i18n';
+import { useDialogFocus } from './keyboard';
 import { formatScore } from './score';
 import { soundEventAction } from './soundLog';
 import type { SessionSummary, SessionWarning, Shot, ShotKind, Snapshot, SoundEvent, Totals } from './types';
@@ -100,9 +102,13 @@ export function SessionSummaryDialog({
 }: SummaryDialogProps) {
   const summary = snapshot.summary;
   const rejected = Object.entries(snapshot.rejections ?? {});
+  const dialog = useRef<HTMLElement | null>(null);
+  // NFR-USA-003: the summary takes and keeps the focus; Escape closes it.
+  useDialogFocus(dialog, { onEscape: onClose });
   return (
     <div className="dialog-backdrop" role="presentation">
       <section
+        ref={dialog}
         className="session-dialog session-summary-dialog"
         role="dialog"
         aria-label={t('session.endSessionSummary')}

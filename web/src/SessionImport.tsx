@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { authHeaders, errorProblems } from './api';
 import { t } from './i18n';
+import { DialogFocus } from './keyboard';
 
 interface Conflict {
   file: File;
@@ -46,6 +47,7 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const conflictRef = useRef<HTMLDivElement | null>(null);
 
   async function send(file: File, choice?: Choice) {
     setBusy(true);
@@ -100,8 +102,14 @@ export default function SessionImport({ onImported }: { onImported: (id: string)
           }}
         />
       </label>
+      {conflict && <DialogFocus target={conflictRef} trap={false} onEscape={() => setConflict(null)} />}
       {conflict && (
-        <div className="session-import-conflict" role="dialog" aria-label={t('sessionImport.conflictTitle')}>
+        <div
+          ref={conflictRef}
+          className="session-import-conflict"
+          role="dialog"
+          aria-label={t('sessionImport.conflictTitle')}
+        >
           <p>{t('sessionImport.conflictText')}</p>
           <ul>
             <li>
