@@ -31,10 +31,38 @@
   box-sizing: border-box;
 }
 /* Keyboard focus (M9 accessibility, docs/13 §12): the signal amber ring on
-   every focusable control. Mouse clicks do not show it. */
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+   every focusable control. Mouse clicks do not show it. The rule has no
+   element list, so it also applies to the scroll areas that the browser
+   puts in the Tab order (NFR-USA-003). */
+:where(:focus-visible) {
   outline: 2px solid var(--c-amber-50);
   outline-offset: 2px;
+}
+/* The picker button of a date field has the focus in the field (Chromium):
+   the field shows the ring. A style of the button itself does not apply. */
+:where(input[type='date']:focus-within) {
+  outline: 2px solid var(--c-amber-50);
+  outline-offset: 2px;
+}
+/* The skip link (NFR-USA-003): hidden until it has the focus. */
+.skip-link {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 100;
+  padding: 8px 12px;
+  color: var(--n-93-3);
+  background: var(--n-10);
+  border: 1px solid var(--c-amber-50);
+  border-radius: 3px;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+/* The target of the skip link. It is not a control, so it has no ring. */
+.main-content-start:focus {
+  outline: none;
 }
 body {
   margin: 0;
@@ -648,6 +676,9 @@ button {
 .paper-swatches button[aria-pressed='true'] {
   outline: 2px solid var(--c-green-65);
   outline-offset: 2px;
+}
+.paper-swatches button[aria-pressed='true']:focus-visible {
+  outline-color: var(--c-amber-50);
 }
 .trace-color-editor {
   display: flex;
@@ -1422,7 +1453,6 @@ td {
   background: var(--n-10);
   border: 1px solid var(--n-30);
   border-radius: 3px;
-  outline: none;
 }
 .session-dialog input:focus,
 .session-dialog select:focus {

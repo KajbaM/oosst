@@ -1,8 +1,9 @@
 import { Download, FileJson, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { authHeaders, errorMessage, requestJson } from './api';
 import './Library.css';
 import { t } from './i18n';
+import { DialogFocus } from './keyboard';
 import { importProblems, isImportPlan, planLines, type ImportPlan } from './importPlan';
 
 /**
@@ -12,6 +13,7 @@ import { importProblems, isImportPlan, planLines, type ImportPlan } from './impo
 export default function SettingsTransfer() {
   const [equipment, setEquipment] = useState(false);
   const [pending, setPending] = useState<{ text: string; plan: ImportPlan } | null>(null);
+  const planRef = useRef<HTMLDivElement | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,8 +114,14 @@ export default function SettingsTransfer() {
           />
         </label>
       </div>
+      {pending && <DialogFocus target={planRef} trap={false} onEscape={() => setPending(null)} />}
       {pending && (
-        <div className="settings-file-plan" role="dialog" aria-label={t('settingsFile.confirmTitle')}>
+        <div
+          ref={planRef}
+          className="settings-file-plan"
+          role="dialog"
+          aria-label={t('settingsFile.confirmTitle')}
+        >
           <p>{t('settingsFile.confirmText')}</p>
           <ul>
             {planLines(pending.plan).map((line) => (

@@ -77,6 +77,11 @@ const ALLOWED: Allowed[] = [
     reason: 'CSS values, media queries and selectors, not UI text.',
   },
   {
+    file: 'keyboard.ts',
+    match: /^(a\[href\], button|textarea:not|\[hidden\], \[inert\]$)/,
+    reason: 'CSS selectors of the focusable elements of a dialog (NFR-USA-003), not UI text.',
+  },
+  {
     file: 'settingsSchema.ts',
     match: /^settings schema: /,
     reason: 'Developer assertion for a broken schema file. The vitest schema tests stop such a file.',
