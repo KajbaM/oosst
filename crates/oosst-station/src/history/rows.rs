@@ -5,12 +5,13 @@
 //! it. Rows are upserted by their station key, so a repeated save changes
 //! nothing. A per-writer cache skips rows whose content did not change.
 
-use crate::session_actor::view::{ShotView, SoundEventView, SoundSource};
+use crate::session_actor::view::{EpisodeView, ShotView, SoundEventView, SoundSource};
 use crate::Snapshot;
+use oosst_core::session::ShotKind;
 use rusqlite::{params, Transaction};
 use serde_json::{json, Value};
 use std::{
-    collections::{hash_map::DefaultHasher, BTreeMap},
+    collections::{hash_map::DefaultHasher, BTreeMap, BTreeSet},
     hash::{Hash, Hasher},
     sync::Arc,
 };
@@ -50,18 +51,41 @@ pub struct RowCache {
     /// gives the same row text, so the writer skips it without a format
     /// (NFR-REL-002, `shot-work-flat` D5).
     shots: BTreeMap<usize, (Arc<ShotView>, usize, String)>,
+    /// The JSON text of each shot, made from the record that the cache
+    /// holds. The same pointer gives the same text, so a full write
+    /// serialises only the changed shots (NFR-REL-002, `shot-work-flat`
+    /// task 4.1).
+    texts: BTreeMap<usize, (Arc<ShotView>, Arc<str>)>,
+    /// The episodes written last, by number. An equal episode gives the
+    /// same row text, so the writer skips it without a format.
+    episodes: BTreeMap<u64, EpisodeView>,
+    /// The shot rows of the session that wait for an episode or sound
+    /// event link after the last sync. `None` when the writer does not
+    /// know them: the next sync then checks all shot rows of the session.
+    unlinked: Option<BTreeSet<usize>>,
+    /// The shot rows that the current sync wrote.
+    written: Vec<usize>,
     /// The shot rows formatted since the start, for the tests.
     #[cfg(test)]
     pub(crate) shot_formats: usize,
 }
 
 impl RowCache {
-    fn changed(&mut self, session: &str, key: String, text: &str) -> bool {
+    /// Starts a sync of `session`: forgets the rows of the last session
+    /// when `session` is another one.
+    fn enter(&mut self, session: &str) {
         if self.session.as_deref() != Some(session) {
             self.session = Some(session.to_owned());
             self.rows.clear();
             self.shots.clear();
+            self.episodes.clear();
+            self.unlinked = None;
         }
+        self.written.clear();
+    }
+
+    fn changed(&mut self, session: &str, key: String, text: &str) -> bool {
+        debug_assert_eq!(self.session.as_deref(), Some(session), "sync enters first");
         let mut hasher = DefaultHasher::new();
         text.hash(&mut hasher);
         let hash = hasher.finish();
@@ -73,6 +97,30 @@ impl RowCache {
         self.session = None;
         self.rows.clear();
         self.shots.clear();
+        self.texts.clear();
+        self.episodes.clear();
+        self.unlinked = None;
+        self.written.clear();
+    }
+
+    /// The number of shot rows that wait for a link, for the tests.
+    #[cfg(test)]
+    pub(crate) fn unlinked_count(&self) -> usize {
+        self.unlinked.as_ref().map_or(usize::MAX, BTreeSet::len)
+    }
+
+    /// The JSON text of `shot`: from the cache when the cache holds the
+    /// same record (by pointer), else serialised and kept.
+    fn shot_text(&mut self, shot: &Arc<ShotView>) -> Result<Arc<str>, String> {
+        if let Some((last, text)) = self.texts.get(&shot.number) {
+            if Arc::ptr_eq(last, shot) {
+                return Ok(Arc::clone(text));
+            }
+        }
+        let text: Arc<str> = self::text(&**shot)?.into();
+        self.texts
+            .insert(shot.number, (Arc::clone(shot), Arc::clone(&text)));
+        Ok(text)
     }
 
     /// True when the shot row `number` was written last with the same
@@ -176,6 +224,52 @@ pub fn source_name(source: SoundSource) -> &'static str {
     }
 }
 
+/// The `snapshot_json` text of a full write: the same text as
+/// `serde_json::to_string(snapshot)` (A12). The text of each shot comes
+/// from the row cache when the shot has the same record (by pointer) as at
+/// the last write, so the work does not grow with the unchanged shots
+/// (NFR-REL-002, `shot-work-flat` task 4.1). The cache then keeps only the
+/// shots of `snapshot`.
+pub fn snapshot_json(snapshot: &Snapshot, cache: &mut RowCache) -> Result<String, String> {
+    /// The key of the shot list with an empty list. serde_json escapes
+    /// each `"` in a string, so this text cannot be in a string value. The
+    /// fields before `shots` are not objects, so the first match is the
+    /// key of the snapshot.
+    const EMPTY_SHOTS: &str = "\"shots\":[]";
+    let mut kept = std::mem::take(&mut cache.texts);
+    let mut parts = Vec::with_capacity(snapshot.shots.len());
+    for shot in &snapshot.shots {
+        if let Some(entry) = kept
+            .remove(&shot.number)
+            .filter(|(last, _)| Arc::ptr_eq(last, shot))
+        {
+            cache.texts.insert(shot.number, entry);
+        }
+        parts.push(cache.shot_text(shot)?);
+    }
+    drop(kept);
+    let rest = text(&Snapshot {
+        shots: Vec::new(),
+        ..snapshot.clone()
+    })?;
+    let at = rest
+        .find(EMPTY_SHOTS)
+        .ok_or("The snapshot JSON has no shot list")?
+        + EMPTY_SHOTS.len()
+        - 1;
+    let size = parts.iter().map(|part| part.len() + 1).sum::<usize>();
+    let mut json = String::with_capacity(rest.len() + size);
+    json.push_str(&rest[..at]);
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str(part);
+    }
+    json.push_str(&rest[at..]);
+    Ok(json)
+}
+
 /// Writes every normalised row of one session (see the module doc).
 pub fn sync(
     transaction: &Transaction<'_>,
@@ -184,6 +278,7 @@ pub fn sync(
     extra: &Extra,
     cache: &mut RowCache,
 ) -> Result<(), String> {
+    cache.enter(id);
     phases(transaction, id, snapshot, extra, cache)?;
     pauses(transaction, id, extra, cache)?;
     series(transaction, id, snapshot, cache)?;
@@ -191,6 +286,10 @@ pub fn sync(
         upsert_shot(transaction, id, snapshot, shot, extra, cache)?;
     }
     for episode in &snapshot.episodes {
+        if cache.episodes.get(&episode.id) == Some(episode) {
+            continue;
+        }
+        cache.episodes.insert(episode.id, episode.clone());
         let quality = json!({
             "valid_samples": episode.valid_samples,
             "end_reason": episode.end_reason,
@@ -226,20 +325,65 @@ pub fn sync(
         upsert_sound_event(transaction, id, event, cache)?;
     }
     audit(transaction, id, snapshot, cache)?;
-    // Links to rows that are written after the shot (the episode ends after
-    // the post-shot window; the decision is logged after the shot).
+    link(transaction, id, cache)?;
+    Ok(())
+}
+
+/// The shot rows that wait for a link: the shot has an episode or a sound
+/// event, and the row does not have its id yet.
+const UNLINKED: &str =
+    "((episode_id IS NULL AND json_extract(snapshot_json,'$.episode_id') IS NOT NULL)
+    OR (sound_event_id IS NULL AND json_extract(snapshot_json,'$.sound_event_id') IS NOT NULL))";
+
+/// Links the shot rows to the rows that are written after the shot: the
+/// episode ends after the post-shot window, and the decision is logged
+/// after the shot. A row gets a link only once (`coalesce`), and only a
+/// write of the shot row changes its `snapshot_json`. So only the rows that
+/// waited after the last sync and the rows of this sync can get a link.
+/// The writer checks only these rows, not all shot rows of the session
+/// (NFR-REL-002, `shot-work-flat` task 4.1). Without a known list (first
+/// sync, after a failed write) it checks all shot rows.
+fn link(transaction: &Transaction<'_>, id: &str, cache: &mut RowCache) -> Result<(), String> {
+    let written = std::mem::take(&mut cache.written);
+    let check = cache.unlinked.take().map(|mut unlinked| {
+        unlinked.extend(written);
+        unlinked
+    });
+    if check.as_ref().is_some_and(BTreeSet::is_empty) {
+        cache.unlinked = check;
+        return Ok(());
+    }
+    let (filter, numbers) = match &check {
+        Some(numbers) => (
+            " AND number IN (SELECT value FROM json_each(?2))",
+            Some(text(numbers)?),
+        ),
+        None => ("", None),
+    };
+    let update = format!(
+        "UPDATE shot SET
+            episode_id=coalesce(episode_id,(SELECT e.id FROM episode e WHERE e.session_id=shot.session_id
+                AND e.number=json_extract(shot.snapshot_json,'$.episode_id'))),
+            sound_event_id=coalesce(sound_event_id,(SELECT e.id FROM sound_event e WHERE e.session_id=shot.session_id
+                AND e.number=json_extract(shot.snapshot_json,'$.sound_event_id')))
+        WHERE session_id=?1{filter} AND {UNLINKED}"
+    );
+    let select = format!("SELECT number FROM shot WHERE session_id=?1{filter} AND {UNLINKED}");
+    let mut values: Vec<&dyn rusqlite::ToSql> = vec![&id];
+    if let Some(numbers) = &numbers {
+        values.push(numbers);
+    }
     transaction
-        .execute(
-            "UPDATE shot SET
-                episode_id=coalesce(episode_id,(SELECT e.id FROM episode e WHERE e.session_id=shot.session_id
-                    AND e.number=json_extract(shot.snapshot_json,'$.episode_id'))),
-                sound_event_id=coalesce(sound_event_id,(SELECT e.id FROM sound_event e WHERE e.session_id=shot.session_id
-                    AND e.number=json_extract(shot.snapshot_json,'$.sound_event_id')))
-            WHERE session_id=?1 AND ((episode_id IS NULL AND json_extract(snapshot_json,'$.episode_id') IS NOT NULL)
-                OR (sound_event_id IS NULL AND json_extract(snapshot_json,'$.sound_event_id') IS NOT NULL))",
-            [id],
-        )
+        .execute(&update, values.as_slice())
         .map_err(error)?;
+    let mut statement = transaction.prepare(&select).map_err(error)?;
+    let waiting = statement
+        .query_map(values.as_slice(), |row| row.get::<_, i64>(0))
+        .map_err(error)?
+        .map(|row| row.map(|number| number as usize))
+        .collect::<Result<BTreeSet<_>, _>>()
+        .map_err(error)?;
+    cache.unlinked = Some(waiting);
     Ok(())
 }
 
@@ -337,13 +481,9 @@ fn series(
         return Ok(());
     };
     // Time span of each series from its shots.
-    let mut spans: BTreeMap<(usize, String, u32), (i64, i64)> = BTreeMap::new();
+    let mut spans: BTreeMap<(usize, ShotKind, u32), (i64, i64)> = BTreeMap::new();
     for shot in &snapshot.shots {
-        let key = (
-            shot_run(snapshot, shot),
-            name(&shot.kind),
-            shot.series_index,
-        );
+        let key = (shot_run(snapshot, shot), shot.kind, shot.series_index);
         let span = spans.entry(key).or_insert((shot.t_us, shot.t_us));
         span.0 = span.0.min(shot.t_us);
         span.1 = span.1.max(shot.t_us);
@@ -351,9 +491,7 @@ fn series(
     let mut keep = Vec::new();
     for row in &summary.series {
         let kind = name(&row.kind);
-        let span = spans
-            .get(&(row.run, kind.clone(), row.series_index))
-            .copied();
+        let span = spans.get(&(row.run, row.kind, row.series_index)).copied();
         let totals = text(&row.totals)?;
         keep.push(format!("{}|{kind}|{}", row.run, row.series_index));
         let content = format!("{:?}|{:?}|{totals}", row.window_index, span);
@@ -424,7 +562,7 @@ fn upsert_shot(
     {
         cache.shot_formats += 1;
     }
-    let json = text(&**shot)?;
+    let json = cache.shot_text(shot)?;
     let changed = cache.changed(
         id,
         format!("shot:{}", shot.number),
@@ -436,6 +574,7 @@ fn upsert_shot(
     if !changed {
         return Ok(());
     }
+    cache.written.push(number);
     let event = shot.sound_event_id.and_then(|event_id| {
         snapshot
             .sound_events
@@ -507,7 +646,7 @@ fn upsert_shot(
                 oosst_core::geometry::direction_deg(shot.x_mm, shot.y_mm),
                 libm::hypot(shot.x_mm, shot.y_mm),
                 shot.episode_start_us,
-                json
+                &*json
             ],
             |row| row.get(0),
         )

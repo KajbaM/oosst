@@ -1501,7 +1501,12 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
     };
     let target =
         crate::target_data(&snapshot.target_id).ok_or("Unknown target while saving history")?;
-    let text = serde_json::to_string(snapshot).map_err(error)?;
+    let text = rows::snapshot_json(snapshot, &mut writer.cache)?;
+    debug_assert_eq!(
+        Some(&text),
+        serde_json::to_string(snapshot).ok().as_ref(),
+        "snapshot_json from the shot texts"
+    );
     let summary = snapshot
         .summary
         .as_ref()
@@ -1668,6 +1673,53 @@ pub(crate) fn shot_formats(
     }
     transaction.commit().expect("commit");
     formats
+}
+
+/// Runs the row sync of a full write for each snapshot of `snapshots`,
+/// with one row cache, and commits after each sync. Returns the number of
+/// shot rows that wait for an episode or sound event link after each sync
+/// (`shot-work-flat` task 4.1).
+#[cfg(test)]
+pub(crate) fn link_waits(
+    path: &std::path::Path,
+    snapshots: &[&Snapshot],
+    extra: &Extra,
+) -> Vec<usize> {
+    let mut connection = Connection::open(path).expect("row sync connection");
+    let mut cache = rows::RowCache::default();
+    let mut waits = Vec::new();
+    for snapshot in snapshots {
+        let id = snapshot.session_id.as_deref().expect("stored session");
+        let transaction = connection.transaction().expect("transaction");
+        rows::sync(&transaction, id, snapshot, extra, &mut cache).expect("row sync");
+        transaction.commit().expect("commit");
+        waits.push(cache.unlinked_count());
+    }
+    waits
+}
+
+/// The `snapshot_json` text of each snapshot of `snapshots`, made with one
+/// row cache as a sequence of full writes makes it (`shot-work-flat` task
+/// 4.1).
+#[cfg(test)]
+pub(crate) fn snapshot_texts(snapshots: &[&Snapshot]) -> Vec<String> {
+    let mut cache = rows::RowCache::default();
+    snapshots
+        .iter()
+        .map(|snapshot| rows::snapshot_json(snapshot, &mut cache).expect("snapshot json"))
+        .collect()
+}
+
+/// The time in ms of `snapshot_json` of a full write with a filled row
+/// cache (no shot changed), for the actor load test (NFR-REL-002,
+/// `shot-work-flat` task 4.1).
+#[cfg(test)]
+pub(crate) fn snapshot_json_ms(snapshot: &Snapshot) -> f64 {
+    let mut cache = rows::RowCache::default();
+    rows::snapshot_json(snapshot, &mut cache).expect("fill the text cache");
+    let started = std::time::Instant::now();
+    rows::snapshot_json(snapshot, &mut cache).expect("snapshot json");
+    started.elapsed().as_secs_f64() * 1000.0
 }
 
 /// Writes every normalised row of the stored session again with an empty

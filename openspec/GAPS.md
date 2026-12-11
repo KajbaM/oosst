@@ -109,6 +109,7 @@ Status on 2026-12-11 (after the merge of `shot-work-flat` 3.x): the Nightly soak
 
   - The NFR-REL-002 scenario (each step at 900 shots at most 2 × its value at 100 shots) is not met for the write after a change and the shot. The camera sample (0.4 µs) and the tick (0.5 µs) do not matter.
   - The actor waits for the SQL work of the writer in a write after a change. `shot-work-flat` task 3.8 (D8) removes that wait. It changes when a shot is durable, so it waits for an owner decision.
+  - After the shot texts and the link update of `shot-work-write-flat` (2026-12-11, the host was not idle, median of 4 runs): the write after a change is 1.51 ms at 100 shots and 6.46 ms at 900 shots (4.3 ×; before 1.54 and 8.89 ms, 5.8 ×). The rest that grows is the `UPDATE` of `snapshot_json` (1.31 MB at 900 shots) and its WAL commit. Details are in the task notes of `shot-work-flat` (4.1).
 
 - Allocator soaks (`actor-flush-load` task 5.1, 2026-12-09 to 2026-12-10, idle 22-core Linux host, Intel Core Ultra 7 155H, `balanced` platform profile, release build, the code of `ac70f89`; one 2 h soak after the other):
 
