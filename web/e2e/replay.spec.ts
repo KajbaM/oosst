@@ -66,7 +66,7 @@ async function endSession(request: APIRequestContext) {
 const heading = (page: Page, title: string) =>
   page.getByRole('region', { name: 'Session analysis' }).getByRole('heading', { name: title, exact: true });
 
-test('FR-REP-001 Replay locks to the running session and Browse picks another session', async ({
+test('FR-REP-001 Replay locks to the running session and Browse picks another session @viewing', async ({
   page,
   request,
 }) => {
@@ -206,7 +206,7 @@ async function mockSessions(page: Page) {
   });
 }
 
-test('FR-REP-001 scope filters by discipline, mode and date range', async ({ page }) => {
+test('FR-REP-001 scope filters by discipline, mode and date range @viewing', async ({ page }) => {
   await mockSessions(page);
   await page.goto(`${base}/`);
   await page.getByRole('tab', { name: 'History' }).click();

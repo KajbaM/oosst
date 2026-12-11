@@ -15,6 +15,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 ### Changed
 
 - Updated dependencies: qrcode 0.15.0, if-addrs 0.16.0, windows-sys 0.101.0, mdns-sd 0.22.1 and zune-core 0.5.4 (Rust); lucide-react 1.89.0, vite 8.4.2 and typescript-eslint 8.75.0 (web).
+- Tests (NFR-PORT-002): the Ubuntu CI job also runs the live and replay viewing tests (tag `@viewing`) on Firefox and WebKit. `OOSST_E2E_BROWSERS=firefox,webkit` selects these projects in `web/playwright.config.ts`; without it, `npm --prefix web run e2e` runs the Chromium projects as before.
 - Texts for Windows: the `--tray` help of the station and the camera preview hint no longer name only Linux or V4L2.
 - Settings view (FR-SET-013): the settings are in seven groups (Camera, Detection, Calibration, Sound, Scoring and display, Library, Station), and the view shows one group at a time. A vertical tab list selects the group, also with the arrow keys, Home and End. The address shows the group (`#settings/<group>`), and the browser keeps the last group. "Open settings" of the readiness list opens the group that fixes the item. The detector parameters are in a closed "Advanced parameters" part, and a settings form puts its fields in columns. The user guide has a new page "Settings".
 - API (NFR-SEC-003): a JSON request body with an unknown field, a missing field or a wrong type now gets 400 `invalid_args` with the JSON error body; before, the answer was 422 with plain text. The session, data, equipment, zero, audio and camera requests now refuse an unknown field; before, the station ignored it.
@@ -48,6 +49,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Fixed
 
+- History statistics (FR-REP-002, NFR-PORT-002): the score trend chart is no longer built again on each render. Before, a History replay built a new chart in each frame, and in WebKit (Safari) each new chart moved the page by about 20 px, so a click on Next shot during a replay could miss the button.
 - Trace replay (FR-REP-002): the playhead now reads `performance.now()` in each animation frame. Before, it used the time stamp of the frame callback. In a loaded Windows 11 VM that time stamp stayed the same for more than 1.5 s, and it was up to 1.4 s behind `performance.now()`. The replay then stopped, or showed a point before the start of the loop window. The playhead also never moves back before the position where the replay started.
 - A paused camera session no longer shows the error banner "Camera lost: no frames". The station stops the camera capture during a pause, so the camera is not lost. The camera and microphone loss banners still show during a pause.
 - Microphone loss (FR-CAP-008, FR-CAP-009): the station now shows the loss of a microphone within 1 s also on Windows. Before, the close of a removed USB microphone blocked for about 2 s, and the loss showed 2 s after the last audio. With no audio input at all, the loss reason is now "Microphone lost: no audio input is connected" (before: "generic"), and the input shows as not connected.

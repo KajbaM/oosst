@@ -205,7 +205,13 @@ function TrendChart({
   const host = useRef<HTMLDivElement>(null);
   const onShotRef = useRef(onShot);
   onShotRef.current = onShot;
-  const { points, window: trendWindow, score } = data;
+  const { window: trendWindow, score } = data;
+  // Value-equality key: the parent makes a new points array on each render,
+  // for example on each frame of a History replay. A new array must not
+  // build the chart again: each new chart moved the page scroll position
+  // in WebKit (NFR-PORT-002).
+  const pointsJson = JSON.stringify(data.points);
+  const points = useMemo(() => JSON.parse(pointsJson) as TrendData['points'], [pointsJson]);
   const show = (value: number | null) => (value == null ? '--' : score ? average(value) : value.toFixed(2));
   const labelsKey = labels.join(',');
   useEffect(() => {

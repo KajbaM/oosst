@@ -129,7 +129,7 @@ async function mockHistory(page: Page, requested: string[]) {
   });
 }
 
-test('FR-REP-004 FR-PAR-004 History overlays compare and all traces', async ({ page }) => {
+test('FR-REP-004 FR-PAR-004 History overlays compare and all traces @viewing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
   const requested: string[] = [];

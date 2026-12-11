@@ -15,7 +15,7 @@ test.afterEach(async ({ request }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) await endRunningSession(request);
 });
 
-test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot', async ({
+test('FR-LIVE-001 FR-LIVE-006 creates a session and receives a scored simulated shot @viewing', async ({
   page,
   request,
 }) => {
@@ -293,7 +293,7 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(12);
 });
 
-test('FR-LIVE-002 trace lifecycle and shot colors', async ({ page }, testInfo) => {
+test('FR-LIVE-002 trace lifecycle and shot colors @viewing', async ({ page }, testInfo) => {
   const snapshot = {
     session_id: 'trace-a',
     status: 'running',
@@ -1571,7 +1571,7 @@ async function shotsUntil(request: APIRequestContext, count: number, timeout: nu
     .toBeGreaterThanOrEqual(count);
 }
 
-test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core totals', async ({
+test('E2E-01 FR-SCO-005 ten simulated shots give the shot list, scores and core totals @viewing', async ({
   page,
   request,
 }) => {
@@ -1934,7 +1934,10 @@ async function startSimulatedSession(request: APIRequestContext, title: string) 
   expect(((await created.json()) as { status: string }).status).toBe('running');
 }
 
-test('E2E-02 FR-NET-002 two clients receive identical aim sample sets', async ({ browser, request }) => {
+test('E2E-02 FR-NET-002 two clients receive identical aim sample sets @viewing', async ({
+  browser,
+  request,
+}) => {
   test.setTimeout(60_000);
   await startSimulatedSession(request, 'Two clients');
   const shooterContext = await browser.newContext();
@@ -1975,7 +1978,7 @@ test('E2E-02 FR-NET-002 two clients receive identical aim sample sets', async ({
   await endRunningSession(request);
 });
 
-test('E2E-03 FR-NET-002 a client resumes after 5 s offline without a missing segment', async ({
+test('E2E-03 FR-NET-002 a client resumes after 5 s offline without a missing segment @viewing', async ({
   page,
   request,
 }) => {
