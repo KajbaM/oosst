@@ -62,6 +62,7 @@ mod shooters_api;
 mod shot_decision;
 mod sim;
 mod sources;
+mod station_platform;
 mod target_registry;
 mod targets_api;
 mod tray;
@@ -1243,6 +1244,8 @@ async fn info(State(state): State<AppState>) -> Json<Value> {
         // `simulated` when `--simulate` replaced the real devices.
         "devices": if simulator.is_some() { "simulated" } else { "native" },
         "scenario": simulator.map(|simulator| simulator.scenario.name.clone()),
+        // The system and the camera back end (NFR-PORT-001, docs/17 §4.1).
+        "platform": station_platform::info(std::env::consts::OS, simulator.is_some()),
     }))
 }
 

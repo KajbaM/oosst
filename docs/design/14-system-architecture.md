@@ -171,7 +171,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - *Bandwidth (FR-CAP-002):* the mode list has a bandwidth estimate per mode against the USB link speed from sysfs. `ENOSPC` at stream start gives an error that names a lower mode (docs/21 Q-CAP-2).
 
 ### 8.2 Camera, Windows (Media Foundation)
-*Status (2026-12-03):* not built yet. The work is in `openspec/changes/windows-support`.
+*Status (2026-12-10):* built (archived change `windows-support`, ADR-019). The camera section of the UI names the back end from `platform.camera_backend` of `GET /api/v1/info` (`17` §4.1), so it shows "Media Foundation" on Windows and "V4L2" on Linux (`windows-native-texts`, 2026-12-11). A camera that the Windows privacy settings block gives "Windows blocks access to the camera …"; a blocked microphone gives "Windows blocks access to the microphone …".
 
 - **Capture:** Source Reader in asynchronous mode, or `IMFMediaSource`. Native media types are enumerated for format, size and frame rate. Sample times are QPC-based.
 - **Controls:** `IAMCameraControl` and `IAMVideoProcAmp` obtained from the media source (KS property sets). They cover exposure, gain, brightness, contrast, gamma, sharpness, white balance, focus, zoom, backlight compensation and power-line frequency. Each has range, step, default and auto/manual flags.
@@ -181,7 +181,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
 ### 8.3 Audio
 - A cross-platform audio library (miniaudio, ADR-009; the first design named cpal): WASAPI on Windows (shared mode, low-latency period; exclusive mode optional) and ALSA/PipeWire on Linux.
 - Requirements: ≤ 5.4 ms periods where the device allows it, and capture timestamps per callback.
-- *Implementation:* miniaudio (ALSA/PulseAudio on Linux). Stable input ids, the camera microphone preference and the fallback rules are in docs/21 Q-AUD-1. A stop callback or 500 ms without audio is a loss; the station opens the input again every 1 s while capture is wanted (docs/21 Q-CAP-4).
+- *Implementation:* miniaudio (ALSA/PulseAudio on Linux, WASAPI on Windows). An access error names the setting that blocks the input: the privacy settings on Windows, the `audio` group on Linux (`windows-native-texts`). Stable input ids, the camera microphone preference and the fallback rules are in docs/21 Q-AUD-1. A stop callback or 500 ms without audio is a loss; the station opens the input again every 1 s while capture is wanted (docs/21 Q-CAP-4).
 
 ### 8.4 Simulator devices
 - **Simulated camera:** renders the configured target's black circle with sub-pixel anti-aliasing, noise and blur, moving along a synthetic aim trajectory, at a chosen fps and format.
@@ -203,6 +203,7 @@ Client → WS cmd → server task (role check) → SessionInbox → T5 apply →
   - *LAN access (FR-NET-001, ADR-012, ADR-013; added 2026-11-13).* With `network.lan_enabled` true, the station binds `0.0.0.0` with the same port fallback. The allowed `Host` values then also have each interface address of the host and `<host name>.local`, with the bound port. The allowed origins add `http://` with these hosts. A background task reads the interface list every 10 s and replaces both lists in one atomic step. Thus a DHCP change works without a restart.
   - *Implementation (FR-NET-001, 2026-11-13).* The station reads `network.lan_enabled` at start only. The LAN hosts are each IPv4 interface address that is not loopback, the host name and `<first label of the host name>.local`. The station binds IPv4 only, so the list has no IPv6 address. A host name with characters other than `a-z`, `0-9`, `-` and `.` is not used. If the interface list cannot be read, the list has no address and the station logs a warning. The console shows the bound address and each LAN URL at start.
   - *Rank order (FR-NET-003, ADR-016; added 2026-11-19).* The refresh task also reads `/proc/net/route` and keeps the LAN hosts in a rank order: addresses of interfaces with a default route, other addresses, addresses of virtual interfaces and link-local addresses, then `<host>.local` and the host name. The QR codes use `network.qr_host` when the station has it, else the first host of this order.
+  - *Windows (`windows-native-texts`, 2026-12-11).* Windows has no `/proc/net/route`, so no address has the kind `default_route`. The interface names are the adapter names. The adapters whose names start with `vEthernet` (Hyper-V, WSL), `VirtualBox` or `VMware` are virtual interfaces. Windows Defender Firewall must allow `oosst-station.exe` for LAN access and mDNS; `GET /api/v1/network` gives the administrator commands (`17` §4.8). The station does not change a firewall rule.
   - The role comes from the socket peer address, never from a header (`17` §2). A non-loopback peer that passes the `Host` and `Origin` checks is not `owner`. It needs a client token.
 - **No outbound network connections.** No telemetry, no update checks unless the user enables them explicitly.
 - Path handling uses ids, never user-supplied file paths. All inputs are validated with schemas.

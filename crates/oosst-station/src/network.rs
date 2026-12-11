@@ -96,10 +96,25 @@ pub struct LanAddress {
 }
 
 /// Name prefixes of virtual interfaces: container, VM and bridge
-/// interfaces. A remote device usually cannot reach their addresses.
-const VIRTUAL_PREFIXES: [&str; 12] = [
-    "docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "lxcbr", "lxdbr", "podman", "cni",
-    "flannel", "cali",
+/// interfaces. A remote device usually cannot reach their addresses. The
+/// last three are the adapter names of Hyper-V and WSL, VirtualBox and
+/// VMware on Windows (`windows-native-texts`).
+const VIRTUAL_PREFIXES: [&str; 15] = [
+    "docker",
+    "br-",
+    "veth",
+    "virbr",
+    "vmnet",
+    "vboxnet",
+    "lxcbr",
+    "lxdbr",
+    "podman",
+    "cni",
+    "flannel",
+    "cali",
+    "vEthernet",
+    "VirtualBox",
+    "VMware",
 ];
 
 /// The metric of the IPv4 default route of each interface, from the text
@@ -454,6 +469,38 @@ mod tests {
         let down = ROUTES.replace("0164A8C0\t0003", "0164A8C0\t0002");
         let ranked = rank_addresses(&list, Some(&down), None, 8080);
         assert_eq!(ranked[0].host, "10.1.1.5:8080");
+    }
+
+    /// `windows-native-texts`: Windows has no `/proc/net/route`, and its
+    /// interface names are adapter names. The adapters of Hyper-V, WSL,
+    /// VirtualBox and VMware rank after the Wi-Fi and Ethernet adapters,
+    /// so the QR code does not use a host-only address.
+    #[test]
+    fn fr_net_003_rank_puts_windows_virtual_adapters_last() {
+        let list = interfaces(&[
+            ("Ethernet 2", "10.1.1.5"),
+            ("VMware Network Adapter VMnet8", "192.168.229.1"),
+            ("VirtualBox Host-Only Network", "192.168.56.1"),
+            ("Wi-Fi", "192.168.100.9"),
+            ("vEthernet (WSL)", "172.29.16.1"),
+            ("vEthernet (Default Switch)", "172.20.80.1"),
+        ]);
+        let ranked = rank_addresses(&list, None, Some("RANGE-PC"), 8080);
+        assert_eq!(
+            hosts_of(&ranked),
+            [
+                "10.1.1.5:8080",
+                "192.168.100.9:8080",
+                "192.168.229.1:8080",
+                "192.168.56.1:8080",
+                "172.20.80.1:8080",
+                "172.29.16.1:8080",
+                "range-pc.local:8080",
+                "range-pc:8080",
+            ]
+        );
+        assert_eq!(ranked[1].kind, AddressKind::Lan);
+        assert_eq!(ranked[2].kind, AddressKind::Virtual);
     }
 
     #[test]

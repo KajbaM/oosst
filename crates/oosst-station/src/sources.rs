@@ -184,16 +184,10 @@ pub async fn list(
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
 }
 
-/// The native camera (V4L2 on Linux).
+/// The native camera (V4L2 on Linux, Media Foundation on Windows).
 pub struct CameraSource {
     pub settings: Arc<CameraSettingsStore>,
 }
-
-const CAMERA_TRANSPORT: &str = if cfg!(target_os = "linux") {
-    "v4l2"
-} else {
-    "camera"
-};
 
 fn camera_info(device: CameraDevice, transport: &'static str) -> DeviceInfo {
     DeviceInfo {
@@ -256,7 +250,12 @@ impl SourceAdapter for CameraSource {
     fn discover(&self) -> Result<Vec<DeviceInfo>, String> {
         Ok(camera::enumerate(&self.settings)
             .into_iter()
-            .map(|device| camera_info(device, CAMERA_TRANSPORT))
+            .map(|device| {
+                camera_info(
+                    device,
+                    crate::station_platform::camera_backend(std::env::consts::OS),
+                )
+            })
             .collect())
     }
 

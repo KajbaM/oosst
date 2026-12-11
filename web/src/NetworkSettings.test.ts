@@ -125,3 +125,79 @@ describe('FR-SET-008 QR code address', () => {
     expect(select()?.selectedOptions[0]?.textContent).toBe('10.0.0.5 (not available)');
   });
 });
+
+describe('FR-NET-001 Windows firewall note', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const program = 'C:\\Users\\Ana\\AppData\\Local\\Programs\\OOSST\\oosst-station.exe';
+  const commands = [
+    `netsh advfirewall firewall delete rule name=all program="${program}"`,
+    `netsh advfirewall firewall add rule name="OOSST station" dir=in action=allow program="${program}" profile=private enable=yes`,
+  ];
+  let firewall: unknown = null;
+  let lanEnabled = true;
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    firewall = null;
+    lanEnabled = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string) => {
+        const reply = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+        if (path === '/api/v1/network') {
+          return reply({
+            ...network({ qr_url: WIFI, qr_host: null, qr_host_available: true }),
+            lan_enabled: lanEnabled,
+            firewall,
+          });
+        }
+        if (path === '/api/v1/settings/app') {
+          return reply({ settings: { network: { lan_enabled: lanEnabled, mdns: true, qr_host: null } } });
+        }
+        if (path === '/api/v1/pairing/clients') return reply({ clients: [] });
+        return reply(null);
+      }),
+    );
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  async function render() {
+    await act(async () => {
+      root.render(createElement(NetworkSettings));
+    });
+  }
+
+  const note = () => container.querySelector('[aria-label="Windows Defender Firewall"]');
+
+  it('fr_net_001_windows_shows_the_program_and_the_administrator_commands', async () => {
+    firewall = { system: 'windows', program, profile: 'private', commands };
+    await render();
+    const element = note();
+    expect(element?.textContent).toContain(
+      'Windows Defender Firewall must allow oosst-station.exe on private networks.',
+    );
+    expect(element?.textContent).toContain(program);
+    expect(element?.querySelector('code')?.textContent).toBe(commands.join('\n'));
+    expect(element?.querySelector('a.help-link')?.getAttribute('href')).toBe('/help/install/windows.html');
+  });
+
+  it('fr_net_001_no_firewall_note_on_other_systems_or_with_lan_access_off', async () => {
+    await render();
+    expect(note()).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    firewall = { system: 'windows', program, profile: 'private', commands };
+    lanEnabled = false;
+    await render();
+    expect(note()).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Cpu, RefreshCw } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
 import { t } from './i18n';
+import { transportLabel } from './platform';
 
 /** One source of `GET /api/v1/devices/sources` (docs/18 §2, FR-EXT-002). */
 export interface SourceListing {
@@ -100,7 +101,7 @@ export default function DeviceManager() {
                 <li key={device.id} data-device-id={device.id} data-available={device.available}>
                   <strong>{device.name}</strong>{' '}
                   {t(device.available ? 'devices.available' : 'devices.unavailable', {
-                    transport: device.transport,
+                    transport: transportLabel(device.transport),
                   })}
                 </li>
               ))}

@@ -10,6 +10,7 @@ export const HELP_PAGES = {
   tools: 'use/tools',
   diagnostics: 'use/diagnostics',
   calibration: 'setup/calibration',
+  windows: 'install/windows',
 } as const;
 
 /**
