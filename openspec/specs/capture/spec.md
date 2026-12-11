@@ -252,6 +252,10 @@ Priority: M (Must) · Milestone: M4 · Ref: 19 §4 · Origin: `docs/archive/04-f
 - **WHEN** the core renders the accuracy scenario at −400 ms, −10 ms, 0 and +7 ms of each shot (`crates/oosst-core/src/simulator/scenario_tests.rs`)
 - **THEN** the same seed gives the same frame, the detected radius is within 0.5 px, the aim point is within 0.05 mm of the truth, and a frame with the target away gives no detection
 
+#### Scenario: Render-ahead keeps the scenario rate
+- **WHEN** one render of a simulated frame takes longer than the frame period, and the sensor asks for the frames of the next indices (`crates/oosst-station/src/sim/render_ahead.rs`)
+- **THEN** more than one worker thread renders the frames ahead of their time, each frame has the same bytes as a direct render of its index, and a new script origin or a new rate step gives frames of the new trajectory and step only
+
 ### Requirement: FR-CAP-012 Warning for a low delivered frame rate
 The station SHALL measure the delivered frame rate over a 2 s window, reported once the window spans 1 s. It SHALL warn when the rate is below `ui.footer.fps_warn_pct` (default 95 %) of the requested rate. The warning SHALL be a banner with both rates and advice on auto-exposure priority, and it SHALL clear when the rate recovers.
 

@@ -15,7 +15,8 @@
 
 ## 3. Verification and documentation
 
-- [ ] 3.1 Run the test of 1.2 and `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` 10 times each under the CPU load of 1.1. Verify: 20 of 20 pass; write any actor wall-clock difference (design, Risks) into the task notes.
+- [x] 3.1 Run the test of 1.2 and `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance` 10 times each under the CPU load of 1.1. Verify: the two replays of each recorded dataset give the same shots, sound decisions and counts, with 0 lost data; write any actor wall-clock difference (design, Risks) into the task notes.
+  - Criterion changed on 2026-12-11 by the project owner. It was "20 of 20 pass". The record step of the tests uses the simulated camera in real time and loses frames under load; the new change `lossless-record-simulator` fixes it. Result: 40 of 40 replay pairs agreed on 2026-12-10 and 20 of 20 on 2026-12-03 (task notes).
 - [x] 3.2 Run `cargo xtask golden`. Verify: `synthetic_ap10_steady` passes without a change of `expected.json`.
 - [x] 3.3 Update docs/14 rule A4 and docs/19 §3.2 (design D7), and the FR-DATA-009 entries in `openspec/GAPS.md` ("Flaky tests"). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [x] 3.4 Run `cargo xtask ci`, `cargo xtask web`, and the full e2e suite. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
@@ -61,7 +62,7 @@ Found while reading the code for 2.x (design, Risks):
 - The dataset camera gave a late frame the arrival time `now`. `frame_time` uses the arrival time when the driver stamp is more than 1 s older than the arrival, so a lag of more than 1 s would change the frame times. The dataset camera now gives the dataset time as the arrival time.
 - The session actor runs the episode stall check (`trace_gap_us`), the post-shot end and the trace gate on its session clock, which follows the wall clock. A lag longer than the trace gap would end an episode, and the re-arm rule could then reject a shot. In a replay, the actor clock now follows the newest camera sample that reached the actor, with the same rule as the decider (design D3).
 
-### 3.1 Load runs (2026-12-03): open, owner decision (see also the runs of 2026-12-10 below)
+### 3.1 Load runs (2026-12-03): see also the runs of 2026-12-10 below and the owner decision in task 3.1
 
 The criterion "20 of 20 pass under the CPU load of 1.1" is not met. Each failure comes from the record step of the tests, not from the replay:
 

@@ -74,7 +74,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §6 · Origin: `docs/archive/04-f
 - **THEN** each aim sample and shot is recomputed from raw detections with the version in force at its time, and the results carry the core version stamp
 
 ### Requirement: FR-DATA-009 record-raw and replay tools for datasets
-`oosst-station record-raw` SHALL record the raw frames as captured and the audio, with the device, mode, controls and calibration, into a docs/19 §3.1 dataset folder without blocking the capture threads. `oosst-station replay --emit` SHALL play a dataset through the live pipeline and write the shots, sound decisions and metrics.
+`oosst-station record-raw` SHALL record the raw frames, the audio, the device, mode, controls and calibration into a docs/19 §3.1 dataset without blocking a capture thread. `oosst-station replay --emit` SHALL play a dataset through the live pipeline and write shots, sound decisions and metrics. A replay SHALL drop no data, SHALL not depend on the CPU load, and SHALL fail when it drops data.
 
 Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -89,6 +89,22 @@ Priority: M (Must) · Milestone: M6 · Ref: 19 §3 · Origin: `docs/archive/04-f
 #### Scenario: Golden gate
 - **WHEN** `oosst_core::dataset::compare` checks a replay against `expected.json` (`crates/oosst-core/src/dataset.rs`), and `cargo xtask golden` replays each `testdata/golden/<name>`
 - **THEN** a time more than 500 µs off, a position more than the tolerance off, a score off by more than 1 tenth near a 0.1 boundary (exact elsewhere), or other sound decisions each give a difference that names the shot, and the gate fails with the dataset name
+
+#### Scenario: Replay with a slow pipeline
+- **WHEN** a dataset is replayed once without a delay and once with a vision delay of 30 ms per frame in replay mode (`OOSST_REPLAY_VISION_DELAY_US=30000`)
+- **THEN** both replays have the same shots and the same sound decisions within the docs/19 §3.3 tolerances, and both report 0 dropped frames and 0 dropped audio samples
+
+#### Scenario: Decision timeout on the data clock
+- **WHEN** the newest processed frame of a replay is before the decision timeout of a sound candidate, and the wall clock is after it
+- **THEN** the decision waits for the next frame, and the decision is not forced by the timeout
+
+#### Scenario: Replay that drops data fails
+- **WHEN** a replay drops a frame or an audio sample
+- **THEN** `replay` writes the number of dropped frames, dropped audio samples and timeout decisions, and it exits with an error
+
+#### Scenario: Live capture keeps drop-oldest
+- **WHEN** a camera session runs with a real camera or the simulator, and the vision worker is late
+- **THEN** the capture thread does not wait: it drops the oldest frame and counts it in `pipeline_drops` (A4)
 
 ### Requirement: FR-DATA-005 Import .oosst with conflict handling (transactional)
 The station SHALL import a `.oosst` session file in one transaction: a new session is added with its missing dependencies, an identical session changes nothing, and for a different session with the same id the user selects Replace, Copy or Cancel (`21` Q-DATA-12).
