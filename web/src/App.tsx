@@ -59,6 +59,7 @@ import LivePanel from './LivePanel';
 import { pushAim, retractAim } from './liveAim';
 import { formatScore } from './score';
 import { t } from './i18n';
+import { DialogFocus, MAIN_CONTENT_ID, tabListKeyDown } from './keyboard';
 import { announcePairingEvent, isPairingEvent, pairingToast } from './pairing';
 import { defaultAt } from './settingsSchema';
 import { isNoteEvent, notesByShot, useSessionNotes } from './notes';
@@ -283,6 +284,7 @@ export default function App() {
     shot: null,
   });
   const [creating, setCreating] = useState(false);
+  const newSessionRef = useRef<HTMLFormElement | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [presetId, setPresetId] = useState('free_training');
   // Read the presets again when the New session dialog opens: Settings →
@@ -910,6 +912,17 @@ export default function App() {
       className={`app-shell${view === 'live' ? ' live-mode' : ''}${view === 'live' && distanceMode ? ' distance-mode' : ''}`}
     >
       <header className="topbar">
+        <a
+          className="skip-link"
+          href={`#${MAIN_CONTENT_ID}`}
+          onClick={(event) => {
+            // The link moves the focus only: the hash selects the Settings group and the tool.
+            event.preventDefault();
+            document.getElementById(MAIN_CONTENT_ID)?.focus();
+          }}
+        >
+          {t('app.skipToContent')}
+        </a>
         <a className="wordmark" href="/" aria-label={t('app.oosstLiveTraining')}>
           <span className="wordmark-mark">
             <Crosshair size={19} strokeWidth={2.2} />
@@ -920,7 +933,12 @@ export default function App() {
           </span>
         </a>
         <div className="topbar-right">
-          <div className="view-switch" role="tablist" aria-label={t('app.stationViews')}>
+          <div
+            className="view-switch"
+            role="tablist"
+            aria-label={t('app.stationViews')}
+            onKeyDown={tabListKeyDown}
+          >
             <button
               role="tab"
               aria-selected={view === 'live'}
@@ -1028,6 +1046,7 @@ export default function App() {
           </button>
         </div>
       </header>
+      <div id={MAIN_CONTENT_ID} className="main-content-start" tabIndex={-1} />
       <BannerStack banners={banners} />
 
       {view === 'settings' ? (
@@ -1302,7 +1321,12 @@ export default function App() {
                   />
                   <LiveGraphs {...liveGraphsProps} />
                   <section className="shots-section">
-                    <div className="side-tabs" role="tablist" aria-label={t('app.sessionPanels')}>
+                    <div
+                      className="side-tabs"
+                      role="tablist"
+                      aria-label={t('app.sessionPanels')}
+                      onKeyDown={tabListKeyDown}
+                    >
                       <button
                         role="tab"
                         aria-selected={sideTab === 'shots'}
@@ -1390,7 +1414,9 @@ export default function App() {
                 if (event.target === event.currentTarget) setCreating(false);
               }}
             >
+              <DialogFocus target={newSessionRef} onEscape={() => setCreating(false)} />
               <form
+                ref={newSessionRef}
                 className="session-dialog"
                 onSubmit={(event) => void createSession(event)}
                 aria-label={t('app.newSession')}
@@ -1413,6 +1439,7 @@ export default function App() {
                   {t('app.sessionName')}
                   <input
                     value={title}
+                    data-autofocus
                     onChange={(event) => setTitle(event.target.value)}
                     required
                     maxLength={80}
