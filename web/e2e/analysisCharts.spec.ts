@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { expect, test, type Page } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * History analysis charts (FR-REP-006, FR-MET-006). The history API is
@@ -192,7 +193,7 @@ test('FR-SET-006 metrics and analysis settings forms change the History charts',
     return route.fulfill({ json: { ...answer, sources: {} } });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Scoring and display');
   // Seven metric keys and the release-quality weights (one object setting).
   await expect(page.getByRole('form', { name: 'Metrics' }).locator('[data-setting-key]')).toHaveCount(8);
   const analysisForm = page.getByRole('form', { name: 'Analysis' });

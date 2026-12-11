@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { removeFolder, stopProcess } from './stationProcess';
+import { openSettings } from './settingsNav';
 
 // The calibration wizard UI (FR-CAL-007, docs/13 §7.5) against the
 // simulator. Each test starts its own station on a free port with the `cal_*` scenario
@@ -109,7 +110,7 @@ async function startStation(
 async function openWizard(page: Page, base: string): Promise<Locator> {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/`);
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Calibration');
   const wizard = page.getByRole('region', { name: 'Calibration wizard' });
   await expect(wizard.getByRole('button', { name: 'Start wizard' })).toBeEnabled();
   return wizard;
@@ -464,7 +465,7 @@ test('E2E-06 FR-CAL-012 FR-CAL-011 FR-CAL-010 nudge, last-shot correction for th
     );
 
     // MPI zero from the wizard in a calibration phase of the session.
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openSettings(page, 'Calibration');
     const wizard = page.getByRole('region', { name: 'Calibration wizard' });
     await startStep(wizard, 'MPI zero');
     const screen = wizard.getByRole('group', { name: 'MPI zero' });

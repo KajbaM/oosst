@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 /**
  * Settings → Network and the pairing events (FR-SET-008, FR-NET-003,
@@ -44,7 +45,7 @@ async function pair(request: APIRequestContext, role: 'coach' | 'viewer', name: 
 
 async function openNetwork(page: Page) {
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Station');
   const section = page.getByRole('region', { name: 'Network' });
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole('heading', { name: 'Network' })).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { selectSettingsGroup, SETTINGS_GROUP_NAMES } from './settingsNav';
 
 /**
  * Accessibility pass (docs/20 M9, NFR-USA): every interactive control of
@@ -62,6 +63,14 @@ for (const view of ['Live', 'Coach', 'Settings', 'History', 'Tools', 'Diagnostic
     await page.getByRole('tab', { name: view, exact: true }).click();
     await page.waitForTimeout(500);
     expect(await unnamed(page)).toEqual([]);
+    // FR-SET-013: the Settings view shows one group at a time; check each group.
+    if (view === 'Settings') {
+      for (const group of SETTINGS_GROUP_NAMES) {
+        await selectSettingsGroup(page, group);
+        await page.waitForTimeout(500);
+        expect(await unnamed(page), group).toEqual([]);
+      }
+    }
   });
 }
 
@@ -97,5 +106,5 @@ test('NFR-USA-003 M9 accessibility: the keyboard reaches the Settings tab, shows
   const outline = await page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineStyle);
   expect(outline).toBe('solid');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Camera setup' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Camera', exact: true })).toBeVisible();
 });

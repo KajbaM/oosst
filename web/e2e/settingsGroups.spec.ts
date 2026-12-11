@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+import { SETTINGS_GROUP_NAMES } from './settingsNav';
+
+/**
+ * FR-SET-013 (docs/13 §7): the Settings view shows one group at a time. A
+ * vertical tab list selects the group. The keyboard moves the selection,
+ * the URL hash and this browser keep the group.
+ */
+
+test('FR-SET-013 the tab list selects one group at a time with the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+  const list = page.getByRole('tablist', { name: 'Settings groups' });
+  await expect(list).toHaveAttribute('aria-orientation', 'vertical');
+  await expect(list.getByRole('tab')).toHaveText([...SETTINGS_GROUP_NAMES]);
+  const tab = (name: string) => list.getByRole('tab', { name, exact: true });
+  const heading = page.getByRole('heading', { level: 1 });
+
+  // A new browser shows the Camera group. Only the selected tab is in the Tab order.
+  await expect(tab('Camera')).toHaveAttribute('aria-selected', 'true');
+  await expect(heading).toHaveText('Camera');
+  await expect(list.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toHaveAttribute('aria-labelledby', 'settings-tab-camera');
+
+  // The arrow keys, Home and End move the selection and the focus.
+  await tab('Camera').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(tab('Detection')).toBeFocused();
+  await expect(tab('Detection')).toHaveAttribute('aria-selected', 'true');
+  await expect(heading).toHaveText('Detection');
+  await expect(page.getByRole('region', { name: 'Detection methods' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Camera device' })).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(tab('Station')).toBeFocused();
+  await expect(heading).toHaveText('Station');
+  await page.keyboard.press('ArrowDown');
+  await expect(tab('Camera')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(tab('Station')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/#settings\/station$/);
+  expect(await page.evaluate(() => localStorage.getItem('oosst.v1.view.settings.group'))).toBe('station');
+
+  // The panel is next to the tab list on a laptop screen.
+  const listBox = await list.boundingBox();
+  const panelBox = await panel.boundingBox();
+  expect(listBox && panelBox && listBox.x + listBox.width <= panelBox.x).toBe(true);
+
+  // Leaving the view removes the hash; the view opens again at the stored group.
+  await page.getByRole('tab', { name: 'Live', exact: true }).click();
+  await expect(page).not.toHaveURL(/#settings/);
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+  await expect(heading).toHaveText('Station');
+});
+
+test('FR-SET-013 a settings link opens the Settings view at its group', async ({ page }) => {
+  await page.goto('/#settings/sound');
+  await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('tab', { name: 'Sound', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Microphone level' })).toBeVisible();
+
+  // A hash change selects the group while the view shows.
+  await page.evaluate(() => {
+    window.location.hash = '#settings/library';
+  });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library');
+  await expect(page.getByRole('heading', { name: 'Shooters' })).toBeVisible();
+
+  // A reload keeps the group of the link.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library');
+});
+
+test('FR-SET-013 the detector parameters are closed until the user opens them', async ({ page }) => {
+  await page.goto('/#settings/detection');
+  const advanced = page.locator('details.settings-advanced');
+  await expect(advanced).not.toHaveAttribute('open', '');
+  await expect(page.getByRole('form', { name: 'D1 · threshold blob' })).toBeHidden();
+  await advanced.getByText('Advanced parameters', { exact: false }).click();
+  await expect(page.getByRole('form', { name: 'D1 · threshold blob' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Detector parameters' })).toBeVisible();
+});
+
+test('FR-SET-013 the phone layout shows the groups as a row without page scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#settings/station');
+  const list = page.getByRole('tablist', { name: 'Settings groups' });
+  await expect(list).toBeVisible();
+  const listBox = await list.boundingBox();
+  const panelBox = await page.getByRole('tabpanel').boundingBox();
+  expect(listBox && panelBox && listBox.y + listBox.height <= panelBox.y).toBe(true);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
