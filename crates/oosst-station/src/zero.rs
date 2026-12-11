@@ -23,6 +23,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ZeroRequest {
     pub change: ZeroChange,
     /// `from_now`, `series` or `session`. When it is not set, the station

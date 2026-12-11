@@ -10,7 +10,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the policy starts with `default-src 'self';`, has `object-src 'none'` and `frame-ancestors 'none'`, has no `'unsafe-eval'` and no `script-src 'self' 'unsafe-inline'`, the answer has `X-Content-Type-Options: nosniff`, the WASM core loads, and no view causes a policy violation
 
 #### Scenario: Invalid input is refused without a change
-- **WHEN** a client sends an invalid shooter, a settings patch with `kf.q` 0.0, a preset import with an unknown field, or a settings file with a bad setting and a bad preset (`crates/oosst-station/tests/shooters_api.rs`, `crates/oosst-station/src/app_settings.rs`, `crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/tests/settings_transfer.rs`)
+- **WHEN** a client sends an invalid shooter, a settings patch with `kf.q` 0.0, a preset import with an unknown field, a recompute or session request with an unknown field, or a settings file with a bad setting and a bad preset (`crates/oosst-station/tests/shooters_api.rs`, `crates/oosst-station/src/app_settings.rs`, `crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/src/main.rs`, `crates/oosst-station/tests/settings_transfer.rs`)
 - **THEN** each request gets 400 `invalid_args` with the refused field or every problem in `details`, the patch error names "minimum", and the stored settings, presets and shooters do not change
 
 #### Scenario: No file path from the client
@@ -20,3 +20,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 #### Scenario: A body above the limit is refused
 - **WHEN** a client sends a JSON body of 2 MiB + 1 byte to the preset create and the preset import (`crates/oosst-station/src/presets_api_tests.rs`)
 - **THEN** each request gets 413 with the error body of docs/17 and the code `too_large`, no preset changes, a small invalid body still gets 400 `invalid_args`, and the session file import reads a body above 2 MiB
+
+#### Scenario: A body of the wrong shape gets invalid_args
+- **WHEN** a client sends a session action with an unknown field or with a number as the action name, or any request body type of the station gets an unknown field (`crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/src/main.rs`, `crates/oosst-station/src/sessions_api.rs`)
+- **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`, the message names the unknown field, and the station does not answer 422 with plain text

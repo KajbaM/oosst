@@ -70,7 +70,7 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
             .await
             .expect("request");
         let text = String::from_utf8_lossy(&text);
-        assert!(matches!(status, 400 | 422), "{body}: {status}");
+        assert_eq!(status, 400, "{body}: {text}");
         assert!(text.contains(message), "{body}: {text}");
     }
     let (_, idle) = json_request(port, "GET", "/api/v1/session", None).await;
