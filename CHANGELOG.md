@@ -14,6 +14,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Updated dependencies: qrcode 0.15.0, if-addrs 0.16.0, windows-sys 0.101.0, mdns-sd 0.22.1 and zune-core 0.5.4 (Rust); lucide-react 1.89.0, vite 8.4.2 and typescript-eslint 8.75.0 (web).
 - Texts for Windows: the `--tray` help of the station and the camera preview hint no longer name only Linux or V4L2.
 - Settings view (FR-SET-013): the settings are in seven groups (Camera, Detection, Calibration, Sound, Scoring and display, Library, Station), and the view shows one group at a time. A vertical tab list selects the group, also with the arrow keys, Home and End. The address shows the group (`#settings/<group>`), and the browser keeps the last group. "Open settings" of the readiness list opens the group that fixes the item. The detector parameters are in a closed "Advanced parameters" part, and a settings form puts its fields in columns. The user guide has a new page "Settings".
 - API (NFR-SEC-003): a JSON request body with an unknown field, a missing field or a wrong type now gets 400 `invalid_args` with the JSON error body; before, the answer was 422 with plain text. The session, data, equipment, zero, audio and camera requests now refuse an unknown field; before, the station ignored it.
