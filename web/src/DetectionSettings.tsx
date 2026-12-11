@@ -349,9 +349,13 @@ export default function DetectionSettings({
         </div>
       )}
 
-      <DetectorParameters />
-      <SettingsForm group="d1" />
-      <SettingsForm group="tracking" />
+      {/* FR-SET-013: the detector parameters are closed until the user opens them. */}
+      <details className="settings-advanced">
+        <summary>{t('detection.advanced')}</summary>
+        <DetectorParameters />
+        <SettingsForm group="d1" />
+        <SettingsForm group="tracking" />
+      </details>
 
       <label className="detection-debug-view" htmlFor="detection-debug-view">
         <span>{t('detection.debugView')}</span>

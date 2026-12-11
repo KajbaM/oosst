@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Camera, Crosshair, Gauge, Library, Mic, ScanSearch, Server } from 'lucide-react';
+import { t } from './i18n';
+import {
+  DEFAULT_SETTINGS_GROUP,
+  groupForKey,
+  SETTINGS_GROUP_KEY,
+  SETTINGS_GROUP_VIEW,
+  SETTINGS_GROUPS,
+  settingsGroupCodec,
+  settingsGroupFromHash,
+  settingsHash,
+  type SettingsGroup,
+} from './settingsGroups';
+import { readView, writeView } from './viewSettings';
+import './SettingsNav.css';
+
+const ICONS = {
+  camera: Camera,
+  detection: ScanSearch,
+  calibration: Crosshair,
+  sound: Mic,
+  display: Gauge,
+  library: Library,
+  station: Server,
+} as const satisfies Record<SettingsGroup, unknown>;
+
+/**
+ * The selected group of the Settings view (FR-SET-013, docs/13 §7). A
+ * `#settings/<group>` link wins over the group that this browser stored in
+ * `oosst.v1.view.settings.group`. Each selection stores the group and
+ * writes the hash, so a reload and a copied link show the same group.
+ */
+export function useSettingsGroup(): [SettingsGroup, (group: SettingsGroup) => void] {
+  const [group, setGroup] = useState<SettingsGroup>(
+    () =>
+      settingsGroupFromHash(window.location.hash) ??
+      readView(SETTINGS_GROUP_VIEW, SETTINGS_GROUP_KEY, settingsGroupCodec, DEFAULT_SETTINGS_GROUP),
+  );
+  useEffect(() => {
+    const follow = () => {
+      const next = settingsGroupFromHash(window.location.hash);
+      if (next) setGroup(next);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  useEffect(() => {
+    writeView(SETTINGS_GROUP_VIEW, SETTINGS_GROUP_KEY, settingsGroupCodec, group);
+    const hash = settingsHash(group);
+    if (window.location.hash !== hash)
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+  }, [group]);
+  return [group, useCallback((next: SettingsGroup) => setGroup(next), [])];
+}
+
+/**
+ * The vertical tab list of the Settings groups (FR-SET-013). Only the
+ * selected tab is in the Tab order (roving tabindex). The arrow keys, Home
+ * and End select another group and move the focus to it.
+ */
+export default function SettingsNav({
+  group,
+  onSelect,
+}: {
+  group: SettingsGroup;
+  onSelect: (group: SettingsGroup) => void;
+}) {
+  const tabs = useRef<Partial<Record<SettingsGroup, HTMLButtonElement | null>>>({});
+
+  function keyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const next = groupForKey(SETTINGS_GROUPS, group, event.key);
+    if (!next) return;
+    event.preventDefault();
+    onSelect(next);
+    tabs.current[next]?.focus();
+  }
+
+  return (
+    <div
+      className="settings-nav"
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label={t('settings.nav.label')}
+    >
+      {SETTINGS_GROUPS.map((item) => {
+        const Icon = ICONS[item];
+        const selected = item === group;
+        return (
+          <button
+            key={item}
+            ref={(element) => {
+              tabs.current[item] = element;
+            }}
+            type="button"
+            role="tab"
+            id={`settings-tab-${item}`}
+            aria-selected={selected}
+            aria-controls="settings-panel"
+            tabIndex={selected ? 0 : -1}
+            className={selected ? 'settings-nav-tab active' : 'settings-nav-tab'}
+            onClick={() => onSelect(item)}
+            onKeyDown={keyDown}
+          >
+            <Icon size={15} aria-hidden="true" /> {t(`settings.nav.${item}`)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

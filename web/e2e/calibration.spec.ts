@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 // The e2e station may have no microphone, so the UI tests mock /api/v1/audio
 // (like the FR-SHOT-001 test in live.spec.ts) and the endpoint tests only use
@@ -36,7 +37,7 @@ test('FR-SHOT-013 calibration meter shows peak hold, max and edits the threshold
     return route.fulfill({ json: current });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Sound');
 
   const readouts = page.getByRole('status', { name: 'Audio peak meter' });
   await expect(readouts).toContainText('Peak (1.5 s) −12.3 dBFS');

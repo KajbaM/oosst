@@ -72,4 +72,10 @@ test('FR-CAL-016 an item that is not ready tells the next step and opens the set
   await expect(page.locator('[data-readiness-item="camera"]').getByRole('button')).toHaveCount(0);
   await calibration.getByRole('button', { name: 'Open settings' }).click();
   await expect(page.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+  // FR-SET-013: the button opens the group that fixes the item.
+  await expect(page.getByRole('tab', { name: 'Calibration', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page).toHaveURL(/#settings\/calibration$/);
 });

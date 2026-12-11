@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings } from './settingsNav';
 
 // The e2e station may have no microphone, so `/api/v1/audio` is mocked.
 // The detection settings use the real `/api/v1/settings/app` endpoint.
@@ -56,7 +57,7 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   );
   await page.route('**/api/v1/audio', (route) => route.fulfill({ json: status }));
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Sound');
 
   // FR-CAP-010 (docs/09 §2): the channel choice of the stereo input.
   await expect(page.getByTestId('audio-channel-choice')).toHaveText('STEREO · CHANNEL 2');
@@ -188,7 +189,7 @@ test('FR-SHOT-013 the 5 s envelope plot shows the level lines and the candidate 
     return route.fulfill({ json: { rate_hz: 500, window_us: 5_000_000, records } });
   });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openSettings(page, 'Sound');
 
   const plot = page.getByRole('figure', { name: 'Envelope, last 5 s' });
   await plot.scrollIntoViewIfNeeded();
