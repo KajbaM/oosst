@@ -486,7 +486,7 @@ pub struct Actor {
     /// Pre- and post-shot samples per shot id, kept in memory to recompute
     /// MPI-relative metrics (`shot.metrics_patch`). Shared with the patch
     /// input (`shot-work-flat` D2), so the input does not copy them.
-    shot_points: BTreeMap<u32, Arc<Vec<oosst_core::trace::TracePoint>>>,
+    shot_points: BTreeMap<u32, Arc<oosst_core::trace::KeptSamples>>,
     /// A metrics patch is asked for (`patch_job`).
     patch_wanted: bool,
     /// Applied patch values that no full write stored yet. The next

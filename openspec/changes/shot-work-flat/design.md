@@ -76,7 +76,7 @@ If D1 shows the snapshot copy of a full write as large, `Snapshot.shots` becomes
 
 ### D7. Compact kept samples
 
-This is design D4 of `actor-flush-load` (task group 4), moved to this change: the actor keeps only the sample fields that the centre analyzers read, with the time as an `i32` offset from the shot time and x, y as `f64`. The patch values do not change. The implementation checks if the 0.5 s margin before W[−C, 0] is necessary. Smaller samples also make D2 faster, because the patch reads less memory.
+This is design D4 of `actor-flush-load` (task group 4), moved to this change: the actor keeps only the sample fields that the centre analyzers read, with the time as an `i32` offset from the shot time and x, y as `f64`. The patch values do not change. The implementation checks if the 0.5 s margin before W[−C, 0] is necessary. Smaller samples also make D2 faster, because the patch reads less memory. Result (task 3.5): the margin is necessary, and the patch is not faster, because the blocking pool expands the compact samples before the analyzers read them.
 
 ### D8. A full write that the actor does not wait for (only if D1 to D7 are not enough)
 

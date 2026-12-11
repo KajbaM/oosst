@@ -13,6 +13,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Session memory (NFR-REL-002): the session actor keeps the aim samples of each shot for the metrics patch in a compact form (24 bytes for each sample, not 40). A session of 900 shots keeps 7.6 MB, not 12.6 MB.
 - Session history (NFR-REL-002, FR-DATA-002): the shots of the session snapshot are shared records. A full write copies pointers, not the shots, and the writer formats only the shot rows that changed. At 900 shots a full write after a change takes 7.5 ms in the session actor, not 12.8 ms.
 - Session engine (NFR-REL-002): the station gets the allowed session actions from one check for each command in the core, without 26 copies of the session state. At 900 shots a state message takes 0.12 ms in the session actor, not 1.1 ms.
 - Live session (NFR-REL-002, FR-SHOT-006): the station computes `shot.metrics_patch` outside the session actor, and only for the shots whose centre inputs changed. At 900 shots a shot takes 0.5 ms in the session actor, not 29 ms. The patch can come some milliseconds after `shot.created`, and the next periodic write stores its values.

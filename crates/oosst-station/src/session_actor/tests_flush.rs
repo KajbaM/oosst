@@ -750,8 +750,8 @@ async fn nfr_rel_002_actor_load_at_900_shots() {
             let kept: usize = actor
                 .shot_points
                 .values()
-                .map(|points| {
-                    points.capacity() * std::mem::size_of::<oosst_core::trace::TracePoint>()
+                .map(|kept| {
+                    kept.points.capacity() * std::mem::size_of::<oosst_core::trace::KeptPoint>()
                 })
                 .sum();
             let snapshot = serde_json::to_vec(&actor.snapshot).expect("json").len();
