@@ -360,7 +360,7 @@ pub(super) async fn run_metrics_jobs(
 }
 
 /// The shot, metric, episode, series and phase rows of a session, as text.
-fn row_dump(path: &Path) -> Vec<String> {
+pub(super) fn row_dump(path: &Path) -> Vec<String> {
     let connection = Connection::open(path).expect("reader");
     let mut dump = Vec::new();
     for (table, order) in [

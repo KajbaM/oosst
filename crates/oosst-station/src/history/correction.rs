@@ -19,6 +19,7 @@ use oosst_core::{
 use rusqlite::{params, Connection};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// `POST /api/v1/sessions/{id}/correct-shot` (docs/17 §4.4).
 #[derive(Clone, Debug, Deserialize)]
@@ -83,7 +84,7 @@ pub(super) fn run(
         .shots
         .iter()
         .filter(|shot| shot.counts_in_statistics() && shot.number <= request.shot_number)
-        .map(crate::ShotView::correction_shot)
+        .map(|shot| shot.correction_shot())
         .collect();
     let Some(corrected) = shots.last().filter(|s| s.number == request.shot_number) else {
         return Err(format!("Shot {} not found", request.shot_number));
@@ -122,6 +123,7 @@ pub(super) fn run(
     for shot in snapshot
         .shots
         .iter_mut()
+        .map(Arc::make_mut)
         .filter(|shot| shot.counts_in_statistics() && plan.moves_shot(shot.number))
     {
         let moved = plan.apply(AimPosition {
@@ -473,7 +475,7 @@ mod tests {
             store.session(SESSION).expect("read").expect("session")["snapshot"].clone(),
         )
         .expect("snapshot");
-        for shot in &mut snapshot.shots {
+        for shot in snapshot.shots.iter_mut().map(Arc::make_mut) {
             shot.series_index = if shot.number <= 11 { 0 } else { 1 };
             if shot.number == 3 {
                 shot.status = oosst_core::session::ShotStatus::Deleted;

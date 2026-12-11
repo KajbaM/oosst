@@ -150,7 +150,7 @@ pub(super) fn run(
         .shots
         .iter()
         .filter(|shot| shot.counts_in_statistics() && shot.number <= last)
-        .map(crate::ShotView::correction_shot)
+        .map(|shot| shot.correction_shot())
         .collect();
     let corrected = shots
         .last()
@@ -609,7 +609,12 @@ mod tests {
                 .clone(),
         )
         .expect("snapshot");
-        for shot in snapshot.shots.iter_mut().filter(|shot| shot.number >= 11) {
+        for shot in snapshot
+            .shots
+            .iter_mut()
+            .map(Arc::make_mut)
+            .filter(|shot| shot.number >= 11)
+        {
             shot.x_mm += 1.0;
         }
         snapshot.status = "ended".into();

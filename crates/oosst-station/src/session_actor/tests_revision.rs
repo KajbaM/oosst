@@ -6,6 +6,7 @@ use super::tests::{act, run_simulator, simulator_actor};
 use super::view::SoundSource;
 use super::*;
 use oosst_core::correction::CorrectionScope;
+use std::sync::Arc;
 
 /// A client that applies the `shot.*` messages by the rules of the
 /// `state-recent-shots` design (D4).
@@ -205,7 +206,7 @@ fn fr_net_010_reload_and_rollback_move_the_revision_forward() {
     // A History job changed the stored shots: one `shot.updated` for each
     // changed shot.
     let mut stored = actor.snapshot.clone();
-    stored.shots[0].x_mm += 1.0;
+    Arc::make_mut(&mut stored.shots[0]).x_mm += 1.0;
     actor.reload_stored(stored);
     let mut updated = Vec::new();
     while let Ok(event) = receiver.try_recv() {
@@ -312,7 +313,7 @@ async fn fr_net_010_rest_session_keeps_all_shots() {
 fn fr_net_010_welcome_fallback_is_bounded_too() {
     let mut snapshot = Snapshot {
         shots: (1..=25)
-            .map(|number| super::tests::shot_view(number, 0.0, 0.0))
+            .map(|number| Arc::new(super::tests::shot_view(number, 0.0, 0.0)))
             .collect(),
         ..Snapshot::default()
     };

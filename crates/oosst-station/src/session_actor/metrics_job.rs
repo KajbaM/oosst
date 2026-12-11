@@ -15,6 +15,7 @@ use super::Actor;
 use crate::history;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use tokio::sync::oneshot;
 
 /// A request for the metrics of marked shots.
@@ -114,6 +115,7 @@ impl Actor {
                 .snapshot
                 .shots
                 .iter_mut()
+                .map(Arc::make_mut)
                 .find(|shot| shot.number as u64 == number && job.ids.contains(&shot.id))
             else {
                 continue;

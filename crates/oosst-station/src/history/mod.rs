@@ -1456,7 +1456,7 @@ fn valid_shots(snapshot: &Snapshot) -> Vec<AnalysisShot> {
         .shots
         .iter()
         .filter(|shot| shot.counts_in_results())
-        .map(analysis_shot)
+        .map(|shot| analysis_shot(shot))
         .collect()
 }
 
@@ -1645,6 +1645,29 @@ pub(crate) fn row_compare_ms(path: &std::path::Path, snapshot: &Snapshot, extra:
     let started = std::time::Instant::now();
     rows::sync(&transaction, id, snapshot, extra, &mut cache).expect("row compare");
     started.elapsed().as_secs_f64() * 1000.0
+}
+
+/// Runs the row sync of a full write for each snapshot of `snapshots`,
+/// with one row cache, and commits. Returns the number of formatted shot
+/// rows of each sync (`shot-work-flat` D5).
+#[cfg(test)]
+pub(crate) fn shot_formats(
+    path: &std::path::Path,
+    snapshots: &[&Snapshot],
+    extra: &Extra,
+) -> Vec<usize> {
+    let mut connection = Connection::open(path).expect("row sync connection");
+    let transaction = connection.transaction().expect("transaction");
+    let mut cache = rows::RowCache::default();
+    let mut formats = Vec::new();
+    for snapshot in snapshots {
+        let id = snapshot.session_id.as_deref().expect("stored session");
+        let before = cache.shot_formats;
+        rows::sync(&transaction, id, snapshot, extra, &mut cache).expect("row sync");
+        formats.push(cache.shot_formats - before);
+    }
+    transaction.commit().expect("commit");
+    formats
 }
 
 /// Writes every normalised row of the stored session again with an empty

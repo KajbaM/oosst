@@ -21,8 +21,8 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 - [x] 3.3 D2 step 1: write the test `nfr_rel_002_fr_shot_006_patch_skips_shots_with_unchanged_centres` first (the patch of a session with a 10a0 centre for each series runs only the shots of the series of the new shot, and its values equal a full patch). Then keep the last centres of each shot and skip the unchanged ones. Verify: the test and 2.1 pass.
 - [x] 3.4 D2 step 2, only if 3.3 is not enough: write the test `nfr_rel_002_fr_shot_006_patch_result_with_an_old_revision_is_not_applied` first. Then compute the patch in the blocking pool and apply its result in the actor by `shots_revision`. Verify: the test, 2.1, and the e2e tests of the metrics patch (`web/e2e/`) pass.
 - [ ] 3.5 D7: write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` first (a session of 50 shots gives bit-equal patch values with the compact and the full samples; a test for the window edge). Check if the 0.5 s margin is necessary. Then add the compact sample type (core, A2) and use it in `shot_points`. Verify: the test, `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` with its capacity check, and 2.1 pass; the task note has the bytes of `shot_points` for each shot before and after.
-- [ ] 3.6 D5: write the test `fr_data_002_full_write_stores_only_changed_rows_with_the_same_result` first. Then send the changed shot and episode ids with each full write, and compare only these rows in the writer. Verify: the test, 2.1, `crash_recovery.rs` and the history tests pass.
-- [ ] 3.7 D6: if 1.1 shows the snapshot copy as large, make `Snapshot.shots` a `Vec<Arc<ShotView>>`. Write the test first: the JSON of the snapshot and of each `state` message does not change. Verify: the test, the protocol tests and 2.1 pass.
+- [x] 3.6 D5: write the test `fr_data_002_full_write_stores_only_changed_rows_with_the_same_result` first. Then send the changed shot and episode ids with each full write, and compare only these rows in the writer. Verify: the test, 2.1, `crash_recovery.rs` and the history tests pass.
+- [x] 3.7 D6: if 1.1 shows the snapshot copy as large, make `Snapshot.shots` a `Vec<Arc<ShotView>>`. Write the test first: the JSON of the snapshot and of each `state` message does not change. Verify: the test, the protocol tests and 2.1 pass.
 - [ ] 3.8 D8, only if the wait for the writer is still large after 3.6 and 3.7: write ADR-023 in docs/15 first. Write the tests first: a write with a new shot is still committed before `shot.created`; a failed write without a new shot stops the session at the next write and rolls back to the last stored state; the crash test loses at most 1 s of trace. Then implement. Verify: the tests, `crash_recovery.rs` and the NFR-REL-001 tests pass.
 
 ## 4. Verification
@@ -107,6 +107,20 @@ Actor load test (release, idle development host, p50 in ms):
 |---|---|---|---|---|
 | 100 | 0.114 | 0.000 | 0.18 | 0.08 |
 | 900 | 0.970 | 0.000 | 1.11 | 0.12 |
+
+### 3.6 and 3.7 Shared shot rows (2026-12-11)
+
+- D6: `Snapshot.shots` is `Vec<Arc<ShotView>>` (serde `rc`). A copy of the snapshot copies pointers. A change uses `Arc::make_mut`. The JSON does not change (test `nfr_rel_002_shared_shot_rows_keep_the_snapshot_json`).
+- D5, without a list of changed ids: the row cache of the writer keeps the last `Arc` of each shot row, with its run and source. The actor changes a shot with `Arc::make_mut` while the cache holds the old record, so a changed shot always has a new pointer. The writer formats only the shots with a new pointer, run or source. The same pointer gives the same row text, so the stored rows are the same as with the hash compare alone (test `fr_data_002_full_write_stores_only_changed_rows_with_the_same_result`: formats 12, 0 and 1 shot rows; the stored rows equal a full rewrite). This needs no change tracking in the actor, so a forgotten mark cannot lose a change.
+
+Actor load test (release, idle development host, p50 in ms):
+
+| Shots | Write after a change before | After | Snapshot copy before | After | Row compare before | After |
+|---|---|---|---|---|---|---|
+| 100 | 1.84 | 1.49 | 0.311 | 0.012 | 0.43 | 0.25 |
+| 900 | 12.79 | 7.47 | 1.927 | 0.048 | 3.30 | 1.63 |
+
+The write after a change at 900 shots is still 5.0 × its value at 100 shots. The rest is the SQL work of the writer (the link update of all shots, the episode, sound event and series rows) and `snapshot_json` (1.29 ms). 3.8 (D8) decides if the actor must stop to wait for the write.
 
 ### 3.2 Summary (not necessary)
 

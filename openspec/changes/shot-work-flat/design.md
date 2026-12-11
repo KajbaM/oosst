@@ -68,6 +68,8 @@ Alternative: compute `available_actions` only when the engine changed. This stil
 
 The actor sends the ids of the changed shots and episodes with each full write. The writer formats and compares only these rows. A full rewrite of all rows stays for the first write of a session, after a correction plan, and after a recovery. A test compares the stored rows of a session with and without this rule.
 
+Implemented differently (task 3.6): with D6, the row cache of the writer keeps the last `Arc` of each shot row. A changed shot has a new pointer (`Arc::make_mut` while the cache holds the old record), so the writer finds the changed shot rows without a list from the actor. A forgotten mark in the actor cannot lose a change. Episodes, sound events and series still use the hash compare.
+
 ### D6. A cheap snapshot copy
 
 If D1 shows the snapshot copy of a full write as large, `Snapshot.shots` becomes `Vec<Arc<ShotView>>` (`Arc::make_mut` for a change). A copy of the snapshot then copies pointers. The JSON of the snapshot does not change (serde `rc`). The engine copy of the rollback state gets the same treatment in the core only if D1 shows it as large.

@@ -13,6 +13,7 @@ use oosst_core::session::{renumber_shots, AuditAction, NumberingRule, ShotKind};
 use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// `POST /api/v1/sessions/{id}/set-kind` (docs/17 §4.4).
 #[derive(Clone, Debug, Deserialize)]
@@ -64,7 +65,7 @@ pub(super) fn run(
         .collect();
     shots[index].kind = request.kind;
     renumber_shots(&mut shots, &rules);
-    for (view, shot) in snapshot.shots.iter_mut().zip(&shots) {
+    for (view, shot) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(&shots) {
         view.kind = shot.kind;
         view.display_number = shot.number;
         view.series_index = shot.series_index;

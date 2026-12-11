@@ -10,6 +10,7 @@ use oosst_core::vision::{AimingState, EpisodeEndReason};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 fn default_kind() -> ShotKind {
     ShotKind::Practice
@@ -369,7 +370,11 @@ pub struct Snapshot {
     /// `None` uses the session settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot_delay_us: Option<i64>,
-    pub shots: Vec<ShotView>,
+    /// Shared rows: a copy of the snapshot copies pointers, and a changed
+    /// shot gets a new allocation (`Arc::make_mut`), so the writer finds
+    /// the changed rows by pointer (`shot-work-flat` D5, D6). The JSON is
+    /// the same as of `Vec<ShotView>`.
+    pub shots: Vec<Arc<ShotView>>,
     /// The number of earlier shots that a bounded `state` message leaves
     /// out (FR-NET-010, docs/17 §3.4). The full snapshot (REST, History)
     /// has 0.
@@ -685,7 +690,7 @@ pub fn unix_ms() -> u128 {
 
 /// The previous shot of a shot at `t_us` for `interval_s`, with the core
 /// rule (FR-MET-002, Q-MET-5): the live session and History use it.
-pub fn previous_shot_us(shots: &[ShotView], t_us: i64) -> Option<i64> {
+pub fn previous_shot_us(shots: &[Arc<ShotView>], t_us: i64) -> Option<i64> {
     oosst_core::metrics::previous_shot_us(
         shots
             .iter()
@@ -696,7 +701,7 @@ pub fn previous_shot_us(shots: &[ShotView], t_us: i64) -> Option<i64> {
 
 /// The shots as the core centre computation sees them (FR-MET-002, docs/11
 /// §2.2): the series key is the (run, kind, series index) of the shot.
-pub fn center_shots(shots: &[ShotView]) -> Vec<oosst_core::metrics::CenterShot> {
+pub fn center_shots(shots: &[Arc<ShotView>]) -> Vec<oosst_core::metrics::CenterShot> {
     let mut series_keys: std::collections::BTreeMap<String, u32> = Default::default();
     shots
         .iter()

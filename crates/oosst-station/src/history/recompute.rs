@@ -25,6 +25,7 @@ use oosst_core::{
 };
 use rusqlite::{params, Connection, Transaction};
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -163,6 +164,7 @@ pub(super) fn rederive_positions(
     for shot in snapshot
         .shots
         .iter_mut()
+        .map(Arc::make_mut)
         .filter(|shot| from_us.is_none_or(|from| shot.t_us >= from))
     {
         let position = shot_position(&samples, shot.t_us, limits);
@@ -242,7 +244,7 @@ pub(super) fn rederive(
         .iter()
         .map(|view| rows::shot_run(&snapshot, view))
         .collect();
-    for (view, run) in snapshot.shots.iter_mut().zip(runs) {
+    for (view, run) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(runs) {
         let own = shot_target(view, &snapshot.target_id)?;
         let target = own.as_ref().unwrap_or(&session_target);
         let projectile = snapshot
@@ -292,7 +294,7 @@ pub(super) fn rederive(
         );
         metrics.push(serde_json::to_value(values).map_err(error)?);
     }
-    for (view, values) in snapshot.shots.iter_mut().zip(metrics) {
+    for (view, values) in snapshot.shots.iter_mut().map(Arc::make_mut).zip(metrics) {
         view.metrics = Some(values);
     }
     let text = serde_json::to_string(&snapshot).map_err(error)?;

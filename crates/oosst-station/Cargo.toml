@@ -40,7 +40,7 @@ oosst-core = { path = "../oosst-core" }
 rust-embed = "8"
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 uuid = { version = "1", features = ["v7"] }
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 # SHA-256 of the client tokens (FR-NET-003, ADR-012, ADR-013).
 sha2 = "0.11"
