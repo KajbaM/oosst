@@ -35,6 +35,7 @@ import type {
   CameraSettingsSnapshot,
 } from './types';
 import { t } from './i18n';
+import { cameraBackendLabel, noCamerasText, parsePlatform, type StationPlatform } from './platform';
 
 function preferredMode(modes: CameraModes): CameraModeSetting | null {
   const rank = (fourcc: string) => {
@@ -145,6 +146,8 @@ export default function CameraSettings({
   sections = { cameraDevice: true, network: true, wizard: true },
 }: Props) {
   const [devices, setDevices] = useState<CameraDevice[]>([]);
+  // The camera back end names the adapter: V4L2, Media Foundation or the simulator (NFR-PORT-001).
+  const [platform, setPlatform] = useState<StationPlatform | null>(null);
   const [targets, setTargets] = useState<{ id: string; name: string }[]>([]);
   const [deviceId, setDeviceId] = useState('');
   const [targetId, setTargetId] = useState('issf_10m_air_pistol');
@@ -248,6 +251,13 @@ export default function CameraSettings({
   useEffect(() => {
     void loadDevices();
   }, [generation]);
+
+  useEffect(() => {
+    // An older station has no platform; the section then names no back end.
+    void requestJson<unknown>('/api/v1/info')
+      .then((info) => setPlatform(parsePlatform(info)))
+      .catch(() => setPlatform(null));
+  }, []);
 
   useEffect(() => {
     if (!selectedDevice) {
@@ -518,7 +528,9 @@ export default function CameraSettings({
                 <Camera size={17} />
               </span>
               <div>
-                <span className="eyebrow">{t('camera.video4linux')}</span>
+                <span className="eyebrow" data-testid="camera-backend">
+                  {cameraBackendLabel(platform?.camera_backend).toUpperCase()}
+                </span>
                 <h2>{t('camera.cameraDevice')}</h2>
               </div>
             </div>
@@ -532,7 +544,7 @@ export default function CameraSettings({
                 onChange={(event) => void selectDevice(event.target.value)}
                 disabled={loading || devices.length === 0}
               >
-                {devices.length === 0 && <option value="">{t('camera.noV4l2DevicesFound')}</option>}
+                {devices.length === 0 && <option value="">{noCamerasText(platform?.camera_backend)}</option>}
                 {devices.map((device) => (
                   <option key={device.id} value={device.id} disabled={!device.available}>
                     {device.name} · {device.id}
@@ -549,7 +561,7 @@ export default function CameraSettings({
             {selectedDevice && (
               <div className="device-detail-row" aria-label={t('camera.cameraIdentity')}>
                 <span>{selectedDevice.path}</span>
-                <span>{selectedDevice.driver ?? t('camera.v4l2')}</span>
+                <span>{selectedDevice.driver ?? cameraBackendLabel(platform?.camera_backend)}</span>
                 <span>{selectedDevice.bus ?? t('camera.busDetailsUnavailable')}</span>
                 {identityText(selectedDevice).map((item) => (
                   <span key={item}>{item}</span>

@@ -161,6 +161,23 @@ fn missing_reason(device_id: &str) -> String {
     }
 }
 
+/// The text of a failed open or start of the native input on the system
+/// `os` (FR-CAP-009, A10). An access error names the system setting that
+/// blocks the microphone: the privacy settings on Windows
+/// (`windows-native-texts`), the `audio` group on Linux (NFR-INST-005).
+/// Other errors keep the miniaudio text.
+pub fn open_error(error: miniaudio::Error, os: &str) -> String {
+    match (error, os) {
+        (miniaudio::Error::AccessDenied, "windows") => "Windows blocks access to the microphone. \
+            Open Settings > Privacy > Microphone and allow desktop apps to use the microphone."
+            .to_owned(),
+        (miniaudio::Error::AccessDenied, "linux") => "Linux denies access to the audio input. \
+            Add your user to the audio group: the Diagnostics view shows the command."
+            .to_owned(),
+        _ => error.to_string(),
+    }
+}
+
 /// Applies the preference and fallback rules to `device_id`. A selected
 /// input that is not connected is an error: the station does not use a
 /// different microphone in its place (docs/21 Q-AUD-1).
@@ -194,7 +211,33 @@ pub fn resolve(
 
 #[cfg(test)]
 mod tests {
-    use super::missing_reason;
+    use super::{missing_reason, open_error};
+
+    /// FR-CAP-009, A10: a microphone that the system blocks gives the
+    /// setting that blocks it, not the miniaudio text "access denied".
+    #[test]
+    fn fr_cap_009_blocked_microphone_names_the_system_setting() {
+        let windows = open_error(miniaudio::Error::AccessDenied, "windows");
+        assert!(
+            windows.starts_with("Windows blocks access to the microphone."),
+            "{windows}"
+        );
+        assert!(
+            windows.contains("Settings > Privacy > Microphone"),
+            "{windows}"
+        );
+        let linux = open_error(miniaudio::Error::AccessDenied, "linux");
+        assert!(linux.contains("audio group"), "{linux}");
+        // Other errors and other systems keep the miniaudio text.
+        assert_eq!(
+            open_error(miniaudio::Error::Busy, "windows"),
+            miniaudio::Error::Busy.to_string()
+        );
+        assert_eq!(
+            open_error(miniaudio::Error::AccessDenied, "macos"),
+            "access denied"
+        );
+    }
 
     /// FR-CAP-008, A10: the loss reason names the missing input, or says
     /// that no input is connected (not the miniaudio text "generic").

@@ -1461,7 +1461,8 @@ fn open_native(
         // A stop that the station did not request: the device is gone.
         device_stopped(&stop_run, "Microphone lost: the audio input stopped");
     });
-    Device::new(Some(context), &config).map_err(|error| error.to_string())
+    Device::new(Some(context), &config)
+        .map_err(|error| input::open_error(error, std::env::consts::OS))
 }
 
 fn capture(
@@ -1516,7 +1517,9 @@ fn capture(
     };
     // The open input lives until capture ends; dropping it stops it.
     if let Some(device) = &native {
-        device.start().map_err(|error| error.to_string())?;
+        device
+            .start()
+            .map_err(|error| input::open_error(error, std::env::consts::OS))?;
     }
     let simulated_input = match simulated {
         Some(simulator) => {
