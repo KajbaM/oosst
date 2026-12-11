@@ -48,7 +48,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 16 §4.1 · Origin: `docs/archive/04
 - **THEN** the station applies the profile camera controls, detection settings and audio settings before the first frame
 
 ### Requirement: FR-PRO-003 Readiness checklist on Home (camera, mic, calibration, disk)
-The Live view SHALL show a readiness checklist when no session runs: camera, microphone, calibration of the target and disk space, each `ok`, `warn` or `fail`. The station SHALL decide each item. An item that is not ready SHALL tell the next step and link to the settings.
+The Live view SHALL show a readiness checklist when no session runs: camera, microphone, calibration of the target and disk space, each `ok`, `warn` or `fail`. The station SHALL decide each item. An item that is not ready SHALL tell the next step and link to the settings group that fixes it.
 
 Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -65,5 +65,5 @@ Priority: S (Should) · Milestone: M6 · Ref: 13 §3 · Origin: `docs/archive/04
 - **THEN** the checklist asks the station for the target of the last session and shows the four items with their status
 
 #### Scenario: Next step and settings link
-- **WHEN** an item is not ready (`web/src/readiness.test.ts`, `web/e2e/readiness.spec.ts`)
-- **THEN** its line tells the next step, for example "Only 61 of 100 fps. Lower the frame rate or the exposure.", and its "Open settings" button opens the Settings tab; an `ok` item has no button
+- **WHEN** an item is not ready (`web/src/readiness.test.ts`, `web/e2e/readiness.spec.ts`, `web/src/settingsGroups.test.ts`)
+- **THEN** its line tells the next step, for example "Only 61 of 100 fps. Lower the frame rate or the exposure.", and its "Open settings" button opens the Settings view at the group that fixes it (camera: Camera, microphone: Sound, calibration: Calibration, disk: Station); an `ok` item has no button
