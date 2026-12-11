@@ -56,7 +56,7 @@ claxon = "0.4"
 [target.'cfg(windows)'.dependencies]
 # Free disk space of the library folder (FR-PRO-003 readiness) and the
 # 1 ms timer resolution (A4).
-windows-sys = { version = "0.61", features = ["Win32_Media", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Media", "Win32_Storage_FileSystem"] }
 # The Media Foundation camera adapter (ADR-019, windows-support design 1):
 # COM wrappers for the source reader, the KS camera controls
 # (`IAMCameraControl`, `IAMVideoProcAmp`), the device interface list of
