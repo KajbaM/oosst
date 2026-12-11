@@ -1,0 +1,26 @@
+## ADDED Requirements
+
+### Requirement: FR-SET-013 Settings view in groups
+The Settings view SHALL show its sections in groups and one group at a time. A vertical tab list SHALL select the group with the mouse and the keyboard. The URL hash and a per-client view setting SHALL keep the selected group.
+
+Priority: S (Should) · Milestone: M9 · Ref: 13 §7, 13 §1.1 · Origin: project owner, 2026-12-11
+
+#### Scenario: Keyboard selects a group
+- **WHEN** the user opens Settings in a new browser, focuses the "Camera" tab and presses ArrowDown, then End, then ArrowDown and ArrowUp (`web/e2e/settingsGroups.spec.ts`, `web/src/settingsGroups.test.ts`)
+- **THEN** the tab list has the tabs Camera, Detection, Calibration, Sound, Scoring and display, Library and Station; the view shows the group "Camera", then "Detection" with the focus on its tab, then "Station"; only the selected tab has `tabindex` 0; the URL ends with `#settings/station` and `oosst.v1.view.settings.group` is `station`
+
+#### Scenario: Stored group and settings link
+- **WHEN** the user leaves the Settings view and opens it again, and when a browser opens `/#settings/sound`
+- **THEN** the hash is removed while another view shows, the view opens again at the stored group, and the link opens the Settings view at the group "Sound"; a stored value that is not a group gives "Camera"
+
+#### Scenario: Preview band of the vision groups
+- **WHEN** the user starts the camera preview in the group "Camera" and selects the group "Detection" (`web/e2e/devices.spec.ts`)
+- **THEN** the preview continues, and the debug view of the Detection group draws its overlay on it; in the groups without the preview band, the preview stream stops
+
+#### Scenario: Advanced parameters are closed
+- **WHEN** the group "Detection" opens
+- **THEN** the forms "Detector parameters", "D1 · threshold blob" and "Tracking filter and camera format" are in the closed part "Advanced parameters", and a click on it shows them
+
+#### Scenario: Narrow screen
+- **WHEN** the Settings view opens at a width of 390 px
+- **THEN** the tab list is a row above the group, and the page has no horizontal scroll
