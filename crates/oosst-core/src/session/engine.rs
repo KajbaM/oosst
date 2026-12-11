@@ -431,7 +431,7 @@ impl SessionState {
     }
 
     /// Next absolute time something is due in the active run.
-    fn next_due(&self) -> Option<i64> {
+    pub(super) fn next_due(&self) -> Option<i64> {
         if !matches!(self.status, SessionStatus::Running | SessionStatus::Paused)
             || self.timer_frozen()
         {

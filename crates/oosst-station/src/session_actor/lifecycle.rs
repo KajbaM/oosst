@@ -704,12 +704,9 @@ fn load_target(target_id: &str) -> Result<oosst_core::Target, String> {
 /// Dry-runs each command on a copy of the engine (A2: the UI shows what the
 /// core allows instead of re-implementing the lifecycle).
 pub(super) fn available_actions(engine: &SessionState) -> SessionActions {
-    let can = |command: EngineCommand| {
-        engine
-            .clone()
-            .apply_mut(&SessionEvent::new(engine.now_us, command))
-            .is_ok()
-    };
+    // The core check of each command, without a copy of the engine
+    // (`shot-work-flat` D3, NFR-REL-002).
+    let can = |command: EngineCommand| engine.allows(&command);
     SessionActions {
         start: can(EngineCommand::Start),
         cancel: can(EngineCommand::Cancel),

@@ -16,7 +16,7 @@ Each group is one pull request of a stack (about 800 changed lines or fewer). Ru
 
 Tick a task that 1.3 does not mark as necessary, with the reason and the measured part in its note.
 
-- [ ] 3.1 D3: write the property test `nfr_rel_002_allows_equals_apply_on_a_copy` in the core first (random session states, all lifecycle commands: `allows` equals `apply_mut(..).is_ok()` on a clone). Then add `SessionState::allows` with the checks that `apply_mut` also uses, and use it in `available_actions`. Verify: the property test, `cargo test -p oosst-core session` and 2.1 pass.
+- [x] 3.1 D3: write the property test `nfr_rel_002_allows_equals_apply_on_a_copy` in the core first (random session states, all lifecycle commands: `allows` equals `apply_mut(..).is_ok()` on a clone). Then add `SessionState::allows` with the checks that `apply_mut` also uses, and use it in `available_actions`. Verify: the property test, `cargo test -p oosst-core session` and 2.1 pass.
 - [x] 3.2 D4: compute `session::summary` in `sync_snapshot` only after an engine change. If 1.1 shows the summary as large for each shot too, add the incremental series summary to the core, with a test that compares it with `session::summary` after each event of the recorded test sessions. Verify: 2.1 and the session tests pass.
 - [x] 3.3 D2 step 1: write the test `nfr_rel_002_fr_shot_006_patch_skips_shots_with_unchanged_centres` first (the patch of a session with a 10a0 centre for each series runs only the shots of the series of the new shot, and its values equal a full patch). Then keep the last centres of each shot and skip the unchanged ones. Verify: the test and 2.1 pass.
 - [x] 3.4 D2 step 2, only if 3.3 is not enough: write the test `nfr_rel_002_fr_shot_006_patch_result_with_an_old_revision_is_not_applied` first. Then compute the patch in the blocking pool and apply its result in the actor by `shots_revision`. Verify: the test, 2.1, and the e2e tests of the metrics patch (`web/e2e/`) pass.
@@ -94,6 +94,19 @@ Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECO
 
 - After the session placement correction (shot 60), the live `aap_off_mm` of shot 1 is 0.0, and the recompute of the stored session gives 2.55. The correction patches the centre values only.
 - Without the correction, the live values of shots 1 to 120 equal the recompute, bit for bit. The promoted late shot (121) has no live `aap_dev_mm` (null), and the recompute gives 1.414.
+
+### 3.1 Allowed commands (2026-12-11)
+
+- The core has one check for each lifecycle command (`session/checks.rs`). `handle_command` runs it before it changes the state, and `SessionState::allows` runs only the check. A shot, a command with a shot id, and a state with due timer work still use `apply_mut` on a copy.
+- `available_actions` of the station uses `allows`: no copy of the engine for the 13 actions.
+- The property test `nfr_rel_002_allows_equals_apply_on_a_copy` (256 random sessions of 5 presets, with ended and discarded sessions) compares `allows` with `apply_mut(..).is_ok()` on a copy for 21 commands after each step. A mutation of the undo check makes it fail. A mutation of a check that `handle_command` also runs cannot make it fail, because both sides use the same check.
+
+Actor load test (release, idle development host, p50 in ms):
+
+| Shots | `available_actions` before | After | `publish_state` before | After |
+|---|---|---|---|---|
+| 100 | 0.114 | 0.000 | 0.18 | 0.08 |
+| 900 | 0.970 | 0.000 | 1.11 | 0.12 |
 
 ### 3.2 Summary (not necessary)
 
