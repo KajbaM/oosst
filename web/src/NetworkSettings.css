@@ -162,3 +162,21 @@
 .pair-page [role='alert'] {
   color: var(--orange);
 }
+.network-settings .network-firewall {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--orange);
+  color: var(--paper);
+  font-size: 12px;
+}
+.network-settings .network-firewall p {
+  margin: 0 0 6px;
+}
+.network-settings .network-firewall pre {
+  margin: 0 0 6px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+  font-size: 11px;
+}

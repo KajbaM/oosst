@@ -50,6 +50,18 @@ async fn fr_net_004_network_info_lists_urls_and_qr() {
     assert_eq!(svg, expected);
     // The stored settings are the settings of the start.
     assert_eq!(body["restart_required"], true, "{body}");
+    // FR-NET-001: only Windows gets the firewall hint, with the path of
+    // the running program.
+    if cfg!(windows) {
+        let program = body["firewall"]["program"].as_str().expect("program");
+        assert!(program.ends_with(".exe"), "{body}");
+        assert_eq!(
+            body["firewall"]["commands"].as_array().map(Vec::len),
+            Some(2)
+        );
+    } else {
+        assert_eq!(body["firewall"], Value::Null, "{body}");
+    }
 
     // The welcome has the same station id.
     let mut ws = socket(rig.owner, &[]).await.expect("upgrade");
@@ -72,10 +84,15 @@ async fn fr_net_004_network_info_while_local_only() {
     assert_eq!(
         body,
         json!({"lan_enabled": false, "mdns": false, "port": rig.owner.port(),
-            "station_id": null, "urls": [], "qr_svg": null,
-            "addresses": [], "qr_url": null, "qr_host": null, "qr_host_available": true,
-            "mdns_state": {"state": "off", "reason": "lan_off"},
-            "restart_required": false})
+        "station_id": null, "urls": [], "qr_svg": null,
+        "addresses": [], "qr_url": null, "qr_host": null, "qr_host_available": true,
+        "mdns_state": {"state": "off", "reason": "lan_off"},
+        "restart_required": false,
+        // The firewall hint does not depend on LAN access (FR-NET-001).
+        "firewall": crate::station_platform::firewall(
+            std::env::consts::OS,
+            &crate::station_platform::program_path(),
+        )})
     );
 }
 

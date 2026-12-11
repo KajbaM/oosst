@@ -85,6 +85,8 @@ test('FR-CAP-002 the mode picker shows the USB bandwidth and applies the suggest
   await expect(note).toContainText('Bandwidth about 1.9 MB/s of 1.0 MB/s (12 Mbit/s USB link)');
   await expect(note).toContainText('not enough USB bandwidth');
   await expect(page.getByLabel('Camera identity')).toContainText('12 Mbit/s');
+  // NFR-PORT-001: the section names the camera back end, here the simulator, never a Linux name.
+  await expect(page.getByTestId('camera-backend')).toHaveText('SIMULATOR');
   await note.getByRole('button', { name: 'Use GREY 160×120 at 25 fps' }).click();
   await expect(note).toContainText('Bandwidth about 0.5 MB/s');
   await expect(note).not.toContainText('not enough');

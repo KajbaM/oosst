@@ -202,6 +202,11 @@ pub async fn info(
         "qr_host_available": qr_host_available,
         "qr_svg": qr_svg,
         "restart_required": restart_required,
+        // What must allow LAN access on this system (FR-NET-001, A10).
+        "firewall": crate::station_platform::firewall(
+            std::env::consts::OS,
+            &crate::station_platform::program_path(),
+        ),
     }))
     .into_response();
     response
