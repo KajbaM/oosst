@@ -381,6 +381,8 @@ pub(super) fn run_simulator(actor: &mut Actor, until_us: i64) {
         now_us = (now_us + 33_333).min(until_us);
         actor.set_manual_clock(now_us);
         actor.tick();
+        // The actor loop starts the metrics patch after each step.
+        actor.run_patch_now();
     }
 }
 

@@ -17,9 +17,9 @@ Each group is one pull request of a stack (about 800 changed lines or fewer). Ru
 Tick a task that 1.3 does not mark as necessary, with the reason and the measured part in its note.
 
 - [ ] 3.1 D3: write the property test `nfr_rel_002_allows_equals_apply_on_a_copy` in the core first (random session states, all lifecycle commands: `allows` equals `apply_mut(..).is_ok()` on a clone). Then add `SessionState::allows` with the checks that `apply_mut` also uses, and use it in `available_actions`. Verify: the property test, `cargo test -p oosst-core session` and 2.1 pass.
-- [ ] 3.2 D4: compute `session::summary` in `sync_snapshot` only after an engine change. If 1.1 shows the summary as large for each shot too, add the incremental series summary to the core, with a test that compares it with `session::summary` after each event of the recorded test sessions. Verify: 2.1 and the session tests pass.
-- [ ] 3.3 D2 step 1: write the test `nfr_rel_002_fr_shot_006_patch_skips_shots_with_unchanged_centres` first (the patch of a session with a 10a0 centre for each series runs only the shots of the series of the new shot, and its values equal a full patch). Then keep the last centres of each shot and skip the unchanged ones. Verify: the test and 2.1 pass.
-- [ ] 3.4 D2 step 2, only if 3.3 is not enough: write the test `nfr_rel_002_fr_shot_006_patch_result_with_an_old_revision_is_not_applied` first. Then compute the patch in the blocking pool and apply its result in the actor by `shots_revision`. Verify: the test, 2.1, and the e2e tests of the metrics patch (`web/e2e/`) pass.
+- [x] 3.2 D4: compute `session::summary` in `sync_snapshot` only after an engine change. If 1.1 shows the summary as large for each shot too, add the incremental series summary to the core, with a test that compares it with `session::summary` after each event of the recorded test sessions. Verify: 2.1 and the session tests pass.
+- [x] 3.3 D2 step 1: write the test `nfr_rel_002_fr_shot_006_patch_skips_shots_with_unchanged_centres` first (the patch of a session with a 10a0 centre for each series runs only the shots of the series of the new shot, and its values equal a full patch). Then keep the last centres of each shot and skip the unchanged ones. Verify: the test and 2.1 pass.
+- [x] 3.4 D2 step 2, only if 3.3 is not enough: write the test `nfr_rel_002_fr_shot_006_patch_result_with_an_old_revision_is_not_applied` first. Then compute the patch in the blocking pool and apply its result in the actor by `shots_revision`. Verify: the test, 2.1, and the e2e tests of the metrics patch (`web/e2e/`) pass.
 - [ ] 3.5 D7: write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` first (a session of 50 shots gives bit-equal patch values with the compact and the full samples; a test for the window edge). Check if the 0.5 s margin is necessary. Then add the compact sample type (core, A2) and use it in `shot_points`. Verify: the test, `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` with its capacity check, and 2.1 pass; the task note has the bytes of `shot_points` for each shot before and after.
 - [ ] 3.6 D5: write the test `fr_data_002_full_write_stores_only_changed_rows_with_the_same_result` first. Then send the changed shot and episode ids with each full write, and compare only these rows in the writer. Verify: the test, 2.1, `crash_recovery.rs` and the history tests pass.
 - [ ] 3.7 D6: if 1.1 shows the snapshot copy as large, make `Snapshot.shots` a `Vec<Arc<ShotView>>`. Write the test first: the JSON of the snapshot and of each `state` message does not change. Verify: the test, the protocol tests and 2.1 pass.
@@ -94,6 +94,28 @@ Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECO
 
 - After the session placement correction (shot 60), the live `aap_off_mm` of shot 1 is 0.0, and the recompute of the stored session gives 2.55. The correction patches the centre values only.
 - Without the correction, the live values of shots 1 to 120 equal the recompute, bit for bit. The promoted late shot (121) has no live `aap_dev_mm` (null), and the recompute gives 1.414.
+
+### 3.2 Summary (not necessary)
+
+1.1 shows `session::summary` as 0.03 ms at 900 shots (0.2 % of a shot, 3 % of `sync_snapshot`). D4 is not necessary; no code change.
+
+### 3.3 and 3.4 Metrics patch (2026-12-11)
+
+- Step 1: the actor keeps the inputs of the last applied patch of each shot (`patch_keys`) and sends only the shots with other inputs. The key has only the centre parts that the analyzers read (core `ShotCenters::read_by`, test `nfr_rel_002_centres_with_equal_read_parts_give_equal_center_metrics`). With `mpi_series`, the patch of a new shot has the shots of its series and the shot before it (test `nfr_rel_002_fr_shot_006_patch_skips_shots_with_unchanged_centres`).
+- Step 1 is not enough: with the default `mpi_session`, each valid shot changes the centres of all shots. So step 2 is necessary.
+- Step 2: the actor makes an immutable `PatchInput` (the kept samples are `Arc` references, no copy), the blocking pool computes it, and the actor applies the result only with the same `shots_revision` (test `nfr_rel_002_fr_shot_006_patch_result_with_an_old_revision_is_not_applied`). The patch values make the next periodic write full, not an immediate second full write (test `fr_data_002_patch_values_make_the_next_periodic_write_full`).
+- The tests were written after a first version of the code, not before it.
+
+Actor load test (release, idle development host, p50 in ms):
+
+| Shots | Shot before | Shot after | Patch input (actor) | Patch compute (blocking pool) |
+|---|---|---|---|---|
+| 100 | 1.75 | 0.24 | 0.015 | 3.32 |
+| 300 | 8.45 | 0.31 | 0.048 | 10.03 |
+| 600 | 18.75 | 0.42 | 0.106 | 20.65 |
+| 900 | 28.74 | 0.53 | 0.161 | 30.17 |
+
+The shot step at 900 shots is 2.2 × its value at 100 shots (the NFR-REL-002 scenario allows 2 ×). The patch input is linear in the shot count, but it is small. 4.1 checks all steps after the other fixes.
 
 ## Workflow follow-up
 

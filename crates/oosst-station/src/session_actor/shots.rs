@@ -18,15 +18,13 @@ use super::view::{ShotInterp, ShotView, SoundEventView, SoundSource};
 use super::{Actor, PendingShot, SOUND_EVENT_LIMIT};
 use crate::{camera, history};
 use oosst_core::analysis::AnalysisShot;
-use oosst_core::metrics::{
-    center_metrics, shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters,
-};
+use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, ShotCenters};
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
 };
 use oosst_core::trace::{post_shot_us, TracePoint};
-use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Samples kept per shot for metric recomputation: the longest control
@@ -364,7 +362,7 @@ impl Actor {
         self.apply_effects(effects);
         self.emit_episode_changes(changes);
         self.mark_changed();
-        self.patch_mpi_metrics();
+        self.want_metrics_patch();
         Ok(id)
     }
 
@@ -478,7 +476,7 @@ impl Actor {
     }
 
     /// The metric parameters of the session settings (FR-MET-002).
-    fn metric_params(&self) -> MetricParams {
+    pub(super) fn metric_params(&self) -> MetricParams {
         MetricParams::from_settings(&self.settings.metrics, &self.settings.trace)
     }
 
@@ -622,87 +620,13 @@ impl Actor {
             let in_window = |point: &&TracePoint| (from_us..=shot.t_us).contains(&point.t_us);
             let mut kept = Vec::with_capacity(points.iter().filter(in_window).count());
             kept.extend(points.iter().filter(in_window).copied());
-            self.shot_points.insert(shot.id, kept);
+            self.shot_points.insert(shot.id, Arc::new(kept));
+            self.forget_patch_key(shot.id);
             let view = &mut self.snapshot.shots[index];
             view.followthrough_complete = true;
             view.metrics = metrics;
             self.emit_shot_record("shot.updated", shot.t_us, index);
             self.mark_changed();
-        }
-    }
-
-    /// Every valid shot moves the session MPI and with it each 10a0/10a5
-    /// value: one batched `shot.metrics_patch` (docs/17 §3.6).
-    ///
-    /// The centres, the shot index and the previous shot time come from one
-    /// pass over the shots, so the work is linear in the shot count
-    /// (NFR-REL-002: a 2 h soak has about 900 shots).
-    pub(crate) fn patch_mpi_metrics(&mut self) {
-        let mut patch: BTreeMap<&'static str, Map<String, Value>> = BTreeMap::new();
-        let Some(target) = self.target.as_ref() else {
-            return;
-        };
-        let params = self.metric_params();
-        let shots = &self.snapshot.shots;
-        let centers = shot_centers(&super::view::center_shots(shots), params.ten_a_center);
-        let index_of: BTreeMap<u32, usize> = shots
-            .iter()
-            .enumerate()
-            .map(|(index, shot)| (shot.id, index))
-            .collect();
-        let mut counted: Vec<i64> = shots
-            .iter()
-            .filter(|shot| shot.counts_in_results())
-            .map(|shot| shot.t_us)
-            .collect();
-        counted.sort_unstable();
-        let ids: Vec<u32> = self.shot_points.keys().copied().collect();
-        for id in ids {
-            let Some(&index) = index_of.get(&id) else {
-                continue;
-            };
-            let shot = &self.snapshot.shots[index];
-            // The latest counted shot before this shot (`previous_shot_us`).
-            let before = counted.partition_point(|t_us| *t_us < shot.t_us);
-            let previous_us = before.checked_sub(1).map(|last| counted[last]);
-            // Only the analyzers that read the centres run (NFR-REL-002).
-            let fresh = center_metrics(
-                &self.shot_points[&id],
-                target,
-                &AnalysisShot {
-                    x_mm: shot.x_mm,
-                    y_mm: shot.y_mm,
-                    score_int: shot.score_int,
-                    score_tenths: shot.score_tenths,
-                    inner_ten: shot.inner_ten,
-                },
-                shot.t_us,
-                previous_us,
-                centers[index],
-                &params,
-            );
-            let Ok(fresh) = serde_json::to_value(fresh) else {
-                continue;
-            };
-            let view = &mut self.snapshot.shots[index];
-            let current = view.metrics.get_or_insert_with(|| json!({}));
-            // The centres move these values (docs/11 §2.2, §2.3).
-            for key in ["p10a0", "p10a5", "da_mm"] {
-                if current.get(key) != fresh.get(key) {
-                    let value = fresh.get(key).cloned().unwrap_or(Value::Null);
-                    current[key] = value.clone();
-                    patch.entry(key).or_default().insert(id.to_string(), value);
-                }
-            }
-        }
-        if !patch.is_empty() {
-            let t_us = self.clock_us;
-            let data = json!({"metrics": patch});
-            self.emit_shot("shot.metrics_patch", t_us, |_, shots_revision| {
-                let mut data = data;
-                data["shots_revision"] = json!(shots_revision);
-                data
-            });
         }
     }
 
@@ -1004,8 +928,13 @@ impl Actor {
                 recorded.point.y_mm += plan.dy_mm;
             }
         }
+        // The moved samples change the patch inputs of all shots.
+        self.patch_keys.clear();
         for points in self.shot_points.values_mut() {
-            for point in points.iter_mut().filter(|p| plan.moves_sample(p.t_us)) {
+            for point in Arc::make_mut(points)
+                .iter_mut()
+                .filter(|p| plan.moves_sample(p.t_us))
+            {
                 point.x_mm += plan.dx_mm;
                 point.y_mm += plan.dy_mm;
             }
@@ -1045,7 +974,7 @@ impl Actor {
             serde_json::to_value(*plan).unwrap_or(Value::Null),
         );
         self.mark_changed();
-        self.patch_mpi_metrics();
+        self.want_metrics_patch();
         Ok(())
     }
 }

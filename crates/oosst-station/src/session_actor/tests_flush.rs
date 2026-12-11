@@ -139,6 +139,7 @@ async fn shots(
     for k in 0..count {
         t_us = (k as i64 + 1) * 4_000_000;
         camera_shot(actor, t_us, (k % 5) as f64).expect("shot");
+        actor.run_patch_now();
         commit_history(actor, Some(writer), saved)
             .await
             .expect("full write");
@@ -330,6 +331,8 @@ pub(super) async fn shot_cycle(
             false,
         )
         .expect("shot");
+    // The actor loop starts the metrics patch after the command.
+    actor.run_patch_now();
     t_us
 }
 
@@ -341,6 +344,7 @@ pub(super) async fn run_metrics_jobs(
     saved: &mut Saved,
 ) {
     for _ in 0..10 {
+        actor.run_patch_now();
         if actor.dirty {
             commit_history(actor, Some(writer), saved)
                 .await
@@ -609,7 +613,20 @@ fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
     let summary = part_ms(|| oosst_core::session::summary(&engine));
     let actions = part_ms(|| lifecycle::available_actions(&engine));
     let sync = part_ms(|| actor.sync_snapshot());
-    let patch = part_ms(|| actor.patch_mpi_metrics());
+    // The patch of all shots (`ten_a_center` = `mpi_session` changes the
+    // centres of all shots): the input in the actor, the compute in the
+    // blocking pool (`shot-work-flat` D2).
+    let patch_input = part_ms(|| {
+        actor.patch_keys.clear();
+        actor.want_metrics_patch();
+        actor.start_patch()
+    });
+    let patch_compute = part_ms(|| {
+        actor.patch_keys.clear();
+        actor.want_metrics_patch();
+        actor.start_patch().map(patch_job::PatchInput::compute)
+    }) - patch_input;
+    actor.run_patch_now();
     // The request of the input loop each 20 ms (`input-view`).
     let input_view = part_ms(|| actor.input_view());
     let rest_snapshot = part_ms(|| actor.rest_snapshot());
@@ -632,8 +649,9 @@ fn step_parts(actor: &mut Actor, path: &Path, count: usize) -> String {
         times[times.len() / 2]
     };
     format!(
-        "parts {count} shots (p50 ms): sync_snapshot {sync:.3} (summary {summary:.3}, available_actions {actions:.3}, episodes and rest {:.3}); shot: patch_mpi_metrics {patch:.3}; full write: snapshot copy {snapshot_copy:.3}, engine copy {engine_copy:.3}, writer snapshot_json {json:.3}, writer row compare {rows:.3}; input loop: input_view {input_view:.4}, rest_snapshot {rest_snapshot:.3}",
-        (sync - summary - actions).max(0.0)
+        "parts {count} shots (p50 ms): sync_snapshot {sync:.3} (summary {summary:.3}, available_actions {actions:.3}, episodes and rest {:.3}); shot: patch input {patch_input:.3}, patch compute {:.3}; full write: snapshot copy {snapshot_copy:.3}, engine copy {engine_copy:.3}, writer snapshot_json {json:.3}, writer row compare {rows:.3}; input loop: input_view {input_view:.4}, rest_snapshot {rest_snapshot:.3}",
+        (sync - summary - actions).max(0.0),
+        patch_compute.max(0.0)
     )
 }
 
