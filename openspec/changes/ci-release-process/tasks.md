@@ -8,6 +8,7 @@
 
 - [x] 2.1 Refactor `ci.yml` with the composite setup action; add the names and link checks as required steps. Verify: CI passes on a pull request.
 - [ ] 2.2 Add `nightly.yml` (soak, golden set, coverage, cross-check). Verify: a manual `workflow_dispatch` run passes.
+  - Owner decision (2026-12-11): the Nightly soak runs at 100 fps (`OOSST_SOAK_FPS=100`), because the 4 vCPU runner cannot render the simulated camera at 250 fps. The 250 fps soak on the idle development host is the release reference (`RELEASING.md`). The delta specs of NFR-REL-002, NFR-PERF-001 and NFR-PERF-004 say this. The NFR-REL-002 delta starts from the delta of `shot-work-flat`, so archive this change after `shot-work-flat`.
 - [x] 2.3 Add `release.yml`. Verify: a tag `v0.9.0-rc.1` on a test branch creates a draft release with the Linux artifacts (then delete the draft and the tag).
 - [x] 2.4 Retry a failed Rust test once in CI, as the Playwright tests do (project owner, 2026-12-07; docs/19 §2.6). Write the tests first (`ci_test_retry_*` in `xtask/src/test_retry.rs`). Verify: `CI=true cargo xtask ci` with a test that fails once passes and names it as flaky.
 

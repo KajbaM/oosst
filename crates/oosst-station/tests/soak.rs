@@ -1,5 +1,5 @@
 //! Soak test (docs/19 §2.7, docs/20 M4 and M9): a long simulated camera
-//! session at 250 fps with two connected clients. Resident memory grows by
+//! session at 250 fps (`OOSST_SOAK_FPS`) with two connected clients. Resident memory grows by
 //! less than 50 MB and stays at most 300 MB (NFR-PERF-004), the pipeline
 //! drops no frame, and the aim latency does not accumulate (p95 at the end
 //! ≤ 1.1 × p95 at the start). In a release build the aim latency p95 is at
@@ -37,8 +37,25 @@ const BASE: &str = concat!(
 const RSS_GROWTH_LIMIT_KB: u64 = 50 * 1024;
 /// Resident memory limit in steady state (NFR-PERF-004).
 const RSS_LIMIT_KB: u64 = 300 * 1024;
-/// Aim latency limit (NFR-LAT-001): 25 ms plus one frame period at 250 fps.
-const AIM_LATENCY_P95_LIMIT_MS: f64 = 29.0;
+/// Frame rate of the soak (docs/19 §2.7). The Nightly workflow sets
+/// `OOSST_SOAK_FPS` to a lower rate, because its runner cannot render the
+/// simulated camera at 250 fps (project owner, 2026-12-11).
+const SOAK_FPS: u32 = 250;
+
+/// The frame rate of the soak: `OOSST_SOAK_FPS`, else [`SOAK_FPS`].
+fn soak_fps() -> u32 {
+    std::env::var("OOSST_SOAK_FPS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|fps| *fps > 0)
+        .unwrap_or(SOAK_FPS)
+}
+
+/// Aim latency limit (NFR-LAT-001): 25 ms plus one frame period for the
+/// spike look-ahead, 29 ms at 250 fps.
+fn aim_latency_p95_limit_ms(fps: u32) -> f64 {
+    25.0 + 1000.0 / f64::from(fps)
+}
 
 fn folder() -> PathBuf {
     let folder = std::env::temp_dir().join(format!("oosst-soak-{}", uuid::Uuid::now_v7()));
@@ -62,11 +79,11 @@ fn latency_line(doc: &Value) -> String {
     )
 }
 
-/// The base scenario at 250 fps, long enough for the soak.
-fn scenario(folder: &std::path::Path, seconds: u64) -> String {
+/// The base scenario at `fps`, long enough for the soak.
+fn scenario(folder: &std::path::Path, seconds: u64, fps: u32) -> String {
     let mut value: Value =
         serde_json::from_str(&std::fs::read_to_string(BASE).expect("scenario")).expect("json");
-    value["fps"] = json!(250);
+    value["fps"] = json!(fps);
     value["duration_s"] = json!(seconds + 180);
     value["shots"]["count"] = json!(seconds / 8 + 20);
     let path = folder.join("soak.json");
@@ -84,6 +101,26 @@ fn rss_kb(pid: u32) -> u64 {
                 .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
         })
         .unwrap_or(0)
+}
+
+/// A diagnostics document with an aim latency p95, and the p95. A 5 s
+/// window without aim points (for example during a shot) has no p95; then
+/// the soak samples again, at most 6 times with 5 s between them. Without
+/// this, a missing p95 at the end compared as 0 ms and the drift check
+/// passed without data.
+async fn latency_sample(port: u16) -> (Value, f64) {
+    let mut doc = diagnostics(port).await;
+    for _ in 0..6 {
+        if let Some(p95) = doc["session"]["aim_latency_ms"]["p95"].as_f64() {
+            return (doc, p95);
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        doc = diagnostics(port).await;
+    }
+    let p95 = doc["session"]["aim_latency_ms"]["p95"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("no aim latency p95 in 30 s: {}", latency_line(&doc)));
+    (doc, p95)
 }
 
 async fn diagnostics(port: u16) -> Value {
@@ -132,8 +169,10 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(1800);
+    let fps = soak_fps();
+    eprintln!("soak: {seconds} s at {fps} fps");
     let folder = folder();
-    let station = start(&folder, &["--simulate", &scenario(&folder, seconds)]).await;
+    let station = start(&folder, &["--simulate", &scenario(&folder, seconds, fps)]).await;
     let port = station.port;
     let pid = station.child.id();
     let body = json!({"title": "Soak", "target_id": "issf_10m_air_pistol", "input_mode": "camera"});
@@ -164,10 +203,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     tokio::time::sleep(Duration::from_secs(60.min(seconds / 4).max(5))).await;
     let rss_early = rss_kb(pid);
     let mut rss_start = None;
-    let start_doc = diagnostics(port).await;
-    let p95_start = start_doc["session"]["aim_latency_ms"]["p95"]
-        .as_f64()
-        .unwrap_or(0.0);
+    let (start_doc, p95_start) = latency_sample(port).await;
     eprintln!("soak: start {}", latency_line(&start_doc));
     let aims_start: Vec<u64> = counters
         .iter()
@@ -218,20 +254,18 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
         }
     }
 
-    let end_doc = diagnostics(port).await;
+    let (end_doc, p95_end) = latency_sample(port).await;
+    p95_max = p95_max.max(p95_end);
     let rss_end = rss_kb(pid);
     // A run shorter than its warm-ups has no later start value.
     let rss_start = rss_start.unwrap_or(rss_early);
     eprintln!("soak: end {}", latency_line(&end_doc));
-    let p95_end = end_doc["session"]["aim_latency_ms"]["p95"]
-        .as_f64()
-        .unwrap_or(0.0);
     let drops = end_doc["camera"]["performance"]["pipeline_drops"]
         .as_u64()
         .unwrap_or(0);
     // The frames that the simulated camera skipped because it was late
     // (`replay-determinism` design D8). They are not pipeline drops, but a
-    // soak with many of them does not run at 250 fps.
+    // soak with many of them does not run at its frame rate.
     let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
     let late = simulator["camera"]["frames_late"].as_u64().unwrap_or(0);
     let delivered = simulator["camera"]["frames_delivered"]
@@ -266,9 +300,10 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     // period (4 ms at 250 fps) for the spike look-ahead. A debug build is
     // too slow for this limit, so only a release build checks it.
     if !cfg!(debug_assertions) {
+        let limit = aim_latency_p95_limit_ms(fps);
         assert!(
-            p95_max > 0.0 && p95_max <= AIM_LATENCY_P95_LIMIT_MS,
-            "aim latency p95 {p95_max:.2} ms is not in (0, {AIM_LATENCY_P95_LIMIT_MS}] ms"
+            p95_max > 0.0 && p95_max <= limit,
+            "aim latency p95 {p95_max:.2} ms is not in (0, {limit}] ms"
         );
     }
     // docs/19 §2.7: no accumulating latency, p95 at the end ≤ 1.1 × p95 at the start.
