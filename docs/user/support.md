@@ -6,7 +6,7 @@ OOSST is free. There is no paid version, no subscription and no advertisement. O
 
 If OOSST helps your training, you can support the author with a small donation.
 
-[![Buy me a coffee](images/support-coffee.svg)](https://buymeacoffee.com/matjazkajbb)
+[![Buy me ammo](images/support-ammo.svg)](https://buymeacoffee.com/matjazkajbb)
 
 Link: [buymeacoffee.com/matjazkajbb](https://buymeacoffee.com/matjazkajbb). The page opens in your browser. OOSST does not send data to the page.
 
