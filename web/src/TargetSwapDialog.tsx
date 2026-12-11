@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, requestJson } from './api';
 import type { WizardState } from './CalibrationWizard';
 import { t } from './i18n';
+import { useDialogFocus } from './keyboard';
 import type { Snapshot, TargetSwapView } from './types';
 
 const WIZARD = '/api/v1/calibration/wizard';
@@ -78,9 +79,18 @@ export default function TargetSwapDialog({
   }
 
   const result = running ? wizard?.wizard?.scale_lock : null;
+  const dialog = useRef<HTMLElement | null>(null);
+  // NFR-USA-003: the dialog takes and keeps the focus. It has no Escape:
+  // the session waits for the shooter to confirm the new target or to skip.
+  useDialogFocus(dialog);
   return (
     <div className="dialog-backdrop" role="presentation">
-      <section className="session-dialog target-swap-dialog" role="dialog" aria-label={t('swap.title')}>
+      <section
+        ref={dialog}
+        className="session-dialog target-swap-dialog"
+        role="dialog"
+        aria-label={t('swap.title')}
+      >
         <div className="dialog-heading">
           <h2>{t('swap.title')}</h2>
         </div>

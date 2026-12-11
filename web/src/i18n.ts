@@ -1382,6 +1382,7 @@ const en = {
   'app.showDeleted': 'Show deleted',
   'app.sessionSetup': 'SESSION SETUP',
   'app.closeDialog': 'Close dialog',
+  'app.skipToContent': 'Skip to main content',
   'app.sessionName': 'Session name',
   'app.mode': 'Mode',
   'app.sessionPreset': 'Session preset',

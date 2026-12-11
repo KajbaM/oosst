@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, DatabaseBackup, RotateCcw, Trash2 } from 'lucide-react';
 import { errorProblems, requestJson } from './api';
 import { t } from './i18n';
+import { DialogFocus } from './keyboard';
 import './Library.css';
 
 interface Backup {
@@ -35,6 +36,10 @@ export default function DataSettings() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  // NFR-USA-003: each confirmation takes the focus; Escape cancels it.
+  const restoreRef = useRef<HTMLDivElement | null>(null);
+  const deleteRef = useRef<HTMLDivElement | null>(null);
+  const deleteButton = useRef<HTMLButtonElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -123,8 +128,14 @@ export default function DataSettings() {
           </ul>
         </>
       )}
+      {restoring && <DialogFocus target={restoreRef} trap={false} onEscape={() => setRestoring(null)} />}
       {restoring && (
-        <div className="library-actions library-confirm" role="dialog" aria-label={t('data.restoreTitle')}>
+        <div
+          ref={restoreRef}
+          className="library-actions library-confirm"
+          role="dialog"
+          aria-label={t('data.restoreTitle')}
+        >
           <span>{t('data.restoreConfirm', { when: new Date(restoring.utc).toLocaleString() })}</span>
           <button type="button" className="button button-secondary" onClick={() => setRestoring(null)}>
             {t('data.cancel')}
@@ -146,8 +157,24 @@ export default function DataSettings() {
         </div>
       )}
       <div className="data-danger">
+        {deleting && (
+          <DialogFocus
+            target={deleteRef}
+            trap={false}
+            onEscape={() => {
+              setDeleting(false);
+              setConfirmText('');
+            }}
+            returnFocus={() => deleteButton.current}
+          />
+        )}
         {deleting ? (
-          <div className="library-actions library-confirm" role="dialog" aria-label={t('data.deleteTitle')}>
+          <div
+            ref={deleteRef}
+            className="library-actions library-confirm"
+            role="dialog"
+            aria-label={t('data.deleteTitle')}
+          >
             <label>
               {t('data.deleteConfirm')}
               <input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} />
@@ -180,6 +207,7 @@ export default function DataSettings() {
           </div>
         ) : (
           <button
+            ref={deleteButton}
             type="button"
             className="button button-secondary"
             disabled={busy}

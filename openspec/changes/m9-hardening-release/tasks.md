@@ -20,6 +20,7 @@
     - Earlier runs on 2026-12-10 (`20261210-030742`, `20261210-044324`) also gave the full summary. One win10 `cargo xtask ci` failed on the golden replay flake (FR-DATA-009, openspec/GAPS.md).
 
 - Progress (2026-11-21): the soak test exists (`tests/soak.rs`, nightly 2 h). Packaging (Linux), user documentation with offline help, and the release process are in their changes; Windows is not started. `web/e2e/accessibility.spec.ts` checks that every visible control of the six views has an accessible name (with a self-check of the detector); the text contrast of both themes is checked (WCAG 4.5:1 for the body, muted, soft, paper and accent text tokens; the light accents were darkened); a keyboard review is still open. E2E-07 part (2) is generated for the generic settings forms (`web/e2e/settingsEffect.spec.ts`).
+- Accessibility pass, keyboard (2026-12-11, change `keyboard-accessibility`): a keyboard-only Playwright run of the six views, the seven Settings groups, both themes and the dialogs. Fixed: a skip link; the arrow keys, Home and End in five tab lists; the focus of the dialogs (into the dialog, kept in a modal dialog, Escape, back to the opener); the focus ring of scroll areas, date fields and the New session fields. Tests: `web/e2e/keyboard.spec.ts`, `web/src/keyboard.test.ts`, the focus ring contrast in `web/src/themeTokens.test.ts`. Open: the focus of a button that is disabled while its request runs (`docs/design/21` A-A11Y-1). The accessibility part of 1.1 is complete when the owner decides A-A11Y-1.
 
 ## 2. Work order (2026-11-20)
 
