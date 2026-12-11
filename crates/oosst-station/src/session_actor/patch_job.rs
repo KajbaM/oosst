@@ -15,7 +15,7 @@
 use super::Actor;
 use oosst_core::analysis::AnalysisShot;
 use oosst_core::metrics::{center_metrics, shot_centers, MetricParams, ShotCenters};
-use oosst_core::trace::TracePoint;
+use oosst_core::trace::KeptSamples;
 use oosst_core::Target;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -60,7 +60,7 @@ struct PatchShot {
     previous_us: Option<i64>,
     centers: ShotCenters,
     key: PatchKey,
-    points: Arc<Vec<TracePoint>>,
+    points: Arc<KeptSamples>,
 }
 
 /// The immutable input of a patch. The blocking pool computes it
@@ -100,8 +100,9 @@ impl PatchInput {
             .shots
             .iter()
             .filter_map(|shot| {
+                // The compact samples give the same values (D7).
                 let fresh = center_metrics(
-                    &shot.points,
+                    &shot.points.trace_points(),
                     &self.target,
                     &shot.shot,
                     shot.t_us,

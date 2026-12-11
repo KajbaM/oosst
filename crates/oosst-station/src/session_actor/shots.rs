@@ -22,7 +22,7 @@ use oosst_core::metrics::{shot_centers, shot_metrics, CenterShot, MetricParams, 
 use oosst_core::session::{
     Command as EngineCommand, Effect, RejectReason, SessionEvent, Shot, ShotInput, ShotScore,
 };
-use oosst_core::trace::{post_shot_us, TracePoint};
+use oosst_core::trace::{post_shot_us, KeptSamples, TracePoint};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -614,12 +614,11 @@ impl Actor {
             let from_us = shot.t_us
                 - i64::from(self.settings.metrics.control_time_ms) * 1000
                 - PATCH_MARGIN_US;
-            // A new allocation of the exact size: an in-place `collect`
-            // keeps the allocation of the whole episode for each shot, and
-            // a 2 h session then grows by tens of MB (NFR-REL-002).
-            let in_window = |point: &&TracePoint| (from_us..=shot.t_us).contains(&point.t_us);
-            let mut kept = Vec::with_capacity(points.iter().filter(in_window).count());
-            kept.extend(points.iter().filter(in_window).copied());
+            // Compact samples in a new allocation of the exact size: an
+            // in-place `collect` keeps the allocation of the whole episode
+            // for each shot, and a 2 h session then grows by tens of MB
+            // (NFR-REL-002, `shot-work-flat` D7).
+            let kept = KeptSamples::keep(&points, from_us, shot.t_us);
             self.shot_points.insert(shot.id, Arc::new(kept));
             self.forget_patch_key(shot.id);
             let view = Arc::make_mut(&mut self.snapshot.shots[index]);
@@ -936,10 +935,13 @@ impl Actor {
         }
         // The moved samples change the patch inputs of all shots.
         self.patch_keys.clear();
-        for points in self.shot_points.values_mut() {
-            for point in Arc::make_mut(points)
+        for kept in self.shot_points.values_mut() {
+            let kept = Arc::make_mut(kept);
+            let shot_us = kept.shot_us;
+            for point in kept
+                .points
                 .iter_mut()
-                .filter(|p| plan.moves_sample(p.t_us))
+                .filter(|p| plan.moves_sample(shot_us + i64::from(p.dt_us)))
             {
                 point.x_mm += plan.dx_mm;
                 point.y_mm += plan.dy_mm;

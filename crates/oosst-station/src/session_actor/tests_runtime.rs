@@ -427,7 +427,8 @@ fn nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only() {
     let control_us = i64::from(actor.settings.metrics.control_time_ms) * 1000;
     actor.sync_snapshot();
     assert!(actor.shot_points.len() >= 2, "completed follow-throughs");
-    for (id, points) in &actor.shot_points {
+    for (id, kept) in &actor.shot_points {
+        let points = kept.trace_points();
         let shot = actor
             .snapshot
             .shots
@@ -451,10 +452,10 @@ fn nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only() {
         // An in-place `collect` keeps the allocation of the whole episode
         // for each shot, and a long session then grows by tens of MB.
         assert!(
-            points.capacity() <= points.len() + points.len() / 10,
+            kept.points.capacity() <= kept.points.len() + kept.points.len() / 10,
             "shot {id}: capacity {} for {} kept samples",
-            points.capacity(),
-            points.len()
+            kept.points.capacity(),
+            kept.points.len()
         );
     }
 }

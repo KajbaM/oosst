@@ -20,7 +20,7 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 - [x] 3.2 D4: compute `session::summary` in `sync_snapshot` only after an engine change. If 1.1 shows the summary as large for each shot too, add the incremental series summary to the core, with a test that compares it with `session::summary` after each event of the recorded test sessions. Verify: 2.1 and the session tests pass.
 - [x] 3.3 D2 step 1: write the test `nfr_rel_002_fr_shot_006_patch_skips_shots_with_unchanged_centres` first (the patch of a session with a 10a0 centre for each series runs only the shots of the series of the new shot, and its values equal a full patch). Then keep the last centres of each shot and skip the unchanged ones. Verify: the test and 2.1 pass.
 - [x] 3.4 D2 step 2, only if 3.3 is not enough: write the test `nfr_rel_002_fr_shot_006_patch_result_with_an_old_revision_is_not_applied` first. Then compute the patch in the blocking pool and apply its result in the actor by `shots_revision`. Verify: the test, 2.1, and the e2e tests of the metrics patch (`web/e2e/`) pass.
-- [ ] 3.5 D7: write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` first (a session of 50 shots gives bit-equal patch values with the compact and the full samples; a test for the window edge). Check if the 0.5 s margin is necessary. Then add the compact sample type (core, A2) and use it in `shot_points`. Verify: the test, `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` with its capacity check, and 2.1 pass; the task note has the bytes of `shot_points` for each shot before and after.
+- [x] 3.5 D7: write the test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` first (a session of 50 shots gives bit-equal patch values with the compact and the full samples; a test for the window edge). Check if the 0.5 s margin is necessary. Then add the compact sample type (core, A2) and use it in `shot_points`. Verify: the test, `nfr_rel_002_fr_shot_006_kept_shot_points_cover_the_control_window_only` with its capacity check, and 2.1 pass; the task note has the bytes of `shot_points` for each shot before and after.
 - [x] 3.6 D5: write the test `fr_data_002_full_write_stores_only_changed_rows_with_the_same_result` first. Then send the changed shot and episode ids with each full write, and compare only these rows in the writer. Verify: the test, 2.1, `crash_recovery.rs` and the history tests pass.
 - [x] 3.7 D6: if 1.1 shows the snapshot copy as large, make `Snapshot.shots` a `Vec<Arc<ShotView>>`. Write the test first: the JSON of the snapshot and of each `state` message does not change. Verify: the test, the protocol tests and 2.1 pass.
 - [ ] 3.8 D8, only if the wait for the writer is still large after 3.6 and 3.7: write ADR-023 in docs/15 first. Write the tests first: a write with a new shot is still committed before `shot.created`; a failed write without a new shot stops the session at the next write and rolls back to the last stored state; the crash test loses at most 1 s of trace. Then implement. Verify: the tests, `crash_recovery.rs` and the NFR-REL-001 tests pass.
@@ -107,6 +107,17 @@ Actor load test (release, idle development host, p50 in ms):
 |---|---|---|---|---|
 | 100 | 0.114 | 0.000 | 0.18 | 0.08 |
 | 900 | 0.970 | 0.000 | 1.11 | 0.12 |
+
+### 3.5 Compact kept samples (2026-12-11)
+
+- Core `KeptSamples` and `KeptPoint` (24 bytes; `TracePoint` has 40): x, y, the time as an `i32` offset from the shot, and `break_before`. The centre analyzers read no other field. The patch input expands them in the blocking pool.
+- Test `nfr_rel_002_fr_shot_006_compact_kept_samples_give_the_same_patch` (core): 50 shots with sample gaps, breaks, interpolated joins and sequence numbers give bit-equal centre metrics with the compact and the full samples, for four parameter sets. Test `nfr_rel_002_kept_samples_include_both_window_edges`.
+- The 0.5 s margin is necessary: without it, 96 of 200 centre metric sets of the same 50 shots change (the largest sample gap and the smoothing read samples before W[−C, 0]). The margin stays.
+
+| Shots | `shot_points` before | After | Patch compute (blocking pool, p50 ms) |
+|---|---|---|---|
+| 100 | 13953 bytes for each shot | 8316 | 3.09 |
+| 900 | 13984 bytes for each shot (12.6 MB) | 8390 (7.6 MB) | 31.6 |
 
 ### 3.6 and 3.7 Shared shot rows (2026-12-11)
 
