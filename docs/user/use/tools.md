@@ -1,0 +1,78 @@
+# The Tools view
+
+The Tools view has calculators for training at a shorter distance, a target print tool, a lens calculator and a delay test.
+
+Click **Tools** in the top bar, then click a tool in the list at the left. Each browser keeps its own tool values. The tools do not change the settings of the station or your equipment profile.
+
+## Reduced distance
+
+This tool gives the print scale, the target size and the height of the target, so that the sight picture and the angle of the line of sight are the same as on the range.
+
+1. In **Discipline**, select your discipline.
+2. In **Practice distance (m)**, enter the distance from the muzzle to the target. It must not be more than the distance of the discipline.
+3. In **Eye offset (m)**, enter the horizontal distance from your eye to the muzzle. The default is 0.7 m.
+4. In **Eye height (m)**, enter the height of your eye in the shooting position. The default is 1.6 m.
+
+The results show immediately:
+
+| Result | What it means |
+|---|---|
+| **Print scale k** | Multiply the official sizes by k. OOSST uses the distance from your eye, not from the muzzle, because you hold the gun from your eye. |
+| **Card size** | The size of the scaled target card. |
+| **Black diameter** | The diameter of the scaled black aiming area. |
+| **10-ring diameter** | The diameter of the scaled 10 ring. |
+| **Target centre height** | The height of the target centre above the floor at your practice distance. |
+| **Elevation angle** | The angle of your line of sight. It is the same as on the range. A negative angle points down. |
+| **Longest distance for one A4 sheet**, **Longest distance for one A3 sheet** | The longest practice distance at which the target prints on one sheet. **Does not fit** means that the target needs more than one sheet. |
+
+Example: 10 m Air Pistol at 5.0 m, with an eye offset of 0.7 m and an eye height of 1.60 m. Then k is 0.5327, the black diameter is 31.7 mm, the target centre height is 1.493 m and the elevation angle is −1.07°.
+
+The score does not change at a reduced distance. OOSST scores in the sizes of the official target.
+
+## Target print
+
+This tool makes a PDF or an SVG of the target in true size. See [Target and distance](../hardware/target-and-distance.md) for the full procedure.
+
+- **Scale**: use the scale of the **Reduced distance** tool, or select **Enter k** and type the **Print scale k**.
+- **Style**: **Plain black disc (recommended for detection)** or **Full official target**. The style does not change the score.
+- **Ring lines outside the black**: prints the ring lines around the black disc. This option is on by default.
+- **Paper**: A4, A3, Letter or **Custom**. A target that is larger than the paper prints on more sheets. **Sheets** shows the number of sheets, and the preview shows each **Sheet**.
+- **Copies**: **One target**, or **Fill the sheet** with as many targets as fit.
+- **Measured true ruler (mm)**: after a first print, enter the length of the 100 mm ruler that you measured on the paper. **Printer correction** shows the correction that OOSST then applies.
+
+Click **Download PDF** or **Download SVG**. Print at 100 % ("Actual size"), not "Fit to page".
+
+## Lens / FOV
+
+This tool gives the focal length of the lens for your camera, or the size of the black area in the camera image for a lens that you have. The black area must be 80 to 200 pixels wide in the image. See [Camera](../hardware/camera.md).
+
+1. Select the **Discipline**, and enter the **Practice distance (m)** and the **Eye offset (m)**. For training at the official distance, enter the distance of the discipline.
+2. Enter the **Pixel pitch (µm)** and the **Image width (px)** of your camera. The start values come from your equipment profile and the camera mode.
+3. In **Calculate from**, select **Black diameter in px** or **Focal length**.
+4. Enter the black diameter that you want (the default is 100 px), or the focal length of your lens.
+
+The results show the **Print scale k**, the **Scale** in px/mm, the **Focal length (mm)** or the **Black diameter (px)**, and the **Horizontal field of view** on the target. When the black diameter is outside 80 to 200 px, a warning shows. The acceptable range is 60 to 250 px.
+
+## Latency test
+
+This test measures the delay from the camera to the trace on the screen. The target is 60 ms or less. You need a tripod, a second screen or device, and a phone that films at 240 frames per second.
+
+1. Put the camera on a tripod and point it at the screen with the Tools view.
+2. Open the Live view on a second screen or device.
+3. Click **Start**. The black disc jumps between two positions every 500 ms, and the trace follows it. Click **Full screen** to make the disc larger.
+4. Film the disc and the trace together with the phone at 240 frames per second.
+5. In the video, count the frames from a jump of the disc to the jump of the trace. One frame is 4.2 ms.
+6. Click **Stop**.
+
+The tool also shows the delays that OOSST measures itself:
+
+- **Jumps**: the number of jumps of the disc.
+- **Station: capture to sending (p95)**: the time from the camera image to the message to the browser. 95 % of the images are faster than this value.
+- **This browser: capture to arrival (p50 / p95)**: the time from the camera image to this browser. Half of the images are faster than the first value, and 95 % are faster than the second value.
+
+If the delay is too long, see [Troubleshooting](../troubleshooting.md) and the [Diagnostics view](diagnostics.md).
+
+## Next
+
+- [Target and distance](../hardware/target-and-distance.md)
+- [Camera](../hardware/camera.md)

@@ -7,8 +7,8 @@ export const HELP_PAGES = {
   coach: 'use/coach-view',
   settings: 'setup/camera-and-microphone',
   history: 'use/history-and-replay',
-  tools: 'index',
-  diagnostics: 'troubleshooting',
+  tools: 'use/tools',
+  diagnostics: 'use/diagnostics',
   calibration: 'setup/calibration',
 } as const;
 
