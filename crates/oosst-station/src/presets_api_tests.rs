@@ -10,6 +10,8 @@ const PRESETS: &str = "/api/v1/presets";
 
 struct Rig {
     addr: SocketAddr,
+    /// The router of `addr`, for requests without a socket.
+    app: axum::Router,
     path: PathBuf,
     _store: Arc<HistoryStore>,
 }
@@ -44,10 +46,14 @@ async fn rig() -> Rig {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("address");
     let policy = security::shared(security::Policy::new(addr.port(), &[]));
-    let app = crate::router(state, policy).into_make_service_with_connect_info::<SocketAddr>();
+    let router = crate::router(state, policy);
+    let app = router
+        .clone()
+        .into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await });
     Rig {
         addr,
+        app: router,
         path,
         _store: store,
     }
@@ -386,4 +392,60 @@ async fn fr_mod_002_every_bundled_preset_starts_a_session() {
             assert_eq!(status, 200, "{id}: {ended}");
         }
     }
+}
+
+/// Sends a POST with a JSON body of `size` bytes to the router of `rig`
+/// as the owner, without a socket. Returns the status and the error code.
+async fn post_size(rig: &Rig, path: &str, size: usize) -> (u16, String) {
+    use tower::ServiceExt as _;
+    let head = r#"{"name":"Large","pad":""#;
+    let mut body = String::with_capacity(size);
+    body.push_str(head);
+    body.push_str(&"a".repeat(size.saturating_sub(head.len() + 2)));
+    body.push_str("\"}");
+    assert_eq!(body.len(), size);
+    let port = rig.addr.port();
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("host", format!("127.0.0.1:{port}"))
+        .header("origin", format!("http://127.0.0.1:{port}"))
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body))
+        .expect("request");
+    let app = rig
+        .app
+        .clone()
+        .layer(axum::Extension(crate::access::TestRole(
+            crate::access::Role::Owner,
+        )));
+    let answer = app.oneshot(request).await.expect("answer");
+    let status = answer.status().as_u16();
+    let bytes = axum::body::to_bytes(answer.into_body(), 64 * 1024)
+        .await
+        .expect("answer body");
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, code(&body).to_owned())
+}
+
+/// NFR-SEC-003: a request body above `API_BODY_LIMIT` gets 413 before a
+/// handler reads it, and nothing changes. The session file import keeps
+/// its own larger limit.
+#[tokio::test]
+async fn nfr_sec_003_a_body_above_the_limit_is_refused_without_a_change() {
+    let rig = rig().await;
+    let before = list(&rig).await;
+    let too_large = (413, "too_large".to_owned());
+    let size = crate::API_BODY_LIMIT + 1;
+    assert_eq!(post_size(&rig, PRESETS, size).await, too_large);
+    assert_eq!(
+        post_size(&rig, "/api/v1/presets/import", size).await,
+        too_large
+    );
+    assert_eq!(list(&rig).await, before);
+    // Below the limit the handler reads the body and refuses the document.
+    assert_eq!(post_size(&rig, PRESETS, 1024).await.0, 400);
+    // The import of a session file reads a body above the API limit and
+    // refuses it because it is not an archive.
+    assert_eq!(post_size(&rig, "/api/v1/history/import", size).await.0, 400);
 }

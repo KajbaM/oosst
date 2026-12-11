@@ -685,6 +685,25 @@ async fn shut_down(commands: &mpsc::Sender<Command>) {
     }
 }
 
+/// The largest request body of the API (NFR-SEC-003). A larger body gets
+/// 413 before a handler reads it. Only the session file import
+/// (`POST /api/v1/history/import`) has a larger limit.
+pub(crate) const API_BODY_LIMIT: usize = 2 * 1024 * 1024;
+
+/// Gives a 413 answer the error body of docs/17 §4 (NFR-SEC-003). The body
+/// limit of axum answers with plain text.
+async fn too_large_as_json(response: Response) -> Response {
+    if response.status() != StatusCode::PAYLOAD_TOO_LARGE {
+        return response;
+    }
+    shooters_api::ApiError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "too_large",
+        "the request body is larger than the limit of this route",
+    )
+    .into_response()
+}
+
 /// The station HTTP router behind the Origin/Host guard (FR-NET-009) and
 /// the permission table (FR-NET-003). Serve it with the peer address
 /// (`into_make_service_with_connect_info`); without it each request has
@@ -965,6 +984,8 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
             state.clone(),
             access::check,
         ))
+        .layer(axum::extract::DefaultBodyLimit::max(API_BODY_LIMIT))
+        .layer(axum::middleware::map_response(too_large_as_json))
         .layer(axum::middleware::from_fn_with_state(guard, security::guard))
         .with_state(state)
 }
