@@ -46,6 +46,8 @@ The simulated microphone waits for ring space in record mode, as the dataset mic
 
 The writer of a lossless recording stops when the newest frame in the tap has a time at or after the end of the duration and the audio count covers the same time. The tap keeps the newest frame time and the sample count; the writer reads them. A safety limit of 10 × the duration plus 30 s ends the recording with `complete: false` and the reason `safety_limit` in the manifest, and `record-raw` exits with an error.
 
+Implementation note (2026-12-11): the writer keeps the audio only up to the time of the last frame. The simulated microphone runs in real time, so with a slow pipeline it delivered about 3 times more audio than the frames covered. A replay then heard the next scenario shot without frames and gave a `not_aiming` sound event that `truth.json` does not have (1 of 2 runs of the task 1.1 test). The project owner must confirm this addition.
+
 Alternative: end on the wall clock and accept a shorter dataset. Rejected: the end of the dataset would depend on the CPU load, and the last shot of a scenario could be missing.
 
 ### D5 The vision delay hook
