@@ -15,4 +15,4 @@ OOSST finds the moment of the shot from its sound.
 
 ## In OOSST
 
-Select the microphone and set the threshold in Settings. See [Set up the camera and the microphone](../setup/camera-and-microphone.md). A shot counts only when the trace is on the target, so handling noise between shots does not make shots.
+Select the microphone and set the threshold in Settings → **Sound**. See [Set up the camera and the microphone](../setup/camera-and-microphone.md). A shot counts only when the trace is on the target, so handling noise between shots does not make shots.

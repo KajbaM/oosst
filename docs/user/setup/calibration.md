@@ -9,7 +9,7 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 
 ## Steps
 
-1. Click **Settings**, then go to the Calibration section.
+1. Click **Settings**, then click the group **Calibration**.
 2. In **Steps**, keep **All steps in order**, then click **Start wizard**. The wizard shows the live preview and the first step.
 3. **Orientation:** move the muzzle to the right and hold it still, then move it up and hold it still. The wizard proposes the rotation and the mirror. Click **Accept**.
 4. **Image quality:** aim at the target. The wizard shows four checks: sharpness, contrast, motion blur and frame rate. If a check fails, follow its advice (for example, turn the focus ring until the edge width is as small as possible). Click **Accept**.
@@ -21,7 +21,7 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 
 If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can go back to an earlier version later.
 
-To see the versions, use **Calibration profile** in the Calibration section. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it.
+To see the versions, use **Calibration profile** in the **Calibration** group. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it.
 
 ## Check
 
