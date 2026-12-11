@@ -19,4 +19,4 @@ In History, click **Import session file** and select the `.oosst` file. If the l
 ## Settings and backups
 
 - Settings → **Settings file** exports and imports your settings, presets and, optionally, equipment profiles.
-- Settings → **Data** shows the backups. OOSST makes one automatic backup each day. See [Install OOSST on Linux](../install/linux.md) for the folders.
+- Settings → **Data** shows the backups. OOSST makes one automatic backup each day and keeps the newest 7. **Backup now** makes a backup at once, and **Restore** puts a backup back. For the folders, see [Install OOSST on Linux](../install/linux.md#where-oosst-keeps-your-data) or [Install OOSST on Windows](../install/windows.md#where-oosst-keeps-your-data).

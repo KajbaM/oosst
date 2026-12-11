@@ -2,6 +2,8 @@
 
 The Windows build of OOSST is experimental. It works with a USB camera and a microphone, or with a simulated camera and microphone. We test it less than the Linux build. Tell us about problems: see [FAQ](../faq.md).
 
+> OOSST 0.8.0 has only the Windows zip, and the zip works only with the simulator. The msi and the support for cameras come with the next release.
+
 ## Before you start
 
 - A 64-bit computer with Windows 10 (version 22H2) or Windows 11.
@@ -26,6 +28,15 @@ The Windows build of OOSST is experimental. It works with a USB camera and a mic
    - Windows can show "Windows protected your PC". Click **More info**, then click **Run anyway**.
 
 To see the options, run `oosst-station.exe --help` in a terminal.
+
+## Allow the camera and the microphone
+
+Windows can block the camera and the microphone for desktop programs. Then OOSST shows "Windows blocks access to the camera".
+
+1. Open Windows **Settings**, then **Privacy** (Windows 10) or **Privacy & security** (Windows 11), then **Camera**.
+2. Allow desktop apps to use the camera.
+3. Do steps 1 and 2 again for the **Microphone**.
+4. Start OOSST again.
 
 ## The icon in the notification area
 
