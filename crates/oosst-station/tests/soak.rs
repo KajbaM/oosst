@@ -177,11 +177,27 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     // The largest aim latency p95 of the samples every 30 s. A sample
     // without aim points in its window has no p95.
     let mut p95_max = p95_start;
+    let mut drops_seen = (0_u64, 0_u64);
     while started.elapsed() < Duration::from_secs(seconds) {
         tokio::time::sleep(Duration::from_secs(30.min(seconds))).await;
         let doc = diagnostics(port).await;
         if let Some(p95) = doc["session"]["aim_latency_ms"]["p95"].as_f64() {
             p95_max = p95_max.max(p95);
+        }
+        // The time of each new pipeline drop or late camera frame, so that a
+        // failed soak shows if they came together with a latency peak.
+        let drops_now = doc["camera"]["performance"]["pipeline_drops"]
+            .as_u64()
+            .unwrap_or(0);
+        let (_, simulator) = json_request(port, "GET", "/api/v1/simulator", None).await;
+        let late_now = simulator["camera"]["frames_late"].as_u64().unwrap_or(0);
+        if (drops_now, late_now) != drops_seen {
+            eprintln!(
+                "soak: {} s drops {drops_now}, camera late {late_now}: {}",
+                session_started.elapsed().as_secs(),
+                latency_line(&doc)
+            );
+            drops_seen = (drops_now, late_now);
         }
         // The trend of the latency stages, each 5 min (`shot-work-flat`
         // design D1).

@@ -29,7 +29,7 @@ Tick a task that 1.3 does not mark as necessary, with the reason and the measure
 
 - [ ] 4.1 Run the actor load test (1.1) after the fixes. Verify: at 900 shots each step is at most 2 × its p50 at 100 shots (the NFR-REL-002 scenario); write the before and after table into the task notes and into `openspec/GAPS.md` ("Soak").
 - [ ] 4.2 Run the 2 h soak with glibc on the idle development host, with `input-view`. Verify: the p95 drift check passes (p95 at the end ≤ 1.1 × p95 at the start); write the result and the stage p95 values into `openspec/GAPS.md` ("Soak"). If the memory check fails only by the allocator, write that too; the allocator is a separate decision.
-- [ ] 4.3 Update docs/19 §2.7 (the actor load test and the latency stages). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
+- [x] 4.3 Update docs/19 §2.7 (the actor load test and the latency stages). Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [ ] 4.4 Run `cargo xtask ci`, `cargo xtask web`, the full e2e suite, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
 
 ## Task notes
@@ -154,6 +154,38 @@ Actor load test (release, idle development host, p50 in ms):
 | 900 | 28.74 | 0.53 | 0.161 | 30.17 |
 
 The shot step at 900 shots is 2.2 × its value at 100 shots (the NFR-REL-002 scenario allows 2 ×). The patch input is linear in the shot count, but it is small. 4.1 checks all steps after the other fixes.
+
+### 4.1 Actor load test after the fixes (2026-12-11, not passed)
+
+Release build, idle development host, the code of `swf-compact` (3.1 to 3.7 done, 3.8 not done). p50 in ms.
+
+| Step | 100 shots before | 900 shots before | 100 shots after | 900 shots after | 900 / 100 after |
+|---|---|---|---|---|---|
+| Camera sample | 0.0004 | 0.0004 | 0.0004 | 0.0004 | 1.0 |
+| Tick (30 Hz) | 0.0001 | 0.0005 | 0.0001 | 0.0005 | 5 (0.5 µs) |
+| Shot | 1.75 | 28.74 | 0.23 | 0.56 | 2.4 |
+| Write after a change | 1.85 | 13.45 | 1.50 | 7.44 | 5.0 |
+| Periodic write | 0.65 | 0.96 | 0.67 | 1.11 | 1.7 |
+| `publish_state` | 0.18 | 1.10 | 0.04 | 0.08 | 2.0 |
+
+- The NFR-REL-002 scenario (each step at 900 shots at most 2 × its p50 at 100 shots) is not met for the write after a change (5.0 ×) and the shot (2.4 ×). The tick is 5 × but 0.5 µs.
+- The rest of the write after a change is the SQL work of the writer and `snapshot_json`, which the actor waits for. 3.8 (D8, ADR-023) removes that wait. It changes when a shot is durable, so it needs an owner decision.
+- The shot step grows with the patch input (0.15 ms at 900 shots, linear in the shot count) and the centres (`shot_centers`).
+
+### 4.2 Soak after the fixes (2026-12-11, first run not passed)
+
+Same host and settings as the `input-view` soak in `openspec/GAPS.md` ("Soak"), glibc, the code of `swf-compact` (`8b29d1f`), 4 to 485 shots.
+
+| RSS start → end | Growth | p95 start → end | Largest p95 | Drops | Late camera frames | Result |
+|---|---|---|---|---|---|---|
+| 94820 → 137432 kB | 41.6 MiB | 6.79 → 6.68 ms (0.98 ×) | 19.31 ms | 33 | 4 of 1814442 | drop check fails |
+
+- The memory check passes for the first time with glibc: 41.6 MiB against 50.6 MiB before `swf-compact`. The compact kept samples (3.5) save about 2.7 MB at 485 shots. The rest of the difference is not explained; one run does not show the spread.
+- The p95 drift check and the 29 ms limit pass.
+- All the 5 min p95 values are between 6.26 and 7.04 ms, except one. At 6060 s the p95 is 19.31 ms, with vision to actor 13.9 ms. Frame to vision and the actor stage stay normal.
+- The drop check fails: 33 pipeline drops at the capture-to-vision handover, and 4 late frames of the simulated camera. The earlier 2 h soaks had 0 drops.
+- The capture thread, the vision thread and the simulated camera do not wait for the actor (A4). So a change in the actor cannot cause late camera frames. A short stall of the host is the probable cause. The system journal shows only desktop events in that period, so this is not proved. The soak gave only the totals, so this run cannot show when the drops occurred.
+- The soak now writes a line at each 30 s sample with a new drop or late frame. The second run uses this.
 
 ## Workflow follow-up
 

@@ -98,6 +98,18 @@ Status on 2026-12-11: no 2 h soak passes all checks. Since `input-view`, the p95
   - The `oosst-rt` threads used 77 % less CPU than in the glibc soak below (264 s against 1149 s): the input loop no longer copies the whole snapshot each 20 ms.
   - The memory growth is almost the same as before (50.6 MiB against 62.2 MiB). So the snapshot copies were not the main cause of the growth.
 
+- Actor load test (`shot-work-flat` task 4.1, 2026-12-11, release build, idle development host, the code of `swf-compact`, 3.8 not done). p50 in ms:
+
+  | Step | 100 shots before | 900 shots before | 100 shots after | 900 shots after | 900 / 100 after |
+  |---|---|---|---|---|---|
+  | Shot | 1.75 | 28.74 | 0.23 | 0.56 | 2.4 |
+  | Write after a change | 1.85 | 13.45 | 1.50 | 7.44 | 5.0 |
+  | Periodic write | 0.65 | 0.96 | 0.67 | 1.11 | 1.7 |
+  | `publish_state` | 0.18 | 1.10 | 0.04 | 0.08 | 2.0 |
+
+  - The NFR-REL-002 scenario (each step at 900 shots at most 2 × its value at 100 shots) is not met for the write after a change and the shot. The camera sample (0.4 µs) and the tick (0.5 µs) do not matter.
+  - The actor waits for the SQL work of the writer in a write after a change. `shot-work-flat` task 3.8 (D8) removes that wait. It changes when a shot is durable, so it waits for an owner decision.
+
 - Allocator soaks (`actor-flush-load` task 5.1, 2026-12-09 to 2026-12-10, idle 22-core Linux host, Intel Core Ultra 7 155H, `balanced` platform profile, release build, the code of `ac70f89`; one 2 h soak after the other):
 
   | Allocator | RSS start → end | Growth | p95 start → end | Largest p95 | `oosst-rt` CPU | Result |
