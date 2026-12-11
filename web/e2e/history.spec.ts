@@ -253,7 +253,7 @@ test('FR-REP-009 the Live shot table keeps Replay and Delete visible while it sc
   await expectActionsVisible(scroller, page.getByRole('button', { name: 'Delete shot 1', exact: true }));
 });
 
-test('FR-REP-002 Previous and Next shot follow the valid shots in History', async ({ page }) => {
+test('FR-REP-002 Previous and Next shot follow the valid shots in History @viewing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   // Auto-replay starts every loaded trace: switch it off to see the kept replay mode.
   await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
@@ -322,4 +322,32 @@ test('FR-REP-002 Previous and Next shot follow the valid shots in History', asyn
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(help.locator('tr[data-action="previous_shot"] kbd')).toHaveText('PageUp');
   await expect(help.locator('tr[data-action="next_shot"] kbd')).toHaveText('PageDown');
+});
+
+test('FR-REP-002 NFR-PORT-002 a History replay does not build the score trend chart again @viewing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('oosst.v1.view.live.auto_replay', 'false'));
+  await openHistory(page);
+  await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Shot 1 replay', exact: true })).toBeVisible();
+  const chart = page.locator('figure.stats-trend .stats-plot');
+  await expect(chart.locator('.uplot')).toHaveCount(1);
+  // Each replay frame renders the History view again. Before the fix, each
+  // render built a new chart, and in WebKit the page scroll position moved,
+  // so a click on Next shot missed the button.
+  await chart.evaluate((element) => {
+    const window_ = window as unknown as { trendBuilds: number };
+    window_.trendBuilds = 0;
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof HTMLElement && node.classList.contains('uplot')) window_.trendBuilds += 1;
+    }).observe(element, { childList: true });
+  });
+  await page.getByRole('button', { name: 'Replay trace', exact: true }).click();
+  await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-replay-active', 'true');
+  await page.waitForTimeout(1_000);
+  expect(await page.evaluate(() => (window as unknown as { trendBuilds: number }).trendBuilds)).toBe(0);
 });
