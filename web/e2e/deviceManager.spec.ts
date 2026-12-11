@@ -56,7 +56,7 @@ test('FR-EXT-006 every source shows as the same device card', async ({ page }) =
 
   const camera = section.getByRole('article', { name: 'Camera' });
   await expect(camera.locator('.device-state')).toHaveText('Connected');
-  await expect(camera.getByRole('list', { name: 'Devices' })).toHaveText('Range camera available (v4l2)');
+  await expect(camera.getByRole('list', { name: 'Devices' })).toHaveText('Range camera available (V4L2)');
   await expect(camera.getByRole('list', { name: 'Streams' })).toHaveText('aim.v1 at 100 Hz');
   await expect(camera).toContainText('2 controls');
 

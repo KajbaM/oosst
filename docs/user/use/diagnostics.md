@@ -42,6 +42,7 @@ When the station uses the simulator, the view also shows the **Simulator control
 | No shots are detected. | **Audio**: the microphone must capture, and **Last decision** tells why OOSST rejected the last sound. |
 | A tablet shows the trace late or with breaks. | **Live stream**: the row of the tablet, **Lag events** and **Gaps sent**. |
 | The camera or the microphone is not available on Linux. | **Station**: the warning with the command for the user groups. |
+| The camera or the microphone is not available on Windows. | Settings → **Camera** and Settings → **Sound** show "Windows blocks access to the camera" or "Windows blocks access to the microphone". See [Allow the camera and the microphone](../install/windows.md#allow-the-camera-and-the-microphone). Windows has no group warning. |
 | Sessions are not saved. | **History**: **Queued writes** and **Last commit**. |
 
 See also [Troubleshooting](../troubleshooting.md). To report a problem, see [I found a bug. What do I do?](../faq.md#i-found-a-bug-what-do-i-do).
