@@ -27,6 +27,7 @@ You can try OOSST without a camera. The station has a simulator that shoots for 
 - [Frequently asked questions](faq.md)
 - [Glossary](glossary.md)
 - [Metrics reference](use/metrics-reference.md)
+- [Settings](use/settings.md)
 - [Safety and privacy](safety.md)
 - [Support OOSST](support.md)
 

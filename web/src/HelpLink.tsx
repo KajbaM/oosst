@@ -5,7 +5,7 @@ import { t } from './i18n';
 export const HELP_PAGES = {
   live: 'use/live-view',
   coach: 'use/coach-view',
-  settings: 'setup/camera-and-microphone',
+  settings: 'use/settings',
   history: 'use/history-and-replay',
   tools: 'index',
   diagnostics: 'troubleshooting',

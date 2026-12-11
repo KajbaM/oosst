@@ -4,7 +4,7 @@ A coach can follow your training on a tablet or a phone on the same network.
 
 ## Pair the tablet
 
-1. On the station, open **Settings**, then the **Network** section.
+1. On the station, open **Settings**, then the group **Station**. The **Network** section is in this group.
 2. Turn on **LAN access**.
 3. Select the **Role of the new device**: **Coach** (session control, notes and settings) or **Viewer** (live and replay only).
 4. Click **Add device**. The station shows a QR code and a PIN.
@@ -16,4 +16,4 @@ Click **Coach** in the top bar. The layout **Tablet** shows the session controls
 
 ## Remove a device
 
-In Settings → **Network**, find the device in **Paired devices** and click **Revoke**.
+In Settings → **Station** → **Network**, find the device in **Paired devices** and click **Revoke**.

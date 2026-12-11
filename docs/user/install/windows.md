@@ -50,7 +50,7 @@ Click the icon to open OOSST in the browser. Right-click the icon for the menu: 
 | Backups of the library | `%LOCALAPPDATA%\OOSST\backups\` |
 | Settings | `%APPDATA%\OOSST\` |
 
-Settings → **Data** shows the location of the library and its backups.
+Settings → **Station** → **Data** shows the location of the library and its backups.
 
 ## Keep OOSST on a USB drive (portable use)
 
