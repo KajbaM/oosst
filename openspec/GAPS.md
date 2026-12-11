@@ -86,7 +86,17 @@ CI runs a failed Playwright test once more (since 2026-12-03, `web/playwright.co
 
 The soak test (`crates/oosst-station/tests/soak.rs`, ignored) runs the docs/19 §2.7 soak, NFR-REL-002. `nightly.yml` runs it for 2 h (`OOSST_SOAK_SECONDS=7200`). Run the 30 min soak of docs/20 M4 by hand before a release candidate: `OOSST_SOAK_SECONDS=1800 cargo test --release -p oosst-station --test soak -- --ignored`. The checks, in this order: memory growth after the 600 s warm-up ≤ 50 MiB, resident memory ≤ 300 MiB, 0 pipeline drops, largest aim latency p95 ≤ 29 ms (NFR-LAT-001), and the p95 drift (p95 at the end ≤ 1.1 × p95 at the start). The drift check uses one diagnostics sample at each end, so it is sensitive to noise.
 
-Status on 2026-12-10: no 2 h soak passes all checks. `ci-release-process` task 2.2 waits for a passing Nightly soak.
+Status on 2026-12-11: no 2 h soak passes all checks. Since `input-view`, the p95 drift check passes on the idle development host, and only the memory check fails (glibc). `ci-release-process` task 2.2 waits for a passing Nightly soak.
+
+- Soak with `input-view` (task 2.2, 2026-12-11, same host and settings as the allocator soaks below, glibc, the code of the top of the stack `swf-measure` to `live-metrics-stored`, 4 to 485 shots):
+
+  | RSS start → end | Growth | p95 start → end | Largest p95 | `oosst-rt` CPU | Result |
+  |---|---|---|---|---|---|
+  | 96240 → 148096 kB | 50.6 MiB | 6.44 → 6.96 ms (1.08 ×) | 8.48 ms | 264 s | memory check fails (limit 50 MiB) |
+
+  - 0 pipeline drops and 0 late camera frames. The p95 values each 5 min stay between 6.41 and 6.96 ms, with no trend. The actor stage stays at 1 µs to 2 µs.
+  - The `oosst-rt` threads used 77 % less CPU than in the glibc soak below (264 s against 1149 s): the input loop no longer copies the whole snapshot each 20 ms.
+  - The memory growth is almost the same as before (50.6 MiB against 62.2 MiB). So the snapshot copies were not the main cause of the growth.
 
 - Allocator soaks (`actor-flush-load` task 5.1, 2026-12-09 to 2026-12-10, idle 22-core Linux host, Intel Core Ultra 7 155H, `balanced` platform profile, release build, the code of `ac70f89`; one 2 h soak after the other):
 
@@ -103,7 +113,7 @@ Status on 2026-12-10: no 2 h soak passes all checks. `ci-release-process` task 2
   1. The hub rings fill to their limits. This ends in the 600 s warm-up.
   2. The session state grows with each shot. The kept samples (`shot_points`) are about 14 kB for each shot (12.6 MB at 900 shots); the `state` message is bounded since `state-recent-shots` and `state-bounded-lists` (49 kB at 900 shots).
   3. The allocator keeps freed memory. This is the largest part: a jemalloc heap profile on 2026-12-08 gave a live heap growth of only about 2.5 MB in 1000 s.
-- p95 drift: the drift is 1.24 × to 1.61 × with each allocator and each runtime worker count (2, 4 or one per core), so neither causes it. The actor work that grows with the session is the next candidate (`nfr_rel_002_actor_load_at_900_shots`, release build, after `actor-flush-load` and `state-bounded-lists`, p50):
+- p95 drift (cause found on 2026-12-10, fixed by `input-view`: the input loop asked the actor for the whole snapshot each 20 ms and waited for it). The drift was 1.24 × to 1.61 × with each allocator and each runtime worker count (2, 4 or one per core), so neither caused it. The actor work that grows with the session (`shot-work-flat`; `nfr_rel_002_actor_load_at_900_shots`, release build, after `actor-flush-load` and `state-bounded-lists`, p50):
 
   | Shots | Shot | Write after a change | Periodic write | `publish_state` |
   |---|---|---|---|---|
@@ -112,4 +122,4 @@ Status on 2026-12-10: no 2 h soak passes all checks. `ci-release-process` task 2
 
   `publish_state` still grows because `sync_snapshot` computes the core summary from all shots.
 - Nightly runner: the GitHub `ubuntu-22.04` runner has 4 vCPU. The test load (`sim-render`, the simulated camera at 250 fps) uses about 1.5 of them. On the runner the soak gets pipeline drops (46 and 208 in runs 48235679817 and 48325367778) and late camera frames, and the p95 moves between runs by more than the drift limit, in both directions. So the Nightly soak cannot show if the drift is fixed, and its drop check fails from the test load. The owner decides: a larger runner, a lower simulated frame rate in the Nightly soak, or the idle development host as the reference for the drift check.
-- Next, for the project owner: (1) an allocator decision: an ADR in docs/15, or `MALLOC_ARENA_MAX=2` on Linux only; (2) a change that removes the actor work that grows with the session, for the p95 drift; (3) the Nightly runner.
+- Next, for the project owner: (1) an allocator decision: an ADR in docs/15, or `MALLOC_ARENA_MAX=2` on Linux only; (2) the Nightly runner. The p95 drift is fixed on the idle development host (`input-view`). `shot-work-flat` keeps the goal of flat actor steps.

@@ -10,8 +10,8 @@ One pull request, stacked on `shot-work-flat` group 1 (the latency stages, task 
 ## 2. Verification
 
 - [x] 2.1 Run a 1 h soak with the fix (release, idle development host, `systemd-inhibit`). Verify: the p95 drift check passes, or the task notes name the stage or the sample kind that still grows.
-- [ ] 2.2 Run the 2 h soak with glibc. Verify: write the result into `openspec/GAPS.md` ("Soak").
-- [ ] 2.3 Run `cargo xtask ci`, `npm --prefix web test`, the e2e tests of the shot decider and the live session, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
+- [x] 2.2 Run the 2 h soak with glibc. Verify: write the result into `openspec/GAPS.md` ("Soak").
+- [x] 2.3 Run `cargo xtask ci`, `npm --prefix web test`, the e2e tests of the shot decider and the live session, and the Windows clippy. Verify: all pass, except the flakes that `openspec/GAPS.md` lists.
 
 ## Task notes
 
@@ -42,3 +42,13 @@ Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECO
 ## Workflow follow-up
 
 - `shot-work-flat`: update its proposal and design (`/opsx:update`). The drift comes from the snapshot request of the input loop. The actor steps of D2 to D8 make the shot and write steps flat, but they are not the cause of the drift.
+
+### 2.2 Soak of 2 h (2026-12-11)
+
+Release build, glibc, idle development host, `systemd-inhibit`, `OOSST_SOAK_SECONDS=7200`, the code of the top of the stack (`live-metrics-stored`), 4 to 485 shots. Result in `openspec/GAPS.md` ("Soak"): p95 6.44 → 6.96 ms (1.08 ×), largest p95 8.48 ms, 0 drops. The p95 drift check passes. The memory check fails: the growth after the warm-up is 51856 kB, the limit is 51200 kB. The growth comes from the allocator (GAPS), not from this change.
+
+An earlier 2 h run on 2026-12-11 is not valid: `cargo xtask ci` ran on the same host for 18 min of it.
+
+### 2.3 Gates (2026-12-11, on the top of the stack)
+
+`cargo xtask ci`, `cargo xtask web` (316 vitest tests), the full e2e suite (177 passed, 1 skipped) and the Windows clippy pass.
