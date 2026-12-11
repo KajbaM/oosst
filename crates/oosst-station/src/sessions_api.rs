@@ -180,13 +180,15 @@ pub async fn attachment(
 }
 
 #[derive(Default, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct RecomputeParams {
     control_time_ms: Option<u32>,
 }
 
+/// The body of the recompute request. An unknown field gives 400
+/// (NFR-SEC-003, A10).
 #[derive(Default, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct RecomputeRequest {
     params: RecomputeParams,
 }
@@ -420,4 +422,25 @@ pub async fn restore(
         .await
         .map(Json)
         .map_err(writer_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RecomputeRequest;
+
+    fn parse(body: &str) -> Result<RecomputeRequest, serde_json::Error> {
+        serde_json::from_str(body)
+    }
+
+    /// NFR-SEC-003, A10: the recompute request refuses an unknown field,
+    /// at the top and in `params`, so a misspelled field is not ignored.
+    #[test]
+    fn nfr_sec_003_recompute_request_refuses_unknown_fields() {
+        let request = parse(r#"{"params":{"control_time_ms":1000}}"#).expect("valid");
+        assert_eq!(request.params.control_time_ms, Some(1000));
+        assert!(parse("{}").is_ok());
+        assert!(parse(r#"{"params":{}}"#).is_ok());
+        assert!(parse(r#"{"param":{"control_time_ms":1000}}"#).is_err());
+        assert!(parse(r#"{"params":{"control_ms":1000}}"#).is_err());
+    }
 }
