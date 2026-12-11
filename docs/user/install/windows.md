@@ -31,12 +31,35 @@ To see the options, run `oosst-station.exe --help` in a terminal.
 
 ## Allow the camera and the microphone
 
-Windows can block the camera and the microphone for desktop programs. Then OOSST shows "Windows blocks access to the camera".
+Windows can block the camera and the microphone for desktop programs. Then OOSST shows "Windows blocks access to the camera" or "Windows blocks access to the microphone".
 
 1. Open Windows **Settings**, then **Privacy** (Windows 10) or **Privacy & security** (Windows 11), then **Camera**.
 2. Allow desktop apps to use the camera.
 3. Do steps 1 and 2 again for the **Microphone**.
 4. Start OOSST again.
+
+## Allow LAN access
+
+A tablet or a phone can open OOSST when you turn on **LAN access** (see [Coach view on a tablet](../use/coach-view.md)). Windows Defender Firewall must allow `oosst-station.exe` on private networks. Else the tablet cannot connect, and the tablet does not find OOSST by its `.local` name (mDNS).
+
+When OOSST starts with LAN access on for the first time, Windows can show "Windows Defender Firewall has blocked some features of this app".
+
+- If you are an administrator: select **Private networks**, and click **Allow access**.
+- If you are not an administrator, Windows asks for an administrator password. Ask the administrator of the computer.
+- If you clicked **Cancel**, Windows made a rule that blocks OOSST. Do the steps below.
+
+To allow OOSST later:
+
+1. In OOSST, open **Settings**, then the group **Station**. The **Network** section shows the note **Windows Defender Firewall** with the path of `oosst-station.exe` and two commands.
+2. Click **Start**, type `cmd`, right-click **Command Prompt** and click **Run as administrator**.
+3. Copy the two commands from the note into the Command Prompt, one at a time, and press Enter after each.
+   - The first command deletes the old rules of OOSST. If there are none, it shows "No rules match the specified criteria". This is correct.
+   - The second command adds a rule that allows OOSST on private networks. It shows "Ok.".
+4. Make sure that Windows uses the network as a private network. Open Windows **Settings**, then **Network & internet**, then **Wi-Fi** or **Ethernet**, then your network. Set **Network profile type** to **Private network**. Windows can ask for an administrator password.
+
+Use the path from the note. Do not type `%LOCALAPPDATA%` in the Command Prompt of an administrator: if the administrator is another user, that folder is not your folder.
+
+The msi installs OOSST for your user only, without administrator rights. Thus the msi cannot add the firewall rule.
 
 ## The icon in the notification area
 
@@ -76,7 +99,7 @@ Settings → **Station** → **Data** shows the location of the library and its 
 
 ## Check
 
-OOSST opens at `http://127.0.0.1:8080`, and the top bar shows **STATION CONNECTED**.
+OOSST opens at `http://127.0.0.1:8080`, and the top bar shows **STATION CONNECTED**. Settings → **Camera** names the camera back end **MEDIA FOUNDATION**.
 
 ## Next
 
