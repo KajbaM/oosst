@@ -2235,7 +2235,7 @@ const en = {
   'camera.startPreview': 'Start preview',
   'camera.liveFrameSelectedCamera': 'Live frame from the selected camera',
   'camera.cameraPreviewFailedCheck': 'Camera preview failed. Check the selected mode and device access.',
-  'camera.previewOffStartingBriefly': 'Preview is off. Starting it briefly opens the selected V4L2 camera.',
+  'camera.previewOffStartingBriefly': 'Preview is off. Starting it briefly opens the selected camera.',
   'camera.cameraPipelinePerformance': 'Camera pipeline performance',
   'camera.captureFps': 'Capture {capture_fps} fps',
   'camera.delivered': 'Delivered',

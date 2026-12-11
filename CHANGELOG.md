@@ -13,6 +13,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Texts for Windows: the `--tray` help of the station and the camera preview hint no longer name only Linux or V4L2.
 - API (NFR-SEC-003): the station now sets its request body limit of 2 MiB explicitly and tests it. A larger body gets 413 with the JSON error body and the code `too_large`; before, the answer was plain text. The session file import keeps its limit of 1 GiB.
 - Nightly soak (NFR-REL-002, NFR-PERF-001): the Nightly workflow runs the 2 h soak at 100 fps (`OOSST_SOAK_FPS`), because its runner cannot render the simulated camera at 250 fps. The aim latency limit of the soak is 25 ms plus one frame period. The 250 fps soak on the idle development host is a step of the release checklist.
 - Session memory (NFR-REL-002): the session actor keeps the aim samples of each shot for the metrics patch in a compact form (24 bytes for each sample, not 40). A session of 900 shots keeps 7.6 MB, not 12.6 MB.

@@ -16,7 +16,7 @@ OPTIONS:
                      Also read from OOSST_PORT.
     --open           Open the default browser once the station is ready (default).
     --no-open        Do not open a browser.
-    --tray           Show the status tray icon on a Linux desktop (default).
+    --tray           Show the status tray icon on the desktop (default).
     --no-tray        Do not show the status tray icon. Also set by
                      OOSST_NO_TRAY=1.
     --portable       Keep the settings and the library in data/ beside the
