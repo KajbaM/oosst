@@ -75,6 +75,9 @@ async fn fr_cap_011_simulated_devices_give_ground_truth_shots_through_the_pipeli
 
     let info = get(port, "/api/v1/info").await;
     assert_eq!(info["devices"], "simulated");
+    // NFR-PORT-001: the UI names the simulator as the camera back end.
+    assert_eq!(info["platform"]["os"], std::env::consts::OS);
+    assert_eq!(info["platform"]["camera_backend"], "simulator");
     let cameras = get(port, "/api/v1/devices/cameras").await;
     assert_eq!(cameras.as_array().map(Vec::len), Some(1));
     assert_eq!(cameras[0]["id"], "oosst-sim-camera");

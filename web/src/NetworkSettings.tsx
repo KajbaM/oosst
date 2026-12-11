@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Network, Plus, X } from 'lucide-react';
 import { errorMessage, requestJson } from './api';
+import HelpLink from './HelpLink';
 import type { StationDiagnostics } from './diagnostics';
 import { t } from './i18n';
 import { onPairingEvent, type PairedRole } from './pairing';
@@ -21,6 +22,16 @@ interface NetworkInfo {
   qr_host_available?: boolean;
   qr_svg: string | null;
   restart_required: boolean;
+  /** What must allow LAN access on this system (FR-NET-001); null outside Windows. */
+  firewall?: FirewallHint | null;
+}
+
+/** `firewall` of `GET /api/v1/network`: the program and the administrator commands. */
+interface FirewallHint {
+  system: string;
+  program: string;
+  profile: string;
+  commands: string[];
 }
 
 /** One entry of `addresses` of `GET /api/v1/network` (docs/17 §4.8). */
@@ -247,6 +258,18 @@ export default function NetworkSettings() {
       {info && !info.lan_enabled && <p className="network-note">{t('network.lanOff')}</p>}
       {info?.mdns_state?.state === 'failed' && (
         <p className="network-note">{t('network.mdnsFailed', { error: info.mdns_state.error ?? '' })}</p>
+      )}
+      {info?.firewall && stored?.lan_enabled && (
+        <div className="network-firewall" role="note" aria-label={t('network.firewall.label')}>
+          <p>{t('network.firewall.text')}</p>
+          <p className="network-note">{t('network.firewall.program', { program: info.firewall.program })}</p>
+          <p className="network-note">{t('network.firewall.admin')}</p>
+          <pre>
+            <code>{info.firewall.commands.join('\n')}</code>
+          </pre>
+          <p className="network-note">{t('network.firewall.private')}</p>
+          <HelpLink page="windows" label={t('network.firewall.help')} />
+        </div>
       )}
       {info && info.urls.length > 0 && (
         <div className="network-urls">

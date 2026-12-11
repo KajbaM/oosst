@@ -87,4 +87,12 @@ mod tests {
         assert_eq!(value["audio"], Value::Null);
         assert_eq!(value["hint"], Value::Null);
     }
+
+    /// NFR-INST-005, `windows-native-texts`: the group check is for Linux
+    /// only, so Windows shows no group warning.
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn nfr_inst_005_no_group_check_outside_linux() {
+        assert_eq!(linux(), Value::Null);
+    }
 }
