@@ -30,7 +30,7 @@ mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 mime_guess = "2"
 miniz_oxide = "0.9"
 # QR code of the pairing URL as SVG, no image crates (FR-NET-003, ADR-013).
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 miniaudio = { package = "om-fork-miniaudio", version = "0.12.2" }
 # The raw device list: `Context::with_capture_devices` makes a slice from a
 # null pointer when the system has no audio device (src/audio/input.rs).
