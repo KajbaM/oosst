@@ -2,7 +2,8 @@
 
 ## 1. Scope
 - [ ] 1.1 Performance tuning; full 2 h soak; settings coverage test (E2E-07); the complete golden dataset set; accessibility pass.
-- [ ] 1.2 Packaging: Windows zip + MSI, Linux AppImage + deb. Linked changes: `windows-support`, `distribution-packaging`.
+- [x] 1.2 Packaging: Windows zip + MSI, Linux AppImage + deb. Linked changes: `windows-support`, `distribution-packaging`.
+  - Result (2026-12-11): `distribution-packaging` (archived 2026-12-09) builds all four packages. A clean Ubuntu 22.04 VM installed the deb and ran the AppImage (task 2.1 there). The msi installed and uninstalled in the Windows 10 and Windows 11 VMs and kept the library (task 3.1 there). `windows-support` is archived (2026-12-10).
 - [ ] 1.3 User documentation (in-app help and a quick start). Release checklist. Linked changes: `user-documentation`, `ci-release-process`.
 - [x] 1.4 Public-release readiness (added 2026-11-20 by the project owner): no commercial product names (`neutral-terminology`), one home per kind of project knowledge and the public layout (`spec-consolidation`).
   - Result (2026-12-01): `neutral-terminology` (2026-11-20) and `spec-consolidation` (2026-12-01) are archived; `cargo xtask names` runs in `cargo xtask ci`.
