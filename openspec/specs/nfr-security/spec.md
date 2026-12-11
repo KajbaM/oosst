@@ -40,7 +40,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the station serves the user guide from the binary at `/help/`, and the links of the guide work without a network connection
 
 ### Requirement: NFR-SEC-003 All API inputs are validated (schemas)
-The station SHALL validate each API input and refuse an invalid input with 400 `invalid_args` and no change. An API input SHALL not name a file path on the station. Each answer SHALL have a strict Content-Security-Policy: `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'` and no `'unsafe-eval'`.
+The station SHALL validate each API input and refuse an invalid input with 400 `invalid_args` and no change. An API input SHALL not name a file path on the station. A request body above 2 MiB SHALL get 413 `too_large` before the station reads it; only the session file import has a larger limit. Each answer SHALL have a strict Content-Security-Policy (see the scenarios).
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -49,12 +49,20 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **THEN** the policy starts with `default-src 'self';`, has `object-src 'none'` and `frame-ancestors 'none'`, has no `'unsafe-eval'` and no `script-src 'self' 'unsafe-inline'`, the answer has `X-Content-Type-Options: nosniff`, the WASM core loads, and no view causes a policy violation
 
 #### Scenario: Invalid input is refused without a change
-- **WHEN** a client sends an invalid shooter, a settings patch with `kf.q` 0.0, a preset import with an unknown field, or a settings file with a bad setting and a bad preset (`crates/oosst-station/tests/shooters_api.rs`, `crates/oosst-station/src/app_settings.rs`, `crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/tests/settings_transfer.rs`)
+- **WHEN** a client sends an invalid shooter, a settings patch with `kf.q` 0.0, a preset import with an unknown field, a recompute or session request with an unknown field, or a settings file with a bad setting and a bad preset (`crates/oosst-station/tests/shooters_api.rs`, `crates/oosst-station/src/app_settings.rs`, `crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/src/main.rs`, `crates/oosst-station/tests/settings_transfer.rs`)
 - **THEN** each request gets 400 `invalid_args` with the refused field or every problem in `details`, the patch error names "minimum", and the stored settings, presets and shooters do not change
 
 #### Scenario: No file path from the client
 - **WHEN** a client imports a `.oosst` file, or asks to restore the backup `../oosst.db` (`crates/oosst-station/tests/session_archive.rs`, `crates/oosst-station/tests/data_page.rs`)
 - **THEN** `POST /api/v1/history/import` takes the file bytes in the request body, and the restore of `../oosst.db` gives 404
+
+#### Scenario: A body above the limit is refused
+- **WHEN** a client sends a JSON body of 2 MiB + 1 byte to the preset create and the preset import (`crates/oosst-station/src/presets_api_tests.rs`)
+- **THEN** each request gets 413 with the error body of docs/17 and the code `too_large`, no preset changes, a small invalid body still gets 400 `invalid_args`, and the session file import reads a body above 2 MiB
+
+#### Scenario: A body of the wrong shape gets invalid_args
+- **WHEN** a client sends a session action with an unknown field or with a number as the action name, or any request body type of the station gets an unknown field (`crates/oosst-station/src/presets_api_tests.rs`, `crates/oosst-station/src/main.rs`, `crates/oosst-station/src/sessions_api.rs`)
+- **THEN** the station answers 400 with the JSON error body of docs/17 and the code `invalid_args`, the message names the unknown field, and the station does not answer 422 with plain text
 
 ### Requirement: NFR-SEC-004 Client tokens are stored hashed and can be revoked
 The station SHALL store only the SHA-256 hash of each client token, and SHALL refuse a token at once after the owner revokes the client.

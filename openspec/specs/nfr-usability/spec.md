@@ -34,7 +34,7 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 
 #### Scenario: Behaviour matches the referenced specification
 - **WHEN** the user presses Tab in the Live view until the Settings tab has the focus, and then presses Enter
-- **THEN** the focused tab has a solid outline, and the Settings view opens with the heading "Camera setup"
+- **THEN** the focused tab has a solid outline, and the Settings view opens with the heading "Camera" of its first group
 
 #### Scenario: Shortcuts are listed and configurable
 - **WHEN** the user presses `?`, selects "Change shortcut: Cycle zoom modes" and presses `x`
