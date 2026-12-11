@@ -90,6 +90,19 @@ The soak test (`crates/oosst-station/tests/soak.rs`, ignored) runs the docs/19 �
 
 Status on 2026-12-11 (after the merge of `shot-work-flat` 3.x): the Nightly soak at 100 fps passed all checks for the first time (run 48775195190: 34.5 MiB growth, p95 4.21 → 4.23 ms, 0 drops). On the development host at 250 fps, a 2 h soak passed the memory check (41.6 MiB) and the drift check, but had 33 pipeline drops in one period with a host stall (`shot-work-flat` task 4.2). The release reference needs a 2 h run at 250 fps on an idle host.
 
+Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 100 fps on `windows-latest` (job `soak-windows`). On Windows the soak measures the working set as the resident memory, and logs the private bytes. Before this change, the soak read Linux `/proc` only and used 0 kB on Windows. The first Nightly run of the job is open (`windows-soak` task 3.2).
+
+- Windows 11 VM soak (`windows-soak` task 2.1, 2026-12-11, release build, 8 vCPU and 8 GB, system allocator, the code of `f444e84`, `OOSST_SOAK_SECONDS=2400`, `OOSST_SOAK_WARMUP_SECONDS=600`, `OOSST_SOAK_FPS=100`, 122 shots). The host was not idle (load average up to 16 from other work), so only the memory values are valid:
+
+  | Value | At 60 s | After the 600 s warm-up | End (2400 s) | Growth after the warm-up |
+  |---|---|---|---|---|
+  | Working set | 53872 kB | 86432 kB | 92628 kB | 6.1 MiB |
+  | Private bytes | 39780 kB | 72216 kB | 78500 kB | 6.1 MiB |
+
+  - The memory check passes: 6.1 MiB in 1800 s (limit 50 MiB). The Linux Nightly soak at 100 fps had 34.5 MiB in 6600 s (run 48775195190). So the Windows system allocator shows no sign of more growth than glibc. The 2 h Nightly run decides.
+  - The test failed on the drop check: 1943 pipeline drops and 31523 late camera frames of 247273. The aim latency p95 was 29.00 → 15.41 ms, with peaks up to 2215.93 ms in the periods with drops. The drops came in bursts with the late camera frames, which shows that the VM did not get CPU time from the host. VM timing is not valid for these checks (tools/vm/README.md).
+  - Some diagnostics samples (at 331 s, 575 s and 636 s) had no `session.shots` value. The cause is not known; check it in the Nightly log.
+
 - Soak with `input-view` (task 2.2, 2026-12-11, same host and settings as the allocator soaks below, glibc, the code of the top of the stack `swf-measure` to `live-metrics-stored`, 4 to 485 shots):
 
   | RSS start → end | Growth | p95 start → end | Largest p95 | `oosst-rt` CPU | Result |

@@ -30,6 +30,7 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 | First setup (NFR-USA-001) | A person who has not used OOSST connects the camera and the microphone and completes the calibration wizard with the in-app texts only, without the user guide. Record the time: 20 minutes or less passes. Note each step where the person stops for more than 1 minute. |
 | Upgrade | Install over the previous release; the library migrates and keeps all sessions. |
 | 2 h soak at 250 fps (NFR-REL-002, NFR-PERF-001) | On the idle development host, with no other load and no use of the desktop: `OOSST_SOAK_SECONDS=7200 cargo test --release -p oosst-station --test soak -- --ignored --nocapture`. All checks pass. This is the release reference: the Nightly soak runs at 100 fps, because its runner cannot render 250 fps. |
+| Windows soak (NFR-REL-002) | The last Nightly run before the tag passed the job `soak-windows` (2 h at 100 fps on `windows-latest`, the same checks as on Linux). If it failed, read the memory lines of its log (working set and private bytes) before you publish. |
 | Windows zip (experimental) | On Windows 10 or 11, extract the zip and double-click `oosst-simulator.cmd`. The browser opens OOSST, and a new session shows the simulated aiming trace. |
 | Stereo microphone | Open a stereo input. Speak near one side: Settings → Microphone shows "STEREO · CHANNEL n" of that side within 2 s. Set "Channel of a stereo input" to the mean: it shows "2 CHANNELS MIXED". A dry-fire shot is detected in both modes (`audio.channel_mode`, docs/09 §2). |
 
