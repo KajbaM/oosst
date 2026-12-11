@@ -94,3 +94,4 @@ v4l = "0.14"
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tokio-tungstenite = "0.30"
+tower = { version = "0.5", default-features = false, features = ["util"] }
