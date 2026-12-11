@@ -12,6 +12,7 @@
 //! Requirements: FR-SES-002/003/005/006/007/010/011, FR-MOD-001/002/003/
 //! 004/006/007/008/009, FR-SCO-005, FR-PAR-008 (engine parts).
 
+mod checks;
 mod commands;
 mod engine;
 mod events;
@@ -53,6 +54,8 @@ pub use timeline::{
 };
 pub use validate::{PhaseProblem, PresetError, PresetProblem};
 
+#[cfg(test)]
+mod tests_allows;
 #[cfg(test)]
 mod tests_engine;
 #[cfg(test)]

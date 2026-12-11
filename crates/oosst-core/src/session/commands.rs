@@ -38,35 +38,19 @@ impl SessionState {
         Ok(())
     }
 
-    fn require(&self, ok: &[SessionStatus], command: &'static str) -> Result<(), SessionError> {
-        if ok.contains(&self.status) {
-            Ok(())
-        } else {
-            Err(SessionError::InvalidTransition {
-                status: self.status,
-                command,
-            })
-        }
-    }
-
     fn handle_command(
         &mut self,
         t: i64,
         command: &Command,
         fx: &mut Vec<Effect>,
     ) -> Result<(), SessionError> {
-        use SessionStatus::{Created, Discarded, Ended, Paused, Recovered, Running};
+        use SessionStatus::{Discarded, Ended, Paused, Recovered, Running};
+        // One check for each command: `allows` uses it too (`checks.rs`).
+        self.check(t, command)?;
         match command {
-            Command::Start => {
-                self.require(&[Created], "start")?;
-                self.start_session(t, fx);
-            }
-            Command::Cancel => {
-                self.require(&[Created], "cancel")?;
-                self.set_status(SessionStatus::Cancelled, t, fx);
-            }
+            Command::Start => self.start_session(t, fx),
+            Command::Cancel => self.set_status(SessionStatus::Cancelled, t, fx),
             Command::Pause => {
-                self.require(&[Running], "pause")?;
                 self.pauses.push(PauseInterval {
                     start_us: t,
                     end_us: None,
@@ -84,64 +68,27 @@ impl SessionState {
                 self.set_status(Paused, t, fx);
             }
             Command::Resume => {
-                self.require(&[Paused], "resume")?;
                 self.close_pause(t);
                 self.set_status(Running, t, fx);
             }
             Command::SetPreview { on } => {
-                self.require(&[Created, Running], "preview")?;
                 self.preview = *on;
                 fx.push(Effect::PreviewChanged { on: *on, t_us: t });
             }
             Command::SetSighter { on } => {
-                self.require(&[Created, Running, Paused], "sighter")?;
-                let free = self
-                    .current_step
-                    .and_then(|s| self.step_phase(s))
-                    .is_some_and(|(_, p)| p.kind == PhaseKind::Free);
-                if !free {
-                    return Err(SessionError::SighterToggleOutsideFree);
-                }
                 self.sighter = *on;
                 fx.push(Effect::SighterChanged { on: *on, t_us: t });
             }
             Command::NextPhase => {
-                self.require(&[Running, Paused], "phase.next")?;
-                let step = self.current_step.ok_or(SessionError::NoActivePhase)?;
-                let (_, phase) = self.step_phase(step).ok_or(SessionError::NoActivePhase)?;
-                if !phase.ends_on(EndCondition::Manual) {
-                    return Err(SessionError::ManualEndNotAllowed);
-                }
                 self.finish_step(t, PhaseEndReason::Manual, fx);
             }
-            Command::EnterCalibration => {
-                self.require(&[Running], "calibration.enter")?;
-                self.enter_calibration(t, fx)?;
-            }
+            Command::EnterCalibration => self.enter_calibration(t, fx)?,
             Command::ConfirmTargetSwap => {
-                self.require(&[Running, Paused], "target.confirm")?;
-                let step = self.current_step.ok_or(SessionError::NotATargetSwap)?;
-                if !matches!(self.plan[step], PlanStep::TargetSwap { .. }) {
-                    return Err(SessionError::NotATargetSwap);
-                }
                 self.finish_step(t, PhaseEndReason::TargetConfirmed, fx);
             }
-            Command::Skip => {
-                self.require(&[Running, Paused], "timer.skip")?;
-                self.skip(t, fx)?;
-            }
+            Command::Skip => self.skip(t, fx)?,
             Command::Extend { added_us } => {
-                self.require(&[Running, Paused], "timer.extend")?;
-                if *added_us <= 0 {
-                    return Err(SessionError::InvalidExtension);
-                }
                 let step = self.current_step.ok_or(SessionError::NoActivePhase)?;
-                let extendable = self.step_phase(step).is_some_and(|(_, p)| {
-                    p.windows.is_none() && p.duration_s.is_some() && p.ends_on(EndCondition::Time)
-                });
-                if !extendable {
-                    return Err(SessionError::NotExtendable);
-                }
                 if let Some(run) = self.runs.last_mut() {
                     run.extended_us += added_us;
                 }
@@ -153,29 +100,15 @@ impl SessionState {
                     t_us: t,
                 });
             }
-            Command::End => {
-                self.require(&[Running, Paused], "end")?;
-                self.end_session(t, Ended, fx);
-            }
-            Command::MarkRecovered => {
-                self.require(&[Created, Running, Paused], "recover")?;
-                self.end_session(t, Recovered, fx);
-            }
-            Command::Discard { confirm } => {
-                self.require(&[Ended], "discard")?;
-                if !confirm {
-                    return Err(SessionError::DiscardNotConfirmed);
-                }
+            Command::End => self.end_session(t, Ended, fx),
+            Command::MarkRecovered => self.end_session(t, Recovered, fx),
+            Command::Discard { .. } => {
                 let delete_at_us = t + self.rules.discard_undo_us;
                 self.discard_at_us = Some(delete_at_us);
                 self.set_status(Discarded, t, fx);
                 fx.push(Effect::DiscardScheduled { delete_at_us });
             }
             Command::UndoDiscard => {
-                self.require(&[Discarded], "discard.undo")?;
-                if self.discard_at_us.is_some_and(|at| t >= at) {
-                    return Err(SessionError::DiscardWindowExpired);
-                }
                 self.discard_at_us = None;
                 self.set_status(Ended, t, fx);
                 fx.push(Effect::DiscardUndone { t_us: t });
@@ -186,10 +119,7 @@ impl SessionState {
             | Command::Exclude { .. }
             | Command::Include { .. }
             | Command::ChangeKind { .. }
-            | Command::Rescore { .. } => {
-                self.require(&[Running, Paused, Ended, Recovered], "shot edit")?;
-                self.edit_shot(t, command, fx)?;
-            }
+            | Command::Rescore { .. } => self.edit_shot(t, command, fx)?,
             Command::Shot(_) => {}
         }
         Ok(())
@@ -248,18 +178,15 @@ impl SessionState {
         Ok(())
     }
 
-    fn skip(&mut self, t: i64, fx: &mut Vec<Effect>) -> Result<(), SessionError> {
+    /// What `timer.skip` at `t` does: `None` ends the step (a target swap
+    /// or a wait phase), `Some(amount_us)` jumps to the next series start.
+    pub(crate) fn skip_target(&self, t: i64) -> Result<Option<i64>, SessionError> {
         let step = self.current_step.ok_or(SessionError::NothingToSkip)?;
         let Some((_, phase)) = self.step_phase(step) else {
-            // Target swap: timer.skip continues like a confirmation.
-            self.finish_step(t, PhaseEndReason::Skipped, fx);
-            return Ok(());
+            return Ok(None);
         };
         if !phase.accept_shots && phase.windows.is_none() {
-            self.nonconformities
-                .insert(NonConformity::WaitSkipped { step });
-            self.finish_step(t, PhaseEndReason::Skipped, fx);
-            return Ok(());
+            return Ok(None);
         }
         let run = self.runs.last().ok_or(SessionError::NothingToSkip)?;
         let elapsed = self.run_elapsed(run, t);
@@ -268,7 +195,21 @@ impl SessionState {
             .as_ref()
             .and_then(|s| s.next_series_start_in_gap(elapsed))
             .ok_or(SessionError::NothingToSkip)?;
-        let amount_us = next - elapsed;
+        Ok(Some(next - elapsed))
+    }
+
+    fn skip(&mut self, t: i64, fx: &mut Vec<Effect>) -> Result<(), SessionError> {
+        let step = self.current_step.ok_or(SessionError::NothingToSkip)?;
+        let Some(amount_us) = self.skip_target(t)? else {
+            // A target swap: timer.skip continues like a confirmation. A
+            // wait phase: the skip is a non-conformity (FR-MOD-007).
+            if self.step_phase(step).is_some() {
+                self.nonconformities
+                    .insert(NonConformity::WaitSkipped { step });
+            }
+            self.finish_step(t, PhaseEndReason::Skipped, fx);
+            return Ok(());
+        };
         if let Some(run) = self.runs.last_mut() {
             run.skips.push(TimeSkip { t_us: t, amount_us });
         }
