@@ -764,7 +764,9 @@ async function shotTrace(page: Page, mock: Mock, offset = 0) {
   return shotUs;
 }
 
-test('E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and colours', async ({ page }) => {
+test('E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and colours @viewing', async ({
+  page,
+}) => {
   const mock = await mockLive(page);
   await openLive(page);
   const canvas = page.locator('canvas.target-canvas');

@@ -15,6 +15,31 @@ const port = process.env.OOSST_E2E_PORT ?? '18080';
 // (NFR-PORT-002; the Windows CI job). Without it, the tests use the
 // Chromium of Playwright.
 const channel = process.env.OOSST_E2E_CHANNEL || undefined;
+// OOSST_E2E_BROWSERS selects other browser engines, for example
+// `firefox,webkit` (NFR-PORT-002). With it, the run has one project per
+// engine, and each project runs only the live and replay viewing tests
+// (tag `@viewing`). Without it, the run has the Chromium projects below.
+const viewingDevices = { firefox: devices['Desktop Firefox'], webkit: devices['Desktop Safari'] } as const;
+type ViewingBrowser = keyof typeof viewingDevices;
+const viewingBrowsers = (process.env.OOSST_E2E_BROWSERS ?? '')
+  .split(',')
+  .map((name) => name.trim())
+  .filter((name) => name !== '')
+  .map((name) => {
+    if (!(name in viewingDevices)) throw new Error(`OOSST_E2E_BROWSERS: unknown browser "${name}"`);
+    return name as ViewingBrowser;
+  });
+// The projects run one after the other. Some viewing tests start their own
+// station on a fixed port, so two engines cannot run them at the same time.
+const viewingProjects =
+  viewingBrowsers.length === 0
+    ? undefined
+    : viewingBrowsers.map((name, index) => ({
+        name: `${name}-viewing`,
+        grep: /@viewing/,
+        dependencies: index > 0 ? [`${viewingBrowsers[index - 1]}-viewing`] : [],
+        use: { ...viewingDevices[name], channel: undefined },
+      }));
 const fixtureSettings = join(tmpdir(), `oosst-e2e-${fixtureId}.json`);
 const userSettings =
   process.env.OOSST_SETTINGS_PATH ??
@@ -59,7 +84,7 @@ export default defineConfig({
   // starts its own station with a 640 × 480 simulated camera. Its CPU load
   // can make the smooth zoom of a parallel test skip its steps, so it runs
   // in that project too.
-  projects: [
+  projects: viewingProjects ?? [
     {
       name: 'shared-station',
       testIgnore:

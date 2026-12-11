@@ -46,12 +46,14 @@ jobs:
         run: cargo xtask coverage
       # The apt mirror stalled once for 34 minutes in this step (2026-12-04,
       # run 47230157630). On Linux each try stops after 8 minutes, and the
-      # step tries 3 times.
+      # step tries 3 times. Firefox and WebKit are for the viewing tests
+      # (NFR-PORT-002). The browsers are not cached: their system packages
+      # must be installed in each run.
       - if: runner.os == 'Linux'
         timeout-minutes: 30
         run: |
           for try in 1 2 3; do
-            timeout 480 npx --prefix web playwright install --with-deps chromium && exit 0
+            timeout 480 npx --prefix web playwright install --with-deps chromium firefox webkit && exit 0
             echo "Browser install try $try failed or stopped after 8 minutes"
           done
           exit 1
@@ -63,6 +65,15 @@ jobs:
       - run: npm --prefix web run e2e
         env:
           OOSST_E2E_CHANNEL: ${{ runner.os == 'Windows' && 'msedge' || '' }}
+      # NFR-PORT-002: the live and replay viewing tests (tag `@viewing`) on
+      # Firefox and WebKit, one engine after the other. The step uses the UI
+      # and the station of the steps above, so it does not build again. It
+      # takes about 6 minutes.
+      - if: runner.os == 'Linux'
+        working-directory: web
+        run: npx playwright test
+        env:
+          OOSST_E2E_BROWSERS: firefox,webkit
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
