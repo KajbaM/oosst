@@ -13,6 +13,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Nightly soak (NFR-REL-002, NFR-PERF-001): the Nightly workflow runs the 2 h soak at 100 fps (`OOSST_SOAK_FPS`), because its runner cannot render the simulated camera at 250 fps. The aim latency limit of the soak is 25 ms plus one frame period. The 250 fps soak on the idle development host is a step of the release checklist.
 - Session memory (NFR-REL-002): the session actor keeps the aim samples of each shot for the metrics patch in a compact form (24 bytes for each sample, not 40). A session of 900 shots keeps 7.6 MB, not 12.6 MB.
 - Session history (NFR-REL-002, FR-DATA-002): the shots of the session snapshot are shared records. A full write copies pointers, not the shots, and the writer formats only the shot rows that changed. At 900 shots a full write after a change takes 7.5 ms in the session actor, not 12.8 ms.
 - Session engine (NFR-REL-002): the station gets the allowed session actions from one check for each command in the core, without 26 copies of the session state. At 900 shots a state message takes 0.12 ms in the session actor, not 1.1 ms.

@@ -31,10 +31,14 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo xtask bench
       # The ignored tests: release timing probes and the 2 h soak (docs/19
-      # §2.7: two clients, 250 fps, memory, drops and latency bounds).
+      # §2.7: two clients, memory, drops and latency bounds). The soak runs
+      # at 100 fps here: the 4 vCPU runner cannot render the simulated
+      # camera at 250 fps. The 250 fps soak on the idle development host is
+      # the release reference (project owner, 2026-12-11).
       # AT-SHOT-06 is ignored because it fails and waits for an owner
       # decision (openspec/GAPS.md); it is skipped here until then.
       - if: ${{ !cancelled() }}
         run: cargo test --workspace --release -- --ignored --nocapture --skip at_shot_06
         env:
           OOSST_SOAK_SECONDS: '7200'
+          OOSST_SOAK_FPS: '100'
