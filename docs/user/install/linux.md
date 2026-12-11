@@ -2,7 +2,7 @@
 
 You download one file, start it, and OOSST opens in your browser.
 
-> OOSST 1.0 is not released yet. Until the first release, the developer guide ([`docs/dev/`](../../dev/README.md)) tells how to build OOSST from the source code.
+> OOSST 1.0 is not released yet. The releases before 1.0, for example 0.8.0, are previews.
 
 ## Before you start
 
@@ -15,7 +15,9 @@ You download one file, start it, and OOSST opens in your browser.
 2. Open a terminal in the download folder.
 3. Make the file executable: `chmod +x oosst-*-x86_64.AppImage`.
 4. Start the file: `./oosst-*-x86_64.AppImage`. The browser opens OOSST. An OOSST icon appears in the status area of the desktop.
-5. To stop OOSST, click the icon and select **Quit**.
+5. To stop OOSST, right-click the icon and select **Quit**.
+
+A click on the icon opens OOSST in the browser. The tooltip of the icon shows the state of OOSST and its address. On GNOME, the icon shows only with the AppIndicator extension. When you started OOSST in a terminal, Ctrl+C in the terminal also stops OOSST.
 
 On Debian and Ubuntu, you can also install the `.deb` package: `sudo apt install ./oosst_<version>_amd64.deb`. Then start **OOSST** from the application menu.
 

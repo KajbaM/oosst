@@ -161,7 +161,7 @@ The setting **Aiming zone for the aiming time** selects the zone:
 
 ### Shot interval
 
-*Calculation.* The time from the previous shot to this shot. Deleted shots and calibration shots are not used as the previous shot. The first shot has no value.
+*Calculation.* The time from the previous shot to this shot. The previous shot is the latest earlier shot that counts in the results. Deleted, excluded, rejected and calibration shots are not used as the previous shot. The first shot has no value.
 
 *Values.* The interval shows your rhythm. Equal intervals show a constant routine.
 

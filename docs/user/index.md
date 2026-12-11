@@ -14,12 +14,13 @@ You can try OOSST without a camera. The station has a simulator that shoots for 
 
 ## Where to start
 
-1. [Install OOSST on Linux](install/linux.md).
+1. Install OOSST [on Linux](install/linux.md) or [on Windows](install/windows.md).
 2. Do the [quick start](quick-start.md): your first scored shot in 10 steps.
-3. Set up the [camera and the microphone](setup/camera-and-microphone.md).
-4. [Calibrate](setup/calibration.md) the camera to the target.
-5. Train: [a session](use/sessions.md), the [Live view](use/live-view.md), [History and replay](use/history-and-replay.md).
-6. Read your results: [Statistics and charts](use/statistics-and-charts.md) and the [metrics reference](use/metrics-reference.md).
+3. Prepare the [lighting](hardware/lighting.md) and set up the [camera and the microphone](setup/camera-and-microphone.md).
+4. [Calibrate](setup/calibration.md) the camera to the target. The [A/V tap test](setup/av-tap-test.md) is one step of the calibration.
+5. Train: [a session](use/sessions.md), [modes and presets](use/modes-and-presets.md), the [Live view](use/live-view.md), the [coach view on a tablet](use/coach-view.md).
+6. Read your results: [History and replay](use/history-and-replay.md), [Statistics and charts](use/statistics-and-charts.md) and the [metrics reference](use/metrics-reference.md).
+7. Save and share your sessions: [Exports](use/exports.md).
 
 ## Help
 

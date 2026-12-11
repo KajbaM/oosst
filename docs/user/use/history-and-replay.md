@@ -24,9 +24,21 @@ History lists your saved sessions. You can replay every shot, see the statistics
 
 Under the session list, **Progress** shows your average score or another value over sessions, weeks or months, your personal bests, and a training calendar.
 
+## Correct a shot
+
+When a saved shot is not where the hole is on the paper, move it:
+
+1. Select the shot.
+2. Click **Adjust shot**.
+3. Click or drag on the target where the shot really landed.
+4. Click **Apply…**. In **Apply to**, select which shots move.
+5. Click **Apply correction**. OOSST moves the stored shots and traces and calculates the scores again. The live calibration does not change.
+
+**Recalibrate** calculates the shots of the session again with an earlier calibration version or with new calibration values.
+
 ## Delete a session
 
-Click **Delete session** and confirm. For a few seconds you can undo it.
+Click **Delete session** and confirm. For 10 s you can undo it.
 
 ## Next
 

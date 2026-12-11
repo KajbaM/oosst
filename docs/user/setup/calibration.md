@@ -5,7 +5,7 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 ## Before you start
 
 - The camera and the microphone are set up. See [Set up the camera and the microphone](camera-and-microphone.md).
-- For the last step (MPI zero), you can fire live shots, or mark the real shot positions by hand.
+- For the last step (MPI zero), you fire 5 calibration shots at the centre. If you cannot do this now, click **Skip step**, and correct the zero later with **Adjust last shot**.
 
 ## Steps
 
@@ -19,7 +19,7 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 8. **MPI zero:** aim at the centre and fire the calibration shots. The wizard moves the zero so that the mean point of impact is at the centre. Click **Accept**.
 9. Click **Close wizard**.
 
-If a step fails, click **Do the step again**. Each accepted step stores a new calibration version, so you can go back to an earlier version later.
+If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can go back to an earlier version later.
 
 To see the versions, use **Calibration profile** in the Calibration section. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it.
 
@@ -29,7 +29,7 @@ Shoot a few shots. The shot markers are where the holes are on the paper.
 
 ## Small corrections later
 
-- After a shot, **Adjust last shot** on the Live view moves the shot to the real hole and corrects the following shots.
+- After a shot, **Adjust last shot** on the Live view moves the shot to the real hole. In **Apply to**, you select which shots the new zero moves.
 - The nudge pad (key K) moves the zero in small steps.
 
 ## Next

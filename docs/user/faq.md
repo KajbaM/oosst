@@ -34,7 +34,7 @@ No. OOSST works without internet and sends nothing. See [Safety and privacy](saf
 
 ## Can I keep OOSST on a USB drive?
 
-Yes. Put an empty file with the name `portable` next to the program. OOSST then keeps the settings and your sessions in the folder `data/` next to the program. See [Install OOSST on Linux](install/linux.md#keep-oosst-on-a-usb-drive-portable-use).
+Yes. Put an empty file with the name `portable` next to the program. OOSST then keeps the settings and your sessions in the folder `data/` next to the program. See [Install OOSST on Linux](install/linux.md#keep-oosst-on-a-usb-drive-portable-use) or [Install OOSST on Windows](install/windows.md#keep-oosst-on-a-usb-drive-portable-use).
 
 ## How do I mount the camera on the gun?
 
