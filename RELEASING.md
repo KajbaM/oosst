@@ -32,6 +32,11 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 | 2 h soak at 250 fps (NFR-REL-002, NFR-PERF-001) | On the idle development host, with no other load and no use of the desktop: `OOSST_SOAK_SECONDS=7200 cargo test --release -p oosst-station --test soak -- --ignored --nocapture`. All checks pass. This is the release reference: the Nightly soak runs at 100 fps, because its runner cannot render 250 fps. |
 | Windows soak (NFR-REL-002) | The last Nightly run before the tag passed the job `soak-windows` (2 h at 100 fps on `windows-latest`, the same checks as on Linux). If it failed, read the memory lines of its log (working set and private bytes) before you publish. |
 | Windows zip (experimental) | On Windows 10 or 11, extract the zip and double-click `oosst-simulator.cmd`. The browser opens OOSST, and a new session shows the simulated aiming trace. |
+| Windows msi (experimental) | On a clean Windows 10 and a clean Windows 11, as a standard user, follow `docs/user/install/windows.md` ("Steps: install with the msi"). The installer asks for no administrator rights. Start **OOSST simulator** from the start menu: a new session shows the simulated aiming trace. |
+| Windows first setup (experimental) | On Windows, with a UVC camera and a USB microphone, do the "First setup" check above. Settings → Camera names the back end "MEDIA FOUNDATION". Record each step that differs from Linux. |
+| Windows privacy block | In Windows Settings, block the camera and the microphone for desktop apps. Start OOSST: it shows the text that names the Windows privacy setting for each device. Allow both again: the devices open after a restart. |
+| Windows LAN access | Turn on LAN access. Run the two `netsh` commands from the note in Settings → Network as an administrator. Set the network to Private. A tablet on the same network opens the QR code address. |
+| Windows upgrade and uninstall | Start the previous release (zip or msi) and record a session. Install the new msi: the library migrates and keeps all sessions. When the previous release has an msi, install the new msi over it. Uninstall in Windows Settings → Apps: the start menu entries go, and `%LOCALAPPDATA%\OOSST\oosst.db` stays. |
 | Stereo microphone | Open a stereo input. Speak near one side: Settings → Microphone shows "STEREO · CHANNEL n" of that side within 2 s. Set "Channel of a stereo input" to the mean: it shows "2 CHANNELS MIXED". A dry-fire shot is detected in both modes (`audio.channel_mode`, docs/09 §2). |
 
 ## Hardware matrix
@@ -41,7 +46,7 @@ Do the hardware checklist of [docs/19 §8](docs/design/19-testing-and-quality.md
 | Linux machine | A 4-core laptop with Ubuntu 22.04 LTS or newer |
 | Cameras | Two UVC cameras with MJPEG at 100 fps or more |
 | Microphones | One USB microphone and one built-in camera microphone |
-| Windows machine | Windows 10 or 11 (after `windows-support`) |
+| Windows machines | One Windows 10 and one Windows 11 machine, each with a UVC camera and a USB microphone |
 
 ## Repository settings (the owner applies them in GitHub)
 
