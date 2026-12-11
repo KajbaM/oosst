@@ -46,13 +46,26 @@ The simulated microphone waits for ring space in record mode, as the dataset mic
 
 The writer of a lossless recording stops when the newest frame in the tap has a time at or after the end of the duration and the audio count covers the same time. The tap keeps the newest frame time and the sample count; the writer reads them. A safety limit of 10 × the duration plus 30 s ends the recording with `complete: false` and the reason `safety_limit` in the manifest, and `record-raw` exits with an error.
 
-Implementation note (2026-12-11): the writer keeps the audio only up to the time of the last frame. The simulated microphone runs in real time, so with a slow pipeline it delivered about 3 times more audio than the frames covered. A replay then heard the next scenario shot without frames and gave a `not_aiming` sound event that `truth.json` does not have (1 of 2 runs of the task 1.1 test). The project owner must confirm this addition.
+Implementation note (2026-12-11): with a slow pipeline the simulated microphone delivered about 3 times more audio than the frames covered, because it ran in real time. A first fix cut the audio at the last frame. The project owner rejected the cut on 2026-12-11; D7 replaces it.
 
 Alternative: end on the wall clock and accept a shorter dataset. Rejected: the end of the dataset would depend on the CPU load, and the last shot of a scenario could be missing.
 
 ### D5 The vision delay hook
 
 The test hook `OOSST_REPLAY_VISION_DELAY_US` (docs/19 §3.2) applies to each lossless source. A record test can then make the vision thread slow without CPU load, and the result does not depend on the machine. The name stays, because the hook already exists and is not a setting.
+
+### D7 Microphone paced by the camera clock in record mode
+
+Added 2026-12-11 by the project owner. In record mode the simulated microphone does not run ahead of the camera:
+
+- The simulated camera keeps a camera clock in `SimDevices`: the scenario time of the newest frame that the sensor delivered or dropped on purpose (`camera.drop_probability`). When the camera closes, the clock is cleared.
+- Before the microphone delivers a period, it waits in steps of 1 ms until the period starts at or before the camera clock. So the audio is at most one period (256 samples) after the newest delivered frame. The microphone keeps its wall-clock pacing too, so it is never ahead of real time.
+- When no camera runs (before the camera opens, after it closes, during a disconnect fault), the clock is clear and the microphone runs in real time.
+- The audio watchdog (NFR-REL-003) does not apply to the simulated microphone in record mode, because a slow vision thread can make the microphone wait longer than 500 ms. The simulated microphone reports its own disconnect faults (FR-CAP-008).
+- A live session and `replay` do not change. The live real-time path never waits (A4).
+- The writer does not cut the audio. The audio and the frames then cover the same span within the depth of the pipeline between the sensor and the recorder tap (about 6 frames) plus one audio period.
+
+Alternative: cut the audio at the last frame in the writer. Rejected by the owner: the dataset would hold audio that the pipeline never saw together with the frames, and the cut hides the cause.
 
 ### D6 Documentation
 
@@ -62,5 +75,5 @@ docs/14 principle 3: a simulated recording is not a real-time path, as a replay 
 
 - [The live decider and the session actor run during a recording on the wall clock, so their decisions in the recorded session can differ under load] → The dataset does not store these decisions as truth. `truth.json` comes from the scenario, and a replay recomputes the decisions on the data clock.
 - [A long wait in the vision worker delays the real-time path of the station] → Record mode is a test tool. `record-raw` runs no live session at the same time.
-- [The microphone runs ahead of the camera when the camera waits] → Both use the scenario time. The recorder maps the frame times and the audio start to the session clock separately (A7), so the offset does not change the dataset times. The tests check the shot times against `truth.json`.
+- [The microphone runs ahead of the camera when the camera waits] → In record mode the camera clock paces the microphone (D7). Both use the scenario time. The recorder maps the frame times and the audio start to the session clock separately (A7), so the offset does not change the dataset times. The tests check the shot times against `truth.json`.
 - [A wait in the tap hides a writer that is too slow] → The tap counts the waits. `record-raw` writes the count in its summary line.

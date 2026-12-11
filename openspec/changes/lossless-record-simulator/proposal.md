@@ -35,7 +35,7 @@ None.
 ## Impact
 
 - `crates/oosst-station/src/sim/`: record mode in `SimDevices`, the sensor of `camera.rs`, `microphone.rs`.
-- `crates/oosst-station/src/recording.rs`: waiting taps, the end on the data, the safety limit.
+- `crates/oosst-station/src/recording.rs` and `recording/writer.rs` (the tap and the writer moved there): waiting taps, the end on the data, the safety limit.
 - `crates/oosst-station/src/camera.rs`, `camera/platform.rs`: the vision delay hook and the hand-off for a lossless recording.
-- Tests: `crates/oosst-station/tests/record_raw.rs`, `replay.rs`, unit tests in `sim/` and `recording.rs`.
+- Tests: `crates/oosst-station/tests/record_raw.rs`, `replay.rs`, unit tests in `sim/` and `recording/writer.rs`.
 - Docs: docs/14 principle 3, docs/19 §3.2.

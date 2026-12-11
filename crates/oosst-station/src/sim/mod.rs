@@ -35,7 +35,7 @@ use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicI64, AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -95,6 +95,10 @@ pub struct SimDevices {
     /// Record mode of `record-raw --simulate` (FR-DATA-009, design D1 of
     /// `lossless-record-simulator`): the devices lose no data.
     record: bool,
+    /// The camera clock (design D7 of `lossless-record-simulator`): the
+    /// scenario time of the newest frame that the camera sensor delivered
+    /// or dropped on purpose, µs. `i64::MIN` while no camera runs.
+    camera_clock_us: AtomicI64,
 }
 
 impl SimDevices {
@@ -159,12 +163,39 @@ impl SimDevices {
             inject: Mutex::new(()),
             playback,
             record,
+            camera_clock_us: AtomicI64::new(i64::MIN),
         }))
     }
 
     /// True in the record mode of `record-raw --simulate` (FR-DATA-009).
     pub fn record_mode(&self) -> bool {
         self.record
+    }
+
+    /// The camera sensor reached the frame at scenario time `t_us`
+    /// (design D7).
+    pub fn note_camera_frame(&self, t_us: i64) {
+        self.camera_clock_us.fetch_max(t_us, Ordering::AcqRel);
+    }
+
+    /// The camera closed: the camera clock is clear (design D7).
+    pub fn clear_camera_clock(&self) {
+        self.camera_clock_us.store(i64::MIN, Ordering::Release);
+    }
+
+    /// The scenario time of the newest frame of the running camera, µs, or
+    /// none while no camera runs (design D7).
+    pub fn camera_clock_us(&self) -> Option<i64> {
+        let clock = self.camera_clock_us.load(Ordering::Acquire);
+        (clock != i64::MIN).then_some(clock)
+    }
+
+    /// True when the microphone in record mode can deliver a period that
+    /// starts at scenario time `t_us`: no camera runs, or the camera has
+    /// reached `t_us` (FR-DATA-009, design D7). A live session and `replay`
+    /// never wait for the camera (A4).
+    pub fn audio_may_start(&self, t_us: i64) -> bool {
+        !self.record || self.camera_clock_us().is_none_or(|clock| t_us <= clock)
     }
 
     /// True when the devices lose no data: the dataset devices of `replay`
@@ -515,24 +546,9 @@ mod tests {
         SimDevices::new(scenario, PathBuf::from("basic_ap10.json")).expect("devices")
     }
 
-    /// FR-DATA-009 (design D1 of `lossless-record-simulator`): only the
-    /// devices of `record-raw --simulate` have the record mode. A live
-    /// session and `replay` do not.
-    #[test]
-    fn fr_data_009_only_record_raw_sets_the_record_mode() {
-        let scenario_path = PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../testdata/scenarios/basic_ap10.json"
-        ));
-        let live = SimDevices::load(&scenario_path).expect("live devices");
-        assert!(!live.record_mode());
-        assert!(!live.lossless(), "a live session behaves like real devices");
-        let recording = SimDevices::load_recording(&scenario_path).expect("record devices");
-        assert!(recording.record_mode());
-        assert!(recording.lossless());
-        assert_eq!(recording.scenario, live.scenario);
-
-        // `replay` plays a dataset folder: lossless, but not in record mode.
+    /// A small dataset folder of 5 frames and 0.1 s of audio for the
+    /// devices of `replay`. The caller removes it.
+    pub(super) fn dataset_folder() -> PathBuf {
         let folder = std::env::temp_dir().join(format!("oosst-sim-mode-{}", uuid::Uuid::now_v7()));
         let tap = crate::recording::RecorderTap::default();
         let origin = Instant::now();
@@ -566,6 +582,28 @@ mod tests {
             |_| 0,
         )
         .expect("dataset");
+        folder
+    }
+
+    /// FR-DATA-009 (design D1 of `lossless-record-simulator`): only the
+    /// devices of `record-raw --simulate` have the record mode. A live
+    /// session and `replay` do not.
+    #[test]
+    fn fr_data_009_only_record_raw_sets_the_record_mode() {
+        let scenario_path = PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/scenarios/basic_ap10.json"
+        ));
+        let live = SimDevices::load(&scenario_path).expect("live devices");
+        assert!(!live.record_mode());
+        assert!(!live.lossless(), "a live session behaves like real devices");
+        let recording = SimDevices::load_recording(&scenario_path).expect("record devices");
+        assert!(recording.record_mode());
+        assert!(recording.lossless());
+        assert_eq!(recording.scenario, live.scenario);
+
+        // `replay` plays a dataset folder: lossless, but not in record mode.
+        let folder = dataset_folder();
         let replay = SimDevices::from_dataset(&folder).expect("replay devices");
         let _ = std::fs::remove_dir_all(&folder);
         assert!(!replay.record_mode());
