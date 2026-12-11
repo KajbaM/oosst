@@ -16,6 +16,8 @@
 //! `OOSST_SOAK_SECONDS=7200 cargo test --release -p oosst-station --test soak -- --ignored`.
 
 mod common;
+#[path = "common/memory.rs"]
+mod memory;
 #[cfg(target_os = "linux")]
 #[path = "common/threads.rs"]
 mod threads;
@@ -91,16 +93,18 @@ fn scenario(folder: &std::path::Path, seconds: u64, fps: u32) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn rss_kb(pid: u32) -> u64 {
-    std::fs::read_to_string(format!("/proc/{pid}/status"))
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmRSS:"))
-                .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
-        })
-        .unwrap_or(0)
+/// The resident memory of the station in kB: `VmRSS` on Linux, the
+/// working set on Windows. On Windows the log also shows the private
+/// bytes (`windows-soak`). Panics when the measurement fails (A10).
+fn rss_kb(pid: u32, label: &str) -> u64 {
+    let memory = memory::memory(pid);
+    if let Some(private_kb) = memory.private_kb {
+        eprintln!(
+            "soak: memory {label}: working set {} kB, private bytes {private_kb} kB",
+            memory.resident_kb
+        );
+    }
+    memory.resident_kb
 }
 
 /// A diagnostics document with an aim latency p95, and the p95. A 5 s
@@ -201,7 +205,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
     );
     let session_started = Instant::now();
     tokio::time::sleep(Duration::from_secs(60.min(seconds / 4).max(5))).await;
-    let rss_early = rss_kb(pid);
+    let rss_early = rss_kb(pid, "early");
     let mut rss_start = None;
     let (start_doc, p95_start) = latency_sample(port).await;
     eprintln!("soak: start {}", latency_line(&start_doc));
@@ -245,7 +249,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
             );
         }
         if rss_start.is_none() && session_started.elapsed() >= memory_warmup {
-            rss_start = Some(rss_kb(pid));
+            rss_start = Some(rss_kb(pid, "start"));
             eprintln!(
                 "soak: memory start value after {} s: {} kB (at 60 s: {rss_early} kB)",
                 session_started.elapsed().as_secs(),
@@ -256,7 +260,7 @@ async fn nfr_rel_002_soak_memory_drops_and_latency_stay_bounded() {
 
     let (end_doc, p95_end) = latency_sample(port).await;
     p95_max = p95_max.max(p95_end);
-    let rss_end = rss_kb(pid);
+    let rss_end = rss_kb(pid, "end");
     // A run shorter than its warm-ups has no later start value.
     let rss_start = rss_start.unwrap_or(rss_early);
     eprintln!("soak: end {}", latency_line(&end_doc));

@@ -42,3 +42,22 @@ jobs:
         env:
           OOSST_SOAK_SECONDS: '7200'
           OOSST_SOAK_FPS: '100'
+
+  # The 2 h soak on Windows (NFR-REL-002, OpenSpec change `windows-soak`),
+  # with the same frame rate and limits as the Linux soak above. On Windows
+  # the station uses the system allocator (jemalloc does not build with
+  # MSVC), and the soak measures the working set as the resident memory.
+  # Only the soak runs here; `ci.yml` runs the other Windows gates.
+  soak-windows:
+    runs-on: windows-latest
+    # About 20 min of build, 2 h of soak and its warm-ups.
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # The station embeds the UI at compile time.
+      - run: npm --prefix web run build
+      - run: cargo test --release -p oosst-station --test soak -- --ignored --nocapture
+        env:
+          OOSST_SOAK_SECONDS: '7200'
+          OOSST_SOAK_FPS: '100'
