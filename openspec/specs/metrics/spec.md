@@ -134,6 +134,22 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §2 · Origin: `docs/archive/04-f
 - **WHEN** a session saved with `metrics.s2_window_ms` = 500 is read in History or recomputed with `control_time_ms` = 2000
 - **THEN** its metrics use W[−500, 0] for S2 and a control interval of 2000 ms
 
+#### Scenario: Live metrics after a placement correction
+- **WHEN** a placement correction (FR-CAL-014) moves the shots of a live session, and the actor writes the session
+- **THEN** within 2 s the live metric values of each moved shot equal a recompute of the stored session (FR-DATA-007), and the clients get them in `shot.metrics_patch`
+
+#### Scenario: Live metrics of a promoted shot
+- **WHEN** a rejected decision before the last shot of a live session is promoted, and the actor writes the session
+- **THEN** within 2 s the live metric values of the promoted shot equal a recompute of the stored session
+
+#### Scenario: One rule for the previous shot
+- **WHEN** shot 5 of a live session is deleted, then shot 6 is fired, and the actor writes the session
+- **THEN** `interval_s` of shot 6 is the time from shot 4 to shot 6, live, in a History read and in the recompute job (the latest counted shot before the shot, docs/11 §2, Q-MET-5)
+
+#### Scenario: Live metrics after a shot edit
+- **WHEN** a shot of a live session is deleted, restored, excluded or included after the next shot, and the actor writes the session
+- **THEN** within 2 s the live `interval_s` of the next shot equals a recompute of the stored session
+
 ### Requirement: FR-MET-006 Correlation analysis between any two metrics
 The system SHALL compute, for two lists of paired values, n, the Pearson correlation r, the least-squares slope and intercept, and the two-sided p-value of r (t-test with df = n − 2). The values other than n SHALL be `null` when n is below the minimum n (`analysis.min_n_correlation`, default 5) or when a list has no variance. The UI SHALL read these values from the core through WASM.
 

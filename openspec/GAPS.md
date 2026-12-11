@@ -86,7 +86,7 @@ CI runs a failed Playwright test once more (since 2026-12-03, `web/playwright.co
 
 The soak test (`crates/oosst-station/tests/soak.rs`, ignored) runs the docs/19 §2.7 soak, NFR-REL-002. `nightly.yml` runs it for 2 h (`OOSST_SOAK_SECONDS=7200`). Run the 30 min soak of docs/20 M4 by hand before a release candidate: `OOSST_SOAK_SECONDS=1800 cargo test --release -p oosst-station --test soak -- --ignored`. The checks, in this order: memory growth after the 600 s warm-up ≤ 50 MiB, resident memory ≤ 300 MiB, 0 pipeline drops, largest aim latency p95 ≤ 29 ms (NFR-LAT-001), and the p95 drift (p95 at the end ≤ 1.1 × p95 at the start). The drift check uses one diagnostics sample at each end, so it is sensitive to noise.
 
-Status on 2026-12-11: no 2 h soak passes all checks. Since `input-view`, the p95 drift check passes on the idle development host, and only the memory check fails (glibc). `ci-release-process` task 2.2 waits for a passing Nightly soak.
+Status on 2026-12-11 (after the merge of `shot-work-flat` 3.x): the Nightly soak at 100 fps passed all checks for the first time (run 48775195190: 34.5 MiB growth, p95 4.21 → 4.23 ms, 0 drops). On the development host at 250 fps, a 2 h soak passed the memory check (41.6 MiB) and the drift check, but had 33 pipeline drops in one period with a host stall (`shot-work-flat` task 4.2). The release reference needs a 2 h run at 250 fps on an idle host.
 
 - Soak with `input-view` (task 2.2, 2026-12-11, same host and settings as the allocator soaks below, glibc, the code of the top of the stack `swf-measure` to `live-metrics-stored`, 4 to 485 shots):
 
@@ -123,7 +123,7 @@ Status on 2026-12-11: no 2 h soak passes all checks. Since `input-view`, the p95
   - mimalloc (one 2 h run on 2026-12-08, before `actor-flush-load`): a start value of about twice the glibc value (207344 kB) and a growth of 68.4 MB. jemalloc does not build with MSVC, so Windows needs another choice.
 - Memory growth has three parts:
   1. The hub rings fill to their limits. This ends in the 600 s warm-up.
-  2. The session state grows with each shot. The kept samples (`shot_points`) are about 14 kB for each shot (12.6 MB at 900 shots); the `state` message is bounded since `state-recent-shots` and `state-bounded-lists` (49 kB at 900 shots).
+  2. The session state grows with each shot. The kept samples (`shot_points`) were about 14 kB for each shot (12.6 MB at 900 shots); since `shot-work-flat` 3.5 they are 8.4 kB (7.6 MB at 900 shots); the `state` message is bounded since `state-recent-shots` and `state-bounded-lists` (49 kB at 900 shots).
   3. The allocator keeps freed memory. This is the largest part: a jemalloc heap profile on 2026-12-08 gave a live heap growth of only about 2.5 MB in 1000 s.
 - p95 drift (cause found on 2026-12-10, fixed by `input-view`: the input loop asked the actor for the whole snapshot each 20 ms and waited for it). The drift was 1.24 × to 1.61 × with each allocator and each runtime worker count (2, 4 or one per core), so neither caused it. The actor work that grows with the session (`shot-work-flat`; `nfr_rel_002_actor_load_at_900_shots`, release build, after `actor-flush-load` and `state-bounded-lists`, p50):
 

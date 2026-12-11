@@ -14,6 +14,14 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 - **WHEN** the release soak (`crates/oosst-station/tests/soak.rs`) runs a simulated camera session at 250 fps with two clients and reads `aim_latency_ms` from the diagnostics every 30 s
 - **THEN** the largest p95 is above 0 ms and at most 29 ms (25 ms plus one frame period of 4 ms)
 
+#### Scenario: The input loop request does not grow with the session
+- **WHEN** the ignored actor load test `nfr_rel_002_actor_load_at_900_shots` runs in release mode a recording camera session up to 900 shots
+- **THEN** the actor answers the session request of the input loop (`input_view`) at 900 shots in at most 0.01 ms (p50), and the input view has the same values as the session snapshot
+
+#### Scenario: The aim latency stages add up to the aim latency
+- **WHEN** the session actor sends the `aim` message of a camera sample that has the end instant of its tracker call
+- **THEN** `GET /api/v1/diagnostics` shows `session.aim_latency_stages_ms` with `frame_to_vision`, `vision_to_actor` and `in_actor`, and for each sample the three stages add up to its aim latency
+
 ### Requirement: NFR-LAT-002 Capture-to-display latency
 The p95 time from the capture time of an aim sample to its arrival at the local browser, measured with the ping/pong clock sync, SHALL be at most 50 ms; on a coach device over Wi-Fi at most 120 ms. The browser SHALL report it as `e2e_p95_ms` in `client.perf`.
 
