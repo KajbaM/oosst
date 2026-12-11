@@ -185,7 +185,9 @@ Same host and settings as the `input-view` soak in `openspec/GAPS.md` ("Soak"), 
 - All the 5 min p95 values are between 6.26 and 7.04 ms, except one. At 6060 s the p95 is 19.31 ms, with vision to actor 13.9 ms. Frame to vision and the actor stage stay normal.
 - The drop check fails: 33 pipeline drops at the capture-to-vision handover, and 4 late frames of the simulated camera. The earlier 2 h soaks had 0 drops.
 - The capture thread, the vision thread and the simulated camera do not wait for the actor (A4). So a change in the actor cannot cause late camera frames. A short stall of the host is the probable cause. The system journal shows only desktop events in that period, so this is not proved. The soak gave only the totals, so this run cannot show when the drops occurred.
-- The soak now writes a line at each 30 s sample with a new drop or late frame. The second run uses this.
+- The soak now writes a line at each 30 s sample with a new drop or late frame.
+
+Second run (2026-12-11, stopped at 5430 s, not valid): the host was not idle. The new lines show two periods with drops and late frames, at 420 s to 690 s and from 5310 s (6310 drops and 9774 late frames after the first period, 10146 and 12575 at 5430 s). In both periods the stage frame to vision went up to 27 to 73 ms, and the actor stage stayed at 2 µs to 5 µs. The second period started with the delete of 12 GB of build caches on the same disk. So the drops come from the load of the host on the camera and vision threads, not from the actor. 4.2 needs a 2 h run on an idle host with no use of the desktop.
 
 ## Workflow follow-up
 
