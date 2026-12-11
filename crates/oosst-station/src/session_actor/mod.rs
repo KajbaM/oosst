@@ -12,6 +12,7 @@ mod lifecycle;
 mod metrics_job;
 pub mod mpi;
 pub mod notes;
+mod patch_job;
 mod shots;
 mod simulator;
 mod sound;
@@ -27,6 +28,8 @@ mod tests_live_metrics;
 mod tests_meta;
 #[cfg(test)]
 mod tests_modes;
+#[cfg(test)]
+mod tests_patch;
 #[cfg(test)]
 mod tests_rearm;
 #[cfg(test)]
@@ -436,7 +439,7 @@ pub struct Actor {
     camera_state_tick: u32,
     pub(crate) accept_audio_after: Option<Instant>,
     pub(crate) snapshot: Snapshot,
-    pub(crate) target: Option<Target>,
+    pub(crate) target: Option<Arc<Target>>,
     /// Pure session engine; `None` without a session (FR-SES-002).
     pub(crate) engine: Option<SessionState>,
     episodes: Option<EpisodeTracker>,
@@ -479,8 +482,17 @@ pub struct Actor {
     /// The recorded samples of the last `RUN_POINTS_US`.
     pub(crate) run_points: VecDeque<history::RecordedPoint>,
     /// Pre- and post-shot samples per shot id, kept in memory to recompute
-    /// MPI-relative metrics (`shot.metrics_patch`).
-    shot_points: BTreeMap<u32, Vec<oosst_core::trace::TracePoint>>,
+    /// MPI-relative metrics (`shot.metrics_patch`). Shared with the patch
+    /// input (`shot-work-flat` D2), so the input does not copy them.
+    shot_points: BTreeMap<u32, Arc<Vec<oosst_core::trace::TracePoint>>>,
+    /// A metrics patch is asked for (`patch_job`).
+    patch_wanted: bool,
+    /// Applied patch values that no full write stored yet. The next
+    /// periodic write is then full (`shot-work-flat` D2).
+    patch_unsaved: bool,
+    /// The inputs of the last applied patch of each shot (`shot-work-flat`
+    /// D2 step 1).
+    patch_keys: BTreeMap<u32, patch_job::PatchKey>,
     /// Shots whose live metrics wait for a computation from the stored
     /// session (`live-metrics-consistency` D1).
     metrics_stale: std::collections::BTreeSet<u32>,
@@ -577,6 +589,9 @@ impl Actor {
             runs: Vec::new(),
             run_points: VecDeque::new(),
             shot_points: BTreeMap::new(),
+            patch_wanted: false,
+            patch_unsaved: false,
+            patch_keys: BTreeMap::new(),
             metrics_stale: std::collections::BTreeSet::new(),
             metrics_job_failures: 0,
             announced_cues: BTreeSet::new(),
@@ -768,6 +783,7 @@ impl Actor {
             || !self.pending_streams.perf.is_empty()
             || !self.pending_calibration_events.is_empty()
             || !self.pending_profiles.is_empty()
+            || self.patch_unsaved
     }
 
     pub(crate) fn publish_state(&mut self) {
@@ -845,6 +861,7 @@ async fn commit_history(
 ) -> Result<(), String> {
     let Some(writer) = writer else {
         actor.dirty = false;
+        actor.patch_unsaved = false;
         actor.pending_deletes.clear();
         actor.pending_profiles.clear();
         return Ok(());
@@ -891,6 +908,7 @@ async fn commit_history(
     saved.snapshot = snapshot;
     saved.engine.clone_from(&actor.engine);
     saved.light_writes = 0;
+    actor.patch_unsaved = false;
     Ok(())
 }
 
@@ -904,6 +922,7 @@ fn light_write_allowed(actor: &Actor, saved: &Saved) -> bool {
         .as_ref()
         .map(|engine| lifecycle::status_name(engine.status));
     !actor.dirty
+        && !actor.patch_unsaved
         && saved.light_writes + 1 < FULL_WRITE_EVERY
         && saved.snapshot.session_id.is_some()
         && saved.snapshot.session_id == actor.snapshot.session_id
@@ -1074,6 +1093,7 @@ pub async fn run_actor_with_history(
     let mut ticker = time::interval(Duration::from_millis(33));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut metrics_job: Option<metrics_job::MetricsJob> = None;
+    let mut patch_job: Option<tokio::task::JoinHandle<patch_job::PatchResult>> = None;
     loop {
         // A command that failed must not publish what it staged.
         let mut failed = false;
@@ -1283,6 +1303,16 @@ pub async fn run_actor_with_history(
                     actor.finish_metrics_job(job, answer);
                 }
             }
+            Some(result) = async {
+                let job = patch_job.as_mut()?;
+                Some(job.await)
+            }, if patch_job.is_some() => {
+                patch_job = None;
+                match result {
+                    Ok(result) => actor.finish_patch(result),
+                    Err(error) => actor.fail_patch(&error.to_string()),
+                }
+            }
         }
         if failed {
             // Nothing of a failed command is published (NFR-REL-001).
@@ -1353,6 +1383,12 @@ pub async fn run_actor_with_history(
         if metrics_job.is_none() {
             if let Some(writer) = writer.as_ref() {
                 metrics_job = actor.start_metrics_job(writer);
+            }
+        }
+        // The metrics patch in the blocking pool (`shot-work-flat` D2).
+        if patch_job.is_none() {
+            if let Some(input) = actor.start_patch() {
+                patch_job = Some(tokio::task::spawn_blocking(move || input.compute()));
             }
         }
     }

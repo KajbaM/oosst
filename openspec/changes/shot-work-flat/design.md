@@ -45,10 +45,12 @@ Alternative: a profiler run of the soak (`perf`). It shows CPU time, not waits i
 
 Only the centre values (`p10a0`, `p10a5`, `da_mm`) of the patch change with the MPI. Two steps, in this order, each one only if D1 shows the patch as large:
 
-1. Skip the shots whose centres did not change. The actor keeps the last centres of each shot and runs `center_metrics` only for a shot with new centres. With a 10a0 centre for each series, a new shot changes the centres of its series only.
-2. If step 1 is not enough (the session MPI moves the centres of all shots), compute the patch in the blocking pool of the runtime. The actor sends an immutable input: the centres, the shot data and `Arc` references to the kept samples. The result comes back as a command, with the `shots_revision` of its input. The actor applies it only when the revision is the same, else it starts a new patch. Only the actor changes the session state (A5).
+1. Skip the shots whose centres did not change. The actor keeps the last centres of each shot and runs `center_metrics` only for a shot with new centres. With a 10a0 centre for each series, a new shot changes the centres of its series only. The key of a shot has only the centre parts that the analyzers read: the core rule `ShotCenters::read_by` (A2). With `ten_a_center` = `aap` and `da_mode` other than `mpi_to_shot`, no centre is read. With the default `mpi_session`, each valid shot changes the centres of all shots, so step 1 does not help there.
+2. If step 1 is not enough (the session MPI moves the centres of all shots), compute the patch in the blocking pool of the runtime. The actor sends an immutable input: the centres, the shot data and `Arc` references to the kept samples. The result comes back to the actor loop (a `select!` branch over the task handle, as the metrics job of `live-metrics-consistency`), with the `shots_revision` of its input. The actor applies it only when the revision is the same, else it starts a new patch. Only the actor changes the session state (A5).
 
-The `shot.metrics_patch` message then can come later than the shot, by the patch time. docs/17 §3.6 does not give a time for it.
+The `shot.metrics_patch` message then can come later than the shot, by the patch time. docs/17 §3.6 now says this.
+
+The patch values are derived (A9). The actor does not start an immediate full write for them: they make the next periodic write full, within `storage.stream_flush_ms` (docs/16 §5). An immediate write would add a second full write for each shot.
 
 Alternative: run the patch once each second for all new shots together. This makes the cost smaller but not flat. Rejected as the only fix.
 

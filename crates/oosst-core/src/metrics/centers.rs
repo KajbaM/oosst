@@ -1,8 +1,9 @@
 //! The 10a0 centre and the group MPI of each shot (FR-MET-002, docs/11
 //! §2.2, §2.3).
 
+use super::MetricParams;
 use crate::session::ShotKind;
-use crate::settings::TenACenter;
+use crate::settings::{DaMode, TenACenter};
 use std::collections::BTreeMap;
 
 /// One shot as the centre computation sees it.
@@ -25,6 +26,29 @@ pub struct ShotCenters {
     pub ten_a: (f64, f64),
     /// The MPI of the shot's kind group (for `da_mode` = `mpi_to_shot`).
     pub mpi: (f64, f64),
+}
+
+impl ShotCenters {
+    /// The part of the centres that the centre analyzers read with
+    /// `params`; the other part is 0. `ten_a` is not read with
+    /// `ten_a_center` = `aap` (the analyzers use the AAP), and `mpi` is read
+    /// only with `da_mode` = `mpi_to_shot` (docs/11 §2.2, §2.3). Two equal
+    /// results give equal centre metrics, so the live patch can skip a shot
+    /// (NFR-REL-002, OpenSpec change `shot-work-flat` design D2).
+    pub fn read_by(self, params: &MetricParams) -> Self {
+        Self {
+            ten_a: if params.ten_a_center == TenACenter::Aap {
+                (0.0, 0.0)
+            } else {
+                self.ten_a
+            },
+            mpi: if params.da_mode == DaMode::MpiToShot {
+                self.mpi
+            } else {
+                (0.0, 0.0)
+            },
+        }
+    }
 }
 
 /// Both centres are the same point.

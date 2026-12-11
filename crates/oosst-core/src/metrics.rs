@@ -454,4 +454,6 @@ mod registry_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_centers;
+#[cfg(test)]
 mod tests_previous;

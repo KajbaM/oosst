@@ -15,6 +15,7 @@ use oosst_core::session::{
 use oosst_core::vision::{AimingConfig, EpisodeEndReason};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// `signal.cue` messages go out at least this far ahead (docs/17 §3.5).
@@ -110,7 +111,7 @@ impl Actor {
         self.trace_gate
             .set_trace_gap_us(Some(i64::from(self.settings.trace.trace_gap_ms) * 1_000));
         self.trace_gate.configure_target(&target);
-        self.target = Some(target);
+        self.target = Some(Arc::new(target));
         self.episodes = Some(EpisodeTracker::new(self.episode_config(&spec.input_mode)));
         self.snapshot = Snapshot {
             session_id: Some(session_id.to_string()),
@@ -153,6 +154,7 @@ impl Actor {
         self.pending_shifts.clear();
         self.pending_shot = None;
         self.shot_points.clear();
+        self.patch_keys.clear();
         self.announced_cues.clear();
         self.last_timer_us = i64::MIN;
         self.accept_audio_after = None;
@@ -549,6 +551,7 @@ impl Actor {
         self.run_points.clear();
         self.pending_shifts.clear();
         self.shot_points.clear();
+        self.patch_keys.clear();
     }
 
     /// Target swap between phases (docs/12 §3.4): later shots score on the
@@ -561,7 +564,7 @@ impl Actor {
                     &target,
                     self.projectile_sources,
                 ));
-                self.target = Some(target);
+                self.target = Some(Arc::new(target));
                 self.snapshot.target_id = target_id;
             }
             Err(error) => tracing::warn!(%target_id, %error, "target swap without target data"),
@@ -615,6 +618,7 @@ impl Actor {
         self.snapshot.zero_y_mm = stored.zero_y_mm;
         // The in-memory samples are the old ones.
         self.shot_points.clear();
+        self.patch_keys.clear();
         self.publish_pending = true;
         self.derived_stale = true;
     }
@@ -633,6 +637,10 @@ impl Actor {
         }
         self.engine = engine;
         self.pending_shot = None;
+        // The stored metrics are older than the patch keys.
+        self.patch_keys.clear();
+        self.patch_unsaved = false;
+        self.want_metrics_patch();
         if self.engine.as_ref().map(|e| e.status) == Some(SessionStatus::Running) {
             self.refresh_clock();
             if let Err(error) = self.apply_command(EngineCommand::Pause) {
