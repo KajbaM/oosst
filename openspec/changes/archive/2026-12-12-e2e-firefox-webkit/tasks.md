@@ -12,7 +12,7 @@
 - [x] 2.1 Ubuntu CI job: install `chromium firefox webkit` with `--with-deps`, and run the `@viewing` tests with `OOSST_E2E_BROWSERS=firefox,webkit` after the Chromium suite. Verify: the step uses the built UI and station of the earlier steps, and the job time stays below its 120 minute limit.
 - [x] 2.2 Update docs/19 §2.6 and §8 (manual iPad check), `openspec/GAPS.md` (NFR-PORT-002) and `CHANGELOG.md`. Verify: `cargo xtask links` and `openspec validate --all --strict` pass.
 - [x] 2.3 Run `cargo xtask web` and the Chromium e2e projects of the changed spec files. Verify: all pass.
-- [ ] 2.4 Push and check the first CI run. Verify: the Ubuntu job passes, and its viewing step takes about 6 minutes.
+- [x] 2.4 Push and check the first CI run. Verify: the Ubuntu job passes, and its viewing step takes about 6 minutes.
 
 ## Task notes
 
@@ -21,3 +21,5 @@ Task 1.3 (2026-12-11): the first runs found two WebKit failures. The History nav
 Task 1.3, 3 full runs (2026-12-11, `OOSST_E2E_BROWSERS=firefox,webkit`, 11 tests per engine): run 1 had 20 of 22 passed, run 2 and run 3 22 of 22. In run 1, E2E-02 and E2E-03 failed on WebKit only, with too few simulator aim samples (187 instead of more than 250; 1 instead of more than 60). The host load average was near 74 from other builds then. Both tests then passed 5 of 5 times each on WebKit alone (load 15 to 28). Each run took 4.8 to 5.5 minutes.
 
 Task 2.3 (2026-12-11): `cargo xtask web` passed (321 vitest tests). The `shared-station` Chromium project of `live.spec.ts`, `ui.spec.ts`, `replay.spec.ts`, `history.spec.ts` and `traceOverlay.spec.ts` passed: 67 of 67.
+
+Task 2.4 (2026-12-12): the first `main` CI run with the change (run 48880973393, commit `23643a0`) passed. In the Ubuntu job the Chromium suite had 207 passed in 11.7 min, and the Firefox and WebKit viewing step had 22 passed in 4.7 min.

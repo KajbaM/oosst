@@ -28,7 +28,7 @@ Priority: M (Must) · Milestone: - · Ref: 13, 19 §2.6 · Origin: `docs/archive
 - **THEN** every test passes
 
 #### Scenario: Edge, Firefox and Safari
-- **WHEN** the Playwright suite runs on Edge, and the live and replay tests run on Firefox and WebKit
+- **WHEN** the Windows CI job runs the Playwright suite on Edge (`OOSST_E2E_CHANNEL=msedge`), and the Ubuntu CI job runs the tests tagged `@viewing` (live view, trace renderer, WebSocket stream, replay transport, Replay view, History replay) with `OOSST_E2E_BROWSERS=firefox,webkit` on the `Desktop Firefox` and `Desktop Safari` devices
 - **THEN** every test passes
 
 ### Requirement: NFR-PORT-003 UVC pixel formats

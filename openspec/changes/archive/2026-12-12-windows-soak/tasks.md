@@ -12,4 +12,5 @@
 ## 3. Documents
 
 - [x] 3.1 Update docs/19 §2.7, openspec/GAPS.md ("Soak"), `RELEASING.md` (a Windows soak row) and `CHANGELOG.md`. Verify: `cargo xtask ci`, `openspec validate --all --strict`.
-- [ ] 3.2 Check the first Nightly run of `soak-windows` after the merge. Verify: all checks pass, or the numbers go to openspec/GAPS.md with options for the owner.
+- [x] 3.2 Check the first Nightly run of `soak-windows` after the merge. Verify: all checks pass, or the numbers go to openspec/GAPS.md with options for the owner.
+  - Result (2026-12-12, Nightly run 48999346830, commit `23643a0`, `windows-latest`, 7200 s at 100 fps, 466 shots): the memory check passes (working set 53832 → 69860 kB after the warm-up, 15.6 MiB; private bytes 66008 → 88212 kB), and the p95 drift check passes (8.15 → 8.63 ms, 1.06 ×). The test failed on the drop check: 431 pipeline drops and 988 late camera frames of 726005, in bursts near the end (6692 s to 7023 s). The numbers and the options for the owner are in openspec/GAPS.md ("Soak").
