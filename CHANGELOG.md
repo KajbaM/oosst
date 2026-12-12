@@ -4,6 +4,8 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-13
+
 ### Added
 
 - Keyboard access (NFR-USA-003): a "Skip to main content" link is the first control of each page. The tab lists of the top bar, the Live session panels, the scope graphs, the preset editor and the target editor react to the arrow keys, Home and End. The dialogs take the focus when they open, a modal dialog keeps it, Escape closes the dialog, and the focus goes back to the control that opened it. The Target change dialog has no Escape, because the session waits for a decision. Each focused control shows the amber focus ring, also the scroll areas, the date fields and the fields of the New session dialog.
