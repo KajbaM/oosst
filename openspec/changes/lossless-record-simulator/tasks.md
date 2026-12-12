@@ -29,3 +29,14 @@ Task 1.1 (2026-12-11): before group 2 the test failed with "the recording has 15
 Task 2.5 (2026-12-11): the first run with groups 1 and 2 failed. The recording had 1533 frames and 47.9 s of audio, because the simulated microphone runs in real time and the camera waited for the slow vision thread. The replay heard the next scenario shot after the last frame and gave a `not_aiming` sound event that `truth.json` does not have. A first fix cut the audio at the last frame in the writer; the owner rejected it, and task 2.6 (design D7) replaces it.
 
 Task 2.6 (2026-12-11): with the microphone paced by the camera clock and no audio cut, the record_raw tests passed 3 of 3. Each slow recording had 1504 frames (15.03 s span) and 724 224 audio samples (15.088 s), so the audio span is 0.058 s longer than the frame span. The tap and the writer moved to `recording/writer.rs` to keep `recording.rs` near the file size rule.
+
+Task 3.1 (2026-12-12): failed, 27 of 30 passed. The run used 44 `yes` loops on 22 cores (load average 32 to 43), on `main` at 23643a0.
+- `fr_data_009_replay_with_a_slow_pipeline_gives_the_same_decisions`: 10 of 10 passed.
+- `fr_data_009_simulated_recording_with_a_slow_pipeline_loses_no_data`: 9 of 10 passed. Run 4 failed: "15.472 s of audio for 15.07 s of frames; the recording has 1508 frames in 15.0 s, complete true". `record-raw` reported 1508 frames, 742 656 audio samples, late frames 0, tap waits 0.
+- `fr_data_009_replay_emits_the_shots_and_repeats_within_tolerance`: 8 of 10 passed. Runs 6 and 7 failed with a third sound decision `(false, "not_aiming")`; the recordings had 1649 and 1538 frames in 15.0 s, complete true. The replay counts were 0 dropped frames, 0 dropped audio samples, 0 cursor jumps and 1 timeout decision.
+
+Cause of the record_raw failure: `SimDevices::audio_may_start` lets the microphone run while no camera clock exists. Under load the camera delivers its first frame about 0.4 s after the microphone starts, so the dataset starts with audio that has no frames. Design D7 covers the end of the recording, not its start. The replay failures can have the same cause, but this is not proven.
+
+Options for the owner (not built):
+1. In record mode, the microphone also waits until the camera clock exists, with a time limit and a counted, logged timeout (no deadlock when no camera opens).
+2. `record-raw` arms the writer at the first frame and the first audio period after it, so the dataset starts with both.
