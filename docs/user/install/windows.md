@@ -42,9 +42,10 @@ Windows can block the camera and the microphone for desktop programs. Then OOSST
 
 A tablet or a phone can open OOSST when you turn on **LAN access** (see [Coach view on a tablet](../use/coach-view.md)). Windows Defender Firewall must allow `oosst-station.exe` on private networks. Else the tablet cannot connect, and the tablet does not find OOSST by its `.local` name (mDNS).
 
-When OOSST starts with LAN access on for the first time, Windows can show "Windows Defender Firewall has blocked some features of this app".
+When OOSST starts with LAN access on for the first time, Windows can show a firewall prompt. The text of the prompt depends on the Windows version:
 
-- If you are an administrator: select **Private networks**, and click **Allow access**.
+- Windows 10: "Windows Defender Firewall has blocked some features of this app". If you are an administrator, select **Private networks** only, and click **Allow access**.
+- Windows 11: "Do you want to allow public and private networks to access this app?". **Allow** also allows OOSST on public networks, for example the Wi-Fi of a café. To allow private networks only, click **Cancel** and do the steps below.
 - If you are not an administrator, Windows asks for an administrator password. Ask the administrator of the computer.
 - If you clicked **Cancel**, Windows made a rule that blocks OOSST. Do the steps below.
 
