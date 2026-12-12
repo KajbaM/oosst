@@ -2,7 +2,7 @@
 
 The Windows build of OOSST is experimental. It works with a USB camera and a microphone, or with a simulated camera and microphone. We test it less than the Linux build. Tell us about problems: see [FAQ](../faq.md).
 
-> OOSST 0.8.0 has only the Windows zip, and the zip works only with the simulator. The msi and the support for cameras come with the next release.
+> OOSST 0.8.5 is the first release with the msi and with cameras and microphones on Windows. We tested it in Windows 10 and Windows 11 virtual machines with one USB camera. A test on real Windows hardware is not done yet. OOSST 0.8.0 had only the zip, and the zip worked only with the simulator.
 
 ## Before you start
 

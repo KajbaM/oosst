@@ -56,7 +56,7 @@ You can also help when you [report a bug](docs/user/faq.md#i-found-a-bug-what-do
 
 ## Status
 
-Version 0.8.0 is the first public release. It runs on Linux. Its Windows zip runs only the simulator. The next release adds the Windows installer and cameras and microphones on Windows (experimental). The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
+Version 0.8.5 runs on Linux. On Windows it is experimental: the msi installer and the zip work with a USB camera and a microphone, and with the simulator. We tested Windows in Windows 10 and Windows 11 virtual machines; a test on real Windows hardware comes next. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
 
 ## For developers
 
