@@ -40,3 +40,10 @@ Cause of the record_raw failure: `SimDevices::audio_may_start` lets the micropho
 Options for the owner (not built):
 1. In record mode, the microphone also waits until the camera clock exists, with a time limit and a counted, logged timeout (no deadlock when no camera opens).
 2. `record-raw` arms the writer at the first frame and the first audio period after it, so the dataset starts with both.
+
+Task 3.1, owner option 1 (2026-12-12, branch `lossless-mic-wait`, commit `cb112a3`, not merged). The owner chose option 1. Two fixes were built and run under the same load (44 `yes` loops on 22 cores):
+- D8: in record mode the simulated microphone waits for the first camera frame (10 s limit, counted timeout) and starts its audio at the frame time. Result: 21 of 30 (replay 2 of 10, slow replay 10 of 10, record 8 of 10).
+- D9: the end decision of the writer uses the session time of the newest mapped audio sample, not of the first sample. The map of the first sample comes from the audio clock model while it still converges. Result with D8 and D9: 26 of 30 (replay 7 of 10, slow replay 10 of 10, record 9 of 10).
+- Finding: the failed replays come from recordings that run past their duration. Examples: 1795 frames (17.95 s) and 21.9 s of audio for a 15 s recording with D8; 1746 frames and 20.3 s of audio with D8 and D9. The replay then hears the third scenario shot at about 17.65 s. `truth.json` leaves that shot out, because it is less than 0.5 s before the last frame, but the replay decides it (`not_aiming` or a shot). So the end on the data (D4) does not stop the recording at the end of the duration under load. The exact cause is not found.
+- The record test failed once in each run with 15.25 s to 15.38 s of audio for 15.06 s to 15.23 s of frames (limit 0.1 s).
+- Neither fix is in release 0.8.5: the results are not better than the baseline (27 of 30). Next step: log the end decision values (newest frame time, audio end, `end_us`) of each 20 ms loop in a failed recording.
