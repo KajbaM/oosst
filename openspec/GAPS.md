@@ -92,7 +92,18 @@ The soak test (`crates/oosst-station/tests/soak.rs`, ignored) runs the docs/19 �
 
 Status on 2026-12-11 (after the merge of `shot-work-flat` 3.x): the Nightly soak at 100 fps passed all checks for the first time (run 48775195190: 34.5 MiB growth, p95 4.21 → 4.23 ms, 0 drops). On the development host at 250 fps, a 2 h soak passed the memory check (41.6 MiB) and the drift check, but had 33 pipeline drops in one period with a host stall (`shot-work-flat` task 4.2). The release reference needs a 2 h run at 250 fps on an idle host.
 
-Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 100 fps on `windows-latest` (job `soak-windows`). On Windows the soak measures the working set as the resident memory, and logs the private bytes. Before this change, the soak read Linux `/proc` only and used 0 kB on Windows. The first Nightly run of the job is open (`windows-soak` task 3.2).
+Windows (`windows-soak`, 2026-12-11): `nightly.yml` runs the same 2 h soak at 100 fps on `windows-latest` (job `soak-windows`). On Windows the soak measures the working set as the resident memory, and logs the private bytes. Before this change, the soak read Linux `/proc` only and used 0 kB on Windows. The first Nightly run of the job (run 48999346830, 2026-12-12, commit `23643a0`, 466 shots) failed on the drop check only:
+
+  | Check | Result |
+  |---|---|
+  | Memory after the 600 s warm-up | Pass: working set 53832 → 69860 kB (15.6 MiB); private bytes 66008 → 88212 kB |
+  | p95 drift | Pass: 8.15 → 8.63 ms (1.06 ×) |
+  | Pipeline drops | Fail: 431 drops and 988 late camera frames of 726005, in bursts from 6692 s to 7023 s |
+  | Largest p95 of a period | 5229 ms (NFR-LAT-001 limit 29 ms) |
+
+  - The late camera frames come with the drops, so the simulator thread did not get CPU time on the runner, as in the VM soak.
+  - Also: every 20 to 30 min, one 5 min period has a p95 of about 400 ms in the stage "vision to actor", without drops (at 3061 s, 4261 s, 5162 s and 6362 s). Three periods have no p95 value (`NaN`), as in the VM soak. The cause of both is not known.
+  - The owner decides: (a) investigate the 400 ms stalls of the stage "vision to actor" on Windows (a change after 0.8.5); (b) let the drop check of the Windows Nightly soak accept drops that come with late camera frames, and report them (a spec change of docs/19 §2.7); (c) keep `soak-windows` red and read its memory lines before each release (`RELEASING.md`). Recommendation: (a), and (c) until (a) is done.
 
 - Windows 11 VM soak (`windows-soak` task 2.1, 2026-12-11, release build, 8 vCPU and 8 GB, system allocator, the code of `f444e84`, `OOSST_SOAK_SECONDS=2400`, `OOSST_SOAK_WARMUP_SECONDS=600`, `OOSST_SOAK_FPS=100`, 122 shots). The host was not idle (load average up to 16 from other work), so only the memory values are valid:
 
