@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Fixed
+
+- AppImage (NFR-INST-007): the AppDir has the PNG icon `oosst.png`, so `appimagetool` makes a valid `.DirIcon`. Before, the 0.8.5 build warned that `.DirIcon` is not valid, and a future `appimagetool` refuses to build such an AppImage.
+
 ## [0.8.5] - 2026-12-13
 
 ### Added

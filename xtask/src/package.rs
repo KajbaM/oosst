@@ -167,6 +167,10 @@ pub fn linux(root: &Path) -> Result<(), String> {
     copy(&files.join("AppRun"), &app_dir.join("AppRun"))?;
     copy(&files.join("oosst.desktop"), &app_dir.join("oosst.desktop"))?;
     copy(&files.join("oosst.svg"), &app_dir.join("oosst.svg"))?;
+    // appimagetool makes `.DirIcon` from a PNG with the name of `Icon=` in
+    // the desktop file. Without it, `.DirIcon` is not valid, and a future
+    // appimagetool refuses to build the AppImage (v0.8.5 release log).
+    copy(&files.join("oosst.png"), &app_dir.join("oosst.png"))?;
     if which("appimagetool") {
         run(Command::new("appimagetool")
             .env("ARCH", "x86_64")
@@ -446,6 +450,36 @@ mod tests {
             read("web/public/favicon.svg"),
             "copy packaging/linux/oosst.svg to web/public/favicon.svg"
         );
+    }
+
+    /// The PNG icon of the AppImage is the 256 × 256 PNG image of the
+    /// Windows icon, so the two packages show the same mark.
+    #[test]
+    fn nfr_inst_007_appimage_png_icon_is_the_windows_icon_image() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let png = std::fs::read(root.join("packaging/linux/oosst.png")).expect("oosst.png");
+        let ico = std::fs::read(root.join("packaging/windows/oosst.ico")).expect("oosst.ico");
+        let u32_at =
+            |at: usize| u32::from_le_bytes([ico[at], ico[at + 1], ico[at + 2], ico[at + 3]]);
+        let count = usize::from(u16::from_le_bytes([ico[4], ico[5]]));
+        // An icon directory entry is 16 bytes; width 0 means 256 pixels.
+        let image = (0..count)
+            .map(|i| 6 + 16 * i)
+            .find(|&entry| ico[entry] == 0 && ico[entry + 1] == 0)
+            .map(|entry| {
+                let size = u32_at(entry + 8) as usize;
+                let offset = u32_at(entry + 12) as usize;
+                &ico[offset..offset + size]
+            })
+            .expect("a 256 x 256 image in oosst.ico");
+        assert_eq!(
+            png.as_slice(),
+            image,
+            "extract the 256 x 256 PNG of packaging/windows/oosst.ico to packaging/linux/oosst.png"
+        );
+        // PNG signature, then the IHDR width and height.
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert_eq!(&png[16..24], &[0, 0, 1, 0, 0, 0, 1, 0]);
     }
 
     #[test]
