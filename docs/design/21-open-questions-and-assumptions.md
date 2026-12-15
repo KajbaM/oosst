@@ -182,3 +182,14 @@ Details of the readiness checklist (FR-PRO-003, FR-CAL-016, `13` §3) that `04` 
 |---|---|---|---|
 | A-A11Y-1 | Focus of a button that is disabled while its request runs (NFR-USA-003) | 21 components disable a button with `disabled={busy}` while the request runs (for example "Start wizard"). Chromium then moves the focus to the page body. The next Tab continues after the button, so the keyboard is not blocked, but a screen reader loses its place. The default keeps `disabled`. An option is `aria-disabled` with a click guard, which keeps the focus. | Open: the project owner decides (keyboard-accessibility, 2026-12-11) |
 | A-A11Y-2 | Tab order of a tab list (NFR-USA-003) | Each tab stays in the Tab order, and the arrow keys, Home and End also move between the tabs. NFR-USA-003 requires that Tab reaches each view tab. The Settings groups keep one tab in the Tab order (roving focus, FR-SET-013). | Default (keyboard-accessibility, 2026-12-11) |
+
+## 12. Requirements removed by the project owner
+
+The project owner removed these requirements from `could-requirements-backlog` (task 1.1). The change `remove-could-requirements` holds them until it removes their settings keys, code and design text.
+
+| ID | Requirement | Reason | Status |
+|---|---|---|---|
+| FR-PAR-020 | Experimental Hold / Aim / Trigger-control scores (`score_hold`, `score_aim`, `score_trigger`, `11` §3.2) | Each score is a linear rescale of one metric that exists (`hold_mr`, `aap_off`, `aap_dev`) by the ring width. The scores add no information. `release_quality` already combines several metrics into one score. A real summary score needs a new requirement with its own design. | Decided 2026-12-15 |
+| FR-CAL-008 | Optional radial lens-distortion correction (`10` §4.4) | The correction is simple, but no simple and validated procedure gives `lens.k1`. Most cameras have no datasheet value. The scoring area stays near the image centre, where the radial error is very small. Add the requirement again only if a measurement shows an error at the edge of the image. | Decided 2026-12-15 |
+| FR-DET-004 | D4: NCC disc template detector (`08` §4.4) | D1, D2 and D3 are sufficient. No known case exists where they fail and D4 does not. D4 is slower and needs a locked scale. | Decided 2026-12-15 |
+| FR-NET-007 | Optional self-signed HTTPS (`17` §1) | No feature of a remote client needs a secure context. A self-signed certificate gives a browser warning on each client. | Decided 2026-12-15 |

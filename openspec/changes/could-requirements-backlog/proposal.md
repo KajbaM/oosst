@@ -10,6 +10,7 @@ Six requirements with priority C (Could) are not built. They were part of the mi
   - FR-SHOT-014 Live-fire A/V drift monitor (needs live-fire recoil data).
   - FR-NET-007 Optional self-signed HTTPS (not built; `network.https` is a known gap).
 - No code changes.
+- Owner decisions (2026-12-15, task 1.1): FR-SCO-007 stays here. FR-SHOT-014 moved to `m10-hole-detection`. FR-PAR-020, FR-CAL-008, FR-DET-004 and FR-NET-007 moved to `remove-could-requirements` (docs/21 §12).
 
 ## Impact
 Capabilities: calibration, detection, analysis-parity, scoring, shot-detection, network. The main specs do not change until the owner decides a requirement and a feature change builds it.

@@ -7,10 +7,11 @@
 
 ## 2. First pages
 
-- [ ] 2.1 Write `quick-start.md`, `install/linux.md`, `setup/calibration.md` and `troubleshooting.md` with simulator screenshots. Verify: a person who has not used OOSST follows the quick start on a clean Linux machine (manual check, recorded in this change).
+- [x] 2.1 Write `quick-start.md`, `install/linux.md`, `setup/calibration.md` and `troubleshooting.md` with simulator screenshots. Verify: a person who has not used OOSST follows the quick start on a clean Linux machine (manual check, recorded in this change).
 - [x] 2.2 Merge the owner's `faq.md` draft into `docs/user/faq.md` with neutral wording (no commercial product names, NFR-MAIN-007), and write `glossary.md` and `safety.md`. Verify: review and `cargo xtask names`.
 
 - Progress (2026-11-21): `quick-start.md`, `install/linux.md`, `setup/camera-and-microphone.md`, `setup/calibration.md` and `troubleshooting.md` are written, with a simulator screenshot. The manual new-user test of 2.1 is open. `cargo xtask links` checks the links in CI; `.github/pull_request_template.md` has the docs item. Developer content moved to `docs/dev/README.md`.
+- Result 2.1 (2026-12-15): the project owner reports the manual check. A person who had not used OOSST followed `docs/user/quick-start.md` on a clean Linux machine. The person completed it with no help and no problems.
 
 ## 3. Offline help
 

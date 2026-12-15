@@ -5,6 +5,14 @@
 - [x] 1.2 Packaging: Windows zip + MSI, Linux AppImage + deb. Linked changes: `windows-support`, `distribution-packaging`.
   - Result (2026-12-11): `distribution-packaging` (archived 2026-12-09) builds all four packages. A clean Ubuntu 22.04 VM installed the deb and ran the AppImage (task 2.1 there). The msi installed and uninstalled in the Windows 10 and Windows 11 VMs and kept the library (task 3.1 there). `windows-support` is archived (2026-12-10).
 - [ ] 1.3 User documentation (in-app help and a quick start). Release checklist. Linked changes: `user-documentation`, `ci-release-process`.
+  - Progress (2026-12-15): `user-documentation` is archived (2026-12-15). `ci-release-process` is open (task 2.2, the Nightly).
+  - Release checklist of 0.8.5 (published 2026-12-13), the rows that an agent cannot do, as the project owner reports on 2026-12-15:
+    - Windows msi on a clean Windows 10: done, passed.
+    - First setup on a real machine with a camera and a microphone: done, passed. The report does not give the OS or the time.
+    - Windows msi on a clean Windows 11: not done.
+    - Windows LAN access with a real tablet: not done.
+    - Windows privacy block: not done (`windows-native-texts` task 5.2).
+    - The 2 h soak at 250 fps on the idle host: not done (`shot-work-flat` task 4.2).
 - [x] 1.4 Public-release readiness (added 2026-11-20 by the project owner): no commercial product names (`neutral-terminology`), one home per kind of project knowledge and the public layout (`spec-consolidation`).
   - Result (2026-12-01): `neutral-terminology` (2026-11-20) and `spec-consolidation` (2026-12-01) are archived; `cargo xtask names` runs in `cargo xtask ci`.
 - [x] 1.5 Local test loop with few manual steps (added 2026-12-02 by the project owner). One documented command on the Linux host runs all native gates (`cargo xtask ci`, `cargo xtask web`, the e2e suite) and the same gates in the Windows 10 and Windows 11 VMs (`tools/vm/`). For each VM, the command starts the VM without a window, serves the repository, runs the gates through `vm.sh <os> ssh`, collects a summary per gate and stops the VM. An agent can run the command without help. Start after `windows-support` task 1.2. Verify: on a host with set-up VMs, one run of the command gives a pass or fail summary per gate and per platform, and an agent runs it without manual steps.

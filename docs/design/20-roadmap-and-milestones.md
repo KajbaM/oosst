@@ -148,7 +148,7 @@ Requirement area prefixes:
 
 | Milestone | Scope | Key references |
 |---|---|---|
-| **M10 — Hole detection** | Optional live-fire hole detection with automatic calibration feedback (toggle). Uses steady before/after frames and a hole detector in the black and white areas. | `10` §6.6 (FR-CAL-013) |
+| **M10 — Hole detection** | Optional live-fire hole detection with automatic calibration feedback (toggle). Uses steady before/after frames and a hole detector in the black and white areas. Live-fire A/V drift monitor that suggests a new tap test. | `10` §6.6 (FR-CAL-013), `09` §6.4 (FR-SHOT-014) |
 | **M11 — Sensors phase 1** | Source adapter for BLE Heart Rate Service (Garmin Venu 4 broadcast BPM; chest straps BPM + RR). Device UI, live widget, timeline lane, analyzers `hr.bpm_at_shot`, `hr.delta_10s`, `hr.cardiac_phase_pct` (RR only). | `18` |
 | **M12 — Offline analysis and multi-station** | PWA that opens `.oosst` files with sqlite-wasm and core-wasm. Multi-station coach dashboard over mDNS. | `14` §7 |
 | **M13 — Sensors phase 2** | Polar PMD (ECG, accelerometer), FIT import, DIY gun IMU and trigger force (BLE or serial), analyzers (tremor, sway, cant, trigger profile). Browser bridge. | `18` |
