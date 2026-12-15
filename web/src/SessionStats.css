@@ -30,7 +30,7 @@
 }
 .stats-tiles dt {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.4px;
   text-transform: uppercase;
 }
@@ -46,7 +46,7 @@
 .stats-tiles small,
 .stats-table small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .stats-link {
   padding: 0;
@@ -86,7 +86,7 @@
   align-items: baseline;
   margin-bottom: 4px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.4px;
   text-transform: uppercase;
 }
@@ -105,7 +105,7 @@
 }
 .stats-bar-label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .stats-bar-track {
@@ -134,7 +134,7 @@
   max-width: 100%;
 }
 .stats-plot .u-legend {
-  font-size: 10px;
+  font-size: 11px;
 }
 .stats-empty {
   margin: 0;

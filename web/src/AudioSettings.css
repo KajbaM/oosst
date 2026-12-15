@@ -18,7 +18,7 @@
   grid-column: 2;
   color: var(--muted);
   font:
-    8px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -38,7 +38,7 @@
   margin-top: 3px;
   color: var(--muted);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -54,7 +54,7 @@
   margin-top: 12px;
   color: var(--soft);
   font:
-    10px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -132,7 +132,7 @@
   display: block;
   margin: 4px 0 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .audio-detection > summary {
   cursor: pointer;
@@ -151,7 +151,7 @@
   display: grid;
   gap: 4px;
   color: var(--soft);
-  font-size: 10px;
+  font-size: 11px;
 }
 .audio-detection .numeric-control {
   width: 90px;
@@ -159,7 +159,7 @@
 .audio-detection-range {
   color: var(--muted);
   font:
-    8px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -167,7 +167,7 @@
   margin-top: 12px;
   border-collapse: collapse;
   color: var(--soft);
-  font-size: 10px;
+  font-size: 11px;
 }
 .audio-gates th,
 .audio-gates td {
@@ -223,7 +223,7 @@
   gap: 4px 10px;
   color: var(--muted);
   font:
-    9px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -287,7 +287,7 @@
   margin-top: 3px;
   color: var(--muted);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }

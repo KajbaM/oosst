@@ -175,7 +175,7 @@ export function drawShots(
     context.lineWidth = 1.5;
     context.stroke();
     context.fillStyle = '#ffffff';
-    context.font = `${radius >= 10 ? 12 : 9}px sans-serif`;
+    context.font = `${radius >= 10 ? 12 : 11}px sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(shotLabel(shot, false), point.x, point.y);

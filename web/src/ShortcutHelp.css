@@ -32,7 +32,7 @@
   padding: 6px 0 2px;
   color: var(--c-amber-50);
   text-align: left;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 1px;
   text-transform: uppercase;
 }
@@ -53,7 +53,7 @@
   border-radius: 3px;
   background: var(--n-16-2);
   font:
-    10px/1.4 ui-monospace,
+    11px/1.4 ui-monospace,
     SFMono-Regular,
     monospace;
   text-align: center;
@@ -63,7 +63,7 @@
 }
 .shortcut-table .text-action {
   padding: 0 3px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .shortcut-note {
   margin: 10px 0 0;

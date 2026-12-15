@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: FR-UI-006 Dark and light themes
-The UI SHALL have a dark theme and a light theme with the same semantics, with every colour of the style sheets defined once as a design token, and SHALL keep the colour-vision-safe trace palette.
+The UI SHALL have a dark theme and a light theme with the same semantics, with every colour of the style sheets defined once as a design token, with no text smaller than 11 px, and SHALL keep the colour-vision-safe trace palette.
 
 Priority: S (Should) · Milestone: M8 · Ref: 13 §12 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -28,3 +28,7 @@ Priority: S (Should) · Milestone: M8 · Ref: 13 §12 · Origin: `docs/archive/0
 #### Scenario: One overlay shadow
 - **WHEN** a style sheet other than `web/src/theme.css` has a `box-shadow` that is not `inset` and not `var(--shadow-overlay)` or `var(--shadow-overlay-up)`
 - **THEN** the token check of the web tests fails, and the light theme defines `--shadow-overlay` with a dark colour
+
+#### Scenario: Text size floor
+- **WHEN** a style sheet, a chart axis or a shot marker sets a text size smaller than 11 px
+- **THEN** the token check of the web tests fails

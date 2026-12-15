@@ -10,7 +10,7 @@
 
 ## 3. Text size floor
 
-- [ ] 3.1 Get the owner decision on a minimum text size (50 declarations use 7 px to 9 px). Then apply it with screenshots before and after. Verify: `cargo xtask web` and the e2e suite pass.
+- [x] 3.1 The owner chose 11 px (2026-12-15). Write the test first: `fr_ui_006_no_text_smaller_than_11_px`. Then raise the 107 smaller sizes of the style sheets and the chart and marker fonts to 11 px. Verify: `cargo xtask web` and the e2e suite pass, and a check of clipped text in all views at 1280×800 and 820×1180 finds no new clipped element.
 
 ## 4. Texts
 

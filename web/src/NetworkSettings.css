@@ -22,7 +22,7 @@
 .network-settings .network-toggles small {
   grid-column: 2;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .network-settings .network-notice {
   padding: 8px 12px;
@@ -63,7 +63,7 @@
 }
 .network-settings .network-qr-host small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .network-settings .network-qr {
   width: 168px;

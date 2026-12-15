@@ -112,7 +112,7 @@ button {
 .wordmark-sub {
   display: block;
   color: var(--n-58-2);
-  font-size: 8px;
+  font-size: 11px;
   line-height: 1.3;
   font-weight: 650;
   letter-spacing: 1.1px;
@@ -127,7 +127,7 @@ button {
   gap: 17px;
   color: var(--n-63);
   font:
-    10px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.45px;
@@ -257,7 +257,7 @@ button {
   border-radius: 2px;
   background: transparent;
   font:
-    9px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -302,7 +302,7 @@ button {
 .session-summary dt {
   color: var(--n-57-2);
   font:
-    9px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 1px;
@@ -328,7 +328,7 @@ button {
   display: block;
   color: var(--n-63-2);
   font:
-    9px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 1.15px;
@@ -354,7 +354,7 @@ button {
   gap: 6px;
   color: var(--n-62-2);
   font:
-    9px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -483,7 +483,7 @@ button {
   gap: 15px;
   color: var(--n-68-2);
   font:
-    9px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -513,7 +513,7 @@ button {
   align-items: center;
   gap: 8px;
   color: var(--n-68-2);
-  font-size: 10px;
+  font-size: 11px;
 }
 .trace-palette-control select {
   min-width: 0;
@@ -552,7 +552,7 @@ button {
 }
 .tool-select {
   color: var(--n-58);
-  font-size: 10px;
+  font-size: 11px;
 }
 .tool-spacer {
   flex: 1;
@@ -593,7 +593,7 @@ button {
 }
 .target-trace-status {
   margin-left: auto;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--n-77-2);
   white-space: nowrap;
 }
@@ -855,7 +855,7 @@ button {
 .history-session time,
 .history-session small {
   color: var(--n-60);
-  font-size: 10px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 .history-session > span {
@@ -898,7 +898,7 @@ button {
 }
 .analysis-stats dt {
   color: var(--n-60);
-  font-size: 10px;
+  font-size: 11px;
   margin-bottom: 7px;
 }
 .analysis-stats dd {
@@ -971,7 +971,7 @@ button {
 }
 .analysis-graph header > span {
   margin-left: auto;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--n-60);
 }
 .progress-panel {
@@ -1006,7 +1006,7 @@ button {
   font-size: 11px;
 }
 .overlay-hint {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted, var(--n-60));
 }
 .overlay-legend {
@@ -1033,7 +1033,7 @@ button {
   padding-top: 12px;
 }
 .timeline-lanes-help {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted, var(--n-60));
 }
 .timeline-lane {
@@ -1065,7 +1065,7 @@ button {
   max-width: 100%;
 }
 .plot-host .u-legend {
-  font-size: 10px;
+  font-size: 11px;
 }
 .history-shots th,
 .history-shots td {
@@ -1084,7 +1084,7 @@ button {
   flex-wrap: wrap;
   gap: 16px;
   color: var(--n-60);
-  font-size: 10px;
+  font-size: 11px;
 }
 .analysis-series span {
   display: grid;
@@ -1127,7 +1127,7 @@ button {
 }
 .score-progression small {
   flex: 0 0 13px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .history-replay-heading {
   padding: 14px 0;
@@ -1139,7 +1139,7 @@ button {
 }
 .history-replay-heading > span {
   color: var(--n-60);
-  font-size: 9px;
+  font-size: 11px;
 }
 .history-target-band {
   min-width: 0;
@@ -1211,7 +1211,7 @@ button {
   position: absolute;
   color: var(--n-51-2);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.8px;
@@ -1243,7 +1243,7 @@ button {
 .metric-row small {
   color: var(--n-49);
   font:
-    10px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1305,7 +1305,7 @@ button {
   border: 0;
   background: transparent;
   color: var(--lime);
-  font-size: 10px;
+  font-size: 11px;
 }
 .table-scroll {
   overflow: auto;
@@ -1325,7 +1325,7 @@ th {
   color: var(--n-52);
   border-bottom: 1px solid var(--n-24);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.8px;
@@ -1382,7 +1382,7 @@ td {
   background: var(--n-07);
   color: var(--n-54-2);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.55px;
@@ -1461,7 +1461,7 @@ td {
   padding: 10px;
   color: var(--n-68-3);
   background: var(--n-18-4);
-  font-size: 10px;
+  font-size: 11px;
 }
 .dialog-error {
   margin-top: 12px;
@@ -1469,7 +1469,7 @@ td {
   color: var(--c-orange-71-2);
   border-left: 3px solid var(--c-orange-56);
   background: var(--n-16-3);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .input-mode-switch {
@@ -1490,7 +1490,7 @@ td {
   border: 0;
   border-radius: 2px;
   background: transparent;
-  font-size: 10px;
+  font-size: 11px;
 }
 .input-mode-option.active {
   color: var(--n-90);
@@ -1557,7 +1557,7 @@ td {
   margin-left: auto;
   color: var(--n-57-2);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.7px;
@@ -1586,7 +1586,7 @@ td {
 .device-state {
   color: var(--c-orange-64);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.7px;
@@ -1600,7 +1600,7 @@ td {
   margin: 10px 0 0 103px;
   color: var(--n-56);
   font:
-    9px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1670,25 +1670,25 @@ td {
   margin-top: 4px;
   color: var(--n-49-2);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
 .control-name .control-error {
   color: var(--c-orange-64);
   font:
-    9px/1.35 system-ui,
+    11px/1.35 system-ui,
     sans-serif;
 }
 .unsupported-control {
   color: var(--n-49-2);
-  font-size: 10px;
+  font-size: 11px;
 }
 .control-range {
   color: var(--n-54-3);
   text-align: right;
   font:
-    8px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1703,7 +1703,7 @@ td {
   accent-color: var(--lime);
 }
 .numeric-control {
-  width: 75px;
+  width: 84px;
   height: 31px;
   padding: 0 5px;
   color: var(--n-91-3);
@@ -1711,7 +1711,7 @@ td {
   border-radius: 3px;
   background: var(--n-10);
   font:
-    10px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1720,7 +1720,7 @@ td {
   color: var(--n-64);
   border: 0;
   background: transparent;
-  font-size: 9px;
+  font-size: 11px;
 }
 .reset-control:hover {
   color: var(--lime);
@@ -1730,7 +1730,7 @@ td {
   align-items: center;
   gap: 8px;
   color: var(--n-84);
-  font-size: 10px;
+  font-size: 11px;
 }
 .toggle-control input {
   width: 15px;
@@ -1745,12 +1745,12 @@ td {
   gap: 15px;
   border-top: 1px solid var(--n-20);
   color: var(--n-68-4);
-  font-size: 10px;
+  font-size: 11px;
 }
 .format-code {
   color: var(--lime);
   font:
-    10px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1766,7 +1766,7 @@ td {
 }
 .audio-controls-row > label {
   color: var(--n-74);
-  font-size: 10px;
+  font-size: 11px;
 }
 .audio-threshold-controls {
   display: flex;
@@ -1775,7 +1775,7 @@ td {
   gap: 12px;
   margin-top: 14px;
   color: var(--n-74);
-  font-size: 10px;
+  font-size: 11px;
 }
 .audio-threshold-controls label {
   display: flex;
@@ -1834,21 +1834,21 @@ td {
 .audio-meter-row strong {
   color: var(--n-88-2);
   font:
-    10px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
 .audio-meter-row > span {
   color: var(--n-56-2);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
 .audio-meter-note {
   margin-top: 10px;
   color: var(--n-53);
-  font-size: 9px;
+  font-size: 11px;
 }
 .mode-apply {
   margin-left: auto;
@@ -1862,7 +1862,7 @@ td {
   display: grid;
   gap: 7px;
   color: var(--n-68-4);
-  font-size: 10px;
+  font-size: 11px;
 }
 .mode-picker-grid select {
   min-height: 37px;
@@ -1877,7 +1877,7 @@ td {
   grid-column: 1 / -1;
   color: var(--n-62);
   font:
-    9px/1.3 ui-monospace,
+    11px/1.3 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1889,7 +1889,7 @@ td {
   align-items: center;
   gap: 7px;
   color: var(--n-68-4);
-  font-size: 9px;
+  font-size: 11px;
 }
 .detection-threshold input {
   width: 82px;
@@ -1899,14 +1899,14 @@ td {
   min-width: 22px;
   color: var(--n-90-2);
   font:
-    9px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
 .detection-result {
   margin-top: 10px;
   color: var(--n-60-2);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .detection-result.detection-found {
@@ -1922,7 +1922,7 @@ td {
 }
 .scale-lock-row label {
   color: var(--n-68-4);
-  font-size: 10px;
+  font-size: 11px;
 }
 .scale-lock-row select {
   min-height: 34px;
@@ -1932,13 +1932,13 @@ td {
   border: 1px solid var(--n-30);
   border-radius: 3px;
   background: var(--n-10);
-  font-size: 10px;
+  font-size: 11px;
 }
 .scale-lock-value {
   margin-left: auto;
   color: var(--n-66-2);
   font:
-    9px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -1948,7 +1948,7 @@ td {
   gap: 7px;
   margin-top: 10px;
   color: var(--c-orange-64);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .zero-offset-row {
@@ -1961,7 +1961,7 @@ td {
   display: grid;
   gap: 5px;
   color: var(--n-68-4);
-  font-size: 9px;
+  font-size: 11px;
 }
 .zero-offset-row input {
   width: 105px;
@@ -1972,7 +1972,7 @@ td {
   border-radius: 3px;
   background: var(--n-10);
   font:
-    10px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -2139,7 +2139,7 @@ td {
   }
   .topbar-right {
     gap: 9px;
-    font-size: 8px;
+    font-size: 11px;
     flex: 1 1 100%;
     justify-content: space-between;
     min-width: 0;
@@ -2210,14 +2210,14 @@ td {
   .status-footer {
     padding: 0 12px;
     gap: 12px;
-    font-size: 7px;
+    font-size: 11px;
   }
   .footer-right {
     display: none !important;
   }
   .legend {
     gap: 8px;
-    font-size: 8px;
+    font-size: 11px;
   }
   .notice {
     margin: 10px 12px 0;
@@ -2305,7 +2305,7 @@ td {
     gap: 5px;
   }
   .numeric-control {
-    width: 70px;
+    width: 78px;
   }
   .format-row {
     grid-template-columns: 52px minmax(0, 1fr);
@@ -2405,7 +2405,7 @@ td {
   align-items: center;
   gap: 12px;
   color: var(--n-64);
-  font-size: 10px;
+  font-size: 11px;
 }
 .live-panel-heading label {
   display: flex;
@@ -2425,7 +2425,7 @@ td {
   background: var(--n-18);
   color: var(--n-68);
   font:
-    9px/1.2 ui-monospace,
+    11px/1.2 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 1px;
@@ -2457,7 +2457,7 @@ td {
 }
 .live-tile {
   min-width: 0;
-  padding: 5px 7px 6px;
+  padding: 5px 5px 6px;
   background: var(--n-14-3);
   border: 1px solid var(--n-20-3);
   border-radius: 3px;
@@ -2465,10 +2465,10 @@ td {
 .live-tile dt {
   overflow: hidden;
   color: var(--n-58);
+  /* A text label, not a number: the narrower UI font keeps it whole at 11 px. */
   font:
-    9px/1.3 ui-monospace,
-    SFMono-Regular,
-    monospace;
+    11px/1.3 system-ui,
+    sans-serif;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -2485,7 +2485,7 @@ td {
 .live-tile dd small {
   margin-left: 3px;
   color: var(--n-52-2);
-  font-size: 9px;
+  font-size: 11px;
 }
 .live-tile.accent {
   border-color: var(--c-cyan-50-a40);
@@ -2497,7 +2497,7 @@ td {
 .live-coverage {
   margin: 6px 0 0;
   color: var(--c-orange-65-2);
-  font-size: 10px;
+  font-size: 11px;
 }
 .live-graphs {
   padding: 6px 8px 4px 4px;
@@ -2514,7 +2514,7 @@ td {
   align-items: center;
   gap: 5px;
   color: var(--n-58);
-  font-size: 10px;
+  font-size: 11px;
 }
 .live-graphs-key i {
   width: 10px;
@@ -2561,7 +2561,7 @@ td {
   top: 9px;
   padding-top: 3px;
   transform: translateX(-50%);
-  font-size: 9px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .gradient-tick::before {
@@ -2584,7 +2584,7 @@ td {
   display: block;
   margin-top: 2px;
   color: var(--n-39);
-  font-size: 8px;
+  font-size: 11px;
   text-transform: none;
 }
 .live-side .score-pill + .x-mark {
@@ -2715,7 +2715,7 @@ td {
   padding: 0;
   list-style: none;
   font:
-    10px/1.4 ui-monospace,
+    11px/1.4 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -2753,7 +2753,7 @@ td {
   border: 1px solid var(--line);
   border-radius: 3px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
   text-transform: uppercase;
 }
@@ -2865,7 +2865,7 @@ td {
   padding: 0;
   list-style: none;
   color: var(--n-85-2);
-  font-size: 10px;
+  font-size: 11px;
 }
 /* The kind selector of a shot (FR-SES-011). */
 .shot-kind-select {
@@ -2937,12 +2937,26 @@ td {
   .view-tab {
     flex: 1 1 0;
     justify-content: center;
+    /* The narrower UI font keeps "Diagnostics" whole at 11 px in a fifth of 390 px. */
+    font-family: system-ui, sans-serif;
   }
 }
 /* Laptop (FR-UI-007): on a 768 px high screen the shot log fits beside the target. */
 @media (min-width: 1000px) and (max-height: 820px) {
   .shots-section {
     min-height: 160px;
+  }
+  /* The 11 px text floor made the tiles taller and the shot table wider; less padding keeps the shot log and its first row in view. */
+  .live-tile {
+    padding: 3px 5px 4px;
+  }
+  .live-tiles {
+    gap: 4px;
+  }
+  .live-side td,
+  .live-side th {
+    padding-right: 5px;
+    padding-left: 5px;
   }
 }
 

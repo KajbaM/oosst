@@ -21,7 +21,7 @@
   display: grid;
   gap: 7px;
   color: var(--soft);
-  font-size: 10px;
+  font-size: 11px;
 }
 .shooter-profiles .shooter-form input,
 .shooter-profiles .shooter-form select,
@@ -81,7 +81,7 @@
 .shooter-profiles .shooter-tag {
   color: var(--orange);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.7px;

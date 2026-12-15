@@ -94,7 +94,7 @@ function makePlot(
           stroke: chartColors().axis,
           grid: { show: false },
           size: 22,
-          font: '10px ui-monospace, monospace',
+          font: '11px ui-monospace, monospace',
           values: (_plot, values, _axis, _space, increment) =>
             values.map((value) =>
               value.toFixed(Math.max(0, Math.min(3, -Math.floor(Math.log10(increment))))),
@@ -103,10 +103,10 @@ function makePlot(
         {
           label: `${label} (${unit})`,
           labelSize: 14,
-          labelFont: '10px sans-serif',
+          labelFont: '11px sans-serif',
           stroke: chartColors().axis,
           size: 40,
-          font: '10px ui-monospace, monospace',
+          font: '11px ui-monospace, monospace',
           grid: { stroke: chartColors().gridFaint, width: 1 },
         },
       ],
