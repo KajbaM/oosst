@@ -4,8 +4,7 @@
   margin: 18px 0 8px;
   color: var(--soft);
   font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 650;
 }
 .network-settings .network-toggles {
   display: grid;

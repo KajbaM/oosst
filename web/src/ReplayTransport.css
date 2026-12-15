@@ -44,7 +44,7 @@
   padding: 10px;
   border: 1px solid var(--line);
   background: var(--n-12);
-  box-shadow: 0 8px 20px var(--n-00-a60);
+  box-shadow: var(--shadow-overlay);
 }
 .transport-loop-panel label {
   display: flex;

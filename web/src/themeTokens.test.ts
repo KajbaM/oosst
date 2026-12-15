@@ -46,6 +46,26 @@ describe('FR-UI-006 design tokens', () => {
     const light = block(":root[data-theme='light'] {");
     expect([...dark].filter((name) => !light.has(name))).toEqual([]);
   });
+
+  // docs/13 §12: an overlay has one shadow token, and no element glows. The
+  // light theme defines a dark shadow; the inverted `--n-00-*` tints are white there.
+  it('fr_ui_006_outer_shadows_use_the_overlay_token', () => {
+    const findings: string[] = [];
+    for (const path of styleSheets(here)) {
+      if (relative(here, path) === 'theme.css') continue;
+      readFileSync(path, 'utf8')
+        .split('\n')
+        .forEach((line, index) => {
+          const shadow = /box-shadow:\s*([^;]+);/.exec(line);
+          if (!shadow || /\binset\b|^none$|var\(--shadow-overlay(-up)?\)/.test(shadow[1].trim())) return;
+          findings.push(`${relative(here, path)}:${index + 1} ${line.trim()}`);
+        });
+    }
+    expect(findings).toEqual([]);
+    const theme = readFileSync(join(here, 'theme.css'), 'utf8');
+    const light = theme.slice(theme.indexOf(":root[data-theme='light'] {"));
+    expect(light).toMatch(/--shadow-overlay:\s*0 4px 16px hsl\(\d+ \d+% \d+% \/ 0\.\d+\);/);
+  });
 });
 
 /** WCAG relative luminance of `#rrggbb` or `hsl(h s% l%)`. */

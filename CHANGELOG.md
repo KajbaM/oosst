@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- Look of the UI (FR-UI-006): menus, popovers, dialogs and toasts have one soft shadow, also in the light theme, where they had a white shadow before. The session bar and the target stage have a solid background, the status lights do not glow, and the UI uses the system font. Headings use sentence case, and the readiness checklist and the device selects use the text size of the panels around them.
+
 ### Fixed
 
 - AppImage (NFR-INST-007): the AppDir has the PNG icon `oosst.png`, so `appimagetool` makes a valid `.DirIcon`. Before, the 0.8.5 build warned that `.DirIcon` is not valid, and a future `appimagetool` refuses to build such an AppImage.

@@ -22,7 +22,7 @@
   background: var(--n-14);
   color: var(--n-88);
   font-size: 12px;
-  box-shadow: 0 6px 18px var(--n-00-a53);
+  box-shadow: var(--shadow-overlay);
   pointer-events: auto;
   animation: toast-in 120ms ease-out;
 }
