@@ -70,7 +70,7 @@ Priority: M (Must) · Milestone: - · Ref: 19 §1 · Origin: `docs/archive/05-no
 - **THEN** the pull request cannot merge
 
 ### Requirement: NFR-MAIN-005 Spec update in the same pull request
-The spec (`openspec/specs/` and `docs/design/`) SHALL be updated in the same pull request as the behaviour change. CI SHALL fail when the settings schema and appendix A disagree, when the command permissions and `17` §3.7 disagree, when the OpenSpec specs are not valid, when the placeholder scenarios grow, and when an id in `docs/archive/` has no requirement.
+The spec (`openspec/specs/` and `docs/design/`) SHALL be updated in the same pull request as the behaviour change. CI SHALL fail when the settings schema and appendix A disagree, when the command permissions and `17` §3.7 disagree, when the OpenSpec specs are not valid and when the placeholder scenarios grow.
 
 Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
@@ -89,10 +89,6 @@ Priority: M (Must) · Milestone: - · Origin: `docs/archive/05-non-functional-re
 #### Scenario: Knowledge in one home
 - **WHEN** a pull request adds a rule, a formula or an open question
 - **THEN** it is added only in its home of the root `AGENTS.md` table, and other places link to it
-
-#### Scenario: Archived ids have a requirement
-- **WHEN** `cargo xtask ci` reads the FR and NFR ids of `docs/archive/` (`xtask/src/archive_ids.rs`, `nfr_main_005_archived_id_without_a_requirement_fails`)
-- **THEN** it fails for an id without a `### Requirement:` heading in `openspec/specs/` or in the delta spec of an open change, and an archived change does not count
 
 ### Requirement: NFR-MAIN-006 Recomputation is deterministic
 The same inputs and the same core version SHALL give identical derived data on each platform, native and WASM, following the determinism rules in `14` §1, principle 8.
