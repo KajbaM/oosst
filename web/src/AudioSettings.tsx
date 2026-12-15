@@ -202,7 +202,6 @@ export default function AudioSettings() {
           <Volume2 size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('audio.stationInput')}</span>
           <h2>{t('audio.microphoneLevel')}</h2>
           <EquipmentNote />
         </div>

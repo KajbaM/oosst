@@ -266,7 +266,6 @@ export default function ShotCorrection({
           >
             <div className="dialog-heading">
               <div>
-                <span className="eyebrow">{t('correction.calibration')}</span>
                 <h2>{t('correction.applyShotCorrection')}</h2>
               </div>
             </div>

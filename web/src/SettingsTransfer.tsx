@@ -87,7 +87,6 @@ export default function SettingsTransfer() {
           <FileJson size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('settingsFile.eyebrow')}</span>
           <h2>{t('settingsFile.title')}</h2>
         </div>
       </div>

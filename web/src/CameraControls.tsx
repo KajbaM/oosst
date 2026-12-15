@@ -243,7 +243,6 @@ export default function CameraControls({
           <SlidersHorizontal size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('camera.liveReadBack')}</span>
           <h2>{t('camera.cameraControls')}</h2>
           <EquipmentNote />
         </div>

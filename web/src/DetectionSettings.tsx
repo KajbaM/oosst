@@ -224,7 +224,6 @@ export default function DetectionSettings({
           <Cpu size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('detection.accuracyVsCpu')}</span>
           <h2>{t('detection.detectionMethods')}</h2>
           <EquipmentNote />
         </div>

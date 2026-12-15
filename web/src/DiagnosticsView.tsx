@@ -142,7 +142,6 @@ export default function DiagnosticsView({
     <main className="settings-page diagnostics-page">
       <header className="settings-page-heading">
         <div>
-          <span className="eyebrow">{t('diagnostics.stationHealth')}</span>
           <h1>{t('diagnostics.title')}</h1>
           <p>{t('diagnostics.liveCountersStationRefreshed')}</p>
         </div>

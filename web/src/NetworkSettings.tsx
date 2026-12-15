@@ -220,7 +220,6 @@ export default function NetworkSettings() {
           <Network size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('network.eyebrow')}</span>
           <h2>{t('network.title')}</h2>
         </div>
       </div>

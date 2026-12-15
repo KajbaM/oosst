@@ -6,7 +6,7 @@
 
 ## 2. Eyebrow labels
 
-- [ ] 2.1 Remove the eyebrow labels that repeat their heading (`shooters.eyebrow`, `presets.eyebrow` and the others), with their i18n keys and tests. Keep a label that gives information, for example `live.lastShot0Shot`. Verify: `cargo xtask web` and the e2e suite pass.
+- [x] 2.1 Remove the 24 eyebrow labels that only name a category or repeat their heading, with their i18n keys. Keep the 5 labels that give information: the camera back end (`docs/14` §8.2), the mode and status of a History session, `live.lastShot0Shot`, `sim.eyebrow` and `session.endSessionCaps`. Verify: `cargo xtask web` and the e2e suite pass.
 
 ## 3. Text size floor
 

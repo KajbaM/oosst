@@ -59,7 +59,6 @@ export default function TraceSettings() {
           <SlidersHorizontal size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('trace.traceRestart')}</span>
           <h2>{t('trace.traceBehavior')}</h2>
         </div>
       </div>

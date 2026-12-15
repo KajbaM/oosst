@@ -1423,7 +1423,6 @@ export default function App() {
               >
                 <div className="dialog-heading">
                   <div>
-                    <span className="eyebrow">{t('app.sessionSetup')}</span>
                     <h2>{t('app.newSession')}</h2>
                   </div>
                   <button
