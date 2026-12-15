@@ -28,7 +28,7 @@
   align-items: center;
   gap: 6px;
   color: var(--n-64);
-  font-size: 10px;
+  font-size: 11px;
 }
 .x-badge {
   padding: 1px 4px;
@@ -36,7 +36,7 @@
   background: var(--c-amber-50);
   color: var(--n-10-2);
   font-weight: 800;
-  font-size: 10px;
+  font-size: 11px;
 }
 .last-shot-direction {
   display: inline-flex;
@@ -58,7 +58,7 @@
 .series-totals dt {
   color: var(--n-58);
   font:
-    8px/1.2 ui-monospace,
+    11px/1.2 ui-monospace,
     SFMono-Regular,
     monospace;
 }
@@ -82,7 +82,7 @@
 .series-title,
 .series-count {
   color: var(--n-64);
-  font-size: 10px;
+  font-size: 11px;
 }
 .series-dots {
   display: inline-flex;

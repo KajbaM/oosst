@@ -34,7 +34,7 @@
 .settings-band .library-tag {
   color: var(--orange);
   font:
-    8px/1 ui-monospace,
+    11px/1 ui-monospace,
     SFMono-Regular,
     monospace;
   letter-spacing: 0.7px;
@@ -83,7 +83,7 @@
   display: grid;
   gap: 7px;
   color: var(--soft);
-  font-size: 10px;
+  font-size: 11px;
 }
 .settings-band .library-form input {
   width: 100%;
@@ -168,7 +168,7 @@
   display: grid;
   gap: 5px;
   color: var(--soft);
-  font-size: 10px;
+  font-size: 11px;
 }
 .settings-band .preset-check label {
   grid-template-columns: auto 1fr;

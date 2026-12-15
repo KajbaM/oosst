@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Text size (FR-UI-006): no text of the UI is smaller than 11 px. Before, labels, units and chart axes used 7 px to 10 px. The labels of the live metric tiles use the UI font, so that they stay whole.
 - Look of the UI (FR-UI-006): menus, popovers, dialogs and toasts have one soft shadow, also in the light theme, where they had a white shadow before. The session bar and the target stage have a solid background, the status lights do not glow, and the UI uses the system font. Headings use sentence case, and the readiness checklist and the device selects use the text size of the panels around them.
 
 ### Fixed

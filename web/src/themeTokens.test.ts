@@ -66,6 +66,35 @@ describe('FR-UI-006 design tokens', () => {
     const light = theme.slice(theme.indexOf(":root[data-theme='light'] {"));
     expect(light).toMatch(/--shadow-overlay:\s*0 4px 16px hsl\(\d+ \d+% \d+% \/ 0\.\d+\);/);
   });
+
+  // docs/13 §12 (owner decision 2026-12-15, `ui-no-slop` 3.1): no text is smaller than 11 px.
+  it('fr_ui_006_no_text_smaller_than_11_px', () => {
+    const findings: string[] = [];
+    const sizes = (value: string) =>
+      [...value.matchAll(/(?<![\w.-])(\d+(?:\.\d+)?)px(?=\s*\/|\s+[A-Za-z'"]|\s*$)/g)].map((m) =>
+        Number(m[1]),
+      );
+    for (const path of styleSheets(here)) {
+      const css = readFileSync(path, 'utf8');
+      for (const match of css.matchAll(/(?<![\w-])font(-size)?:\s*([^;{}]+);/g)) {
+        const value = match[1] ? match[2].trim() : match[2];
+        const small = (match[1] ? sizes(value.replace(/^(\d+(?:\.\d+)?px)$/, '$1 x')) : sizes(value)).filter(
+          (size) => size < 11,
+        );
+        if (small.length) findings.push(`${relative(here, path)}: ${match[0].replace(/\s+/g, ' ')}`);
+      }
+    }
+    for (const file of ['LiveGraphs.tsx', 'targetRenderer.ts', 'TimelineLanes.tsx']) {
+      const code = readFileSync(join(here, file), 'utf8');
+      for (const match of code.matchAll(/\b(?:font|labelFont)\s*[:=]\s*['`](\d+)px/g)) {
+        if (Number(match[1]) < 11) findings.push(`${file}: ${match[0]}`);
+      }
+      for (const match of code.matchAll(/\?\s*(\d+)\s*:\s*(\d+)\s*\}px/g)) {
+        if (Math.min(Number(match[1]), Number(match[2])) < 11) findings.push(`${file}: ${match[0]}`);
+      }
+    }
+    expect(findings).toEqual([]);
+  });
 });
 
 /** WCAG relative luminance of `#rrggbb` or `hsl(h s% l%)`. */
