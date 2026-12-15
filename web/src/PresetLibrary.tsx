@@ -139,7 +139,6 @@ export default function PresetLibrary() {
           <ListChecks size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('presets.eyebrow')}</span>
           <h2>{t('presets.title')}</h2>
         </div>
         <label className={`button button-secondary library-import${busy ? ' disabled' : ''}`}>

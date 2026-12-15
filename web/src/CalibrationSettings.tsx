@@ -104,7 +104,6 @@ export default function CalibrationSettings({
           <RotateCw size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('calibration.eyebrow')}</span>
           <h2 id="calibration-title">{t('calibration.title')}</h2>
         </div>
         <HelpLink page="calibration" label={t('help.calibration')} />

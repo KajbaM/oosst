@@ -128,7 +128,6 @@ export default function EquipmentProfiles() {
           <Wrench size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('equipment.eyebrow')}</span>
           <h2>{t('equipment.title')}</h2>
         </div>
         <button

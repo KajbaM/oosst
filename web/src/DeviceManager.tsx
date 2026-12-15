@@ -54,7 +54,6 @@ export default function DeviceManager() {
           <Cpu size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('devices.eyebrow')}</span>
           <h2 id="devices-title">{t('devices.title')}</h2>
         </div>
         <button type="button" className="button button-secondary" onClick={() => void load()}>

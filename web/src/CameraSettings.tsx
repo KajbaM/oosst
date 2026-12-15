@@ -510,7 +510,6 @@ export default function CameraSettings({
       >
         <header className="settings-page-heading">
           <div>
-            <span className="eyebrow">{t('settings.nav.eyebrow')}</span>
             <h1>{t(`settings.nav.${group}`)}</h1>
             <p>{t(`settings.nav.${group}.help`)}</p>
           </div>
@@ -578,7 +577,6 @@ export default function CameraSettings({
               <Camera size={17} />
             </span>
             <div>
-              <span className="eyebrow">{t('camera.liveInput')}</span>
               <h2>{t('camera.cameraPreview')}</h2>
             </div>
             <label className="detection-threshold">
@@ -804,7 +802,6 @@ export default function CameraSettings({
                     <Camera size={17} />
                   </span>
                   <div>
-                    <span className="eyebrow">{t('camera.driverEnumeration')}</span>
                     <h2>{t('camera.captureMode')}</h2>
                   </div>
                   <button

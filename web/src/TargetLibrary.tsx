@@ -163,7 +163,6 @@ export default function TargetLibrary() {
           <TargetIcon size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('targets.eyebrow')}</span>
           <h2>{t('targets.title')}</h2>
         </div>
         <label className={`button button-secondary library-import${busy ? ' disabled' : ''}`}>

@@ -107,7 +107,6 @@ export default function ShooterProfiles() {
           <Users size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('shooters.eyebrow')}</span>
           <h2>{t('shooters.title')}</h2>
         </div>
         <label className="shooter-archived-toggle">

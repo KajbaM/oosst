@@ -15,7 +15,6 @@ export default function ScoringMetricsSettings() {
           <Gauge size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('settings.scoringMetrics.eyebrow')}</span>
           <h2 id="scoring-metrics-title">{t('settings.scoringMetrics.title')}</h2>
           <p>{t('settings.scoringMetrics.help')}</p>
         </div>

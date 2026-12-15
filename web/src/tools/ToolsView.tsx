@@ -93,7 +93,6 @@ export default function ToolsView({
     <main className="settings-page tools-page">
       <header className="settings-page-heading">
         <div>
-          <span className="eyebrow">{t('tools.eyebrow')}</span>
           <h1>{t('tools.title')}</h1>
           <p>{t('tools.subtitle')}</p>
         </div>

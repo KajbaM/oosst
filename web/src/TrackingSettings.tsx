@@ -230,7 +230,6 @@ export default function TrackingSettings() {
           <Crosshair size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('tracking.tolerances')}</span>
           <h2>{t('tracking.trackingDetection')}</h2>
           <EquipmentNote />
         </div>

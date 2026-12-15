@@ -573,7 +573,6 @@ export default function HistoryView({
     <main className="history-page">
       <header className="history-heading">
         <div>
-          <span className="eyebrow">{t('history.trainingLibrary')}</span>
           <h1>{t('history.sessionHistory')}</h1>
         </div>
         <div className="history-heading-actions">

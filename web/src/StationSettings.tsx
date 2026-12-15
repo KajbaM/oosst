@@ -31,7 +31,6 @@ export default function StationSettings() {
           <Server size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('settings.station.eyebrow')}</span>
           <h2 id="station-settings-title">{t('settings.station.title')}</h2>
         </div>
       </div>

@@ -79,7 +79,6 @@ export default function DataSettings() {
           <Archive size={17} />
         </span>
         <div>
-          <span className="eyebrow">{t('data.eyebrow')}</span>
           <h2>{t('data.title')}</h2>
         </div>
         <button
