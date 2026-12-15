@@ -4,6 +4,7 @@
 
 - `oosst.desktop`: the application menu entry (deb and AppImage).
 - `oosst.svg`: the application icon, the mark of the top bar of the station UI. `web/public/favicon.svg` is the same file (a test checks it).
+- `oosst.png`: the same mark as a 256 × 256 PNG, for the AppImage (`appimagetool` makes `.DirIcon` from it). It is the 256 × 256 image of `packaging/windows/oosst.ico` (a test checks it).
 - `AppRun`: the AppImage entry point.
 - `copyright`: the Debian copyright file.
 
