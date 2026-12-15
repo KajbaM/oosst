@@ -1,6 +1,6 @@
 # Calibrate the camera to the target
 
-The calibration tells OOSST how the camera image relates to the target: which way is up, the scale, the tilt of the camera, the delay between sound and image, and where your shots really land. The calibration wizard measures these values step by step.
+The calibration relates the camera image to the target. It finds which way is up, the scale and the tilt of the camera. It also finds the delay between sound and image, and where your shots land. The calibration wizard measures these values step by step.
 
 ## Before you start
 
@@ -19,7 +19,7 @@ The calibration tells OOSST how the camera image relates to the target: which wa
 8. **MPI zero:** aim at the centre and fire the calibration shots. The wizard moves the zero so that the mean point of impact is at the centre. Click **Accept**.
 9. Click **Close wizard**.
 
-If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can go back to an earlier version later.
+If a step fails, click **Do the step again**. To go to the next step without a result, click **Skip step**. Each accepted step stores a new calibration version, so you can return to an earlier version later.
 
 To see the versions, use **Calibration profile** in the **Calibration** group. It shows the current values (scale, zero, roll, A/V offset) and the version history. Click a version to see what changed against the version before it.
 

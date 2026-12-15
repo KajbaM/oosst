@@ -14,8 +14,8 @@
 
 ## 4. Texts
 
-- [ ] 4.1 Review `web/src/i18n.ts` with the `unslop` rules. Verify: `cargo xtask web` passes.
-- [ ] 4.2 Review `docs/user/` and `README.md` with the `unslop` rules, and make the user-guide screenshots again (`DOCS_SCREENSHOTS=1`). Verify: `cargo xtask links` passes.
+- [x] 4.1 Review `web/src/i18n.ts` with the `unslop` rules. Verify: `cargo xtask web` passes.
+- [x] 4.2 Review `docs/user/` and `README.md` with the `unslop` rules, and make the user-guide screenshots again (`DOCS_SCREENSHOTS=1`). Verify: `cargo xtask links` passes.
 
 ## 5. Close
 

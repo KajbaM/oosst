@@ -1,8 +1,8 @@
 # Install OOSST on Windows (experimental)
 
-The Windows build of OOSST is experimental. It works with a USB camera and a microphone, or with a simulated camera and microphone. We test it less than the Linux build. Tell us about problems: see [FAQ](../faq.md).
+The Windows build of OOSST is experimental. It works with a USB camera and a microphone, or with a simulated camera and microphone. We test it less than the Linux build. Tell us about problems. See the [FAQ](../faq.md).
 
-> OOSST 0.8.5 is the first release with the msi and with cameras and microphones on Windows. We tested it in Windows 10 and Windows 11 virtual machines with one USB camera. A test on real Windows hardware is not done yet. OOSST 0.8.0 had only the zip, and the zip worked only with the simulator.
+> OOSST 0.8.5 is the first release with the msi and with cameras and microphones on Windows. We tested it in Windows 10 and Windows 11 virtual machines with one USB camera. We did not test OOSST on real Windows hardware yet. OOSST 0.8.0 had only the zip, and the zip worked only with the simulator.
 
 ## Before you start
 
@@ -40,7 +40,7 @@ Windows can block the camera and the microphone for desktop programs. Then OOSST
 
 ## Allow LAN access
 
-A tablet or a phone can open OOSST when you turn on **LAN access** (see [Coach view on a tablet](../use/coach-view.md)). Windows Defender Firewall must allow `oosst-station.exe` on private networks. Else the tablet cannot connect, and the tablet does not find OOSST by its `.local` name (mDNS).
+A tablet or a phone can open OOSST when you turn on **LAN access** (see [Coach view on a tablet](../use/coach-view.md)). Windows Defender Firewall must allow `oosst-station.exe` on private networks. If the firewall does not allow it, the tablet cannot connect, and the tablet does not find OOSST by its `.local` name (mDNS).
 
 When OOSST starts with LAN access on for the first time, Windows can show a firewall prompt. The text of the prompt depends on the Windows version:
 
@@ -58,7 +58,7 @@ To allow OOSST later:
    - The second command adds a rule that allows OOSST on private networks. It shows "Ok.".
 4. Make sure that Windows uses the network as a private network. Open Windows **Settings**, then **Network & internet**, then **Wi-Fi** or **Ethernet**, then your network. Set **Network profile type** to **Private network**. Windows can ask for an administrator password.
 
-Use the path from the note. Do not type `%LOCALAPPDATA%` in the Command Prompt of an administrator: if the administrator is another user, that folder is not your folder.
+Use the path from the note. Do not type `%LOCALAPPDATA%` in the Command Prompt of an administrator. If the administrator is another user, that folder is not your folder.
 
 The msi installs OOSST for your user only, without administrator rights. Thus the msi cannot add the firewall rule.
 
@@ -73,9 +73,9 @@ While OOSST runs, an icon in the notification area of the taskbar shows its stat
 | Two amber bars | The session is paused. |
 | Orange triangle | The camera is lost. |
 
-Windows can hide a new icon: then click the arrow **^** in the notification area to see it. To keep it visible, drag it from there to the taskbar.
+Windows can hide a new icon. Then click the arrow **^** in the notification area to see it. To keep it visible, drag it from there to the taskbar.
 
-Click the icon to open OOSST in the browser. Right-click the icon for the menu: **Open UI** and **Quit**. **Quit** stops OOSST and saves the open session. Closing the console window also stops OOSST.
+Click the icon to open OOSST in the browser. Right-click the icon for the menu: **Open UI** and **Quit**. **Quit** stops OOSST and saves the open session. When you close the console window, OOSST also stops.
 
 ## Where OOSST keeps your data
 

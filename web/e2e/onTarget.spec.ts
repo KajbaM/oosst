@@ -42,7 +42,7 @@ test('FR-LIVE-008 on-target glow and running aiming time', async ({ page }) => {
   await expect(canvas).toHaveAttribute('data-on-target', 'true');
   // The running aiming time counts the trace in the aiming zone.
   const aiming = page
-    .getByRole('region', { name: 'Live control window metrics' })
+    .getByRole('region', { name: 'Live control time metrics' })
     .locator('[data-metric="time"]');
   await expect(aiming).not.toHaveText(/^—/);
   const first = Number.parseFloat((await aiming.textContent()) ?? '');

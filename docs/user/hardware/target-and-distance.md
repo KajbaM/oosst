@@ -5,8 +5,9 @@ You can train at the official distance with the official target, or at a shorter
 ## Reduced distance
 
 1. Open **Tools**, then **Reduced distance**.
-2. Select the discipline and enter your training distance and your eye offset (eye to muzzle).
-3. The tool gives the print scale and the height of the target centre, so that the line of sight has the same angle as on the range.
+2. Select the discipline.
+3. Enter your training distance and your eye offset (eye to muzzle).
+4. The tool gives the print scale and the height of the target centre. With these values, the line of sight has the same angle as on the range.
 
 ## Print the target
 

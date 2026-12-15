@@ -31,7 +31,7 @@ The score tells you where the shot went. The metrics tell you why. They show how
 | Where | What you see |
 |---|---|
 | Live view, last shot | **T**, **10.0**, **S1** and **DA** of the last shot. |
-| Live view, control time cards | **10.0**, **10a0**, **10.5**, **Speed**, **S2**, **L**, **Hold radius**, **AAP→center**, **AAP→shot** and **Aiming T**. Before the shot, the cards show **LIVE**: the values as if you fire now. After the shot, the cards show **AT SHOT**: the values stop at the shot. **Control time** sets the control time of the cards. |
+| Live view, control time cards | **10.0**, **10a0**, **10.5**, **Speed**, **S2**, **L**, **Hold radius**, **AAP to centre**, **AAP to shot** and **Aiming T**. Before the shot, the cards show **LIVE**: the values as if you fire now. After the shot, the cards show **AT SHOT**: the values stop at the shot. **Control time** sets the control time of the cards. |
 | Shot table | One column for each metric that you select with the column button. The header shows the short name. Put the mouse pointer on the header to see the full name. The default metric columns are **T**, **10.0**, **10a0**, **S1**, **S2** and **DA**. |
 | History, **Metrics & graphs** | **Control window** shows the metrics of the session with a different control time. **Visible shot metrics** selects the metrics of **Selected shot metrics**. |
 | **Statistics** | **Session info**, **Metric averages** (mean ± SD, minimum to maximum, number of shots), the trend chart and the series table. |
@@ -117,7 +117,7 @@ The ring width is the distance between two ring lines. On the decimal scale, the
 
 ## Settings for the metrics
 
-The settings are in **Settings** → **Scoring and display** → **Metrics**. A change applies to the next session and to a recompute of a saved session in History.
+The settings are in Settings → **Scoring and display** → **Metrics**. A change applies to the next session. It also applies to a saved session when you calculate it again in History.
 
 | Setting | Default | Range | What it changes |
 |---|---|---|---|
@@ -125,12 +125,12 @@ The settings are in **Settings** → **Scoring and display** → **Metrics**. A 
 | **S2 window (ms)** | 250 | 50 to 1000 | The window of **S2 speed**, **L250 path** and **S2 coverage**. |
 | **Aiming zone for the aiming time** | **Target card** | **Target card**, **Scoring area**, **Two times the black**, **Whole episode** | Where the **Aiming time** starts. |
 | **Absolute-ten centre (10a)** | **MPI of the session** | See the table above. | The centre of **10a0 hold** and **10a5 hold**. |
-| **DA distance** | **Centre to shot** | **Centre to shot**, **Average aiming point to shot**, **MPI to shot** | What **Distance to center** (DA) measures. |
+| **DA distance** | **Centre to shot** | **Centre to shot**, **Average aiming point to shot**, **MPI to shot** | What **Distance to centre** (DA) measures. |
 | **Speed smoothing (ms)** | 20 | 0 to 100 | The smoothing of the speeds and the path lengths. |
 | **Follow-through window (ms)** | 500 | 100 to 1500 | The window of **Follow-through speed** and **Follow-through return**. |
 | **Release quality weights (experimental score)** | See **Release quality** below. | Not limited | The weights of **Release quality**. |
 
-In **Settings** → **Scoring and display**, two settings of the form **Trace recording** also change the metrics:
+In Settings → **Scoring and display**, two settings of the form **Trace recording** also change the metrics:
 
 - **Gap that ends an aiming episode (ms)** (default 1500 ms) changes where the **Aiming time** starts.
 - **Follow-through after the shot (ms)** (default 1500 ms) sets how much of the trace OOSST records after the shot. Keep it longer than the **Follow-through window (ms)**.
@@ -146,7 +146,7 @@ Full formulas: [design document, section 2.1](https://github.com/KajbaM/oosst/bl
 
 ### Aiming time
 
-*Calculation.* OOSST goes back from the shot time along the trace. It finds where the last continuous stay of the aim in the aiming zone started. The aiming time is the time from that point to the shot. A gap in the trace that is shorter than **Gap that ends an aiming episode (ms)** does not stop the stay.
+*Calculation.* OOSST examines the trace backward from the shot time. It finds where the last continuous stay of the aim in the aiming zone started. The aiming time is the time from that point to the shot. A gap in the trace that is shorter than **Gap that ends an aiming episode (ms)** does not stop the stay.
 
 The setting **Aiming zone for the aiming time** selects the zone:
 
@@ -161,7 +161,7 @@ The setting **Aiming zone for the aiming time** selects the zone:
 
 ### Shot interval
 
-*Calculation.* The time from the previous shot to this shot. The previous shot is the latest earlier shot that counts in the results. Deleted, excluded, rejected and calibration shots are not used as the previous shot. The first shot has no value.
+*Calculation.* The time from the previous shot to this shot. The previous shot is the latest earlier shot that counts in the results. OOSST does not use deleted, excluded, rejected and calibration shots as the previous shot. The first shot has no value.
 
 *Values.* The interval shows your rhythm. Equal intervals show a constant routine.
 
@@ -227,7 +227,7 @@ Full formulas: [design document, section 1](https://github.com/KajbaM/oosst/blob
 
 *Calculation.* The length of the path of the aim point in the last 1000 ms before the shot, divided by the covered time. The window is always 1000 ms. The control time does not change it.
 
-*Values.* Lower is better: the aim moved less. A still aim gives 0 mm/s. For example, an aim that moves on a circle with a radius of 1 mm, one time each second, gives 6.3 mm/s.
+*Values.* Lower is better. A lower value means that the aim moved less. A still aim gives 0 mm/s. For example, an aim that moves on a circle with a radius of 1 mm, one time each second, gives 6.3 mm/s.
 
 *Use in training.* S1 shows how steady you were in the last second. Compare it between sessions, positions and guns. The Live view card **Speed** shows the mean speed over the control time. With the default control time of 1000 ms, **Speed** and **S1** are the same value.
 
@@ -235,7 +235,7 @@ Full formulas: [design document, section 1](https://github.com/KajbaM/oosst/blob
 
 *Calculation.* As **S1 speed**, but over the S2 window: the last 250 ms before the shot by default (**S2 window (ms)**).
 
-*Values.* Lower is better. When S2 is much higher than S1, the aim moved faster just before the shot. This can show a movement at the release.
+*Values.* Lower is better. When S2 is much higher than S1, the aim moved faster immediately before the shot. This can show a movement at the release.
 
 *Use in training.* Compare S2 with S1. Train a trigger release that does not make S2 higher than S1.
 
@@ -269,14 +269,14 @@ Full formulas: [design document, section 2.3](https://github.com/KajbaM/oosst/bl
 
 | Name in OOSST | Column | Id | Unit | Window |
 |---|---|---|---|---|
-| **Distance to center** | **DA** | `da_mm` | mm | Shot point |
+| **Distance to centre** | **DA** | `da_mm` | mm | Shot point |
 | **Shot direction** | **D** | `dir_deg` | deg | Shot point |
 | **AAP x** | **AAPx** | `aap_x_mm` | mm | Control time |
 | **AAP y** | **AAPy** | `aap_y_mm` | mm | Control time |
 | **AAP to shot** | **AAPd** | `aap_dev_mm` | mm | Control time and shot point |
-| **AAP to center** | **AAPc** | `aap_off_mm` | mm | Control time |
+| **AAP to centre** | **AAPc** | `aap_off_mm` | mm | Control time |
 
-### Distance to center (DA)
+### Distance to centre (DA)
 
 *Calculation.* By default, the distance from the target centre to the shot point. The setting **DA distance** changes what DA measures:
 
@@ -284,7 +284,7 @@ Full formulas: [design document, section 2.3](https://github.com/KajbaM/oosst/bl
 - **Average aiming point to shot**: from the AAP to the shot point. This is the same value as **AAP to shot**.
 - **MPI to shot**: from the MPI of the group of shot kinds to the shot point.
 
-OOSST shows the name **Distance to center** for all three options.
+OOSST shows the name **Distance to centre** for all three options.
 
 *Values.* Lower is better. With the default option, DA gives the same information as the score, but in mm.
 
@@ -296,7 +296,7 @@ OOSST shows the name **Distance to center** for all three options.
 
 *Values.* There is no good or bad value. The directions of many shots can show a pattern.
 
-*Use in training.* When many low shots have the same direction, look for a cause that moves the shot to that side. For example, examine the grip and the movement of the trigger finger.
+*Use in training.* When many low shots have the same direction, find the cause that moves the shot to that side. For example, examine the grip and the movement of the trigger finger.
 
 ### AAP x and AAP y
 
@@ -314,16 +314,16 @@ OOSST shows the name **Distance to center** for all three options.
 
 *Use in training.* When **AAP to shot** is often large, train the trigger release in dry fire. Keep the aim still during the release. Also look at the release metrics.
 
-### AAP to center (AAPc)
+### AAP to centre (AAPc)
 
 *Calculation.* The distance from the AAP to the target centre.
 
 *Values.* Lower is better. It shows how accurately you aimed, without the effect of the release.
 
-*Use in training.* Compare **AAP to center** with **AAP to shot**:
+*Use in training.* Compare **AAP to centre** with **AAP to shot**:
 
-- **AAP to center** large and **AAP to shot** small: the shot goes where you hold, but you hold away from the centre. Correct your sight picture or the zero.
-- **AAP to center** small and **AAP to shot** large: you aim well, and the cause is the release.
+- **AAP to centre** large and **AAP to shot** small: the shot goes where you hold, but you hold away from the centre. Correct your sight picture or the zero.
+- **AAP to centre** small and **AAP to shot** large: you aim well, and the cause is the release.
 
 ## Hold stability
 
@@ -379,7 +379,7 @@ All these values use the control time and the AAP of the shot. The shot table, H
 
 *Values.* There is no good or bad value. The angle shows the main direction of your movement. When the ellipse is almost a circle, the angle has little meaning.
 
-*Use in training.* The same angle on many shots shows a constant direction of movement. Look for its cause in your position.
+*Use in training.* The same angle on many shots shows a constant direction of movement. Find its cause in your position.
 
 ### Hold ratio
 
@@ -401,7 +401,7 @@ All these values use the control time and the AAP of the shot. The shot table, H
 
 *Calculation.* OOSST calculates the mean distance of the aim from the AAP in two parts of the trace: from 3000 ms to 1500 ms before the shot, and in the last 1500 ms. **Settling** is the first mean distance divided by the second. The window is always 3000 ms. The control time does not change it. When one of the two parts has no camera samples, there is no value.
 
-*Values.* Above 1, your hold became smaller before the shot. This is good. Below 1, your hold became larger before the shot: you possibly held too long. For example, a hold radius of 2 mm and then 1 mm gives 2.0.
+*Values.* Above 1, your hold became smaller before the shot. This is good. Below 1, your hold became larger before the shot. Possibly, you held too long. For example, a hold radius of 2 mm and then 1 mm gives 2.0.
 
 *Use in training.* When **Settling** is often below 1, fire earlier, or lower the gun and start again. Compare it with **Aiming time**.
 
@@ -437,7 +437,7 @@ A sample interval is the time between two camera images that follow each other. 
 
 *Values.* Near 0 is better. A large value, positive or negative, can show a flinch: a sudden movement immediately before the shot.
 
-*Use in training.* When you often see large values, replay these shots and look at the trace just before the shot. Train a smooth trigger pull in dry fire.
+*Use in training.* When you often see large values, replay these shots and look at the trace immediately before the shot. Train a smooth trigger pull in dry fire.
 
 ### Release direction
 
@@ -451,7 +451,7 @@ A sample interval is the time between two camera images that follow each other. 
 
 *Calculation.* 1 when the aim moved toward the AAP at the shot. 0 when it did not.
 
-*Values.* 1 is better: the aim moved to your hold area at the release. In **Metric averages**, the mean of this value is the part of the shots with an inward movement. For example, 0.7 means 70 % of the shots.
+*Values.* 1 is better. It means that the aim moved to your hold area at the release. In **Metric averages**, the mean of this value is the part of the shots with an inward movement. For example, 0.7 means 70 % of the shots.
 
 *Use in training.* A low mean shows that you often fire while the aim moves away from the centre of your hold.
 
@@ -461,7 +461,7 @@ A sample interval is the time between two camera images that follow each other. 
 
 *Values.* There is no single good value. A short time means that you fired immediately after the aim changed its direction.
 
-*Use in training.* Look for a pattern. When you often fire immediately after a change of direction, you possibly fire when the aim returns to the centre. Then train a release that does not wait for a good moment.
+*Use in training.* Examine the values for a pattern. When you often fire immediately after a change of direction, you possibly fire when the aim returns to the centre. Then train a release that does not wait for a good moment.
 
 ### Coordination slope
 
@@ -475,7 +475,7 @@ A sample interval is the time between two camera images that follow each other. 
 
 *Calculation.* OOSST calculates the score of the aim point at different times near the shot. The times are from 1000 ms before the shot to 100 ms after the shot, in steps of 10 ms. The result is the shift curve. **Shift best time** is the time with the best score. **Shift best score** is that score in tenths: 109 is 10.9. When two times have the same score, OOSST uses the time nearer to the shot.
 
-*Values.* A **Shift best time** near 0 ms is good: you fired at the best moment. A negative value means that the aim was better before the shot. When the best score is much higher than your score, and the best time is a little before the shot, your release was late.
+*Values.* A **Shift best time** near 0 ms is good. It means that you fired at the best moment. A negative value means that the aim was better before the shot. When the best score is much higher than your score, and the best time is a little before the shot, your release was late.
 
 *Use in training.* The **Shift** scope graph shows the mean score of the aim point against the time shift. When the curve is higher before 0 ms, train to release without delay when the aim is good.
 
@@ -549,28 +549,28 @@ These values are not in the shot table or in the **Shots (CSV)** export. Thus th
 | **Mean radius (mm)** | `mr` | mm | The mean distance of the shots from the MPI. | The size of the group. One bad shot changes it less. Lower is better. |
 | **R50 (mm)** | `r50` | mm | The median distance of the shots from the MPI: half of the shots are nearer to the MPI. | The size of the group without the effect of a few bad shots. Lower is better. |
 | **SD x / y / radial (mm)** | `sd_x`, `sd_y`, `sd_r` | mm | The SD of the x positions and of the y positions. The radial SD is the square root of (SD x² + SD y²). | When SD x is larger, the group is wider than high. |
-| **Group circle radius (mm)** | `mec_r` | mm | The radius of the smallest circle that contains the centres of all shots. The target draws this circle larger by the radius of the pellet or bullet. | The size of the group. Lower is better. |
+| **Enclosing circle radius (mm)** | `mec_r` | mm | The radius of the smallest circle that contains the centres of all shots. The target draws this circle larger by the radius of the pellet or bullet. | The size of the group. Lower is better. |
 | **Elliptical factor (shots)** | `ef_shots` | none | The width of the group divided by its height. | Above 1, the group is wider than high. Below 1, it is higher than wide. |
 | **Elliptical factor (traces)** | `ef_trace` | none | The SD of the horizontal aim movement divided by the SD of the vertical aim movement, over the control times of all shots. | Above 1, you move more from side to side than up and down. |
-| **Stability of aiming (mm)** | `aim_stability` | mm | The extreme spread of the AAPs of the shots. | How much your hold position changes from shot to shot. Lower is better. |
-| **Accuracy of aiming (mm)** | `aim_accuracy` | mm | The distance of the mean AAP from the target centre. | How well you aim at the centre. Lower is better. |
+| **Aim stability (mm)** | `aim_stability` | mm | The extreme spread of the AAPs of the shots. | How much your hold position changes from shot to shot. Lower is better. |
+| **Aim accuracy (mm)** | `aim_accuracy` | mm | The distance of the mean AAP from the target centre. | How well you aim at the centre. Lower is better. |
 | **Shooting time** | `duration_s` | s | The time from the first shot to the last shot. | |
 | **Average time per shot** | `avg_time_per_shot_s` | s | The shooting time divided by the number of shots minus 1. | Your pace. |
 | **Interval stability** | `interval_stability_pct` | % | 100 × (1 − SD of the shot intervals / mean shot interval). The value is not less than 0. | 100 % is a fully constant rhythm. |
 
-The tiles under **Session info** show some of these values with shorter names. **Aim stability** is **Stability of aiming**. **Aim accuracy** is **Accuracy of aiming**. **Elliptical factor (trace)** is **Elliptical factor (traces)**.
+The tiles under **Session info** show some of these values with shorter names. **Aim stability** is **Aim stability (mm)**. **Aim accuracy** is **Aim accuracy (mm)**. **Elliptical factor (trace)** is **Elliptical factor (traces)**.
 
 **Metric averages** shows the values of each metric of this page: the mean ± SD, the minimum to the maximum, and the number of shots with a value.
 
 *Use in training.*
 
 - Compare the **Mean radius** of the group with the **Hold mean radius** of the shots. When the group is much larger than the hold, the release moves the shots.
-- Compare **Accuracy of aiming** with the **MPI offset and direction**. Your aim can be near the centre while the MPI is not. Then the release moves the shots to one side, or the zero is not correct.
-- When **Stability of aiming** is large, your hold position changes from shot to shot. Train a constant sight picture and position.
+- Compare **Aim accuracy** with the **MPI offset and direction**. Your aim can be near the centre while the MPI is not. Then the release moves the shots to one side, or the zero is not correct.
+- When **Aim stability** is large, your hold position changes from shot to shot. Train a constant sight picture and position.
 
 ## Holds without a shot
 
-When you aim and do not fire, OOSST can store the hold as a non-shot episode (**Store episodes without a shot**). A hold that is shorter than **Shortest stored episode without a shot (ms)** (default 2000 ms) is not stored. History shows these holds in **Non-shot episodes**: **Duration**, **Hold radius** (the **Hold mean radius**), **Hold ratio** and **Sway frequency**. The values use the last part of the hold, with the length of the control time. Full formulas: [design document, section 3.4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#34-non-shot-episodes-holds-without-a-shot).
+When you aim and do not fire, OOSST can store the hold as a non-shot episode (**Store episodes without a shot**). OOSST does not store a hold that is shorter than **Shortest stored episode without a shot (ms)** (default 2000 ms). History shows these holds in **Non-shot episodes**: **Duration**, **Hold radius** (the **Hold mean radius**), **Hold ratio** and **Sway frequency**. The values use the last part of the hold, with the length of the control time. Full formulas: [design document, section 3.4](https://github.com/KajbaM/oosst/blob/main/docs/design/11-metrics-and-analytics.md#34-non-shot-episodes-holds-without-a-shot).
 
 Use the mode **Drill: 8 s hold without shooting** to train your hold without a shot.
 

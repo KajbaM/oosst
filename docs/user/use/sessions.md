@@ -1,6 +1,6 @@
 # A training session
 
-A session holds your shots, traces and notes from start to end. OOSST saves it while you shoot.
+A session contains your shots, traces and notes from start to end. OOSST saves it while you shoot.
 
 ## Start a session
 
@@ -16,16 +16,16 @@ A session holds your shots, traces and notes from start to end. OOSST saves it w
 
 | Control | What it does |
 |---|---|
-| **Undo shot** | Deletes the last valid shot. Each row in the shot table also has buttons to delete or restore the shot, and to exclude it from the statistics or include it again. |
+| **Undo shot** | Deletes the last valid shot. Each row in the shot table also has buttons to delete or restore the shot. Other buttons exclude the shot from the statistics or include it again. |
 | **Sighters on** / **Sighters off** | Marks the next shots as sighters (S01, S02, …) in free training. |
-| **Preview on** / **Preview off** | Keeps the trace, but does not count shots. Use it to warm up. |
+| **Preview on** / **Preview off** | Keeps the trace, but does not count shots. Use it for warm-up shots. |
 | **Adjust last shot** | Moves the last shot to the real hole and corrects the zero for the next shots. |
-| The pause button (**Pause session**, key P) | Stops the timers and refuses shots. Click **Resume** to go on. |
+| The pause button (**Pause session**, key P) | Stops the timers and refuses shots. Click **Resume** to continue. |
 | **Next phase** | Ends the current phase of a match mode, for example the sighting phase. |
 | **End session** | Ends the session and shows the summary. |
 
 ## After the session
 
-The summary shows the totals per kind of shot. **Discard session** deletes the session after a confirmation; for 10 s you can undo it. Every saved session is in [History](history-and-replay.md).
+The summary shows the totals per kind of shot. **Discard session** deletes the session after a confirmation. You can undo the discard for 10 s. Every saved session is in [History](history-and-replay.md).
 
 If the computer or the station stops during a session, the session is in History as **recovered** with all saved shots.

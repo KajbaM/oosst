@@ -211,7 +211,7 @@ test('FR-MOD-007 summary and History show the conformity reasons', async ({ page
   const summary = page.getByRole('dialog', { name: 'End of session summary' });
   const reasons = ['Paused in a timed match phase', 'Time extended in a match phase'];
   const flag = summary.getByRole('region', { name: 'ISSF conformity' });
-  await expect(flag).toContainText('Not ISSF-conform');
+  await expect(flag).toContainText('Does not conform to ISSF rules');
   await expect(flag.getByRole('listitem')).toHaveText(reasons);
   await summary.getByRole('button', { name: 'Keep session' }).click();
   // The History reads the stored summary.
@@ -220,7 +220,7 @@ test('FR-MOD-007 summary and History show the conformity reasons', async ({ page
   const stored = page
     .getByRole('region', { name: 'Session analysis' })
     .getByRole('region', { name: 'ISSF conformity' });
-  await expect(stored).toContainText('Not ISSF-conform');
+  await expect(stored).toContainText('Does not conform to ISSF rules');
   await expect(stored.getByRole('listitem')).toHaveText(reasons);
 });
 

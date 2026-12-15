@@ -6,7 +6,7 @@ Click **Tools** in the top bar, then click a tool in the list at the left. Each 
 
 ## Reduced distance
 
-This tool gives the print scale, the target size and the height of the target, so that the sight picture and the angle of the line of sight are the same as on the range.
+This tool gives the print scale, the target size and the height of the target. With these values, the sight picture and the angle of the line of sight are the same as on the range.
 
 1. In **Discipline**, select your discipline.
 2. In **Practice distance (m)**, enter the distance from the muzzle to the target. It must not be more than the distance of the discipline.
@@ -44,7 +44,7 @@ Click **Download PDF** or **Download SVG**. Print at 100 % ("Actual size"), not 
 
 ## Lens / FOV
 
-This tool gives the focal length of the lens for your camera, or the size of the black area in the camera image for a lens that you have. The black area must be 80 to 200 pixels wide in the image. See [Camera](../hardware/camera.md).
+This tool gives the focal length of the lens for your camera. It also gives the size of the black area in the camera image for a lens that you have. The black area must be 80 to 200 pixels wide in the image. See [Camera](../hardware/camera.md).
 
 1. Select the **Discipline**, and enter the **Practice distance (m)** and the **Eye offset (m)**. For training at the official distance, enter the distance of the discipline.
 2. Enter the **Pixel pitch (µm)** and the **Image width (px)** of your camera. The start values come from your equipment profile and the camera mode.
@@ -55,7 +55,7 @@ The results show the **Print scale k**, the **Scale** in px/mm, the **Focal leng
 
 ## Latency test
 
-This test measures the delay from the camera to the trace on the screen. The target is 60 ms or less. You need a tripod, a second screen or device, and a phone that films at 240 frames per second.
+This test measures the delay from the camera to the trace on the screen. The goal is 60 ms or less. You need a tripod, a second screen or device, and a phone that films at 240 frames per second.
 
 1. Put the camera on a tripod and point it at the screen with the Tools view.
 2. Open the Live view on a second screen or device.

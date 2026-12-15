@@ -6,7 +6,7 @@
 
 **Free, open training system for sport shooting.**
 
-A small camera on your pistol or rifle sees the target. OOSST draws your aiming trace live, detects the shot from its sound, scores it, and lets you replay and analyse every shot. Dry fire at home or live fire on the range, without internet.
+A small camera on your pistol or rifle sees the target. OOSST draws your aiming trace live, detects the shot from its sound, scores it, and lets you replay and analyse every shot. Train with dry fire at home or with live fire on the range, without internet.
 
 [![Licence: AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-8ed35b?style=flat-square&labelColor=171b19)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/KajbaM/oosst/ci.yml?branch=main&style=flat-square&label=CI&labelColor=171b19)](https://github.com/KajbaM/oosst/actions/workflows/ci.yml)
@@ -28,17 +28,17 @@ A small camera on your pistol or rifle sees the target. OOSST draws your aiming 
 
 | | |
 |---|---|
-| 🎯 **Live aiming trace** | Time colours, score zones and speed colours. Replay of every shot with its hold and follow-through. |
-| 🔊 **Automatic shot detection** | From the sound of the shot, with dry-fire and live-fire modes. |
-| 🏁 **Targets** | ISSF targets and custom targets, reduced targets for short distances, and a print tool. |
-| ⏱️ **Sessions and matches** | Training sessions and match modes with sighters, series and timers. |
-| 📈 **Metrics** | Hold and release metrics, group statistics, charts, progress over time and session comparison. |
-| 📱 **Coach view** | Follow the shooter on a tablet or a phone on the same network. |
-| 💾 **Your data stays with you** | No internet and no telemetry. Exports to CSV, JSON, PDF and images; automatic daily backups. |
+| **Live aiming trace** | Time colours, score zones and speed colours. Replay of every shot with its hold and follow-through. |
+| **Automatic shot detection** | From the sound of the shot, with dry-fire and live-fire modes. |
+| **Targets** | ISSF targets and custom targets, reduced targets for short distances, and a print tool. |
+| **Sessions and matches** | Training sessions and match modes with sighters, series and timers. |
+| **Metrics** | Hold and release metrics, group statistics, charts, progress over time and session comparison. |
+| **Coach view** | Follow the shooter on a tablet or a phone on the same network. |
+| **Your data stays with you** | No internet and no telemetry. Exports to CSV, JSON, PDF and images. Automatic daily backups. |
 
 ## Get started
 
-1. Install OOSST on [Linux](docs/user/install/linux.md) or on [Windows](docs/user/install/windows.md). The Windows build is experimental: it has an installer (`.msi`) and a portable zip, and it works with a USB camera and a microphone. We tested it on Windows 10 only.
+1. Install OOSST on [Linux](docs/user/install/linux.md) or on [Windows](docs/user/install/windows.md). The Windows build is experimental. It has an installer (`.msi`) and a portable zip, and it works with a USB camera and a microphone. We tested it in Windows 10 and Windows 11 virtual machines.
 2. Do the [quick start](docs/user/quick-start.md): your first scored shot in 10 steps, with the built-in simulator. You do not need a camera for it.
 3. Read the [user guide](docs/user/index.md). For problems, see [troubleshooting](docs/user/troubleshooting.md) and the [FAQ](docs/user/faq.md).
 
@@ -56,7 +56,7 @@ You can also help when you [report a bug](docs/user/faq.md#i-found-a-bug-what-do
 
 ## Status
 
-Version 0.8.5 runs on Linux. On Windows it is experimental: the msi installer and the zip work with a USB camera and a microphone, and with the simulator. We tested Windows in Windows 10 and Windows 11 virtual machines; a test on real Windows hardware comes next. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
+Version 0.8.5 runs on Linux. On Windows it is experimental. The msi installer and the zip work with a USB camera and a microphone, and with the simulator. We tested Windows in Windows 10 and Windows 11 virtual machines. A test on real Windows hardware comes next. The work for version 1.0 continues. The roadmap is in [`docs/design/20-roadmap-and-milestones.md`](docs/design/20-roadmap-and-milestones.md), and the known gaps are in [`openspec/GAPS.md`](openspec/GAPS.md).
 
 ## For developers
 

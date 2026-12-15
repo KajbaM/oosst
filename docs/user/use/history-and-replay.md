@@ -6,14 +6,14 @@ History lists your saved sessions. You can replay every shot, see the statistics
 
 - The **Scope** filters limit the list by shooter, discipline, mode and date.
 - Type in **Filter sessions** to search by name.
-- While a session runs, History shows it. Turn on **Browse other sessions** to open another one.
+- While a session runs, History shows it. Turn on **Browse other sessions** to open another session.
 
 ## Replay a shot
 
 1. Select a session.
 2. Click a shot in the shot table, or use **Previous shot** and **Next shot** (PageUp and PageDown).
 3. The target replays the trace with the transport: play and pause, one sample back or forward, 100 ms back or forward, jump to the shot, a loop window and speeds from 0.1× to 4×.
-4. The lanes under the target show distance, position, speed and sound over time. Drag on a lane to select a time window; the window values show, and the target highlights the window.
+4. The lanes under the target show distance, position, speed and sound over time. Drag on a lane to select a time window. The window values show, and the target highlights the window.
 
 ## Compare shots and sessions
 
@@ -30,7 +30,7 @@ When a saved shot is not where the hole is on the paper, move it:
 
 1. Select the shot.
 2. Click **Adjust shot**.
-3. Click or drag on the target where the shot really landed.
+3. Click or drag on the target where the shot landed.
 4. Click **Apply…**. In **Apply to**, select which shots move.
 5. Click **Apply correction**. OOSST moves the stored shots and traces and calculates the scores again. The live calibration does not change.
 
@@ -48,7 +48,7 @@ The control shows only for an ended or recovered session.
 
 ## Delete a session
 
-Click **Delete session** and confirm. For 10 s you can undo it.
+Click **Delete session** and confirm. You can undo the delete for 10 s.
 
 ## Next
 

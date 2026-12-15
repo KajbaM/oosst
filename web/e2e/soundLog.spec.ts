@@ -229,7 +229,7 @@ test('FR-SHOT-012 what-if shows old and new decisions and applies the values', a
   const panel = page.locator('[data-panel="whatif"]');
   await expect(panel).toBeVisible();
   await panel.scrollIntoViewIfNeeded();
-  await expect(panel).toContainText('Only detected candidates are re-evaluated');
+  await expect(panel).toContainText('The what-if re-evaluates only the detected candidates');
   await expect(panel.getByRole('button', { name: 'Apply' })).toBeDisabled();
 
   // The neighbour is 14 dB below the own shots. A margin of 20 dB accepts it.

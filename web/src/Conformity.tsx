@@ -14,7 +14,7 @@ export function conformityReasons(summary: SessionSummary): string[] {
 
 /**
  * The ISSF-conformity flag of a session summary (FR-MOD-007, docs/12 §7):
- * "Not ISSF-conform" with the reason of each pause or timing change.
+ * "Does not conform to ISSF rules" with the reason of each pause or timing change.
  */
 export function ConformityFlag({ summary }: { summary: SessionSummary }) {
   const reasons = conformityReasons(summary);

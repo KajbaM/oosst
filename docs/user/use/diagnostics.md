@@ -11,7 +11,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 | Mark | Meaning |
 |---|---|
 | **OK** | The part works. |
-| **IDLE** | The part is not in use, for example no camera is selected or the microphone does not capture. |
+| **IDLE** | The part is not in use, for example when you did not select a camera or the microphone does not capture. |
 | **WARN** | The part works, but something was lost or is missing, for example dropped frames. |
 | **ERROR** | The part does not work. |
 
@@ -39,10 +39,10 @@ When the station uses the simulator, the view also shows the **Simulator control
 | You see | Look at |
 |---|---|
 | The trace jumps or the frame rate is low. | **Camera**: **Pipeline drops**, **Driver gaps** and the frame rates. Select a camera mode with a lower frame rate or resolution. |
-| No shots are detected. | **Audio**: the microphone must capture, and **Last decision** tells why OOSST rejected the last sound. |
+| OOSST detects no shots. | **Audio**: the microphone must capture, and **Last decision** tells why OOSST rejected the last sound. |
 | A tablet shows the trace late or with breaks. | **Live stream**: the row of the tablet, **Lag events** and **Gaps sent**. |
 | The camera or the microphone is not available on Linux. | **Station**: the warning with the command for the user groups. |
 | The camera or the microphone is not available on Windows. | Settings → **Camera** and Settings → **Sound** show "Windows blocks access to the camera" or "Windows blocks access to the microphone". See [Allow the camera and the microphone](../install/windows.md#allow-the-camera-and-the-microphone). Windows has no group warning. |
-| Sessions are not saved. | **History**: **Queued writes** and **Last commit**. |
+| OOSST does not save the sessions. | **History**: **Queued writes** and **Last commit**. |
 
 See also [Troubleshooting](../troubleshooting.md). To report a problem, see [I found a bug. What do I do?](../faq.md#i-found-a-bug-what-do-i-do).

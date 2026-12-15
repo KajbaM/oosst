@@ -2,7 +2,7 @@
 
 ## Does OOSST work with a pistol and a rifle?
 
-Yes. The operation is the same; only the targets are different. You select the discipline and the target when you start a session.
+Yes. The operation is the same. Only the targets are different. You select the discipline and the target when you start a session.
 
 ## What kind of camera do I need?
 
@@ -10,7 +10,7 @@ A small USB camera with a high frame rate and a lens that you can focus at your 
 
 ## Is there a wireless camera that works?
 
-We did not test wireless cameras, and we do not know a good one. OOSST processes the image on the computer, and a wireless link at a high frame rate with a stable delay is difficult. There is no plan for a wireless camera now.
+We did not test wireless cameras, and we do not know a good one. OOSST processes the image on the computer. A wireless link with a high frame rate and a stable delay is difficult. There is no plan for a wireless camera now.
 
 ## Can I use an electronic trainer device instead of the camera?
 
@@ -18,7 +18,7 @@ No. Commercial trainer devices use closed protocols. OOSST uses its own camera, 
 
 ## How does OOSST know when I fire a shot?
 
-From the sound. The microphone of the camera can be sufficient. A general microphone also hears neighbours, so on a range a contact (piezo) microphone on the gun works better. The sound of the action when you handle the gun can also go above the threshold, so a shot counts only while the trace is on the target.
+From the sound. The microphone of the camera can be sufficient. A general microphone also hears neighbours, so on a range a contact (piezo) microphone on the gun works better. When you handle the gun, the sound of the action can also go above the threshold. Thus a shot counts only while the trace is on the target.
 
 ## Does it work with electronic scoring targets and paper targets?
 
@@ -38,7 +38,7 @@ Yes. Put an empty file with the name `portable` next to the program. OOSST then 
 
 ## How do I mount the camera on the gun?
 
-You choose the mount. OOSST does not need a special mount, and each gun is different. The mount must be rigid: the camera must not move relative to the barrel. A small play in the mount becomes an aiming error, and the shots move after each shot or each handling. A rail mount, a barrel clamp or a counterweight adapter can be good. After you mount the camera, do the [calibration](setup/calibration.md). See also [Mount the camera](hardware/camera.md#mount-the-camera).
+You choose the mount. OOSST does not need a special mount, and each gun is different. The mount must be rigid. The camera must not move relative to the barrel. A small play in the mount becomes an aiming error, and the shots move after each shot or each handling. You can use a rail mount, a barrel clamp or a counterweight adapter. After you mount the camera, do the [calibration](setup/calibration.md). See also [Mount the camera](hardware/camera.md#mount-the-camera).
 
 ## What are the minimum computer requirements?
 
@@ -54,7 +54,7 @@ OOSST stays free. If it helps your training, you can support the author with a d
 
 ## I found a bug. What do I do?
 
-Open an issue on GitHub: [github.com/KajbaM/oosst/issues](https://github.com/KajbaM/oosst/issues/new/choose). Then we can look into it. Select **Bug report** and write:
+Open an issue on GitHub: [github.com/KajbaM/oosst/issues](https://github.com/KajbaM/oosst/issues/new/choose). Then we can examine the problem. Select **Bug report** and write:
 
 1. What you did, step by step.
 2. What you saw, and what you expected.

@@ -135,7 +135,7 @@ test('FR-COACH-007 shot drawer shows trace, lanes, metrics and notes', async ({ 
   await panel.getByRole('button', { name: 'Replay trace' }).click();
   await expect(panel.getByRole('button', { name: 'Pause replay' })).toBeVisible();
   // The timeline lanes of the shot.
-  const lane = panel.getByRole('region', { name: 'Distance from center graph' });
+  const lane = panel.getByRole('region', { name: 'Distance from centre graph' });
   await expect.poll(async () => Number(await lane.getAttribute('data-graph-points'))).toBeGreaterThan(30);
   // All metrics of the registry, with values.
   const metrics = panel.getByLabel('All shot metrics').locator('div');
