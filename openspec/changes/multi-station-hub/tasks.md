@@ -1,0 +1,29 @@
+# Tasks
+
+## 1. Hub mode and discovery
+
+- [ ] 1.1 Write the tests first (FR-HUB-001): `--hub` opens no camera and no audio device, and refuses the session commands of a shooting session. Then add the hub mode. Verify: `cargo xtask ci` passes.
+- [ ] 1.2 Write the tests first (FR-HUB-002): two simulated stations on loopback with mDNS are listed with id, name, lane and state, and a station added by address is listed. Then add the discovery. Verify: `cargo xtask ci` passes.
+
+## 2. Pairing and relay
+
+- [ ] 2.1 Write the tests first (FR-HUB-003): the hub pairs with a station by PIN, keeps the token after a restart, and shows a revoked token as "Not paired". Verify: `cargo xtask ci` passes.
+- [ ] 2.2 Write the tests first (FR-HUB-004, E2E-02 and E2E-03 for the hub): two browser clients of the hub get identical aim streams of a lane, and a reconnect has no gap or an explicit `gap`. Then add the relay. Verify: `cargo xtask ci` and the e2e suite pass.
+
+## 3. Hub UI
+
+- [ ] 3.1 Add the hub view: a grid of the lanes with the live target, the score, the phase, the connection state and the round-trip time (FR-HUB-004). All strings go through the i18n catalogue. Verify: vitest and a Playwright test with 4 simulated stations pass.
+
+## 4. Range commands, results and collection
+
+- [ ] 4.1 Write the tests first (FR-HUB-005): a start on 4 lanes starts each session within 100 ms of the same station time, and a lane that refuses the command is shown with the reason. Then add the range commands. Verify: `cargo xtask ci` and the e2e suite pass.
+- [ ] 4.2 Add the results board (FR-HUB-006) and the collection of `.oosst` files (FR-HUB-007), with tests first. Verify: `cargo xtask ci`, vitest and the e2e suite pass.
+
+## 5. Documents
+
+- [ ] 5.1 Update `docs/design/14` §7 (topology C), `docs/design/17` (the hub as a client), `docs/design/13` (the hub view) and `docs/user/`. Verify: `cargo xtask links` passes.
+- [ ] 5.2 Add Q-HUB-1 to Q-HUB-3 to `docs/design/21`, and the milestone that the owner chooses to `docs/design/20`. Verify: `openspec validate --all --strict` passes.
+
+## 6. Close
+
+- [ ] 6.1 Run the full gates and a range test with 3 Raspberry Pi stations and 1 hub. Verify: all pass. Archive the change, then delete its archive folder.
