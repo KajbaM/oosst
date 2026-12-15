@@ -19,7 +19,7 @@ Put each kind of knowledge in one place only. Link to it from other places; do n
 | Known gaps and flaky tests | `openspec/GAPS.md` |
 | Agent and contributor rules | this file |
 | User documentation | `docs/user/` (`user-documentation`) |
-| Frozen requirement tables (history only) | `docs/archive/` |
+| Frozen requirement tables and archived changes (history only) | git history at commit `a411423` (see the OpenSpec workflow) |
 
 No requirement has the migration placeholder scenario ("the result satisfies the requirement text above") since 2026-12-01. `LIMIT` in `xtask/src/placeholders.rs` is 0, and `cargo xtask ci` fails when a placeholder comes back. An open change that modifies a requirement with concrete scenarios must not keep the placeholder scenario in its delta; `cargo xtask ci` fails then, because the archive would bring the placeholder back.
 
@@ -28,8 +28,8 @@ No requirement has the migration placeholder scenario ("the result satisfies the
 - Requirements live in `openspec/specs/`. Open work lives in `openspec/changes/`. Known gaps and flaky tests are in `openspec/GAPS.md`.
 - Start work with `/opsx:propose "<idea>"`. Build with `/opsx:apply`. Finish with `/opsx:archive`.
 - Run `openspec validate --all --strict` before each commit that touches `openspec/`.
-- Do not edit `docs/archive/`. It keeps the frozen requirement tables 04, 05 and `traceability.md`; `openspec/specs/` is normative. `cargo xtask ci` checks that each FR and NFR id in the archive has a requirement in `openspec/specs/` or in an open change (`spec-consolidation` phase 3, 2026-12-01).
-  - Exception 2026-11-20 (project owner): commercial product names were removed from the frozen snapshots (`neutral-terminology`, NFR-MAIN-007).
+- After `/opsx:archive`, delete the folder that the archive made in `openspec/changes/archive/`, in the same pull request. The main specs keep the requirements, and git history keeps the change (`repo-cleanup`, 2026-12-15).
+- `repo-cleanup` removed `docs/archive/` and the archived changes on 2026-12-15. The `Origin:` lines of the requirements and the names of archived changes refer to them. Read them in git history, for example `git show a411423:docs/archive/04-functional-requirements.md` or `git show a411423:openspec/changes/archive/` (folder list).
 - Do not use the names of commercial shooting-training or scoring products anywhere in the repository. Use neutral, descriptive terms. `cargo xtask names` checks this.
 - OpenSpec needs Node 22.12 or newer. If the system Node is older, put the `bin` folder of a Node 22 installation first in `PATH`.
 
@@ -39,7 +39,7 @@ No requirement has the migration placeholder scenario ("the result satisfies the
 1. `docs/design/00-vision-and-scope.md`: what we are building and what not.
 2. `docs/design/02-legacy-analysis-and-lessons.md`: **mistakes from five earlier prototypes. Do not repeat them.**
 3. `docs/design/14-system-architecture.md` and `docs/design/15-technology-decisions.md`: architecture and stack.
-4. `openspec/specs/`: the requirements and their ids. The frozen tables of 2026-11-09 are in `docs/archive/`.
+4. `openspec/specs/`: the requirements and their ids.
 5. The domain docs for your task: targets and scoring `07`, vision `08`, shots and sync `09`, calibration `10`, metrics `11`, sessions `12`, UI `13`, data `16`, API `17`, sensors `18`.
 6. `docs/design/19-testing-and-quality.md` and `docs/design/20-roadmap-and-milestones.md`.
 7. `docs/design/21-open-questions-and-assumptions.md`. If your task touches an open question, **do not guess silently**. Implement the documented default and make it configurable, or ask.
@@ -53,7 +53,7 @@ No requirement has the migration placeholder scenario ("the result satisfies the
    - After a change to a lower branch, rebase the branches above it with `git rebase --update-refs` and push them with `--force-with-lease`.
    - Merge a whole stack from the top down with rebase merge: each pull request into the branch below it, then the bottom pull request into `main` after its required checks pass. Do not squash-merge a pull request of a stack.
    - Do not delete a branch by hand while a pull request uses it as base. GitHub then closes that pull request.
-4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). `docs/archive/traceability.md` is archived. Test names carry the ids.
+4. **Track requirements in OpenSpec** (`openspec/specs/`, `openspec/changes/`). Test names carry the ids.
 5. **Update the spec** in the same change when you refine behaviour: delta specs for requirements, `docs/design/` for narrative. Record architectural changes as a new ADR in `docs/design/15`.
 6. **Never weaken a test tolerance or delete a test** to make CI pass without a spec change approved by a human.
 7. **Golden datasets** (`testdata/golden`) are updated only through `oosst-station replay --emit`, with human approval noted in the PR.

@@ -278,7 +278,7 @@ The bundled scenarios are in `testdata/scenarios/`: `basic_ap10.json` (§4.1 exa
   - A `camera_disconnect` sets every control to its default (the device lost power). The station re-applies the stored values when it opens the camera again (FR-CAP-007).
 
 ## 5. Requirement traceability
-- Every requirement in `openspec/specs/` must be covered by at least one automated test, or by a manual test in the release checklist (§8). A test names the requirement id that it covers (AGENTS.md, workflow rule 3). `docs/archive/traceability.md` is the frozen mapping of 2026-11-09 (history only).
+- Every requirement in `openspec/specs/` must be covered by at least one automated test, or by a manual test in the release checklist (§8). A test names the requirement id that it covers (AGENTS.md, workflow rule 3). The frozen mapping of 2026-11-09 is in git history (`git show a411423:docs/archive/traceability.md`).
 - `cargo xtask traceability --list` lists the requirement ids without a test (`xtask/src/traceability.rs`, NFR-MAIN-002). `cargo xtask ci` fails when the uncovered **Must** requirements are more than its `LIMIT`. A milestone cannot close while it has uncovered **Must** requirements.
 
 ## 6. Settings coverage rule

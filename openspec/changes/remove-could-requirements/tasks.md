@@ -2,7 +2,7 @@
 
 ## 1. Archive id check
 
-- [ ] 1.1 Write the test first: an archived id that docs/design/21 §12 lists as removed passes the check, and an archived id that is in no spec and not in §12 still fails. Then change `xtask/src/archive_ids.rs`. Verify: the xtask tests pass.
+- [x] 1.1 Not needed: `repo-cleanup` removed the archive id check (`xtask/src/archive_ids.rs`) on 2026-12-15.
 
 ## 2. Settings and code
 

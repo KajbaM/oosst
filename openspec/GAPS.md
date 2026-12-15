@@ -1,6 +1,6 @@
 # Known gaps and flaky tests
 
-This file lists the open gaps and the flaky tests. Remove an item when a change closes it or a fix removes its cause; the archived change or the commit keeps the evidence. When an open OpenSpec change covers a gap, the item names the change. Evidence from before the migration stays in `docs/archive/traceability.md`.
+This file lists the open gaps and the flaky tests. Remove an item when a change closes it or a fix removes its cause; git history keeps the evidence of the change or the commit. When an open OpenSpec change covers a gap, the item names the change. Evidence from before the migration is in `git show a411423:docs/archive/traceability.md`.
 
 Cleanup on 2026-12-10: the closed items, the fixed flaky tests and the older soak measurements were removed. Their text is in the git history of this file, at commit `034b856`.
 
