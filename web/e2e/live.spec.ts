@@ -163,7 +163,7 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
     await expect(page.getByRole('region', { name: `${graph} graph`, exact: true })).toBeVisible();
   }
   // The per-shot graphs are synchronised timeline lanes (FR-REP-003).
-  for (const lane of ['Distance from center', 'Speed', 'X / Y position', 'Audio envelope']) {
+  for (const lane of ['Distance from centre', 'Speed', 'X / Y position', 'Audio envelope']) {
     await expect(page.getByRole('region', { name: `${lane} lane`, exact: true })).toBeVisible();
   }
   const speedGraph = page.getByRole('img', { name: 'Speed plotted data' });
@@ -255,12 +255,12 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
     Array.from(element.getContext('2d')!.getImageData(0, 0, 1, 1).data),
   );
   expect(pixel.slice(0, 3)).toEqual([244, 231, 181]);
-  await page.getByLabel('Trace colors', { exact: true }).selectOption('speed');
+  await page.getByLabel('Trace colours', { exact: true }).selectOption('speed');
   // Auto scale: the fastest movement of this trace is the top (red) stop.
   await expect(canvas).toHaveAttribute('data-trace-colors', /#e5383b/);
-  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('Speed (mm/s)');
+  await expect(page.locator('[aria-label="Trace colour legend"]')).toContainText('Speed (mm/s)');
   await expect(page.locator('.gradient-tick').first()).toHaveText('0');
-  await page.getByLabel('Fade between colors', { exact: true }).check();
+  await page.getByLabel('Fade between colours', { exact: true }).check();
   await expect(canvas).toHaveAttribute('data-fade-colors', 'true');
   await page.getByLabel('Show shots', { exact: true }).selectOption('last');
   await expect(canvas).toHaveAttribute('data-visible-shots', '1');
@@ -277,9 +277,9 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await page.getByLabel('Show shots', { exact: true }).selectOption('none');
   await expect(canvas).toHaveAttribute('data-visible-shots', '0');
   await page.getByLabel('Show shots', { exact: true }).selectOption('session');
-  await page.getByLabel('Trace colors', { exact: true }).selectOption('score');
-  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('10');
-  await page.getByLabel('Trace colors', { exact: true }).selectOption('speed');
+  await page.getByLabel('Trace colours', { exact: true }).selectOption('score');
+  await expect(page.locator('[aria-label="Trace colour legend"]')).toContainText('10');
+  await page.getByLabel('Trace colours', { exact: true }).selectOption('speed');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('display-options-mobile.png'), fullPage: true });
@@ -288,8 +288,8 @@ test('FR-LIVE-002 visual settings change canvas and persist without changing sho
   await expect(page.getByLabel('Trace line width', { exact: true })).toHaveValue('5.5');
   await expect(page.getByLabel('Show scoring rings', { exact: true })).not.toBeChecked();
   await expect(page.getByLabel('Show scores on target', { exact: true })).toBeChecked();
-  await expect(page.getByLabel('Fade between colors', { exact: true })).toBeChecked();
-  await expect(page.getByLabel('Trace colors', { exact: true })).toHaveValue('speed');
+  await expect(page.getByLabel('Fade between colours', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('Trace colours', { exact: true })).toHaveValue('speed');
   await expect(page.locator('.shots-section .table-scroll tbody tr')).toHaveCount(12);
 });
 
@@ -384,7 +384,7 @@ test('FR-LIVE-002 trace lifecycle and shot colors @viewing', async ({ page }, te
   await page.screenshot({ path: testInfo.outputPath('trace-mobile.png'), fullPage: true });
   // The `classic` preset is removed (docs/21 Q-UX-2). The custom preset
   // starts from the OOSST default intervals and is saved per client.
-  const traceColors = page.getByLabel('Trace colors');
+  const traceColors = page.getByLabel('Trace colours');
   await expect(traceColors.locator('option[value="classic"]')).toHaveCount(0);
   await traceColors.selectOption('custom');
   await expect(canvas).toHaveAttribute('data-trace-colors', /#d83bd2/);
@@ -491,7 +491,7 @@ test('FR-LIVE-002 trace lifecycle and shot colors @viewing', async ({ page }, te
   await expect(canvas).toHaveAttribute('data-trace-colors', '#ed3939');
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await page.reload();
-  await expect(page.getByLabel('Trace colors')).toHaveValue('custom');
+  await expect(page.getByLabel('Trace colours')).toHaveValue('custom');
   await expect(page.getByLabel('Ghost trace', { exact: true })).toBeChecked();
   await expect(page.getByLabel('Auto replay', { exact: true })).not.toBeChecked();
   await expect(page.getByLabel('Replay speed')).toHaveValue('2');
@@ -814,7 +814,7 @@ test('FR-SES-001 offers separate simulator and camera input modes', async ({ pag
   await expect(simulator).toHaveAttribute('aria-pressed', 'true');
   await camera.click();
   await expect(camera).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText(/timing is approximate until A\/V calibration/i)).toBeVisible();
+  await expect(page.getByText(/shot time is approximate until you do the A\/V tap test/i)).toBeVisible();
   await simulator.click();
   await page.getByRole('button', { name: 'Cancel' }).click();
 });
@@ -1037,7 +1037,7 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
     send({ type: 'aim', seq: index + 1, t_us: 1_000_000 + index * 10_000, data: { x_mm: 3, y_mm: 0 } });
   const canvas = page.locator('canvas.target-canvas');
   await expect(canvas).toHaveAttribute('data-trace-points', '121');
-  const panel = page.getByRole('region', { name: 'Live control window metrics' });
+  const panel = page.getByRole('region', { name: 'Live control time metrics' });
   await expect(panel.locator('[data-metric="p10_0"]')).toContainText('100');
   await expect(panel.locator('[data-metric="speed"]')).toContainText('0.0');
   await expect(panel.locator('[data-metric="aap_dev"]')).toContainText('--');
@@ -1048,7 +1048,7 @@ test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async 
   );
   // The yellow band follows the control time.
   await panel.getByLabel('Control time').selectOption('2000');
-  await expect(page.locator('[aria-label="Trace color legend"]')).toContainText('-2 to -0.25 s');
+  await expect(page.locator('[aria-label="Trace colour legend"]')).toContainText('-2 to -0.25 s');
   // A shot scored at (5, 0): metrics freeze at the shot, AAP→shot = 2 mm.
   const shot = {
     t_us: 2_200_000,
@@ -1357,7 +1357,7 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
   await expect(cost.getByRole('row', { name: /D4/ })).toHaveCount(0);
   // Frames failing the confidence gate are called out (audio shots need them).
   await expect(page.getByRole('alert', { name: 'Detection confidence warning' })).toContainText(
-    '80 % of frames fail',
+    '80 % of frames are below the minimum confidence',
   );
 });
 
@@ -1411,7 +1411,7 @@ test('FR-CAL-011 last shot is adjusted on the target and the calibration change 
   await bar.getByRole('button', { name: 'Apply…' }).click();
   const dialog = page.getByRole('form', { name: 'Apply shot correction' });
   await expect(dialog).toContainText('Which shots should the new calibration apply to?');
-  await expect(dialog.getByLabel(/Last shot and following shots/)).toBeChecked();
+  await expect(dialog.getByLabel(/Last shot and later shots/)).toBeChecked();
   await dialog.getByLabel(/All shots in this session/).check();
   await dialog.getByRole('button', { name: 'Apply correction' }).click();
   await expect(bar).toHaveCount(0);
@@ -1809,7 +1809,7 @@ test('FR-SES-006 undo renumbers the next shot in every view', async ({ page, req
   await expect(card.locator('.last-shot-number')).toHaveText(`#${pad(shown)}`);
   await expect(card.locator('.series-dot')).toHaveCount(validShots(session).length);
   await expect(
-    page.getByRole('region', { name: 'Live control window metrics' }).locator('.live-state'),
+    page.getByRole('region', { name: 'Live control time metrics' }).locator('.live-state'),
   ).toHaveText(`AT SHOT ${pad(shown)}`);
   const numbers = page.locator('.shots-section .table-scroll tbody .shot-number');
   await expect(numbers).toHaveText(

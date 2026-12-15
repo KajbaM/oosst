@@ -13,7 +13,7 @@ Good light on the target gives a clean trace. Bad light gives jumps and breaks.
 ## Print the target for the camera
 
 - Print with laser toner (carbon black) on matte white paper. Many inkjet inks are nearly invisible to monochrome cameras.
-- Use the style **Plain black disc** of the **Target print** tool: no ring lines or numbers inside the black area. The score does not change, because OOSST computes it from the geometry.
+- Use the style **Plain black disc** of the **Target print** tool: no ring lines or numbers inside the black area. The score does not change, because OOSST calculates it from the geometry.
 
 ## Next
 

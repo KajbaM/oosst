@@ -156,7 +156,7 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
     ),
     def(
         "da_mm",
-        "Distance to center",
+        "Distance to centre",
         "mm",
         "DA",
         2,
@@ -174,7 +174,7 @@ pub const DEFINITIONS: &[MetricDefinition] = &[
     )),
     def(
         "aap_off_mm",
-        "AAP to center",
+        "AAP to centre",
         "mm",
         "AAPc",
         2,

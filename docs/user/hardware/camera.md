@@ -1,6 +1,6 @@
 # Camera
 
-The camera sits on the gun and sees the target. OOSST finds the black aiming area in each image and draws your aim from it.
+The camera is on the gun and sees the target. OOSST finds the black aiming area in each image and draws your aim from it.
 
 ## What to buy
 
@@ -9,7 +9,7 @@ The camera sits on the gun and sees the target. OOSST finds the black aiming are
 | Connection | USB, "UVC" (works without a driver) | OOSST uses the standard camera support of the computer. |
 | Frame rate | 60 frames per second or more; 100 or more is better | More frames give a smoother trace and a more exact shot moment. |
 | Shutter | Global shutter (strongly recommended) | A rolling shutter bends fast movements. It works, but less exactly. |
-| Exposure | Manual exposure of 2 ms or shorter | A short exposure stops motion blur. |
+| Exposure | Manual exposure of 2 ms or shorter | A short exposure prevents motion blur. |
 | Sensor | Monochrome (recommended) or colour | OOSST uses only the brightness. |
 | Lens | M12 or CS mount, with a lock for the focus | You choose the lens for your target size. |
 | Weight | 60 g or less for a pistol | A heavy camera changes your hold. |

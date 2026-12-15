@@ -10,7 +10,7 @@ The **Export** menu in the header of a History session saves the session in thes
 | **Target (PNG)** | The target picture as you see it | Sharing |
 | **Target (SVG)** | The target and the shots in true size | Printing, sharing |
 | **Session file (.oosst)** | The whole session with traces | Backup, give to a coach |
-| **Report (PDF)** | A printable report; you select the sections | Coaching records |
+| **Report (PDF)** | A printable report with the sections that you select | Coaching records |
 
 ## Import a session file
 
@@ -19,4 +19,4 @@ In History, click **Import session file** and select the `.oosst` file. If the l
 ## Settings and backups
 
 - Settings → **Station** → **Settings file** exports and imports your settings, presets and, optionally, equipment profiles.
-- Settings → **Station** → **Data** shows the backups. OOSST makes one automatic backup each day and keeps the newest 7. **Backup now** makes a backup at once, and **Restore** puts a backup back. For the folders, see [Install OOSST on Linux](../install/linux.md#where-oosst-keeps-your-data) or [Install OOSST on Windows](../install/windows.md#where-oosst-keeps-your-data).
+- Settings → **Station** → **Data** shows the backups. OOSST makes one automatic backup each day and keeps the newest 7. **Backup now** makes a backup at once, and **Restore** restores a backup. For the folders, see [Install OOSST on Linux](../install/linux.md#where-oosst-keeps-your-data) or [Install OOSST on Windows](../install/windows.md#where-oosst-keeps-your-data).

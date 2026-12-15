@@ -29,6 +29,7 @@ This guide is for the people who write the pages in `docs/user/`. The readers ar
 - Troubleshooting pages are tables: symptom, cause, fix. Use `_templates/troubleshooting.md`.
 - Release notes use `_templates/release-notes.md`.
 - Write the UI words exactly as the UI shows them, in **bold**.
+- Write a path through the settings with arrows: Settings → **Station** → **Network**.
 - Each step has one action. Put the expected result after the step: "The target shows the trace."
 
 ## Screenshots

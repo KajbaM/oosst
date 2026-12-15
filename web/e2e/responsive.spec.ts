@@ -404,7 +404,7 @@ test('FR-UI-007 laptop live view fits 1366×768', async ({ page }, testInfo) => 
   // Each part is fully in the viewport, and no scroll container hides a part of it.
   const parts = {
     target: page.locator('.live-grid canvas.target-canvas'),
-    metrics: page.getByRole('region', { name: 'Live control window metrics' }),
+    metrics: page.getByRole('region', { name: 'Live control time metrics' }),
     graphs: page.getByRole('region', { name: 'Live distance and speed graphs' }),
     'shot log': page.locator('.shots-section'),
     'session controls': page.getByRole('button', { name: 'Simulate shot', exact: true }),

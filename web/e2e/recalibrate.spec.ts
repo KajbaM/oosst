@@ -131,7 +131,7 @@ async function openPanel(page: Page, title: string, shot?: number) {
 test('FR-CAL-014 a version-1 session in History allows only a zero correction', async ({ page }) => {
   const panel = await openPanel(page, 'v1 fixture ended');
   await expect(panel.getByRole('status')).toHaveText(
-    'This session has no raw detections. Only a zero correction is possible: use Adjust shot.',
+    'This session has no raw detections. Only a zero correction is possible. Use Adjust shot.',
   );
   await panel.getByLabel('Change the values').check();
   await panel.getByLabel('Roll (degrees)').fill('2');

@@ -282,7 +282,7 @@ test('FR-UI-003 FR-PAR-003 NFR-USA-003 shortcuts, help overlay and rebinding', a
   await expect(canvas).toHaveAttribute('data-group-overlay', /mpi/);
   // Without custom intervals, C goes from the OOSST default to the speed mode.
   await page.keyboard.press('c');
-  await expect(page.getByLabel('Trace colors')).toHaveValue('speed');
+  await expect(page.getByLabel('Trace colours')).toHaveValue('speed');
   await page.keyboard.press('s');
   await expect(canvas).toHaveAttribute('data-shot-scope', /series|session/);
   await page.keyboard.press('Shift+?');
@@ -543,7 +543,7 @@ test('FR-LIVE-003 FR-SCO-010 last-shot card, series strip, Classic columns and s
   await expect(card.locator('[data-total="series"]')).toHaveText('21.0');
   await expect(card.locator('[data-total="inner"]')).toHaveText('1');
   const headers = page.locator('.shots-section thead th[data-column]');
-  await expect(headers).toHaveText(['No', 'D', 'R', 'Ts', '10.0%', '10a0%', 'S1mm/s', 'S2mm/s', 'DAmm']);
+  await expect(headers).toHaveText(['No.', 'D', 'R', 'Ts', '10.0%', '10a0%', 'S1mm/s', 'S2mm/s', 'DAmm']);
   await expect(page.locator('.shots-section tbody tr').first().locator('td').nth(1)).toHaveText('↙');
   await page.getByLabel('Shot table columns').first().click();
   await page.getByRole('group', { name: 'Visible columns' }).getByLabel(/^X/).check();
@@ -660,7 +660,7 @@ test('FR-LIVE-007 FR-CAL-012 FR-PAR-012 nudge pad sends steps, scope and numeric
   await pad.getByLabel('Zero Y (mm)').fill('3');
   await pad.getByRole('button', { name: 'Set zero' }).click();
   await expect(page.getByRole('status', { name: 'Zero changed' })).toContainText(
-    'Large zero change (21.3 mm). The mount can have moved: do the calibration again.',
+    'Large zero change (21.3 mm). The camera mount may have moved. Run the calibration wizard again.',
   );
   await pad.getByRole('button', { name: 'Close nudge pad' }).click();
   await expect(pad).toHaveCount(0);
@@ -821,9 +821,9 @@ test('E2E-12 FR-REP-002 replay transport: steps, jump, loop, speed, ghost and co
   ).toBe(true);
   await expect(canvas).toHaveAttribute('data-replay-active', 'true');
   // Colour mode change during the replay restyles the progressive trace.
-  await page.getByLabel('Trace colors').selectOption('speed');
+  await page.getByLabel('Trace colours').selectOption('speed');
   await expect(page.getByLabel(/Speed scale 0 to/)).toBeVisible();
-  await page.getByLabel('Trace colors').selectOption('oosst');
+  await page.getByLabel('Trace colours').selectOption('oosst');
   await page.getByRole('button', { name: 'Pause replay', exact: true }).click();
   await page.getByRole('button', { name: 'Show complete trace' }).click();
   // Ghost: the previous shot's trace stays faded during the next episode.
@@ -900,10 +900,10 @@ test('E2E-17 colour presets recolour the last second at the shot', async ({ page
   const oosst = await pixelCount(page, [colors.red, colors.magenta]);
   expect(oosst[0]).toBeGreaterThan(0);
   expect(oosst[1]).toBeGreaterThan(0);
-  await expect(page.getByLabel('Trace color legend')).toContainText('-0.25 to 0 s');
-  await expect(page.getByLabel('Trace color legend')).toContainText('After +1 s');
+  await expect(page.getByLabel('Trace colour legend')).toContainText('-0.25 to 0 s');
+  await expect(page.getByLabel('Trace colour legend')).toContainText('After +1 s');
   // "OOSST default" is the only preset (docs/21 Q-UX-2).
-  await expect(page.getByLabel('Trace colors').locator('option[value="classic"]')).toHaveCount(0);
+  await expect(page.getByLabel('Trace colours').locator('option[value="classic"]')).toHaveCount(0);
 });
 
 const storedDisplay = (page: Page) =>
@@ -975,14 +975,14 @@ test('E2E-17 NFR-USA-004 custom colour-interval preset and the CVD palette recol
   const cyan = '#00ffff';
   const cvd = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'];
   // The custom preset starts from the OOSST default intervals.
-  await page.getByLabel('Trace colors', { exact: true }).selectOption('custom');
+  await page.getByLabel('Trace colours', { exact: true }).selectOption('custom');
   await page.locator('.display-options > summary').click();
-  const editor = page.getByRole('group', { name: 'Custom trace colors' });
+  const editor = page.getByRole('group', { name: 'Custom trace colours' });
   await expect(editor.locator('[data-interval]')).toHaveCount(3);
   await editor.getByRole('button', { name: 'Add interval' }).click();
   await expect(editor.getByLabel('Interval 4 begin (ms)')).toHaveValue('-300');
   await expect(editor.getByLabel('Interval 4 end (ms)')).toHaveValue('0');
-  await editor.getByLabel('Interval 4 color').fill(cyan);
+  await editor.getByLabel('Interval 4 colour').fill(cyan);
   await page.locator('.display-options > summary').click();
   const stored = await storedDisplay(page);
   expect((stored.trace_colors as { intervals: unknown[] }).intervals[3]).toEqual({
@@ -1014,16 +1014,18 @@ test('E2E-17 NFR-USA-004 custom colour-interval preset and the CVD palette recol
   expect(cyanPixels).toBeGreaterThan(0);
   expect(yellow).toBeGreaterThan(0);
   expect(blue).toBe(0);
-  await expect(page.getByLabel('Trace color legend')).toContainText('-0.3 to 0 s');
+  await expect(page.getByLabel('Trace colour legend')).toContainText('-0.3 to 0 s');
 
   // The preset is saved per client: a reload keeps it.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'UI fixture', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Trace colors', { exact: true })).toHaveValue('custom');
+  await expect(page.getByLabel('Trace colours', { exact: true })).toHaveValue('custom');
   // The CVD palette takes every interval colour from the safe palette.
   await page.locator('.display-options > summary').click();
   await page.getByLabel('Trace palette').selectOption('cvd_safe');
-  await expect(page.getByRole('group', { name: 'Custom trace colors' })).toContainText('nearest safe color');
+  await expect(page.getByRole('group', { name: 'Custom trace colours' })).toContainText(
+    'nearest safe colour',
+  );
   await page.locator('.display-options > summary').click();
   expect((await storedDisplay(page)).palette).toBe('cvd_safe');
   await shoot();

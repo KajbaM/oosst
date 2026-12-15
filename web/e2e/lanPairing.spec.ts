@@ -355,7 +355,7 @@ test('FR-SET-008 QR code address selection changes the URL QR code and the pairi
     // The pairing QR code uses the same address.
     await section.getByRole('button', { name: 'Add device' }).click();
     const panel = section.getByRole('group', { name: 'Pairing' });
-    await expect(panel).toContainText(`open ${chosen.url}pair and enter the PIN`);
+    await expect(panel).toContainText(`open ${chosen.url}pair on the device and enter the PIN`);
     await panel.getByRole('button', { name: 'Close' }).click();
 
     // Automatic resets the setting.

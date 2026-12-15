@@ -21,7 +21,9 @@ describe('FR-SHOT-013 calibration meter helpers', () => {
 
   it('explains the peak against the threshold', () => {
     expect(thresholdHint(-12.3, -21)).toBe('Peak −12.3 dBFS is 8.7 dB above threshold.');
-    expect(thresholdHint(-35, -30)).toBe('Peak −35.0 dBFS is 5.0 dB below threshold; it would not trigger.');
+    expect(thresholdHint(-35, -30)).toBe(
+      'Peak −35.0 dBFS is 5.0 dB below the threshold. This sound does not trigger a shot.',
+    );
     expect(thresholdHint(-30, -30)).toBe('Peak −30.0 dBFS is at the threshold.');
     expect(thresholdHint(-120, -30)).toBe('No signal in the peak-hold window.');
   });

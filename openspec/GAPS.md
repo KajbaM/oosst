@@ -46,7 +46,7 @@ Found on 2026-12-03 when the user metrics reference (`docs/user/use/metrics-refe
 - Default columns: §2 gives T, 10.0, 10a0, S1, S2 and DA. The registry (`metrics/registry.rs`) marks T, 10.0, 10a0, S1 and AAPd. The shot table uses `CLASSIC_COLUMNS` (as §2); History **Visible shot metrics** uses the registry. Two defaults exist (A3).
 - Keys: the §2 and §3 tables use old keys (`T_ms`, `ft_disp`, `shift_best_score`). The registry keys are `aiming_time_s`, `followthrough_mm`, `shift_best_tenths`.
 - S1: `docs/design/01` says that S1 uses the control time. §2 and the code use a fixed 1000 ms.
-- DA: the label "Distance to center" and its help text do not change with the DA centre setting (AAP to shot, MPI to shot).
+- DA: the label "Distance to centre" and its help text do not change with the DA centre setting (AAP to shot, MPI to shot).
 - UI names: three values have two names each: "Elliptical factor (traces)" and "Elliptical factor (trace)", "Stability of aiming" and "Aim stability", "Accuracy of aiming" and "Aim accuracy". The Live S2 tooltip always says "last 250 ms".
 - §3.2 lists `score_hold`, `score_aim` and `score_trigger` (FR-PAR-020). They are in `could-requirements-backlog` and not implemented; the user reference leaves them out.
 

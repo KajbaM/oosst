@@ -76,7 +76,7 @@ describe('FR-CAP-008 device loss banners', () => {
     const banners = deviceBanners(value, false, false);
     expect(banners).toHaveLength(1);
     expect(banners[0].text).toBe(
-      'Microphone lost: no audio for 500 ms. Reconnecting… No shots are detected.',
+      'Microphone lost: no audio for 500 ms. Reconnecting… The station cannot detect shots.',
     );
     expect(audioHealth(value).health).toBe('error');
     expect(lossReason('Camera lost: no frame for 800 ms', 'Camera lost:')).toBe('no frame for 800 ms');
