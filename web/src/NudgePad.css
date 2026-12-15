@@ -10,7 +10,7 @@
   background: var(--c-cyan-13-a95);
   color: var(--c-cyan-86);
   font-size: 11px;
-  box-shadow: 0 8px 20px var(--n-00-a60);
+  box-shadow: var(--shadow-overlay);
 }
 .nudge-pad header {
   display: flex;

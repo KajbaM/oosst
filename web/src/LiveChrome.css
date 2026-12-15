@@ -60,14 +60,19 @@
 /* Readiness checklist before a session (FR-PRO-003, docs/13 §3). */
 .readiness-checklist {
   margin: 8px 0;
+  font-size: 12px;
   padding: 8px 10px;
   border: 1px solid var(--n-22);
   border-radius: 3px;
 }
+/* Its own row next to the session actions, so that the readiness and "New session" stay together. */
+.session-bar .readiness-checklist {
+  flex: 0 1 700px;
+}
 .readiness-checklist h3 {
   margin: 0 0 6px;
-  font-size: 0.85rem;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 650;
   color: var(--n-63);
 }
 .readiness-checklist ul {
