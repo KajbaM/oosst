@@ -1,0 +1,88 @@
+## ADDED Requirements
+
+### Requirement: FR-HUB-001 Hub mode
+`oosst-station --hub` SHALL start the station without camera and audio capture, SHALL own no shooting session, and SHALL serve the hub UI. The hub SHALL keep its settings, pairings and collected sessions in its own data directory.
+
+Priority: S (Should) · Milestone: - · Ref: 14 §7 · Origin: project owner request, 2026-12-15
+
+#### Scenario: No capture in hub mode
+- **WHEN** the station starts with `--hub`
+- **THEN** it opens no camera and no audio device, and `GET /api/v1/info` gives `mode` `hub`
+
+#### Scenario: No shooting session on the hub
+- **WHEN** a client sends `session.start` to the hub
+- **THEN** the hub answers with the error `not_supported_in_hub_mode`
+
+### Requirement: FR-HUB-002 Station discovery
+The hub SHALL list the stations that advertise `_oosst._tcp` with mDNS, with the station id, the name, the lane number, the address and the state (online, offline with the last time seen). The user SHALL also add a station by its address. The hub SHALL identify a station by its station id, not by its address.
+
+Priority: S (Should) · Milestone: - · Ref: 17 §1 · Origin: project owner request, 2026-12-15
+
+#### Scenario: Two stations on the network
+- **WHEN** two stations advertise `_oosst._tcp` on the network of the hub
+- **THEN** the hub lists both, sorted by lane number, each with its id, name, lane and address
+
+#### Scenario: Station with a new address
+- **WHEN** a known station advertises again with another IP address
+- **THEN** the hub shows one entry for the station id, with the new address
+
+#### Scenario: Station added by address
+- **WHEN** mDNS is blocked and the user adds `http://192.168.1.21:8080/`
+- **THEN** the hub reads the station id from the station and lists the station
+
+### Requirement: FR-HUB-003 Hub pairing with each station
+The hub SHALL pair with each station as a `coach` client with the PIN of FR-NET-003, SHALL store one token for each station id in its data directory, and SHALL show a station whose token was revoked as "Not paired".
+
+Priority: S (Should) · Milestone: - · Ref: 17 §2 · Origin: project owner request, 2026-12-15
+
+#### Scenario: Pair a lane
+- **WHEN** the user selects a station on the hub and types the PIN that the station shows
+- **THEN** the hub stores the token for that station id, and connects to the station after a restart of the hub without a new PIN
+
+#### Scenario: Token revoked on the station
+- **WHEN** the owner of the station revokes the hub client (FR-NET-006)
+- **THEN** the hub shows the lane as "Not paired" and sends no more commands to it
+
+### Requirement: FR-HUB-004 Live grid of all lanes
+The hub UI SHALL show a grid with one tile for each paired station: the live target with the trace, the last score, the session phase, the connection state and the round-trip time. The hub SHALL relay the station channels to each browser client with the sequence numbers and the `gap` messages of the station.
+
+Priority: S (Should) · Milestone: - · Ref: 13, 17 §3 · Origin: project owner request, 2026-12-15
+
+#### Scenario: Identical streams for two hub clients
+- **WHEN** two browsers open the hub grid while a lane is in a session
+- **THEN** both get the same aim samples and shots of that lane, with the same sequence numbers
+
+#### Scenario: Lane connection lost
+- **WHEN** the connection between the hub and a station stops
+- **THEN** the tile shows "Connection lost" and the time of the last data, and after the reconnect the browser gets the missing data or an explicit `gap`
+
+### Requirement: FR-HUB-005 Range commands to selected lanes
+The hub SHALL send a session command (start the preparation, the sighting or the match, pause, stop) to each selected lane, SHALL start the lanes within 100 ms of the same time, and SHALL show for each lane if the station applied or refused the command.
+
+Priority: S (Should) · Milestone: - · Ref: 12, 17 §3.7 · Origin: project owner request, 2026-12-15
+
+#### Scenario: Synchronised match start
+- **WHEN** the user selects 4 lanes and starts a 10 m air pistol match
+- **THEN** each of the 4 stations starts the preparation, and the start times of the 4 sessions are within 100 ms of each other
+
+#### Scenario: A lane refuses
+- **WHEN** one of the selected stations has no calibration and refuses the start
+- **THEN** the hub shows that lane with the reason of the station, and the other lanes start
+
+### Requirement: FR-HUB-006 Results board
+The hub SHALL show a results board with one row for each lane: the shooter, the discipline, the number of shots, the total score and the series scores, from the shot lists of the stations.
+
+Priority: S (Should) · Milestone: - · Ref: 07, 12 · Origin: project owner request, 2026-12-15
+
+#### Scenario: Score update
+- **WHEN** a lane records a shot
+- **THEN** the results board shows the new total of that lane within 1 s
+
+### Requirement: FR-HUB-007 Collection of finished sessions
+The hub SHALL copy the `.oosst` export of each finished session of a paired station into its own library with the import of FR-DATA-005. The station SHALL keep its own copy.
+
+Priority: C (Could) · Milestone: - · Ref: 16 §7 · Origin: project owner request, 2026-12-15
+
+#### Scenario: Session collected
+- **WHEN** a lane finishes a session while the hub is connected
+- **THEN** the session opens in the History of the hub with the same shots, scores and traces as on the station
