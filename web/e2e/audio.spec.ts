@@ -89,15 +89,15 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   await gate.click();
   await expect(gate).not.toBeChecked();
   await expect.poll(async () => (await settings()).shot.gates.cartridge.G5).toBe(false);
-  const rise = page.getByLabel('Max rise (G2) value');
+  const rise = page.getByLabel('Max rise (G2) (ms)');
   await rise.fill('4.5');
   await rise.blur();
   await expect.poll(async () => (await settings()).audio.max_rise_ms).toBe(4.5);
   await expect(page.getByLabel('Audio preset')).toHaveValue('custom');
-  // Out-of-range text is not sent.
+  // Out-of-range text shows its problem and is not sent.
   await rise.fill('99');
   await rise.blur();
-  await expect(rise).toHaveValue('4.5');
+  await expect(rise).toHaveAttribute('aria-invalid', 'true');
   expect((await settings()).audio.max_rise_ms).toBe(4.5);
   // A preset forces its gates on and writes its bundle; standard restores the defaults.
   await page.getByLabel('Audio preset').selectOption('live_cartridge');

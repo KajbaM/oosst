@@ -67,20 +67,6 @@
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px 20px;
 }
-.settings-layout .settings-form .detection-parameter:has(.setting-numbers) {
-  grid-column: 1 / -1;
-}
-/* The controls of a generic form have one width and one height. */
-.settings-layout .settings-form .detection-parameter > input:not([type='checkbox']),
-.settings-layout .settings-form .detection-parameter > select {
-  width: 100%;
-  max-width: 260px;
-  min-height: 30px;
-}
-.settings-layout .settings-form .detection-parameter > input[type='checkbox'] {
-  justify-self: start;
-}
-
 /* Advanced parameters are closed until the user opens them. */
 .settings-layout .settings-advanced {
   margin-top: 16px;

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Server } from 'lucide-react';
 import { requestJson } from './api';
 import { t } from './i18n';
-import SettingsForm, { type Choice } from './SettingsForm';
+import { type Choice } from './SettingsField';
+import SettingsForm from './SettingsForm';
 import type { PresetSummary } from './types';
 
 /**

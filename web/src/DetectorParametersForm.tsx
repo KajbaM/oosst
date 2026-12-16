@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
 import { requestJson } from './api';
 import { hasMessage, t } from './i18n';
+import SettingsField from './SettingsField';
+import { settingField } from './settingFields';
 import {
   PARAMETER_FIELDS,
   PARAMETER_GROUPS,
@@ -106,59 +108,24 @@ export default function DetectorParameters() {
         <fieldset key={group} className="detection-fieldset">
           <legend>{t(`detection.params.group.${group}`)}</legend>
           {PARAMETER_FIELDS.filter((field) => field.group === group).map((field) => {
-            const id = `detection-param-${field.group}-${field.key}`;
             const text = draft[field.path] ?? '';
             const parsed = parseParameter(field, text);
             const bounds = { min: field.min ?? '', max: field.max ?? '' };
-            const help = fieldText(field, '.help');
             return (
-              <div key={field.path} className="detection-parameter">
-                <label htmlFor={id}>{fieldText(field)}</label>
-                {field.kind === 'enum' ? (
-                  <select
-                    id={id}
-                    data-setting-key={field.path}
-                    value={text}
-                    aria-describedby={`${id}-help`}
-                    onChange={(event) =>
-                      setDraft((previous) => ({ ...previous, [field.path]: event.target.value }))
-                    }
-                  >
-                    {field.options.map((option) => (
-                      <option key={option} value={option}>
-                        {optionText(field, option)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={id}
-                    data-setting-key={field.path}
-                    className="numeric-control"
-                    type="number"
-                    min={field.min}
-                    max={field.max}
-                    step={field.kind === 'integer' ? 1 : 'any'}
-                    value={text}
-                    aria-invalid={'error' in parsed}
-                    aria-describedby={`${id}-help`}
-                    onChange={(event) =>
-                      setDraft((previous) => ({ ...previous, [field.path]: event.target.value }))
-                    }
-                  />
-                )}
-                <small id={`${id}-help`}>
-                  {help}{' '}
-                  {field.kind === 'enum'
-                    ? t('detection.params.default', { default: optionText(field, String(field.default)) })
-                    : t('detection.params.range', { default: field.default, ...bounds })}
-                </small>
-                {'error' in parsed && (
-                  <small className="detection-parameter-error" role="alert">
-                    {t(`detection.params.invalid.${parsed.error}`, bounds)}
-                  </small>
-                )}
-              </div>
+              <SettingsField
+                key={field.path}
+                field={settingField(field.path)}
+                text={text}
+                onChange={(value) => setDraft((previous) => ({ ...previous, [field.path]: value }))}
+                label={fieldText(field)}
+                help={fieldText(field, '.help')}
+                choices={
+                  field.kind === 'enum'
+                    ? field.options.map((option) => ({ value: option, label: optionText(field, option) }))
+                    : undefined
+                }
+                errors={'error' in parsed ? [t(`detection.params.invalid.${parsed.error}`, bounds)] : []}
+              />
             );
           })}
         </fieldset>

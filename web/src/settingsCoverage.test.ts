@@ -23,6 +23,8 @@ import { TOOL_NUMBER_KEYS } from './tools/toolFields';
  * - A template literal gives a pattern: each substitution is one segment.
  * - Any other value comes from a field list. DYNAMIC_CONTROLS gives the keys
  *   of these field lists for each module.
+ * The one field component `SettingsField` sets the attribute from its schema
+ * field, so a call `settingField('<key>')` with a string literal gives one key.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -141,11 +143,14 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
 
 /** The keys of the controls that a field list makes, by module. */
 const DYNAMIC_CONTROLS: Record<string, () => string[]> = {
-  'AudioDetectionPanel.tsx': () => detectionFields().map((field) => `${field.group}.${field.key}`),
-  'DetectorParametersForm.tsx': () => PARAMETER_FIELDS.map((field) => field.path),
-  'SettingsForm.tsx': () => SETTINGS_FORM_GROUPS.flatMap((group) => [...group.paths]),
-  'previewLimits.tsx': () => [...PREVIEW_LIMIT_KEYS],
-  'TrackingSettings.tsx': () => TRACKING_FIELDS.map((field) => `${field.group}.${field.key}`),
+  // The field lists that the pages give to the one field component.
+  'SettingsField.tsx': () => [
+    ...detectionFields().map((field) => `${field.group}.${field.key}`),
+    ...PARAMETER_FIELDS.map((field) => field.path),
+    ...SETTINGS_FORM_GROUPS.flatMap((group) => [...group.paths]),
+    ...PREVIEW_LIMIT_KEYS,
+    ...TRACKING_FIELDS.map((field) => `${field.group}.${field.key}`),
+  ],
   'tools/toolFields.tsx': () => [...TOOL_NUMBER_KEYS],
 };
 
@@ -187,6 +192,15 @@ function settingAttributes(): Attribute[] {
       if (ts.isJsxAttribute(node) && node.name.getText(tree) === 'data-setting-key' && node.initializer) {
         const { line } = tree.getLineAndCharacterOfPosition(node.getStart(tree));
         found.push({ file, line: line + 1, patterns: attributePatterns(node.initializer) });
+      }
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(tree) === 'settingField' &&
+        node.arguments[0] !== undefined &&
+        ts.isStringLiteral(node.arguments[0])
+      ) {
+        const { line } = tree.getLineAndCharacterOfPosition(node.getStart(tree));
+        found.push({ file, line: line + 1, patterns: [node.arguments[0].text] });
       }
       ts.forEachChild(node, visit);
     };

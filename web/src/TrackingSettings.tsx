@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Crosshair, RotateCcw, Save } from 'lucide-react';
-import schema from './generated/settings.schema.json';
 import { requestJson } from './api';
 import { EquipmentNote } from './EquipmentProfiles';
+import { useEquipment } from './equipment';
 import { t } from './i18n';
-
-/** Settings document subset this panel edits (`/api/v1/settings/app`). */
-type Group = Record<string, number | boolean | string>;
-interface AppSettings {
-  gate: Group;
-  tracking: Group;
-  trace: Group;
-}
+import SettingsField from './SettingsField';
+import { formDraft, formPatch, resetPatch, settingField } from './settingFields';
 interface TrackerCounters {
   processed: number;
   valid: number;
@@ -34,7 +28,7 @@ interface Performance {
 }
 
 interface Field {
-  group: keyof AppSettings;
+  group: 'gate' | 'tracking' | 'trace';
   key: string;
   label: string;
   help: string;
@@ -101,56 +95,48 @@ export const TRACKING_FIELDS: Field[] = [
     help: t('tracking.consecutiveValidFramesNeeded'),
     step: 1,
   },
+  {
+    group: 'trace',
+    key: 'gap_break_ms',
+    label: t('tracking.bridgeGapsUpMs'),
+    help: t('tracking.detectionDropoutsUpLong'),
+    step: 10,
+  },
 ];
 
-interface SchemaNode {
-  $ref?: string;
-  properties?: Record<string, SchemaNode>;
-  minimum?: number;
-  maximum?: number;
-  default?: unknown;
-  anyOf?: SchemaNode[];
-}
-const root = schema as unknown as SchemaNode & { $defs: Record<string, SchemaNode> };
-
-function resolve(node: SchemaNode | undefined): SchemaNode | undefined {
-  if (!node?.$ref) return node;
-  return resolve(root.$defs[node.$ref.replace('#/$defs/', '')]);
-}
-
-function fieldSchema(group: string, key: string): SchemaNode | undefined {
-  return resolve(root.properties?.[group])?.properties?.[key];
-}
-
-/** Bounds of an `auto`-or-integer setting (`AutoOr`). */
-function autoBounds(node: SchemaNode | undefined): { min?: number; max?: number } {
-  const numeric = node?.anyOf?.find((option) => option.minimum !== undefined);
-  return { min: numeric?.minimum, max: numeric?.maximum };
-}
+const FIELDS = TRACKING_FIELDS.map((field) => ({
+  ...field,
+  schema: settingField(`${field.group}.${field.key}`),
+}));
+const SCHEMA_FIELDS = FIELDS.map((field) => field.schema);
 
 function rate(part: number, whole: number): string {
   return whole > 0 ? `${((100 * part) / whole).toFixed(1)} %` : '--';
 }
 
 export default function TrackingSettings() {
-  const [saved, setSaved] = useState<AppSettings | null>(null);
-  const [draft, setDraft] = useState<AppSettings | null>(null);
+  const [saved, setSaved] = useState<unknown>(null);
+  const [sources, setSources] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Record<string, string>>({});
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [performance, setPerformance] = useState<Performance | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const gapBounds = useMemo(() => autoBounds(fieldSchema('trace', 'gap_break_ms')), []);
+  const { current } = useEquipment();
 
   useEffect(() => {
     let active = true;
     void Promise.all([
-      requestJson<{ settings: AppSettings; load_error: string | null }>('/api/v1/settings/app'),
+      requestJson<{ settings: unknown; sources?: Record<string, string>; load_error: string | null }>(
+        '/api/v1/settings/app',
+      ),
       requestJson<{ selected_device_id: string | null }>('/api/v1/settings'),
     ])
       .then(([app, camera]) => {
         if (!active) return;
         setSaved(app.settings);
-        setDraft(app.settings);
+        setSources(app.sources ?? {});
+        setDraft(formDraft(SCHEMA_FIELDS, app.settings));
         setDeviceId(camera.selected_device_id);
         if (app.load_error) setError(t('tracking.savedSettingsCouldNot', { load_error: app.load_error }));
       })
@@ -178,27 +164,19 @@ export default function TrackingSettings() {
     };
   }, [deviceId]);
 
-  const changed = useMemo(() => {
-    if (!saved || !draft) return {};
-    const patch: Partial<Record<keyof AppSettings, Group>> = {};
-    for (const group of ['gate', 'tracking', 'trace'] as const) {
-      for (const [key, value] of Object.entries(draft[group])) {
-        if (saved[group][key] !== value) patch[group] = { ...patch[group], [key]: value };
-      }
-    }
-    return patch;
-  }, [saved, draft]);
+  const changed = useMemo(() => (saved ? formPatch(SCHEMA_FIELDS, saved, draft) : null), [saved, draft]);
 
   async function send(patch: unknown) {
     setBusy(true);
     setError('');
     try {
-      const result = await requestJson<{ settings: AppSettings }>('/api/v1/settings/app', {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
+      const result = await requestJson<{ settings: unknown; sources?: Record<string, string> }>(
+        '/api/v1/settings/app',
+        { method: 'PATCH', body: JSON.stringify(patch) },
+      );
       setSaved(result.settings);
-      setDraft(result.settings);
+      setSources(result.sources ?? {});
+      setDraft(formDraft(SCHEMA_FIELDS, result.settings));
     } catch (reason) {
       const text = reason instanceof Error ? reason.message : t('tracking.couldNotSaveTracking');
       try {
@@ -211,17 +189,6 @@ export default function TrackingSettings() {
     }
   }
 
-  const resetPatch = {
-    gate: Object.fromEntries(TRACKING_FIELDS.filter((f) => f.group === 'gate').map((f) => [f.key, null])),
-    tracking: Object.fromEntries(
-      TRACKING_FIELDS.filter((f) => f.group === 'tracking').map((f) => [f.key, null]),
-    ),
-    trace: { gap_break_ms: null },
-  };
-  const set = (group: keyof AppSettings, key: string, value: number | boolean | string) =>
-    setDraft((current) => (current ? { ...current, [group]: { ...current[group], [key]: value } } : current));
-
-  const gap = draft?.trace.gap_break_ms;
   const tracker = performance?.tracker;
   return (
     <section className="settings-band" aria-label={t('tracking.trackingDetection')}>
@@ -234,85 +201,33 @@ export default function TrackingSettings() {
           <EquipmentNote />
         </div>
       </div>
-      {draft && (
+      {saved !== null && (
         <form
-          className="tracking-settings-grid"
+          className="settings-fields"
           onSubmit={(event) => {
             event.preventDefault();
-            void send(changed);
+            if (changed && Object.keys(changed).length > 0) void send(changed);
           }}
         >
-          {TRACKING_FIELDS.map((field) => {
-            const node = fieldSchema(field.group, field.key);
-            const value = draft[field.group][field.key];
-            const id = `tracking-${field.group}-${field.key}`;
-            const settingKey = `${field.group}.${field.key}`;
-            return (
-              <label key={id} htmlFor={id} title={field.help}>
-                <span>{field.label}</span>
-                {typeof value === 'boolean' ? (
-                  <input
-                    id={id}
-                    data-setting-key={settingKey}
-                    type="checkbox"
-                    checked={value}
-                    onChange={(event) => set(field.group, field.key, event.target.checked)}
-                  />
-                ) : (
-                  <input
-                    id={id}
-                    data-setting-key={settingKey}
-                    type="number"
-                    min={node?.minimum}
-                    max={node?.maximum}
-                    step={field.step}
-                    value={String(value)}
-                    onChange={(event) => set(field.group, field.key, Number(event.target.value))}
-                  />
-                )}
-                <small>
-                  {field.help} {t('tracking.default')} {String(node?.default)}
-                  {node?.minimum !== undefined &&
-                    t('tracking.range', { minimum: node.minimum, maximum: node.maximum })}
-                  .
-                </small>
-              </label>
-            );
-          })}
-          <label htmlFor="tracking-trace-gap_break_ms" title={t('tracking.longestDetectionDropoutDrawn')}>
-            <span>{t('tracking.bridgeGapsUpMs')}</span>
-            <span className="tracking-auto">
-              <input
-                id="tracking-trace-gap-auto"
-                data-setting-key="trace.gap_break_ms"
-                type="checkbox"
-                aria-label={t('tracking.automaticGapBridging')}
-                checked={gap === 'auto'}
-                onChange={(event) =>
-                  set('trace', 'gap_break_ms', event.target.checked ? 'auto' : (gapBounds.min ?? 0) * 10)
-                }
-              />
-              {t('tracking.auto')}
-              <input
-                id="tracking-trace-gap_break_ms"
-                type="number"
-                min={gapBounds.min}
-                max={gapBounds.max}
-                step={10}
-                disabled={gap === 'auto'}
-                value={gap === 'auto' ? '' : String(gap)}
-                onChange={(event) => set('trace', 'gap_break_ms', Number(event.target.value))}
-              />
-            </span>
-            <small>
-              {t('tracking.detectionDropoutsUpLong')} {gapBounds.min}–{gapBounds.max} {t('tracking.ms')}
-            </small>
-          </label>
+          {FIELDS.map((field) => (
+            <SettingsField
+              key={field.schema.path}
+              field={field.schema}
+              text={draft[field.schema.path] ?? ''}
+              onChange={(value) => setDraft((previous) => ({ ...previous, [field.schema.path]: value }))}
+              label={field.label}
+              help={field.help}
+              autoLabel={t('tracking.automaticGapBridging')}
+              step={field.step}
+              source={sources[field.schema.path]}
+              profile={current?.name}
+            />
+          ))}
           <div className="tracking-actions">
             <button
               className="button button-secondary"
               type="submit"
-              disabled={busy || Object.keys(changed).length === 0}
+              disabled={busy || !changed || Object.keys(changed).length === 0}
             >
               <Save size={15} /> {t('tracking.applyTolerances')}
             </button>
@@ -320,7 +235,7 @@ export default function TrackingSettings() {
               className="button button-secondary"
               type="button"
               disabled={busy}
-              onClick={() => void send(resetPatch)}
+              onClick={() => void send(resetPatch(SCHEMA_FIELDS))}
             >
               <RotateCcw size={15} /> {t('tracking.resetDefaults')}
             </button>
