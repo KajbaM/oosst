@@ -81,6 +81,123 @@ export function Plot({
   );
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The labels of times (ms) in the date format of `locale` (the browser
+ * locale when `undefined`). Times of less than one day apart also show the
+ * hour and the minute (FR-HIST-002 "Date axis").
+ */
+export function dateLabels(times: number[], locale?: string): string[] {
+  const close = times.some((time, index) => index > 0 && time - times[index - 1] < DAY_MS);
+  const format = new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    ...(close ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+  return times.map((time) => format.format(time));
+}
+
+/**
+ * A line chart of values versus the date (FR-HIST-002, docs/13 §6): a date
+ * axis, and a legend that shows the value name with the date and the value
+ * of the point under the pointer, else of the newest point. `times` are ms
+ * in increasing order. The colour is the token `--chart-progress`.
+ */
+export function DatePlot({
+  label,
+  valueLabel,
+  times,
+  values,
+  withTime = false,
+  locale,
+}: {
+  label: string;
+  valueLabel: string;
+  times: number[];
+  values: number[];
+  /** The points are sessions: the legend also shows the start time. */
+  withTime?: boolean;
+  locale?: string;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [theme] = useTheme();
+  const [hover, setHover] = useState<number | null>(null);
+  // The chart is drawn again only when the points change, not on each
+  // render of the view (a new chart would lose the pointer).
+  const data = JSON.stringify([times, values]);
+  useEffect(() => {
+    const element = host.current;
+    const [xs, ys] = JSON.parse(data) as [number[], number[]];
+    if (!element || xs.length === 0) return;
+    const colors = chartColors();
+    const plot = new uPlot(
+      {
+        width: Math.max(240, element.clientWidth),
+        height: 240,
+        scales: { x: { time: true } },
+        // uPlot's legend shows "--" without a point; the legend below replaces it.
+        legend: { show: false },
+        series: [
+          {},
+          {
+            label: valueLabel,
+            stroke: colors.progress,
+            width: 1.5,
+            points: { show: true, size: 6, fill: colors.progress },
+          },
+        ],
+        axes: [
+          {
+            stroke: colors.axis,
+            space: 90,
+            values: (_u: uPlot, splits: number[]) =>
+              dateLabels(
+                splits.map((split) => split * 1000),
+                locale,
+              ),
+          },
+          { stroke: colors.axis, grid: { stroke: colors.grid, width: 1 } },
+        ],
+        hooks: {
+          setCursor: [(u: uPlot) => setHover(u.cursor.idx ?? null)],
+        },
+      },
+      [xs.map((time) => time / 1000), ys],
+      element,
+    );
+    const observer = new ResizeObserver(() =>
+      plot.setSize({ width: Math.max(240, element.clientWidth), height: 240 }),
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      plot.destroy();
+    };
+  }, [data, valueLabel, locale, theme]);
+  if (times.length === 0) return <p className="history-empty">{t('charts.noValues')}</p>;
+  const index = hover !== null && hover >= 0 && hover < times.length ? hover : times.length - 1;
+  const date = new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  }).format(times[index]);
+  const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(values[index]);
+  return (
+    <figure className="date-plot">
+      <div ref={host} className="plot-host" role="img" aria-label={t('analysis.plottedData', { label })} />
+      <figcaption className="plot-legend" data-index={index}>
+        <span className="plot-legend-swatch" />
+        <span>{valueLabel}</span>
+        <time>{date}</time>
+        <strong>{value}</strong>
+      </figcaption>
+    </figure>
+  );
+}
+
 /**
  * History analysis charts for the shots of the statistics scope (FR-REP-006,
  * FR-MET-006, docs/13 §6.3). Every number comes from the core (A2).

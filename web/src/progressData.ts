@@ -7,6 +7,8 @@ export interface ProgressEntry {
   id: string;
   title: string;
   date: string;
+  /** ISO-8601 UTC start time of the session. */
+  started_utc: string;
   shooter_id: string | null;
   discipline_id: string | null;
   preset_id: string | null;
@@ -35,10 +37,37 @@ export function progressPoints(
   entries: ProgressEntry[],
   allowed: ReadonlySet<string>,
   key: string,
-): { date: string; value: number }[] {
+): { date: string; started_utc: string; id: string; value: number }[] {
   return entries.flatMap((entry) => {
     if (!allowed.has(entry.id)) return [];
     const value = valueOf(entry, key);
-    return value === null ? [] : [{ date: entry.date, value }];
+    return value === null ? [] : [{ date: entry.date, started_utc: entry.started_utc, id: entry.id, value }];
   });
+}
+
+/** One point of the progress chart as the core groups it (`oosst-core::progress`). */
+export interface ProgressGroup {
+  start: string;
+  started_utc: string | null;
+  n: number;
+  mean: number;
+}
+
+/**
+ * The time (ms) of each group on the date axis (FR-HIST-002 "Time order"):
+ * the start time of a session, else the local midnight of the first day of
+ * the week or month. The core gives the groups in time order; a time that
+ * is not larger than the time before it moves 1 ms after it, so the line
+ * never goes back.
+ */
+export function groupTimes(groups: ProgressGroup[]): number[] {
+  const times: number[] = [];
+  for (const group of groups) {
+    const [year, month, day] = group.start.split('-').map(Number);
+    const parsed = group.started_utc ? Date.parse(group.started_utc) : Number.NaN;
+    const time = Number.isFinite(parsed) ? parsed : new Date(year, month - 1, day).getTime();
+    const previous = times.at(-1);
+    times.push(previous !== undefined && time <= previous ? previous + 1 : time);
+  }
+  return times;
 }
