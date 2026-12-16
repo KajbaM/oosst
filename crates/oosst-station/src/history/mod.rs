@@ -1179,6 +1179,7 @@ impl HistoryStore {
                 .collect();
             entries.push(json!({
                 "id": id, "title": snapshot.title, "date": started.get(..10).unwrap_or_default(),
+                "started_utc": started,
                 "shooter_id": snapshot.shooter_id, "discipline_id": snapshot.discipline_id,
                 "preset_id": snapshot.preset_id, "preset_name": snapshot.preset_name,
                 "fire_mode": snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str),
