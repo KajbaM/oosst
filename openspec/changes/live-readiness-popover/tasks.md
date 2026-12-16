@@ -7,7 +7,7 @@
 
 ## 2. Composite
 
-- [ ] 2.1 Write the test first: the scenario "No composite tab in the Live view" of FR-COACH-003. Move the FR-COACH-003 e2e test of `web/e2e/ui.spec.ts` to the Composite panel of the Coach view (Wide preset). Then remove the Composite side tab and its state from `App.tsx`. Verify: `cargo xtask web`, `web/e2e/ui.spec.ts` and `web/e2e/coach.spec.ts` pass.
+- [x] 2.1 Write the test first: the scenario "No composite tab in the Live view" of FR-COACH-003. Move the FR-COACH-003 e2e test of `web/e2e/ui.spec.ts` to the Composite panel of the Coach view (Wide preset). Then remove the Composite side tab and its state from `App.tsx`. Verify: `cargo xtask web`, `web/e2e/ui.spec.ts` and `web/e2e/coach.spec.ts` pass.
 
 ## 3. Close
 
