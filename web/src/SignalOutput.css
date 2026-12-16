@@ -12,10 +12,6 @@
 .light-frame.light-red {
   border-color: var(--signal-red);
 }
-.sound-button {
-  padding: 2px 8px;
-  font-size: 12px;
-}
 .sound-button.sound-on {
   visibility: hidden;
 }
@@ -39,7 +35,4 @@
   font-weight: 700;
   text-align: center;
   pointer-events: none;
-}
-.signal-choice {
-  font-size: 12px;
 }

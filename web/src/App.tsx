@@ -18,6 +18,7 @@ import {
   Wifi,
   Wrench,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
 import LanguageSelect from './LanguageSelect';
@@ -1444,7 +1445,7 @@ export default function App() {
                     onClick={() => setCreating(false)}
                     aria-label={t('app.closeDialog')}
                   >
-                    ×
+                    <X size={16} />
                   </button>
                 </div>
                 <label>

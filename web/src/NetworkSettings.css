@@ -58,9 +58,6 @@
   color: var(--paper);
   font-size: 12px;
 }
-.network-settings .network-qr-host select {
-  font-family: ui-monospace, monospace;
-}
 .network-settings .network-qr-host small {
   color: var(--muted);
   font-size: 11px;
@@ -77,13 +74,9 @@
   gap: 10px;
 }
 .network-settings .network-add select {
-  min-height: 34px;
-  padding: 6px 10px;
   color: var(--paper);
-  border: 1px solid var(--line);
+  border-color: var(--line);
   background: var(--surface);
-  font: inherit;
-  font-size: 12px;
 }
 .network-settings .network-pairing {
   margin-top: 12px;
@@ -150,13 +143,10 @@
   font-size: 11px;
 }
 .pair-page .pair-card input {
-  min-height: 38px;
-  padding: 6px 10px;
   color: var(--paper);
-  border: 1px solid var(--line);
+  border-color: var(--line);
   background: var(--surface-raised);
-  font: inherit;
-  font-size: 16px;
+  font-size: var(--control-font-size-entry);
 }
 .pair-page [role='alert'] {
   color: var(--orange);

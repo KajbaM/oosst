@@ -87,14 +87,9 @@
 }
 .settings-band .library-form input {
   width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
   color: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-color: var(--line);
   background: var(--surface);
-  font: inherit;
-  font-size: 12px;
 }
 .settings-band .library-form-actions {
   display: flex;
@@ -115,13 +110,9 @@
   gap: 6px;
 }
 .settings-band .preset-tabs button {
-  padding: 6px 12px;
   color: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-color: var(--line);
   background: var(--surface);
-  font: inherit;
-  font-size: 11px;
   cursor: pointer;
 }
 .settings-band .preset-tabs button.active {
@@ -181,14 +172,9 @@
 .settings-band .preset-field select,
 .settings-band .preset-json {
   width: 100%;
-  min-height: 30px;
-  padding: 5px 8px;
   color: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-color: var(--line);
   background: var(--surface);
-  font: inherit;
-  font-size: 12px;
 }
 .settings-band .preset-flags {
   display: flex;

@@ -11,8 +11,9 @@
   color: var(--paper);
   font-weight: 600;
 }
-/* Each control has one height, one font and one border. A native control
-   outside a settings field has the class settings-control. */
+/* controls.css gives each control the height, the font and the border of
+   the control tokens (FR-UI-009). A native control outside a settings
+   field has the class settings-control. */
 .settings-field > input:not([type='checkbox']),
 .settings-field > select,
 .settings-field-auto input[type='number'],
@@ -20,14 +21,6 @@
 .settings-control {
   width: 100%;
   max-width: 260px;
-  min-height: 32px;
-  padding: 0 8px;
-  color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
-  background: var(--n-10);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 .settings-field > input[type='checkbox'],
 .settings-field-auto input[type='checkbox'] {

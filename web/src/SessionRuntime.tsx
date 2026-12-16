@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { RotateCcw, Trash2, X } from 'lucide-react';
 import type { MetricCollection } from './analysisPreferences';
 import { ConformityFlag } from './Conformity';
 import { SummaryStatistics } from './GroupStatistics';
@@ -124,7 +124,7 @@ export function SessionSummaryDialog({
             onClick={onClose}
             aria-label={t('session.closeSummary')}
           >
-            ×
+            <X size={16} />
           </button>
         </div>
         {summary ? (

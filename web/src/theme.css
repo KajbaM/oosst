@@ -367,3 +367,18 @@
   --n-94: hsl(77 21% 6%);
   --n-94-2: hsl(82 25% 6%);
 }
+
+/* Control tokens (FR-UI-009, docs/13 §12): the height, the font, the
+   padding, the border and the radius of each button, text or number input
+   and select. controls.css applies them. Both themes use the same values. */
+:root {
+  --control-height: 32px;
+  --control-font-family: system-ui, sans-serif;
+  --control-font-size: 12px;
+  --control-padding-x: 8px;
+  --control-border-width: 1px;
+  --control-radius: 4px;
+  /* The text input of the pairing page (FR-NET-003). A phone browser
+     zooms the page when a focused input has a font smaller than 16 px. */
+  --control-font-size-entry: 16px;
+}
