@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, Camera, Crosshair, RefreshCw } from 'lucide-react';
 import AudioSettings from './AudioSettings';
 import CameraControls from './CameraControls';
@@ -36,6 +36,11 @@ import type {
 } from './types';
 import { t } from './i18n';
 import { cameraBackendLabel, noCamerasText, parsePlatform, type StationPlatform } from './platform';
+
+/** Enter applies a zero field, as the loss of the focus does. */
+function blurOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === 'Enter') event.currentTarget.blur();
+}
 
 function preferredMode(modes: CameraModes): CameraModeSetting | null {
   const rank = (fourcc: string) => {
@@ -360,12 +365,14 @@ export default function CameraSettings({
     }
   }
 
-  async function applyMode() {
-    if (!selectedDevice || !modeChoice) return;
+  /** Applies a capture mode at once (owner decision 2026-12-16); the camera opens again. */
+  async function applyMode(mode: CameraModeSetting) {
+    setModeChoice(mode);
+    if (!selectedDevice) return;
     try {
       const actual = await requestJson<CameraModeSetting>(
         `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/mode`,
-        { method: 'PUT', body: JSON.stringify(modeChoice) },
+        { method: 'PUT', body: JSON.stringify(mode) },
       );
       setModeChoice(actual);
       setActiveMode(actual);
@@ -419,14 +426,21 @@ export default function CameraSettings({
     }
   }
 
+  /** Applies the zero when a zero field loses the focus; an unchanged zero is not sent. */
   async function saveZero() {
     if (!selectedDevice || !calibration) return;
     const zeroXmm = Number(zeroX);
     const zeroYmm = Number(zeroY);
-    if (!Number.isFinite(zeroXmm) || !Number.isFinite(zeroYmm)) {
+    if (
+      zeroX.trim() === '' ||
+      zeroY.trim() === '' ||
+      !Number.isFinite(zeroXmm) ||
+      !Number.isFinite(zeroYmm)
+    ) {
       setError(t('camera.zeroOffsetsMustValid'));
       return;
     }
+    if (zeroXmm === (calibration.zero_x_mm ?? 0) && zeroYmm === (calibration.zero_y_mm ?? 0)) return;
     try {
       const updated = await requestJson<CameraCalibration>(
         `/api/v1/devices/cameras/${encodeURIComponent(selectedDevice.id)}/calibration/zero`,
@@ -457,7 +471,7 @@ export default function CameraSettings({
       format?.sizes[0];
     const rate = size?.frame_rates[0];
     if (!format || !size || !rate) return;
-    setModeChoice({
+    void applyMode({
       fourcc,
       width: size.width,
       height: size.height,
@@ -473,7 +487,7 @@ export default function CameraSettings({
     );
     const rate = size?.frame_rates[0];
     if (!size || !rate || !modeChoice) return;
-    setModeChoice({
+    void applyMode({
       ...modeChoice,
       width: size.width,
       height: size.height,
@@ -487,7 +501,7 @@ export default function CameraSettings({
       (candidate) => `${candidate.interval_numerator}/${candidate.interval_denominator}` === rateKey,
     );
     if (rate && modeChoice) {
-      setModeChoice({
+      void applyMode({
         ...modeChoice,
         interval_numerator: rate.interval_numerator,
         interval_denominator: rate.interval_denominator,
@@ -736,6 +750,8 @@ export default function CameraSettings({
                   step="0.1"
                   value={zeroX}
                   onChange={(event) => setZeroX(event.target.value)}
+                  onBlur={() => void saveZero()}
+                  onKeyDown={blurOnEnter}
                 />
               </label>
               <label>
@@ -747,11 +763,10 @@ export default function CameraSettings({
                   step="0.1"
                   value={zeroY}
                   onChange={(event) => setZeroY(event.target.value)}
+                  onBlur={() => void saveZero()}
+                  onKeyDown={blurOnEnter}
                 />
               </label>
-              <button className="button button-secondary" onClick={() => void saveZero()}>
-                {t('camera.applyZero')}
-              </button>
             </div>
           )}
           {calibration?.quality_warning && (
@@ -804,13 +819,6 @@ export default function CameraSettings({
                   <div>
                     <h2>{t('camera.captureMode')}</h2>
                   </div>
-                  <button
-                    className="button button-primary mode-apply"
-                    disabled={!modeChoice || !modes}
-                    onClick={() => void applyMode()}
-                  >
-                    {t('camera.applyMode')}
-                  </button>
                 </div>
                 {!modes || !modeChoice ? (
                   <div className="settings-empty">{t('camera.loadingCameraModes')}</div>
@@ -864,7 +872,7 @@ export default function CameraSettings({
                     <BandwidthNote
                       rate={selectedRate}
                       usb={modes.usb}
-                      onUse={(mode) => setModeChoice(mode)}
+                      onUse={(mode) => void applyMode(mode)}
                     />
                     <div className="active-mode-note">
                       {activeMode

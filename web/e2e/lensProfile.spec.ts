@@ -12,13 +12,19 @@ test('FR-TOOL-004 lens of the profile gives the lens calculator start values', a
   const form = page.getByRole('form', { name: 'Lens of this profile' });
   await expect(form).toBeVisible();
   await form.getByLabel(/^Focal length \(mm/).fill('8');
-  await form.getByLabel(/^Pixel pitch of the sensor/).fill('0.003');
-  await form.getByRole('button', { name: 'Apply' }).click();
+  const pitch = form.getByLabel(/^Pixel pitch of the sensor/);
+  await pitch.fill('0.003');
+  // A valid value applies when its field loses the focus (FR-SET-001).
+  await pitch.blur();
   await expect(form.getByRole('status')).toBeVisible();
-  const settings = (await (await page.request.get('/api/v1/settings/app')).json()) as {
-    settings: { lens: { focal_mm: number | null; pixel_pitch_mm: number | null } };
-  };
-  expect(settings.settings.lens).toMatchObject({ focal_mm: 8, pixel_pitch_mm: 0.003 });
+  await expect
+    .poll(async () => {
+      const settings = (await (await page.request.get('/api/v1/settings/app')).json()) as {
+        settings: { lens: { focal_mm: number | null; pixel_pitch_mm: number | null } };
+      };
+      return settings.settings.lens;
+    })
+    .toMatchObject({ focal_mm: 8, pixel_pitch_mm: 0.003 });
 
   await page.goto('/#tools/lens');
   const lens = page.getByRole('region', { name: 'Lens / FOV' });
@@ -27,7 +33,7 @@ test('FR-TOOL-004 lens of the profile gives the lens calculator start values', a
 
   await page.goto('/');
   await openSettings(page, 'Library');
-  await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+  await form.getByRole('button', { name: 'Reset to defaults' }).click();
   await expect(form.getByRole('status')).toBeVisible();
   const reset = (await (await page.request.get('/api/v1/settings/app')).json()) as {
     settings: { lens: { focal_mm: number | null } };

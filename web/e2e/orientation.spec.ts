@@ -108,25 +108,31 @@ test('FR-CAL-015 manual orientation and roll create a version and turn the previ
   await expect(versions).toContainText('No calibration versions yet.');
   await expect.poll(() => turn(page)).toEqual({ degrees: 0, scale: 1, mirrored: false });
 
-  // The roll range comes from the settings schema (−45..45).
+  // The roll range comes from the settings schema (−45..45). An invalid roll is not sent.
   const roll = section.getByLabel('Roll (degrees)');
   await roll.fill('46');
+  await roll.blur();
   await expect(section.getByRole('alert')).toHaveText('Enter a roll from -45° to 45°.');
-  await expect(section.getByRole('button', { name: 'Apply orientation' })).toBeDisabled();
+  // FR-SET-001: no Apply button; each valid change applies at once and creates a version.
+  await expect(section.getByRole('button', { name: 'Apply orientation' })).toHaveCount(0);
+  await expect(versions).toContainText('No calibration versions yet.');
 
-  await section.getByLabel('Rotation (clockwise)').selectOption('90');
   await roll.fill('5');
-  await section.getByRole('button', { name: 'Apply orientation' }).click();
+  await roll.blur();
   await expect(versions.getByRole('listitem')).toHaveCount(1);
+  await section.getByLabel('Rotation (clockwise)').selectOption('90');
+  await expect(versions.getByRole('listitem')).toHaveCount(2);
   await expect(versions.getByRole('listitem').first()).toContainText('manual · rotation 90° · roll 5°');
   // Rotate 90 clockwise and roll 5: the 4:3 image shrinks to fit.
   await expect.poll(() => turn(page)).toEqual({ degrees: 95, scale: 0.75, mirrored: false });
 
   await section.getByLabel('Mirror vertically').check();
+  await expect(versions.getByRole('listitem')).toHaveCount(3);
   await section.getByLabel('Rotation (clockwise)').selectOption('180');
+  await expect(versions.getByRole('listitem')).toHaveCount(4);
   await roll.fill('0');
-  await section.getByRole('button', { name: 'Apply orientation' }).click();
-  await expect(versions.getByRole('listitem')).toHaveCount(2);
+  await roll.blur();
+  await expect(versions.getByRole('listitem')).toHaveCount(5);
   await expect.poll(() => turn(page)).toEqual({ degrees: 180, scale: 1, mirrored: true });
 
   const current = (await (

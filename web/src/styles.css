@@ -1818,9 +1818,6 @@ td {
   color: var(--n-53);
   font-size: 11px;
 }
-.mode-apply {
-  margin-left: auto;
-}
 .mode-picker-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

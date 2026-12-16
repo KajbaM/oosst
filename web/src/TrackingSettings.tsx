@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Crosshair, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Crosshair, RotateCcw } from 'lucide-react';
 import { requestJson } from './api';
 import { EquipmentNote } from './EquipmentProfiles';
 import { useEquipment } from './equipment';
 import { t } from './i18n';
 import SettingsField from './SettingsField';
-import { formDraft, formPatch, resetPatch, settingField } from './settingFields';
+import { formDraft, formPatch, resetPatch, settingField, type SettingField } from './settingFields';
 interface TrackerCounters {
   processed: number;
   valid: number;
@@ -164,9 +164,8 @@ export default function TrackingSettings() {
     };
   }, [deviceId]);
 
-  const changed = useMemo(() => (saved ? formPatch(SCHEMA_FIELDS, saved, draft) : null), [saved, draft]);
-
-  async function send(patch: unknown) {
+  /** Sends a patch; the answer replaces the inputs of `changed` only. */
+  async function send(patch: unknown, changed: readonly SettingField[]) {
     setBusy(true);
     setError('');
     try {
@@ -176,7 +175,7 @@ export default function TrackingSettings() {
       );
       setSaved(result.settings);
       setSources(result.sources ?? {});
-      setDraft(formDraft(SCHEMA_FIELDS, result.settings));
+      setDraft((previous) => ({ ...previous, ...formDraft(changed, result.settings) }));
     } catch (reason) {
       const text = reason instanceof Error ? reason.message : t('tracking.couldNotSaveTracking');
       try {
@@ -187,6 +186,12 @@ export default function TrackingSettings() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Applies one field: a valid value that differs from the station value. */
+  function commit(field: SettingField, text: string) {
+    const patch = saved ? formPatch([field], saved, { [field.path]: text }) : null;
+    if (patch && Object.keys(patch).length > 0) void send(patch, [field]);
   }
 
   const tracker = performance?.tracker;
@@ -202,19 +207,14 @@ export default function TrackingSettings() {
         </div>
       </div>
       {saved !== null && (
-        <form
-          className="settings-fields"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (changed && Object.keys(changed).length > 0) void send(changed);
-          }}
-        >
+        <form className="settings-fields" onSubmit={(event) => event.preventDefault()}>
           {FIELDS.map((field) => (
             <SettingsField
               key={field.schema.path}
               field={field.schema}
               text={draft[field.schema.path] ?? ''}
               onChange={(value) => setDraft((previous) => ({ ...previous, [field.schema.path]: value }))}
+              onCommit={(value) => commit(field.schema, value)}
               label={field.label}
               help={field.help}
               autoLabel={t('tracking.automaticGapBridging')}
@@ -226,18 +226,11 @@ export default function TrackingSettings() {
           <div className="tracking-actions">
             <button
               className="button button-secondary"
-              type="submit"
-              disabled={busy || !changed || Object.keys(changed).length === 0}
-            >
-              <Save size={15} /> {t('tracking.applyTolerances')}
-            </button>
-            <button
-              className="button button-secondary"
               type="button"
               disabled={busy}
-              onClick={() => void send(resetPatch(SCHEMA_FIELDS))}
+              onClick={() => void send(resetPatch(SCHEMA_FIELDS), SCHEMA_FIELDS)}
             >
-              <RotateCcw size={15} /> {t('tracking.resetDefaults')}
+              <RotateCcw size={15} /> {t('settings.form.reset')}
             </button>
           </div>
         </form>

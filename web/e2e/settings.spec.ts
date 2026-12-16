@@ -23,28 +23,38 @@ test('fr_set_001_generic_form_changes_and_resets_a_station_setting', async ({ pa
   const form = page.getByRole('form', { name: 'D1 · threshold blob' });
   const offset = form.getByLabel('Adaptive offset C (levels)', { exact: true });
   const opening = form.getByLabel('Opening kernel (px, odd)', { exact: true });
-  const apply = form.getByRole('button', { name: 'Apply', exact: true });
+  const patches: unknown[] = [];
+  page.on('request', (sent) => {
+    if (sent.method() === 'PATCH' && sent.url().endsWith('/api/v1/settings/app'))
+      patches.push(sent.postDataJSON());
+  });
   // The default and the range come from the settings schema.
   await expect(offset).toHaveValue('7');
   await expect(offset).toHaveAttribute('min', '0');
   await expect(offset).toHaveAttribute('max', '50');
   await expect(form).toContainText('Default 7. Range 0 to 50.');
-  await expect(apply).toBeDisabled();
+  // FR-SET-001: no Apply button; a valid value applies when the field loses the focus.
+  await expect(form.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
   // The core validator refuses an even kernel (`x-odd`), so nothing is sent.
   await opening.fill('4');
+  await opening.blur();
   await expect(form.getByRole('alert')).toBeVisible();
-  await expect(apply).toBeDisabled();
+  expect(patches).toEqual([]);
   await opening.fill('3');
+  await opening.blur();
   await offset.fill('9');
-  await apply.click();
+  await offset.blur();
   await expect(form.getByRole('status')).toHaveText('Applied. The station holds these values now.');
   await expect(offset).toHaveValue('9');
-  const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
-    settings: { d1: { adaptive_c: number; k_open: number } };
-  };
-  expect(saved.settings.d1.adaptive_c).toBe(9);
-  expect(saved.settings.d1.k_open).toBe(3);
-  await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+  await expect
+    .poll(async () => {
+      const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
+        settings: { d1: { adaptive_c: number; k_open: number } };
+      };
+      return [saved.settings.d1.adaptive_c, saved.settings.d1.k_open];
+    })
+    .toEqual([9, 3]);
+  await form.getByRole('button', { name: 'Reset to defaults' }).click();
   await expect(offset).toHaveValue('7');
   const reset = (await (await request.get('/api/v1/settings/app')).json()) as {
     settings: { d1: { adaptive_c: number } };

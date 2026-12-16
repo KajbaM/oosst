@@ -197,8 +197,10 @@ test('FR-SET-006 metrics and analysis settings forms change the History charts',
   // Seven metric keys and the release-quality weights (one object setting).
   await expect(page.getByRole('form', { name: 'Metrics' }).locator('[data-setting-key]')).toHaveCount(8);
   const analysisForm = page.getByRole('form', { name: 'Analysis' });
-  await analysisForm.locator('[data-setting-key="analysis.min_n_correlation"]').fill('3');
-  await analysisForm.getByRole('button', { name: 'Apply' }).click();
+  const minimum = analysisForm.locator('[data-setting-key="analysis.min_n_correlation"]');
+  await minimum.fill('3');
+  // A valid value applies when its field loses the focus (FR-SET-001).
+  await minimum.blur();
   await expect(analysisForm.getByRole('status')).toBeVisible();
   expect(minN).toBe(3);
   // History uses the new minimum without a reload: match series 1 of phase 2 has 3 shots.

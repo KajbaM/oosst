@@ -18,14 +18,16 @@ async function equipment(request: APIRequestContext): Promise<{ equipment: Profi
   };
 }
 
-/** Sets the equip-scoped search window in the Tracking section and applies it. */
+/** Sets the equip-scoped search window in the Tracking section; the value applies when the field loses the focus. */
 async function setSearchWindow(page: Page, value: string) {
   const tracking = page.getByRole('region', { name: 'Tracking and detection' });
-  await tracking.locator('#setting-tracking-roi_factor').fill(value);
+  const field = tracking.locator('#setting-tracking-roi_factor');
+  await field.fill(value);
   const saved = page.waitForResponse(
     (response) => response.url().endsWith('/api/v1/settings/app') && response.request().method() === 'PATCH',
   );
-  await tracking.getByRole('button', { name: 'Apply tolerances' }).click();
+  // FR-SET-001: a valid value applies when the field loses the focus.
+  await field.blur();
   expect((await saved).ok()).toBe(true);
 }
 

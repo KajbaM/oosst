@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { requestJson } from './api';
 import { hasMessage, t } from './i18n';
 import SettingsField from './SettingsField';
@@ -8,7 +8,6 @@ import {
   PARAMETER_FIELDS,
   PARAMETER_GROUPS,
   parameterDraft,
-  parameterPatch,
   parameterResetPatch,
   parseParameter,
   type ParameterField,
@@ -40,7 +39,8 @@ type AppDocument = { settings: ParameterValues };
 /**
  * Settings → Detection: the D2 and D3 parameters (FR-SET-004). The
  * station validates each change against the schema and uses it from the
- * next frame; the inputs then show the values that the station holds.
+ * next frame; the inputs then show the values that the station holds. A
+ * valid value applies when its field loses the focus, a select at once.
  */
 export default function DetectorParameters() {
   const [saved, setSaved] = useState<ParameterValues | null>(null);
@@ -66,9 +66,8 @@ export default function DetectorParameters() {
     };
   }, []);
 
-  const patch = useMemo(() => (saved ? parameterPatch(saved, draft) : null), [saved, draft]);
-
-  async function send(body: unknown) {
+  /** Sends a patch; the answer replaces the inputs of `paths`, or of all fields. */
+  async function send(body: unknown, paths?: readonly string[]) {
     setBusy(true);
     setError('');
     setApplied(false);
@@ -79,13 +78,23 @@ export default function DetectorParameters() {
       });
       // Read-back: show the values that the station holds now.
       setSaved(result.settings);
-      setDraft(parameterDraft(result.settings));
+      const stored = parameterDraft(result.settings);
+      setDraft((previous) =>
+        paths ? { ...previous, ...Object.fromEntries(paths.map((path) => [path, stored[path]])) } : stored,
+      );
       setApplied(true);
     } catch (reason) {
       setError(t('detection.params.saveError', { message: errorText(reason) }));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Applies one field: a valid value that differs from the station value. */
+  function commit(field: ParameterField, text: string) {
+    const parsed = parseParameter(field, text);
+    if (!saved || 'error' in parsed || parsed.value === saved[field.group][field.key]) return;
+    void send({ [field.group]: { [field.key]: parsed.value } }, [field.path]);
   }
 
   if (!saved) {
@@ -99,10 +108,7 @@ export default function DetectorParameters() {
     <form
       className="detection-parameters"
       aria-label={t('detection.params.title')}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (patch && Object.keys(patch).length > 0) void send(patch);
-      }}
+      onSubmit={(event) => event.preventDefault()}
     >
       {PARAMETER_GROUPS.map((group) => (
         <fieldset key={group} className="detection-fieldset">
@@ -117,6 +123,7 @@ export default function DetectorParameters() {
                 field={settingField(field.path)}
                 text={text}
                 onChange={(value) => setDraft((previous) => ({ ...previous, [field.path]: value }))}
+                onCommit={(value) => commit(field, value)}
                 label={fieldText(field)}
                 help={fieldText(field, '.help')}
                 choices={
@@ -133,18 +140,11 @@ export default function DetectorParameters() {
       <div className="tracking-actions">
         <button
           className="button button-secondary"
-          type="submit"
-          disabled={busy || !patch || Object.keys(patch).length === 0}
-        >
-          <Save size={15} /> {t('detection.params.apply')}
-        </button>
-        <button
-          className="button button-secondary"
           type="button"
           disabled={busy}
           onClick={() => void send(parameterResetPatch())}
         >
-          <RotateCcw size={15} /> {t('detection.params.reset')}
+          <RotateCcw size={15} /> {t('settings.form.reset')}
         </button>
         {applied && <small role="status">{t('detection.params.applied')}</small>}
       </div>

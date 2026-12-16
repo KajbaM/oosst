@@ -46,6 +46,8 @@ export default function CalibrationSettings({
   wizard?: boolean;
 }) {
   const [draft, setDraft] = useState<PreviewOrientation>(DEFAULT);
+  // The orientation of the current version; an unchanged value is not sent again.
+  const [stored, setStored] = useState<PreviewOrientation>(DEFAULT);
   const [roll, setRoll] = useState(String(DEFAULT.roll_deg));
   const [versions, setVersions] = useState<CalibrationVersion[]>([]);
   const [busy, setBusy] = useState(false);
@@ -60,6 +62,7 @@ export default function CalibrationSettings({
   async function load(current: CurrentCalibration | null) {
     const orientation = orientationOf(current?.version ?? null);
     setDraft(orientation);
+    setStored(orientation);
     setRoll(String(orientation.roll_deg));
     onOrientation(orientation);
     setProfileId(current?.profile.id ?? null);
@@ -83,19 +86,30 @@ export default function CalibrationSettings({
   const rollValue = Number(roll);
   const rollValid = roll.trim() !== '' && rollValue >= ROLL.min && rollValue <= ROLL.max;
 
-  async function apply(event: React.FormEvent) {
-    event.preventDefault();
-    if (!rollValid) return;
+  /**
+   * Applies a valid orientation at once (owner decision 2026-12-16): each
+   * change creates a calibration version. An invalid roll is not sent.
+   */
+  async function apply(next: PreviewOrientation, rollText: string) {
+    const roll_deg = Number(rollText);
+    if (rollText.trim() === '' || !(roll_deg >= ROLL.min && roll_deg <= ROLL.max)) return;
+    const { rotate, mirror_h, mirror_v } = next;
+    if (
+      rotate === stored.rotate &&
+      mirror_h === stored.mirror_h &&
+      mirror_v === stored.mirror_v &&
+      roll_deg === stored.roll_deg
+    )
+      return;
     setBusy(true);
     setError('');
     try {
-      const { rotate, mirror_h, mirror_v } = draft;
       const current = await requestJson<CurrentCalibration>('/api/v1/calibration-profiles/current', {
         method: 'PATCH',
         body: JSON.stringify({
           target_id: targetId,
           orientation: { rotate, mirror_h, mirror_v },
-          roll_deg: rollValue,
+          roll_deg,
         }),
       });
       await load(current);
@@ -117,25 +131,31 @@ export default function CalibrationSettings({
         </div>
         <HelpLink page="calibration" label={t('help.calibration')} />
       </div>
-      <form className="settings-fields" onSubmit={(event) => void apply(event)}>
+      <form className="settings-fields" onSubmit={(event) => event.preventDefault()}>
         <SettingsField
           field={ROTATE}
           text={String(draft.rotate)}
           label={t('calibration.rotate')}
           choices={ROTATION_CHOICES}
+          disabled={busy}
           onChange={(value) => setDraft((previous) => ({ ...previous, rotate: Number(value) }))}
+          onCommit={(value) => void apply({ ...draft, rotate: Number(value) }, roll)}
         />
         <SettingsField
           field={MIRROR_H}
           text={String(draft.mirror_h)}
           label={t('calibration.mirrorH')}
+          disabled={busy}
           onChange={(value) => setDraft((previous) => ({ ...previous, mirror_h: value === 'true' }))}
+          onCommit={(value) => void apply({ ...draft, mirror_h: value === 'true' }, roll)}
         />
         <SettingsField
           field={MIRROR_V}
           text={String(draft.mirror_v)}
           label={t('calibration.mirrorV')}
+          disabled={busy}
           onChange={(value) => setDraft((previous) => ({ ...previous, mirror_v: value === 'true' }))}
+          onCommit={(value) => void apply({ ...draft, mirror_v: value === 'true' }, roll)}
         />
         <SettingsField
           field={ROLL_FIELD}
@@ -144,12 +164,8 @@ export default function CalibrationSettings({
           step={0.1}
           errors={rollValid ? [] : [t('calibration.rollInvalid', { min: ROLL.min, max: ROLL.max })]}
           onChange={setRoll}
+          onCommit={(value) => void apply(draft, value)}
         />
-        <div className="tracking-actions">
-          <button className="button button-secondary" type="submit" disabled={busy || !rollValid}>
-            {t('calibration.apply')}
-          </button>
-        </div>
       </form>
       <ol className="calibration-versions" aria-label={t('calibration.versions')}>
         {versions.length === 0 && <li>{t('calibration.noVersions')}</li>}

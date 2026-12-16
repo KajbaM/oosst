@@ -3,7 +3,7 @@
 ## 1. Settings fields
 
 - [x] 1.1 Write the test first: `settingsField.test.tsx` (the scenario "One field style"). Then make one field component, one hint format and translated enum values, and use it on all settings pages. Verify: `cargo xtask web` passes.
-- [ ] 1.2 Apply at once: remove the Apply buttons of the groups and the sections; a valid value applies when the field loses the focus. Update the e2e tests that click Apply. Verify: the full e2e suite passes.
+- [x] 1.2 Apply at once: remove the Apply buttons of the groups and the sections; a valid value applies when the field loses the focus. Update the e2e tests that click Apply. Verify: the full e2e suite passes.
 
 ## 2. Pages
 

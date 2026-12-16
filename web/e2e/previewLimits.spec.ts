@@ -62,7 +62,10 @@ test('FR-SET-001 preview width limit of this browser reduces the preview frame',
   await expect(width).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Enter a whole number from 160 to 1920.')).toBeVisible();
   await width.fill('320');
-  await page.getByLabel('Maximum preview fps (this browser)').fill('10');
+  const fps = page.getByLabel('Maximum preview fps (this browser)');
+  await fps.fill('10');
+  // FR-SET-001: a valid value applies when its field loses the focus.
+  await fps.blur();
   await expect(image).toHaveAttribute('src', /max_fps=10&max_width=320$/);
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(320);
 
