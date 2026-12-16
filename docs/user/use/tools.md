@@ -4,6 +4,12 @@ The Tools view has calculators for training at a shorter distance, a target prin
 
 Click **Tools** in the top bar, then click a tool in the list at the left. Each browser keeps its own tool values. The tools do not change the settings of the station or your equipment profile.
 
+In the simple mode, the tools show only the basic values: the discipline, the practice distance, the eye height, the paper and the copies. Each tool still gives its results. The hidden values keep their last value, or the default value. To see all values, turn on the switch **Advanced mode** at the top right of the view. When hidden values are not at their default value, the view shows **Advanced settings changed:** and their number. See [Settings](settings.md#simple-and-advanced-mode).
+
+- **Reduced distance** uses the eye offset of 0.7 m, or the value that you entered in the advanced mode.
+- **Target print** uses the scale, the style, the ring lines and the printer correction of the advanced mode. By default, the scale comes from the **Reduced distance** tool, the style is the plain black disc, and there is no printer correction. **Custom** paper is available only in the advanced mode.
+- **Lens / FOV** uses the pixel pitch of your equipment profile and a black diameter of 100 px, or the values that you entered in the advanced mode. When you calculate from the black diameter, the results show the black diameter that the tool uses.
+
 ## Reduced distance
 
 This tool gives the print scale, the target size and the height of the target. With these values, the sight picture and the angle of the line of sight are the same as on the range.
