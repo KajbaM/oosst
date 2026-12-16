@@ -2,7 +2,7 @@
 
 ## 1. Readiness popover
 
-- [ ] 1.1 Write the tests first: the scenarios "Indicator shows the worst status", "Checklist in the Live view" and "Next step and settings link" of FR-PRO-003 (`web/src/readiness.test.ts`, `web/e2e/readiness.spec.ts`). Then make the top-bar indicator a button with the worst status, and show the checklist in a popover. Remove the card from the Live view. Verify: `cargo xtask web` and `web/e2e/readiness.spec.ts` pass; keyboard and Escape work (NFR-USA-003).
+- [x] 1.1 Write the tests first: the scenarios "Indicator shows the worst status", "Checklist in the Live view" and "Next step and settings link" of FR-PRO-003 (`web/src/readiness.test.ts`, `web/e2e/readiness.spec.ts`). Then make the top-bar indicator a button with the worst status, and show the checklist in a popover. Remove the card from the Live view. Verify: `cargo xtask web` and `web/e2e/readiness.spec.ts` pass; keyboard and Escape work (NFR-USA-003).
 - [ ] 1.2 Write the tests first: the scenarios "One banner line for a failed item" and "No second Open settings". Then add the banner line and merge it with the station banner of the same settings group. Verify: `cargo xtask web` and the banner tests of FR-UI-004 pass.
 
 ## 2. Composite

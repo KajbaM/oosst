@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import { accessOf, allows, controls, settingsSections } from './access';
 import LanguageSelect from './LanguageSelect';
-import ReadinessChecklist from './ReadinessChecklist';
+import ReadinessIndicator from './ReadinessIndicator';
+import { sessionRuns, topBarIndicator } from './readiness';
+import { useReadiness } from './readinessPoll';
 import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
@@ -792,6 +794,15 @@ export default function App() {
       setNudgeOpen(!nudgeOpen);
   });
 
+  // FR-PRO-003: the readiness of the target of the last session, when no session runs.
+  const noSession = !sessionRuns(snapshot);
+  const readiness = useReadiness(noSession && snapshot.target_id ? snapshot.target_id : null);
+  const readinessIndicator = topBarIndicator({
+    sessionRuns: !noSession,
+    inputMode: snapshot.input_mode,
+    readiness: readiness.readiness,
+    error: Boolean(readiness.error),
+  });
   const banners: Banner[] = stationBanners({
     doc: status.doc,
     pollError: status.pollError,
@@ -1019,14 +1030,13 @@ export default function App() {
             {connected ? t('app.stationConnected') : t('app.waitingStation')}
           </span>
           <span className="topbar-divider" />
-          <span className="local-badge">
-            <Radio size={14} />{' '}
-            {snapshot.status === 'idle' || snapshot.status === 'ended'
-              ? t('app.ready')
-              : snapshot.input_mode === 'camera'
-                ? t('app.cameraInput')
-                : t('app.simulatorCaps')}
-          </span>
+          <ReadinessIndicator
+            key={readinessIndicator.kind}
+            indicator={readinessIndicator}
+            readiness={readiness.readiness}
+            error={readiness.error}
+            onOpenSettings={sections.tab ? openSettings : undefined}
+          />
           {view !== 'live' && snapshot.session_id && (
             <span className={`topbar-session status-${snapshot.status}`} aria-label={t('app.sessionStatus')}>
               {t('app.sessionStatusLine', {
@@ -1193,13 +1203,6 @@ export default function App() {
                 <dd className="summary-average">{average}</dd>
               </div>
             </dl>
-            {(!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') &&
-              snapshot.target_id && (
-                <ReadinessChecklist
-                  targetId={snapshot.target_id}
-                  onOpenSettings={sections.tab ? openSettings : undefined}
-                />
-              )}
             <div className="session-actions">
               {can('session.new') &&
               (!snapshot.session_id || snapshot.status === 'ended' || snapshot.status === 'recovered') ? (
