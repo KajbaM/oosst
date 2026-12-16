@@ -9,6 +9,7 @@ import './AudioSettings.css';
 import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
+import { boundsAt } from './settingsSchema';
 
 interface AudioInput {
   id: string;
@@ -64,6 +65,13 @@ interface AudioStatus {
 
 /** Delay before a live threshold edit is sent, so a slider drag sends one request. */
 const LIVE_THRESHOLD_DEBOUNCE_MS = 120;
+
+/** Range of the refractory time, from the settings schema (A3). */
+const REFRACTORY_BOUNDS = boundsAt('audio.refractory_ms');
+/** Range of the A/V offset: the schema key is in µs, the field shows ms. */
+const AV_OFFSET_MS_BOUNDS = (({ min, max }) => ({ min: min / 1000, max: max / 1000 }))(
+  boundsAt('av_offset_us'),
+);
 
 export default function AudioSettings() {
   const bounds = useMemo(thresholdBounds, []);
@@ -341,8 +349,8 @@ export default function AudioSettings() {
             className="settings-control"
             data-setting-key="audio.refractory_ms"
             type="number"
-            min="50"
-            max="5000"
+            min={REFRACTORY_BOUNDS.min}
+            max={REFRACTORY_BOUNDS.max}
             step="50"
             value={config?.refractory_ms ?? ''}
             disabled={disabled}
@@ -359,8 +367,8 @@ export default function AudioSettings() {
             className="settings-control"
             data-setting-key="av_offset_us"
             type="number"
-            min="-200"
-            max="200"
+            min={AV_OFFSET_MS_BOUNDS.min}
+            max={AV_OFFSET_MS_BOUNDS.max}
             step="0.5"
             value={config?.av_offset_ms ?? ''}
             disabled={disabled}

@@ -16,6 +16,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Fixed
 
+- Setting ranges (NFR-MAIN-003): the fields of the refractory time, the A/V offset and the trace length take their range from the settings schema. The threshold has no fixed fallback values. A test fails when a settings control has a fixed `min` or `max`.
 - Device access hint on Linux (NFR-INST-005): Diagnostics and the start log show "Join the groups video and audio" only when no camera node or no microphone node gives your user read and write access. Before, the hint showed also when logind gave your user access through an ACL entry, which is the case on most desktops.
 - Diagnostics (FR-SET-010): the values of the Station card show on one line. Before, a permission warning took the label column of the card, and each value showed one character for each line. The version shows only in About, not also in the Station card.
 - Microphone selection "Automatic" (FR-CAP-009): when the camera comes back after an unplug, or when you select the camera after the capture started, the station opens the camera microphone within 2 s. Before, the station kept the microphone of the computer, which also hears other shooters.

@@ -1,5 +1,5 @@
-import schema from './generated/settings.schema.json';
 import { t } from './i18n';
+import { boundsAt, defaultAt } from './settingsSchema';
 
 /** Level the station reports for silence (`peak_dbfs` floor). */
 export const SILENCE_DBFS = -120;
@@ -10,27 +10,12 @@ export interface ThresholdBounds {
   defaultValue: number;
 }
 
-interface SchemaNode {
-  $ref?: string;
-  properties?: Record<string, SchemaNode>;
-  minimum?: number;
-  maximum?: number;
-  default?: unknown;
-}
-
 /**
  * Range and default of `audio.abs_threshold_db`, read from the generated
  * settings schema so the UI never duplicates them (AGENTS.md A3).
  */
 export function thresholdBounds(): ThresholdBounds {
-  const root = schema as unknown as SchemaNode & { $defs: Record<string, SchemaNode> };
-  const audioRef = root.properties?.audio?.$ref?.replace('#/$defs/', '') ?? '';
-  const field = root.$defs[audioRef]?.properties?.abs_threshold_db;
-  return {
-    min: field?.minimum ?? -80,
-    max: field?.maximum ?? 0,
-    defaultValue: typeof field?.default === 'number' ? field.default : -30,
-  };
+  return { ...boundsAt('audio.abs_threshold_db'), defaultValue: defaultAt<number>('audio.abs_threshold_db') };
 }
 
 /** Position of a dBFS value on a meter spanning `min`..`max`, in percent. */
