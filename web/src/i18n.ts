@@ -1389,7 +1389,6 @@ const en = {
   'app.sessionPanels': 'Session panels',
   'app.statistics': 'Statistics',
   'app.sessionGraphs': 'Session graphs',
-  'app.composite': 'Composite',
   'app.metricsUnavailable': 'Metrics unavailable: {liveMetricsError}',
   'app.showDeleted': 'Show deleted',
   'app.closeDialog': 'Close dialog',

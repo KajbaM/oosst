@@ -43,7 +43,6 @@ import AnalysisOptions from './AnalysisOptions';
 import AnalysisGraphs from './AnalysisGraphs';
 import { useAnalysisPreferences } from './analysisPreferences';
 import type { MetricCollection } from './analysisPreferences';
-import CompositeView from './CompositeView';
 import { BannerStack, useNotify, type Banner } from './Notifications';
 import NudgePad from './NudgePad';
 import { useScoreMode } from './scoreMode';
@@ -191,7 +190,7 @@ export default function App() {
   const [target, setTarget] = useState<Target | null>(null);
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const trace = liveView?.trace ?? null;
-  const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs' | 'composite'>('shots');
+  const [sideTab, setSideTab] = useState<'shots' | 'stats' | 'graphs'>('shots');
   // Shot placement correction: the corrected position of the last shot.
   const [correctionPoint, setCorrectionPoint] = useState<AimPoint | null>(null);
   const traceRef = useRef<LiveTrace | null>(null);
@@ -1375,14 +1374,6 @@ export default function App() {
                       >
                         {t('app.sessionGraphs')}
                       </button>
-                      <button
-                        role="tab"
-                        aria-selected={sideTab === 'composite'}
-                        className={sideTab === 'composite' ? 'side-tab active' : 'side-tab'}
-                        onClick={() => setSideTab('composite')}
-                      >
-                        {t('app.composite')}
-                      </button>
                     </div>
                     {liveMetricsError && (
                       <div className="calibration-warning" role="status">
@@ -1415,8 +1406,6 @@ export default function App() {
                         </>
                       ) : sideTab === 'stats' ? (
                         <SessionStats {...statsProps} />
-                      ) : sideTab === 'composite' ? (
-                        <CompositeView shots={countedShots} target={target} />
                       ) : (
                         <>
                           <AnalysisOptions />

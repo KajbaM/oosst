@@ -687,8 +687,10 @@ test('FR-COACH-003 composite scopes, group overlays and centre on MPI', async ({
   }));
   await mockLive(page, { shots });
   await openLive(page);
-  await page.getByRole('tab', { name: 'Composite' }).click();
-  const composite = page.getByRole('region', { name: 'Composite' });
+  // The composite is a panel of the Coach view (Wide preset), not a Live side tab.
+  await page.getByRole('tab', { name: 'Coach' }).click();
+  await page.getByLabel('Layout preset').selectOption('wide');
+  const composite = page.locator('[data-panel="composite"]').getByRole('region', { name: 'Composite' });
   const canvas = composite.getByLabel('Composite target with group overlays');
   await composite.getByLabel('Composite scope').selectOption('session');
   await expect(canvas).toHaveAttribute('data-shots', '7');
@@ -715,12 +717,30 @@ test('FR-COACH-003 composite scopes, group overlays and centre on MPI', async ({
   await expect(canvas).toHaveAttribute('data-center-mpi', 'false');
   await composite.getByLabel('Composite scope').selectOption('series');
   await expect(canvas).toHaveAttribute('data-shots', '7');
-  // The same overlay set draws on the live target with the group toggle.
-  await page.getByLabel('Group', { exact: true }).check();
+  // The G key draws the same overlay set on the live target.
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-group-overlay', '');
+  await page.keyboard.press('g');
   await expect(page.locator('canvas.target-canvas')).toHaveAttribute(
     'data-group-overlay',
     'enclosing_circle,extreme_spread,mpi,r50',
   );
+});
+
+test('FR-COACH-003 no composite tab in the Live view', async ({ page }) => {
+  await mockLive(page);
+  await openLive(page);
+  const panels = page.getByRole('tablist', { name: 'Session panels' });
+  await expect(panels.getByRole('tab')).toHaveText([/^Shots/, 'Statistics', 'Session graphs']);
+  await expect(page.getByRole('tab', { name: 'Composite' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Composite' })).toHaveCount(0);
+  // The G key still shows the group overlay on the live target.
+  const canvas = page.locator('canvas.target-canvas');
+  await expect(canvas).toHaveAttribute('data-group-overlay', '');
+  await page.keyboard.press('g');
+  await expect(canvas).toHaveAttribute('data-group-overlay', /mpi/);
+  await page.keyboard.press('g');
+  await expect(canvas).toHaveAttribute('data-group-overlay', '');
 });
 
 /** A finished shot trace: 3 s aim, shot at 2 s, follow-through to 3.6 s. */
