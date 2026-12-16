@@ -190,7 +190,7 @@ Priority: M (Must) · Milestone: M8 · Ref: 13 §6.1 · Origin: `docs/design/03-
 - **THEN** the target shows the replay of the selected shot again
 
 ### Requirement: FR-PAR-007 Session info panel with a selectable scope
-History SHALL show a session info panel with every value of docs/11 §4 for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare.
+History SHALL show a session info panel with every value of docs/11 §4, the best and the worst shot, the score SD and the pace, for a scope that the user selects: the session, one series, one phase, or the shots ticked for the compare. The History session page SHALL show these values only in this panel.
 
 Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-analysis-feature-set.md`
 
@@ -209,6 +209,10 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-an
 #### Scenario: Empty scope
 - **WHEN** the selected scope has no valid shot
 - **THEN** the panel says that the scope has no shots
+
+#### Scenario: Totals in one place
+- **WHEN** the user opens a saved session with 127 shots and the decimal total 1219.4 in History (`web/e2e/history.spec.ts`)
+- **THEN** the text "1219.4" shows once in the session analysis, in the info panel (the session list keeps the total of each session, and the series and phase tables keep the total of each row); the header shows the title, the date, the discipline and the ISSF conformity; the info panel shows the best shot, the worst shot, the score SD and the pace (the average time per shot)
 
 ### Requirement: FR-PAR-005 scope graphs
 History SHALL show, for the shots of the statistics scope, the scope graphs Distance (mean R, X, Y), Coordination, Shift, Speed, Intervals and Probability, with scope-averaged curves and estimates from the core (docs/11 §5).
