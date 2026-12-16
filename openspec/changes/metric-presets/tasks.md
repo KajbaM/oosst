@@ -2,7 +2,7 @@
 
 ## 1. Core
 
-- [ ] 1.1 Write the tests first: the scenario "Preset sets come from the core" of FR-MET-011 (`crates/oosst-core/src/metrics/registry_tests.rs`, a WASM test of `metric_presets_json`). Then add the preset sets to the registry and `metric_presets_json` to `oosst-wasm`. The project owner reviews the three sets. Verify: `cargo xtask ci` passes.
+- [x] 1.1 Write the tests first: the scenario "Preset sets come from the core" of FR-MET-011 (`crates/oosst-core/src/metrics/registry_tests.rs`, a WASM test of `metric_presets_json`). Then add the preset sets to the registry and `metric_presets_json` to `oosst-wasm`. The project owner reviews the three sets. Verify: `cargo xtask ci` passes.
 
 ## 2. UI
 
