@@ -709,10 +709,8 @@ body {
 .history-heading {
   margin-bottom: 24px;
 }
-.history-session-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.shot-delay-control input {
+  width: 96px;
 }
 .history-heading h1 {
   font-size: 24px;
