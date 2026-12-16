@@ -39,7 +39,7 @@ async function shot(page: Page, name: string) {
 }
 
 test('user-guide screenshots from the simulator', async ({ page, request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const folder = join(tmpdir(), `oosst-docs-${randomUUID()}`);
   mkdirSync(folder, { recursive: true });
   const port = await freePort();
@@ -70,6 +70,7 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await page.getByRole('button', { name: /^Readiness: / }).click();
     await expect(page.getByRole('dialog', { name: 'Readiness checklist' })).toBeVisible();
     await shot(page, 'quick-start-02-readiness.png');
+    await page.keyboard.press('Escape');
 
     // The New session dialog.
     await page.getByRole('button', { name: 'New session' }).click();
@@ -83,6 +84,16 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await expect(devices.locator('[data-source-kind]').first()).toBeVisible();
     await devices.scrollIntoViewIfNeeded();
     await shot(page, 'setup-devices.png');
+
+    // The Live view with a simulated session (quick start, step 10). It comes
+    // last, because the session changes the top bar of the other views.
+    await page.getByRole('tab', { name: 'Live' }).click();
+    await page.getByRole('button', { name: 'New session' }).click();
+    const form = page.getByRole('form', { name: 'New session' });
+    await form.getByLabel('Session name').fill('First try');
+    await form.getByRole('button', { name: 'Create session' }).click();
+    await expect(page.getByTestId('summary-shots')).toHaveText(/^([3-9]|\d\d)$/, { timeout: 120_000 });
+    await shot(page, 'quick-start-live.png');
   } finally {
     await stopStation(child, folder);
   }

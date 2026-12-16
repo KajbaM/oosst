@@ -36,7 +36,7 @@ Buttons that start an action stay, for example **Start preview**, **Find target*
 - Use the keyboard: press Tab until a group has the focus, then press the arrow keys, Home or End to change the group.
 - This browser remembers the last group. The next time you open Settings, it shows that group.
 - The address of the page shows the group, for example `#settings/sound`. Open such an address to go to that group.
-- **Open settings** in the readiness list goes to the group that fixes the item. For example, a calibration item opens **Calibration**.
+- **Open settings** in the readiness list of the top bar, or in the red line of the Live view, goes to the group that fixes the item. For example, a calibration item opens **Calibration**.
 - A coach does not see the camera selection, the network or the data. Only the owner of the station can change them.
 
 ## Related pages

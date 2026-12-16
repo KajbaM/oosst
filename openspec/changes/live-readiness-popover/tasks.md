@@ -11,4 +11,4 @@
 
 ## 3. Close
 
-- [ ] 3.1 Update docs/design 13 §3 and §5, docs/21 §8, `docs/user/` and the user-guide screenshots of the Live view, and the CHANGELOG. Archive the change, then delete its archive folder.
+- [x] 3.1 Update docs/design 13 §3 and §5, docs/21 §8, `docs/user/` and the user-guide screenshots of the Live view, and the CHANGELOG. Archive the change, then delete its archive folder.

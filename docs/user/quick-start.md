@@ -11,7 +11,7 @@ In 10 steps, you start OOSST, open a training session with the simulator, and se
 
 1. Start OOSST from the application menu (Linux) or the start menu (Windows). The station starts, and your browser opens OOSST at `http://127.0.0.1:8080`.
 2. Make sure that the top bar shows **STATION CONNECTED**. If the browser does not open, type the address yourself.
-3. Click **Live** in the top bar. The Live view shows the target and the **Readiness** list: camera, microphone, calibration and disk space. A green mark means ready. For an amber or red item, read its line and click **Open settings** to fix it.
+3. Click **Live** in the top bar. The top bar shows the readiness: **READY**, **CHECK** or **NOT READY**. Click it to see the **Readiness** list: camera, microphone, calibration and disk space. A green mark means ready. For an amber or red item, read its line and click **Open settings** to fix it. For the simulator, you can ignore the calibration.
 
    ![The Readiness list before a session](images/quick-start-02-readiness.png)
 

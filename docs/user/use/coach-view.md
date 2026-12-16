@@ -15,7 +15,7 @@ On Windows, the firewall must allow OOSST on private networks. If the firewall b
 
 ## Use the coach view
 
-Click **Coach** in the top bar. The layout **Tablet** shows the session controls, the live target, the shot table and the statistics. The layout **Wide** is for a large screen. Click **Edit layout** to show more panels, for example **Composite**, **Camera preview**, **Live graphs**, **Notes**, **Sound event log** and **Calibration**. A coach can write notes and quick tags to a shot or to the session. OOSST saves the notes with the session, and the PDF report contains them.
+Click **Coach** in the top bar. The layout **Tablet** shows the session controls, the live target, the shot table and the statistics. The layout **Wide** is for a large screen and shows the **Composite** of the group. Click **Edit layout** to show more panels, for example **Composite**, **Camera preview**, **Live graphs**, **Notes**, **Sound event log** and **Calibration**. A coach can write notes and quick tags to a shot or to the session. OOSST saves the notes with the session, and the PDF report contains them.
 
 ## Remove a device
 

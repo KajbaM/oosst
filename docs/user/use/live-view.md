@@ -4,6 +4,12 @@ The Live view shows the target with your aiming trace, the last shot and its val
 
 ![The Live view](../images/quick-start-live.png)
 
+## Before a session
+
+- The top bar shows if the station is ready: **READY**, **CHECK** or **NOT READY**. Click it to see the readiness list: camera, microphone, calibration and disk space. Press Escape or click outside the list to close it.
+- When an item is not ready, the Live view shows one red line with the next step. Click **Open settings** to go to the settings that fix it. "+1 more" tells that more items are not ready. The readiness list shows all of them.
+- During a session, the top bar shows the input source: **SIMULATOR** or **CAMERA INPUT**.
+
 ## The target
 
 - The **trace** shows where the gun aimed. **Trace colours** selects the colours: by time before the shot (default), by speed, by score zone or by distance from the group centre.
@@ -24,6 +30,8 @@ The right column shows the last shot:
 The control-time cards show more values. The graphs show the distance from the centre and the speed before and after the shot. The [metrics reference](metrics-reference.md) tells what each value means.
 
 ## The shot table
+
+The tabs below the graphs show the **Shots**, the **Statistics** and the **Session graphs**. The composite of the group is in the [Coach view](coach-view.md).
 
 Each row is one shot. The column button in the header selects the columns. **Show deleted** shows deleted shots. The play button replays a shot.
 
