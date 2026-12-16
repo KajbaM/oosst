@@ -3,7 +3,7 @@
 ## 1. Control style
 
 - [x] 1.1 Write the tests first: the scenarios "Same height and font" and "Style check" of FR-UI-009. Then add the control tokens and one rule set for buttons, inputs and selects, and remove the local size and font rules. Verify: `cargo xtask web` and the full e2e suite pass; screenshots of each view at 1280×800 before and after.
-- [ ] 1.2 Write the tests first: the scenario "History action row". Then fix the action row of the History session page. Verify: `web/e2e/controlStyle.spec.ts` passes.
+- [x] 1.2 Write the tests first: the scenario "History action row". Then fix the action row of the History session page. Verify: `web/e2e/controlStyle.spec.ts` passes.
 
 ## 2. History session page
 

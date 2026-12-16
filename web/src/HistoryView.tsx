@@ -150,8 +150,8 @@ function ShotDelayControl({ value, onApply }: { value: number; onApply: (value: 
   const parsed = Number(text);
   const valid = Number.isInteger(parsed) && Math.abs(parsed) <= 20_000;
   return (
-    <span className="shot-delay-control">
-      <label>
+    <span className="shot-delay-control control-bar">
+      <label className="inline-field">
         {t('history.shotDelay')}
         <input
           type="number"
@@ -762,7 +762,7 @@ export default function HistoryView({
                   {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
                   <SessionMetaList snapshot={detail.snapshot} />
                 </div>
-                <div className="history-session-actions">
+                <div className="history-session-actions control-bar">
                   <button
                     className="button button-secondary"
                     aria-pressed={shotNumber === null}

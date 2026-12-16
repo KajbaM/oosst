@@ -34,3 +34,20 @@
 :where(button) {
   cursor: pointer;
 }
+
+/* A bar of controls (FR-UI-009): the controls align on one line and
+   wrap as a group. A label in the row is beside its control. */
+.control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font-size: var(--control-font-size);
+  white-space: nowrap;
+}

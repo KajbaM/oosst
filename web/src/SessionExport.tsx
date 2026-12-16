@@ -104,7 +104,7 @@ export default function SessionExport({
   }
   return (
     <>
-      <label className="session-export">
+      <label className="session-export inline-field">
         {t('export.label')}
         <select
           value=""

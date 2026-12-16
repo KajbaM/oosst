@@ -99,4 +99,40 @@ test.describe('FR-UI-009 one control style', () => {
     await check('tools');
     expect(findings).toEqual({});
   });
+
+  test('FR-UI-009 the History action row has one height and one top edge', async ({ page }) => {
+    await openFixtureSession(page);
+    const row = page.locator('.history-session-actions');
+    const controls = [
+      row.getByRole('button', { name: 'Shot group', exact: true }),
+      row.getByLabel('Shot delay (µs)', { exact: true }),
+      row.getByRole('button', { name: 'Apply delay', exact: true }),
+      row.getByLabel('Export'),
+      row.getByRole('button', { name: 'Delete session', exact: true }),
+    ];
+    const boxes = [];
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
+      if (!box) throw new Error('control not laid out');
+      boxes.push(box);
+    }
+    // Each label is beside its control, one line high, in the font of the buttons.
+    // The unit of the delay is in its label.
+    const buttonFont = await controls[0].evaluate((element) => getComputedStyle(element).fontSize);
+    for (const label of await row.locator('label').all()) {
+      const box = await label.boundingBox();
+      if (!box) throw new Error('label not laid out');
+      expect(box.height).toBeLessThanOrEqual(boxes[1].height + 1);
+      expect(await label.evaluate((element) => getComputedStyle(element).fontSize)).toBe(buttonFont);
+    }
+    const tops = boxes.map((box) => box.y);
+    const heights = boxes.map((box) => box.height);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+    // One row: each control is to the right of the control before it.
+    for (let index = 1; index < boxes.length; index += 1) {
+      expect(boxes[index].x).toBeGreaterThan(boxes[index - 1].x + boxes[index - 1].width - 1);
+    }
+  });
 });
