@@ -12,7 +12,7 @@ import { useHiddenSettings, useUiMode } from './uiMode';
 
 /** `detector.*` settings (docs/08 §5, appendix A). */
 type Fusion = 'single' | 'cascade' | 'consensus';
-type DetectorId = 'D1' | 'D2' | 'D3' | 'D4';
+type DetectorId = 'D1' | 'D2' | 'D3';
 interface DetectorSettings {
   fusion: Fusion;
   primary: DetectorId;
@@ -69,10 +69,6 @@ const DETECTOR_TEXT: Record<DetectorId, { label: string; help: string }> = {
   D3: {
     label: t('detection.params.group.d3'),
     help: t('detection.slowestButMostRobust'),
-  },
-  D4: {
-    label: t('detection.d4TemplateMatch'),
-    help: t('detection.notAvailableBuild'),
   },
 };
 
@@ -224,8 +220,6 @@ export default function DetectionSettings({
 
   // `null` restores each detector.* setting to its schema default.
   const resetPatch = Object.fromEntries(groupKeys('detector').map((key) => [key, null]));
-  // D4 is never built by the station; offer it only to switch away from it.
-  const shown = (id: DetectorId, inUse: boolean) => id !== 'D4' || inUse;
   const confidenceWarning = Boolean(work && confidenceRejects !== null && confidenceRejects > 0.3);
 
   return (
@@ -277,7 +271,7 @@ export default function DetectionSettings({
             {settings.fusion === 'single' && (
               <>
                 <legend>{t('detection.detector')}</legend>
-                {DETECTORS.filter((id) => shown(id, settings.primary === id)).map((id) => (
+                {DETECTORS.map((id) => (
                   <label key={id} className="detection-choice">
                     <input
                       type="radio"
@@ -338,7 +332,7 @@ export default function DetectionSettings({
             {settings.fusion === 'consensus' && (
               <>
                 <legend>{t('detection.detectorsThatVote')}</legend>
-                {DETECTORS.filter((id) => shown(id, settings.consensus_set.includes(id))).map((id) => {
+                {DETECTORS.map((id) => {
                   const checked = settings.consensus_set.includes(id);
                   return (
                     <label key={id} className="detection-choice">

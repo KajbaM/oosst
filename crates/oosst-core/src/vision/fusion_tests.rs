@@ -192,30 +192,22 @@ fn fr_det_005_consensus_discards_an_outlier_candidate() {
     let r = 50.0;
     let d1 = candidate(Method::D1, 100.2, 100.0, r, 0.9);
     let d3 = candidate(Method::D3, 112.0, 100.0, r, 0.8); // 12 px away
-    let d4 = candidate(Method::D4, 100.0, 100.4, r, 0.7);
+
+    // The settings have no D4 since FR-DET-004 is removed
+    // (remove-could-requirements 2.2).
     let mut s = settings(Fusion::Consensus);
-    s.consensus_set = [
-        DetectorId::D1,
-        DetectorId::D2,
-        DetectorId::D3,
-        DetectorId::D4,
-    ]
-    .into();
+    s.consensus_set = [DetectorId::D1, DetectorId::D2, DetectorId::D3].into();
     let fused = FusedDetector::new(
         s,
         vec![
             fixed(Method::D1, vec![d1]),
             Box::new(EchoD2),
             fixed(Method::D3, vec![d3]),
-            fixed(Method::D4, vec![d4]),
         ],
     );
     let out = fused.run(&frame, &frame.full_roi(), &Hints::default());
     let c = out.fused.unwrap();
-    assert_eq!(
-        out.methods,
-        Method::D1.bit() | Method::D2.bit() | Method::D4.bit()
-    );
+    assert_eq!(out.methods, Method::D1.bit() | Method::D2.bit());
     // D2 refined the best non-D2 result (D1): u = 100.3.
     let d2 = out
         .per_method
@@ -226,11 +218,10 @@ fn fr_det_005_consensus_discards_an_outlier_candidate() {
     // Inverse-variance weights from the docs/08 §5 table.
     let w1 = 1.0 / (0.25 / (2.0 * core::f64::consts::PI * r) + 0.01);
     let w2 = 1.0 / (0.3 * 0.3 / 90.0);
-    let w4 = 1.0 / 0.25;
-    let u = (w1 * 100.2 + w2 * 100.3 + w4 * 100.0) / (w1 + w2 + w4);
-    let v = (w1 * 100.0 + w2 * 100.0 + w4 * 100.4) / (w1 + w2 + w4);
+    let u = (w1 * 100.2 + w2 * 100.3) / (w1 + w2);
+    let v = (w1 * 100.0 + w2 * 100.0) / (w1 + w2);
     assert!((c.u - u).abs() < 1e-9 && (c.v - v).abs() < 1e-9, "{c:?}");
-    let conf = (w1 * 0.9 + w2 * 0.9 + w4 * 0.7) / (w1 + w2 + w4);
+    let conf = (w1 * 0.9 + w2 * 0.9) / (w1 + w2);
     assert!((c.confidence - conf).abs() < 1e-9);
     assert_eq!(c.method, Method::D2);
 }

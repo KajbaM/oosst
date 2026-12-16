@@ -22,7 +22,6 @@ pub enum DetectorId {
     D1,
     D2,
     D3,
-    D4,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -165,14 +164,6 @@ impl Default for D3Settings {
             min_contrast: 25,
         }
     }
-}
-
-/// D4 template NCC (docs/08 §4.4), optional.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-#[schemars(extend("x-scope" = "equip", "x-apply" = "live"))]
-pub struct D4Settings {
-    pub enabled: bool,
 }
 
 /// Outlier gating (docs/08 §6.1).

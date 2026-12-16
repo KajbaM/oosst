@@ -462,8 +462,11 @@ fn stored_params(settings_json: Option<&str>) -> oosst_core::geometry::Calibrati
     .filter_map(|key| Some((key.to_owned(), stored.get("calibration")?.get(key)?.clone())))
     .collect();
     patch.insert("calibration".to_owned(), Value::Object(calibration));
+    let mut patch = Value::Object(patch);
+    // A12: a stored snapshot can have retired keys, for example `lens.k1`.
+    crate::app_settings::log_retired("session settings", &mut patch);
     Settings::default()
-        .apply_patch(&Value::Object(patch))
+        .apply_patch(&patch)
         .map(|settings| CalibrationParams::from_settings(&settings))
         .unwrap_or_default()
 }

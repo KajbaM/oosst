@@ -144,13 +144,33 @@ impl AppSettingsStore {
 }
 
 /// Removes the retired keys of a settings document and logs each one with
-/// its old value (A10, A12; `oosst_core::settings::RETIRED_KEYS`). Also
-/// logs the removed values that the core reads as a new value.
+/// its old value (A10, A12; `oosst_core::settings::RETIRED_KEYS`). Replaces
+/// the retired values and logs each one with its old and new value
+/// (`oosst_core::settings::migrate_retired_values`). Also logs the removed
+/// values that the core reads as a new value.
 pub(crate) fn log_retired(source: &str, document: &mut Value) {
     for (key, value) in oosst_core::settings::strip_retired(document) {
         tracing::info!(source, key, %value, "removed a retired setting");
     }
+    for (key, old, new) in oosst_core::settings::migrate_retired_values(document) {
+        tracing::info!(
+            source,
+            key,
+            %old,
+            %new,
+            "migrated a removed setting value"
+        );
+    }
     log_migrated_values(source, document);
+}
+
+/// Parses a stored complete settings document, for example the snapshot
+/// `session.settings_json`, after the migration of [`log_retired`] (A12).
+/// Returns `None` when the text is not a valid settings document.
+pub(crate) fn stored_settings(source: &str, text: &str) -> Option<Settings> {
+    let mut document: Value = serde_json::from_str(text).ok()?;
+    log_retired(source, &mut document);
+    serde_json::from_value(document).ok()
 }
 
 /// Logs a stored value of the removed `classic` trace colour preset. The
@@ -332,6 +352,117 @@ mod tests {
             saved["settings"]["display"]["trace_color_preset"],
             "oosst_default"
         );
+    }
+
+    /// `remove-could-requirements` (docs/21 §12; FR-CAL-008, FR-DET-004,
+    /// FR-NET-007; A10, A12): a stored file with the removed keys and the
+    /// removed `D4` detector value loads with its other values. The station
+    /// logs each removed key and each changed value once. `D4` becomes the
+    /// schema default of `detector.primary`. The next save writes neither.
+    #[test]
+    fn fr_set_001_removed_could_keys_load_and_each_one_is_logged() {
+        let path = temp_path("settings.v1.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            json!({"schema": FILE_SCHEMA, "settings": {
+                "lens": {"focal_mm": 8.0, "k1": -0.02, "focal_px": 800.0},
+                "d4": {"enabled": true},
+                "network": {"https": true, "mdns": false},
+                "detector": {"fusion": "single", "primary": "D4"}
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        let capture = LogCapture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let store = tracing::subscriber::with_default(subscriber, || {
+            AppSettingsStore::load_from(path.clone())
+        });
+        assert!(store.load_error().is_none(), "{:?}", store.load_error());
+        let current = store.current();
+        assert_eq!(current.lens.focal_mm, Some(8.0));
+        assert!(!current.network.mdns);
+        assert_eq!(
+            current.detector.fusion,
+            oosst_core::settings::Fusion::Single
+        );
+        assert_eq!(
+            current.detector.primary,
+            oosst_core::settings::DetectorSettings::default().primary
+        );
+        let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        let removed: Vec<&str> = log
+            .lines()
+            .filter(|line| line.contains("removed a retired setting"))
+            .collect();
+        assert_eq!(removed.len(), 4, "{log}");
+        for key in ["lens.k1", "lens.focal_px", "d4.enabled", "network.https"] {
+            assert_eq!(
+                removed.iter().filter(|line| line.contains(key)).count(),
+                1,
+                "{key}: {log}"
+            );
+        }
+        let migrated: Vec<&str> = log
+            .lines()
+            .filter(|line| line.contains("migrated a removed setting value"))
+            .collect();
+        assert_eq!(migrated.len(), 1, "{log}");
+        assert!(migrated[0].contains("detector.primary"), "{log}");
+        assert!(
+            migrated[0].contains("D4") && migrated[0].contains("D1"),
+            "{log}"
+        );
+        // The equipment layer migrates the same way.
+        let effective = store
+            .set_equipment_layer(json!({
+                "d4": {"enabled": false},
+                "detector": {"primary": "D4", "consensus_set": ["D3", "D4"]}
+            }))
+            .unwrap();
+        assert_eq!(effective.detector.primary, current.detector.primary);
+        assert_eq!(
+            effective.detector.consensus_set,
+            [oosst_core::settings::DetectorId::D3].into()
+        );
+        assert!(!store.equipment_layer().to_string().contains("D4"));
+        store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        for removed in ["\"k1\"", "focal_px", "\"d4\"", "https", "D4"] {
+            assert!(!saved.contains(removed), "{removed}: {saved}");
+        }
+        assert!(saved.contains("\"focal_mm\": 8.0"), "{saved}");
+    }
+
+    /// A stored session snapshot (`session.settings_json`) with the removed
+    /// keys parses after the same migration (A12), so the delay and the
+    /// trace settings of an old session stay available.
+    #[test]
+    fn fr_set_001_stored_session_settings_with_removed_keys_parse() {
+        let mut stored = serde_json::to_value(Settings::default()).unwrap();
+        stored["lens"]["k1"] = json!(0.0);
+        stored["lens"]["focal_px"] = Value::Null;
+        stored["d4"] = json!({"enabled": false});
+        stored["network"]["https"] = json!(false);
+        stored["detector"]["primary"] = json!("D4");
+        stored["trace"]["gap_break_ms"] = json!(80);
+        let text = stored.to_string();
+        assert!(serde_json::from_str::<Settings>(&text).is_err());
+        let settings = stored_settings("test", &text).expect("parses");
+        assert_eq!(
+            settings.trace.gap_break_ms,
+            oosst_core::settings::AutoOr::Value(80)
+        );
+        assert_eq!(
+            settings.detector.primary,
+            oosst_core::settings::DetectorSettings::default().primary
+        );
+        assert!(stored_settings("test", "{not json").is_none());
     }
 
     /// The equipment layer overrides the app layer, and the file keeps

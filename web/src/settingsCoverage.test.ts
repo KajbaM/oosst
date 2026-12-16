@@ -121,9 +121,6 @@ const CAMERA_STORE =
 const SCALE =
   'The scale lock sets this value: Lock scale in Settings → Detection, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
-const LENS_CALIBRATION =
-  'A control needs a lens calibration step that writes a calibration version (docs/10 §4.4, §8). ' +
-  'That step does not exist yet. The default k1 = 0 turns the correction off.';
 
 /**
  * The schema keys without a UI control, each with its reason. A key moves
@@ -145,14 +142,10 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'camera.fps': flow(CAMERA_STORE),
   'camera.height': flow(CAMERA_STORE),
   'camera.width': flow(CAMERA_STORE),
-  'd4.enabled': gap(`The D4 template detector is not implemented (docs/08 §4.4). ${NOT_READ}`),
   'display.language': {
     kind: 'fixed',
     reason: 'The only permitted value is `en`. A choice with one value is a placeholder (A11).',
   },
-  'lens.focal_px': gap(LENS_CALIBRATION),
-  'lens.k1': gap(LENS_CALIBRATION),
-  'network.https': gap(`HTTPS (FR-NET-007) is not implemented. ${NOT_READ}`),
 };
 
 /** The keys of the controls that a field list makes, by module. */

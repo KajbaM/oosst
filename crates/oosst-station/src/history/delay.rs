@@ -32,7 +32,7 @@ fn stored_delay(connection: &Connection, id: &str, snapshot: &crate::Snapshot) -
         )
         .ok()
         .flatten()
-        .and_then(|text| serde_json::from_str(&text).ok());
+        .and_then(|text| crate::app_settings::stored_settings("session settings", &text));
     match (settings, snapshot.fire_mode) {
         (Some(settings), Some(mode)) => mode.delay_us(&settings),
         _ => 0,

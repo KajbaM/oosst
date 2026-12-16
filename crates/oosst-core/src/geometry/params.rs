@@ -8,7 +8,7 @@
 use super::transform::{AimPosition, AimTransform, LensCorrection, Orientation, TransformError};
 use crate::settings::{LensSettings, OrientationSettings, ScaleMode, Settings};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 /// The scale of a calibration version (docs/10 §4.2, §9).
@@ -44,9 +44,35 @@ pub struct CalibrationParams {
     /// Audio-to-video offset, µs (docs/09 §6).
     pub av_offset_us: i32,
     /// Lens values; `None` = no lens correction (docs/10 §4.4).
+    #[serde(deserialize_with = "lens_without_removed_keys")]
     pub lens: Option<LensSettings>,
     /// Reference pixel p0 in the oriented frame; `None` = image centre.
     pub reference_px: Option<[f64; 2]>,
+}
+
+/// The lens keys of a stored version that FR-CAL-008 had (A12). The project
+/// owner removed FR-CAL-008 on 2026-12-15 (docs/21 §12).
+const REMOVED_LENS_KEYS: [&str; 2] = ["k1", "focal_px"];
+
+/// Reads `lens` of a stored version without [`REMOVED_LENS_KEYS`], so a
+/// version saved before the removal still loads. The values are not used:
+/// the lens correction is off, as with the former default `k1 = 0`. The
+/// settings migration logs these keys when they come from the settings
+/// (`crate::settings::strip_retired`, A10). Other unknown keys are refused.
+fn lens_without_removed_keys<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<LensSettings>, D::Error> {
+    let Some(mut lens) = Option::<Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    if let Some(object) = lens.as_object_mut() {
+        for key in REMOVED_LENS_KEYS {
+            object.remove(key);
+        }
+    }
+    serde_json::from_value(lens)
+        .map(Some)
+        .map_err(serde::de::Error::custom)
 }
 
 impl Default for CalibrationParams {
@@ -146,9 +172,8 @@ mod tests {
             zero_mm: [0.5, -2.0],
             av_offset_us: 12_500,
             lens: Some(crate::settings::LensSettings {
-                k1: -0.02,
-                focal_px: Some(800.0),
-                ..crate::settings::LensSettings::default()
+                focal_mm: Some(8.0),
+                pixel_pitch_mm: Some(0.003),
             }),
             reference_px: Some([320.0, 240.0]),
             ..locked(2.0)
@@ -168,6 +193,38 @@ mod tests {
             CalibrationParams::from_settings(&Settings::default())
         );
         assert!(serde_json::from_str::<CalibrationParams>(r#"{"unknown":1}"#).is_err());
+    }
+
+    /// FR-CAL-008 is removed (docs/21 §12). A stored version with the
+    /// removed `lens.k1` and `lens.focal_px` loads with its other values
+    /// (A12): a version saved with a lens value has both keys.
+    #[test]
+    fn fr_cal_015_fr_cal_008_stored_version_with_removed_lens_keys_loads() {
+        let stored = serde_json::json!({
+            "scale": {"mode": "locked", "s_locked": 2.0},
+            "lens": {"focal_mm": 8.0, "pixel_pitch_mm": null, "k1": -0.02, "focal_px": 800.0},
+            "zero_mm": [0.5, -2.0]
+        });
+        let params: CalibrationParams = serde_json::from_value(stored).unwrap();
+        assert_eq!(
+            params.lens,
+            Some(LensSettings {
+                focal_mm: Some(8.0),
+                ..LensSettings::default()
+            })
+        );
+        assert_eq!(params.zero_mm, [0.5, -2.0]);
+        let saved = serde_json::to_value(&params).unwrap();
+        assert!(saved["lens"].get("k1").is_none() && saved["lens"].get("focal_px").is_none());
+        assert!(crate::settings::validate_value(&CalibrationParams::schema(), &saved).is_empty());
+        // Other unknown lens keys are still refused.
+        assert!(serde_json::from_value::<CalibrationParams>(
+            serde_json::json!({"lens": {"k2": 0.1}})
+        )
+        .is_err());
+        let none: CalibrationParams =
+            serde_json::from_value(serde_json::json!({"lens": null})).unwrap();
+        assert_eq!(none.lens, None);
     }
 
     #[test]
@@ -239,17 +296,6 @@ mod tests {
                 .unwrap()
                 .px_per_mm,
             2.0
-        );
-        let bad_lens = CalibrationParams {
-            lens: Some(crate::settings::LensSettings {
-                k1: 0.1,
-                ..crate::settings::LensSettings::default()
-            }),
-            ..locked(2.0)
-        };
-        assert_eq!(
-            bad_lens.aim_transform(640, 480, None),
-            Err(TransformError::InvalidLens)
         );
     }
 }

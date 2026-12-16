@@ -59,7 +59,6 @@ pub struct NetworkSettings {
     /// Bind 0.0.0.0 and enable pairing (docs/17 §2).
     #[schemars(extend("x-oosst-level" = "basic"))]
     pub lan_enabled: bool,
-    pub https: bool,
     /// Announce over mDNS while LAN access is enabled.
     pub mdns: bool,
     #[schemars(range(min = 60, max = 1800), extend("x-apply" = "live"))]
@@ -80,7 +79,6 @@ impl Default for NetworkSettings {
     fn default() -> Self {
         Self {
             lan_enabled: false,
-            https: false,
             mdns: true,
             pairing_ttl_s: 300,
             qr_host: None,
@@ -242,9 +240,4 @@ pub struct LensSettings {
     pub focal_mm: Option<f64>,
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub pixel_pitch_mm: Option<f64>,
-    /// Radial distortion coefficient.
-    #[schemars(extend("x-scope" = "calib"))]
-    pub k1: f64,
-    #[schemars(extend("x-scope" = "calib", "exclusiveMinimum" = 0))]
-    pub focal_px: Option<f64>,
 }

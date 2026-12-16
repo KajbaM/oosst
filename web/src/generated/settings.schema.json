@@ -646,20 +646,6 @@
       "x-apply": "live",
       "x-scope": "equip"
     },
-    "D4Settings": {
-      "additionalProperties": false,
-      "description": "D4 template NCC (docs/08 §4.4), optional.",
-      "properties": {
-        "enabled": {
-          "default": false,
-          "type": "boolean",
-          "x-oosst-level": "advanced"
-        }
-      },
-      "type": "object",
-      "x-apply": "live",
-      "x-scope": "equip"
-    },
     "DaMode": {
       "enum": [
         "center_to_shot",
@@ -672,8 +658,7 @@
       "enum": [
         "D1",
         "D2",
-        "D3",
-        "D4"
+        "D3"
       ],
       "type": "string"
     },
@@ -1253,25 +1238,6 @@
           ],
           "x-oosst-level": "advanced"
         },
-        "focal_px": {
-          "default": null,
-          "exclusiveMinimum": 0,
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ],
-          "x-oosst-level": "advanced",
-          "x-scope": "calib"
-        },
-        "k1": {
-          "default": 0.0,
-          "description": "Radial distortion coefficient.",
-          "format": "double",
-          "type": "number",
-          "x-oosst-level": "advanced",
-          "x-scope": "calib"
-        },
         "pixel_pitch_mm": {
           "default": null,
           "exclusiveMinimum": 0,
@@ -1413,11 +1379,6 @@
           "minimum": 1,
           "type": "integer",
           "x-apply": "live",
-          "x-oosst-level": "advanced"
-        },
-        "https": {
-          "default": false,
-          "type": "boolean",
           "x-oosst-level": "advanced"
         },
         "lan_enabled": {
@@ -2473,12 +2434,6 @@
         "min_gradient": 20.0
       }
     },
-    "d4": {
-      "$ref": "#/$defs/D4Settings",
-      "default": {
-        "enabled": false
-      }
-    },
     "detector": {
       "$ref": "#/$defs/DetectorSettings",
       "default": {
@@ -2551,8 +2506,6 @@
       "$ref": "#/$defs/LensSettings",
       "default": {
         "focal_mm": null,
-        "focal_px": null,
-        "k1": 0.0,
         "pixel_pitch_mm": null
       }
     },
@@ -2598,7 +2551,6 @@
       "default": {
         "aim_replay_buffer_s": 120,
         "client_queue_max_mb": 4,
-        "https": false,
         "lan_enabled": false,
         "mdns": true,
         "pairing_ttl_s": 300,

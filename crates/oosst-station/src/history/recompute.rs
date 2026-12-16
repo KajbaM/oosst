@@ -156,7 +156,7 @@ pub(super) fn rederive_positions(
             |row| row.get::<_, Option<String>>(0),
         )
         .map_err(error)?
-        .and_then(|text| serde_json::from_str(&text).ok())
+        .and_then(|text| crate::app_settings::stored_settings("session settings", &text))
         .unwrap_or_default();
     let limits = InterpolationLimits::resolve(&settings.trace, frame_period_us(&samples))
         .map_err(|e| format!("{e:?}"))?;

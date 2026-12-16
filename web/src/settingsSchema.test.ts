@@ -9,8 +9,8 @@ describe('settings schema access (A3)', () => {
 
   it('lists the detector.* options', () => {
     expect(enumValues('detector', 'fusion')).toEqual(['single', 'cascade', 'consensus']);
-    expect(enumValues('detector', 'primary')).toEqual(['D1', 'D2', 'D3', 'D4']);
-    expect(enumValues('detector', 'consensus_set')).toEqual(['D1', 'D2', 'D3', 'D4']);
+    expect(enumValues('detector', 'primary')).toEqual(['D1', 'D2', 'D3']);
+    expect(enumValues('detector', 'consensus_set')).toEqual(['D1', 'D2', 'D3']);
     expect(settingSchema('detector', 'consensus_set')?.minItems).toBe(1);
     expect(groupKeys('detector').sort()).toEqual([
       'cascade_fallback',

@@ -6,7 +6,7 @@
 
 ## 2. Settings and code
 
-- [ ] 2.1 Write the tests first: a stored settings file with `lens.k1`, `lens.focal_px`, `d4.enabled`, `network.https` or `detector.primary = "D4"` loads after the migration, and the migration counts and logs each removed key (A10). Then remove the keys and the `D4` value, and regenerate the settings schema. Verify: `cargo xtask ci` and `cargo xtask web` pass.
+- [x] 2.1 Write the tests first: a stored settings file with `lens.k1`, `lens.focal_px`, `d4.enabled`, `network.https` or `detector.primary = "D4"` loads after the migration, and the migration counts and logs each removed key (A10). Then remove the keys and the `D4` value, and regenerate the settings schema. Verify: `cargo xtask ci` and `cargo xtask web` pass.
 - [ ] 2.2 Remove `LensCorrection` and the D4 slots of the fusion, with their tests. Verify: `cargo xtask ci` and the Windows clippy pass.
 
 ## 3. Documents
