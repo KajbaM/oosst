@@ -90,7 +90,8 @@ test('FR-CAP-002 the mode picker shows the USB bandwidth and applies the suggest
   await note.getByRole('button', { name: 'Use GREY 160×120 at 25 fps' }).click();
   await expect(note).toContainText('Bandwidth about 0.5 MB/s');
   await expect(note).not.toContainText('not enough');
-  await page.getByRole('button', { name: 'Apply mode' }).click();
+  // FR-SET-001: no Apply mode button; the suggested mode applies at once.
+  await expect(page.getByRole('button', { name: 'Apply mode' })).toHaveCount(0);
   await expect(page.locator('.active-mode-note')).toContainText('Active: GREY 160×120 · 25.0 fps');
   const settings = (await (await request.get(`${base}/api/v1/settings`)).json()) as {
     modes: Record<string, { interval_numerator: number; interval_denominator: number }>;

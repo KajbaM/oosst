@@ -91,6 +91,7 @@ const RAW = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$|^[a-z]+$/;
 const HINT = /^Default .+\.( Range -?[\d.]+ to -?[\d.]+\.)?$/;
 
 let sources: Record<string, string> = {};
+let patches: unknown[] = [];
 
 function answer(url: string): Response {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -112,9 +113,13 @@ describe('FR-SET-001 one field style', () => {
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     sources = {};
+    patches = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: string) => Promise.resolve(answer(input))),
+      vi.fn((input: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') patches.push(JSON.parse(String(init.body)));
+        return Promise.resolve(answer(input));
+      }),
     );
     container = document.createElement('div');
     document.body.append(container);
@@ -181,5 +186,32 @@ describe('FR-SET-001 one field style', () => {
       ),
     ).toEqual(['storage.compress']);
     expect(lines[0]?.textContent).toBe('Source: app settings');
+  });
+
+  /** Types a text the way a user does, then leaves the field. */
+  async function enter(input: HTMLInputElement, value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await new Promise((done) => setTimeout(done, 0));
+    });
+  }
+
+  it('fr_set_001_a_valid_value_applies_when_the_field_loses_the_focus', async () => {
+    await show(<SettingsForm group="d1" />);
+    const input = (key: string) =>
+      container.querySelector<HTMLInputElement>(`[data-setting-key="${key}"]`) as HTMLInputElement;
+    // No Apply button; each group keeps one "Reset to defaults".
+    const buttons = [...container.querySelectorAll('button')].map((button) => button.textContent?.trim());
+    expect(buttons).toEqual(['Reset to defaults']);
+    // The core validator refuses an even kernel: the field shows the problem and nothing is sent.
+    await enter(input('d1.k_open'), '4');
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(patches).toEqual([]);
+    await enter(input('d1.adaptive_c'), '9');
+    expect(patches).toEqual([{ d1: { adaptive_c: 9 } }]);
   });
 });

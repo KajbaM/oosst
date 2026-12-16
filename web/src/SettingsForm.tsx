@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Save } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { requestJson } from './api';
 import { publishAppSettings } from './appSettings';
 import { t } from './i18n';
@@ -10,6 +10,7 @@ import {
   resetPatch,
   settingField,
   SETTINGS_FORM_GROUPS,
+  type SettingField,
   type SettingsFormGroup,
 } from './settingFields';
 import { useEquipment } from './equipment';
@@ -34,9 +35,10 @@ interface Props {
 /**
  * One generic settings form (FR-SET-001, docs/13 §7.4). The fields, the
  * ranges and the defaults come from the settings schema; the core
- * validator in WASM checks each input. Apply sends the changed values to
- * `PATCH /api/v1/settings/app`, and the inputs then show the values that
- * the station holds.
+ * validator in WASM checks each input. A valid value goes to
+ * `PATCH /api/v1/settings/app` when its field loses the focus, a select or
+ * a checkbox at once; an invalid value shows its problem and is not sent.
+ * The inputs then show the values that the station holds.
  */
 export default function SettingsForm({ group, choices = {} }: Props) {
   const fields = useMemo(
@@ -72,9 +74,11 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     };
   }, [fields, generation]);
 
-  const patch = useMemo(() => (saved ? formPatch(fields, saved, draft) : null), [fields, saved, draft]);
-
-  async function send(body: unknown) {
+  /**
+   * Sends a patch. The answer replaces the inputs of `changed` only, so a
+   * text that another field holds stays.
+   */
+  async function send(body: unknown, changed: readonly SettingField[]) {
     setBusy(true);
     setError('');
     setApplied(false);
@@ -89,13 +93,19 @@ export default function SettingsForm({ group, choices = {} }: Props) {
       setSaved(result.settings);
       setSources(result.sources ?? {});
       publishAppSettings(result.settings);
-      setDraft(formDraft(fields, result.settings));
+      setDraft((previous) => ({ ...previous, ...formDraft(changed, result.settings) }));
       setApplied(true);
     } catch (reason) {
       setError(t('settings.form.saveError', { message: errorText(reason) }));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Applies one field: a valid text that differs from the station value. */
+  function commit(field: SettingField, text: string) {
+    const patch = saved ? formPatch([field], saved, { [field.path]: text }) : null;
+    if (patch && Object.keys(patch).length > 0) void send(patch, [field]);
   }
 
   if (!saved) {
@@ -110,10 +120,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     <form
       className="detection-parameters settings-form"
       aria-label={title}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (patch && Object.keys(patch).length > 0) void send(patch);
-      }}
+      onSubmit={(event) => event.preventDefault()}
     >
       <fieldset className="detection-fieldset">
         <legend>{title}</legend>
@@ -124,6 +131,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
             text={draft[field.path] ?? ''}
             // A functional update: two quick changes must not lose the first one.
             onChange={(value) => setDraft((previous) => ({ ...previous, [field.path]: value }))}
+            onCommit={(value) => commit(field, value)}
             choices={choices[field.path]}
             source={sources[field.path]}
             profile={current?.name}
@@ -133,16 +141,9 @@ export default function SettingsForm({ group, choices = {} }: Props) {
       <div className="tracking-actions">
         <button
           className="button button-secondary"
-          type="submit"
-          disabled={busy || !patch || Object.keys(patch).length === 0}
-        >
-          <Save size={15} /> {t('settings.form.apply')}
-        </button>
-        <button
-          className="button button-secondary"
           type="button"
           disabled={busy}
-          onClick={() => void send(resetPatch(fields))}
+          onClick={() => void send(resetPatch(fields), fields)}
         >
           <RotateCcw size={15} /> {t('settings.form.reset')}
         </button>

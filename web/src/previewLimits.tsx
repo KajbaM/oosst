@@ -10,7 +10,7 @@ import { numberCodec, useViewSetting } from './viewSettings';
  * scope client, apply live; docs/08 §8.2, FR-SET-001). They are view
  * settings `oosst.v1.view.preview.<key>` with the schema defaults and
  * ranges (A3). The preview image sends them as query parameters, so a
- * change opens a new stream at once.
+ * valid value opens a new stream when its field loses the focus.
  */
 const VIEW = 'preview';
 type LimitKey = 'max_fps' | 'max_width';
@@ -57,8 +57,8 @@ function LimitField({ settingKey, label }: { settingKey: LimitKey; label: string
       text={text}
       label={label}
       errors={valid(text) ? [] : [t('preview.limitOutOfRange', { min, max })]}
-      onChange={(value) => {
-        setText(value);
+      onChange={setText}
+      onCommit={(value) => {
         if (valid(value)) store(Number(value));
       }}
     />

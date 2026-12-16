@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Save, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { requestJson } from './api';
 import type { TraceSettingsConfig } from './types';
 import { t } from './i18n';
@@ -56,14 +56,16 @@ export default function TraceSettings() {
       active = false;
     };
   }, []);
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
+  /** Applies a valid value that differs from the stored value; an invalid value is not sent. */
+  async function save(text: string) {
+    const outside_hold_ms = Math.round(Number(text) * 1000);
+    if (outsideErrors(text).length > 0 || outside_hold_ms === saved) return;
     setBusy(true);
     setError('');
     try {
       const settings = await requestJson<TraceSettingsConfig>('/api/v1/settings/trace', {
         method: 'PUT',
-        body: JSON.stringify({ outside_hold_ms: Math.round(Number(seconds) * 1000) }),
+        body: JSON.stringify({ outside_hold_ms }),
       });
       setSeconds(String(settings.outside_hold_ms / 1000));
       setSaved(settings.outside_hold_ms);
@@ -83,7 +85,7 @@ export default function TraceSettings() {
           <h2>{t('trace.traceBehavior')}</h2>
         </div>
       </div>
-      <form className="settings-fields" onSubmit={(event) => void save(event)}>
+      <form className="settings-fields" onSubmit={(event) => event.preventDefault()}>
         <SettingsField
           field={OUTSIDE_SECONDS}
           text={seconds}
@@ -92,6 +94,7 @@ export default function TraceSettings() {
           errors={saved === null ? [] : outsideErrors(seconds)}
           disabled={busy || saved === null}
           onChange={setSeconds}
+          onCommit={(text) => void save(text)}
         />
         <SettingsField
           field={SPIKE_DELAY}
@@ -99,16 +102,11 @@ export default function TraceSettings() {
           label={t('trace.spikeDelay')}
           onChange={(value) => setSpikeDelay(value === 'true')}
         />
-        <div className="tracking-actions">
-          <button className="button button-secondary" type="submit" disabled={busy || saved === null}>
-            <Save size={15} /> {t('trace.applyTraceSettings')}
-          </button>
-          {saved !== null && (
-            <span role="status" aria-label={t('trace.savedTraceSettings')}>
-              {t('trace.savedSContinuouslyOutside', { seconds: saved / 1000 })}
-            </span>
-          )}
-        </div>
+        {saved !== null && (
+          <span className="tracking-actions" role="status" aria-label={t('trace.savedTraceSettings')}>
+            {t('trace.savedSContinuouslyOutside', { seconds: saved / 1000 })}
+          </span>
+        )}
       </form>
       <SettingsForm group="recording" />
       {error && (

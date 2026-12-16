@@ -4,7 +4,8 @@ import { openAdvanced, openSettings, selectSettingsGroup, type SettingsGroupName
 /**
  * E2E-07, docs/19 §6 (2): each field of the generic settings forms changes
  * the effective value. The test changes every number, checkbox and select
- * field of each form through the UI, applies the form, reads
+ * field of each form through the UI (each valid value applies when its
+ * field loses the focus, a select or a checkbox at once), reads
  * `GET /api/v1/settings/app`, and then resets the form to the defaults, so
  * the shared station keeps its settings.
  */
@@ -36,6 +37,7 @@ async function changeFields(form: Locator): Promise<Change[]> {
       if (min === null || max === null || min === max) continue;
       const next = Number(current) === Number(min) ? max : min;
       await field.fill(next);
+      await field.blur();
       changes.push({ key, expected: Number(next) });
     } else if (tag === 'select') {
       const current = await field.inputValue();
@@ -81,15 +83,15 @@ test('E2E-07 each generic settings form field changes the effective value', asyn
       const form = forms.nth(index);
       const changes = await changeFields(form);
       if (changes.length === 0) continue;
-      await form.getByRole('button', { name: 'Apply' }).click();
       await expect(form.getByRole('status')).toBeVisible();
-      const effective = await settings(page);
       for (const change of changes) {
         // A select holds text; a numeric enum value compares as text.
-        expect(String(valueAt(effective, change.key)), change.key).toBe(String(change.expected));
+        await expect
+          .poll(async () => String(valueAt(await settings(page), change.key)), { message: change.key })
+          .toBe(String(change.expected));
         checked.push(change.key);
       }
-      await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+      await form.getByRole('button', { name: 'Reset to defaults' }).click();
       await expect(form.getByRole('status')).toBeVisible();
     }
   }
@@ -105,14 +107,18 @@ test('FR-SET-006 release quality weights are one object setting with a field per
   const form = page.getByRole('form', { name: 'Metrics' });
   const weights = form.locator('[data-setting-key="metrics.release_quality_weights"]');
   await expect(weights.getByRole('spinbutton')).toHaveCount(9);
-  await weights.getByLabel('Speed weight (default 6)').fill('3');
-  await form.getByRole('button', { name: 'Apply' }).click();
+  const speed = weights.getByLabel('Speed weight (default 6)');
+  await speed.fill('3');
+  await speed.blur();
   await expect(form.getByRole('status')).toBeVisible();
-  const effective = (await settings(page)) as {
-    metrics: { release_quality_weights: Record<string, number> };
-  };
-  expect(effective.metrics.release_quality_weights).toMatchObject({ v: 3, v_cap: 30, inward: 5 });
-  await form.getByRole('button', { name: 'Reset group to defaults' }).click();
+  await expect
+    .poll(
+      async () =>
+        ((await settings(page)) as { metrics: { release_quality_weights: Record<string, number> } }).metrics
+          .release_quality_weights,
+    )
+    .toMatchObject({ v: 3, v_cap: 30, inward: 5 });
+  await form.getByRole('button', { name: 'Reset to defaults' }).click();
   await expect(form.getByRole('status')).toBeVisible();
   const reset = (await settings(page)) as { metrics: { release_quality_weights: Record<string, number> } };
   expect(reset.metrics.release_quality_weights.v).toBe(6);

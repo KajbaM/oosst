@@ -528,7 +528,8 @@ test('FR-LIVE-002 outside canvas duration settings reach every page', async ({ p
   await openSettings(page, 'Scoring and display');
   await expect(page.getByLabel('Outside canvas (seconds)')).toHaveValue('1.5');
   await page.getByLabel('Outside canvas (seconds)').fill('2');
-  await page.getByRole('button', { name: 'Apply trace settings' }).click();
+  // FR-SET-001: a valid value applies when the field loses the focus.
+  await page.getByLabel('Outside canvas (seconds)').blur();
   await expect(page.getByRole('status', { name: 'Saved trace settings' })).toContainText('2 s');
   expect(settings.outside_hold_ms).toBe(2000);
   await expect(observer.locator('canvas.target-canvas')).toHaveAttribute(
@@ -564,7 +565,21 @@ test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
     await expect(page.getByLabel('Pixel format')).toBeVisible();
     await expect(page.getByLabel('Resolution')).toBeVisible();
     await expect(page.getByLabel('Frame rate')).toBeVisible();
-    await page.getByRole('button', { name: 'Apply mode' }).click();
+    // FR-SET-001: a select applies the capture mode at once. Select another
+    // resolution, then the shown one again, so the station stores the shown mode.
+    const resolution = page.getByLabel('Resolution');
+    const shown = await resolution.inputValue();
+    const other = (
+      await resolution
+        .locator('option')
+        .evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value))
+    ).find((value) => value !== shown);
+    if (other !== undefined) {
+      await resolution.selectOption(other);
+      await expect(page.locator('.active-mode-note')).toContainText(other.replace('x', '×'));
+      await resolution.selectOption(shown);
+      await expect(page.locator('.active-mode-note')).toContainText(shown.replace('x', '×'));
+    }
     await expect(page.locator('.active-mode-note')).toContainText('Active:');
     const detectionResult = page.locator('.detection-result');
     // Another program can hold the camera for a moment ("Device or resource
@@ -939,21 +954,21 @@ test('FR-SET-004 tracking tolerances are edited in Settings and reach the statio
   const radius = panel.getByLabel('Radius tolerance (%)');
   await expect(radius).toHaveValue('8');
   await expect(radius).toHaveAttribute('max', '50');
+  // FR-SET-001: no Apply button; a valid value applies when the field loses the focus.
+  await expect(panel.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
   await radius.fill('15');
   await panel.getByLabel('Automatic gap bridging').uncheck();
-  await panel.getByLabel('Bridge gaps up to (ms)').fill('150');
-  await panel.getByRole('button', { name: 'Apply tolerances' }).click();
-  await expect(panel.getByRole('button', { name: 'Apply tolerances' })).toBeDisabled();
-  const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
-    settings: { gate: { radius_pct: number }; trace: { gap_break_ms: number | string } };
-  };
-  expect(saved.settings.gate.radius_pct).toBe(15);
-  expect(saved.settings.trace.gap_break_ms).toBe(150);
+  const gap = panel.getByLabel('Bridge gaps up to (ms)');
+  await gap.fill('150');
+  await gap.blur();
+  type Saved = { settings: { gate: { radius_pct: number }; trace: { gap_break_ms: number | string } } };
+  const stored = async () => ((await (await request.get('/api/v1/settings/app')).json()) as Saved).settings;
+  await expect.poll(async () => (await stored()).gate.radius_pct).toBe(15);
+  await expect.poll(async () => (await stored()).trace.gap_break_ms).toBe(150);
   await panel.getByRole('button', { name: 'Reset to defaults' }).click();
   await expect(radius).toHaveValue('8');
   await expect(panel.getByLabel('Automatic gap bridging')).toBeChecked();
-  const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
-  expect(reset.settings.trace.gap_break_ms).toBe('auto');
+  expect((await stored()).trace.gap_break_ms).toBe('auto');
 });
 
 test('FR-SET-004 FR-DET-013 D2 and D3 parameters are edited on the Detection page and read back', async ({
@@ -966,46 +981,54 @@ test('FR-SET-004 FR-DET-013 D2 and D3 parameters are edited on the Detection pag
   const form = page.getByRole('form', { name: 'Detector parameters' });
   const rays = form.getByLabel('Rays', { exact: true });
   const contrast = form.getByLabel('Minimum contrast (levels)', { exact: true });
-  const apply = form.getByRole('button', { name: 'Apply parameters' });
   // Range and default come from the settings schema.
   await expect(rays).toHaveValue('90');
   await expect(rays).toHaveAttribute('min', '24');
   await expect(rays).toHaveAttribute('max', '360');
   await expect(form).toContainText('Default 90. Range 24 to 360.');
   await expect(contrast).toHaveValue('25');
-  await expect(apply).toBeDisabled();
+  // FR-SET-001: no Apply button; a valid value applies when the field loses the focus.
+  await expect(form.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+  const patches: unknown[] = [];
+  page.on('request', (sent) => {
+    if (sent.method() === 'PATCH' && sent.url().endsWith('/api/v1/settings/app'))
+      patches.push(sent.postDataJSON());
+  });
   // A value out of the schema range is not sent.
   await rays.fill('400');
+  await rays.blur();
   await expect(form.getByRole('alert')).toHaveText('Enter a value from 24 to 360.');
-  await expect(apply).toBeDisabled();
+  expect(patches).toEqual([]);
   await rays.fill('120');
   await contrast.fill('40');
+  await contrast.blur();
   await form.getByLabel('Fixed radius', { exact: true }).selectOption('on');
-  await apply.click();
   await expect(form.getByRole('status')).toHaveText(
     'Applied. The station uses these values from the next frame.',
   );
-  await expect(apply).toBeDisabled();
   await expect(rays).toHaveValue('120');
   await expect(contrast).toHaveValue('40');
-  const saved = (await (await request.get('/api/v1/settings/app')).json()) as {
-    settings: { d2: { rays: number; fixed_radius: string }; d3: { min_contrast: number } };
-  };
-  expect(saved.settings.d2.rays).toBe(120);
-  expect(saved.settings.d2.fixed_radius).toBe('on');
-  expect(saved.settings.d3.min_contrast).toBe(40);
+  await expect.poll(() => patches.length).toBe(3);
+  type Saved = { settings: { d2: { rays: number; fixed_radius: string }; d3: { min_contrast: number } } };
+  const stored = async () => ((await (await request.get('/api/v1/settings/app')).json()) as Saved).settings;
+  await expect
+    .poll(async () => {
+      const { d2, d3 } = await stored();
+      return [d2.rays, d2.fixed_radius, d3.min_contrast];
+    })
+    .toEqual([120, 'on', 40]);
   // A reload shows the values that the station holds.
   await page.reload();
   await openSettings(page, 'Detection');
   await openAdvanced(page);
   await expect(rays).toHaveValue('120');
-  await form.getByRole('button', { name: 'Reset parameters' }).click();
+  await form.getByRole('button', { name: 'Reset to defaults' }).click();
   await expect(rays).toHaveValue('90');
   await expect(contrast).toHaveValue('25');
   await expect(form.getByLabel('Fixed radius', { exact: true })).toHaveValue('auto');
-  const reset = (await (await request.get('/api/v1/settings/app')).json()) as typeof saved;
-  expect(reset.settings.d2.rays).toBe(90);
-  expect(reset.settings.d3.min_contrast).toBe(25);
+  const reset = await stored();
+  expect(reset.d2.rays).toBe(90);
+  expect(reset.d3.min_contrast).toBe(25);
 });
 
 test('FR-MET-001 live control-window metrics, AAP cross and live graphs', async ({ page }) => {
