@@ -136,7 +136,7 @@ h_eye is the eye (sight-line) height of the shooter in the shooting position. D 
 | HW-PC-05 | Optional: Wi-Fi/LAN for a coach device (the laptop's own hotspot also works) |
 | HW-PC-06 | Optional, future: Bluetooth LE for sensors (heart rate and others) |
 
-Linux note: the user must have access to `/dev/video*` and audio devices. That usually means membership of the `video` and `audio` groups. The station reports missing permissions clearly.
+Linux note: the user must have access to `/dev/video*` and audio devices. On a desktop, logind gives the user of the seat an ACL entry on these nodes (`uaccess`). Without it, the user needs membership of the `video` and `audio` groups. The station checks the access to the nodes with access(2), and shows the group command only when no node of a kind gives access (NFR-INST-005).
 
 ## 8. First-time setup checklist
 

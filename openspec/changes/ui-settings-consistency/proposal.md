@@ -19,4 +19,4 @@ The project owner decided on 2026-12-16: a valid value applies at once, and each
 - The device-access hint shows only when the station cannot open the device, or when the device node gives the user no access. Group membership alone is not a reason.
 
 ## Impact
-Capabilities: settings (FR-SET-001). Code: `web/src/` settings pages, the settings field component, `DiagnosticsView.tsx`, the station permission check (`crates/oosst-station/src/permissions.rs`). No change to the settings schema or the protocol.
+Capabilities: settings (FR-SET-001), nfr-installability (NFR-INST-005). Code: `web/src/` settings pages, the settings field component, `DiagnosticsView.tsx`, the station permission check (`crates/oosst-station/src/permissions.rs`). No change to the settings schema or the protocol.
