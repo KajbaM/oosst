@@ -112,6 +112,16 @@ The core registers every per-shot metric with a key, a name (`label`), a unit, a
 - The `core.hold` window is W[min(−C, −3000), 0], because `settling` reads W[−3000, 0]. The `core.release` window is W[−C, +100], because the shift curve reads up to +100 ms.
 - A §3 metric without enough valid samples is `null`. The other metrics of the shot keep their values.
 - The live trace metrics (`13` §5) do not compute the §3 metrics. The live view shows none of them, and they double the time per call. Shot rows, history and recompute compute every metric.
+- *Metric presets (2026-12-16, `metric-presets`, FR-MET-011):* the core defines the default selection and three presets of visible metrics once (`oosst_core::metrics::metric_presets`, `PRESET_SETS`). `oosst-wasm` gives them to the UI (`metric_presets_json`). Each preset shows its keys in registry order.
+
+| Preset | Keys |
+|---|---|
+| Default | the keys with `default_visible`: `aiming_time_s`, `p10_0`, `p10a0`, `s1_mm_s`, `aap_dev_mm` |
+| Aiming (§2.1, §2.2, §3.1) | `aiming_time_s`, `p10_0`, `p10a0`, `p10_5`, `s1_mm_s`, `l_mm`, `hold_mr_mm`, `hold_sd_mm`, `hold_ratio_pct`, `settling` |
+| Shot release (§2.5, §3.2) | `s2_mm_s`, `l250_mm`, `followthrough_mm`, `ft_speed_mm_s`, `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward`, `coord_slope_mm_s`, `release_quality` |
+| Scoring (§2.3, §2.4, §3.2) | `da_mm`, `aap_dev_mm`, `aap_off_mm`, `interval_s`, `dir_deg`, `shift_best_ms`, `shift_best_tenths` |
+
+A preset sets the visible metrics only. User-defined presets are out of scope (`21` Q-MET-6).
 
 ## 3. Extended metrics (S priority; registered, optional columns)
 

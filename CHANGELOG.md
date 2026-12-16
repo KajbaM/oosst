@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Added
 
+- Metric presets (FR-MET-011): the panel "Metrics & graphs" has the select "Metric preset" with Default, Aiming, Shot release and Scoring, and the button "Reset to default". A preset sets the visible shot metrics only. The select shows "Custom" when you change one metric. "Reset to default" sets "Control window", the metrics, the graphs and "Raw diagnostic metrics" to the defaults. The core defines the preset sets once, and the UI reads them through `metric_presets_json`.
 - Simple and advanced mode (FR-UI-008): the switch "Advanced mode" is in the heading of each settings group and of Diagnostics. A new browser starts in the simple mode. The simple mode hides the advanced settings, the driver details of the camera controls, the debug view, the detection method statistics, the simulator controls and the technical cards of Diagnostics. A hidden setting still applies. A group shows "Advanced settings changed: N" when hidden settings are not the default, with a button that shows them. The browser keeps the mode in `oosst.v1.view.ui_mode`.
 - Setting levels (FR-UI-008): the settings schema marks each setting `basic` or `advanced` in the field `x-oosst-level`. 34 settings are basic, for example the camera, the orientation, the zero, the microphone threshold, the theme and the lane. All other settings are advanced. A test fails for a setting without a level.
 
