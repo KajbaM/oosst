@@ -212,7 +212,7 @@ export default function PresetLibrary() {
                   </button>
                   <button
                     type="button"
-                    className="button button-primary"
+                    className="button button-danger"
                     disabled={busy}
                     onClick={() => void remove(preset.id)}
                   >

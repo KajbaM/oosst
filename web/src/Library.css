@@ -261,6 +261,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.settings-band .settings-file-actions > label:not(.button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .settings-band .settings-file-plan,
 .settings-band .settings-file-problems,
@@ -312,6 +319,8 @@
   grid-template-columns: max-content 1fr;
   gap: 4px 12px;
   margin: 8px 0;
+  color: var(--soft);
+  font-size: 12px;
 }
 .settings-band .data-facts dd {
   margin: 0;

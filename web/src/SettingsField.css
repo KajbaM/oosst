@@ -11,11 +11,13 @@
   color: var(--paper);
   font-weight: 600;
 }
-/* Each control has one height, one font and one border. */
+/* Each control has one height, one font and one border. A native control
+   outside a settings field has the class settings-control. */
 .settings-field > input:not([type='checkbox']),
 .settings-field > select,
 .settings-field-auto input[type='number'],
-.settings-field-part input {
+.settings-field-part input,
+.settings-control {
   width: 100%;
   max-width: 260px;
   min-height: 32px;
@@ -81,4 +83,6 @@
 }
 .settings-fields > .tracking-actions {
   grid-column: 1 / -1;
+  color: var(--soft);
+  font-size: 12px;
 }

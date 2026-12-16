@@ -443,7 +443,11 @@ export default function CalibrationWizard({
           <p>{t('wizard.intro')}</p>
           <label>
             {t('wizard.stepChoice')}
-            <select value={choice} onChange={(event) => setChoice(event.target.value as 'chain' | Step)}>
+            <select
+              className="settings-control"
+              value={choice}
+              onChange={(event) => setChoice(event.target.value as 'chain' | Step)}
+            >
               <option value="chain">{t('wizard.allSteps')}</option>
               {STEPS.map((step) => (
                 <option key={step} value={step}>

@@ -360,6 +360,7 @@ export default function DetectionSettings({
         <span>{t('detection.debugView')}</span>
         <select
           id="detection-debug-view"
+          className="settings-control"
           value={debugView}
           disabled={!previewing}
           onChange={(event) => onDebugViewChange(event.target.value as DebugView)}

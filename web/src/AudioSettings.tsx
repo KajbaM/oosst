@@ -213,6 +213,7 @@ export default function AudioSettings() {
         <label htmlFor="audio-input">{t('audio.inputDevice')}</label>
         <select
           id="audio-input"
+          className="settings-control"
           data-setting-key="audio.device_id"
           value={config?.device_id ?? ''}
           onChange={(event) =>
@@ -229,6 +230,7 @@ export default function AudioSettings() {
           ))}
         </select>
         <select
+          className="settings-control"
           aria-label={t('audio.fireMode')}
           value={config?.fire_mode ?? modes[0]}
           onChange={(event) =>
@@ -336,6 +338,7 @@ export default function AudioSettings() {
         <label>
           {t('audio.refractoryMs')}
           <input
+            className="settings-control"
             data-setting-key="audio.refractory_ms"
             type="number"
             min="50"
@@ -353,6 +356,7 @@ export default function AudioSettings() {
         <label>
           {t('audio.vOffsetMs')}
           <input
+            className="settings-control"
             data-setting-key="av_offset_us"
             type="number"
             min="-200"

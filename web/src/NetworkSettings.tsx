@@ -327,7 +327,7 @@ export default function NetworkSettings() {
           <option value="viewer">{t('network.role.viewer')}</option>
           <option value="coach">{t('network.role.coach')}</option>
         </select>
-        <button className="button button-primary" type="button" onClick={() => void addDevice()}>
+        <button className="button button-secondary" type="button" onClick={() => void addDevice()}>
           <Plus size={15} /> {t('network.add')}
         </button>
       </div>

@@ -218,7 +218,7 @@ export default function TargetLibrary() {
                   </button>
                   <button
                     type="button"
-                    className="button button-primary"
+                    className="button button-danger"
                     disabled={busy}
                     onClick={() =>
                       void run(async () => {
