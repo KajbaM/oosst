@@ -1404,7 +1404,9 @@ td {
   font-size: 11px;
 }
 .session-dialog input,
-.session-dialog select {
+.session-dialog select,
+.session-dialog textarea {
+  display: block;
   width: 100%;
   margin-top: 7px;
   color: var(--n-93-3);
@@ -1412,7 +1414,8 @@ td {
   border-color: var(--n-30);
 }
 .session-dialog input:focus,
-.session-dialog select:focus {
+.session-dialog select:focus,
+.session-dialog textarea:focus {
   border-color: var(--lime);
 }
 .dialog-hint {
@@ -1637,7 +1640,7 @@ td {
 }
 .range-editor {
   display: grid;
-  grid-template-columns: minmax(60px, 1fr) 75px 48px;
+  grid-template-columns: minmax(60px, 1fr) 96px 48px;
   align-items: center;
   gap: 10px;
 }
@@ -1646,7 +1649,8 @@ td {
   accent-color: var(--lime);
 }
 .numeric-control {
-  width: 84px;
+  /* Room for 8 digits and the spin buttons with the control tokens. */
+  width: 96px;
   color: var(--n-91-3);
 }
 .reset-control {
@@ -2207,11 +2211,11 @@ td {
     grid-row: 2;
   }
   .range-editor {
-    grid-template-columns: minmax(40px, 1fr) 70px 42px;
+    grid-template-columns: minmax(40px, 1fr) 90px 42px;
     gap: 5px;
   }
   .numeric-control {
-    width: 78px;
+    width: 90px;
   }
   .format-row {
     grid-template-columns: 52px minmax(0, 1fr);
