@@ -142,9 +142,11 @@
   padding: 8px 0;
   color: var(--muted);
 }
+/* Each table has the full width of the panel and scrolls inside it when
+   it is wider (FR-UI-009). */
 .stats-tables {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   min-width: 0;
@@ -169,8 +171,7 @@
   box-shadow: inset 2px 0 var(--orange);
 }
 @media (max-width: 1100px) {
-  .stats-grid,
-  .stats-tables {
+  .stats-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
