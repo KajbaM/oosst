@@ -17,7 +17,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 
 | Section | What it shows |
 |---|---|
-| **Station** | The **Build**, the **Platform** and the **Uptime**. The versions are in **About**. On Linux, a warning shows when your user cannot use the camera or the microphone. The warning gives the command that fixes it. |
+| **Station** | The **Build**, the **Platform** and the **Uptime**. The versions are only in **About**. On Linux, a warning shows only when your user cannot open the camera or the microphone. The warning gives the command that fixes it. |
 | **Session** | The **Status** and the **Input** of the session, the number of **Shots**, and the state of the recording. |
 | **Live stream** | The number of connected browsers and tablets (**Clients**), the sent messages, and the messages that a slow connection lost (**Lag events**, **Gaps sent**). Each connected browser or tablet has a row with its delay (latency p50 / p95 in ms) and its frame rate. |
 | **Camera** | The selected **Device**, the frame rates (**FPS cap / vis / prev**: camera, tracking and preview), and the lost frames (**Pipeline drops**, **Driver gaps**, **Decode errors**). |
@@ -25,7 +25,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 | **History** | The folder (**Path**) and the **Size** of the library, and the writes to it (**Queued writes**, **Commits**, **Last commit**). |
 | **Settings** | Whether the settings files loaded. |
 | **Browser** | The values of this browser: the version of the OOSST code in the browser, the screen size and the language. |
-| **About** | The **OOSST version**, the **Core** and **Library schema** versions, the **Licence**, the **Source code**, and the **Licences of the third-party components**. |
+| **About** | The **OOSST version**, the **Core** and **Library schema** versions, the **Licence**, the **Source code**, and the **Licences of the third-party components**. Only this section shows the versions. |
 
 When the station uses the simulator, the view also shows the **Simulator controls**.
 
@@ -41,7 +41,7 @@ When the station uses the simulator, the view also shows the **Simulator control
 | The trace jumps or the frame rate is low. | **Camera**: **Pipeline drops**, **Driver gaps** and the frame rates. Select a camera mode with a lower frame rate or resolution. |
 | OOSST detects no shots. | **Audio**: the microphone must capture, and **Last decision** tells why OOSST rejected the last sound. |
 | A tablet shows the trace late or with breaks. | **Live stream**: the row of the tablet, **Lag events** and **Gaps sent**. |
-| The camera or the microphone is not available on Linux. | **Station**: the warning with the command for the user groups. |
+| The camera or the microphone is not available on Linux. | **Station**: the warning with the command for the user groups. The warning shows only when your user is not in the group `video` or `audio` and the device gives your user no access. On most desktop Linux systems, the user at the computer has access to the devices without the groups. Then no warning shows. |
 | The camera or the microphone is not available on Windows. | Settings → **Camera** and Settings → **Sound** show "Windows blocks access to the camera" or "Windows blocks access to the microphone". See [Allow the camera and the microphone](../install/windows.md#allow-the-camera-and-the-microphone). Windows has no group warning. |
 | OOSST does not save the sessions. | **History**: **Queued writes** and **Last commit**. |
 

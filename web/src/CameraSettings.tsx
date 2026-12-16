@@ -512,7 +512,8 @@ export default function CameraSettings({
   // The camera, detection and calibration groups share the preview band.
   const vision = group === 'camera' || group === 'detection' || group === 'calibration';
   // FR-SET-001: the Camera page shows only the preview of the band. The target
-  // detection, the scale lock and the zero are on the Detection page.
+  // detection, the scale lock and the zero are on the Detection page and on
+  // the Calibration page.
   const noTargetTools = group === 'camera';
 
   return (
