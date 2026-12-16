@@ -101,6 +101,7 @@ export default function CalibrationProfiles({
       <label>
         {t('calibration.profile')}
         <select
+          className="settings-control"
           aria-label={t('calibration.profile')}
           value={profileId ?? ''}
           disabled={profiles.length === 0}

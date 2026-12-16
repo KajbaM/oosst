@@ -105,7 +105,7 @@ const CAMERA_STORE =
   'The Camera page sets the device, the mode and the driver controls in the camera store of the ' +
   'equipment profile (docs/13 §7.1). The station does not read this schema key yet.';
 const SCALE =
-  'The scale lock sets this value: Lock scale in Settings → Camera preview, or step 4 of the ' +
+  'The scale lock sets this value: Lock scale in Settings → Detection, or step 4 of the ' +
   'calibration wizard (docs/10 §4.2).';
 const LENS_CALIBRATION =
   'A control needs a lens calibration step that writes a calibration version (docs/10 §4.4, §8). ' +

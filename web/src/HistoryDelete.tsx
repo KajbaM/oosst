@@ -78,7 +78,7 @@ export function DeleteSessionDialog({ id, title, onCancel, onDeleted }: DeleteSe
           <button type="button" className="button button-secondary" onClick={onCancel}>
             {t('history.deleteCancel')}
           </button>
-          <button type="submit" className="button button-primary" disabled={busy}>
+          <button type="submit" className="button button-danger" disabled={busy}>
             <Trash2 size={15} /> {t('history.deleteSubmit')}
           </button>
         </div>

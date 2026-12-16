@@ -581,6 +581,11 @@ test('FR-CAP-005 opens dynamic camera settings', async ({ page }) => {
       await expect(page.locator('.active-mode-note')).toContainText(shown.replace('x', '×'));
     }
     await expect(page.locator('.active-mode-note')).toContainText('Active:');
+    // FR-SET-001: the target detection and the scale lock are on the Detection page only.
+    await expect(page.getByRole('button', { name: 'Find target' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Lock scale' })).toHaveCount(0);
+    await expect(page.getByLabel('Zero X (mm)')).toBeHidden();
+    await selectSettingsGroup(page, 'Detection');
     const detectionResult = page.locator('.detection-result');
     // Another program can hold the camera for a moment ("Device or resource
     // busy"); retry the click, not the result.
@@ -733,6 +738,10 @@ test('FR-CAP-003 FR-PAR-011 keeps one decoded preview image until stopped and sh
   await expect(pipelinePerformance.locator('[data-flicker-warning]')).toHaveText(
     'The light flickers at 100 Hz (4.2 % brightness change). Use flicker-free light, or set Power Line Frequency in the camera controls.',
   );
+  // FR-SET-001: the threshold, the target detection and the scale lock are on
+  // the Detection page. The preview continues when the group changes.
+  await selectSettingsGroup(page, 'Detection');
+  await expect(image).toBeVisible();
   // The threshold applies only in Fixed mode and is saved to the station
   // settings without restarting the preview.
   await page.getByLabel('Threshold mode').selectOption('fixed');
@@ -1217,7 +1226,10 @@ test('FR-SET-004 fixed dark threshold has a slider, a numeric input and a reset'
 }) => {
   await request.patch('/api/v1/settings/app', { data: { d1: { threshold_mode: null, threshold: null } } });
   await page.goto('/');
+  // FR-SET-001: the threshold is on the Detection page, not on the Camera page.
   await openSettings(page, 'Camera');
+  await expect(page.getByLabel('Threshold mode')).toBeHidden();
+  await selectSettingsGroup(page, 'Detection');
   // Only the Fixed mode uses (and shows) the threshold value.
   await expect(page.getByLabel('Dark threshold', { exact: true })).toHaveCount(0);
   await page.getByLabel('Threshold mode').selectOption('fixed');

@@ -391,6 +391,7 @@ button {
   padding: 0 13px;
   border: 1px solid transparent;
   border-radius: 4px;
+  font-family: system-ui, sans-serif;
   font-size: 11px;
   font-weight: 650;
   transition:
@@ -1527,6 +1528,11 @@ td {
   font-size: 14px;
   font-weight: 620;
 }
+.settings-section-heading p {
+  margin: 4px 0 0;
+  color: var(--n-68-4);
+  font-size: 12px;
+}
 .settings-section-icon {
   width: 34px;
   height: 34px;
@@ -1728,7 +1734,7 @@ td {
 }
 .audio-controls-row {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) auto;
+  grid-template-columns: 90px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
 }
@@ -1753,24 +1759,16 @@ td {
 }
 .audio-threshold-controls input[type='number'] {
   width: 80px;
-  min-height: 30px;
-  background: var(--n-10);
-  color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
 }
 .audio-threshold-controls input[type='range'] {
   width: 160px;
   max-width: 100%;
 }
 .audio-controls-row select {
-  min-height: 36px;
-  width: 100%;
-  padding: 0 9px;
-  color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
-  background: var(--n-10);
+  max-width: none;
+}
+.audio-controls-row .button {
+  white-space: nowrap;
 }
 .audio-meter-row {
   display: grid;
@@ -1890,14 +1888,7 @@ td {
   font-size: 11px;
 }
 .scale-lock-row select {
-  min-height: 34px;
   min-width: 220px;
-  padding: 0 9px;
-  color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
-  background: var(--n-10);
-  font-size: 11px;
 }
 .scale-lock-value {
   margin-left: auto;
@@ -1930,16 +1921,10 @@ td {
 }
 .zero-offset-row input {
   width: 105px;
-  height: 33px;
-  padding: 0 7px;
-  color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
-  background: var(--n-10);
-  font:
-    11px/1 ui-monospace,
-    SFMono-Regular,
-    monospace;
+}
+/* The Camera page hides the target tools of the preview band (FR-SET-001). */
+.preview-band [hidden] {
+  display: none;
 }
 .camera-preview-image {
   display: block;
@@ -2000,6 +1985,8 @@ td {
   display: flex;
   align-items: center;
   gap: 6px;
+  color: var(--soft);
+  font-size: 12px;
 }
 .calibration-current {
   display: flex;

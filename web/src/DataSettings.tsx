@@ -190,7 +190,7 @@ export default function DataSettings() {
             </button>
             <button
               type="button"
-              className="button button-primary"
+              className="button button-danger"
               disabled={busy || confirmText !== 'DELETE'}
               onClick={() =>
                 void run(async () => {

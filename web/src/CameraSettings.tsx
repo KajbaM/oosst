@@ -511,6 +511,9 @@ export default function CameraSettings({
 
   // The camera, detection and calibration groups share the preview band.
   const vision = group === 'camera' || group === 'detection' || group === 'calibration';
+  // FR-SET-001: the Camera page shows only the preview of the band. The target
+  // detection, the scale lock and the zero are on the Detection page.
+  const noTargetTools = group === 'camera';
 
   return (
     <main className="settings-page settings-layout">
@@ -593,9 +596,10 @@ export default function CameraSettings({
             <div>
               <h2>{t('camera.cameraPreview')}</h2>
             </div>
-            <label className="detection-threshold">
+            <label className="detection-threshold" hidden={noTargetTools}>
               {t('camera.threshold')}
               <select
+                className="settings-control"
                 data-setting-key="d1.threshold_mode"
                 aria-label={t('camera.thresholdMode')}
                 value={thresholdMode ?? ''}
@@ -625,6 +629,7 @@ export default function CameraSettings({
             </label>
             <button
               className="button button-secondary"
+              hidden={noTargetTools}
               onClick={() => void checkTarget()}
               disabled={!selectedDevice?.available || detecting}
             >
@@ -695,7 +700,11 @@ export default function CameraSettings({
               )}
             </div>
           )}
-          <div className={`detection-result ${detection?.found ? 'detection-found' : ''}`} role="status">
+          <div
+            className={`detection-result ${detection?.found ? 'detection-found' : ''}`}
+            role="status"
+            hidden={noTargetTools}
+          >
             {!detection
               ? t('camera.targetDetectionHasNot')
               : detection.found
@@ -713,9 +722,14 @@ export default function CameraSettings({
                   })
                 : t('camera.noRoundDarkTarget')}
           </div>
-          <div className="scale-lock-row">
+          <div className="scale-lock-row" hidden={noTargetTools}>
             <label htmlFor="scale-target">{t('camera.issfTarget')}</label>
-            <select id="scale-target" value={targetId} onChange={(event) => setTargetId(event.target.value)}>
+            <select
+              id="scale-target"
+              className="settings-control"
+              value={targetId}
+              onChange={(event) => setTargetId(event.target.value)}
+            >
               {targets.map((targetOption) => (
                 <option key={targetOption.id} value={targetOption.id}>
                   {targetOption.name}
@@ -740,10 +754,11 @@ export default function CameraSettings({
             </span>
           </div>
           {calibration && (
-            <div className="zero-offset-row">
+            <div className="zero-offset-row" hidden={noTargetTools}>
               <label>
                 {t('camera.zeroXMm')}
                 <input
+                  className="settings-control"
                   type="number"
                   min="-500"
                   max="500"
@@ -757,6 +772,7 @@ export default function CameraSettings({
               <label>
                 {t('camera.zeroYMm')}
                 <input
+                  className="settings-control"
                   type="number"
                   min="-500"
                   max="500"
@@ -770,7 +786,7 @@ export default function CameraSettings({
             </div>
           )}
           {calibration?.quality_warning && (
-            <div className="calibration-warning">
+            <div className="calibration-warning" hidden={noTargetTools}>
               <AlertTriangle size={14} /> {calibration.quality_warning}
             </div>
           )}
