@@ -74,6 +74,7 @@ The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v
   - Mode phase and timer.
   - Shot counter.
   - Connection status and role badge (owner / coach / viewer).
+  - Readiness indicator (FR-PRO-003, §3). When no session runs, it shows the worst readiness status and opens the readiness checklist. While a session runs, it shows the input source.
   - Lane name and number, for example "Lane A · 3" (FR-PAR-019). The name is `station.lane_name`, else the host name. *Station (2026-11-15):* the UI reads them from `welcome.data.station` and from the `station` message of the `state` channel (`17` §3.2). Thus each connected client shows a lane change at once. History shows the lane of the session start in the session list and in the session heading.
 - **Footer (on every view):**
   - Capture fps and processing fps.
@@ -122,7 +123,13 @@ The product has no Home view (`21` A-RDY-1, closed 2026-11-27). The first design
 
 Each item links to its fix.
 
-- *Implementation (2026-11-24, FR-PRO-003, FR-CAL-016):* the Live view shows the checklist when no session runs (`docs/21` §8, A-RDY-1). The station decides each item (`GET /api/v1/readiness`, `17`). An item that is not ready tells the next step and has an "Open settings" button. The checklist reads the station again every 5 s.
+- *Implementation (2026-11-24, FR-PRO-003, FR-CAL-016):* the station decides each item (`GET /api/v1/readiness`, `17`). An item that is not ready tells the next step and has an "Open settings" button. The UI reads the station again every 5 s while no session runs.
+- *Changed 2026-12-16 (FR-PRO-003, change `live-readiness-popover`, `21` A-RDY-1 and A-RDY-5):* the project owner found that the checklist card used the top half of the Live view. The Live view has no checklist card now.
+  - The readiness indicator of the top bar shows the worst status when no session runs: "Ready" (green), "Check" (amber) or "Not ready" (orange). It shows "Readiness" before the first answer, and "Check" when the station does not answer.
+  - The indicator is a button. A click, Enter or Space opens the checklist as a popover below it. The popover takes the focus. Escape, a click outside or a second click closes it, and the focus goes back to the button (NFR-USA-003).
+  - While a session runs, the indicator shows the input source ("SIMULATOR" or "CAMERA INPUT") and opens no popover.
+  - When an item is `fail` and no session runs, the Live view shows one banner line (§2, FR-UI-004). The line has the next step of the first failed item in the order camera, microphone, calibration, disk, and "+N more" for the other failed items. Its "Open settings" button opens the group of that item. A `warn` item gives no line.
+  - The line takes the place of a station banner of the same settings group, so the Live view shows no second "Open settings". Only the Live view shows the line.
 
 ## 4. New session dialog
 
@@ -147,7 +154,7 @@ Actions: **Start**, Cancel.
 1. **Last-shot card:** score (decimal or integer per client), X badge, direction arrow and clock position, plus the key metrics T, 10.0, S1 and DA.
 2. **Series strip:** series total, shots n/N as dots coloured by score, session total, average, X count.
 3. **Shot table:** compact, last 10 rows, Classic columns (§5.3).
-4. **Mini composite:** current series or session, with the group overlay.
+4. **Mini composite:** current series or session, with the group overlay. *Changed 2026-12-16 (FR-COACH-003, change `live-readiness-popover`):* the Live view has no composite. The Group toggle and the G key show the group overlay on the live target, and the Composite panel of the Coach view (§5.2) shows the composite.
 5. **Controls:** Pause/Resume, Undo, End, next phase (for example "Start match"), Preview-mode toggle, sighter toggle (free training), and a calibration nudge pad (collapsible).
 
 **Portrait or narrow screens:** the target goes on top and the cards below.
@@ -235,7 +242,7 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 A **configurable grid** of panels. The layout is saved per client and includes two presets: "Tablet" and "Wide".
 - **Live target.** Same component as §5.1.
 - **Camera preview with overlay**, in raw / mask / edges / ROI modes. It shows the detected circle and the calibrated centre crosshair, plus fps and confidence. The preview is streamed only while this panel is visible.
-- **Composite.** Series n / session / custom selection. Overlays: MPI cross, enclosing circle, extreme-spread line, R50 circle (each a toggle).
+- **Composite.** Series n / session / custom selection. Overlays: MPI cross, enclosing circle, extreme-spread line, R50 circle (each a toggle). Only the Coach view has the composite (FR-COACH-003). The side panel of the Live view has the tabs Shots, Statistics and Session graphs. History has no composite (`21` Q-UX-4).
 - **Shot table.** All columns (§5.3), sortable. Each row opens the shot detail drawer.
 - **Statistics.** Series and session aggregates (`11-metrics-and-analytics.md` §4).
   *Implementation (2026-11-19, FR-MET-004):* the statistics show the trace group values of the core for the shots in scope: `ef_trace`, `aim_stability` and `aim_accuracy` (`11` §4). The core computes them from the metric rows in `session_statistics_json`. The UI only formats them. History shows the same statistics.
@@ -251,7 +258,7 @@ A **configurable grid** of panels. The layout is saved per client and includes t
 - The "Wide" preset has 3 columns: session controls, live target, composite, statistics and shot table.
 - The user selects a preset, and shows, hides or moves a panel up or down in "Edit layout". The user cannot resize a panel. A preset sets each span.
 - Each change goes to `oosst.v1.view.coach.layout` (§1.1). A stored layout that is not valid gives its preset, else the `tablet` preset. A panel that is not in a stored layout is added at the end, hidden.
-- The panels use the components of the Live view with the same props: `TargetView`, `CompositeView`, `ShotTable`, `SessionStats` and `SessionControls`. The station checks each command, and the panels hide the controls that the role cannot use.
+- The panels use the components of the Live view with the same props: `TargetView`, `ShotTable`, `SessionStats` and `SessionControls`. The Composite panel uses `CompositeView`, which only the Coach view shows. The station checks each command, and the panels hide the controls that the role cannot use.
 - "New session" opens the New session dialog of the Live view.
 - Below 720 px width, the grid has one column.
 
