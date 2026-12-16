@@ -6,6 +6,7 @@ import type { StationDiagnostics } from './diagnostics';
 import { t } from './i18n';
 import { onPairingEvent, type PairedRole } from './pairing';
 import './NetworkSettings.css';
+import { useHiddenSettings } from './uiMode';
 
 /** `GET /api/v1/network` (docs/17 §4.8). */
 interface NetworkInfo {
@@ -212,6 +213,11 @@ export default function NetworkSettings() {
   const qrUrl = info?.qr_url ?? info?.urls[0];
   const addresses = info?.addresses ?? [];
   const qrHost = info?.qr_host ?? '';
+  // FR-UI-008: the simple mode hides mDNS and the QR code host.
+  const shows = useHiddenSettings(
+    ['network.mdns', 'network.qr_host'],
+    stored && info && { network: { mdns: stored.mdns, qr_host: info.qr_host ?? null } },
+  );
   const qrHostListed = addresses.some((address) => address.host === qrHost);
   return (
     <section className="settings-band network-settings" aria-label={t('network.title')}>
@@ -236,7 +242,7 @@ export default function NetworkSettings() {
             {t('network.lan')}
             <small>{t('network.lanHelp')}</small>
           </label>
-          <label title={t('network.mdnsHelp')}>
+          <label title={t('network.mdnsHelp')} hidden={!shows('network.mdns')}>
             <input
               type="checkbox"
               data-setting-key="network.mdns"
@@ -288,7 +294,7 @@ export default function NetworkSettings() {
         </div>
       )}
       {info && addresses.length > 0 && (
-        <label className="network-qr-host" title={t('network.qrHostHelp')}>
+        <label className="network-qr-host" title={t('network.qrHostHelp')} hidden={!shows('network.qr_host')}>
           {t('network.qrHost')}
           <select
             data-setting-key="network.qr_host"

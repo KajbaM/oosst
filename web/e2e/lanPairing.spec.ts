@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { removeFolder, stopProcess } from './stationProcess';
 import { openSettings } from './settingsNav';
+import { startInAdvancedMode } from './uiModeState';
 
 /**
  * E2E-11 (docs/19 §2.6): pairing over the LAN and the roles (FR-NET-001,
@@ -110,6 +111,9 @@ async function startLanStation(request: APIRequestContext): Promise<Station> {
 }
 
 async function openNetwork(page: Page, base: string): Promise<Locator> {
+  // The station has a free port: the storage state of the config does not
+  // reach it. The QR code address is an advanced setting (FR-UI-008).
+  await startInAdvancedMode(page);
   await page.goto(`${base}/`);
   await openSettings(page, 'Station');
   const section = page.getByRole('region', { name: 'Network' });

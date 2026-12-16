@@ -4,6 +4,7 @@ import { requestJson } from './api';
 import { hasMessage, t } from './i18n';
 import SettingsField from './SettingsField';
 import { settingField } from './settingFields';
+import { useHiddenSettings } from './uiMode';
 import {
   PARAMETER_FIELDS,
   PARAMETER_GROUPS,
@@ -48,6 +49,10 @@ export default function DetectorParameters() {
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState('');
+  const shows = useHiddenSettings(
+    PARAMETER_FIELDS.map((field) => field.path),
+    saved,
+  );
 
   useEffect(() => {
     let active = true;
@@ -104,6 +109,8 @@ export default function DetectorParameters() {
       </div>
     ) : null;
   }
+  // FR-UI-008: the simple mode does not show the form without a basic parameter.
+  if (!PARAMETER_FIELDS.some((field) => shows(field.path))) return null;
   return (
     <form
       className="detection-parameters"

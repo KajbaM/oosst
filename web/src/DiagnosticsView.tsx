@@ -19,6 +19,7 @@ import AboutSection from './AboutSection';
 import SimulatorControls from './SimulatorControls';
 import './DiagnosticsView.css';
 import { t } from './i18n';
+import { UiModeSwitch, useUiMode } from './uiMode';
 
 const POLL_MS = 1000;
 
@@ -51,18 +52,23 @@ function Badge({ assessment }: { assessment: Assessment }) {
 /**
  * One card of the view. The list holds only `dt` and `dd` pairs, so that the
  * value column keeps its width; a warning goes below the list (FR-SET-010).
+ * The simple mode hides a `technical` card while its health is OK (FR-UI-008).
  */
 function Section({
   title,
   assessment,
   children,
   warning,
+  technical = false,
 }: {
   title: string;
   assessment: Assessment;
   children: ReactNode;
   warning?: ReactNode;
+  technical?: boolean;
 }) {
+  const [mode] = useUiMode();
+  if (technical && mode === 'simple' && assessment.health === 'ok') return null;
   return (
     <section className="diag-section" aria-label={t('diagnostics.sectionLabel', { title })}>
       <header>
@@ -105,6 +111,7 @@ export default function DiagnosticsView({
   const [error, setError] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const browser = useMemo(browserInfo, []);
+  const [mode] = useUiMode();
 
   useEffect(() => {
     let active = true;
@@ -152,19 +159,22 @@ export default function DiagnosticsView({
           <h1>{t('diagnostics.title')}</h1>
           <p>{t('diagnostics.liveCountersStationRefreshed')}</p>
         </div>
-        <button className="button button-secondary" onClick={() => void copy()} disabled={!doc}>
-          {copyState === 'copied' ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
-          {copyState === 'copied'
-            ? t('diagnostics.copied')
-            : copyState === 'failed'
-              ? t('diagnostics.copyFailed')
-              : t('diagnostics.copyDiagnostics')}
-        </button>
-        {bundle && (
-          <a className="button button-secondary" href="/api/v1/diagnostics/bundle" download>
-            <Download size={15} /> {t('diagnostics.downloadBundle')}
-          </a>
-        )}
+        <div className="settings-page-actions">
+          <button className="button button-secondary" onClick={() => void copy()} disabled={!doc}>
+            {copyState === 'copied' ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
+            {copyState === 'copied'
+              ? t('diagnostics.copied')
+              : copyState === 'failed'
+                ? t('diagnostics.copyFailed')
+                : t('diagnostics.copyDiagnostics')}
+          </button>
+          {bundle && (
+            <a className="button button-secondary" href="/api/v1/diagnostics/bundle" download>
+              <Download size={15} /> {t('diagnostics.downloadBundle')}
+            </a>
+          )}
+          <UiModeSwitch />
+        </div>
       </header>
       {error && (
         <div className="settings-warning" role="alert">
@@ -178,7 +188,7 @@ export default function DiagnosticsView({
       )}
       {doc && (
         <div className="diag-grid">
-          {simulatorControls && <SimulatorControls doc={doc} />}
+          {simulatorControls && mode === 'advanced' && <SimulatorControls doc={doc} />}
           <Section
             title={t('diagnostics.station')}
             assessment={stationHealth(doc, browser.wasm_core_version)}
@@ -196,7 +206,7 @@ export default function DiagnosticsView({
             <Row label={t('diagnostics.uptime')} value={formatDuration(doc.station.uptime_s)} />
           </Section>
 
-          <Section title={t('diagnostics.session')} assessment={sessionHealth(doc)}>
+          <Section title={t('diagnostics.session')} assessment={sessionHealth(doc)} technical>
             {session?.available ? (
               <>
                 <Row label={t('diagnostics.status')} value={session.status} />
@@ -215,7 +225,7 @@ export default function DiagnosticsView({
             )}
           </Section>
 
-          <Section title={t('diagnostics.liveStream')} assessment={streamHealth(doc)}>
+          <Section title={t('diagnostics.liveStream')} assessment={streamHealth(doc)} technical>
             <Row label={t('diagnostics.clients')} value={doc.stream.clients_connected} />
             <Row label={t('diagnostics.connections')} value={doc.stream.connections_total} />
             <Row label={t('diagnostics.broadcast')} value={doc.stream.events_broadcast} />
@@ -355,7 +365,11 @@ export default function DiagnosticsView({
             />
           </Section>
 
-          <Section title={t('diagnostics.browser')} assessment={{ health: 'ok', note: t('diagnostics.ok') }}>
+          <Section
+            title={t('diagnostics.browser')}
+            assessment={{ health: 'ok', note: t('diagnostics.ok') }}
+            technical
+          >
             <Row
               label={t('diagnostics.wasmCore')}
               value={browser.wasm_core_version ?? t('diagnostics.unavailable')}

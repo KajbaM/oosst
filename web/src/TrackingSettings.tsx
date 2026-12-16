@@ -6,6 +6,7 @@ import { useEquipment } from './equipment';
 import { t } from './i18n';
 import SettingsField from './SettingsField';
 import { formDraft, formPatch, resetPatch, settingField, type SettingField } from './settingFields';
+import { useHiddenSettings } from './uiMode';
 interface TrackerCounters {
   processed: number;
   valid: number;
@@ -123,6 +124,10 @@ export default function TrackingSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { current } = useEquipment();
+  const shows = useHiddenSettings(
+    SCHEMA_FIELDS.map((field) => field.path),
+    saved,
+  );
 
   useEffect(() => {
     let active = true;
@@ -194,6 +199,8 @@ export default function TrackingSettings() {
     if (patch && Object.keys(patch).length > 0) void send(patch, [field]);
   }
 
+  // FR-UI-008: the simple mode does not show a section without a basic setting.
+  if (!SCHEMA_FIELDS.some((field) => shows(field.path))) return null;
   const tracker = performance?.tracker;
   return (
     <section className="settings-band" aria-label={t('tracking.trackingDetection')}>

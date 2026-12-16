@@ -151,6 +151,11 @@ const en = {
   'settings.group.footer': 'Status bar warnings',
   'settings.station.title': 'Station settings',
   'settings.nav.label': 'Settings groups',
+  'uiMode.advanced': 'Advanced mode',
+  'uiMode.switchHelp':
+    'Show all settings and the technical views. This browser keeps the choice. The station uses each setting in both modes.',
+  'uiMode.changed': 'Advanced settings changed: {count}',
+  'uiMode.showAdvanced': 'Show advanced settings',
   'settings.nav.camera': 'Camera',
   'settings.nav.camera.help':
     'Select the camera and its mode, start the preview and set the driver controls. The station applies each change directly.',

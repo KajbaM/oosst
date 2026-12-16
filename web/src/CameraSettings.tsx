@@ -35,6 +35,7 @@ import type {
   CameraSettingsSnapshot,
 } from './types';
 import { t } from './i18n';
+import { AdvancedChangedNotice, showsSetting, UiModeSwitch, useHiddenSettings, useUiMode } from './uiMode';
 import { cameraBackendLabel, noCamerasText, parsePlatform, type StationPlatform } from './platform';
 
 /** Enter applies a zero field, as the loss of the focus does. */
@@ -185,6 +186,10 @@ export default function CameraSettings({
   const { generation } = useEquipment();
   // FR-SET-013: the view shows one group at a time.
   const [group, selectGroup] = useSettingsGroup();
+  // FR-UI-008: the simple mode hides the threshold and the debug view. The
+  // caller puts the view in a `HiddenSettingsGroup`, which counts the
+  // hidden settings of the selected group that are not the default.
+  const [uiMode] = useUiMode();
   const selectedDevice = devices.find((device) => device.id === deviceId) ?? null;
   const selectedFormat = modes?.formats.find((format) => format.fourcc === modeChoice?.fourcc) ?? null;
   const selectedSize =
@@ -515,6 +520,13 @@ export default function CameraSettings({
   // detection, the scale lock and the zero are on the Detection page and on
   // the Calibration page.
   const noTargetTools = group === 'camera';
+  const thresholdShown = showsSetting(uiMode, 'd1.threshold_mode');
+  useHiddenSettings(
+    ['d1.threshold_mode', 'd1.threshold'],
+    vision && !noTargetTools && thresholdMode !== null
+      ? { d1: { threshold_mode: thresholdMode, ...(threshold === null ? {} : { threshold }) } }
+      : null,
+  );
 
   return (
     <main className="settings-page settings-layout">
@@ -531,12 +543,20 @@ export default function CameraSettings({
             <h1>{t(`settings.nav.${group}`)}</h1>
             <p>{t(`settings.nav.${group}.help`)}</p>
           </div>
-          {group === 'camera' && (
-            <button className="button button-secondary" onClick={() => void loadDevices()} disabled={loading}>
-              <RefreshCw size={15} className={loading ? 'spinning' : ''} /> {t('camera.rescanDevices')}
-            </button>
-          )}
+          <div className="settings-page-actions">
+            {group === 'camera' && (
+              <button
+                className="button button-secondary"
+                onClick={() => void loadDevices()}
+                disabled={loading}
+              >
+                <RefreshCw size={15} className={loading ? 'spinning' : ''} /> {t('camera.rescanDevices')}
+              </button>
+            )}
+            <UiModeSwitch />
+          </div>
         </header>
+        <AdvancedChangedNotice />
 
         {group === 'camera' && sections.cameraDevice && (
           <section className="settings-band">
@@ -597,7 +617,7 @@ export default function CameraSettings({
             <div>
               <h2>{t('camera.cameraPreview')}</h2>
             </div>
-            <label className="detection-threshold" hidden={noTargetTools}>
+            <label className="detection-threshold" hidden={noTargetTools || !thresholdShown}>
               {t('camera.threshold')}
               <select
                 className="settings-control"
@@ -647,7 +667,7 @@ export default function CameraSettings({
           {previewing && vision && selectedDevice?.available ? (
             <CameraPreview
               deviceId={selectedDevice.id}
-              debugView={debugView}
+              debugView={uiMode === 'advanced' ? debugView : 'raw'}
               targetId={targetId}
               alt={t('camera.liveFrameSelectedCamera')}
               orientation={orientation?.targetId === targetId ? orientation.value : undefined}

@@ -10,6 +10,7 @@ import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
 import { boundsAt } from './settingsSchema';
+import { useHiddenSettings } from './uiMode';
 
 interface AudioInput {
   id: string;
@@ -89,6 +90,14 @@ export default function AudioSettings() {
   // threshold, so the next poll replaces the local copy.
   const reloadConfig = useRef(false);
   const modes = useMemo(fireModes, []);
+  // FR-UI-008: the simple mode hides the refractory time and the A/V offset.
+  const shows = useHiddenSettings(
+    ['audio.refractory_ms', 'av_offset_us'],
+    config && {
+      audio: { refractory_ms: config.refractory_ms },
+      av_offset_us: Math.round(config.av_offset_ms * 1000),
+    },
+  );
 
   async function refreshInputs() {
     try {
@@ -343,7 +352,7 @@ export default function AudioSettings() {
             {running ? t('audio.appliesLive') : ''}
           </span>
         </div>
-        <label>
+        <label hidden={!shows('audio.refractory_ms')}>
           {t('audio.refractoryMs')}
           <input
             className="settings-control"
@@ -361,7 +370,7 @@ export default function AudioSettings() {
             }
           />
         </label>
-        <label>
+        <label hidden={!shows('av_offset_us')}>
           {t('audio.vOffsetMs')}
           <input
             className="settings-control"

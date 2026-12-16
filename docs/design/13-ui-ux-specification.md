@@ -44,6 +44,7 @@ All view settings go through one helper, `web/src/viewSettings.ts`. A key is `oo
 | `composite.center_mpi` | "Centre on MPI" of the composite: the drawing moves the group so its MPI is at the target centre (§6.3) | off |
 | `settings.group` | The last group of the Settings view: `camera`, `detection`, `calibration`, `sound`, `display`, `library` or `station` (§7) | `camera` |
 | `coach.layout` | Coach view layout: the preset (`tablet` or `wide`) and an ordered list of panels with `id`, `visible` and `span` (§5.2) | `tablet` preset |
+| `ui_mode` (full key `oosst.v1.view.ui_mode`) | Simple or advanced mode of the UI: `simple` or `advanced` (FR-UI-008, §7) | `simple` |
 
 The stream client id (`oosst.v1.client_id`, docs/17), the client token (`oosst.v1.client_token`) and the device name (`oosst.v1.client_name`) are protocol identities, not view settings.
 
@@ -422,6 +423,13 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
 - A generic settings form puts its fields in columns of at least 220 px.
 - Below 860 px width, the tab list is a row above the panel.
 - The Help link of the view opens the user guide page `use/settings`.
+- *Refined 2026-12-16 (`ui-simple-advanced`, FR-UI-008):* the view has a simple and an advanced mode (`web/src/uiMode.tsx`). The switch "Advanced mode" is in the page heading of each group and of Diagnostics. The view setting `ui_mode` (§1.1) keeps the mode of this browser.
+  - The core schema marks each setting `basic` or `advanced` (`x-oosst-level`). The UI has no list of its own.
+  - The simple mode hides each field of an advanced setting. A section or a form without a basic setting does not show.
+  - The simple mode also hides the driver details of the camera controls (type, id, range), the debug view, the detection methods and their statistics, the threshold of the preview band, the gate switches and the shot delays of Sound, and the simulator controls.
+  - Diagnostics in the simple mode shows the cards Station, Camera, Audio, History, Settings and About. It hides the technical cards Session, Live stream and Browser while their health is OK; a card with a warning or an error shows.
+  - A hidden setting still applies. The heading of the group shows "Advanced settings changed: N" when N hidden settings of the group are not the default, with a button that turns on the advanced mode. N = 0 shows nothing.
+  - The camera controls show in both modes: the camera store of the equipment profile holds them, not the schema key `camera.controls`.
 
 ### 7.1 Devices → Camera
 - Device list with name, USB id and status. A **Mode** picker (format, resolution, fps) shows the estimated bandwidth and warns if USB 2.0 is insufficient.

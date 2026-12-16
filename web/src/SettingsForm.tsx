@@ -14,6 +14,7 @@ import {
   type SettingsFormGroup,
 } from './settingFields';
 import { useEquipment } from './equipment';
+import { useHiddenSettings } from './uiMode';
 import './detectionSettings.css';
 
 /** The text of a refused request; the station sends `{"errors": [...]}` for a settings patch. */
@@ -38,7 +39,8 @@ interface Props {
  * validator in WASM checks each input. A valid value goes to
  * `PATCH /api/v1/settings/app` when its field loses the focus, a select or
  * a checkbox at once; an invalid value shows its problem and is not sent.
- * The inputs then show the values that the station holds.
+ * The inputs then show the values that the station holds. In the simple
+ * mode, a form without a basic setting does not show (FR-UI-008).
  */
 export default function SettingsForm({ group, choices = {} }: Props) {
   const fields = useMemo(
@@ -55,6 +57,10 @@ export default function SettingsForm({ group, choices = {} }: Props) {
   const [error, setError] = useState('');
   // Equip keys come from the current equipment profile (FR-PRO-002).
   const { generation, current } = useEquipment();
+  const shows = useHiddenSettings(
+    fields.map((field) => field.path),
+    saved,
+  );
 
   useEffect(() => {
     let active = true;
@@ -108,6 +114,7 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     if (patch && Object.keys(patch).length > 0) void send(patch, [field]);
   }
 
+  if (saved && !fields.some((field) => shows(field.path))) return null;
   if (!saved) {
     return error ? (
       <div className="settings-warning" role="alert">

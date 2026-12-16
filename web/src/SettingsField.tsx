@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { hasMessage, t } from './i18n';
-import { parseSetting, type SettingField } from './settingFields';
+import { fieldValue, parseSetting, type SettingField } from './settingFields';
+import { useHiddenField } from './uiMode';
 import './SettingsField.css';
 
 /** One option of a select: a value and its translated label. */
@@ -104,7 +105,9 @@ export interface SettingsFieldProps {
  * One settings field (FR-SET-001, docs/13 §7.4): the label, the control,
  * the hint with the schema default and range, the source line of a value
  * that is not the default, and the problems of the input. All settings
- * pages use this component, so each field has the same style.
+ * pages use this component, so each field has the same style. The simple
+ * mode does not show a field of an advanced setting (FR-UI-008); the field
+ * then reports a value that is not the default to its settings group.
  */
 export default function SettingsField({
   field,
@@ -121,6 +124,9 @@ export default function SettingsField({
   step,
   disabled,
 }: SettingsFieldProps) {
+  // An empty text before the value loads is no change.
+  const visible = useHiddenField(field, text === '' && !field.nullable ? undefined : fieldValue(field, text));
+  if (!visible) return null;
   const id = `setting-${field.path.replace(/\./g, '-')}`;
   const problems =
     errors ??

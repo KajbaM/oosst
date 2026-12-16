@@ -5,6 +5,7 @@ import type { CameraControl } from './types';
 import './CameraControls.css';
 import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
+import { useUiMode } from './uiMode';
 
 /**
  * The camera controls panel, generated from the device's control list
@@ -47,6 +48,9 @@ export default function CameraControls({
   const [loading, setLoading] = useState(false);
   /** Read-back values that differ from the request, by control id. */
   const [mismatch, setMismatch] = useState<Record<string, string>>({});
+  // FR-UI-008: the simple mode hides the driver details (type, id, range).
+  const [uiMode] = useUiMode();
+  const details = uiMode === 'advanced';
   const timers = useRef(new Map<string, number>());
   const encodedId = encodeURIComponent(deviceId);
 
@@ -263,9 +267,11 @@ export default function CameraControls({
               <div className="control-row" key={control.id} data-control-kind={control.kind}>
                 <div className="control-name">
                   <strong>{control.name}</strong>
-                  <span>
-                    {control.kind.replace('_', ' ').toUpperCase()} · {control.id}
-                  </span>
+                  {details && (
+                    <span className="control-kind">
+                      {control.kind.replace('_', ' ').toUpperCase()} · {control.id}
+                    </span>
+                  )}
                   {reason && <span className="control-reason">{reason}</span>}
                   {control.reapply_error && (
                     <span className="control-error">
@@ -281,7 +287,7 @@ export default function CameraControls({
                     </span>
                   )}
                 </div>
-                <div className="control-range">{rangeText(control)}</div>
+                {details && <div className="control-range">{rangeText(control)}</div>}
               </div>
             );
           })}
