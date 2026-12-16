@@ -1,0 +1,100 @@
+/* The readiness indicator of the top bar and its popover (FR-PRO-003, docs/13 §3). */
+.readiness-anchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.readiness-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--n-63);
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.readiness-indicator:hover,
+.readiness-indicator[aria-expanded='true'] {
+  border-color: var(--line);
+  background: var(--surface-raised);
+}
+.readiness-indicator[data-level='ok'] {
+  color: var(--lime);
+}
+.readiness-indicator[data-level='warn'] {
+  color: var(--c-amber-50);
+}
+.readiness-indicator[data-level='error'] {
+  color: var(--c-orange-65);
+}
+.readiness-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  color: var(--n-90);
+  background: var(--n-14-2);
+  border: 1px solid var(--n-31);
+  border-radius: 3px;
+  box-shadow: var(--shadow-overlay);
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+  letter-spacing: normal;
+}
+.readiness-popover-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--n-63);
+}
+.readiness-loading {
+  margin: 0;
+  color: var(--n-63);
+}
+.readiness-checklist {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.readiness-checklist li {
+  display: grid;
+  grid-template-columns: 18px minmax(80px, auto) minmax(64px, auto) 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.readiness-detail {
+  color: var(--n-63);
+}
+.readiness-icon {
+  display: grid;
+  place-items: center;
+}
+.readiness-icon[data-status='ok'] {
+  color: var(--lime);
+}
+.readiness-icon[data-status='warn'] {
+  color: var(--c-amber-50);
+}
+.readiness-icon[data-status='fail'] {
+  color: var(--c-orange-65);
+}
+@media (max-width: 640px) {
+  .readiness-checklist li {
+    grid-template-columns: 18px 1fr auto;
+  }
+  .readiness-detail {
+    grid-column: 2 / -1;
+  }
+}

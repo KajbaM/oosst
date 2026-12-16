@@ -65,9 +65,10 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
       .toBe(true);
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // Live view before a session: the readiness list.
+    // Live view before a session: the readiness popover of the top bar.
     await page.goto(`${base}/`);
-    await expect(page.getByRole('region', { name: 'Readiness checklist' })).toBeVisible();
+    await page.getByRole('button', { name: /^Readiness: / }).click();
+    await expect(page.getByRole('dialog', { name: 'Readiness checklist' })).toBeVisible();
     await shot(page, 'quick-start-02-readiness.png');
 
     // The New session dialog.

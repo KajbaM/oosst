@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import type { Snapshot } from './types';
 
 /**
  * The answer of `GET /api/v1/readiness` (FR-PRO-003, FR-CAL-016). The
@@ -84,4 +85,60 @@ export function readinessLines(
         ? t('readiness.disk.low', { free: bytes(disk.free_bytes), min: bytes(disk.min_free_bytes) })
         : t('readiness.disk.free', { free: bytes(disk.free_bytes) });
   return { camera: cameraLine, microphone: microphoneLine, calibration: calibrationLine, disk: diskLine };
+}
+
+/** The four items, in the order of the checklist and of the banner line. */
+export const READINESS_ITEMS = ['camera', 'microphone', 'calibration', 'disk'] as const;
+
+export type ReadinessKey = (typeof READINESS_ITEMS)[number];
+
+const RANK: Record<ReadinessStatus, number> = { ok: 0, warn: 1, fail: 2 };
+
+/** The worst status of the four items (FR-PRO-003). */
+export function worstStatus(readiness: Readiness): ReadinessStatus {
+  return READINESS_ITEMS.map((key) => readiness[key].status).reduce<ReadinessStatus>(
+    (worst, status) => (RANK[status] > RANK[worst] ? status : worst),
+    'ok',
+  );
+}
+
+/**
+ * Whether a session runs (docs/21 A-RDY-1): a session that is not `ended`
+ * or `recovered`. When no session runs, the top bar shows the readiness.
+ */
+export function sessionRuns(snapshot: Pick<Snapshot, 'session_id' | 'status'>): boolean {
+  return Boolean(snapshot.session_id) && snapshot.status !== 'ended' && snapshot.status !== 'recovered';
+}
+
+/** The level of the indicator, as the footer levels (FR-UI-001). */
+export type IndicatorLevel = 'ok' | 'warn' | 'error' | 'unknown';
+
+/**
+ * The top-bar indicator (FR-PRO-003, docs/21 A-RDY-5). While a session runs,
+ * it shows the input source. Else it shows the worst readiness status and
+ * opens the checklist.
+ */
+export type TopBarIndicator =
+  | { kind: 'source'; text: string }
+  | { kind: 'readiness'; level: IndicatorLevel; status: ReadinessStatus | null; text: string };
+
+const LEVEL: Record<ReadinessStatus, IndicatorLevel> = { ok: 'ok', warn: 'warn', fail: 'error' };
+
+export function topBarIndicator(input: {
+  sessionRuns: boolean;
+  inputMode: Snapshot['input_mode'];
+  readiness: Readiness | null;
+  /** The last readiness check failed. */
+  error: boolean;
+}): TopBarIndicator {
+  if (input.sessionRuns)
+    return {
+      kind: 'source',
+      text: input.inputMode === 'camera' ? t('app.cameraInput') : t('app.simulatorCaps'),
+    };
+  // A station that does not answer needs a check: the checklist tells the reason.
+  const status = input.readiness ? worstStatus(input.readiness) : input.error ? 'warn' : null;
+  if (status === null)
+    return { kind: 'readiness', level: 'unknown', status: null, text: t('readiness.title') };
+  return { kind: 'readiness', level: LEVEL[status], status, text: t(`readiness.status.${status}`) };
 }
