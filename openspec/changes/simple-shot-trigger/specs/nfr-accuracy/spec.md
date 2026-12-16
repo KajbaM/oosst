@@ -6,7 +6,7 @@ Neighbour-shot rejection SHALL be ≥ 95 % in live .22 with G7 on, and ≥ 80 % 
 Priority: S (Should) · Milestone: - · Origin: `docs/archive/05-non-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** `shot.gates.recoil` is on and a candidate labelled `live` on a cartridge equipment profile arrives while the aim stays steady in the confirmation window (AT-SHOT-09)
+- **WHEN** with the default gates a candidate labelled `live` on a cartridge equipment profile arrives while the aim stays steady in the confirmation window (AT-SHOT-09)
 - **THEN** the candidate is rejected with `no_recoil`, and an own shot whose target leaves the frame 8 ms after the shot is accepted (AT-SHOT-10)
 
 #### Scenario: Quieter neighbours without G7

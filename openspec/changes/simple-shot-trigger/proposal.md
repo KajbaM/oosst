@@ -13,7 +13,7 @@ The project owner decided on 2026-12-16:
 5. Existing data stays readable.
 
 ## What Changes
-- **Default gates.** One gate set, no longer one per fire mode. New keys `shot.gates.session`, `level`, `refractory`, `aiming`, `relative_level`, `fingerprint` and `recoil` (G1 to G7). Default: G1 to G5 on, G6 and G7 off (decided 2026-12-16, docs/21 Q-SHOT-8). All gate switches are advanced settings with plain names. The simple mode hides them, and G4 and G5 still apply there. The decision protocol and the stored sound events keep the codes G1 to G7 and the reason codes.
+- **Default gates.** One gate set, no longer one per fire mode. New keys `shot.gates.session`, `level`, `refractory`, `aiming`, `relative_level`, `fingerprint` and `recoil` (G1 to G7). Default: G1 to G5 and G7 on, G6 off (G4 and G5 decided 2026-12-16, docs/21 Q-SHOT-8; G7 keeps the behaviour of today for cartridge shots). All gate switches are advanced settings with plain names. The simple mode hides them, and G4 and G5 still apply there. The decision protocol and the stored sound events keep the codes G1 to G7 and the reason codes.
 - **Fire kind.** New requirement FR-SHOT-015. The core labels each candidate `live` or `dry` (the fire kind) from its features and the fingerprints of the current equipment profile. The rule is deterministic and pure (A1, A2, A15):
   - no fingerprint: the label is `shot.untaught_fire_kind` (default `live`, decided 2026-12-16);
   - one fingerprint: its fire kind when the similarity is at least `audio.fingerprint_min`, else the other fire kind;
@@ -21,7 +21,7 @@ The project owner decided on 2026-12-16:
 - **Fire mode of a shot.** A dry shot has the fire mode `dry`. A live shot has the fire mode of the equipment profile (`air` without a profile): `air` for the gun types `air_pistol` and `air_rifle`, `cartridge` for `pistol_22`, `rifle_22` and `pistol_cf`, and `air` for `other` (docs/21 Q-SHOT-10). The session fire mode is derived: `dry`, `air`, `cartridge` or the new value `mixed`.
 - **Teach.** "Teach live shot" and "Teach dry shot" replace "Learn my shot" per fire mode. A teach run keeps the candidates that pass G2 and G3, also outside a session, and trains from the last 5 to 10. Fingerprints are stored per equipment profile and fire kind (`dry`, `live`).
 - **Delays.** `shot.delay_us.dry` and `shot.delay_us.live` replace the three delays. FR-PAR-014 changes the delay of a stored session for one fire kind or for all audio shots.
-- **G6 and G7.** G6 (advanced, off) rejects a candidate whose best similarity is below `audio.fingerprint_min`. G7 applies to live candidates only; it is `skipped` for a dry candidate.
+- **G6 and G7.** G6 (advanced, off) rejects a candidate whose best similarity is below `audio.fingerprint_min`. G7 (advanced, on) checks only a live candidate with the fire mode `cartridge`; it is `skipped` for a dry candidate and for an `air` candidate.
 - **Removed inputs.** The fire mode select of the Sound page and of the New session dialog. A request with `fire_mode` to `POST /api/v1/session` or `POST /api/v1/audio/start` gets 400 `invalid_args` that names the removed field (A10).
 - **Migration (A12).** Stored settings, equipment profiles, fingerprints, imported settings and stored sessions convert as design.md, decision 6, tells. The station logs each converted key with the old and the new value.
 - Update docs/design 09 §5, §5.1, §5.1a, §6.1 and §10, 13 §4 and §7.2, 16 §4, 17 §4, 19 §4, appendix A and docs/21 (close Q-SHOT-5; write the answers to Q-SHOT-8 to Q-SHOT-11).

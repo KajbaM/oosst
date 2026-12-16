@@ -9,7 +9,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: FR-SHOT-004 Gates G1–G7 with plain names
-The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL have one switch `shot.gates.<name>` (default: G1 to G5 on, G6 and G7 off). The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
+The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL have one switch `shot.gates.<name>` (default: G1 to G5 and G7 on, G6 off). G7 SHALL check only a live candidate with the fire mode `cartridge`. The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
 
 Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -18,8 +18,8 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **THEN** the reason is `paused`, the statuses of G2 and G4 are also `fail`, and with `shot.gates.session` off the reason is `rise` with a detail that contains "Rise 6.00 ms"
 
 #### Scenario: Clean shot
-- **WHEN** a clean candidate at −10 dBFS arrives with the default gates, without accepted shots and without a fingerprint
-- **THEN** it is accepted with the statuses `pass` for G1 to G4, `skipped` for G5 (fewer than 3 accepted shots), and `off` for G6 and G7
+- **WHEN** a clean candidate labelled `dry` at −10 dBFS arrives with the default gates, without accepted shots, and then a clean candidate labelled `live` with the fire mode `air`
+- **THEN** each is accepted with the statuses `pass` for G1 to G4, `skipped` for G5 (fewer than 3 accepted shots), `off` for G6 and `skipped` for G7
 
 #### Scenario: Synthetic acceptance tests
 - **WHEN** the station decider with the default gates gets a click with less than 300 ms of tracking (AT-SHOT-03), a click 120 ms after an accepted shot (AT-SHOT-05), and a click 15 dB below the median of the accepted shots after three accepted shots (AT-SHOT-04)
@@ -30,8 +30,8 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **THEN** a candidate 14.5 dB below the median is rejected with `relative_level`, a candidate 11 dB below is accepted (margin 12 dB), and with `shot.gates.relative_level` off the first candidate is accepted
 
 #### Scenario: Motion confirmation G7
-- **WHEN** `shot.gates.recoil` is on and a candidate labelled `live` has a steady aim (AT-SHOT-09), the target leaves the frame 8 ms after the shot (AT-SHOT-10), or a raw detection jumps faster than 300 mm/s in the confirmation window; and a candidate labelled `dry` has a steady aim
-- **THEN** the first is rejected with `no_recoil` and G7 `fail`, the next two are accepted with G7 `pass`, and the dry candidate is accepted with G7 `skipped`
+- **WHEN** with the default gates a candidate labelled `live` with the fire mode `cartridge` has a steady aim (AT-SHOT-09), the target leaves the frame 8 ms after the shot (AT-SHOT-10), or a raw detection jumps faster than 300 mm/s in the confirmation window; and a `dry` candidate and a `live` candidate with the fire mode `air` have a steady aim
+- **THEN** the first is rejected with `no_recoil` and G7 `fail`, the next two are accepted with G7 `pass`, the dry and the air candidates are accepted with G7 `skipped`, and with `shot.gates.recoil` off the first is accepted with G7 `off`
 
 #### Scenario: Presets
 - **WHEN** the user selects the `ultra_sensitive` preset, then `live_cartridge`, then `standard`
@@ -42,8 +42,8 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **THEN** each decision uses the one gate set `shot.gates.*`, each shot stores its own fire mode (`dry` or `air`), and the session stores the fire mode `mixed` (FR-SHOT-015)
 
 #### Scenario: Stored gate settings are converted
-- **WHEN** a stored settings document has `shot.gates.dry`, `shot.gates.air` and `shot.gates.cartridge`, the newest session of the library has the fire mode `air`, `shot.gates.air.G4` is true (the former and the new default), `shot.gates.air.G5` is false and `shot.gates.air.G6` is true (the former default) (`crates/oosst-core/src/settings/tests.rs`, `crates/oosst-station/src/app_settings.rs`)
-- **THEN** the document loads with `shot.gates.aiming` true (the default), `shot.gates.relative_level` false (kept) and `shot.gates.fingerprint` false (the new default), the per-fire-mode keys are gone, and the station logs each converted key with the old and the new value; without a session the `dry` set is the source
+- **WHEN** a stored settings document has `shot.gates.dry`, `shot.gates.air` and `shot.gates.cartridge`, the newest session of the library has the fire mode `air`, `shot.gates.air.G4` is true (the former and the new default), `shot.gates.air.G5` is false `shot.gates.air.G6` is true (the former default) and `shot.gates.cartridge.G7` is false (`crates/oosst-core/src/settings/tests.rs`, `crates/oosst-station/src/app_settings.rs`)
+- **THEN** the document loads with `shot.gates.aiming` true (the default), `shot.gates.relative_level` false (kept) `shot.gates.fingerprint` false (the new default) and `shot.gates.recoil` false (from the `cartridge` set, whatever the source set is; a stored `true` keeps the default), the per-fire-mode keys are gone, and the station logs each converted key with the old and the new value; without a session the `dry` set is the source
 
 #### Scenario: Plain names in the advanced mode
 - **WHEN** the browser is in the simple mode, then in the advanced mode, and opens Settings → Sound (`web/e2e/audio.spec.ts`)
