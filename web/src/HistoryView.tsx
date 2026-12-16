@@ -812,89 +812,10 @@ export default function HistoryView({
                 </div>
               </header>
               <AnalysisOptions />
-              {preferences.show_group_stats && (
-                <dl className="analysis-stats" aria-label={t('history.sessionStatistics')}>
-                  <div>
-                    <dt>{t('history.shotsHeading')}</dt>
-                    <dd>{analysis.shots}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.decimalTotal')}</dt>
-                    <dd>{formatScore(analysis.total_tenths)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.integerTotal')}</dt>
-                    <dd>{analysis.total_int}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.average')}</dt>
-                    <dd>
-                      {analysis.average_tenths === null ? '--' : (analysis.average_tenths / 10).toFixed(2)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.innerTens')}</dt>
-                    <dd>{analysis.inner_tens}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.groupSizeCenters')}</dt>
-                    <dd>{metric(analysis.extreme_spread_mm)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.meanRadius')}</dt>
-                    <dd>{metric(analysis.mean_radius_mm)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.mpiXY')}</dt>
-                    <dd>
-                      {metric(analysis.mpi_x_mm)} / {metric(analysis.mpi_y_mm)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.r50')}</dt>
-                    <dd>{metric(analysis.r50_mm)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.sdXY')}</dt>
-                    <dd>
-                      {metric(analysis.sd_x_mm)} / {metric(analysis.sd_y_mm)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.radialSd')}</dt>
-                    <dd>{metric(analysis.sd_radial_mm)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.scoreSd')}</dt>
-                    <dd>
-                      {metric(analysis.score_sd_tenths === null ? null : analysis.score_sd_tenths / 10, '')}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-              {preferences.show_timing_stats && (
-                <dl className="analysis-stats" aria-label={t('history.sessionTimingAnalysis')}>
-                  <div>
-                    <dt>{t('history.firstLastShot')}</dt>
-                    <dd>{metric(detail.timing.duration_s, ' s')}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.meanShotInterval')}</dt>
-                    <dd>{metric(detail.timing.average_interval_s, ' s')}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.intervalSd')}</dt>
-                    <dd>{metric(detail.timing.interval_sd_s, ' s')}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.intervalStability')}</dt>
-                    <dd>{metric(detail.timing.interval_stability_pct, ' %')}</dd>
-                  </div>
-                </dl>
-              )}
               <details className="history-statistics" open>
                 <summary>{t('history.statistics')}</summary>
                 <SessionStats
+                  tiles={false}
                   shots={statsShots}
                   metrics={metricRows}
                   onShot={selectShot}

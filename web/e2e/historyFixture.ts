@@ -57,6 +57,27 @@ const analysis = {
   series_tenths: [],
 };
 
+const totals = {
+  shots: FIXTURE_SHOTS,
+  total_int: analysis.total_int,
+  total_tenths: totalTenths,
+  inner_tens: analysis.inner_tens,
+  out_of_window: 0,
+};
+const summary = {
+  by_kind: { match: totals },
+  phases: [{ run: 0, phase_index: 0, label: 'Match', by_kind: { match: totals } }],
+  series: [],
+  deleted_shots: 0,
+  unscored_shots: 0,
+  out_of_window_shots: 0,
+  rejected: {},
+  active_us: 0,
+  paused_us: 0,
+  issf_conform: true,
+  nonconformities: [],
+};
+
 const started = '2026-11-11T10:00:00Z';
 const updated = '2026-11-11T11:25:00Z';
 const elapsedUs = (FIXTURE_SHOTS + 1) * 40_000_000;
@@ -125,6 +146,7 @@ export async function mockFixtureSession(page: Page): Promise<void> {
           input_mode: 'simulator',
           elapsed_us: elapsedUs,
           shots,
+          summary,
         },
         target,
         analysis,

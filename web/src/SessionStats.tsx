@@ -353,6 +353,7 @@ export default function SessionStats({
   onShot,
   ticked = NO_TICKS,
   onScopeShots,
+  tiles = true,
 }: {
   shots: Shot[];
   metrics: MetricCollection | null;
@@ -361,6 +362,11 @@ export default function SessionStats({
   ticked?: readonly number[];
   /** Called with the shots of the scope (the Charts panel, FR-REP-006). */
   onScopeShots?: (shots: Shot[]) => void;
+  /**
+   * Show the summary tiles under the info panel. The History session page
+   * shows each value only in the info panel (FR-PAR-007).
+   */
+  tiles?: boolean;
 }) {
   // The info panel scope (FR-PAR-007): every value uses these shots.
   const [scope, setScope] = useState('session');
@@ -477,7 +483,7 @@ export default function SessionStats({
         label: t('stats.score'),
       };
   const group = statistics.group;
-  const info: [string, string, string][] = [
+  const info: [string, string, React.ReactNode][] = [
     ['n', t('stats.info.n'), String(statistics.shots)],
     ['total', t('stats.info.totals'), `${formatScore(statistics.total_tenths)} / ${statistics.total_int}`],
     [
@@ -486,6 +492,9 @@ export default function SessionStats({
       `${average(score?.mean_tenths)} / ${group.average_int == null ? '--' : group.average_int.toFixed(2)}`,
     ],
     ['inner_tens', t('stats.innerTens'), String(statistics.inner_tens)],
+    ['best', t('stats.info.best'), score ? shotButton(score.best_shot, score.best_tenths) : '--'],
+    ['worst', t('stats.info.worst'), score ? shotButton(score.worst_shot, score.worst_tenths) : '--'],
+    ['score_sd', t('stats.scoreSd'), average(score?.sd_tenths)],
     ['mpi', t('stats.info.mpi'), `${mm(group.mpi_x_mm)} / ${mm(group.mpi_y_mm)}`],
     [
       'mpi_off',
@@ -559,59 +568,65 @@ export default function SessionStats({
           </div>
         ))}
       </dl>
-      <dl className="stats-tiles">
-        <div data-stat="total">
-          <dt>{t('stats.total')}</dt>
-          <dd>
-            {formatScore(statistics.total_tenths)}{' '}
-            <small>{t('stats.totalInt', { total_int: statistics.total_int })}</small>
-          </dd>
-        </div>
-        <div data-stat="average">
-          <dt>{t('stats.average')}</dt>
-          <dd>
-            {average(score?.mean_tenths)}{' '}
-            <small>{t('stats.med', { average: average(score?.median_tenths) })}</small>
-          </dd>
-        </div>
-        <div data-stat="inner-tens">
-          <dt>{t('stats.innerTens')}</dt>
-          <dd>
-            {statistics.inner_tens} <small>/ {statistics.shots}</small>
-          </dd>
-        </div>
-        <div data-stat="best">
-          <dt>{t('stats.best')}</dt>
-          <dd>{score ? shotButton(score.best_shot, score.best_tenths) : '--'}</dd>
-        </div>
-        <div data-stat="worst">
-          <dt>{t('stats.worst')}</dt>
-          <dd>{score ? shotButton(score.worst_shot, score.worst_tenths) : '--'}</dd>
-        </div>
-        <div data-stat="score-sd">
-          <dt>{t('stats.scoreSd')}</dt>
-          <dd>{average(score?.sd_tenths)}</dd>
-        </div>
-        <div data-stat="group">
-          <dt>{t('stats.groupEsMr')}</dt>
-          <dd>
-            {mm(statistics.group.extreme_spread_mm)}{' '}
-            <small>{t('stats.meanRadius', { mm: mm(statistics.group.mean_radius_mm) })}</small>
-          </dd>
-        </div>
-        {statistics.timing && (
-          <div data-stat="timing">
-            <dt>{t('stats.pace')}</dt>
-            <dd>
-              {statistics.timing.average_interval_s == null
-                ? '--'
-                : t('unit.sValue', { value: statistics.timing.average_interval_s.toFixed(1) })}{' '}
-              <small>{t('unit.minValue', { value: (statistics.timing.duration_s / 60).toFixed(1) })}</small>
-            </dd>
-          </div>
-        )}
-      </dl>
-      <TraceGroupTiles group={statistics.trace_group} />
+      {tiles && (
+        <>
+          <dl className="stats-tiles">
+            <div data-stat="total">
+              <dt>{t('stats.total')}</dt>
+              <dd>
+                {formatScore(statistics.total_tenths)}{' '}
+                <small>{t('stats.totalInt', { total_int: statistics.total_int })}</small>
+              </dd>
+            </div>
+            <div data-stat="average">
+              <dt>{t('stats.average')}</dt>
+              <dd>
+                {average(score?.mean_tenths)}{' '}
+                <small>{t('stats.med', { average: average(score?.median_tenths) })}</small>
+              </dd>
+            </div>
+            <div data-stat="inner-tens">
+              <dt>{t('stats.innerTens')}</dt>
+              <dd>
+                {statistics.inner_tens} <small>/ {statistics.shots}</small>
+              </dd>
+            </div>
+            <div data-stat="best">
+              <dt>{t('stats.best')}</dt>
+              <dd>{score ? shotButton(score.best_shot, score.best_tenths) : '--'}</dd>
+            </div>
+            <div data-stat="worst">
+              <dt>{t('stats.worst')}</dt>
+              <dd>{score ? shotButton(score.worst_shot, score.worst_tenths) : '--'}</dd>
+            </div>
+            <div data-stat="score-sd">
+              <dt>{t('stats.scoreSd')}</dt>
+              <dd>{average(score?.sd_tenths)}</dd>
+            </div>
+            <div data-stat="group">
+              <dt>{t('stats.groupEsMr')}</dt>
+              <dd>
+                {mm(statistics.group.extreme_spread_mm)}{' '}
+                <small>{t('stats.meanRadius', { mm: mm(statistics.group.mean_radius_mm) })}</small>
+              </dd>
+            </div>
+            {statistics.timing && (
+              <div data-stat="timing">
+                <dt>{t('stats.pace')}</dt>
+                <dd>
+                  {statistics.timing.average_interval_s == null
+                    ? '--'
+                    : t('unit.sValue', { value: statistics.timing.average_interval_s.toFixed(1) })}{' '}
+                  <small>
+                    {t('unit.minValue', { value: (statistics.timing.duration_s / 60).toFixed(1) })}
+                  </small>
+                </dd>
+              </div>
+            )}
+          </dl>
+          <TraceGroupTiles group={statistics.trace_group} />
+        </>
+      )}
       <div className="stats-grid">
         <div className="stats-distributions">
           <Bars

@@ -196,6 +196,21 @@ fn fr_met_002_control_window_comes_from_the_schema_range() {
 }
 
 #[test]
+fn fr_par_007_stored_preferences_with_the_former_grid_switches_still_load() {
+    let stored = r#"{"control_ms":2000,"visible_metrics":[],"visible_graphs":["speed"],
+        "show_group_stats":true,"show_timing_stats":true,"show_raw_metrics":true}"#;
+    let preferences: AnalysisPreferences =
+        serde_json::from_str(stored).expect("stored preferences");
+    assert_eq!(preferences.control_ms, 2000);
+    assert_eq!(preferences.visible_graphs, ["speed"]);
+    assert!(preferences.show_raw_metrics);
+    assert!(preferences.validate().is_ok());
+    let written = serde_json::to_string(&preferences).expect("preferences JSON");
+    assert!(!written.contains("show_group_stats"));
+    assert!(!written.contains("show_timing_stats"));
+}
+
+#[test]
 fn fr_met_001_speed_windows_include_fractional_frame_boundaries() {
     let target = target();
     let shot = AnalysisShot {

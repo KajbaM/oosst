@@ -23,4 +23,4 @@ Priority: M (Must) · Milestone: M8 · Ref: 11 §4 · Origin: `docs/design/03-an
 
 #### Scenario: Totals in one place
 - **WHEN** the user opens a saved session with 127 shots and the decimal total 1219.4 in History (`web/e2e/history.spec.ts`)
-- **THEN** the text "1219.4" shows once on the page, in the info panel; the header shows the title, the date, the discipline and the ISSF conformity; the info panel shows the best shot, the worst shot, the score SD and the pace
+- **THEN** the text "1219.4" shows once in the session analysis, in the info panel (the session list keeps the total of each session, and the series and phase tables keep the total of each row); the header shows the title, the date, the discipline and the ISSF conformity; the info panel shows the best shot, the worst shot, the score SD and the pace (the average time per shot)
