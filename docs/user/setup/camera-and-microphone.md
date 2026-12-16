@@ -16,8 +16,11 @@ You select the camera and the microphone, see the target in the camera preview, 
 4. Click **Start preview**. The preview shows the camera image.
    - On a slow computer or a slow network, set a lower **Maximum preview fps (this browser)** or **Maximum preview width in px (this browser)** below the preview. These limits apply to this browser only. They do not change the camera mode or the tracking.
 5. Aim at the target. Turn the focus ring of the lens until the edge of the black area is sharp.
-6. Click **Find target**. The preview marks the dark circle. The line under the preview shows the diameter of the circle and the confidence.
-7. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.
+6. Click the group **Detection** in the list at the left. The preview continues.
+7. Click **Find target**. The preview marks the dark circle. The line under the preview shows the diameter of the circle and the confidence.
+8. In **ISSF target**, select your target, then click **Lock scale**. The line shows the scale in px/mm.
+
+The **Camera** group does not have **Find target**, **Lock scale** or the zero. They are in the groups **Detection** and **Calibration**. The settings apply at once, when you leave a field or select a value. See [Change a setting](../use/settings.md#change-a-setting).
 
 ## Steps: microphone
 
@@ -30,7 +33,7 @@ You select the camera and the microphone, see the target in the camera preview, 
 
 ## Check
 
-- The preview shows a sharp black circle, and **Find target** has a high confidence.
+- The preview shows a sharp black circle, and **Find target** in the **Detection** group has a high confidence.
 - Each dry-fire click shows one sound candidate, and the noise shows none.
 - The **Devices** section at the bottom of the **Camera** group shows a card for the camera and for the microphone. Each card says **Connected**.
 

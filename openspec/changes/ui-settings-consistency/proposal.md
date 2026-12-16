@@ -13,7 +13,7 @@ The project owner decided on 2026-12-16: a valid value applies at once, and each
 ## What Changes
 - One settings field component for all pages, with one hint format and translated enum values. A source line shows only for a value that is not the default.
 - Apply at once: a valid value applies when the field loses the focus, a select or a checkbox at once. An invalid value shows its error and is not sent. Remove the Apply buttons; keep one "Reset to defaults" per group.
-- The Camera page keeps the preview and the camera controls. The zero and the scale lock stay only on the Detection page, next to the detection result.
+- The Camera page keeps the preview and the camera controls. The zero, Lock scale and Find target stay on the Detection page and on the Calibration page, next to the detection result. They are not on the Camera page (owner decision, 2026-12-16).
 - Fix the sizes of item 4, and use the same button style for the same kind of action.
 - Diagnostics: fix the width of the value column, and show the version only in About.
 - The device-access hint shows only when the station cannot open the device, or when the device node gives the user no access. Group membership alone is not a reason.
