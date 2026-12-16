@@ -182,3 +182,58 @@ test('FR-PRO-003 the camera next step in the popover', async ({ page }) => {
   await camera.getByRole('button', { name: 'Open settings' }).click();
   await expect(page).toHaveURL(/#settings\/camera$/);
 });
+
+const banner = (page: Page) => page.locator('[data-banner="readiness"]');
+
+test('FR-PRO-003 one banner line for a failed item', async ({ page }) => {
+  // A simulator session has no station calibration banner (FR-UI-004).
+  await mockSession(page, { ...ended, input_mode: 'simulator' });
+  let current = readiness({ microphone: 'fail' });
+  await mockReadiness(page, () => current);
+  await page.goto('/');
+  await expect(banner(page)).toHaveCount(1);
+  await expect(banner(page)).toContainText('The microphone is lost. Connect it again.');
+  await expect(banner(page)).not.toContainText('more');
+  await expect(banner(page).getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+  // The Live view has no second "Open settings" for the item.
+  await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+  current = readiness({ microphone: 'fail', camera: 'fail' });
+  await page.reload();
+  await expect(banner(page)).toContainText('No camera is selected. Select a camera in Settings. +1 more');
+  await expect(banner(page).getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+  current = readiness({ calibration: 'warn' });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Readiness: Check' })).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  // The line opens the group that fixes the first failed item.
+  current = readiness({ microphone: 'fail' });
+  await page.reload();
+  await banner(page).getByRole('button', { name: 'Open settings' }).click();
+  await expect(page).toHaveURL(/#settings\/sound$/);
+  // The line is in the Live view only.
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test('FR-PRO-003 no second Open settings for the calibration', async ({ page }) => {
+  await mockEnded(page);
+  // A camera without a calibration for the target: the station calibration banner of FR-UI-004.
+  await page.route('**/api/v1/settings', (route) =>
+    route.fulfill({
+      json: { schema_version: 1, selected_device_id: 'cam-a', controls: {}, modes: {}, calibrations: {} },
+    }),
+  );
+  let current = readiness();
+  await mockReadiness(page, () => current);
+  await page.goto('/');
+  const station = page.locator('[data-banner="calibration"]');
+  await expect(station).toBeVisible();
+  await expect(station.getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+  await expect(banner(page)).toHaveCount(0);
+  current = readiness({ calibration: 'fail' });
+  await page.reload();
+  await expect(banner(page)).toContainText('No calibration for this target. Run the calibration wizard.');
+  await expect(station).toHaveCount(0);
+  await expect(page.locator('.banner-stack').getByRole('button', { name: 'Open settings' })).toHaveCount(1);
+  await banner(page).getByRole('button', { name: 'Open settings' }).click();
+  await expect(page).toHaveURL(/#settings\/calibration$/);
+});

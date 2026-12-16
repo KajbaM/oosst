@@ -22,11 +22,18 @@ import {
 import { accessOf, allows, controls, settingsSections } from './access';
 import LanguageSelect from './LanguageSelect';
 import ReadinessIndicator from './ReadinessIndicator';
-import { sessionRuns, topBarIndicator } from './readiness';
+import {
+  READINESS_BANNER_ID,
+  readinessLine,
+  sessionRuns,
+  topBarIndicator,
+  withReadinessLine,
+} from './readiness';
 import { useReadiness } from './readinessPoll';
 import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
+import { formatBytes } from './diagnostics';
 import { HiddenSettingsGroup } from './uiMode';
 import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
@@ -803,16 +810,26 @@ export default function App() {
     readiness: readiness.readiness,
     error: Boolean(readiness.error),
   });
-  const banners: Banner[] = stationBanners({
-    doc: status.doc,
-    pollError: status.pollError,
-    settings: status.settings,
-    thresholds: status.thresholds,
-    snapshot,
-    wasmCoreVersion: status.wasmCoreVersion,
-    cameraStalled: status.cameraStalled,
-    now_ms: Date.now(),
-  }).map((banner) => {
+  // FR-PRO-003: a failed item gives one Live banner line with one "Open settings".
+  const line =
+    view === 'live' && readiness.readiness ? readinessLine(readiness.readiness, formatBytes) : null;
+  const banners: Banner[] = withReadinessLine(
+    stationBanners({
+      doc: status.doc,
+      pollError: status.pollError,
+      settings: status.settings,
+      thresholds: status.thresholds,
+      snapshot,
+      wasmCoreVersion: status.wasmCoreVersion,
+      cameraStalled: status.cameraStalled,
+      now_ms: Date.now(),
+    }),
+    line,
+  ).map((banner) => {
+    if (banner.id === READINESS_BANNER_ID)
+      return line && sections.tab
+        ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(line.group) } }
+        : banner;
     const group = bannerGroup(banner.id);
     return group
       ? { ...banner, action: { label: t('app.openSettings'), onClick: () => openSettings(group) } }

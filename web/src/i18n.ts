@@ -2004,6 +2004,7 @@ const en = {
   'readiness.disk': 'Disk space',
   'readiness.fix': 'Open settings',
   'readiness.indicator': 'Readiness: {status}',
+  'readiness.lineMore': '{text} +{count} more',
   'readiness.loading': 'The station checks the readiness.',
   'readiness.unavailable': 'The station does not answer the readiness check: {message}',
   'readiness.status.ok': 'Ready',

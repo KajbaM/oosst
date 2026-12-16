@@ -1,4 +1,6 @@
 import { t } from './i18n';
+import type { Banner } from './Notifications';
+import { bannerGroup, readinessGroup, type SettingsGroup } from './settingsGroups';
 import type { Snapshot } from './types';
 
 /**
@@ -141,4 +143,48 @@ export function topBarIndicator(input: {
   if (status === null)
     return { kind: 'readiness', level: 'unknown', status: null, text: t('readiness.title') };
   return { kind: 'readiness', level: LEVEL[status], status, text: t(`readiness.status.${status}`) };
+}
+
+/** The id of the readiness line in the banner stack (FR-UI-004). */
+export const READINESS_BANNER_ID = 'readiness';
+
+/** The Live banner line of the failed items, with the settings group that fixes the first. */
+export interface ReadinessLine {
+  item: ReadinessKey;
+  group: SettingsGroup;
+  text: string;
+}
+
+/**
+ * The Live banner line (FR-PRO-003, docs/21 A-RDY-5): the next step of the
+ * first `fail` item in the order of the checklist, and "+N more" for the
+ * other failed items. A `warn` item gives no line.
+ */
+export function readinessLine(readiness: Readiness, bytes: (value: number) => string): ReadinessLine | null {
+  const failed = READINESS_ITEMS.filter((key) => readiness[key].status === 'fail');
+  const item = failed.at(0);
+  if (item === undefined) return null;
+  const step = readinessLines(readiness, bytes)[item];
+  const more = failed.length - 1;
+  return {
+    item,
+    group: readinessGroup(item),
+    text: more > 0 ? t('readiness.lineMore', { text: step, count: more }) : step,
+  };
+}
+
+/**
+ * The banners with the readiness line. A station banner of the same
+ * settings group gives no second line and no second "Open settings"
+ * (FR-PRO-003): the readiness line takes its place.
+ */
+export function withReadinessLine(
+  banners: Omit<Banner, 'action'>[],
+  line: ReadinessLine | null,
+): Omit<Banner, 'action'>[] {
+  if (!line) return banners;
+  return [
+    ...banners.filter((banner) => bannerGroup(banner.id) !== line.group),
+    { id: READINESS_BANNER_ID, tone: 'error', text: line.text },
+  ];
 }
