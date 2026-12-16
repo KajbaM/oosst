@@ -171,4 +171,31 @@ describe('FR-SET-010 diagnostics view', () => {
     expect(camera?.textContent).toContain('Arrival-time frames3');
     expect(camera?.textContent).toContain('Exposure unknown2');
   });
+
+  it('fr_set_010 the Station card has only label and value pairs in its list and no version', async () => {
+    const hint = 'Give the user access to /dev/video0.';
+    const withHint = {
+      ...doc,
+      station: { ...doc.station, permissions: { video: false, audio: true, hint } },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(withHint), { status: 200 }))),
+    );
+    await act(async () => {
+      root.render(createElement(DiagnosticsView));
+    });
+    const station = container.querySelector('[aria-label="Station diagnostics"]');
+    // Another element in the grid of the list takes the label column, and the
+    // value column gets no width (one character for each line).
+    const items = [...(station?.querySelector('dl')?.children ?? [])].map((item) => item.tagName);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((tag) => tag === 'DT' || tag === 'DD')).toBe(true);
+    expect(station?.querySelector('dl [data-testid="permission-hint"]')).toBeNull();
+    expect(station?.querySelector('[data-testid="permission-hint"]')?.textContent).toContain(hint);
+    // The versions show in About only.
+    const labels = [...(station?.querySelectorAll('dt') ?? [])].map((item) => item.textContent);
+    expect(labels).not.toContain('Version');
+    expect(labels).not.toContain('Core');
+  });
 });
