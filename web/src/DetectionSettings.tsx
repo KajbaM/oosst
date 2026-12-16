@@ -8,6 +8,7 @@ import DetectorParameters from './DetectorParametersForm';
 import SettingsForm from './SettingsForm';
 import { DEBUG_VIEWS, type DebugView } from './PreviewDebugOverlay';
 import { t } from './i18n';
+import { useHiddenSettings, useUiMode } from './uiMode';
 
 /** `detector.*` settings (docs/08 §5, appendix A). */
 type Fusion = 'single' | 'cascade' | 'consensus';
@@ -132,6 +133,15 @@ export default function DetectionSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
+  // FR-UI-008: the simple mode hides the methods, the debug view and the
+  // statistics. The parts stay mounted, so a changed setting still counts.
+  // The warnings still show.
+  const [mode] = useUiMode();
+  const simple = mode === 'simple';
+  useHiddenSettings(
+    groupKeys('detector').map((key) => `detector.${key}`),
+    settings && { detector: settings },
+  );
 
   useEffect(() => {
     let active = true;
@@ -216,10 +226,15 @@ export default function DetectionSettings({
   const resetPatch = Object.fromEntries(groupKeys('detector').map((key) => [key, null]));
   // D4 is never built by the station; offer it only to switch away from it.
   const shown = (id: DetectorId, inUse: boolean) => id !== 'D4' || inUse;
+  const confidenceWarning = Boolean(work && confidenceRejects !== null && confidenceRejects > 0.3);
 
   return (
-    <section className="settings-band" aria-label={t('detection.detectionMethods')}>
-      <div className="settings-section-heading">
+    <section
+      className="settings-band"
+      aria-label={t('detection.detectionMethods')}
+      hidden={simple && !confidenceWarning && !error}
+    >
+      <div className="settings-section-heading" hidden={simple}>
         <span className="settings-section-icon">
           <Cpu size={17} />
         </span>
@@ -237,7 +252,7 @@ export default function DetectionSettings({
         </button>
       </div>
       {settings && (
-        <div className="detection-methods">
+        <div className="detection-methods" hidden={simple}>
           <fieldset className="detection-fieldset">
             <legend>{t('detection.howDetectorsCombined')}</legend>
             {FUSIONS.map((fusion) => (
@@ -349,14 +364,14 @@ export default function DetectionSettings({
       )}
 
       {/* FR-SET-013: the detector parameters are closed until the user opens them. */}
-      <details className="settings-advanced">
+      <details className="settings-advanced" hidden={simple}>
         <summary>{t('detection.advanced')}</summary>
         <DetectorParameters />
         <SettingsForm group="d1" />
         <SettingsForm group="tracking" />
       </details>
 
-      <label className="detection-debug-view" htmlFor="detection-debug-view">
+      <label className="detection-debug-view" htmlFor="detection-debug-view" hidden={simple}>
         <span>{t('detection.debugView')}</span>
         <select
           id="detection-debug-view"
@@ -374,7 +389,7 @@ export default function DetectionSettings({
         {!previewing && <small>{t('detection.debugView.help')}</small>}
       </label>
 
-      <div className="detection-work" role="status" aria-label={t('detection.detectionCost')}>
+      <div className="detection-work" role="status" aria-label={t('detection.detectionCost')} hidden={simple}>
         {work ? (
           <>
             <p>
@@ -419,7 +434,7 @@ export default function DetectionSettings({
           <small>{t('detection.startCameraPreviewSession')}</small>
         )}
       </div>
-      {work && confidenceRejects !== null && confidenceRejects > 0.3 && (
+      {confidenceWarning && confidenceRejects !== null && (
         <div className="settings-warning" role="alert" aria-label={t('detection.detectionConfidenceWarning')}>
           {Math.round(confidenceRejects * 100)} {t('detection.framesFailTrackerS')}
           {settings && (settings.fusion !== 'cascade' || !settings.cascade_refine)

@@ -12,8 +12,9 @@ import { useCallback, useEffect, useState } from 'react';
 export const VIEW_PREFIX = 'oosst.v1.view.';
 const CHANGE_EVENT = 'oosst-view-setting';
 
+/** The storage key; an empty `key` gives `oosst.v1.view.<view>` (for example `ui_mode`). */
 export function viewKey(view: string, key: string): string {
-  return `${VIEW_PREFIX}${view}.${key}`;
+  return key === '' ? `${VIEW_PREFIX}${view}` : `${VIEW_PREFIX}${view}.${key}`;
 }
 
 export function readRaw(view: string, key: string): string | null {

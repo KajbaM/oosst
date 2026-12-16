@@ -89,6 +89,8 @@ describe('FR-SET-010 diagnostics view', () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    // The tests read each card: the advanced mode shows all (FR-UI-008).
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.resolve(new Response(JSON.stringify(doc), { status: 200 }))),
@@ -103,6 +105,43 @@ describe('FR-SET-010 diagnostics view', () => {
     act(() => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    localStorage.removeItem('oosst.v1.view.ui_mode');
+  });
+
+  it('fr_ui_008_simple_mode_hides_the_technical_cards_while_they_are_ok', async () => {
+    localStorage.setItem('oosst.v1.view.ui_mode', 'simple');
+    const simulator = {
+      active: true,
+      scenario: { name: 's', path: 's.json', seed: 1, duration_s: 10, target_id: 't', shots: 1 },
+      now_us: 0,
+      phase: 'aim',
+      events: 0,
+      camera: { id: 'sim', connected: true, frames_delivered: 1, frames_dropped: 0, frames_late: 0 },
+      microphone: { id: 'sim', connected: true, dropout: false, periods: 1, samples_lost: 0 },
+    };
+    const simulated = { ...doc, simulator };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(simulated), { status: 200 }))),
+    );
+    await act(async () => {
+      root.render(createElement(DiagnosticsView, { simulatorControls: true }));
+    });
+    const section = (title: string) => container.querySelector(`[aria-label="${title} diagnostics"]`);
+    for (const title of ['Station', 'Camera', 'Audio', 'History', 'Settings'])
+      expect(section(title), title).not.toBeNull();
+    expect(section('Session')).toBeNull();
+    expect(section('Browser')).toBeNull();
+    // A technical card with a warning still shows.
+    expect(section('Live stream')?.querySelector('.diag-badge')?.textContent).toBe('WARN');
+    expect(container.querySelector('[aria-label="Simulator controls"]')).toBeNull();
+    // The advanced mode shows them.
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'oosst.v1.view.ui_mode' }));
+    });
+    expect(container.querySelector('[aria-label="Simulator controls"]')).not.toBeNull();
+    expect(section('Browser')).not.toBeNull();
   });
 
   it('renders station sections with badges and copies the JSON', async () => {

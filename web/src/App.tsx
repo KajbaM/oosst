@@ -25,6 +25,7 @@ import ReadinessChecklist from './ReadinessChecklist';
 import { errorMessage, requestJson } from './api';
 import CameraSettings from './CameraSettings';
 import DiagnosticsView from './DiagnosticsView';
+import { HiddenSettingsGroup } from './uiMode';
 import HistoryView from './HistoryView';
 import ToolsView from './tools/ToolsView';
 import { toolFromHash } from './tools/toolsModel';
@@ -1050,7 +1051,10 @@ export default function App() {
       <BannerStack banners={banners} />
 
       {view === 'settings' ? (
-        <SettingsPage sections={settingsPageSections} />
+        // FR-UI-008: the group counts the hidden settings that are not the default.
+        <HiddenSettingsGroup>
+          <SettingsPage sections={settingsPageSections} />
+        </HiddenSettingsGroup>
       ) : view === 'tools' ? (
         <ToolsPage e2eP50Ms={streamStatus?.e2eP50Ms ?? null} e2eP95Ms={streamStatus?.e2eP95Ms ?? null} />
       ) : view === 'diagnostics' ? (

@@ -4,6 +4,7 @@ import { copyFileSync, existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { advancedModeState } from './e2e/uiModeState';
 
 // No test station shows a status tray icon (NFR-INST-002). The stations
 // that the specs start get this value from process.env.
@@ -15,6 +16,7 @@ const port = process.env.OOSST_E2E_PORT ?? '18080';
 // (NFR-PORT-002; the Windows CI job). Without it, the tests use the
 // Chromium of Playwright.
 const channel = process.env.OOSST_E2E_CHANNEL || undefined;
+const baseURL = `http://127.0.0.1:${port}`;
 // OOSST_E2E_BROWSERS selects other browser engines, for example
 // `firefox,webkit` (NFR-PORT-002). With it, the run has one project per
 // engine, and each project runs only the live and replay viewing tests
@@ -55,7 +57,9 @@ export default defineConfig({
   // The `github` reporter adds the failed and the flaky tests to the
   // summary of the workflow run.
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
-  use: { baseURL: `http://127.0.0.1:${port}`, ...devices['Desktop Chrome'], channel },
+  // Each browser starts in the advanced mode of FR-UI-008, so each test
+  // finds the advanced settings. `uiMode.spec.ts` tests the default.
+  use: { ...devices['Desktop Chrome'], channel, baseURL, storageState: advancedModeState(Number(port)) },
   // All tests share one station. The equipment test changes the current
   // equipment profile, which holds equipment-scoped settings that other
   // tests read. It runs only after all other tests are complete.
@@ -78,6 +82,8 @@ export default defineConfig({
   // their own simulator station with a camera session. Its shots pass the
   // aiming gate only with enough CPU time, so they run last, one file at a
   // time, when no other test runs.
+  // The FR-UI-008 mode test changes `kf.q` of the shared station and resets
+  // it, so it runs last, when no other test runs.
   // E2E-07 changes and resets every generic setting of the shared station.
   // A parallel test that reads or writes the settings would see its values,
   // so it runs alone, after the shared-station tests. The preview limit test
@@ -88,7 +94,7 @@ export default defineConfig({
     {
       name: 'shared-station',
       testIgnore:
-        /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel)\.spec\.ts/,
+        /(settingsEffect|previewLimits|lensProfile|equipment|presets|sessionMeta|modes|wizard|lanPairing|soundLog|calibrationPanel|uiMode)\.spec\.ts/,
     },
     {
       name: 'settings-effect',
@@ -112,6 +118,7 @@ export default defineConfig({
     { name: 'lan-pairing', testMatch: /lanPairing\.spec\.ts/, dependencies: ['calibration-wizard'] },
     { name: 'sound-log', testMatch: /soundLog\.spec\.ts/, dependencies: ['lan-pairing'] },
     { name: 'calibration-panel', testMatch: /calibrationPanel\.spec\.ts/, dependencies: ['sound-log'] },
+    { name: 'ui-mode', testMatch: /uiMode\.spec\.ts/, dependencies: ['calibration-panel'] },
   ],
   webServer: {
     command: 'cargo run --manifest-path ../Cargo.toml -p oosst-station -- --no-open',

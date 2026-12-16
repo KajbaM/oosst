@@ -6,7 +6,7 @@
 
 ## 2. UI
 
-- [ ] 2.1 Write the tests first: the scenarios of FR-UI-008. Then add the mode switch, hide the advanced parts in the simple mode, and show "Advanced settings changed: N". Verify: `cargo xtask web` and the full e2e suite pass; the e2e tests that use advanced settings turn on the advanced mode.
+- [x] 2.1 Write the tests first: the scenarios of FR-UI-008. Then add the mode switch, hide the advanced parts in the simple mode, and show "Advanced settings changed: N". Verify: `cargo xtask web` and the full e2e suite pass; the e2e tests that use advanced settings turn on the advanced mode.
 
 ## 3. Close
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from './i18n';
 import SettingsField from './SettingsField';
+import { useShowsAny } from './uiMode';
 import { settingField } from './settingFields';
 import { boundsAt, defaultAt } from './settingsSchema';
 import { numberCodec, useViewSetting } from './viewSettings';
@@ -67,8 +68,15 @@ function LimitField({ settingKey, label }: { settingKey: LimitKey; label: string
 
 /** The two preview limits of this browser, below a camera preview. */
 export function PreviewLimitFields() {
+  // FR-UI-008: hidden, not removed, so the hidden fields still count.
+  const anyShown = useShowsAny(PREVIEW_LIMIT_KEYS);
   return (
-    <div className="preview-limits settings-fields" role="group" aria-label={t('preview.limitsThisBrowser')}>
+    <div
+      className="preview-limits settings-fields"
+      role="group"
+      aria-label={t('preview.limitsThisBrowser')}
+      hidden={!anyShown}
+    >
       <LimitField settingKey="max_fps" label={t('preview.maxFps')} />
       <LimitField settingKey="max_width" label={t('preview.maxWidth')} />
     </div>

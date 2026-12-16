@@ -17,6 +17,7 @@ import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
 import SettingsField from './SettingsField';
 import { settingField } from './settingFields';
+import { useHiddenSettings } from './uiMode';
 
 const PRESET = settingField('audio.preset');
 const SNIPPETS = settingField('audio.save_snippets');
@@ -48,6 +49,13 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  // FR-UI-008: the simple mode hides the gate switches and the shot delays.
+  const shows = useHiddenSettings(
+    modes.flatMap((mode) => [...gates.map((gate) => `shot.gates.${mode}.${gate}`), `shot.delay_us.${mode}`]),
+    settings,
+  );
+  const gateShown = (gate: string) => modes.every((mode) => shows(`shot.gates.${mode}.${gate}`));
+  const delaysShown = modes.every((mode) => shows(`shot.delay_us.${mode}`));
 
   useEffect(() => {
     let active = true;
@@ -174,9 +182,11 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
           <tr>
             <th>{t('audioDetection.fireMode')}</th>
             {gates.map((gate) => (
-              <th key={gate}>{gate}</th>
+              <th key={gate} hidden={!gateShown(gate)}>
+                {gate}
+              </th>
             ))}
-            <th>{t('audioDetection.delays')}</th>
+            <th hidden={!delaysShown}>{t('audioDetection.delays')}</th>
             <th>{t('audioDetection.fingerprint')}</th>
           </tr>
         </thead>
@@ -193,7 +203,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                 {gates.map((gate) => {
                   const isForced = forced.includes(gate);
                   return (
-                    <td key={gate}>
+                    <td key={gate} hidden={!gateShown(gate)}>
                       <input
                         type="checkbox"
                         data-setting-key={`shot.gates.${mode}.${gate}`}
@@ -206,7 +216,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
                     </td>
                   );
                 })}
-                <td>
+                <td hidden={!delaysShown}>
                   <input
                     className="numeric-control"
                     type="number"

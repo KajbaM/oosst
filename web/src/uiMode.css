@@ -1,0 +1,55 @@
+/* Simple and advanced mode (FR-UI-008): the mode switch and the count of
+   the hidden settings that are not the default. */
+.ui-mode-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: max(32px, var(--hit-min));
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-mode-switch input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--lime);
+}
+.advanced-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 15px 0 0;
+  padding: 10px 14px;
+  color: var(--soft);
+  border-left: 3px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+}
+.advanced-changed-show {
+  min-height: var(--hit-min);
+  padding: 0;
+  color: var(--paper);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* A part that the simple mode hides keeps its fields mounted, so they still
+   count. The `hidden` attribute wins over the display of a settings class. */
+.settings-panel [hidden] {
+  display: none !important;
+}
+.settings-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 16px;
+}

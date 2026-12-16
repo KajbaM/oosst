@@ -112,6 +112,8 @@ describe('FR-SET-001 one field style', () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    // The tests read each field: the advanced mode shows all (FR-UI-008).
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
     sources = {};
     patches = [];
     vi.stubGlobal(
@@ -130,6 +132,7 @@ describe('FR-SET-001 one field style', () => {
     act(() => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    localStorage.removeItem('oosst.v1.view.ui_mode');
   });
 
   async function show(element: ReactElement) {

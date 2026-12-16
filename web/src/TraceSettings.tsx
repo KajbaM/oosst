@@ -8,6 +8,8 @@ import SettingsField from './SettingsField';
 import { parseSetting, settingField } from './settingFields';
 import { defaultAt } from './settingsSchema';
 import { boolCodec, useViewSetting } from './viewSettings';
+import { useShowsAny } from './uiMode';
+import { SETTINGS_FORM_GROUPS } from './settingFields';
 
 /** `trace.outside_hold_ms` in seconds: the schema range and default divided by 1000 (A3). */
 const OUTSIDE_MS = settingField('trace.outside_hold_ms');
@@ -40,6 +42,11 @@ export default function TraceSettings() {
     boolCodec,
     defaultAt<boolean>('display.spike_delay'),
   );
+  const anyShown = useShowsAny([
+    OUTSIDE_MS.path,
+    SPIKE_DELAY.path,
+    ...(SETTINGS_FORM_GROUPS.find((group) => group.id === 'recording')?.paths ?? []),
+  ]);
   useEffect(() => {
     let active = true;
     void requestJson<TraceSettingsConfig>('/api/v1/settings/trace')
@@ -76,7 +83,8 @@ export default function TraceSettings() {
     }
   }
   return (
-    <section className="settings-band">
+    // FR-UI-008: hidden, not removed, so the hidden fields still count.
+    <section className="settings-band" hidden={!anyShown}>
       <div className="settings-section-heading">
         <span className="settings-section-icon">
           <SlidersHorizontal size={17} />
