@@ -166,14 +166,16 @@ pub fn default_control_ms() -> u32 {
     MetricsSettings::default().control_time_ms
 }
 
+/// The History analysis view preferences (`oosst.v1.view.analysis.preferences`).
+/// The History session page shows the session values only in the info
+/// panel (FR-PAR-007), so the preferences have no switch for the former
+/// group and timing grids. A stored value with these keys still loads.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AnalysisPreferences {
     pub control_ms: u32,
     pub visible_metrics: Vec<String>,
     pub visible_graphs: Vec<String>,
-    pub show_group_stats: bool,
-    pub show_timing_stats: bool,
     pub show_raw_metrics: bool,
 }
 impl Default for AnalysisPreferences {
@@ -185,8 +187,6 @@ impl Default for AnalysisPreferences {
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
-            show_group_stats: true,
-            show_timing_stats: false,
             show_raw_metrics: false,
         }
     }

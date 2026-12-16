@@ -148,7 +148,6 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
   await page.getByRole('button', { name: 'Show complete trace' }).click();
   await page.locator('.analysis-options > summary').click();
   await page.getByLabel('Raw diagnostic metrics', { exact: true }).check();
-  await page.getByLabel('Timing statistics', { exact: true }).check();
   for (const graph of ['Speed', 'X / Y position', 'Aim score', 'Shot timing shift', 'Shot intervals']) {
     await page.getByLabel(`Show ${graph} graph`, { exact: true }).check();
   }
@@ -179,7 +178,8 @@ test('FR-DATA-001 previous shots and session analysis survive browser reload', a
   await expect(canvas).toHaveAttribute('data-trace-shot-us', String(second.t_us));
   await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-trace-shot-us', String(detail.snapshot.shots[0].t_us));
-  await expect(page.locator('[aria-label="Session statistics"]')).toContainText('Group size');
+  // The session values show only in the info panel (FR-PAR-007).
+  await expect(page.locator('.history-analysis .stats-info')).toContainText('Extreme spread');
   await page.screenshot({ path: testInfo.outputPath('history-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -1161,8 +1161,9 @@ test('FR-MET-005 session statistics dashboard matches the recorded shots in Hist
   await expect(page.getByRole('heading', { name: 'Statistics dashboard test', exact: true })).toBeVisible();
   const dashboard = page.getByRole('region', { name: 'Session statistics dashboard' });
   await expect(dashboard).toHaveAttribute('data-shots', String(shots.length));
-  await expect(dashboard.locator('[data-stat="total"] dd')).toContainText((liveTotal / 10).toFixed(1));
-  await expect(dashboard.locator('[data-stat="inner-tens"] dd')).toContainText(
+  // History shows the session values only in the info panel (FR-PAR-007).
+  await expect(dashboard.locator('[data-info="total"] dd')).toContainText((liveTotal / 10).toFixed(1));
+  await expect(dashboard.locator('[data-info="inner_tens"] dd')).toContainText(
     String(shots.filter((shot) => shot.inner_ten).length),
   );
   for (const histogram of ['Rings', 'Decimal']) {
@@ -1192,7 +1193,7 @@ test('FR-MET-005 session statistics dashboard matches the recorded shots in Hist
   await expect(metricTable.locator('tr[data-metric="l_mm"]')).toBeVisible();
   await expect(metricTable.locator('tr[data-metric="da_mm"] td').last()).toHaveText(String(shots.length));
   // The best-shot link selects that shot's replay.
-  await dashboard.locator('[data-stat="best"] button').click();
+  await dashboard.locator('[data-info="best"] button').click();
   await expect(page.getByRole('heading', { name: /^Shot \d+ replay$/ })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('session-statistics.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

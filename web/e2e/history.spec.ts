@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { FIXTURE_TITLE, FIXTURE_TOTAL_TEXT, openFixtureSession } from './historyFixture';
 
 /**
  * History shot table and shot navigation (FR-REP-002, FR-REP-009). The
@@ -350,4 +351,41 @@ test('FR-REP-002 NFR-PORT-002 a History replay does not build the score trend ch
   await expect(page.locator('canvas.target-canvas')).toHaveAttribute('data-replay-active', 'true');
   await page.waitForTimeout(1_000);
   expect(await page.evaluate(() => (window as unknown as { trendBuilds: number }).trendBuilds)).toBe(0);
+});
+
+test('FR-PAR-007 the History session page shows the totals in one place', async ({ page }) => {
+  await openFixtureSession(page);
+  const analysis = page.locator('section.history-analysis');
+  const panel = analysis.getByRole('region', { name: 'Session statistics dashboard' });
+  const info = panel.locator('.stats-info');
+  await expect(info.locator('[data-info="total"] dd')).toHaveText(
+    new RegExp(`^${FIXTURE_TOTAL_TEXT.replace('.', '\\.')} / \\d+$`),
+  );
+  // The total shows once in the session analysis. The session list keeps the total of each
+  // session, and the series and phase tables keep the total of each row: the fixture has one phase.
+  const shown = await analysis.evaluate((element, total) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let count = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      if (node.textContent?.includes(total) && !node.parentElement?.closest('table')) count += 1;
+    return count;
+  }, FIXTURE_TOTAL_TEXT);
+  expect(shown).toBe(1);
+  await expect(panel.locator('.stats-tiles')).toHaveCount(0);
+  await expect(analysis.getByRole('definition').filter({ hasText: FIXTURE_TOTAL_TEXT })).toHaveCount(1);
+  // The header: the title, the date, the discipline and the ISSF conformity.
+  const header = analysis.locator('.history-session-heading');
+  await expect(header.getByRole('heading', { name: FIXTURE_TITLE, exact: true })).toBeVisible();
+  await expect(header).toContainText(new Date('2026-11-11T10:00:00Z').toLocaleString('en-US'));
+  await expect(header).toContainText('10 m Air Pistol');
+  await expect(header.getByRole('region', { name: 'ISSF conformity' })).toContainText(
+    'Conforms to ISSF rules',
+  );
+  await expect(analysis.getByRole('definition').filter({ hasText: /^127$/ })).toHaveCount(1);
+  // The values of the former tile row are in the info panel.
+  await expect(info.locator('[data-info="best"] dd')).toHaveText(/^10\.6 #\d+$/);
+  await expect(info.locator('[data-info="worst"] dd')).toHaveText(/^8\.6 #\d+$/);
+  await expect(info.locator('[data-info="score_sd"] dd')).toHaveText(/^0\.\d\d$/);
+  await expect(info.locator('[data-info="time_per_shot"] dt')).toHaveText('Pace (average time per shot)');
+  await expect(info.locator('[data-info="time_per_shot"] dd')).toHaveText('40.0 s');
 });

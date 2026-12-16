@@ -5,8 +5,6 @@ export interface AnalysisPreferences {
   control_ms: number;
   visible_metrics: string[];
   visible_graphs: string[];
-  show_group_stats: boolean;
-  show_timing_stats: boolean;
   show_raw_metrics: boolean;
 }
 export interface MetricDefinition {

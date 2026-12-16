@@ -34,22 +34,6 @@ export default function AnalysisOptions() {
         <label>
           <input
             type="checkbox"
-            checked={settings.show_group_stats}
-            onChange={(event) => update({ show_group_stats: event.target.checked })}
-          />{' '}
-          {t('analysis.groupStatistics')}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={settings.show_timing_stats}
-            onChange={(event) => update({ show_timing_stats: event.target.checked })}
-          />{' '}
-          {t('analysis.timingStatistics')}
-        </label>
-        <label>
-          <input
-            type="checkbox"
             checked={settings.show_raw_metrics}
             onChange={(event) => update({ show_raw_metrics: event.target.checked })}
           />{' '}
