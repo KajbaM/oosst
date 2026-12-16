@@ -110,6 +110,7 @@ const overlayCodec = jsonCodec(
 const pauseBounds = boundsAt('live.auto_replay.pause_ms');
 const speedPctBounds = boundsAt('live.auto_replay.speed_pct');
 const lineWidthBounds = boundsAt('display.trace_line_width_px');
+const maxTraceBounds = boundsAt('display.max_trace_s');
 const headingBounds = boundsAt('display.trace_heading_ms');
 const speedBounds = boundsAt('display.speed_max_rings_per_s');
 const loopCodec = jsonCodec(
@@ -1007,14 +1008,14 @@ export default function TargetView({
               <input
                 aria-label={t('target.maxTraceLengthS')}
                 type="number"
-                min="0"
-                max="120"
+                min={maxTraceBounds.min}
+                max={maxTraceBounds.max}
                 step="0.5"
                 value={display.max_trace_s}
                 data-setting-key="display.max_trace_s"
                 onChange={(event) => {
                   const value = Number(event.target.value);
-                  if (event.target.value !== '' && value >= 0 && value <= 120)
+                  if (event.target.value !== '' && value >= maxTraceBounds.min && value <= maxTraceBounds.max)
                     setDisplay({ max_trace_s: value });
                 }}
               />
