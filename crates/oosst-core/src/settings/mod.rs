@@ -8,6 +8,9 @@
 //! - `x-scope`: `app`, `equip`, `calib`, `session` or `client` (appendix A).
 //!   Set on a group and inherited by its leaves unless a leaf overrides it.
 //! - `x-apply`: `live` or `restart`, inherited the same way.
+//! - `x-oosst-level`: `basic` or `advanced` (FR-UI-008). Set `basic` on a
+//!   leaf; [`Settings::schema`] writes `advanced` on each other leaf, so each
+//!   leaf node of the generated schema has a level. A group has no level.
 //! - `x-leaf`: an object value treated as one setting (not flattened).
 //! - `x-odd`: integer values must be odd.
 //! - `x-format: "color-hex"`: `#rrggbb`.
@@ -86,6 +89,9 @@ pub struct SettingLeaf {
     pub key: String,
     pub scope: String,
     pub apply: String,
+    /// `basic` or `advanced` (FR-UI-008): the simple mode of the UI shows
+    /// only the basic settings.
+    pub level: String,
     pub default: Value,
 }
 
@@ -104,7 +110,9 @@ impl std::error::Error for SettingsError {}
 impl Settings {
     /// The JSON Schema served at `/api/v1/settings/schema` (docs/17 §4.2).
     pub fn schema() -> Value {
-        Value::from(schemars::schema_for!(Settings))
+        let mut schema = Value::from(schemars::schema_for!(Settings));
+        mark_levels(&mut schema);
+        schema
     }
 
     /// Validates `value` (a complete settings document) against the schema.
@@ -323,6 +331,57 @@ fn meta(node: &Value, resolved: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The level of a leaf without an explicit `x-oosst-level` (FR-UI-008).
+const DEFAULT_LEVEL: &str = "advanced";
+
+/// Writes [`DEFAULT_LEVEL`] on each leaf node without `x-oosst-level`, so
+/// the UI and the coverage tests read a level on each leaf (FR-UI-008).
+fn mark_levels(root: &mut Value) {
+    let mut pointers = Vec::new();
+    leaf_pointers(root, String::new(), &mut pointers);
+    for pointer in pointers {
+        if let Some(Value::Object(node)) = root.pointer_mut(&pointer) {
+            node.entry("x-oosst-level")
+                .or_insert_with(|| Value::from(DEFAULT_LEVEL));
+        }
+    }
+}
+
+/// The JSON pointer of the node that `pointer` refers to, after each `$ref`.
+fn target_pointer(root: &Value, pointer: &str) -> String {
+    match root
+        .pointer(pointer)
+        .and_then(|node| node.get("$ref"))
+        .and_then(Value::as_str)
+        .and_then(|reference| reference.strip_prefix('#'))
+    {
+        Some(target) if target != pointer => target_pointer(root, target),
+        _ => pointer.to_owned(),
+    }
+}
+
+/// The JSON pointers of the leaf nodes (not resolved), in the walk order of
+/// [`Settings::leaves`]. A leaf of a shared `$defs` type has one pointer for
+/// each use.
+fn leaf_pointers(root: &Value, pointer: String, out: &mut Vec<String>) {
+    let Some(node) = root.pointer(&pointer) else {
+        return;
+    };
+    let target = target_pointer(root, &pointer);
+    let resolved = root.pointer(&target).unwrap_or(node);
+    let is_leaf_object =
+        node.get("x-leaf").or_else(|| resolved.get("x-leaf")) == Some(&Value::Bool(true));
+    match resolved.get("properties").and_then(Value::as_object) {
+        Some(properties) if !is_leaf_object => {
+            for name in properties.keys() {
+                let part = name.replace('~', "~0").replace('/', "~1");
+                leaf_pointers(root, format!("{target}/properties/{part}"), out);
+            }
+        }
+        _ => out.push(pointer),
+    }
+}
+
 fn walk(
     root: &Value,
     node: &Value,
@@ -361,6 +420,7 @@ fn walk(
             key: prefix.to_owned(),
             scope: scope.unwrap_or_default(),
             apply: apply.unwrap_or_default(),
+            level: meta(node, resolved, "x-oosst-level").unwrap_or_default(),
             default: defaults.clone(),
         }),
     }

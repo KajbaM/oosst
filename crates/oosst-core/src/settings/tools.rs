@@ -10,17 +10,17 @@ use serde::{Deserialize, Serialize};
 #[schemars(extend("x-scope" = "client", "x-apply" = "live"))]
 pub struct ToolsSettings {
     /// A discipline id of `data/disciplines.json`.
-    #[schemars(length(min = 1, max = 64), extend("x-format" = "id"))]
+    #[schemars(length(min = 1, max = 64), extend("x-oosst-level" = "basic", "x-format" = "id"))]
     pub discipline: String,
     /// Practice distance from the muzzle to the target face, m. It must
     /// also be at most the nominal distance of the discipline.
-    #[schemars(range(min = 1.0, max = 50.0))]
+    #[schemars(range(min = 1.0, max = 50.0), extend("x-oosst-level" = "basic"))]
     pub practice_distance_m: f64,
     /// Horizontal distance from the eye to the muzzle, m (docs/10 §7).
     #[schemars(range(min = 0.0, max = 2.0))]
     pub eye_offset_m: f64,
     /// Eye height of the shooter in the shooting position, m.
-    #[schemars(range(min = 0.2, max = 2.2))]
+    #[schemars(range(min = 0.2, max = 2.2), extend("x-oosst-level" = "basic"))]
     pub eye_height_m: f64,
     pub lens: ToolsLensSettings,
     pub print: ToolsPrintSettings,
@@ -110,11 +110,13 @@ pub struct ToolsPrintSettings {
     pub style: PrintStyleSetting,
     /// Ring lines outside the black in the plain style.
     pub outer_rings: bool,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub paper: PrintPaperSetting,
     #[schemars(range(min = 100.0, max = 1000.0))]
     pub custom_width_mm: f64,
     #[schemars(range(min = 100.0, max = 1500.0))]
     pub custom_height_mm: f64,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub copies: PrintCopiesSetting,
     /// The measured length of the true 100 mm ruler; the printer
     /// correction is 100 / value.

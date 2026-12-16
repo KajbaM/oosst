@@ -32,9 +32,9 @@ pub struct StationSettings {
     /// Keep data next to the executable.
     pub portable: bool,
     /// Lane label; `null` uses the host name.
-    #[schemars(extend("x-apply" = "live"))]
+    #[schemars(extend("x-oosst-level" = "basic", "x-apply" = "live"))]
     pub lane_name: Option<String>,
-    #[schemars(range(min = 1, max = 999), extend("x-apply" = "live"))]
+    #[schemars(range(min = 1, max = 999), extend("x-oosst-level" = "basic", "x-apply" = "live"))]
     pub lane_number: u16,
 }
 
@@ -57,6 +57,7 @@ impl Default for StationSettings {
 #[schemars(extend("x-scope" = "app", "x-apply" = "restart"))]
 pub struct NetworkSettings {
     /// Bind 0.0.0.0 and enable pairing (docs/17 §2).
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub lan_enabled: bool,
     pub https: bool,
     /// Announce over mDNS while LAN access is enabled.
@@ -94,15 +95,17 @@ impl Default for NetworkSettings {
 #[schemars(extend("x-scope" = "equip", "x-apply" = "restart"))]
 pub struct CameraSettings {
     /// Stable device id; `null` selects the first camera.
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub device_id: Option<String>,
     /// Pixel format (FourCC); `null` picks the best for fps (GREY > MJPEG > YUYV).
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub format: Option<String>,
-    #[schemars(range(min = 1, max = 16384))]
+    #[schemars(range(min = 1, max = 16384), extend("x-oosst-level" = "basic"))]
     pub width: u32,
-    #[schemars(range(min = 1, max = 16384))]
+    #[schemars(range(min = 1, max = 16384), extend("x-oosst-level" = "basic"))]
     pub height: u32,
     /// Frame rate; `null` uses the highest available at the resolution.
-    #[schemars(extend("exclusiveMinimum" = 0))]
+    #[schemars(extend("x-oosst-level" = "basic", "exclusiveMinimum" = 0))]
     pub fps: Option<f64>,
     #[schemars(range(min = 2, max = 8))]
     pub buffer_count: u32,
@@ -139,9 +142,11 @@ impl Default for CameraSettings {
 #[schemars(extend("x-scope" = "calib", "x-apply" = "live"))]
 pub struct OrientationSettings {
     /// Clockwise image rotation in degrees (docs/10 §3).
-    #[schemars(extend("enum" = [0, 90, 180, 270]))]
+    #[schemars(extend("x-oosst-level" = "basic", "enum" = [0, 90, 180, 270]))]
     pub rotate: u16,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub mirror_h: bool,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub mirror_v: bool,
 }
 
@@ -192,14 +197,14 @@ impl Default for HoleDetectionSettings {
 pub struct CalibrationSettings {
     /// `locked` after the calibration wizard; `auto` before.
     pub scale_mode: ScaleMode,
-    #[schemars(extend("exclusiveMinimum" = 0))]
+    #[schemars(extend("x-oosst-level" = "basic", "exclusiveMinimum" = 0))]
     pub scale_locked_px_per_mm: Option<f64>,
     #[schemars(range(min = 0.005, max = 0.5))]
     pub scale_ema_alpha: f64,
-    #[schemars(range(min = -45.0, max = 45.0))]
+    #[schemars(range(min = -45.0, max = 45.0), extend("x-oosst-level" = "basic"))]
     pub roll_deg: f64,
     /// Zero offset Z in nominal mm (docs/10 §4).
-    #[schemars(inner(range(min = -500.0, max = 500.0)))]
+    #[schemars(inner(range(min = -500.0, max = 500.0)), extend("x-oosst-level" = "basic"))]
     pub zero_mm: [f64; 2],
     /// Reference pixel (u0, v0); `null` uses the image centre.
     pub reference_px: Option<[f64; 2]>,

@@ -4,6 +4,10 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- Setting levels (FR-UI-008): the settings schema marks each setting `basic` or `advanced` in the field `x-oosst-level`. 34 settings are basic, for example the camera, the orientation, the zero, the microphone threshold, the theme and the lane. All other settings are advanced. A test fails for a setting without a level.
+
 ### Changed
 
 - Settings pages (FR-SET-001): the Camera page shows the preview and the camera controls only. The threshold, "Find target", "Lock scale" and the zero are on the Detection page and on the Calibration page, next to the detection result. The selects and number fields outside a settings field have the height and the font of a settings field. The input select of Sound and the intro text of "Scoring and metrics" use the normal text size, and "Stop capture" stays on one line. A button that deletes something after a confirmation is red, and a button in a table uses the UI font.

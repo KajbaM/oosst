@@ -78,14 +78,14 @@ pub enum AudioPreset {
 #[schemars(extend("x-scope" = "equip", "x-apply" = "live"))]
 pub struct AudioSettings {
     /// Input device; `null` prefers the camera's microphone, else the default.
-    #[schemars(extend("x-apply" = "restart"))]
+    #[schemars(extend("x-oosst-level" = "basic", "x-apply" = "restart"))]
     pub device_id: Option<String>,
     pub channel_mode: ChannelMode,
     /// High-pass corner frequency in Hz.
     #[schemars(range(min = 0.0, max = 8000.0))]
     pub hp_hz: f64,
     /// Absolute onset threshold in dBFS.
-    #[schemars(range(min = -80.0, max = 0.0))]
+    #[schemars(range(min = -80.0, max = 0.0), extend("x-oosst-level" = "basic"))]
     pub abs_threshold_db: f64,
     #[schemars(range(min = 0.0, max = 60.0))]
     pub snr_margin_db: f64,
@@ -102,6 +102,7 @@ pub struct AudioSettings {
     #[schemars(extend("x-scope" = "app"))]
     pub save_snippets: SaveSnippets,
     /// Threshold bundle (docs/09 §5.1a); editing a value switches to `custom`.
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub preset: AudioPreset,
 }
 

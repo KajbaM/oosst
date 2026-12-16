@@ -458,3 +458,106 @@ fn fr_set_001_retired_keys_are_stripped_and_not_in_the_schema() {
     let unstripped = serde_json::json!({"shot": {"velocity_lead_ms": 12.0}});
     assert!(Settings::default().apply_patch(&unstripped).is_err());
 }
+
+/// The basic settings that the project owner approved on 2026-12-16
+/// (FR-UI-008). Each other key is advanced.
+const BASIC_KEYS: &[&str] = &[
+    "audio.abs_threshold_db",
+    "audio.device_id",
+    "audio.preset",
+    "calibration.roll_deg",
+    "calibration.scale_locked_px_per_mm",
+    "calibration.zero_mm",
+    "camera.device_id",
+    "camera.format",
+    "camera.fps",
+    "camera.height",
+    "camera.width",
+    "display.language",
+    "display.max_trace_s",
+    "display.score_mode",
+    "display.shot_marker",
+    "display.show_rings",
+    "display.show_scores",
+    "display.show_shots",
+    "display.theme",
+    "display.trace_color_preset",
+    "display.zoom",
+    "live.auto_replay.enabled",
+    "network.lan_enabled",
+    "orientation.mirror_h",
+    "orientation.mirror_v",
+    "orientation.rotate",
+    "session.default_preset",
+    "station.lane_name",
+    "station.lane_number",
+    "tools.discipline",
+    "tools.eye_height_m",
+    "tools.practice_distance_m",
+    "tools.print.copies",
+    "tools.print.paper",
+];
+
+/// The `x-oosst-level` of the leaf `key`, read from the generated schema
+/// node of the leaf (not from a parent group).
+fn schema_level(schema: &Value, key: &str) -> Option<String> {
+    leaf_node(schema, key)
+        .and_then(|node| node.get("x-oosst-level"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+#[test]
+fn fr_ui_008_each_schema_leaf_has_a_level() {
+    let schema = Settings::schema();
+    let wrong: Vec<String> = Settings::leaves()
+        .iter()
+        .filter(|leaf| {
+            !matches!(
+                schema_level(&schema, &leaf.key).as_deref(),
+                Some("basic" | "advanced")
+            )
+        })
+        .map(|leaf| leaf.key.clone())
+        .collect();
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[test]
+fn fr_ui_008_basic_settings_are_the_approved_list() {
+    let schema = Settings::schema();
+    let basic: Vec<String> = Settings::leaves()
+        .into_iter()
+        .filter(|leaf| schema_level(&schema, &leaf.key).as_deref() == Some("basic"))
+        .map(|leaf| leaf.key)
+        .collect();
+    let mut sorted = basic.clone();
+    sorted.sort();
+    assert_eq!(sorted, BASIC_KEYS);
+    // `Settings::leaves` reads the same level.
+    assert_eq!(leaf("camera.fps").level, "basic");
+    assert_eq!(leaf("kf.q").level, "advanced");
+    assert_eq!(leaf("shot.gates.dry.G7").level, "advanced");
+}
+
+#[test]
+fn fr_ui_008_a_group_has_no_level() {
+    // A level on a group would not reach its leaves: only leaves carry it.
+    let schema = Settings::schema();
+    let leaves: Vec<String> = Settings::leaves().into_iter().map(|l| l.key).collect();
+    let groups: std::collections::BTreeSet<String> = leaves
+        .iter()
+        .flat_map(|key| {
+            let parts: Vec<&str> = key.split('.').collect();
+            (1..parts.len()).map(move |n| parts[..n].join("."))
+        })
+        .collect();
+    for group in groups {
+        let node = leaf_node(&schema, &group).expect("group node");
+        let resolved = resolve(&schema, node);
+        assert!(
+            node.get("x-oosst-level").is_none() && resolved.get("x-oosst-level").is_none(),
+            "{group} has a level"
+        );
+    }
+}
