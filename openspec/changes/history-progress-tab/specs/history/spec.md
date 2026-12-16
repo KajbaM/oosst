@@ -1,0 +1,64 @@
+## MODIFIED Requirements
+
+### Requirement: FR-HIST-002 Progress charts
+The Progress sub-tab of History SHALL show, at full width, the score average or the mean of any metric versus the date, one point per session, ISO week or month, for the sessions of the History filters. The points SHALL be in time order on a date axis, with a legend that shows a value.
+
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Grouping by week
+- **WHEN** sessions on Monday 2026-11-02 (average 9.8), Wednesday 2026-11-04 (average 10.2) and Monday 2026-11-09 (average 10.0) are grouped by week
+- **THEN** the chart has two points: the week of 2026-11-02 with 10.0 and the week of 2026-11-09 with 10.0
+
+#### Scenario: Metric trend
+- **WHEN** the user selects the metric `aiming_time_s` and the grouping "Session"
+- **THEN** the chart shows the mean aiming time of each session versus its date
+
+#### Scenario: Sub-tabs
+- **WHEN** the user opens History, selects the Progress sub-tab and reloads the page (`web/e2e/historyProgress.spec.ts`)
+- **THEN** History opens on Sessions at first, the sidebar shows only the filters and the session list on both sub-tabs, the Progress sub-tab is selected after the reload (`oosst.v1.view.history.tab` is `progress`), and a filter change changes the progress points
+
+#### Scenario: Date axis
+- **WHEN** the chart shows sessions from 2026-11-02 to 2026-11-30 (`web/src/AnalysisCharts.test.tsx`)
+- **THEN** the x axis labels are dates such as "2026-11-02", and no label is a day number such as "20,770"
+
+#### Scenario: Time order
+- **WHEN** two sessions on 2026-11-04 start at 09:00 and 18:00, one session is on 2026-11-03, the station lists them newest first, and the grouping is "Session" (`crates/oosst-core/src/progress.rs`, `web/src/progressData.test.ts`)
+- **THEN** the points are 2026-11-03, 2026-11-04 09:00 and 2026-11-04 18:00, each x value is larger than the x value before it, and the line never goes back
+
+#### Scenario: Legend
+- **WHEN** the chart has points and no point is under the pointer, then the pointer is on the point of 2026-11-04 with the average 10.2
+- **THEN** the legend shows the value name and the value of the newest point, then "2026-11-04" and 10.2; it never shows "--" while the chart has points
+
+### Requirement: FR-HIST-003 Personal bests per discipline and preset
+History SHALL show, for each discipline and preset, the best total of a complete session, the best series and the best average per 10 shots, with the date and the session, in a table of the Progress sub-tab that clips no text.
+
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Bests
+- **WHEN** two 60-shot qualifications of the preset "ISSF AP qualification" total 570.4 and 575.1, with the best series 98.6 in the first
+- **THEN** the bests show the total 575.1 with its date, the series 98.6 with its date, and the best average per 10 shots 95.85
+
+#### Scenario: Bests table is not clipped
+- **WHEN** the Progress sub-tab shows the bests of three disciplines at 1280×800 and at 820×1180 (`web/e2e/historyProgress.spec.ts`)
+- **THEN** each header and cell text of the bests table is complete, for example "Best total" and not "Bes", or the table scrolls inside its panel and no text is cut
+
+### Requirement: FR-HIST-004 Training-volume calendar (shots per day)
+History SHALL show the shots per day as a calendar heat map for the last 26 weeks, and the share of dry and live shots, at full width in the Progress sub-tab.
+
+Priority: S (Should) · Milestone: M8 · Ref: 11 §6 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Shots per day
+- **WHEN** two sessions on 2026-11-02 have 40 and 20 shots and one session on 2026-11-04 has 30 shots
+- **THEN** the calendar shows 60 shots on 2026-11-02 and 30 on 2026-11-04
+
+#### Scenario: Dry and live share
+- **WHEN** the sessions have 60 dry shots and 30 air (live) shots
+- **THEN** the panel shows dry 66.7 % and live 33.3 %
+
+#### Scenario: Progress route
+- **WHEN** a client calls `GET /api/v1/history/progress`
+- **THEN** the response has one entry per saved session with `date`, `started_utc`, `shooter_id`, `discipline_id`, `preset_id`, `fire_mode`, `shots`, `total_tenths`, `average_tenths`, `series_tenths`, `mean_radius_mm` and `metrics` (the mean of each stored shot metric)
+
+#### Scenario: Progress tab layout
+- **WHEN** the Progress sub-tab opens at 1280×800 (`web/e2e/historyProgress.spec.ts`)
+- **THEN** the chart, the bests table and the calendar use the width of the view next to the sidebar, the 26 weeks of the calendar are in one row of week columns, and the line "Last 26 weeks · dry 2.8 % · live 97.2 %" is on one line
