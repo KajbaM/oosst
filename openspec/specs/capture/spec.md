@@ -186,7 +186,7 @@ Priority: M (Must) · Milestone: M6 · Ref: 14 §10 · Origin: `docs/archive/04-
 - **THEN** the Live page shows no camera banner, and a lost camera or a lost microphone still shows its loss banner
 
 ### Requirement: FR-CAP-009 Enumerate and select audio inputs
-The station SHALL list the audio inputs with the stable ids `mic:<name>` (duplicates numbered `#2` and up) and SHALL open the selected input. With the selection `auto` (the default) it SHALL prefer the microphone of the selected camera, found by USB identity or by name, else the system default. It SHALL never replace a lost selected input with another input.
+The station SHALL list the audio inputs with the stable ids `mic:<name>` (duplicates numbered `#2` and up) and SHALL open the selected input. With `auto` (the default) it SHALL prefer the microphone of the selected camera (USB identity or name), else the system default, and SHALL open the camera microphone when it appears. It SHALL never replace a lost selected input with another input.
 
 Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-functional-requirements.md`
 
@@ -205,6 +205,10 @@ Priority: M (Must) · Milestone: M6 · Ref: 09 §2 · Origin: `docs/archive/04-f
 #### Scenario: No input at all
 - **WHEN** no audio input is connected, for example after the unplug of the only USB microphone (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/audio/input.rs`)
 - **THEN** `auto` and `default` are `Missing`, with or without a camera, and the loss reason is "Microphone lost: no audio input is connected"
+
+#### Scenario: Camera microphone returns
+- **WHEN** the selection is `auto`, the capture runs on the system default because no camera microphone was found, and then the camera microphone is listed again, after a replug or after a later selection of the camera (`crates/oosst-core/src/devices/identity.rs`, `crates/oosst-station/src/audio.rs`)
+- **THEN** the station opens the camera microphone within 2 s, and the selections `default` and `mic:<name>` never change the running input
 
 ### Requirement: FR-CAP-010 Capture audio with per-period host timestamps
 The station SHALL stamp each audio period with the host time and SHALL map sample indices to the session clock with a robust fit t(n) = a + b·n over the last 10 s, without pairs more than 2 ms from the line. It SHALL use the nominal rate until the fit spans 0.5 s, restart the fit after a host clock jump, and expose the RMS residual and the drift.
