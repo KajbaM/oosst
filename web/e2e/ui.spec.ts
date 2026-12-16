@@ -741,6 +741,11 @@ test('FR-COACH-003 no composite tab in the Live view', async ({ page }) => {
   await expect(canvas).toHaveAttribute('data-group-overlay', /mpi/);
   await page.keyboard.press('g');
   await expect(canvas).toHaveAttribute('data-group-overlay', '');
+  // The Group checkbox of the target toolbar stays.
+  await page.getByLabel('Group', { exact: true }).check();
+  await expect(canvas).toHaveAttribute('data-group-overlay', /mpi/);
+  await page.getByLabel('Group', { exact: true }).uncheck();
+  await expect(canvas).toHaveAttribute('data-group-overlay', '');
 });
 
 /** A finished shot trace: 3 s aim, shot at 2 s, follow-through to 3.6 s. */
