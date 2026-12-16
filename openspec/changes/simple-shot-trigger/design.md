@@ -42,13 +42,13 @@ Current state of the code (`main` at `b311924`):
 | G4 | `shot.gates.aiming` | on | Gun aims at the target |
 | G5 | `shot.gates.relative_level` | on | Not much quieter than my shots |
 | G6 | `shot.gates.fingerprint` | off | Sounds like a taught shot |
-| G7 | `shot.gates.recoil` | off | Target moves after the shot (recoil) |
+| G7 | `shot.gates.recoil` | on (checks only live `cartridge` candidates) | Target moves after the shot (recoil) |
 
 - The keys are `x-oosst-level` `advanced`. `audio.abs_threshold_db`, `audio.refractory_ms` and `shot.untaught_fire_kind` are `basic`.
 - The decision, the `sound` message and the `sound_event` row keep the map `gates` with the keys `G1` to `G7`. The UI shows the plain label of each code from the i18n catalogue.
 - The audio presets of docs/09 §5.1a force the same stages as before: `ultra_sensitive` forces G4 and G6 on, `live_cartridge` sets `shot.gates.recoil` on.
 - The simple mode hides all gate switches. G4 and G5 still apply there; the advanced mode can turn them off.
-- G6 changes from "on when trained" to off, because the fingerprints now give the live or dry label. G7 changes from "on for cartridge" to off, because one gate set has no fire mode.
+- G6 changes from "on when trained" to off, because the fingerprints now give the live or dry label. G7 keeps the behaviour of today: it is on and checks only a live candidate with the fire mode `cartridge` (the former default was on for `cartridge`, off for `air` and `dry`).
 - Decision of the project owner (2026-12-16, docs/21 Q-SHOT-8): G4 and G5 stay on by default, so the default rejects handling noise and quieter neighbour shots. Alternative not taken: G1 to G3 only.
 
 ### 2. Fire kind label (core)
@@ -67,7 +67,7 @@ classify(features, fingerprints: {dry: Option<Template>, live: Option<Template>}
 - The similarity is the existing formula of docs/09 §5.1 (`libm::exp`, A15). The rule has no state and no randomness, so the live decision and the what-if replay give the same label for the same fingerprints.
 - The decision thread labels the candidate after the features and before the shot time, because the delay depends on the fire kind (decision 5). This adds one or two template comparisons per candidate. The audio callback does not change (A4).
 - G6, when on: a candidate is rejected with `fingerprint` when at least one fingerprint exists and the best similarity is below `audio.fingerprint_min`. Without a fingerprint G6 is `skipped`.
-- G7, when on, applies to a `live` candidate only. A `dry` candidate gets G7 `skipped`.
+- G7, when on, checks only a `live` candidate with the fire mode `cartridge`. A `dry` candidate and an `air` candidate get G7 `skipped`. The decision timing of FR-SHOT-006 waits for the confirmation window only when G7 checks the candidate.
 - The what-if record (docs/09 §5.3) keeps the features. The replay labels each record again with the current fingerprints, as it does for G6 today.
 
 ### 3. Fire mode of a shot and of a session
@@ -103,7 +103,7 @@ A pure core function converts one settings document: `settings::migrate_shot(doc
 | Imported settings file | `dry` | from the current equipment profile, else `air` | dropped |
 | Stored session `settings_json` | the session fire mode | from the session equipment profile, else from the session fire mode | kept |
 
-- Gates: each new key takes the value of its stage in the gate set of `source_fire_mode`. A value equal to the former default of that stage and fire mode is dropped, so the new default applies (the user did not choose it). A session keeps each value, so that its record stays exact (A9). Examples with the new defaults: a stored G4 or G5 `true` (former and new default) is dropped and stays on; a stored G5 `false` is kept; a stored G6 `true` (former default) is dropped and becomes off; a stored `cartridge` G7 `true` (former default) is dropped and becomes off. The station logs each value that changes its effect.
+- Gates: each new key takes the value of its stage in the gate set of `source_fire_mode`. A value equal to the former default of that stage and fire mode is dropped, so the new default applies (the user did not choose it). A session keeps each value, so that its record stays exact (A9). Examples with the new defaults: a stored G4 or G5 `true` (former and new default) is dropped and stays on; a stored G5 `false` is kept; a stored G6 `true` (former default) is dropped and becomes off; `shot.gates.recoil` always takes the G7 value of the `cartridge` set, because G7 checks only cartridge shots: a stored `cartridge` G7 `true` (former and new default) is dropped and stays on, and a stored `cartridge` G7 `false` is kept. A stored `air` or `dry` G7 value is dropped, because G7 skips those shots. The station logs each value that changes its effect.
 - Delays: `dry` takes `delay_us.dry`; `live` takes `delay_us.<live_fire_mode>`. A value of 0 is dropped (except for a session).
 - The per-fire-mode keys are removed. A stored session is converted on read only; its row is not written again.
 - Fingerprints (`fingerprints_json`, in the database migration): `dry` takes `dry`; `live` takes the template of `live_fire_mode`, else the template of the other live fire mode. A template that does not move goes to `retired.<fire_mode>`, is not used, and is logged.
@@ -116,4 +116,4 @@ A pure core function converts one settings document: `settings::migrate_shot(doc
 - A user who turns G4 or G5 off in the advanced mode gets handling noise or quieter neighbour shots as shots. In the simple mode, the group shows "Advanced settings changed: N" (FR-UI-008).
 - A shooter who never teaches gets all shots labelled with `shot.untaught_fire_kind` (default `live`). A dry-fire shooter must teach or select Dry. The Sound page shows this choice in the simple mode.
 - With only one fingerprint and G6 on, the shots of the other fire kind are rejected. The Sound page tells the user to teach both fire kinds before turning G6 on.
-- Tests and the golden dataset that rely on G6 "on when trained" or on G7 on for cartridge must turn them on. The golden dataset is a dry scenario and has no fingerprint; with no fingerprint every label is `live`, so its delay is `shot.delay_us.live`. If `oosst-station replay` of `testdata/golden` gives another result, the implementation stops and asks the project owner (AGENTS.md rule 7).
+- Tests and the golden dataset that rely on G6 "on when trained" must turn G6 on. Tests that turn G7 on for an `air` or `dry` shot must use a `cartridge` shot, because G7 skips the others. The golden dataset is a dry scenario and has no fingerprint; with no fingerprint every label is `live`, so its delay is `shot.delay_us.live`. If `oosst-station replay` of `testdata/golden` gives another result, the implementation stops and asks the project owner (AGENTS.md rule 7).
