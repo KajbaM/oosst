@@ -15,4 +15,4 @@ Priority: M (Must) · Milestone: M6 · Ref: 13 §7.2 · Origin: `docs/archive/04
 
 #### Scenario: Simple mode
 - **WHEN** the browser is in the simple mode and opens Settings → Sound (`web/e2e/audio.spec.ts`)
-- **THEN** the page shows the input device, the meter, the threshold, the refractory time, "Shots before teaching count as" (Dry or Live), "Teach live shot" and "Teach dry shot" with the state of each fingerprint, and no A/V offset, gate switch or shot delay
+- **THEN** the page shows the input device, the meter, the threshold, the refractory time, "Shots before teaching count as" (Live by default, or Dry), "Teach live shot" and "Teach dry shot" with the state of each fingerprint, and no A/V offset, gate switch or shot delay

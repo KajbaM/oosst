@@ -17,7 +17,7 @@ Current state of the code (`main` at `b311924`):
 
 **Goals:**
 
-- The default trigger is G1 to G3: a sound over the threshold during a running session, after the refractory time.
+- The default trigger is G1 to G5: a sound over the threshold during a running session, after the refractory time, while the gun aims at the target, and not much quieter than the earlier shots.
 - One gate set with plain names. The gate switches are advanced settings.
 - A deterministic live or dry label for each candidate, in the core (A1, A2, A15).
 - All stored data stays readable (A12). Each converted value is logged (A10).
@@ -39,15 +39,17 @@ Current state of the code (`main` at `b311924`):
 | G1 | `shot.gates.session` | on | Only during a running session |
 | G2 | `shot.gates.level` | on | Sound is loud and sharp |
 | G3 | `shot.gates.refractory` | on | Wait the refractory time after a shot |
-| G4 | `shot.gates.aiming` | off | Gun aims at the target |
-| G5 | `shot.gates.relative_level` | off | Not much quieter than my shots |
+| G4 | `shot.gates.aiming` | on | Gun aims at the target |
+| G5 | `shot.gates.relative_level` | on | Not much quieter than my shots |
 | G6 | `shot.gates.fingerprint` | off | Sounds like a taught shot |
 | G7 | `shot.gates.recoil` | off | Target moves after the shot (recoil) |
 
 - The keys are `x-oosst-level` `advanced`. `audio.abs_threshold_db`, `audio.refractory_ms` and `shot.untaught_fire_kind` are `basic`.
 - The decision, the `sound` message and the `sound_event` row keep the map `gates` with the keys `G1` to `G7`. The UI shows the plain label of each code from the i18n catalogue.
 - The audio presets of docs/09 §5.1a force the same stages as before: `ultra_sensitive` forces G4 and G6 on, `live_cartridge` sets `shot.gates.recoil` on.
-- Alternative not taken: keep the defaults of docs/09 §5 (G1 to G6 on). The project owner asked for G1 to G3 only. docs/21 Q-SHOT-8 records the loss of neighbour-shot and handling-noise rejection by default.
+- The simple mode hides all gate switches. G4 and G5 still apply there; the advanced mode can turn them off.
+- G6 changes from "on when trained" to off, because the fingerprints now give the live or dry label. G7 changes from "on for cartridge" to off, because one gate set has no fire mode.
+- Decision of the project owner (2026-12-16, docs/21 Q-SHOT-8): G4 and G5 stay on by default, so the default rejects handling noise and quieter neighbour shots. Alternative not taken: G1 to G3 only.
 
 ### 2. Fire kind label (core)
 
@@ -58,7 +60,7 @@ classify(features, fingerprints: {dry: Option<Template>, live: Option<Template>}
          fingerprint_min: f64, untaught: FireKind) -> Label {kind, similarity_dry, similarity_live}
 ```
 
-1. No fingerprint: `kind = untaught` (`shot.untaught_fire_kind`, default `dry`).
+1. No fingerprint: `kind = untaught` (`shot.untaught_fire_kind`, default `live`, decided 2026-12-16, docs/21 Q-SHOT-9).
 2. One fingerprint of fire kind K: `kind = K` when its similarity ≥ `audio.fingerprint_min`, else the other fire kind.
 3. Two fingerprints: the fire kind with the higher similarity. A tie gives `dry`.
 
@@ -71,7 +73,7 @@ classify(features, fingerprints: {dry: Option<Template>, live: Option<Template>}
 ### 3. Fire mode of a shot and of a session
 
 - The core maps the gun type of the equipment profile to the fire mode of a live shot: `air_pistol`, `air_rifle` give `air`; `pistol_22`, `rifle_22`, `pistol_cf` give `cartridge`; `other` gives `air` (docs/21 Q-SHOT-10). The gun types stay as docs/16 §4.1 lists them.
-- A shot gets the fire mode `dry` for a `dry` label, else the fire mode of the profile. The value set `dry`, `air`, `cartridge` of the decision and of `sound_event` does not change.
+- A shot gets the fire mode `dry` for a `dry` label, else the fire mode of the profile. Without an equipment profile, a live shot gets `air`. The value set `dry`, `air`, `cartridge` of the decision and of `sound_event` does not change.
 - The session fire mode is derived by the session actor (A5) from its accepted shots: one value when all shots have it, `mixed` when they differ, `null` without a shot. `mixed` is a new value of the session column and of the snapshot (docs/16, docs/17).
 - Each `ShotView` and each `shot` row gets `fire_mode`. A missing value reads as the session fire mode (older data).
 - `GET /api/v1/history/progress` entries get `dry_shots`. The training volume of FR-HIST-004 counts the dry and the live shots per shot. An older session counts all its shots with its session fire mode.
@@ -101,7 +103,7 @@ A pure core function converts one settings document: `settings::migrate_shot(doc
 | Imported settings file | `dry` | from the current equipment profile, else `air` | dropped |
 | Stored session `settings_json` | the session fire mode | from the session equipment profile, else from the session fire mode | kept |
 
-- Gates: each new key takes the value of its stage in the gate set of `source_fire_mode`. A value equal to the former default of that stage and fire mode is dropped, so the new default applies (the user did not choose it). A session keeps each value, so that its record stays exact (A9).
+- Gates: each new key takes the value of its stage in the gate set of `source_fire_mode`. A value equal to the former default of that stage and fire mode is dropped, so the new default applies (the user did not choose it). A session keeps each value, so that its record stays exact (A9). Examples with the new defaults: a stored G4 or G5 `true` (former and new default) is dropped and stays on; a stored G5 `false` is kept; a stored G6 `true` (former default) is dropped and becomes off; a stored `cartridge` G7 `true` (former default) is dropped and becomes off. The station logs each value that changes its effect.
 - Delays: `dry` takes `delay_us.dry`; `live` takes `delay_us.<live_fire_mode>`. A value of 0 is dropped (except for a session).
 - The per-fire-mode keys are removed. A stored session is converted on read only; its row is not written again.
 - Fingerprints (`fingerprints_json`, in the database migration): `dry` takes `dry`; `live` takes the template of `live_fire_mode`, else the template of the other live fire mode. A template that does not move goes to `retired.<fire_mode>`, is not used, and is logged.
@@ -111,7 +113,7 @@ A pure core function converts one settings document: `settings::migrate_shot(doc
 
 ## Risks / Trade-offs
 
-- With G4 and G5 off by default, handling noise and quieter neighbour shots become shots. The advanced mode and the presets turn them on. docs/21 Q-SHOT-8 asks the project owner to confirm.
-- A shooter who never teaches gets all shots labelled with `shot.untaught_fire_kind`. The Sound page shows this choice in the simple mode.
+- A user who turns G4 or G5 off in the advanced mode gets handling noise or quieter neighbour shots as shots. In the simple mode, the group shows "Advanced settings changed: N" (FR-UI-008).
+- A shooter who never teaches gets all shots labelled with `shot.untaught_fire_kind` (default `live`). A dry-fire shooter must teach or select Dry. The Sound page shows this choice in the simple mode.
 - With only one fingerprint and G6 on, the shots of the other fire kind are rejected. The Sound page tells the user to teach both fire kinds before turning G6 on.
-- Tests and the golden dataset that rely on G4 or G5 by default must turn them on. If `oosst-station replay` of `testdata/golden` gives another result, the implementation stops and asks the project owner (AGENTS.md rule 7).
+- Tests and the golden dataset that rely on G6 "on when trained" or on G7 on for cartridge must turn them on. The golden dataset is a dry scenario and has no fingerprint; with no fingerprint every label is `live`, so its delay is `shot.delay_us.live`. If `oosst-station replay` of `testdata/golden` gives another result, the implementation stops and asks the project owner (AGENTS.md rule 7).
