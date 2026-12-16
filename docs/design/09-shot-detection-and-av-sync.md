@@ -34,6 +34,8 @@ mic ─▶ capture adapter ─▶ ring buffer (5 s) ─▶ high-pass ─▶ enve
 
 *Implementation (2026-11-27, FR-CAP-010):* the station opens the native input with 2 channels; miniaudio copies a mono input to both. The audio callback runs `oosst_core::audio::channels::ChannelSelector`. `max` sums the squares of each channel in blocks of 0.1 s and takes the channel with the larger sum over the last 20 blocks (2 s). The choice changes only at a block end, and a tie keeps the lower channel. `mix` takes the mean of the channels. The mode is read from the settings for each callback, so a change applies at once. The audio status has `input_channels`, `channel_mode` and `selected_channel`; Settings → Microphone shows the choice of a stereo input. The simulated microphone is mono.
 
+*Implementation (2026-12-16, FR-CAP-009):* the station resolves `auto` when it opens the input. The microphone presence check (each 1 s) also applies `oosst_core::devices::identity::auto_reopens`. When `auto` runs on the system default (`NoCameraMicrophone`) and the camera microphone is listed again, the station opens the camera microphone. This is the case after a replug of the camera, or when the user selects the camera after the capture started.
+
 ### 2.1 Audio clock model
 The adapter maintains a linear mapping from sample index n to the session clock:
 
