@@ -154,6 +154,120 @@ test('FR-UI-008 advanced mode shows everything', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Live stream diagnostics' })).toBeVisible();
 });
 
+/**
+ * The setting keys of each visible control in `scope`. A control can set
+ * more than one key, for example the trace colour select.
+ */
+async function controlKeys(page: Page, scope: string): Promise<string[][]> {
+  const values = await page
+    .locator(`${scope} [data-setting-key]:visible`)
+    .evaluateAll((controls) => controls.map((control) => control.getAttribute('data-setting-key') ?? ''));
+  return values.map((value) => value.split(/\s+/).filter(Boolean));
+}
+
+/** The visible controls of `scope` that set no basic setting. */
+async function advancedControls(page: Page, scope: string, LEVELS: Map<string, string>): Promise<string[]> {
+  return (await controlKeys(page, scope))
+    .filter((keys) => !keys.some((key) => LEVELS.get(key) === 'basic'))
+    .map((keys) => keys.join(' '));
+}
+
+const TOOLS = ['reduced', 'lens', 'print'] as const;
+
+async function openDisplayOptions(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.locator('.display-options > summary').click();
+  await expect(page.locator('.display-options-grid')).toBeVisible();
+}
+
+test('FR-UI-008 live display options and tools', async ({ page }) => {
+  const LEVELS = await levels(page.request);
+  // Live: the target toolbars and the Display options panel.
+  await openDisplayOptions(page);
+  const live = '.target-view';
+  expect(await advancedControls(page, live, LEVELS)).toEqual([]);
+  for (const key of ['display.show_shots', 'display.max_trace_s', 'display.shot_marker', 'display.zoom'])
+    await expect(page.locator(`${live} [data-setting-key="${key}"]`).first(), key).toBeVisible();
+  for (const key of ['display.trace_line_width_px', 'display.palette', 'display.ghost_previous'])
+    await expect(page.locator(`${live} [data-setting-key="${key}"]`), key).toHaveCount(0);
+  // Controls that set no setting stay: the MPI and Group toggles and the zoom buttons.
+  await expect(page.getByRole('checkbox', { name: 'MPI' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fit target' })).toBeVisible();
+  await expect(page.getByTestId('advanced-changed')).toHaveCount(0);
+
+  // Tools: each tool shows only basic settings and stays usable.
+  await page.getByRole('tab', { name: 'Tools', exact: true }).click();
+  for (const tool of TOOLS) {
+    await page.locator(`a[href="#tools/${tool}"]`).click();
+    const panel = `[data-tool="${tool}"]`;
+    await expect(page.locator(panel)).toBeVisible();
+    expect(await advancedControls(page, panel, LEVELS), tool).toEqual([]);
+  }
+  await expect(page.locator('[data-setting-key="tools.eye_offset_m"]')).toHaveCount(0);
+  await expect(page.locator('[data-setting-key="tools.print.style"]')).toHaveCount(0);
+  await expect(page.locator('[data-setting-key="tools.print.paper"]')).toBeVisible();
+  await expect(page.locator('#tool-print-paper option[value="custom"]')).toHaveCount(0);
+  // Print with the basic options only: the scale comes from the stored distance.
+  await expect(page.locator('[data-tool="print"] [data-output="k"]')).toHaveText(/^0\.\d{4}$/);
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+
+  // The mode switch of the Tools page turns on the advanced mode.
+  await modeSwitch(page).check();
+  expect(await storedMode(page)).toBe('advanced');
+  for (const key of ['tools.print.style', 'tools.print.scale_source', 'tools.print.ruler_measured_mm'])
+    await expect(page.locator(`[data-setting-key="${key}"]`), key).toBeVisible();
+  await page.locator('a[href="#tools/lens"]').click();
+  for (const key of ['tools.eye_offset_m', 'tools.lens.pixel_pitch_um', 'tools.lens.black_px'])
+    await expect(page.locator(`[data-setting-key="${key}"]`), key).toBeVisible();
+
+  // The Live display options show all their settings again.
+  await openDisplayOptions(page);
+  for (const key of [
+    'display.trace_line_width_px',
+    'display.palette',
+    'display.ghost_previous',
+    'display.paper_color',
+    'live.auto_replay.pause_ms',
+  ])
+    await expect(page.locator(`${live} [data-setting-key="${key}"]`).first(), key).toBeVisible();
+  // The switch of the Display options panel turns on the simple mode again.
+  await page.locator('.display-options-grid').getByRole('switch', { name: 'Advanced mode' }).uncheck();
+  expect(await storedMode(page)).toBe('simple');
+  await expect(page.locator(`${live} [data-setting-key="display.palette"]`)).toHaveCount(0);
+});
+
+test('FR-UI-008 hidden live and tool settings still apply and count', async ({ page }) => {
+  await page.goto('/');
+  // The ghost trace is off and the eye offset is 1 m: two hidden settings.
+  await page.evaluate(() => {
+    localStorage.setItem('oosst.v1.view.live.ghost', 'false');
+    localStorage.setItem('oosst.v1.view.tools.discipline', '10m_air_pistol');
+    localStorage.setItem('oosst.v1.view.tools.practice_distance_m', '5');
+    localStorage.setItem('oosst.v1.view.tools.eye_offset_m', '1');
+  });
+  try {
+    await openDisplayOptions(page);
+    const notice = page.locator('.display-options-grid').getByTestId('advanced-changed');
+    await expect(notice).toContainText('Advanced settings changed: 1');
+    await page.getByRole('tab', { name: 'Tools', exact: true }).click();
+    await page.locator('a[href="#tools/reduced"]').click();
+    await expect(page.getByTestId('advanced-changed')).toContainText('Advanced settings changed: 1');
+    // k = (5 + 1) / (10 + 1): the hidden eye offset applies (0.7 m gives 0.5327).
+    await expect(page.locator('[data-tool="reduced"] [data-output="k"]')).toHaveText('0.5455');
+    await page
+      .getByTestId('advanced-changed')
+      .getByRole('button', { name: 'Show advanced settings' })
+      .click();
+    expect(await storedMode(page)).toBe('advanced');
+    await expect(page.locator('[data-setting-key="tools.eye_offset_m"]')).toHaveValue('1');
+  } finally {
+    await page.evaluate(() => {
+      for (const key of ['live.ghost', 'tools.discipline', 'tools.practice_distance_m', 'tools.eye_offset_m'])
+        localStorage.removeItem(`oosst.v1.view.${key}`);
+    });
+  }
+});
+
 test('FR-UI-008 hidden changed settings are visible as a count', async ({ page }) => {
   const original = (
     (await (await page.request.get('/api/v1/settings/app')).json()) as { settings: { kf: { q: number } } }

@@ -40,6 +40,20 @@
   gap: 10px 16px;
   padding: 12px;
 }
+/* FR-UI-008: the mode switch and the count of the hidden changed settings. */
+.display-options-mode {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--n-30);
+}
+.display-options-mode .advanced-changed {
+  margin: 0;
+  padding: 6px 10px;
+}
 .overlay-choices {
   display: grid;
   gap: 4px;

@@ -37,6 +37,8 @@ import {
 } from './targetRenderer';
 import type { AimPoint, GradientLegend, LiveMetrics, Shot, Target, TraceRender, TraceSegment } from './types';
 import { boolCodec, enumCodec, jsonCodec, numberCodec, useViewSetting } from './viewSettings';
+import { TARGET_VIEW_SETTING_KEYS, targetViewSettings } from './targetViewSettings';
+import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch, useHiddenSettings } from './uiMode';
 import {
   FIT_MODES,
   ZOOM_MAX,
@@ -219,7 +221,19 @@ function traceRadius(segments: TraceSegment[]): number | null {
   return radius;
 }
 
-export default function TargetView({
+/**
+ * The target view with its toolbars. The group counts the hidden settings
+ * of the toolbars and of the Display options panel (FR-UI-008).
+ */
+export default function TargetView(props: Props) {
+  return (
+    <HiddenSettingsGroup>
+      <TargetViewContent {...props} />
+    </HiddenSettingsGroup>
+  );
+}
+
+function TargetViewContent({
   target,
   trace,
   shots,
@@ -376,6 +390,22 @@ export default function TargetView({
     (playhead === null ? trace : (renderReplay(playhead) ?? trace));
   const colorChoice: ColorChoice = display.color_mode === 'time' ? palette : display.color_mode;
   const overlaySet = useMemo(() => new Set(overlays), [overlays]);
+  // FR-UI-008: the simple mode shows the basic settings only. A hidden
+  // setting still applies; one that is not the default counts.
+  const shows = useHiddenSettings(
+    TARGET_VIEW_SETTING_KEYS,
+    targetViewSettings({
+      display,
+      palette,
+      ghost: showGhost,
+      interpolated,
+      overlays: OVERLAYS.filter((overlay) => overlaySet.has(overlay)),
+      smoothZoom,
+      autoPauseMs,
+      autoSpeedPct,
+      loopWindow,
+    }),
+  );
 
   // Zoom: a fit mode (or auto) unless the user zoomed by hand.
   const autoActive = !manual && fitMode === 'auto';
@@ -860,51 +890,57 @@ export default function TargetView({
   return (
     <div className="target-view">
       <div className="target-tools target-tools-top" aria-label={t('target.targetViewControls')}>
-        <label className="tool-select">
-          {t('target.traceColors')}
-          <select
-            data-setting-key="display.color_mode display.trace_color_preset"
-            aria-label={t('target.traceColors')}
-            value={colorChoice}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value === 'oosst' || value === 'custom') {
-                setPalette(value);
-                // A new custom preset starts from the OOSST default intervals.
-                const seed =
-                  value === 'custom' && !display.trace_colors
-                    ? (JSON.parse(
-                        preset_trace_colors_json(Math.round((trace?.control_us ?? controlDefaultUs) / 1000)),
-                      ) as DisplayPreferences['trace_colors'])
-                    : display.trace_colors;
-                setDisplay({ color_mode: 'time', trace_colors: seed });
-              } else setDisplay({ color_mode: value as DisplayPreferences['color_mode'] });
-            }}
-          >
-            <option value="oosst">{t('target.timeOosst')}</option>
-            <option value="custom">{t('target.traceColorsCustom')}</option>
-            <option value="speed">{t('target.movementSpeed')}</option>
-            <option value="score">{t('target.scoreZone')}</option>
-            <option value="group">{t('target.distanceGroupCenter')}</option>
-          </select>
-        </label>
-        <label className="tool-select">
-          {t('target.shots')}
-          <select
-            data-setting-key="display.show_shots"
-            aria-label={t('target.showShots')}
-            value={display.shot_scope}
-            onChange={(event) =>
-              setDisplay({ shot_scope: event.target.value as DisplayPreferences['shot_scope'] })
-            }
-          >
-            <option value="none">{t('target.none')}</option>
-            <option value="last">{t('target.lastShot')}</option>
-            <option value="series">{t('target.series')}</option>
-            <option value="session">{t('target.allShots')}</option>
-            <option value="selected">{t('target.selectedShot')}</option>
-          </select>
-        </label>
+        {(shows('display.color_mode') || shows('display.trace_color_preset')) && (
+          <label className="tool-select">
+            {t('target.traceColors')}
+            <select
+              data-setting-key="display.color_mode display.trace_color_preset"
+              aria-label={t('target.traceColors')}
+              value={colorChoice}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === 'oosst' || value === 'custom') {
+                  setPalette(value);
+                  // A new custom preset starts from the OOSST default intervals.
+                  const seed =
+                    value === 'custom' && !display.trace_colors
+                      ? (JSON.parse(
+                          preset_trace_colors_json(
+                            Math.round((trace?.control_us ?? controlDefaultUs) / 1000),
+                          ),
+                        ) as DisplayPreferences['trace_colors'])
+                      : display.trace_colors;
+                  setDisplay({ color_mode: 'time', trace_colors: seed });
+                } else setDisplay({ color_mode: value as DisplayPreferences['color_mode'] });
+              }}
+            >
+              <option value="oosst">{t('target.timeOosst')}</option>
+              <option value="custom">{t('target.traceColorsCustom')}</option>
+              <option value="speed">{t('target.movementSpeed')}</option>
+              <option value="score">{t('target.scoreZone')}</option>
+              <option value="group">{t('target.distanceGroupCenter')}</option>
+            </select>
+          </label>
+        )}
+        {shows('display.show_shots') && (
+          <label className="tool-select">
+            {t('target.shots')}
+            <select
+              data-setting-key="display.show_shots"
+              aria-label={t('target.showShots')}
+              value={display.shot_scope}
+              onChange={(event) =>
+                setDisplay({ shot_scope: event.target.value as DisplayPreferences['shot_scope'] })
+              }
+            >
+              <option value="none">{t('target.none')}</option>
+              <option value="last">{t('target.lastShot')}</option>
+              <option value="series">{t('target.series')}</option>
+              <option value="session">{t('target.allShots')}</option>
+              <option value="selected">{t('target.selectedShot')}</option>
+            </select>
+          </label>
+        )}
         {display.shot_scope === 'series' && (
           <select
             aria-label={t('target.series')}
@@ -932,33 +968,39 @@ export default function TargetView({
             ))}
           </select>
         )}
-        <label title={t('target.previousTrace30Opacity')}>
-          <input
-            type="checkbox"
-            data-setting-key="display.ghost_previous"
-            checked={showGhost}
-            onChange={(event) => setShowGhost(event.target.checked)}
-          />
-          {t('target.ghostTrace')}
-        </label>
-        <label title={t('target.replayTraceAfterFollow')}>
-          <input
-            type="checkbox"
-            data-setting-key="live.auto_replay.enabled"
-            checked={autoReplay}
-            onChange={(event) => setAutoReplay(event.target.checked)}
-          />
-          {t('target.autoReplay')}
-        </label>
-        <label title={t('target.averageAimingPointControl')}>
-          <input
-            type="checkbox"
-            checked={display.show_aap}
-            data-setting-key="display.show_aap"
-            onChange={(event) => setDisplay({ show_aap: event.target.checked })}
-          />
-          {t('target.aap')}
-        </label>
+        {shows('display.ghost_previous') && (
+          <label title={t('target.previousTrace30Opacity')}>
+            <input
+              type="checkbox"
+              data-setting-key="display.ghost_previous"
+              checked={showGhost}
+              onChange={(event) => setShowGhost(event.target.checked)}
+            />
+            {t('target.ghostTrace')}
+          </label>
+        )}
+        {shows('live.auto_replay.enabled') && (
+          <label title={t('target.replayTraceAfterFollow')}>
+            <input
+              type="checkbox"
+              data-setting-key="live.auto_replay.enabled"
+              checked={autoReplay}
+              onChange={(event) => setAutoReplay(event.target.checked)}
+            />
+            {t('target.autoReplay')}
+          </label>
+        )}
+        {shows('display.show_aap') && (
+          <label title={t('target.averageAimingPointControl')}>
+            <input
+              type="checkbox"
+              checked={display.show_aap}
+              data-setting-key="display.show_aap"
+              onChange={(event) => setDisplay({ show_aap: event.target.checked })}
+            />
+            {t('target.aap')}
+          </label>
+        )}
         <label title={t('target.sessionMeanPointImpact')}>
           <input
             type="checkbox"
@@ -989,197 +1031,240 @@ export default function TargetView({
         >
           <summary>{t('target.displayOptions')}</summary>
           <div className="display-options-grid">
-            <label>
-              {t('target.traceLineWidth')}
-              <input
-                aria-label={t('target.traceLineWidth')}
-                data-setting-key="display.trace_line_width_px"
-                type="range"
-                min={lineWidthBounds.min}
-                max={lineWidthBounds.max}
-                step="0.1"
-                value={display.line_width}
-                onChange={(event) => setDisplay({ line_width: Number(event.target.value) })}
-              />
-              <output>{t('unit.pxValue', { value: display.line_width.toFixed(1) })}</output>
-            </label>
-            <label title={t('target.olderPartsTraceDropped')}>
-              {t('target.maxTraceLengthS')}
-              <input
-                aria-label={t('target.maxTraceLengthS')}
-                type="number"
-                min={maxTraceBounds.min}
-                max={maxTraceBounds.max}
-                step="0.5"
-                value={display.max_trace_s}
-                data-setting-key="display.max_trace_s"
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (event.target.value !== '' && value >= maxTraceBounds.min && value <= maxTraceBounds.max)
-                    setDisplay({ max_trace_s: value });
-                }}
-              />
-              <output>
-                {display.max_trace_s > 0
-                  ? t('target.lastSeconds', { max_trace_s: display.max_trace_s })
-                  : t('target.wholeTrace')}
-              </output>
-            </label>
-            <label title={t('target.segmentsOverMissingSamples')}>
-              {t('target.interpolatedPieces')}
-              <select
-                aria-label={t('target.interpolatedPieces')}
-                data-setting-key="display.show_interpolated"
-                value={interpolated}
-                onChange={(event) => setInterpolated(event.target.value as InterpolatedStyle)}
-              >
-                <option value="dashed">{t('target.dashed')}</option>
-                <option value="solid">{t('target.solid')}</option>
-                <option value="hidden">{t('target.hidden')}</option>
-              </select>
-            </label>
-            <label>
-              {t('target.autoReplayPauseMs')}
-              <input
-                aria-label={t('target.autoReplayPauseMs')}
-                data-setting-key="live.auto_replay.pause_ms"
-                type="number"
-                min={pauseBounds.min}
-                max={pauseBounds.max}
-                step="100"
-                value={autoPauseMs}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (event.target.value !== '' && value >= pauseBounds.min && value <= pauseBounds.max)
-                    setAutoPauseMs(value);
-                }}
-              />
-            </label>
-            <label>
-              {t('target.autoReplayRate')}
-              <input
-                aria-label={t('target.autoReplayRate')}
-                data-setting-key="live.auto_replay.speed_pct"
-                type="number"
-                min={speedPctBounds.min}
-                max={speedPctBounds.max}
-                step="10"
-                value={autoSpeedPct}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (event.target.value !== '' && value >= speedPctBounds.min && value <= speedPctBounds.max)
-                    setAutoSpeedPct(value);
-                }}
-              />
-            </label>
-            <fieldset className="overlay-choices">
-              <legend>{t('target.groupOverlay')}</legend>
-              {OVERLAYS.map((overlay) => (
-                <label key={overlay}>
-                  <input
-                    type="checkbox"
-                    data-setting-key="display.group_overlay"
-                    checked={overlaySet.has(overlay)}
-                    onChange={(event) =>
-                      setOverlays(
-                        event.target.checked
-                          ? [...overlays, overlay]
-                          : overlays.filter((item) => item !== overlay),
-                      )
-                    }
-                  />
-                  {OVERLAY_LABELS[overlay]}
-                </label>
-              ))}
-            </fieldset>
-            <label>
-              <input
-                type="checkbox"
-                checked={display.fade_colors}
-                data-setting-key="display.fade_colors"
-                onChange={(event) => setDisplay({ fade_colors: event.target.checked })}
-              />
-              {t('target.fadeBetweenColors')}
-            </label>
-            <label title={t('target.paletteTitle')}>
-              {t('target.palette')}
-              <select
-                aria-label={t('target.palette')}
-                data-setting-key="display.palette"
-                value={display.palette}
-                onChange={(event) =>
-                  setDisplay({ palette: event.target.value as DisplayPreferences['palette'] })
-                }
-              >
-                <option value="default">{t('target.paletteDefault')}</option>
-                <option value="cvd_safe">{t('target.paletteCvd')}</option>
-              </select>
-            </label>
-            <label title={t('target.smoothingTitle')}>
-              <input
-                type="checkbox"
-                data-setting-key="display.smoothing"
-                checked={display.smoothing === 'one_euro'}
-                onChange={(event) => setDisplay({ smoothing: event.target.checked ? 'one_euro' : 'off' })}
-              />
-              {t('target.smoothing')}
-            </label>
-            <label title={t('target.glowTitle')}>
-              <input
-                type="checkbox"
-                data-setting-key="display.on_target_glow"
-                checked={display.on_target_glow}
-                onChange={(event) => setDisplay({ on_target_glow: event.target.checked })}
-              />
-              {t('target.glow')}
-            </label>
-            <label title={t('target.shotMarkerTitle')}>
-              {t('target.shotMarker')}
-              <select
-                data-setting-key="display.shot_marker"
-                value={display.shot_marker}
-                onChange={(event) =>
-                  setDisplay({ shot_marker: event.target.value === 'fixed_px' ? 'fixed_px' : 'true_calibre' })
-                }
-              >
-                <option value="true_calibre">{t('target.shotMarkerCalibre')}</option>
-                <option value="fixed_px">{t('target.shotMarkerFixed')}</option>
-              </select>
-            </label>
-            <label title={t('target.traceHeadingTitle')}>
-              {t('target.traceHeading')}
-              <input
-                type="number"
-                className="numeric-control"
-                data-setting-key="display.trace_heading_ms"
-                min={headingBounds.min}
-                max={headingBounds.max}
-                step={10}
-                value={display.trace_heading_ms}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (Number.isInteger(value) && value >= headingBounds.min && value <= headingBounds.max)
-                    setDisplay({ trace_heading_ms: value });
-                }}
-              />
-            </label>
-            {display.color_mode === 'time' && palette === 'custom' && display.trace_colors && (
-              <TraceColorEditor
-                value={display.trace_colors}
-                cvd={display.palette === 'cvd_safe'}
-                onChange={(next) => setDisplay({ trace_colors: next })}
-              />
+            <div className="display-options-mode">
+              <UiModeSwitch />
+              <AdvancedChangedNotice />
+            </div>
+            {shows('display.trace_line_width_px') && (
+              <label>
+                {t('target.traceLineWidth')}
+                <input
+                  aria-label={t('target.traceLineWidth')}
+                  data-setting-key="display.trace_line_width_px"
+                  type="range"
+                  min={lineWidthBounds.min}
+                  max={lineWidthBounds.max}
+                  step="0.1"
+                  value={display.line_width}
+                  onChange={(event) => setDisplay({ line_width: Number(event.target.value) })}
+                />
+                <output>{t('unit.pxValue', { value: display.line_width.toFixed(1) })}</output>
+              </label>
             )}
-            <label title={t('target.smoothZoomTitle')}>
-              <input
-                type="checkbox"
-                data-setting-key="display.smooth_zoom"
-                checked={smoothZoom}
-                onChange={(event) => setSmoothZoom(event.target.checked)}
-              />
-              {t('target.smoothZoom')}
-            </label>
-            {display.color_mode === 'speed' && (
+            {shows('display.max_trace_s') && (
+              <label title={t('target.olderPartsTraceDropped')}>
+                {t('target.maxTraceLengthS')}
+                <input
+                  aria-label={t('target.maxTraceLengthS')}
+                  type="number"
+                  min={maxTraceBounds.min}
+                  max={maxTraceBounds.max}
+                  step="0.5"
+                  value={display.max_trace_s}
+                  data-setting-key="display.max_trace_s"
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (
+                      event.target.value !== '' &&
+                      value >= maxTraceBounds.min &&
+                      value <= maxTraceBounds.max
+                    )
+                      setDisplay({ max_trace_s: value });
+                  }}
+                />
+                <output>
+                  {display.max_trace_s > 0
+                    ? t('target.lastSeconds', { max_trace_s: display.max_trace_s })
+                    : t('target.wholeTrace')}
+                </output>
+              </label>
+            )}
+            {shows('display.show_interpolated') && (
+              <label title={t('target.segmentsOverMissingSamples')}>
+                {t('target.interpolatedPieces')}
+                <select
+                  aria-label={t('target.interpolatedPieces')}
+                  data-setting-key="display.show_interpolated"
+                  value={interpolated}
+                  onChange={(event) => setInterpolated(event.target.value as InterpolatedStyle)}
+                >
+                  <option value="dashed">{t('target.dashed')}</option>
+                  <option value="solid">{t('target.solid')}</option>
+                  <option value="hidden">{t('target.hidden')}</option>
+                </select>
+              </label>
+            )}
+            {shows('live.auto_replay.pause_ms') && (
+              <label>
+                {t('target.autoReplayPauseMs')}
+                <input
+                  aria-label={t('target.autoReplayPauseMs')}
+                  data-setting-key="live.auto_replay.pause_ms"
+                  type="number"
+                  min={pauseBounds.min}
+                  max={pauseBounds.max}
+                  step="100"
+                  value={autoPauseMs}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (event.target.value !== '' && value >= pauseBounds.min && value <= pauseBounds.max)
+                      setAutoPauseMs(value);
+                  }}
+                />
+              </label>
+            )}
+            {shows('live.auto_replay.speed_pct') && (
+              <label>
+                {t('target.autoReplayRate')}
+                <input
+                  aria-label={t('target.autoReplayRate')}
+                  data-setting-key="live.auto_replay.speed_pct"
+                  type="number"
+                  min={speedPctBounds.min}
+                  max={speedPctBounds.max}
+                  step="10"
+                  value={autoSpeedPct}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (
+                      event.target.value !== '' &&
+                      value >= speedPctBounds.min &&
+                      value <= speedPctBounds.max
+                    )
+                      setAutoSpeedPct(value);
+                  }}
+                />
+              </label>
+            )}
+            {shows('display.group_overlay') && (
+              <fieldset className="overlay-choices">
+                <legend>{t('target.groupOverlay')}</legend>
+                {OVERLAYS.map((overlay) => (
+                  <label key={overlay}>
+                    <input
+                      type="checkbox"
+                      data-setting-key="display.group_overlay"
+                      checked={overlaySet.has(overlay)}
+                      onChange={(event) =>
+                        setOverlays(
+                          event.target.checked
+                            ? [...overlays, overlay]
+                            : overlays.filter((item) => item !== overlay),
+                        )
+                      }
+                    />
+                    {OVERLAY_LABELS[overlay]}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {shows('display.fade_colors') && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={display.fade_colors}
+                  data-setting-key="display.fade_colors"
+                  onChange={(event) => setDisplay({ fade_colors: event.target.checked })}
+                />
+                {t('target.fadeBetweenColors')}
+              </label>
+            )}
+            {shows('display.palette') && (
+              <label title={t('target.paletteTitle')}>
+                {t('target.palette')}
+                <select
+                  aria-label={t('target.palette')}
+                  data-setting-key="display.palette"
+                  value={display.palette}
+                  onChange={(event) =>
+                    setDisplay({ palette: event.target.value as DisplayPreferences['palette'] })
+                  }
+                >
+                  <option value="default">{t('target.paletteDefault')}</option>
+                  <option value="cvd_safe">{t('target.paletteCvd')}</option>
+                </select>
+              </label>
+            )}
+            {shows('display.smoothing') && (
+              <label title={t('target.smoothingTitle')}>
+                <input
+                  type="checkbox"
+                  data-setting-key="display.smoothing"
+                  checked={display.smoothing === 'one_euro'}
+                  onChange={(event) => setDisplay({ smoothing: event.target.checked ? 'one_euro' : 'off' })}
+                />
+                {t('target.smoothing')}
+              </label>
+            )}
+            {shows('display.on_target_glow') && (
+              <label title={t('target.glowTitle')}>
+                <input
+                  type="checkbox"
+                  data-setting-key="display.on_target_glow"
+                  checked={display.on_target_glow}
+                  onChange={(event) => setDisplay({ on_target_glow: event.target.checked })}
+                />
+                {t('target.glow')}
+              </label>
+            )}
+            {shows('display.shot_marker') && (
+              <label title={t('target.shotMarkerTitle')}>
+                {t('target.shotMarker')}
+                <select
+                  data-setting-key="display.shot_marker"
+                  value={display.shot_marker}
+                  onChange={(event) =>
+                    setDisplay({
+                      shot_marker: event.target.value === 'fixed_px' ? 'fixed_px' : 'true_calibre',
+                    })
+                  }
+                >
+                  <option value="true_calibre">{t('target.shotMarkerCalibre')}</option>
+                  <option value="fixed_px">{t('target.shotMarkerFixed')}</option>
+                </select>
+              </label>
+            )}
+            {shows('display.trace_heading_ms') && (
+              <label title={t('target.traceHeadingTitle')}>
+                {t('target.traceHeading')}
+                <input
+                  type="number"
+                  className="numeric-control"
+                  data-setting-key="display.trace_heading_ms"
+                  min={headingBounds.min}
+                  max={headingBounds.max}
+                  step={10}
+                  value={display.trace_heading_ms}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isInteger(value) && value >= headingBounds.min && value <= headingBounds.max)
+                      setDisplay({ trace_heading_ms: value });
+                  }}
+                />
+              </label>
+            )}
+            {shows('display.trace_colors') &&
+              display.color_mode === 'time' &&
+              palette === 'custom' &&
+              display.trace_colors && (
+                <TraceColorEditor
+                  value={display.trace_colors}
+                  cvd={display.palette === 'cvd_safe'}
+                  onChange={(next) => setDisplay({ trace_colors: next })}
+                />
+              )}
+            {shows('display.smooth_zoom') && (
+              <label title={t('target.smoothZoomTitle')}>
+                <input
+                  type="checkbox"
+                  data-setting-key="display.smooth_zoom"
+                  checked={smoothZoom}
+                  onChange={(event) => setSmoothZoom(event.target.checked)}
+                />
+                {t('target.smoothZoom')}
+              </label>
+            )}
+            {shows('display.speed_scale') && display.color_mode === 'speed' && (
               <label>
                 {t('target.speedScale')}
                 <select
@@ -1195,71 +1280,81 @@ export default function TargetView({
                 </select>
               </label>
             )}
-            {display.color_mode === 'speed' && display.speed_scale === 'fixed' && (
+            {shows('display.speed_max_rings_per_s') &&
+              display.color_mode === 'speed' &&
+              display.speed_scale === 'fixed' && (
+                <label>
+                  {t('target.speedColorMaximumRings')}
+                  <input
+                    aria-label={t('target.speedColorMaximumRings')}
+                    data-setting-key="display.speed_max_rings_per_s"
+                    type="number"
+                    min={speedBounds.min}
+                    max={speedBounds.max}
+                    step="0.5"
+                    value={display.speed_max_rings_s}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (value >= speedBounds.min && value <= speedBounds.max)
+                        setDisplay({ speed_max_rings_s: value });
+                    }}
+                  />
+                </label>
+              )}
+            {shows('display.show_scores') && (
               <label>
-                {t('target.speedColorMaximumRings')}
                 <input
-                  aria-label={t('target.speedColorMaximumRings')}
-                  data-setting-key="display.speed_max_rings_per_s"
-                  type="number"
-                  min={speedBounds.min}
-                  max={speedBounds.max}
-                  step="0.5"
-                  value={display.speed_max_rings_s}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (value >= speedBounds.min && value <= speedBounds.max)
-                      setDisplay({ speed_max_rings_s: value });
-                  }}
+                  type="checkbox"
+                  checked={display.show_scores}
+                  data-setting-key="display.show_scores"
+                  onChange={(event) => setDisplay({ show_scores: event.target.checked })}
+                />
+                {t('target.showScoresTarget')}
+              </label>
+            )}
+            {shows('display.show_rings') && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={display.show_rings}
+                  data-setting-key="display.show_rings"
+                  onChange={(event) => setDisplay({ show_rings: event.target.checked })}
+                />
+                {t('target.showScoringRings')}
+              </label>
+            )}
+            {shows('display.paper_color') && (
+              <label>
+                {t('target.canvasPaperColor')}
+                <input
+                  aria-label={t('target.canvasPaperColor')}
+                  type="color"
+                  value={display.paper_color}
+                  data-setting-key="display.paper_color"
+                  onChange={(event) => setDisplay({ paper_color: event.target.value })}
                 />
               </label>
             )}
-            <label>
-              <input
-                type="checkbox"
-                checked={display.show_scores}
-                data-setting-key="display.show_scores"
-                onChange={(event) => setDisplay({ show_scores: event.target.checked })}
-              />
-              {t('target.showScoresTarget')}
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={display.show_rings}
-                data-setting-key="display.show_rings"
-                onChange={(event) => setDisplay({ show_rings: event.target.checked })}
-              />
-              {t('target.showScoringRings')}
-            </label>
-            <label>
-              {t('target.canvasPaperColor')}
-              <input
-                aria-label={t('target.canvasPaperColor')}
-                type="color"
-                value={display.paper_color}
-                data-setting-key="display.paper_color"
-                onChange={(event) => setDisplay({ paper_color: event.target.value })}
-              />
-            </label>
-            <div className="paper-swatches" role="group" aria-label={t('target.paperColorPresets')}>
-              {[
-                [t('target.neutral'), '#edece5'],
-                [t('target.warmCard'), '#f4e7b5'],
-                [t('target.yellowCard'), '#eed68c'],
-                [t('target.white'), '#ffffff'],
-              ].map(([label, color]) => (
-                <button
-                  key={color}
-                  type="button"
-                  title={label}
-                  aria-label={t('target.paperLabel', { label })}
-                  aria-pressed={display.paper_color === color}
-                  style={{ backgroundColor: color }}
-                  onClick={() => setDisplay({ paper_color: color })}
-                />
-              ))}
-            </div>
+            {shows('display.paper_color') && (
+              <div className="paper-swatches" role="group" aria-label={t('target.paperColorPresets')}>
+                {[
+                  [t('target.neutral'), '#edece5'],
+                  [t('target.warmCard'), '#f4e7b5'],
+                  [t('target.yellowCard'), '#eed68c'],
+                  [t('target.white'), '#ffffff'],
+                ].map(([label, color]) => (
+                  <button
+                    key={color}
+                    type="button"
+                    title={label}
+                    aria-label={t('target.paperLabel', { label })}
+                    aria-pressed={display.paper_color === color}
+                    style={{ backgroundColor: color }}
+                    onClick={() => setDisplay({ paper_color: color })}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </details>
       </div>
@@ -1506,6 +1601,7 @@ export default function TargetView({
           speed={speed}
           loop={loop}
           loopWindow={loopWindow}
+          loopWindowShown={shows('live.replay_loop.before_ms') || shows('live.replay_loop.after_ms')}
           onPlayPause={togglePlay}
           onShowComplete={showComplete}
           onSeek={seek}
@@ -1518,23 +1614,25 @@ export default function TargetView({
         />
         {replayNavigation}
         <span className="tool-spacer" />
-        <select
-          aria-label={t('target.zoomMode')}
-          data-setting-key="display.zoom"
-          value={manual ? 'manual' : fitMode}
-          onChange={(event) => chooseFit(event.target.value as FitMode)}
-        >
-          {manual && (
-            <option value="manual" disabled>
-              {t('target.zoomManual', { percent: Math.round(zoom * 100) })}
-            </option>
-          )}
-          {FIT_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {FIT_LABELS[mode]}
-            </option>
-          ))}
-        </select>
+        {shows('display.zoom') && (
+          <select
+            aria-label={t('target.zoomMode')}
+            data-setting-key="display.zoom"
+            value={manual ? 'manual' : fitMode}
+            onChange={(event) => chooseFit(event.target.value as FitMode)}
+          >
+            {manual && (
+              <option value="manual" disabled>
+                {t('target.zoomManual', { percent: Math.round(zoom * 100) })}
+              </option>
+            )}
+            {FIT_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {FIT_LABELS[mode]}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           className="button button-secondary icon-button"
           title={t('target.zoomOut')}

@@ -40,6 +40,8 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
+    // These tests use advanced settings: start in the advanced mode (FR-UI-008).
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
     equipment = { lens: { focal_mm: null, pixel_pitch_mm: null }, camera: { width: 640 } };
     vi.stubGlobal(
       'fetch',
@@ -141,5 +143,63 @@ describe('FR-TOOL-002 FR-TOOL-003 FR-TOOL-004 Tools view', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(container.querySelector('[data-tool="reduced"]')).not.toBeNull();
+  });
+
+  describe('FR-UI-008 simple mode', () => {
+    const keys = () =>
+      [...container.querySelectorAll('[data-setting-key]')].map((control) =>
+        control.getAttribute('data-setting-key'),
+      );
+    const notice = () => container.querySelector('[data-testid="advanced-changed"]');
+
+    beforeEach(() => {
+      localStorage.removeItem('oosst.v1.view.ui_mode');
+    });
+
+    it('fr_ui_008 reduced distance shows only the basic settings', async () => {
+      await render('#tools/reduced');
+      expect(keys()).toEqual(['tools.discipline', 'tools.practice_distance_m', 'tools.eye_height_m']);
+      expect(output('k')).toBe('0.5327');
+      expect(notice()).toBeNull();
+    });
+
+    it('fr_ui_008 a hidden tool setting still applies and counts', async () => {
+      localStorage.setItem('oosst.v1.view.tools.eye_offset_m', '1');
+      await render('#tools/reduced');
+      expect(container.querySelector('[data-setting-key="tools.eye_offset_m"]')).toBeNull();
+      // k = (5 + 1) / (10 + 1).
+      expect(output('k')).toBe('0.5455');
+      expect(notice()?.textContent).toContain('Advanced settings changed: 1');
+      await act(async () => container.querySelector<HTMLButtonElement>('.advanced-changed-show')!.click());
+      expect(localStorage.getItem('oosst.v1.view.ui_mode')).toBe('advanced');
+      expect(input('tools.eye_offset_m').value).toBe('1');
+    });
+
+    it('fr_ui_008 lens tool computes with the hidden camera values', async () => {
+      await render('#tools/lens');
+      expect(keys()).toEqual(['tools.discipline', 'tools.practice_distance_m']);
+      expect(output('focal')).toContain('47.3');
+      // The black diameter that the calculation uses shows as a result.
+      expect(output('black_px')).toContain('100');
+    });
+
+    it('fr_ui_008 target print uses the basic options only', async () => {
+      await render('#tools/print');
+      expect(keys()).toEqual(['tools.discipline', 'tools.print.paper', 'tools.print.copies']);
+      const paper = container.querySelector<HTMLSelectElement>('#tool-print-paper')!;
+      expect([...paper.options].map((option) => option.value)).toEqual(['a4', 'a3', 'letter']);
+      expect(output('k')).toBe('0.5327');
+      expect(container.querySelector('.print-actions button')).not.toBeNull();
+    });
+
+    it('fr_ui_008 the switch of the tools page shows all settings', async () => {
+      await render('#tools/print');
+      const toggle = container.querySelector<HTMLInputElement>('[data-testid="ui-mode-switch"]')!;
+      await act(async () => toggle.click());
+      expect(localStorage.getItem('oosst.v1.view.ui_mode')).toBe('advanced');
+      expect(keys()).toContain('tools.print.style');
+      expect(keys()).toContain('tools.print.scale_source');
+      expect(keys()).toContain('tools.print.ruler_measured_mm');
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { showsSetting, useUiMode } from '../uiMode';
 import { NumberField, type ToolNumber } from './toolFields';
 import type { ToolDiscipline, ToolTarget } from './toolsModel';
 
@@ -22,6 +23,8 @@ export function SetupFields({
   offset: ToolNumber;
   distanceMessage: string | null;
 }) {
+  // FR-UI-008: the simple mode hides the eye offset (an advanced setting) and its help.
+  const [mode] = useUiMode();
   return (
     <>
       <div className="tool-field">
@@ -46,7 +49,7 @@ export function SetupFields({
         message={distanceMessage}
       />
       <NumberField field={offset} label={t('tools.eyeOffset')} step="0.05" />
-      <p className="tool-help">{t('tools.eyeOffsetHelp')}</p>
+      {showsSetting(mode, offset.key) && <p className="tool-help">{t('tools.eyeOffsetHelp')}</p>}
     </>
   );
 }

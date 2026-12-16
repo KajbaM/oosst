@@ -31,6 +31,8 @@ interface Props {
   speed: number;
   loop: boolean;
   loopWindow: LoopWindow;
+  /** Whether the UI mode shows the loop window fields (FR-UI-008); default shown. */
+  loopWindowShown?: boolean;
   onPlayPause: () => void;
   onShowComplete: () => void;
   onSeek: (at: number) => void;
@@ -51,7 +53,7 @@ const afterBounds = boundsAt('live.replay_loop.after_ms');
  * 0.1×…4×. Used by the live target (auto-replay) and History.
  */
 export default function ReplayTransport(props: Props) {
-  const { canReplay, playing, playhead, first, last, shotUs, loopWindow } = props;
+  const { canReplay, playing, playhead, first, last, shotUs, loopWindow, loopWindowShown = true } = props;
   const position = (playhead ?? last) - first;
   return (
     <div className="replay-transport" role="group" aria-label={t('replay.replayTransport')}>
@@ -138,40 +140,44 @@ export default function ReplayTransport(props: Props) {
             />
             {t('replay.loopAroundShot')}
           </label>
-          <label>
-            {t('replay.startBeforeShotMs')}
-            <input
-              aria-label={t('replay.loopStartBeforeShot')}
-              data-setting-key="live.replay_loop.before_ms"
-              type="number"
-              min={beforeBounds.min}
-              max={beforeBounds.max}
-              step="100"
-              value={loopWindow.before_ms}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (event.target.value !== '' && value >= beforeBounds.min && value <= beforeBounds.max)
-                  props.onLoopWindow({ ...loopWindow, before_ms: value });
-              }}
-            />
-          </label>
-          <label>
-            {t('replay.endAfterShotMs')}
-            <input
-              aria-label={t('replay.loopEndAfterShot')}
-              data-setting-key="live.replay_loop.after_ms"
-              type="number"
-              min={afterBounds.min}
-              max={afterBounds.max}
-              step="100"
-              value={loopWindow.after_ms}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (event.target.value !== '' && value >= afterBounds.min && value <= afterBounds.max)
-                  props.onLoopWindow({ ...loopWindow, after_ms: value });
-              }}
-            />
-          </label>
+          {loopWindowShown && (
+            <>
+              <label>
+                {t('replay.startBeforeShotMs')}
+                <input
+                  aria-label={t('replay.loopStartBeforeShot')}
+                  data-setting-key="live.replay_loop.before_ms"
+                  type="number"
+                  min={beforeBounds.min}
+                  max={beforeBounds.max}
+                  step="100"
+                  value={loopWindow.before_ms}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (event.target.value !== '' && value >= beforeBounds.min && value <= beforeBounds.max)
+                      props.onLoopWindow({ ...loopWindow, before_ms: value });
+                  }}
+                />
+              </label>
+              <label>
+                {t('replay.endAfterShotMs')}
+                <input
+                  aria-label={t('replay.loopEndAfterShot')}
+                  data-setting-key="live.replay_loop.after_ms"
+                  type="number"
+                  min={afterBounds.min}
+                  max={afterBounds.max}
+                  step="100"
+                  value={loopWindow.after_ms}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (event.target.value !== '' && value >= afterBounds.min && value <= afterBounds.max)
+                      props.onLoopWindow({ ...loopWindow, after_ms: value });
+                  }}
+                />
+              </label>
+            </>
+          )}
         </div>
       </details>
       <select
