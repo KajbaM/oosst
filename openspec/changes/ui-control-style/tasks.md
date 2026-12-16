@@ -8,7 +8,7 @@
 ## 2. History session page
 
 - [x] 2.1 Write the tests first: the scenario "Totals in one place" of FR-PAR-007. Then remove the summary grid values and the tile row, and add best shot, worst shot, score SD and pace to the info panel (values from the core, A2). Verify: `cargo xtask web` and the History e2e tests pass.
-- [ ] 2.2 Write the tests first: the scenario "No clipped tables". Then let each table scroll inside its panel. Verify: the clipped-text check at 1280×800 and 820×1180 passes.
+- [x] 2.2 Write the tests first: the scenario "No clipped tables". Then let each table scroll inside its panel. Verify: the clipped-text check at 1280×800 and 820×1180 passes.
 
 ## 3. Close
 

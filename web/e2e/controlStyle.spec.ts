@@ -135,4 +135,53 @@ test.describe('FR-UI-009 one control style', () => {
       expect(boxes[index].x).toBeGreaterThan(boxes[index - 1].x + boxes[index - 1].width - 1);
     }
   });
+
+  /**
+   * The tables of the History session page that clip text: a cell whose
+   * text is wider than the cell, or a table that is wider than the area
+   * that holds it when that area does not scroll.
+   */
+  async function clippedTables(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const findings: string[] = [];
+      for (const table of document.querySelectorAll<HTMLTableElement>('.history-analysis table')) {
+        const box = table.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) continue;
+        const name = table.getAttribute('aria-label') ?? table.className;
+        for (const cell of table.querySelectorAll<HTMLElement>('th, td')) {
+          if (cell.scrollWidth > cell.clientWidth + 1)
+            findings.push(`${name}: cell "${cell.textContent?.trim()}" is clipped`);
+        }
+        let area = table.parentElement;
+        while (area && getComputedStyle(area).overflowX === 'visible') area = area.parentElement;
+        if (!area || area === document.documentElement || area === document.body) continue;
+        const scrolls = /auto|scroll/.test(getComputedStyle(area).overflowX);
+        if (box.width > area.clientWidth + 1 && !scrolls)
+          findings.push(`${name}: the table is clipped by its panel`);
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth)
+        findings.push('the page scrolls horizontally');
+      return findings;
+    });
+  }
+
+  for (const [width, height] of [
+    [1280, 800],
+    [820, 1180],
+  ]) {
+    test(`FR-UI-009 no clipped tables in History at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openFixtureSession(page);
+      const series = page.getByRole('table', { name: 'Series statistics' });
+      await expect(series.locator('tbody tr')).toHaveCount(13);
+      await expect(series.getByRole('columnheader', { name: 'MPI X/Y mm' })).toBeVisible();
+      await series.scrollIntoViewIfNeeded();
+      expect(await clippedTables(page)).toEqual([]);
+      if (width >= 1280) {
+        // At the desktop width, the series table fits its panel: each column shows.
+        const area = series.locator('xpath=..');
+        expect(await area.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      }
+    });
+  }
 });
