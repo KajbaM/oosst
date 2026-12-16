@@ -1,0 +1,280 @@
+import type { KeyboardEvent } from 'react';
+import { hasMessage, t } from './i18n';
+import { parseSetting, type SettingField } from './settingFields';
+import './SettingsField.css';
+
+/** One option of a select: a value and its translated label. */
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/** The label of a field: `settings.field.<path>`, or the path when the catalogue has no text. */
+export function fieldLabel(field: SettingField): string {
+  const key = `settings.field.${field.path}`;
+  return hasMessage(key) ? t(key) : field.path;
+}
+
+/** The translated label of an enum value. The empty text is the `null` value. */
+export function optionLabel(field: SettingField, option: string): string {
+  const key = `settings.field.${field.path}.${option === '' ? 'null' : option}`;
+  if (hasMessage(key)) return t(key);
+  return option === '' ? t('settings.form.none') : option;
+}
+
+/** The text of a value in a hint: an enum value and a choice show their label. */
+export function valueLabel(field: SettingField, value: unknown, choices?: readonly Choice[]): string {
+  const text = value === null || value === undefined ? '' : String(value);
+  const choice = choices?.find((option) => option.value === text);
+  if (choice) return choice.label;
+  if (field.kind === 'enum') return optionLabel(field, text);
+  if (text === '') return t('settings.form.none');
+  if (typeof value === 'boolean') return t(value ? 'settings.form.on' : 'settings.form.off');
+  if (value === 'auto') return t('settings.form.autoShort');
+  if (Array.isArray(value)) return value.join(', ');
+  return text;
+}
+
+/** The hint of a field in one format: "Default 7. Range 0 to 50." (FR-SET-001). */
+export function fieldHint(field: SettingField, choices?: readonly Choice[]): string {
+  if (field.kind === 'numbers') return t('settings.form.partsHint');
+  const shown = valueLabel(field, field.default, choices);
+  return field.min !== undefined && field.max !== undefined
+    ? t('settings.form.range', { default: shown, min: field.min, max: field.max })
+    : t('settings.form.default', { default: shown });
+}
+
+/** The source line of a field (FR-SET-012). */
+export function sourceLabel(source: string | undefined, profile: string | undefined): string {
+  if (source === 'equipment') return t('settings.source.equipment', { name: profile ?? '' });
+  if (source === 'app') return t('settings.source.app');
+  return t('settings.source.default');
+}
+
+/** The parts of a `numbers` text; an invalid text gives no parts. */
+function parsedObject(text: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The label of one part of a `numbers` field, with its schema default. */
+function partLabel(field: SettingField, part: string): string {
+  const key = `settings.field.${field.path}.${part}`;
+  const name = hasMessage(key) ? t(key) : part;
+  const fallback = (field.default as Record<string, unknown> | null)?.[part];
+  return t('settings.form.part', { name, default: String(fallback ?? '') });
+}
+
+export interface SettingsFieldProps {
+  /** The schema field: kind, range, options and default (A3). */
+  field: SettingField;
+  /** The input text of the value. */
+  text: string;
+  /** Called for each edit of the input text. */
+  onChange: (text: string) => void;
+  /**
+   * Applies the value. A text or number input calls it when it loses the
+   * focus or on Enter; a select or a checkbox calls it at once.
+   */
+  onCommit?: (text: string) => void;
+  /** The label; default `settings.field.<path>`. */
+  label?: string;
+  /** A description of the field above the hint. */
+  help?: string;
+  /** The label of the automatic checkbox of an `auto` field. */
+  autoLabel?: string;
+  /** The options of a select, for a field that is not an enum of the schema. */
+  choices?: readonly Choice[];
+  /** The source layer of the value (FR-SET-012); a default value shows no source line. */
+  source?: string;
+  /** The name of the equipment profile for the source line. */
+  profile?: string;
+  /** The problems of the text; default: the core validator result. */
+  errors?: readonly string[];
+  /** The input step; default 1 for an integer, `any` for a number. */
+  step?: number;
+  disabled?: boolean;
+}
+
+/**
+ * One settings field (FR-SET-001, docs/13 §7.4): the label, the control,
+ * the hint with the schema default and range, the source line of a value
+ * that is not the default, and the problems of the input. All settings
+ * pages use this component, so each field has the same style.
+ */
+export default function SettingsField({
+  field,
+  text,
+  onChange,
+  onCommit,
+  label = fieldLabel(field),
+  help,
+  autoLabel,
+  choices,
+  source,
+  profile,
+  errors,
+  step,
+  disabled,
+}: SettingsFieldProps) {
+  const id = `setting-${field.path.replace(/\./g, '-')}`;
+  const problems =
+    errors ??
+    (() => {
+      const parsed = parseSetting(field, text);
+      return 'errors' in parsed ? parsed.errors : [];
+    })();
+  const invalid = problems.length > 0;
+  // A select and a checkbox apply at once.
+  const choose = (value: string) => {
+    onChange(value);
+    onCommit?.(value);
+  };
+  // Enter applies a text or number input, as the loss of the focus does.
+  const enter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (onCommit && event.key === 'Enter') {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
+  };
+  const numberStep = step ?? (field.kind === 'integer' || field.kind === 'auto' ? 1 : 'any');
+  let control;
+  if (field.kind === 'boolean') {
+    control = (
+      <input
+        id={id}
+        data-setting-key={field.path}
+        type="checkbox"
+        checked={text === 'true'}
+        disabled={disabled}
+        onChange={(event) => choose(String(event.target.checked))}
+      />
+    );
+  } else if (field.kind === 'enum' || choices) {
+    const values =
+      choices ??
+      [...(field.nullable ? [''] : []), ...field.options].map((value) => ({
+        value,
+        label: optionLabel(field, value),
+      }));
+    control = (
+      <select
+        id={id}
+        data-setting-key={field.path}
+        value={text}
+        disabled={disabled}
+        onChange={(event) => choose(event.target.value)}
+      >
+        {!values.some((option) => option.value === text) && <option value={text}>{text}</option>}
+        {values.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    );
+  } else if (field.kind === 'numbers') {
+    // An object of numbers (`x-leaf`): one input per part, one value for the patch.
+    const current = parsedObject(text);
+    control = (
+      <fieldset id={id} className="settings-field-parts" data-setting-key={field.path}>
+        {field.parts.map((part) => {
+          const partId = `${id}-${part}`;
+          const shown = current[part];
+          return (
+            <span key={part} className="settings-field-part">
+              <label htmlFor={partId}>{partLabel(field, part)}</label>
+              <input
+                id={partId}
+                type="number"
+                step="any"
+                value={shown === undefined ? '' : String(shown)}
+                aria-invalid={invalid}
+                disabled={disabled}
+                onKeyDown={enter}
+                onBlur={() => onCommit?.(text)}
+                onChange={(event) => {
+                  const value = event.target.value.trim();
+                  onChange(
+                    JSON.stringify({
+                      ...current,
+                      [part]: value === '' || !Number.isFinite(Number(value)) ? value : Number(value),
+                    }),
+                  );
+                }}
+              />
+            </span>
+          );
+        })}
+      </fieldset>
+    );
+  } else if (field.kind === 'auto') {
+    const auto = text === 'auto';
+    control = (
+      <span className="settings-field-auto">
+        <input
+          type="checkbox"
+          aria-label={autoLabel ?? t('settings.form.auto', { label })}
+          checked={auto}
+          disabled={disabled}
+          onChange={(event) => choose(event.target.checked ? 'auto' : String(field.min ?? 0))}
+        />
+        {t('settings.form.autoShort')}
+        <input
+          id={id}
+          data-setting-key={field.path}
+          type="number"
+          min={field.min}
+          max={field.max}
+          step={numberStep}
+          disabled={disabled || auto}
+          value={auto ? '' : text}
+          aria-invalid={invalid}
+          onKeyDown={enter}
+          onBlur={(event) => onCommit?.(event.target.value)}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </span>
+    );
+  } else {
+    const numeric = field.kind === 'integer' || field.kind === 'number';
+    control = (
+      <input
+        id={id}
+        data-setting-key={field.path}
+        type={numeric ? 'number' : 'text'}
+        min={field.min}
+        max={field.max}
+        step={numeric ? numberStep : undefined}
+        value={text}
+        disabled={disabled}
+        aria-invalid={invalid}
+        onKeyDown={enter}
+        onBlur={(event) => onCommit?.(event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  return (
+    <div className="settings-field" data-field-kind={field.kind}>
+      <label htmlFor={id}>{label}</label>
+      {control}
+      {help && <small className="settings-field-help">{help}</small>}
+      <small className="settings-field-hint">{fieldHint(field, choices)}</small>
+      {source !== undefined && source !== 'default' && (
+        <small className="setting-source" data-source={source}>
+          {sourceLabel(source, profile)}
+        </small>
+      )}
+      {invalid && (
+        <small className="settings-field-error" role="alert">
+          {problems.join('; ')}
+        </small>
+      )}
+    </div>
+  );
+}

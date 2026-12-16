@@ -2,24 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
 import { requestJson } from './api';
 import { publishAppSettings } from './appSettings';
-import { hasMessage, t } from './i18n';
+import { t } from './i18n';
+import SettingsField, { type Choice } from './SettingsField';
 import {
   formDraft,
   formPatch,
-  parseSetting,
   resetPatch,
   settingField,
   SETTINGS_FORM_GROUPS,
-  type SettingField,
   type SettingsFormGroup,
 } from './settingFields';
 import { useEquipment } from './equipment';
 import './detectionSettings.css';
-
-export interface Choice {
-  value: string;
-  label: string;
-}
 
 /** The text of a refused request; the station sends `{"errors": [...]}` for a settings patch. */
 function errorText(reason: unknown): string {
@@ -29,51 +23,6 @@ function errorText(reason: unknown): string {
   } catch {
     return text;
   }
-}
-
-function label(field: SettingField): string {
-  const key = `settings.field.${field.path}`;
-  return hasMessage(key) ? t(key) : field.path;
-}
-
-function optionLabel(field: SettingField, option: string): string {
-  const key = `settings.field.${field.path}.${option === '' ? 'null' : option}`;
-  if (hasMessage(key)) return t(key);
-  return option === '' ? t('settings.form.none') : option;
-}
-
-/** The parts of a `numbers` draft; an invalid draft gives no parts. */
-function parsedObject(text: string): Record<string, unknown> {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
-/** The label of one part of a `numbers` field, with its schema default. */
-function partLabel(field: SettingField, part: string): string {
-  const key = `settings.field.${field.path}.${part}`;
-  const name = hasMessage(key) ? t(key) : part;
-  const fallback = (field.default as Record<string, unknown> | null)?.[part];
-  return t('settings.form.part', { name, default: String(fallback ?? '') });
-}
-
-function hint(field: SettingField): string {
-  if (field.kind === 'numbers') return t('settings.form.partsHint');
-  const fallback = field.default === null ? t('settings.form.none') : String(field.default);
-  const shown = field.kind === 'list' && Array.isArray(field.default) ? field.default.join(', ') : fallback;
-  return field.min !== undefined && field.max !== undefined
-    ? t('settings.form.range', { default: shown, min: field.min, max: field.max })
-    : t('settings.form.default', { default: shown });
-}
-
-/** The source line of a field (FR-SET-012). */
-export function sourceLabel(source: string | undefined, profile: string | undefined): string {
-  if (source === 'equipment') return t('settings.source.equipment', { name: profile ?? '' });
-  if (source === 'app') return t('settings.source.app');
-  return t('settings.source.default');
 }
 
 interface Props {
@@ -168,138 +117,18 @@ export default function SettingsForm({ group, choices = {} }: Props) {
     >
       <fieldset className="detection-fieldset">
         <legend>{title}</legend>
-        {fields.map((field) => {
-          const id = `setting-${field.path.replace(/\./g, '-')}`;
-          const text = draft[field.path] ?? '';
-          const parsed = parseSetting(field, text);
-          // A functional update: two quick changes must not lose the first one.
-          const set = (value: string) => setDraft((previous) => ({ ...previous, [field.path]: value }));
-          const options = choices[field.path];
-          let control;
-          if (field.kind === 'boolean') {
-            control = (
-              <input
-                id={id}
-                data-setting-key={field.path}
-                type="checkbox"
-                checked={text === 'true'}
-                onChange={(event) => set(String(event.target.checked))}
-              />
-            );
-          } else if (field.kind === 'enum' || options) {
-            const values =
-              options ??
-              [...(field.nullable ? [''] : []), ...field.options].map((value) => ({
-                value,
-                label: optionLabel(field, value),
-              }));
-            control = (
-              <select
-                id={id}
-                data-setting-key={field.path}
-                value={text}
-                onChange={(event) => set(event.target.value)}
-              >
-                {!values.some((option) => option.value === text) && <option value={text}>{text}</option>}
-                {values.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            );
-          } else if (field.kind === 'numbers') {
-            // An object of numbers (`x-leaf`): one input per part, one value for the patch.
-            const current = parsedObject(text);
-            control = (
-              <fieldset id={id} className="setting-numbers" data-setting-key={field.path}>
-                {field.parts.map((part) => {
-                  const partId = `${id}-${part}`;
-                  const shown = current[part];
-                  return (
-                    <span key={part} className="setting-number-part">
-                      <label htmlFor={partId}>{partLabel(field, part)}</label>
-                      <input
-                        id={partId}
-                        className="numeric-control"
-                        type="number"
-                        step="any"
-                        value={shown === undefined ? '' : String(shown)}
-                        aria-invalid={'errors' in parsed}
-                        onChange={(event) => {
-                          const value = event.target.value.trim();
-                          set(
-                            JSON.stringify({
-                              ...current,
-                              [part]: value === '' || !Number.isFinite(Number(value)) ? value : Number(value),
-                            }),
-                          );
-                        }}
-                      />
-                    </span>
-                  );
-                })}
-              </fieldset>
-            );
-          } else if (field.kind === 'auto') {
-            const auto = text === 'auto';
-            control = (
-              <span className="tracking-auto">
-                <input
-                  type="checkbox"
-                  aria-label={t('settings.form.auto', { label: label(field) })}
-                  checked={auto}
-                  onChange={(event) => set(event.target.checked ? 'auto' : String(field.min ?? 0))}
-                />
-                {t('settings.form.autoShort')}
-                <input
-                  id={id}
-                  data-setting-key={field.path}
-                  className="numeric-control"
-                  type="number"
-                  min={field.min}
-                  max={field.max}
-                  step={1}
-                  disabled={auto}
-                  value={auto ? '' : text}
-                  aria-invalid={'errors' in parsed}
-                  onChange={(event) => set(event.target.value)}
-                />
-              </span>
-            );
-          } else {
-            const numeric = field.kind === 'integer' || field.kind === 'number';
-            control = (
-              <input
-                id={id}
-                data-setting-key={field.path}
-                className={numeric ? 'numeric-control' : undefined}
-                type={numeric ? 'number' : 'text'}
-                min={field.min}
-                max={field.max}
-                step={field.kind === 'integer' ? 1 : numeric ? 'any' : undefined}
-                value={text}
-                aria-invalid={'errors' in parsed}
-                onChange={(event) => set(event.target.value)}
-              />
-            );
-          }
-          return (
-            <div key={field.path} className="detection-parameter">
-              <label htmlFor={id}>{label(field)}</label>
-              {control}
-              <small>{hint(field)}</small>
-              <small className="setting-source" data-source={sources[field.path] ?? 'default'}>
-                {sourceLabel(sources[field.path], current?.name)}
-              </small>
-              {'errors' in parsed && (
-                <small className="detection-parameter-error" role="alert">
-                  {parsed.errors.join('; ')}
-                </small>
-              )}
-            </div>
-          );
-        })}
+        {fields.map((field) => (
+          <SettingsField
+            key={field.path}
+            field={field}
+            text={draft[field.path] ?? ''}
+            // A functional update: two quick changes must not lose the first one.
+            onChange={(value) => setDraft((previous) => ({ ...previous, [field.path]: value }))}
+            choices={choices[field.path]}
+            source={sources[field.path]}
+            profile={current?.name}
+          />
+        ))}
       </fieldset>
       <div className="tracking-actions">
         <button

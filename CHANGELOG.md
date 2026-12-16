@@ -6,6 +6,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Changed
 
+- Settings fields (FR-SET-001): all settings pages use one field style with one height and one font. The hint of each field has one format, for example "Default 7. Range 0 to 50.", and an enum shows its translated name, for example "Default Centre to shot." instead of "Default center_to_shot.". The source line shows only for a value that is not the default.
 - Texts of the UI and the user guide (FR-UI-006, NFR-USA-007): 77 messages use shorter sentences, the active voice and the words of the glossary. For example, "control window" is now "control time", "ISSF-conform" is now "Conforms to ISSF rules", and the reasons of a rejected sound say what failed. Messages do not show requirement ids or design document references. The UI and the user guide use British spelling.
 - Headings (FR-UI-006): the small upper-case labels above 24 headings are removed, for example "PROFILES" above "Shooters" and "SETTINGS" above each settings group. The labels that give information stay: the camera back end, the status of a saved session, the time axis of the live graphs, the simulator mode and the end of a session.
 - Text size (FR-UI-006): no text of the UI is smaller than 11 px. Before, labels, units and chart axes used 7 px to 10 px. The labels of the live metric tiles use the UI font, so that they stay whole.

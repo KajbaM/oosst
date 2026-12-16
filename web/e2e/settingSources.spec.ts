@@ -27,15 +27,16 @@ test('FR-SET-012 settings form shows the source layer', async ({ page }) => {
   const form = page.getByRole('form', { name: 'Data storage' });
   const source = (key: string) =>
     form
-      .locator('.detection-parameter', { has: page.locator(`[data-setting-key="${key}"]`) })
+      .locator('.settings-field', { has: page.locator(`[data-setting-key="${key}"]`) })
       .locator('.setting-source');
   await expect(source('storage.compress')).toHaveText('Source: app settings');
   await expect(source('storage.compress')).toHaveAttribute('data-source', 'app');
   await expect(source('storage.chunk_target_ms')).toHaveAttribute('data-source', 'equipment');
   await expect(source('storage.chunk_target_ms')).toContainText('Source: equipment profile');
-  await expect(source('storage.stream_flush_ms')).toHaveText('Source: default');
+  // A value from the default shows no source line (FR-SET-001 "One field style").
+  await expect(source('storage.stream_flush_ms')).toHaveCount(0);
   // The answer of the reset updates the source lines.
   await form.getByRole('button', { name: 'Reset' }).click();
-  await expect(source('storage.compress')).toHaveText('Source: default');
-  await expect(source('storage.chunk_target_ms')).toHaveAttribute('data-source', 'default');
+  await expect(source('storage.compress')).toHaveCount(0);
+  await expect(source('storage.chunk_target_ms')).toHaveCount(0);
 });

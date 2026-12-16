@@ -110,28 +110,19 @@
 .detection-parameters .tracking-actions {
   grid-column: 1 / -1;
 }
-.detection-parameter,
 .detection-debug-view {
   display: grid;
   gap: 4px;
   align-content: start;
 }
-.detection-parameter label,
 .detection-debug-view span {
   color: var(--paper);
   font-weight: 600;
 }
-.detection-parameter small,
 .detection-debug-view small,
 .detection-parameters .tracking-actions small {
   color: var(--muted);
   line-height: 1.4;
-}
-.detection-parameter .detection-parameter-error {
-  color: var(--orange);
-}
-.detection-parameter input[aria-invalid='true'] {
-  border-color: var(--orange);
 }
 .detection-debug-view {
   max-width: 280px;

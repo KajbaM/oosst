@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from './i18n';
+import SettingsField from './SettingsField';
+import { settingField } from './settingFields';
 import { boundsAt, defaultAt } from './settingsSchema';
 import { numberCodec, useViewSetting } from './viewSettings';
 
@@ -13,7 +15,7 @@ import { numberCodec, useViewSetting } from './viewSettings';
 const VIEW = 'preview';
 type LimitKey = 'max_fps' | 'max_width';
 
-/** The keys of the limit inputs. `LimitField` sets `data-setting-key` from this list. */
+/** The keys of the limit inputs. `SettingsField` sets `data-setting-key` from this list. */
 export const PREVIEW_LIMIT_KEYS = ['preview.max_fps', 'preview.max_width'] as const;
 
 export interface PreviewLimits {
@@ -40,43 +42,33 @@ export function previewQuery(limits: PreviewLimits): string {
 
 function LimitField({ settingKey, label }: { settingKey: LimitKey; label: string }) {
   const path: (typeof PREVIEW_LIMIT_KEYS)[number] = `preview.${settingKey}`;
+  const field = settingField(path);
   const { min, max } = boundsAt(path);
   const [stored, store] = useLimit(settingKey);
   const [text, setText] = useState(String(stored));
   useEffect(() => setText(String(stored)), [stored]);
-  const value = Number(text);
-  const valid = text.trim() !== '' && Number.isInteger(value) && value >= min && value <= max;
-  const id = `preview-limit-${settingKey}`;
+  const valid = (value: string) => {
+    const next = Number(value);
+    return value.trim() !== '' && Number.isInteger(next) && next >= min && next <= max;
+  };
   return (
-    <div className="preview-limit-field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        step={1}
-        value={text}
-        aria-invalid={valid ? undefined : true}
-        data-setting-key={path}
-        onChange={(event) => {
-          setText(event.target.value);
-          const next = Number(event.target.value);
-          if (event.target.value.trim() !== '' && Number.isInteger(next) && next >= min && next <= max)
-            store(next);
-        }}
-      />
-      <small>
-        {valid ? t('preview.limitRange', { min, max }) : t('preview.limitOutOfRange', { min, max })}
-      </small>
-    </div>
+    <SettingsField
+      field={field}
+      text={text}
+      label={label}
+      errors={valid(text) ? [] : [t('preview.limitOutOfRange', { min, max })]}
+      onChange={(value) => {
+        setText(value);
+        if (valid(value)) store(Number(value));
+      }}
+    />
   );
 }
 
 /** The two preview limits of this browser, below a camera preview. */
 export function PreviewLimitFields() {
   return (
-    <div className="preview-limits" role="group" aria-label={t('preview.limitsThisBrowser')}>
+    <div className="preview-limits settings-fields" role="group" aria-label={t('preview.limitsThisBrowser')}>
       <LimitField settingKey="max_fps" label={t('preview.maxFps')} />
       <LimitField settingKey="max_width" label={t('preview.maxWidth')} />
     </div>

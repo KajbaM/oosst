@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { requestJson } from './api';
 import {
-  audioPresets,
   delayBounds,
   delayPatch,
   detectionFields,
@@ -11,12 +10,16 @@ import {
   gateNames,
   gatePatch,
   parseField,
-  snippetPolicies,
   type DetectionSettingsDoc,
   type NumericField,
 } from './audioDetection';
 import { EquipmentNote } from './EquipmentProfiles';
 import { t } from './i18n';
+import SettingsField from './SettingsField';
+import { settingField } from './settingFields';
+
+const PRESET = settingField('audio.preset');
+const SNIPPETS = settingField('audio.save_snippets');
 
 interface Props {
   /** Fire mode of the running capture (or the one selected for the next start). */
@@ -42,8 +45,6 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
   const fields = useMemo(detectionFields, []);
   const modes = useMemo(fireModes, []);
   const gates = useMemo(gateNames, []);
-  const presets = useMemo(audioPresets, []);
-  const policies = useMemo(snippetPolicies, []);
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -70,6 +71,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
         body: JSON.stringify(body),
       });
       setSettings(result.settings);
+      setTexts({});
       setError('');
       onChanged();
     } catch (reason) {
@@ -84,6 +86,7 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
         body: JSON.stringify({ preset }),
       });
       setSettings(result.settings);
+      setTexts({});
       setError('');
       onChanged();
     } catch (reason) {
@@ -116,10 +119,12 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
     return typeof current === 'number' ? current : field.defaultValue;
   }
 
+  /** Applies a valid value; an invalid text stays with its problem and is not sent. */
   function commit(field: NumericField, text: string) {
     const parsed = parseField(text, field);
     if (parsed === null) return;
     if (parsed !== value(field)) void patch(fieldPatch(field.group, field.key, parsed));
+    else setTexts(({ [`${field.group}.${field.key}`]: _done, ...rest }) => rest);
   }
 
   const preset = typeof settings?.audio.preset === 'string' ? settings.audio.preset : 'standard';
@@ -131,78 +136,36 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
       <summary>{t('audioDetection.shotDetection')}</summary>
       {/* The audio settings and the fingerprints belong to the current equipment profile (FR-SHOT-005). */}
       <EquipmentNote />
-      <div className="audio-detection-row">
-        <label>
-          {t('audioDetection.preset')}
-          <select
-            data-setting-key="audio.preset"
-            aria-label={t('audioDetection.audioPreset')}
-            value={preset}
-            disabled={!settings}
-            onChange={(event) => void selectPreset(event.target.value)}
-          >
-            {presets.map((name) => (
-              <option key={name} value={name}>
-                {name.replace('_', ' ')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('audioDetection.snippets')}
-          <select
-            data-setting-key="audio.save_snippets"
-            aria-label={t('audioDetection.saveAudioSnippets')}
-            value={policy}
-            disabled={!settings}
-            onChange={(event) => void patch({ audio: { save_snippets: event.target.value } })}
-          >
-            {policies.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="audio-detection-fields">
+      <div className="settings-fields">
+        <SettingsField
+          field={PRESET}
+          text={preset}
+          label={t('audioDetection.audioPreset')}
+          disabled={!settings}
+          onChange={() => undefined}
+          onCommit={(value) => void selectPreset(value)}
+        />
+        <SettingsField
+          field={SNIPPETS}
+          text={policy}
+          label={t('audioDetection.saveAudioSnippets')}
+          disabled={!settings}
+          onChange={() => undefined}
+          onCommit={(value) => void patch({ audio: { save_snippets: value } })}
+        />
         {fields.map((field) => {
           const id = `${field.group}.${field.key}`;
           return (
-            <label key={id}>
-              {field.label}
-              {field.unit && ` (${field.unit})`}
-              <input
-                className="numeric-control"
-                data-setting-key={id}
-                type="number"
-                aria-label={t('audioDetection.value', { label: field.label })}
-                min={field.min}
-                max={field.max}
-                step={field.step}
-                disabled={!settings}
-                value={texts[id] ?? String(value(field))}
-                onChange={(event) => setTexts((all) => ({ ...all, [id]: event.target.value }))}
-                onBlur={(event) => {
-                  commit(field, event.target.value);
-                  setTexts((all) => {
-                    const next = { ...all };
-                    delete next[id];
-                    return next;
-                  });
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur();
-                }}
-              />
-              <span className="audio-detection-range">
-                {t('audioDetection.default', {
-                  min: field.min,
-                  max: field.max,
-                  defaultValue: field.defaultValue,
-                })}
-              </span>
-            </label>
+            <SettingsField
+              key={id}
+              field={settingField(id)}
+              text={texts[id] ?? String(value(field))}
+              label={field.unit ? `${field.label} (${field.unit})` : field.label}
+              step={field.step}
+              disabled={!settings}
+              onChange={(text) => setTexts((all) => ({ ...all, [id]: text }))}
+              onCommit={(text) => commit(field, text)}
+            />
           );
         })}
       </div>

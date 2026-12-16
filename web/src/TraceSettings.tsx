@@ -4,8 +4,29 @@ import { requestJson } from './api';
 import type { TraceSettingsConfig } from './types';
 import { t } from './i18n';
 import SettingsForm from './SettingsForm';
+import SettingsField from './SettingsField';
+import { parseSetting, settingField } from './settingFields';
 import { defaultAt } from './settingsSchema';
 import { boolCodec, useViewSetting } from './viewSettings';
+
+/** `trace.outside_hold_ms` in seconds: the schema range and default divided by 1000 (A3). */
+const OUTSIDE_MS = settingField('trace.outside_hold_ms');
+const OUTSIDE_SECONDS = {
+  ...OUTSIDE_MS,
+  kind: 'number' as const,
+  min: (OUTSIDE_MS.min ?? 0) / 1000,
+  max: (OUTSIDE_MS.max ?? 0) / 1000,
+  default: Number(OUTSIDE_MS.default) / 1000,
+};
+const SPIKE_DELAY = settingField('display.spike_delay');
+
+/** The core validator problems of a seconds text, checked in milliseconds. */
+function outsideErrors(seconds: string): string[] {
+  const parsed = parseSetting(OUTSIDE_MS, String(Math.round(Number(seconds) * 1000)));
+  return seconds.trim() === '' || 'errors' in parsed
+    ? [t('trace.outsideInvalid', { min: OUTSIDE_SECONDS.min, max: OUTSIDE_SECONDS.max })]
+    : [];
+}
 
 export default function TraceSettings() {
   const [seconds, setSeconds] = useState('');
@@ -62,38 +83,33 @@ export default function TraceSettings() {
           <h2>{t('trace.traceBehavior')}</h2>
         </div>
       </div>
-      <form className="trace-settings-row" onSubmit={(event) => void save(event)}>
-        <label htmlFor="trace-outside-seconds">{t('trace.outsideCanvasSeconds')}</label>
-        <input
-          id="trace-outside-seconds"
-          data-setting-key="trace.outside_hold_ms"
-          type="number"
-          min="0.1"
-          max="10"
-          step="0.1"
-          required
-          value={seconds}
+      <form className="settings-fields" onSubmit={(event) => void save(event)}>
+        <SettingsField
+          field={OUTSIDE_SECONDS}
+          text={seconds}
+          label={t('trace.outsideCanvasSeconds')}
+          step={0.1}
+          errors={saved === null ? [] : outsideErrors(seconds)}
           disabled={busy || saved === null}
-          onChange={(event) => setSeconds(event.target.value)}
+          onChange={setSeconds}
         />
-        <button className="button button-secondary" type="submit" disabled={busy || saved === null}>
-          <Save size={15} /> {t('trace.applyTraceSettings')}
-        </button>
-        {saved !== null && (
-          <span role="status" aria-label={t('trace.savedTraceSettings')}>
-            {t('trace.savedSContinuouslyOutside', { seconds: saved / 1000 })}
-          </span>
-        )}
+        <SettingsField
+          field={SPIKE_DELAY}
+          text={String(spikeDelay)}
+          label={t('trace.spikeDelay')}
+          onChange={(value) => setSpikeDelay(value === 'true')}
+        />
+        <div className="tracking-actions">
+          <button className="button button-secondary" type="submit" disabled={busy || saved === null}>
+            <Save size={15} /> {t('trace.applyTraceSettings')}
+          </button>
+          {saved !== null && (
+            <span role="status" aria-label={t('trace.savedTraceSettings')}>
+              {t('trace.savedSContinuouslyOutside', { seconds: saved / 1000 })}
+            </span>
+          )}
+        </div>
       </form>
-      <label className="trace-settings-row">
-        <input
-          type="checkbox"
-          data-setting-key="display.spike_delay"
-          checked={spikeDelay}
-          onChange={(event) => setSpikeDelay(event.target.checked)}
-        />
-        {t('trace.spikeDelay')}
-      </label>
       <SettingsForm group="recording" />
       {error && (
         <div className="settings-warning" role="alert">

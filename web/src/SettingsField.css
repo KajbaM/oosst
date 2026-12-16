@@ -1,0 +1,84 @@
+/* One settings field (FR-SET-001): label, control, help, hint, source and problems. */
+.settings-field {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  color: var(--soft);
+  font-size: 12px;
+}
+.settings-field > label {
+  color: var(--paper);
+  font-weight: 600;
+}
+/* Each control has one height, one font and one border. */
+.settings-field > input:not([type='checkbox']),
+.settings-field > select,
+.settings-field-auto input[type='number'],
+.settings-field-part input {
+  width: 100%;
+  max-width: 260px;
+  min-height: 32px;
+  padding: 0 8px;
+  color: var(--n-90);
+  border: 1px solid var(--n-30);
+  border-radius: 3px;
+  background: var(--n-10);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.settings-field > input[type='checkbox'],
+.settings-field-auto input[type='checkbox'] {
+  justify-self: start;
+  width: 16px;
+  height: 16px;
+  margin: 8px 0;
+}
+.settings-field small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.settings-field .settings-field-error {
+  color: var(--orange);
+}
+.settings-field [aria-invalid='true'] {
+  border-color: var(--orange);
+}
+.settings-field:has(.settings-field-parts) {
+  grid-column: 1 / -1;
+}
+.settings-field-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-field-auto input[type='number'] {
+  max-width: 160px;
+}
+.settings-field-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-field-part {
+  display: grid;
+  gap: 4px;
+}
+.settings-field-part label {
+  color: var(--soft);
+}
+/* A list of fields: columns of at least 220 px (docs/13 §7). */
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 20px;
+  align-items: start;
+}
+.settings-fields > .tracking-actions {
+  grid-column: 1 / -1;
+}

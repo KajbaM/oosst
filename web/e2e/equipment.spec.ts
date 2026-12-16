@@ -21,7 +21,7 @@ async function equipment(request: APIRequestContext): Promise<{ equipment: Profi
 /** Sets the equip-scoped search window in the Tracking section and applies it. */
 async function setSearchWindow(page: Page, value: string) {
   const tracking = page.getByRole('region', { name: 'Tracking and detection' });
-  await tracking.locator('#tracking-tracking-roi_factor').fill(value);
+  await tracking.locator('#setting-tracking-roi_factor').fill(value);
   const saved = page.waitForResponse(
     (response) => response.url().endsWith('/api/v1/settings/app') && response.request().method() === 'PATCH',
   );
@@ -106,7 +106,7 @@ test('FR-PRO-002 equipment profiles are created, edited and selected', async ({ 
     // Select the pistol profile and save a search window into it. The
     // values stay near the default 2.0 for the sessions of other tests.
     const tracking = page.getByRole('region', { name: 'Tracking and detection' });
-    const searchWindow = tracking.locator('#tracking-tracking-roi_factor');
+    const searchWindow = tracking.locator('#setting-tracking-roi_factor');
     // FR-SET-013: the profiles are in the Library group, the tracking in the Detection group.
     await makeCurrent(pistolRow, pistol);
     await selectSettingsGroup(page, 'Detection');

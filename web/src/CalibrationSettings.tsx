@@ -14,9 +14,18 @@ import {
 } from './previewOrientation';
 import { boundsAt, enumAt } from './settingsSchema';
 import HelpLink from './HelpLink';
+import SettingsField from './SettingsField';
+import { settingField } from './settingFields';
 
 const ROLL = boundsAt('calibration.roll_deg');
-const ROTATIONS = enumAt<number>('orientation.rotate');
+const ROLL_FIELD = settingField('calibration.roll_deg');
+const ROTATE = settingField('orientation.rotate');
+const ROTATION_CHOICES = enumAt<number>('orientation.rotate').map((degrees) => ({
+  value: String(degrees),
+  label: t('calibration.rotateOption', { degrees }),
+}));
+const MIRROR_H = settingField('orientation.mirror_h');
+const MIRROR_V = settingField('orientation.mirror_v');
 
 /**
  * Settings → Calibration (docs/13 §7.4): manual orientation and roll of the
@@ -108,63 +117,40 @@ export default function CalibrationSettings({
         </div>
         <HelpLink page="calibration" label={t('help.calibration')} />
       </div>
-      <form className="calibration-orientation-row" onSubmit={(event) => void apply(event)}>
-        <label>
-          {t('calibration.rotate')}
-          <select
-            data-setting-key="orientation.rotate"
-            value={draft.rotate}
-            onChange={(event) =>
-              setDraft((previous) => ({ ...previous, rotate: Number(event.target.value) }))
-            }
-          >
-            {ROTATIONS.map((rotate) => (
-              <option key={rotate} value={rotate}>
-                {t('calibration.rotateOption', { degrees: rotate })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            data-setting-key="orientation.mirror_h"
-            checked={draft.mirror_h}
-            onChange={(event) => setDraft((previous) => ({ ...previous, mirror_h: event.target.checked }))}
-          />
-          {t('calibration.mirrorH')}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            data-setting-key="orientation.mirror_v"
-            checked={draft.mirror_v}
-            onChange={(event) => setDraft((previous) => ({ ...previous, mirror_v: event.target.checked }))}
-          />
-          {t('calibration.mirrorV')}
-        </label>
-        <label>
-          {t('calibration.roll')}
-          <input
-            data-setting-key="calibration.roll_deg"
-            type="number"
-            min={ROLL.min}
-            max={ROLL.max}
-            step="0.1"
-            aria-invalid={!rollValid}
-            value={roll}
-            onChange={(event) => setRoll(event.target.value)}
-          />
-        </label>
-        <button className="button button-secondary" type="submit" disabled={busy || !rollValid}>
-          {t('calibration.apply')}
-        </button>
-      </form>
-      {!rollValid && (
-        <div className="settings-warning" role="alert">
-          {t('calibration.rollInvalid', { min: ROLL.min, max: ROLL.max })}
+      <form className="settings-fields" onSubmit={(event) => void apply(event)}>
+        <SettingsField
+          field={ROTATE}
+          text={String(draft.rotate)}
+          label={t('calibration.rotate')}
+          choices={ROTATION_CHOICES}
+          onChange={(value) => setDraft((previous) => ({ ...previous, rotate: Number(value) }))}
+        />
+        <SettingsField
+          field={MIRROR_H}
+          text={String(draft.mirror_h)}
+          label={t('calibration.mirrorH')}
+          onChange={(value) => setDraft((previous) => ({ ...previous, mirror_h: value === 'true' }))}
+        />
+        <SettingsField
+          field={MIRROR_V}
+          text={String(draft.mirror_v)}
+          label={t('calibration.mirrorV')}
+          onChange={(value) => setDraft((previous) => ({ ...previous, mirror_v: value === 'true' }))}
+        />
+        <SettingsField
+          field={ROLL_FIELD}
+          text={roll}
+          label={t('calibration.roll')}
+          step={0.1}
+          errors={rollValid ? [] : [t('calibration.rollInvalid', { min: ROLL.min, max: ROLL.max })]}
+          onChange={setRoll}
+        />
+        <div className="tracking-actions">
+          <button className="button button-secondary" type="submit" disabled={busy || !rollValid}>
+            {t('calibration.apply')}
+          </button>
         </div>
-      )}
+      </form>
       <ol className="calibration-versions" aria-label={t('calibration.versions')}>
         {versions.length === 0 && <li>{t('calibration.noVersions')}</li>}
         {versions.map((version) => (
