@@ -2,6 +2,8 @@
 
 History lists your saved sessions. You can replay every shot, see the statistics and compare sessions.
 
+History has two tabs above the session: **Sessions** shows one session. **Progress** shows your progress over all sessions of the filters. The browser keeps the tab that you selected.
+
 ## Find a session
 
 - The **Scope** filters limit the list by shooter, discipline, mode and date.
@@ -26,7 +28,12 @@ The header of a session shows its title, date, duration, discipline and the ISSF
 
 ## Progress
 
-Under the session list, **Progress** shows your average score or another value over sessions, weeks or months, your personal bests, and a training calendar.
+1. Click the **Progress** tab.
+2. Select the **Value**, for example **Average score**, and **Group by**: **Session**, **Week** or **Month**.
+
+The chart shows the value against the date. The line under the chart shows the newest value. Move the pointer on a point to see its date and value. The **Personal bests** table shows the best total, the best series and the best average per 10 shots of each discipline and session mode. The **Training calendar** shows the shots of each day in the last 26 weeks, and the share of dry and live shots.
+
+Progress uses the sessions that the **Scope** filters and **Filter sessions** show. Click a session in the list to open it on the **Sessions** tab.
 
 ## Correct a shot
 
