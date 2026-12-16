@@ -130,20 +130,17 @@ pub fn devices_json(camera: Option<&DeviceIdentity>) -> Result<Value, String> {
     Ok(json!(devices))
 }
 
-/// True when the input of `device_id` is connected (FR-EXT-002): the
-/// preference rules find an input or the system default for it. The input
-/// is not opened.
-pub fn present(device_id: &str, camera: Option<&DeviceIdentity>) -> Result<bool, String> {
+/// The input that the preference rules choose for `device_id` now
+/// (FR-EXT-002, FR-CAP-009). The input is not opened. `Missing` means
+/// that the input is not connected.
+pub fn choice(device_id: &str, camera: Option<&DeviceIdentity>) -> Result<MicChoice, String> {
     let context = Context::new(&[], None).map_err(|error| error.to_string())?;
     let listed = list(&context)?;
-    Ok(!matches!(
-        choose_microphone(
-            MicSelection::parse(Some(device_id)),
-            &listed.ids,
-            &listed.infos,
-            camera,
-        ),
-        MicChoice::Missing
+    Ok(choose_microphone(
+        MicSelection::parse(Some(device_id)),
+        &listed.ids,
+        &listed.infos,
+        camera,
     ))
 }
 

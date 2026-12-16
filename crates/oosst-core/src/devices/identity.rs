@@ -300,6 +300,18 @@ pub fn choose_microphone(
     }
 }
 
+/// True when a running capture must open its input again (FR-CAP-009,
+/// docs/09 §2): the selection is `auto`, the running input is the system
+/// default because no camera microphone was found, and the preference
+/// rules now find the camera microphone. This is the case when the camera
+/// is plugged in after the capture started, or comes back after an
+/// unplug. A selection of the user never changes.
+pub fn auto_reopens(selection: MicSelection<'_>, running: MicReason, now: &MicChoice) -> bool {
+    selection == MicSelection::Auto
+        && running == MicReason::NoCameraMicrophone
+        && matches!(now, MicChoice::Input(_, MicReason::CameraMicrophone))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -499,5 +511,48 @@ mod tests {
             MicChoice::Missing,
             "a lost selected input is never replaced by another input"
         );
+    }
+
+    /// The camera is plugged in after the capture started, or it comes
+    /// back after an unplug. `auto` then runs on the system default
+    /// (`NoCameraMicrophone`), and the camera microphone is listed again.
+    /// The station opens the camera microphone. No other case reopens a
+    /// running input.
+    #[test]
+    fn fr_cap_009_auto_reopens_when_the_camera_microphone_returns() {
+        let camera_mic = MicChoice::Input(2, MicReason::CameraMicrophone);
+        let fallback = MicChoice::SystemDefault(MicReason::NoCameraMicrophone);
+        assert!(auto_reopens(
+            MicSelection::Auto,
+            MicReason::NoCameraMicrophone,
+            &camera_mic
+        ));
+        // Still no camera microphone, or already on it: no reopen.
+        assert!(!auto_reopens(
+            MicSelection::Auto,
+            MicReason::NoCameraMicrophone,
+            &fallback
+        ));
+        assert!(!auto_reopens(
+            MicSelection::Auto,
+            MicReason::CameraMicrophone,
+            &camera_mic
+        ));
+        // A selection of the user is never changed.
+        assert!(!auto_reopens(
+            MicSelection::SystemDefault,
+            MicReason::SystemDefault,
+            &camera_mic
+        ));
+        assert!(!auto_reopens(
+            MicSelection::Input("mic:Built-in Audio Analog Stereo"),
+            MicReason::Selected,
+            &MicChoice::Input(1, MicReason::Selected)
+        ));
+        assert!(!auto_reopens(
+            MicSelection::Auto,
+            MicReason::NoCameraMicrophone,
+            &MicChoice::Missing
+        ));
     }
 }

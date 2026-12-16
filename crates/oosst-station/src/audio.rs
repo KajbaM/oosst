@@ -32,6 +32,7 @@ use oosst_core::audio::{
     peak_dbfs, AudioClock, Candidate, Features, FireMode, OnsetConfig, OnsetDetector, PeakHold,
     SnippetStatus, ThresholdSettings, PEAK_HOLD_WINDOW_US,
 };
+use oosst_core::devices::identity::{MicChoice, MicSelection};
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -213,6 +214,8 @@ struct AudioRun {
     error: RwLock<Option<String>>,
     /// The input that was opened and why (FR-CAP-009).
     input: RwLock<Option<Value>>,
+    /// Why the native input was opened; `None` for the simulator.
+    input_reason: RwLock<Option<oosst_core::devices::identity::MicReason>>,
     /// True after the input opened and capture started.
     opened: AtomicBool,
     /// µs after `epoch` of the newest audio (for the detection time).
@@ -254,6 +257,7 @@ impl AudioRun {
             detector: arc_swap::ArcSwap::from_pointee(DetectorStats::default()),
             error: RwLock::new(None),
             input: RwLock::new(None),
+            input_reason: RwLock::new(None),
             opened: AtomicBool::new(false),
             last_data_us: AtomicI64::new(i64::MIN),
             input_channels: AtomicU32::new(1),
@@ -446,8 +450,10 @@ impl AudioService {
                 crate::sim::MICROPHONE_ID.to_owned(),
                 simulator.microphone_connected(),
             )),
-            None => input::present(&selected, self.camera.load().as_deref())
-                .map(|present| (selected, present)),
+            None => input::choice(&selected, self.camera.load().as_deref()).map(|choice| {
+                self.reopen_for_camera_microphone(&selected, &choice);
+                (selected, choice != MicChoice::Missing)
+            }),
         };
         let mut last = self
             .presence_error
@@ -464,6 +470,45 @@ impl AudioService {
                 }
                 *last = Some(error);
             }
+        }
+    }
+
+    /// Opens the camera microphone in place of the system default when
+    /// `auto` runs without it and the camera microphone is listed again
+    /// (FR-CAP-009): the camera was plugged in after the capture started,
+    /// or it came back after an unplug.
+    fn reopen_for_camera_microphone(&self, selected: &str, choice: &MicChoice) {
+        let Ok(run) = self.active_run() else {
+            return;
+        };
+        let running = *run
+            .input_reason
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(running) = running else {
+            return;
+        };
+        if !oosst_core::devices::identity::auto_reopens(
+            MicSelection::parse(Some(selected)),
+            running,
+            choice,
+        ) {
+            return;
+        }
+        let Some(config) = self
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        else {
+            return;
+        };
+        tracing::info!(
+            selection = selected,
+            "Camera microphone connected: opening it in place of the system default"
+        );
+        if let Err(error) = self.start_run(config.clone(), false) {
+            self.link.lost(&config.device_id, &error, None);
         }
     }
 
@@ -1416,6 +1461,9 @@ fn open_native(
     *run.input
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(resolved.to_json());
+    *run.input_reason
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(resolved.reason);
     if let Some(device) = resolved.device {
         config.capture_mut().set_device_id(Some(device));
     }
