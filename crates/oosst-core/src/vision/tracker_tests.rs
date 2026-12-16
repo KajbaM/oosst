@@ -5,7 +5,7 @@
 use super::synth::{render, SynthParams};
 use super::*;
 use crate::geometry::AimTransform;
-use crate::settings::{CalibrationSettings, LensSettings, OrientationSettings, Settings};
+use crate::settings::{CalibrationSettings, OrientationSettings, Settings};
 use proptest::prelude::*;
 use std::cell::RefCell;
 
@@ -700,7 +700,6 @@ fn fr_cal_001_valid_samples_get_calibrated_mm_when_a_transform_is_set() {
     let transform = AimTransform::from_settings(
         &OrientationSettings::default(),
         &CalibrationSettings::default(),
-        &LensSettings::default(),
         640,
         480,
         2.0,

@@ -34,7 +34,6 @@ const LONE_CONFIDENCE: f64 = 0.5;
 /// Per-method centre variances in px² (docs/08 §5).
 const D1_VARIANCE_FLOOR: f64 = 0.01;
 const D3_VARIANCE: f64 = 1.0;
-const D4_VARIANCE: f64 = 0.25;
 /// Lower bound for any variance so a perfect D2 fit cannot take an
 /// infinite weight.
 const MIN_VARIANCE: f64 = 1e-4;
@@ -51,7 +50,7 @@ pub struct MethodResult {
 pub struct FusionOutput {
     /// The fused candidate; its `quality.methods` repeats `methods`.
     pub fused: Option<Candidate>,
-    /// Bitmask of the methods behind `fused` (D1=1, D2=2, D3=4, D4=8).
+    /// Bitmask of the methods behind `fused` (D1=1, D2=2, D3=4).
     pub methods: u8,
     /// Every method that ran, in run order, with all its candidates.
     pub per_method: Vec<MethodResult>,
@@ -69,7 +68,8 @@ pub struct MethodStats {
     /// Total time spent in the method, µs (0 without a clock).
     pub busy_us: u64,
     /// Times the settings asked for the method but no detector for it was
-    /// configured (for example D4); counted, never silent (AGENTS.md A10).
+    /// configured (for example D2 without a D2 detector); counted, never
+    /// silent (AGENTS.md A10).
     pub unavailable: u64,
 }
 
@@ -97,7 +97,6 @@ pub struct FusionStats {
     pub d1: MethodStats,
     pub d2: MethodStats,
     pub d3: MethodStats,
-    pub d4: MethodStats,
 }
 
 impl FusionStats {
@@ -106,7 +105,6 @@ impl FusionStats {
             Method::D1 => &self.d1,
             Method::D2 => &self.d2,
             Method::D3 => &self.d3,
-            Method::D4 => &self.d4,
         }
     }
 
@@ -115,7 +113,6 @@ impl FusionStats {
             Method::D1 => &mut self.d1,
             Method::D2 => &mut self.d2,
             Method::D3 => &mut self.d3,
-            Method::D4 => &mut self.d4,
         }
     }
 }
@@ -271,7 +268,7 @@ impl FusedDetector {
         stats.busy_us += elapsed;
         if out.fused.is_some() {
             stats.fused += 1;
-            for method in [Method::D1, Method::D2, Method::D3, Method::D4] {
+            for method in [Method::D1, Method::D2, Method::D3] {
                 if out.methods & method.bit() != 0 {
                     stats.method_mut(method).used += 1;
                 }
@@ -462,8 +459,6 @@ pub fn method_of(id: DetectorId) -> Method {
         DetectorId::D1 => Method::D1,
         DetectorId::D2 => Method::D2,
         DetectorId::D3 => Method::D3,
-        // remove-could-requirements 2.2: the settings have no D4 since
-        // FR-DET-004 is removed, so no setting selects `Method::D4`.
     }
 }
 
@@ -479,7 +474,6 @@ pub fn variance(c: &Candidate) -> f64 {
             _ => D3_VARIANCE,
         },
         Method::D3 => D3_VARIANCE,
-        Method::D4 => D4_VARIANCE,
     };
     v.max(MIN_VARIANCE)
 }

@@ -85,7 +85,6 @@ fn fr_sim_001_rotation_is_rendered() {
             raw_height_px: height,
             reference_px: None,
             px_per_mm: scenario.px_per_mm,
-            lens: None,
             roll_deg: 0.0,
             zero: AimPosition {
                 x_mm: 0.0,

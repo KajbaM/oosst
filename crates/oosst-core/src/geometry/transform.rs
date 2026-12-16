@@ -3,12 +3,11 @@
 //! The complete formula of docs/10 §4.7:
 //! ```text
 //! (u, v) = orient(u_r, v_r)          // §3
-//! (u, v) = undistort(u, v)  [opt.]   // §4.4
 //! a_cam  = (−(u−u0)/s, (v−v0)/s)     // §4.2–4.3
 //! a      = R(−φ)·a_cam + Z           // §4.5–4.6
 //! ```
 
-use crate::settings::{CalibrationSettings, LensSettings, OrientationSettings};
+use crate::settings::{CalibrationSettings, OrientationSettings};
 use std::fmt;
 
 /// An aim point in nominal mm, +x right, +y up, origin at the 10-ring centre
@@ -26,8 +25,6 @@ pub enum TransformError {
     InvalidScale,
     /// `orientation.rotate` is not one of 0, 90, 180, 270 (docs/10 §3).
     InvalidOrientation,
-    /// `lens.k1` ≠ 0 without a positive, finite `lens.focal_px` (docs/10 §4.4).
-    InvalidLens,
 }
 
 impl fmt::Display for TransformError {
@@ -36,7 +33,6 @@ impl fmt::Display for TransformError {
             Self::InvalidCoordinate => "coordinate, offset or angle is not finite",
             Self::InvalidScale => "scale or frame size is not positive",
             Self::InvalidOrientation => "rotation must be 0, 90, 180 or 270 degrees",
-            Self::InvalidLens => "lens correction needs k1 and a positive focal_px",
         })
     }
 }
@@ -121,36 +117,6 @@ impl Orientation {
     }
 }
 
-/// Single-coefficient radial lens correction (FR-CAL-008, docs/10 §4.4).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LensCorrection {
-    pub k1: f64,
-    pub focal_px: f64,
-}
-
-impl LensCorrection {
-    /// Always `None`: the correction is off. FR-CAL-008 is removed
-    /// (docs/21 §12), so the settings have no `lens.k1` and no
-    /// `lens.focal_px`. The former default `k1 = 0` also gave `None`.
-    pub fn from_settings(_lens: &LensSettings) -> Result<Option<Self>, TransformError> {
-        // remove-could-requirements 2.2: remove this function with
-        // `LensCorrection`.
-        Ok(None)
-    }
-
-    /// Undistorts an oriented point about the distortion centre (cx, cy) with
-    /// one fixed-point step (FR-CAL-008, docs/10 §4.4).
-    pub fn undistort(self, u: f64, v: f64, cx: f64, cy: f64) -> (f64, f64) {
-        let xn = (u - cx) / self.focal_px;
-        let yn = (v - cy) / self.focal_px;
-        let factor = 1.0 + self.k1 * (xn * xn + yn * yn);
-        (
-            cx + xn / factor * self.focal_px,
-            cy + yn / factor * self.focal_px,
-        )
-    }
-}
-
 /// Raw aim in the camera frame, `a_cam = (−(u−u0)/s, (v−v0)/s)`
 /// (FR-CAL-001, docs/10 §4.3).
 pub fn camera_aim(u: f64, v: f64, u0: f64, v0: f64, px_per_mm: f64) -> AimPosition {
@@ -195,7 +161,6 @@ pub struct AimTransform {
     pub reference_px: Option<[f64; 2]>,
     /// Scale s in px per nominal mm, already resolved from the scale mode.
     pub px_per_mm: f64,
-    pub lens: Option<LensCorrection>,
     pub roll_deg: f64,
     pub zero: AimPosition,
 }
@@ -206,7 +171,6 @@ impl AimTransform {
     pub fn from_settings(
         orientation: &OrientationSettings,
         calibration: &CalibrationSettings,
-        lens: &LensSettings,
         raw_width_px: u32,
         raw_height_px: u32,
         px_per_mm: f64,
@@ -217,7 +181,6 @@ impl AimTransform {
             raw_height_px,
             reference_px: calibration.reference_px,
             px_per_mm,
-            lens: LensCorrection::from_settings(lens)?,
             roll_deg: calibration.roll_deg,
             zero: AimPosition {
                 x_mm: calibration.zero_mm[0],
@@ -269,10 +232,6 @@ impl AimTransform {
             .orientation
             .apply(u_r, v_r, self.raw_width_px, self.raw_height_px);
         let (cx, cy) = self.oriented_centre();
-        let (u, v) = match self.lens {
-            Some(lens) => lens.undistort(u, v, cx, cy),
-            None => (u, v),
-        };
         let [u0, v0] = self.reference_px.unwrap_or([cx, cy]);
         let a_cam = camera_aim(u, v, u0, v0, self.px_per_mm);
         Ok(apply_zero(apply_roll(a_cam, self.roll_deg), self.zero))
@@ -281,7 +240,6 @@ impl AimTransform {
     /// Inverse of [`AimTransform::raw_to_aim`]: the raw pixel whose
     /// detection gives the aim point `aim`. For (0, 0) this is the
     /// calibrated centre, p0 adjusted for Z (FR-CAL-001, docs/08 §8.2).
-    /// The lens step is inverted with fixed-point steps.
     pub fn aim_to_raw(&self, aim: AimPosition) -> Result<(f64, f64), TransformError> {
         if !aim.x_mm.is_finite() || !aim.y_mm.is_finite() {
             return Err(TransformError::InvalidCoordinate);
@@ -296,19 +254,10 @@ impl AimTransform {
         );
         let (cx, cy) = self.oriented_centre();
         let [u0, v0] = self.reference_px.unwrap_or([cx, cy]);
-        let (mut u, mut v) = (
+        let (u, v) = (
             u0 - a_cam.x_mm * self.px_per_mm,
             v0 + a_cam.y_mm * self.px_per_mm,
         );
-        if let Some(lens) = self.lens {
-            let (xu, yu) = ((u - cx) / lens.focal_px, (v - cy) / lens.focal_px);
-            let (mut xn, mut yn) = (xu, yu);
-            for _ in 0..50 {
-                let factor = 1.0 + lens.k1 * (xn * xn + yn * yn);
-                (xn, yn) = (xu * factor, yu * factor);
-            }
-            (u, v) = (cx + xn * lens.focal_px, cy + yn * lens.focal_px);
-        }
         Ok(self
             .orientation
             .invert(u, v, self.raw_width_px, self.raw_height_px))
@@ -316,7 +265,7 @@ impl AimTransform {
 }
 
 /// Converts a detected target centre to nominal aim coordinates with no
-/// orientation, lens or roll (FR-CAL-001, docs/10 §4.3, §4.6).
+/// orientation or roll (FR-CAL-001, docs/10 §4.3, §4.6).
 pub fn camera_to_aim(
     u_px: f64,
     v_px: f64,
@@ -335,7 +284,6 @@ pub fn camera_to_aim(
         raw_height_px: height_px,
         reference_px: None,
         px_per_mm,
-        lens: None,
         roll_deg: 0.0,
         zero: AimPosition {
             x_mm: zero_x_mm,

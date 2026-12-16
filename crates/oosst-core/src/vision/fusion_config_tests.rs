@@ -77,7 +77,7 @@ fn ran(out: &FusionOutput) -> Vec<Method> {
     out.per_method.iter().map(|m| m.method).collect()
 }
 
-const ALL: [Method; 4] = [Method::D1, Method::D2, Method::D3, Method::D4];
+const ALL: [Method; 3] = [Method::D1, Method::D2, Method::D3];
 
 #[test]
 fn fr_det_005_old_documents_default_to_the_full_cascade() {
@@ -282,8 +282,7 @@ fn fr_det_005_unavailable_methods_are_counted_not_silent() {
     let image = blank();
     let frame = image.frame();
     let mut s = settings(Fusion::Single);
-    // The settings have no D4 since FR-DET-004 is removed: a set without
-    // D3 makes the selected method unavailable.
+    // A set without a D3 detector makes the selected method unavailable.
     s.primary = DetectorId::D3;
     let fused = FusedDetector::new(s, vec![fixed(Method::D1, vec![])]);
     assert!(!fused.has(Method::D3) && fused.has(Method::D1));

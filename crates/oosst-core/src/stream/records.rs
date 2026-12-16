@@ -40,7 +40,8 @@ pub struct AimRecord {
     pub r_px_x32: u16,
     /// Confidence × 255 (see [`AimRecord::quantize_confidence`]).
     pub conf_x255: u8,
-    /// Detector bitmask: D1=1, D2=2, D3=4, D4=8.
+    /// Detector bitmask: D1=1, D2=2, D3=4. Bit 8 is reserved: the removed
+    /// D4 detector (FR-DET-004) had it.
     pub methods: u8,
     /// Flag bits (docs/08 §8.1).
     pub flags: u16,
