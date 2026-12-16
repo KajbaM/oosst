@@ -151,13 +151,13 @@ Requirements marked `FR-PAR-*` are listed in §10 of this document. All requirem
 | FR-PAR-014 | Shift what-if per session: `shot.delay_us` adjustable after the fact, with recompute and audit. | S | M8 | 09 §6.1 |
 | FR-PAR-015 | PDF report with selectable sections: all shots on one target, general info, series with shot details, each graph. | S | M8 | 13 §8 |
 | FR-PAR-019 | Station **lane / firing-point** name and number, shown in the UI and stored with sessions (prepares for multi-station). | S | M7 | 14 §7 |
-| FR-PAR-020 | *Experimental:* composite Hold / Aim / Trigger-control scores: `score_hold`, `score_aim`, `score_trigger`, with the formulas in `11` §3.2. | C | M8 | 11 §3.2 |
+| FR-PAR-020 | *Removed 2026-12-15 (docs/21 §12):* composite Hold / Aim / Trigger-control scores. | — | — | — |
 
 ## 11. Ideas adopted from comparable products
 
 | Product category | Idea | OOSST |
 |---|---|---|
-| Optical trainers with a triggering score | Hold / Aim / Trigger-control decomposition; triggering-quality score | FR-PAR-020, `release_quality` (`11` §3.2) |
+| Optical trainers with a triggering score | Hold / Aim / Trigger-control decomposition; triggering-quality score | `release_quality` (`11` §3.2) |
 | Trainers with trigger-force and heart-rate sensors | Trigger force and heart rate on the same timeline as the trace | `18` (M11, M13) |
 | IMU-only motion trainers | Pure-IMU motion analysis (no target ground truth). OOSST's camera gives the true aim point; an IMU is a complement for recoil, cant and tremor. | `18` gun IMU (M13) |
 | Breathing-analysis tools | Breathing inferred from motion | Future analyzer on IMU or H10 accelerometer (`18` §4) |

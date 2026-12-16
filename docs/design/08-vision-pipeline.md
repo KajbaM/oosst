@@ -65,7 +65,7 @@ Candidate { u, v, r, confidence ∈ [0,1], method, quality: { circularity?, resi
 
 `hints` carries `r_expected` (from the locked scale and R_ref), the predicted centre, and the threshold state.
 
-Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **D4** is optional.
+Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. A fourth detector (D4, a disc template) was removed on 2026-12-15 (FR-DET-004, docs/21 §12).
 
 ### 4.1 D1 — Threshold blob with weighted moments (fast; default primary)
 1. **Threshold value T** (`d1.threshold_mode`):
@@ -124,21 +124,15 @@ Methods **D1** and **D2** are mandatory. **D3** is mandatory for acquisition. **
   1. As the acquisition fallback when D1 finds no candidate.
   2. Optionally as a validator in `consensus` fusion.
 
-### 4.4 D4 — Normalised cross-correlation with a disc template (optional)
-- Template: an anti-aliased dark disc of radius r_expected on a light background, with an annulus margin of 0.5r.
-- Computed on the ROI (downscaled if r_expected > 60 px), using FFT or integral-image NCC.
-- The sub-pixel peak comes from a 2D quadratic fit on the 3×3 neighbourhood.
-- Robust to blur and noise. It is slower and needs a known scale.
-
 ## 5. Fusion
 
 `detector.fusion` selects how the methods combine. Every output sample records a **method bitmask** and the per-method results, for the debug view. The fused detector also counts, per method, how often it ran, found a candidate and contributed to the output, and its mean time per run (timed with a clock injected by the station; the core reads no clock). The station shows these in Settings → Detection methods so the accuracy/CPU trade-off of a choice is visible.
 
 | Strategy | Behaviour |
 |---|---|
-| `single` | Run only `detector.primary` (D1, D2, D3 or D4). D2 alone uses the previous result or the prediction as its initial estimate. |
+| `single` | Run only `detector.primary` (D1, D2 or D3). D2 alone uses the previous result or the prediction as its initial estimate. |
 | `cascade` (**default**) | D1 (or D3 if D1 fails) gives the initial estimate. D2 refines it. Output is the D2 centre if D2 is valid; otherwise the D1 centre with reduced confidence. Each stage can be switched off to save CPU: `detector.cascade_fallback` = false never runs D3 (no detection when D1 finds nothing); `detector.cascade_refine` = false skips D2 and outputs the initial estimate at its own confidence (D1 precision only). |
-| `consensus` | Run the configured set, for example {D1, D2, D3}. Compute the median centre. Discard candidates farther than τ = max(1.5 px, 0.03·r) from it. Output is the inverse-variance weighted mean of the remaining candidates. Variances: D1 σ² = (0.5/√(2πr))² + 0.01; D2 σ² = residual²/inliers; D3 σ² = 1.0; D4 σ² = 0.25 (all px²). If fewer than 2 candidates agree, the output confidence is halved. |
+| `consensus` | Run the configured set, for example {D1, D2, D3}. Compute the median centre. Discard candidates farther than τ = max(1.5 px, 0.03·r) from it. Output is the inverse-variance weighted mean of the remaining candidates. Variances: D1 σ² = (0.5/√(2πr))² + 0.01; D2 σ² = residual²/inliers; D3 σ² = 1.0 (all px²). If fewer than 2 candidates agree, the output confidence is halved. |
 
 **Candidate selection when several blobs qualify** (for example target numbers, a frame holder or shadows):
 
@@ -232,7 +226,7 @@ AimSample {
   x_mm, y_mm: f32      // calibrated aim point (nominal mm), NaN if not valid
   u_px, v_px, r_px: f32// fused raw detection in raw-image coords (pre-orientation)
   conf: u8             // confidence × 255
-  methods: u8          // bitmask D1=1, D2=2, D3=4, D4=8
+  methods: u8          // bitmask D1=1, D2=2, D3=4; 8 is reserved (removed D4)
   flags: u16           // bit table below
   calib_ver: u32       // calibration version id (stored per chunk, not per sample)
 }

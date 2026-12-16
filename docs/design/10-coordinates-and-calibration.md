@@ -93,14 +93,6 @@ a_cam.y = +(v − v0) / s
 
 Sign check: if the gun turns right, the target appears further left (u decreases), so a_cam.x increases. If the gun turns up, the target appears lower (v increases), so a_cam.y increases. ✔
 
-### 4.4 Optional lens distortion correction (advanced, default off)
-If `lens.k1` ≠ 0, the detected centre is undistorted before §4.3. The image centre is the distortion centre, and the radial model is normalised by f_px = `lens.focal_px`:
-```
-xn = (u − cx)/f_px, yn = (v − cy)/f_px, r² = xn² + yn²
-xu = xn / (1 + k1·r²), yu = yn / (1 + k1·r²)   (single fixed-point iteration is sufficient)
-u_corr = cx + xu·f_px, v_corr = cy + yu·f_px
-```
-
 ### 4.5 Roll correction
 The camera may be rotated around its optical axis by a small angle φ relative to the gun's vertical axis. This is the **camera roll**, not the shooter's cant.
 
@@ -300,7 +292,7 @@ A **calibration profile** belongs to an *equipment profile* (gun + camera + moun
 | `roll_deg` | φ |
 | `zero_mm` | Z |
 | `av_offset_us` | A/V offset (see `09-shot-detection-and-av-sync.md`) |
-| `lens` | optional: focal_mm, pixel_pitch_mm, k1, focal_px |
+| `lens` | optional: focal_mm, pixel_pitch_mm |
 | `reference_px` | p0 (default image centre) |
 | `history[]` | previous versions with timestamps and reasons |
 

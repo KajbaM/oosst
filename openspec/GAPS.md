@@ -30,7 +30,7 @@ These items have no change yet.
 - A9, FR-DATA-003: `aim.v1` storage writes only valid trace points. Store one record per processed frame, with the reject flags (docs/16 §5). Raw pixels of the stored samples are kept since `calibration-versions` group 4.
 - FR-REP-002: in History, a selected shot can show the replay slider at the start with the shot not visible. The owner saw it with the "series" shot scope on 2026-11-16, with auto-replay off. The cause is not known. Related: a promoted shot of a session before `fix-trace-rearm-and-history-scroll` loads the trace of the previous shot, which ends before the shot time.
 - FR-EXT-002, docs/18 §2: the `SourceAdapter` trait has discover, status, controls and stream descriptors only. Capture open, start and stop stay in the camera pipeline and `AudioService`. Move them behind the trait with a non-blocking stream sink, so adapters are the only way data enters the station.
-- FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `calibration.hole_detection.*` (M10), `calibration.reference_px`, `calibration.scale_ema_alpha`, `d4.enabled` (FR-DET-004), `lens.k1` and `lens.focal_px` (FR-CAL-008) and `network.https` (FR-NET-007). Each one waits for an owner decision or a later feature (checked 2026-12-10).
+- FR-SET-001, A10: the settings coverage test (`web/src/settingsCoverage.test.ts`) exempts these keys with the kind `gap`, because no part of the product uses a changed value yet: `calibration.hole_detection.*` (M10), `calibration.reference_px` and `calibration.scale_ema_alpha`. Each one waits for an owner decision or a later feature (checked 2026-12-10).
 - A3: the Camera page keeps the device, the mode and the driver controls in the camera store of the equipment profile, not in the `camera.*` schema keys. The coverage test exempts these keys with the kind `flow`.
 - Live trace metrics: the web client (`oosst_core::live` through WASM) uses the control time of `analysis.preferences` and the schema defaults of the other `metrics.*` values. Shot rows, History and recompute use the session settings (`m8-metric-params`). A later change must give the client the session metric settings.
 - The kept samples of a shot follow the `metrics.control_time_ms` at the shot time. After a larger `control_time_ms` in a running session, the patch of earlier shots uses the shorter window. A recompute of the stored session gives the exact values.
@@ -48,7 +48,6 @@ Found on 2026-12-03 when the user metrics reference (`docs/user/use/metrics-refe
 - S1: `docs/design/01` says that S1 uses the control time. §2 and the code use a fixed 1000 ms.
 - DA: the label "Distance to centre" and its help text do not change with the DA centre setting (AAP to shot, MPI to shot).
 - UI names: three values have two names each: "Elliptical factor (traces)" and "Elliptical factor (trace)", "Stability of aiming" and "Aim stability", "Accuracy of aiming" and "Aim accuracy". The Live S2 tooltip always says "last 250 ms".
-- §3.2 lists `score_hold`, `score_aim` and `score_trigger` (FR-PAR-020). They are in `could-requirements-backlog` and not implemented; the user reference leaves them out.
 
 ## Requirements that the build does not meet or test yet
 

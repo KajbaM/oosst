@@ -33,7 +33,7 @@ This folder is the narrative specification of OOSST. Everything learned from fiv
 | 04, 05 | Functional and non-functional requirements | Removed on 2026-12-15 (`repo-cleanup`). The requirements are in `openspec/specs/`. The frozen tables of 2026-11-09 are in git history at commit `a411423`, folder `docs/archive/`. |
 | 06 | [Hardware and physical setup](06-hardware-and-physical-setup.md) | Camera, lens/FOV maths, mounting, target printing and heights, lighting, mic, PC |
 | 07 | [Targets and scoring](07-targets-and-scoring.md) | Official ISSF target tables, scoring algorithm (integer/decimal/X), test vectors |
-| 08 | [Vision pipeline](08-vision-pipeline.md) | Capture contract, detectors D1–D4, fusion, gating (no spikes or gaps), episodes |
+| 08 | [Vision pipeline](08-vision-pipeline.md) | Capture contract, detectors D1–D3, fusion, gating (no spikes or gaps), episodes |
 | 09 | [Shot detection and A/V sync](09-shot-detection-and-av-sync.md) | Audio onset, neighbour and handling-noise rejection, tap-test sync, shot position |
 | 10 | [Coordinates and calibration](10-coordinates-and-calibration.md) | Frames, transforms, scale, roll, zeroing methods, calibration versions |
 | 11 | [Metrics and analytics](11-metrics-and-analytics.md) | Classic metrics (T, 10.0, 10a0, S1, S2, DA, …), group statistics, correlations |

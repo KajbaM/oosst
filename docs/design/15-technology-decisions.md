@@ -117,7 +117,7 @@ A single **SQLite** database in WAL mode (`rusqlite`, bundled SQLite) holds ever
 ## ADR-006 — Computer vision implemented in the core (no OpenCV runtime dependency)
 
 ### Decision
-Detectors D1–D4, morphology, connected components, moments, circle fits and Hough are implemented in Rust in `oosst-core::vision`, with SIMD-friendly loops (auto-vectorisation and `wasm32` SIMD).
+Detectors D1–D3, morphology, connected components, moments, circle fits and Hough are implemented in Rust in `oosst-core::vision`, with SIMD-friendly loops (auto-vectorisation and `wasm32` SIMD).
 
 ### Rationale
 - Small, deterministic, identical on native and WASM. No 10 MB `opencv.js`. No OpenCV build pain on Windows.
@@ -241,7 +241,7 @@ Shared-core group analysis and explicitly raw/time-weighted per-shot measurement
 | A test flag that treats loopback as remote | Rejected: a flag like this can weaken the owner rule in a release build. Tests that need another role use a test-only seam that exists only in the test build. |
 | User accounts with passwords | Rejected: out of scope for v1 (docs/00). |
 | Tokens stored in clear text | Rejected: a copy of the library would give access. |
-| Mandatory HTTPS | Rejected for v1 (Q-NET-1). FR-NET-007 adds optional HTTPS in M9. |
+| Mandatory HTTPS | Rejected for v1 (Q-NET-1). The optional HTTPS of FR-NET-007 was removed on 2026-12-15 (docs/21 §12). |
 
 **Consequences:**
 - The UI hides controls from `welcome.data.permissions`. The station refuses the command also when a client sends it without the UI.
