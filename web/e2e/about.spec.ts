@@ -34,3 +34,41 @@ test('FR-SET-010 FR-DATA-008 about, licence and the diagnostics bundle', async (
   expect(bundle.schema).toBe('oosst.diagnostics_bundle.v1');
   expect(bundle.about.license).toBe('AGPL-3.0-or-later');
 });
+
+/**
+ * FR-SET-010: the value column of the Station card has its width also with
+ * a permission hint. Before, the hint was an item of the list grid, and each
+ * value showed one character for each line.
+ */
+test('FR-SET-010 the Station card shows each value on one line at 1280×800', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/api/v1/diagnostics', async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { station: Record<string, unknown> };
+    json.station.permissions = {
+      video: false,
+      audio: false,
+      missing: ['video', 'audio'],
+      hint: 'Give the user access to /dev/video0 and to the sound device, then start the station again.',
+    };
+    await route.fulfill({ response, json });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Diagnostics' }).click();
+  const station = page.getByRole('region', { name: 'Station diagnostics' });
+  await expect(station.getByTestId('permission-hint')).toBeVisible();
+  const values = await station.locator('dd').evaluateAll((items) =>
+    items.map((item) => {
+      const box = item.getBoundingClientRect();
+      const line = parseFloat(getComputedStyle(item).lineHeight);
+      return { text: item.textContent ?? '', width: box.width, lines: Math.round(box.height / line) };
+    }),
+  );
+  expect(values.length).toBeGreaterThan(0);
+  for (const value of values) {
+    expect(value.width, value.text).toBeGreaterThan(100);
+    expect(value.lines, value.text).toBe(1);
+  }
+  // The versions show in About only.
+  await expect(station.locator('dt', { hasText: 'Version' })).toHaveCount(0);
+});

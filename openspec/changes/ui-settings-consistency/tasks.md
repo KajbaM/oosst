@@ -8,7 +8,7 @@
 ## 2. Pages
 
 - [x] 2.1 Remove the zero and the scale lock from the Camera page. Fix the sizes and the button styles of the review. Verify: screenshots before and after at 1280×800 and 820×1180, and the clipped-text check.
-- [ ] 2.2 Diagnostics: fix the value column of the Station card, and show the version only in About.
+- [x] 2.2 Diagnostics: fix the value column of the Station card, and show the version only in About.
 - [ ] 2.3 Write the test first: a device node with an ACL entry for the user gives no group hint. Then change the permission check.
 
 ## 3. Close

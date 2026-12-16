@@ -16,6 +16,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 
 ### Fixed
 
+- Diagnostics (FR-SET-010): the values of the Station card show on one line. Before, a permission warning took the label column of the card, and each value showed one character for each line. The version shows only in About, not also in the Station card.
 - Microphone selection "Automatic" (FR-CAP-009): when the camera comes back after an unplug, or when you select the camera after the capture started, the station opens the camera microphone within 2 s. Before, the station kept the microphone of the computer, which also hears other shooters.
 - AppImage (NFR-INST-007): the AppDir has the PNG icon `oosst.png`, so `appimagetool` makes a valid `.DirIcon`. Before, the 0.8.5 build warned that `.DirIcon` is not valid, and a future `appimagetool` refuses to build such an AppImage.
 

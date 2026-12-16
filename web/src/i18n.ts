@@ -2513,8 +2513,6 @@ const en = {
   'diagnostics.showingLastSnapshot': 'The page shows the last snapshot. Error: {error}',
   'diagnostics.loadingDiagnostics': 'Loading diagnostics…',
   'diagnostics.station': 'Station',
-  'diagnostics.version': 'Version',
-  'diagnostics.core': 'Core',
   'diagnostics.build': 'Build',
   'diagnostics.platform': 'Platform',
   'diagnostics.permissionHint': 'The camera or the microphone may be blocked: {hint}',

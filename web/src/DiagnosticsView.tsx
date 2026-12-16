@@ -48,14 +48,20 @@ function Badge({ assessment }: { assessment: Assessment }) {
   );
 }
 
+/**
+ * One card of the view. The list holds only `dt` and `dd` pairs, so that the
+ * value column keeps its width; a warning goes below the list (FR-SET-010).
+ */
 function Section({
   title,
   assessment,
   children,
+  warning,
 }: {
   title: string;
   assessment: Assessment;
   children: ReactNode;
+  warning?: ReactNode;
 }) {
   return (
     <section className="diag-section" aria-label={t('diagnostics.sectionLabel', { title })}>
@@ -65,6 +71,7 @@ function Section({
       </header>
       {assessment.health !== 'ok' && <p className="diag-note">{assessment.note}</p>}
       <dl>{children}</dl>
+      {warning}
     </section>
   );
 }
@@ -175,17 +182,18 @@ export default function DiagnosticsView({
           <Section
             title={t('diagnostics.station')}
             assessment={stationHealth(doc, browser.wasm_core_version)}
+            warning={
+              doc.station.permissions?.hint && (
+                <p className="settings-warning" role="alert" data-testid="permission-hint">
+                  {t('diagnostics.permissionHint', { hint: doc.station.permissions.hint })}
+                </p>
+              )
+            }
           >
-            <Row label={t('diagnostics.version')} value={doc.station.version} />
-            <Row label={t('diagnostics.core')} value={doc.station.core_version} />
+            {/* The versions are in About only. */}
             <Row label={t('diagnostics.build')} value={doc.station.build_profile} />
             <Row label={t('diagnostics.platform')} value={`${doc.station.os} / ${doc.station.arch}`} />
             <Row label={t('diagnostics.uptime')} value={formatDuration(doc.station.uptime_s)} />
-            {doc.station.permissions?.hint && (
-              <p className="settings-warning" role="alert" data-testid="permission-hint">
-                {t('diagnostics.permissionHint', { hint: doc.station.permissions.hint })}
-              </p>
-            )}
           </Section>
 
           <Section title={t('diagnostics.session')} assessment={sessionHealth(doc)}>

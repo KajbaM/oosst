@@ -17,7 +17,7 @@ Each section has a mark at the right. Put the mouse pointer on the mark to see t
 
 | Section | What it shows |
 |---|---|
-| **Station** | The **Version** and the **Core** version of OOSST, the **Platform** and the **Uptime**. On Linux, a warning shows when your user cannot use the camera or the microphone. The warning gives the command that fixes it. |
+| **Station** | The **Build**, the **Platform** and the **Uptime**. The versions are in **About**. On Linux, a warning shows when your user cannot use the camera or the microphone. The warning gives the command that fixes it. |
 | **Session** | The **Status** and the **Input** of the session, the number of **Shots**, and the state of the recording. |
 | **Live stream** | The number of connected browsers and tablets (**Clients**), the sent messages, and the messages that a slow connection lost (**Lag events**, **Gaps sent**). Each connected browser or tablet has a row with its delay (latency p50 / p95 in ms) and its frame rate. |
 | **Camera** | The selected **Device**, the frame rates (**FPS cap / vis / prev**: camera, tracking and preview), and the lost frames (**Pipeline drops**, **Driver gaps**, **Decode errors**). |
