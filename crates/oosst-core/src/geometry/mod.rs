@@ -154,14 +154,6 @@ mod tests {
             LensCorrection::from_settings(&LensSettings::default()),
             Ok(None)
         );
-        let bad = LensSettings {
-            k1: 0.1,
-            ..LensSettings::default()
-        };
-        assert_eq!(
-            LensCorrection::from_settings(&bad),
-            Err(TransformError::InvalidLens)
-        );
         let lens = LensCorrection {
             k1: 0.1,
             focal_px: 100.0,

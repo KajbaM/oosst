@@ -129,21 +129,13 @@ pub struct LensCorrection {
 }
 
 impl LensCorrection {
-    /// `None` when `lens.k1` is 0 (correction off, the default). Implements
-    /// FR-CAL-008 (docs/10 §4.4).
-    pub fn from_settings(lens: &LensSettings) -> Result<Option<Self>, TransformError> {
-        if lens.k1 == 0.0 {
-            return Ok(None);
-        }
-        match lens.focal_px {
-            Some(focal_px) if lens.k1.is_finite() && focal_px.is_finite() && focal_px > 0.0 => {
-                Ok(Some(Self {
-                    k1: lens.k1,
-                    focal_px,
-                }))
-            }
-            _ => Err(TransformError::InvalidLens),
-        }
+    /// Always `None`: the correction is off. FR-CAL-008 is removed
+    /// (docs/21 §12), so the settings have no `lens.k1` and no
+    /// `lens.focal_px`. The former default `k1 = 0` also gave `None`.
+    pub fn from_settings(_lens: &LensSettings) -> Result<Option<Self>, TransformError> {
+        // remove-could-requirements 2.2: remove this function with
+        // `LensCorrection`.
+        Ok(None)
     }
 
     /// Undistorts an oriented point about the distortion centre (cx, cy) with

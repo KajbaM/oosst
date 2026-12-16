@@ -2456,8 +2456,6 @@ const en = {
     'Most precise. Fits a circle to the disc edge to a fraction of a pixel, with moderate CPU. It refines a known position only and cannot find the target alone.',
   'detection.slowestButMostRobust':
     'Slowest. Finds circle centres from the edges and needs no threshold, so it works in uneven light. Its precision is lower.',
-  'detection.d4TemplateMatch': 'D4 · template match',
-  'detection.notAvailableBuild': 'Not available in this build.',
   'unit.usValue': '{value} µs',
   'detection.singleLabel': 'single {primary}',
   'detection.consensusLabel': 'consensus {consensus_set}',

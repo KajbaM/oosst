@@ -462,7 +462,8 @@ pub fn method_of(id: DetectorId) -> Method {
         DetectorId::D1 => Method::D1,
         DetectorId::D2 => Method::D2,
         DetectorId::D3 => Method::D3,
-        DetectorId::D4 => Method::D4,
+        // remove-could-requirements 2.2: the settings have no D4 since
+        // FR-DET-004 is removed, so no setting selects `Method::D4`.
     }
 }
 

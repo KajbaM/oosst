@@ -282,12 +282,14 @@ fn fr_det_005_unavailable_methods_are_counted_not_silent() {
     let image = blank();
     let frame = image.frame();
     let mut s = settings(Fusion::Single);
-    s.primary = DetectorId::D4;
-    let fused = FusedDetector::new(s, real_set());
-    assert!(!fused.has(Method::D4) && fused.has(Method::D1));
+    // The settings have no D4 since FR-DET-004 is removed: a set without
+    // D3 makes the selected method unavailable.
+    s.primary = DetectorId::D3;
+    let fused = FusedDetector::new(s, vec![fixed(Method::D1, vec![])]);
+    assert!(!fused.has(Method::D3) && fused.has(Method::D1));
     let out = fused.run(&frame, &frame.full_roi(), &Hints::default());
     assert_eq!((out.fused, out.per_method.len()), (None, 0));
-    assert_eq!(fused.stats().d4.unavailable, 1);
+    assert_eq!(fused.stats().d3.unavailable, 1);
     // A cascade without a D2 detector counts the missing refinement.
     let d1 = candidate(Method::D1, 10.0, 11.0, 5.0, 0.9);
     let no_d2 = FusedDetector::new(settings(Fusion::Cascade), vec![fixed(Method::D1, vec![d1])]);

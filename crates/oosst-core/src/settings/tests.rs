@@ -561,3 +561,111 @@ fn fr_ui_008_a_group_has_no_level() {
         );
     }
 }
+
+/// `remove-could-requirements` (docs/21 §12, 2026-12-15): FR-CAL-008,
+/// FR-DET-004 and FR-NET-007 are removed. A stored document with
+/// `lens.k1`, `lens.focal_px`, `d4.enabled` or `network.https` loads after
+/// `strip_retired`, which returns each removed key with its value (A10,
+/// A12). The schema no longer lists the keys.
+#[test]
+fn fr_set_001_fr_cal_008_fr_det_004_fr_net_007_removed_keys_are_stripped() {
+    let mut document = json!({
+        "lens": {"focal_mm": 8.0, "k1": -0.02, "focal_px": 800.0},
+        "d4": {"enabled": true},
+        "network": {"https": true, "mdns": false},
+        "kf": {"q": 40.0}
+    });
+    let removed = strip_retired(&mut document);
+    assert_eq!(
+        removed,
+        vec![
+            ("lens.k1".to_owned(), json!(-0.02)),
+            ("lens.focal_px".to_owned(), json!(800.0)),
+            ("d4.enabled".to_owned(), json!(true)),
+            ("network.https".to_owned(), json!(true)),
+        ]
+    );
+    // The empty `d4` group is removed too: the schema has no `d4` group.
+    assert_eq!(
+        document,
+        json!({"lens": {"focal_mm": 8.0}, "network": {"mdns": false}, "kf": {"q": 40.0}})
+    );
+    let settings = Settings::default().apply_patch(&document).expect("valid");
+    assert_eq!(settings.lens.focal_mm, Some(8.0));
+    assert!(!settings.network.mdns);
+    let schema = Settings::schema();
+    for key in ["lens.k1", "lens.focal_px", "d4.enabled", "network.https"] {
+        assert!(Settings::leaf_schema(key).is_none(), "{key}");
+        assert!(
+            !Settings::leaves().iter().any(|leaf| leaf.key == key),
+            "{key}"
+        );
+    }
+    assert!(schema["$defs"].get("D4Settings").is_none());
+    // A `d4` group with a key that is not retired stays and is refused.
+    let mut unknown = json!({"d4": {"enabled": false, "other": 1}});
+    assert_eq!(strip_retired(&mut unknown).len(), 1);
+    assert_eq!(unknown, json!({"d4": {"other": 1}}));
+    assert!(Settings::default().apply_patch(&unknown).is_err());
+    // Without the strip, each key is refused (deny_unknown_fields).
+    for unstripped in [
+        json!({"lens": {"k1": 0.0}}),
+        json!({"lens": {"focal_px": 800.0}}),
+        json!({"d4": {"enabled": false}}),
+        json!({"network": {"https": false}}),
+    ] {
+        assert!(
+            Settings::default().apply_patch(&unstripped).is_err(),
+            "{unstripped}"
+        );
+    }
+}
+
+/// FR-DET-004 is removed (docs/21 §12). A stored `detector.primary` of
+/// `D4` becomes the schema default of `detector.primary` (`D1`), and `D4`
+/// leaves `detector.consensus_set`; an empty set becomes the schema
+/// default. `migrate_retired_values` returns each change (A10, A12).
+#[test]
+fn fr_set_001_fr_det_004_d4_detector_value_becomes_the_default() {
+    let defaults = DetectorSettings::default();
+    let mut document = json!({
+        "detector": {"fusion": "single", "primary": "D4", "consensus_set": ["D1", "D4"]}
+    });
+    let migrated = migrate_retired_values(&mut document);
+    assert_eq!(
+        migrated,
+        vec![
+            ("detector.primary".to_owned(), json!("D4"), json!("D1")),
+            (
+                "detector.consensus_set".to_owned(),
+                json!(["D1", "D4"]),
+                json!(["D1"])
+            ),
+        ]
+    );
+    let settings = Settings::default().apply_patch(&document).expect("valid");
+    assert_eq!(settings.detector.primary, defaults.primary);
+    assert_eq!(settings.detector.consensus_set, [DetectorId::D1].into());
+    // A set with only D4 becomes the default set.
+    let mut only_d4 = json!({"detector": {"consensus_set": ["D4"]}});
+    let migrated = migrate_retired_values(&mut only_d4);
+    assert_eq!(migrated.len(), 1);
+    assert_eq!(migrated[0].2, json!(["D1", "D2", "D3"]));
+    let settings = Settings::default().apply_patch(&only_d4).expect("valid");
+    assert_eq!(settings.detector.consensus_set, defaults.consensus_set);
+    // Other values do not change.
+    let mut plain = json!({"detector": {"primary": "D3", "consensus_set": ["D2", "D3"]}});
+    let before = plain.clone();
+    assert!(migrate_retired_values(&mut plain).is_empty());
+    assert_eq!(plain, before);
+    assert!(migrate_retired_values(&mut json!(null)).is_empty());
+    // The schema has no D4, and a patch with D4 is refused.
+    assert!(
+        !serde_json::to_string(&Settings::leaf_schema("detector.primary"))
+            .expect("json")
+            .contains("D4")
+    );
+    assert!(Settings::default()
+        .apply_patch(&json!({"detector": {"primary": "D4"}}))
+        .is_err());
+}

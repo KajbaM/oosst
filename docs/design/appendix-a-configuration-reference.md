@@ -26,7 +26,6 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `station.data_dir` | path | OS default (`16` §2) | | App | R |
 | `station.portable` | bool | false | | App | R |
 | `network.lan_enabled` | bool | false | | App | R |
-| `network.https` | bool | false | | App | R |
 | `network.mdns` | bool | true (when LAN is enabled) | | App | R |
 | `network.pairing_ttl_s` | int | 300 | 60–1800 | App | L |
 | `network.qr_host` | string | null (first LAN address of the rank order) | IPv4 address or LAN host name, without a port | App | L |
@@ -67,15 +66,14 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `calibration.hole_detection.lambda` | number | 0.5 | 0.1–1 | Equip | L |
 | `calibration.hole_detection.k` | int | 3 | 1–10 | Equip | L |
 | `lens.focal_mm` / `lens.pixel_pitch_mm` | number? | null | | Equip | L |
-| `lens.k1` / `lens.focal_px` | number | 0 / null | | Calib | L |
 
 ## Detection (`08-vision-pipeline.md`)
 
 | Key | Type | Default | Range / values | Scope | Apply |
 |---|---|---|---|---|---|
 | `detector.fusion` | enum | `cascade` | single, cascade, consensus | Equip | L |
-| `detector.primary` | enum | `D1` | D1, D2, D3, D4 | Equip | L |
-| `detector.consensus_set` | set | {D1, D2, D3} | at least one of D1–D4 | Equip | L |
+| `detector.primary` | enum | `D1` | D1, D2, D3 | Equip | L |
+| `detector.consensus_set` | set | {D1, D2, D3} | at least one of D1–D3 | Equip | L |
 | `detector.cascade_refine` | bool | true | `cascade`: D2 refines the initial estimate; off = initial estimate at full confidence | Equip | L |
 | `detector.cascade_fallback` | bool | true | `cascade`: D3 runs when D1 finds nothing; off = no D3 | Equip | L |
 | `d1.threshold_mode` | enum | `otsu` | fixed, otsu, adaptive | Equip | L |
@@ -95,7 +93,6 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `d3.min_gradient` | number | 20 | 1–255 | Equip | L |
 | `d3.max_peaks` | int | 5 | 1–20 | Equip | L |
 | `d3.min_contrast` | int | 25 | 0–255 | Equip | L |
-| `d4.enabled` | bool | false | | Equip | L |
 | `gate.min_confidence` | number | 0.5 | 0–1 | Equip | L |
 | `gate.radius_pct` | number | 8 | 1–50 | Equip | L |
 | `gate.jump_px` | number | 6 | 1–100 | Equip | L |

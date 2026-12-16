@@ -57,7 +57,6 @@ pub struct Settings {
     pub d1: D1Settings,
     pub d2: D2Settings,
     pub d3: D3Settings,
-    pub d4: D4Settings,
     pub gate: GateSettings,
     pub tracking: TrackingSettings,
     pub kf: KalmanSettings,
@@ -254,19 +253,33 @@ fn split(
     }
 }
 
-/// Applies an RFC 7386 merge patch to `target` without validation. An
-/// object patch on a value that is not an object starts from an empty
-/// object, so the patch leaves no `null` members.
 /// Settings keys that a former schema had (A12). A stored document can
 /// still have them; [`strip_retired`] removes them before the parse, so the
 /// other values of the document stay valid.
 /// - `shot.velocity_lead_ms`: removed by the Q-PAR-1 decision (2026-11-27);
 ///   `shot.delay_us` models the click-to-exit time.
-pub const RETIRED_KEYS: &[&str] = &["shot.velocity_lead_ms"];
+/// - `lens.k1`, `lens.focal_px` (FR-CAL-008), `d4.enabled` (FR-DET-004) and
+///   `network.https` (FR-NET-007): the project owner removed these
+///   requirements on 2026-12-15 (docs/21 §12, change
+///   `remove-could-requirements`). Lens correction, D4 and HTTPS are off,
+///   which is the behaviour of the former defaults.
+pub const RETIRED_KEYS: &[&str] = &[
+    "shot.velocity_lead_ms",
+    "lens.k1",
+    "lens.focal_px",
+    "d4.enabled",
+    "network.https",
+];
+
+/// Settings groups that a former schema had (A12). [`strip_retired`]
+/// removes such a group when it is empty after the removal of its retired
+/// keys.
+const RETIRED_GROUPS: &[&str] = &["d4"];
 
 /// Removes each [`RETIRED_KEYS`] key from a settings document (or patch)
 /// and returns the removed keys with their values, in the list order. The
-/// caller logs them (A10).
+/// caller logs them (A10). A [`RETIRED_GROUPS`] group that is empty after
+/// this is removed too; it is not a key, so it is not returned.
 pub fn strip_retired(document: &mut Value) -> Vec<(String, Value)> {
     let mut removed = Vec::new();
     for key in RETIRED_KEYS {
@@ -282,9 +295,72 @@ pub fn strip_retired(document: &mut Value) -> Vec<(String, Value)> {
             removed.push(((*key).to_owned(), value));
         }
     }
+    if let Value::Object(root) = document {
+        for group in RETIRED_GROUPS {
+            if root
+                .get(*group)
+                .and_then(Value::as_object)
+                .is_some_and(Map::is_empty)
+            {
+                root.remove(*group);
+            }
+        }
+    }
     removed
 }
 
+/// Replaces the setting values that a former schema permitted (A12). A
+/// stored document can still have them; call this before the parse, as
+/// [`strip_retired`]. Returns each changed key with its old and its new
+/// value, in document order. The caller logs them (A10).
+/// - `D4` of `detector.primary`: FR-DET-004 is removed (docs/21 §12). The
+///   value becomes the schema default of `detector.primary`, because the
+///   station never built D4 and a single-detector run without a detector
+///   finds nothing.
+/// - `D4` of `detector.consensus_set`: removed from the set. A set that is
+///   empty after this becomes the schema default of the set.
+pub fn migrate_retired_values(document: &mut Value) -> Vec<(String, Value, Value)> {
+    let mut migrated = Vec::new();
+    let Some(detector) = document.get_mut("detector").and_then(Value::as_object_mut) else {
+        return migrated;
+    };
+    // Serialising a plain struct of enums and sets cannot fail.
+    let defaults = serde_json::to_value(DetectorSettings::default()).unwrap_or(Value::Null);
+    if let Some(primary) = detector.get_mut("primary") {
+        if primary.as_str() == Some(RETIRED_DETECTOR) {
+            let new = defaults["primary"].clone();
+            migrated.push((
+                "detector.primary".to_owned(),
+                std::mem::replace(primary, new.clone()),
+                new,
+            ));
+        }
+    }
+    if let Some(Value::Array(set)) = detector.get_mut("consensus_set") {
+        if set.iter().any(|id| id.as_str() == Some(RETIRED_DETECTOR)) {
+            let old = Value::Array(set.clone());
+            set.retain(|id| id.as_str() != Some(RETIRED_DETECTOR));
+            if set.is_empty() {
+                if let Value::Array(default_set) = &defaults["consensus_set"] {
+                    set.clone_from(default_set);
+                }
+            }
+            migrated.push((
+                "detector.consensus_set".to_owned(),
+                old,
+                Value::Array(set.clone()),
+            ));
+        }
+    }
+    migrated
+}
+
+/// The detector id that a former schema permitted (FR-DET-004, removed).
+const RETIRED_DETECTOR: &str = "D4";
+
+/// Applies an RFC 7386 merge patch to `target` without validation. An
+/// object patch on a value that is not an object starts from an empty
+/// object, so the patch leaves no `null` members.
 pub fn merge_patch(target: &mut Value, patch: &Value) {
     let Value::Object(patch) = patch else {
         *target = patch.clone();

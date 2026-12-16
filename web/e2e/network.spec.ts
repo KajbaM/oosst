@@ -68,8 +68,6 @@ test('FR-SET-008 network page shows LAN, URLs, QR and clients', async ({ page, r
     await expect(notice).toContainText('after a restart of the station');
     await lan.uncheck();
     await expect(notice).toHaveCount(0);
-    // FR-NET-007 is not implemented: no HTTPS control (A11).
-    await expect(section.getByText(/https/i)).toHaveCount(0);
 
     const row = section.getByRole('row', { name: new RegExp(name) });
     await expect(row).toContainText('coach');

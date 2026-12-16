@@ -105,3 +105,27 @@ fn fr_set_011_import_with_a_retired_key_keeps_the_other_values() {
     assert_eq!(plan.diff["shot"]["confirm_window_ms"], 80);
     assert!(!plan.diff.to_string().contains("velocity_lead_ms"));
 }
+
+/// `remove-could-requirements` (docs/21 §12): an exported file with the
+/// removed keys and `detector.primary = "D4"` imports with its other
+/// values (A12). `D4` becomes the schema default of `detector.primary`.
+#[test]
+fn fr_set_011_import_with_removed_could_keys_keeps_the_other_values() {
+    let mut base = Settings::default();
+    base.detector.primary = oosst_core::settings::DetectorId::D3;
+    let plan = plan_ok(
+        &json!({
+            "lens": {"k1": 0.0, "focal_px": null},
+            "d4": {"enabled": false},
+            "network": {"https": false},
+            "detector": {"primary": "D4"},
+            "kf": {"q": 40.0}
+        }),
+        &base,
+    );
+    assert_eq!(plan.diff["kf"]["q"], 40.0);
+    assert_eq!(plan.diff["detector"]["primary"], "D1");
+    for removed in ["k1", "focal_px", "d4", "https", "D4"] {
+        assert!(!plan.diff.to_string().contains(removed), "{removed}");
+    }
+}
