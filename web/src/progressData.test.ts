@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { progressPoints, type ProgressEntry } from './progressData';
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { initSync, progress_json } from '../pkg/oosst_wasm';
+import { groupTimes, progressPoints, type ProgressEntry, type ProgressGroup } from './progressData';
+
+const here = dirname(fileURLToPath(import.meta.url));
+beforeAll(() => {
+  initSync({ module: readFileSync(resolve(here, '../pkg/oosst_wasm_bg.wasm')) });
+});
 
 const entry = (
   id: string,
@@ -10,6 +20,7 @@ const entry = (
   id,
   title: id,
   date,
+  started_utc: `${date}T10:00:00.000Z`,
   shooter_id: null,
   discipline_id: null,
   preset_id: null,
@@ -28,18 +39,69 @@ describe('FR-HIST-002 progress data', () => {
   const entries = [entry('a', '2026-11-02', 98, { aiming_time_s: 5 }), entry('b', '2026-11-04', 102, {})];
   it('fr_hist_002 gives the average score in points for the sessions of the filters', () => {
     expect(progressPoints(entries, new Set(['a', 'b']), 'average')).toEqual([
-      { date: '2026-11-02', value: 9.8 },
-      { date: '2026-11-04', value: 10.2 },
+      { date: '2026-11-02', started_utc: '2026-11-02T10:00:00.000Z', id: 'a', value: 9.8 },
+      { date: '2026-11-04', started_utc: '2026-11-04T10:00:00.000Z', id: 'b', value: 10.2 },
     ]);
-    expect(progressPoints(entries, new Set(['b']), 'average')).toEqual([{ date: '2026-11-04', value: 10.2 }]);
+    expect(progressPoints(entries, new Set(['b']), 'average')).toEqual([
+      { date: '2026-11-04', started_utc: '2026-11-04T10:00:00.000Z', id: 'b', value: 10.2 },
+    ]);
   });
   it('fr_hist_002 gives a metric and leaves out sessions without it', () => {
-    expect(progressPoints(entries, new Set(['a', 'b']), 'aiming_time_s')).toEqual([
-      { date: '2026-11-02', value: 5 },
+    const value = (key: string, ids: string[]) =>
+      progressPoints(entries, new Set(ids), key).map((point) => [point.date, point.value]);
+    expect(value('aiming_time_s', ['a', 'b'])).toEqual([['2026-11-02', 5]]);
+    expect(value('total', ['a'])).toEqual([['2026-11-02', 100]]);
+    expect(value('mean_radius', ['a'])).toEqual([['2026-11-02', 4]]);
+  });
+});
+
+describe('FR-HIST-002 time order', () => {
+  /** The core groups of the progress points (A2: the core sorts). */
+  const groups = (points: { date: string; value: number }[], grouping: string) => {
+    const answer = JSON.parse(progress_json(JSON.stringify(points), grouping)) as {
+      ok: boolean;
+      result: ProgressGroup[];
+    };
+    expect(answer.ok).toBe(true);
+    return answer.result;
+  };
+
+  it('fr_hist_002_time_order: sessions of one day are in start-time order and x always grows', () => {
+    // The station lists the sessions newest first.
+    const entries = [
+      { ...entry('c', '2026-11-04', 103, {}), started_utc: '2026-11-04T18:00:00.000Z' },
+      { ...entry('b', '2026-11-04', 102, {}), started_utc: '2026-11-04T09:00:00.000Z' },
+      { ...entry('a', '2026-11-03', 101, {}), started_utc: '2026-11-03T12:00:00.000Z' },
+    ];
+    const result = groups(progressPoints(entries, new Set(['a', 'b', 'c']), 'average'), 'session');
+    expect(result.map((group) => [group.start, group.started_utc, group.mean])).toEqual([
+      ['2026-11-03', '2026-11-03T12:00:00.000Z', 10.1],
+      ['2026-11-04', '2026-11-04T09:00:00.000Z', 10.2],
+      ['2026-11-04', '2026-11-04T18:00:00.000Z', 10.3],
     ]);
-    expect(progressPoints(entries, new Set(['a']), 'total')).toEqual([{ date: '2026-11-02', value: 100 }]);
-    expect(progressPoints(entries, new Set(['a']), 'mean_radius')).toEqual([
-      { date: '2026-11-02', value: 4 },
+    const times = groupTimes(result);
+    expect(times).toEqual(result.map((group) => Date.parse(group.started_utc!)));
+    for (let index = 1; index < times.length; index += 1)
+      expect(times[index]).toBeGreaterThan(times[index - 1]);
+  });
+
+  it('fr_hist_002_time_order: a week or a month is at the local midnight of its first day', () => {
+    const result = groups(
+      [
+        { date: '2026-11-04', value: 1 },
+        { date: '2026-11-10', value: 2 },
+      ],
+      'week',
+    );
+    expect(groupTimes(result)).toEqual([new Date(2026, 10, 2).getTime(), new Date(2026, 10, 9).getTime()]);
+  });
+
+  it('fr_hist_002_time_order: the same start time still gives a larger x', () => {
+    const same = '2026-11-04T09:00:00.000Z';
+    const times = groupTimes([
+      { start: '2026-11-04', started_utc: same, n: 1, mean: 1 },
+      { start: '2026-11-04', started_utc: same, n: 1, mean: 2 },
     ]);
+    expect(times[1]).toBeGreaterThan(times[0]);
   });
 });

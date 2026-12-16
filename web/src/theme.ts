@@ -28,8 +28,13 @@ export function useThemeRoot(): Theme {
 }
 
 /** Axis and grid colours of the charts from the tokens of the current theme. */
-export function chartColors(): { axis: string; grid: string; gridFaint: string } {
+export function chartColors(): { axis: string; grid: string; gridFaint: string; progress: string } {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
-  return { axis: read('--chart-axis'), grid: read('--chart-grid'), gridFaint: read('--chart-grid-faint') };
+  return {
+    axis: read('--chart-axis'),
+    grid: read('--chart-grid'),
+    gridFaint: read('--chart-grid-faint'),
+    progress: read('--chart-progress'),
+  };
 }

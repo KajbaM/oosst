@@ -959,8 +959,27 @@ body {
 .progress-bests {
   min-width: 0;
 }
+/* Value and Group by: each label beside its select, in the font of the controls. */
+.progress-chart .analysis-charts-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.progress-chart .analysis-charts-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--control-font-size);
+}
 .date-plot {
   margin: 8px 0 0;
+}
+/* The date and the session of a best are on a second line, so the table fits more often. */
+.progress-bests .stats-table small {
+  display: block;
+  margin-top: 2px;
 }
 /* The legend of the progress chart: value name, date and value (FR-HIST-002). */
 .plot-legend {

@@ -9,6 +9,8 @@
   --chart-axis: #98a797;
   --chart-grid: #344037;
   --chart-grid-faint: #2c352f;
+  /* The line of the History progress chart (FR-HIST-002). */
+  --chart-progress: #8bcbb3;
   --c-amber-50: #ffb000;
   --c-amber-57: #f2c230;
   --c-amber-57-2: #e3b341;
@@ -191,6 +193,7 @@
   --chart-axis: hsl(115 8% 38%);
   --chart-grid: hsl(135 10% 77%);
   --chart-grid-faint: hsl(140 9% 81%);
+  --chart-progress: hsl(158 38% 31%);
   --c-amber-50: hsl(41 100% 26%);
   --c-amber-57: hsl(45 88% 25%);
   --c-amber-57-2: hsl(42 74% 28%);

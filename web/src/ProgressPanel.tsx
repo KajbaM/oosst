@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { personal_bests_json, progress_json, training_volume_json } from '../pkg/oosst_wasm';
 import { requestJson } from './api';
-import { Plot } from './AnalysisCharts';
+import { DatePlot, dateLabels } from './AnalysisCharts';
 import { metricDefinitions } from './analysisPreferences';
 import { t } from './i18n';
-import { progressPoints, type ProgressEntry } from './progressData';
+import { groupTimes, progressPoints, type ProgressEntry, type ProgressGroup } from './progressData';
 import { formatScore } from './score';
 
 /** The training calendar covers this many weeks (FR-HIST-004). */
@@ -37,6 +37,13 @@ function parse<T>(text: string): T | null {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+/** A `YYYY-MM-DD` day in the date format of the browser. */
+function dayLabel(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const time = new Date(year, month - 1, day).getTime();
+  return Number.isFinite(time) ? dateLabels([time])[0] : date;
+}
 
 /** Each day from `from` to `to` (UTC), `YYYY-MM-DD`. */
 function daysBetween(from: string, to: string): string[] {
@@ -78,23 +85,44 @@ export default function ProgressPanel({
       active = false;
     };
   }, []);
-  const filtered = useMemo(() => entries.filter((entry) => allowed.has(entry.id)), [entries, allowed]);
-  const groups =
-    parse<{ start: string; n: number; mean: number }[]>(
-      progress_json(JSON.stringify(progressPoints(entries, allowed, value)), grouping),
-    ) ?? [];
-  const bests = parse<Bests[]>(personal_bests_json(JSON.stringify(filtered))) ?? [];
-  const volume = parse<Volume>(training_volume_json(JSON.stringify(filtered), today(), WEEKS));
+  // The view gives a new set on each render; the groups change only with its ids.
+  const allowedKey = [...allowed].sort().join('\n');
+  const ids = useMemo(() => new Set(allowedKey.split('\n')), [allowedKey]);
+  const filtered = useMemo(() => entries.filter((entry) => ids.has(entry.id)), [entries, ids]);
+  const groups = useMemo(
+    () =>
+      parse<ProgressGroup[]>(progress_json(JSON.stringify(progressPoints(entries, ids, value)), grouping)) ??
+      [],
+    [entries, ids, value, grouping],
+  );
+  const times = useMemo(() => groupTimes(groups), [groups]);
+  const means = useMemo(() => groups.map((group) => group.mean), [groups]);
+  const bests = useMemo(
+    () => parse<Bests[]>(personal_bests_json(JSON.stringify(filtered))) ?? [],
+    [filtered],
+  );
+  const volume = useMemo(
+    () => parse<Volume>(training_volume_json(JSON.stringify(filtered), today(), WEEKS)),
+    [filtered],
+  );
   const byDay = new Map((volume?.days ?? []).map((day) => [day.date, day.shots]));
   const maxShots = Math.max(1, ...byDay.values());
   const definitions = metricDefinitions();
+  const valueLabel =
+    {
+      average: t('progress.average'),
+      total: t('progress.total'),
+      mean_radius: t('progress.meanRadius'),
+    }[value] ??
+    definitions.find((definition) => definition.key === value)?.label ??
+    value;
   const titleOf = (id: string) => entries.find((entry) => entry.id === id)?.title ?? id;
   const best = (item: Best | null, decimals = false) =>
     item ? (
       <>
         {decimals ? (item.tenths / 10).toFixed(2) : formatScore(Math.round(item.tenths))}{' '}
         <small>
-          {item.date} · {titleOf(item.session_id)}
+          {dayLabel(item.date)} · {titleOf(item.session_id)}
         </small>
       </>
     ) : (
@@ -102,70 +130,68 @@ export default function ProgressPanel({
     );
   return (
     <section className="progress-panel" aria-label={t('progress.title')} data-points={groups.length}>
-      <h3>{t('progress.title')}</h3>
-      <div className="analysis-charts-controls">
-        <label>
-          {t('progress.value')}
-          <select value={value} onChange={(event) => setValue(event.target.value)}>
-            <option value="average">{t('progress.average')}</option>
-            <option value="total">{t('progress.total')}</option>
-            <option value="mean_radius">{t('progress.meanRadius')}</option>
-            {definitions.map((definition) => (
-              <option key={definition.key} value={definition.key}>
-                {definition.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('progress.grouping')}
-          <select value={grouping} onChange={(event) => setGrouping(event.target.value as typeof grouping)}>
-            <option value="session">{t('progress.bySession')}</option>
-            <option value="week">{t('progress.byWeek')}</option>
-            <option value="month">{t('progress.byMonth')}</option>
-          </select>
-        </label>
+      <div className="progress-chart">
+        <div className="analysis-charts-controls">
+          <label>
+            {t('progress.value')}
+            <select value={value} onChange={(event) => setValue(event.target.value)}>
+              <option value="average">{t('progress.average')}</option>
+              <option value="total">{t('progress.total')}</option>
+              <option value="mean_radius">{t('progress.meanRadius')}</option>
+              {definitions.map((definition) => (
+                <option key={definition.key} value={definition.key}>
+                  {definition.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t('progress.grouping')}
+            <select value={grouping} onChange={(event) => setGrouping(event.target.value as typeof grouping)}>
+              <option value="session">{t('progress.bySession')}</option>
+              <option value="week">{t('progress.byWeek')}</option>
+              <option value="month">{t('progress.byMonth')}</option>
+            </select>
+          </label>
+        </div>
+        <DatePlot
+          label={t('progress.title')}
+          valueLabel={valueLabel}
+          times={times}
+          values={means}
+          withTime={grouping === 'session'}
+        />
       </div>
-      <Plot
-        label={t('progress.title')}
-        x={groups.map((group) => Date.parse(`${group.start}T00:00:00Z`) / 86_400_000)}
-        series={[
-          {
-            label: t('progress.mean'),
-            values: groups.map((group) => group.mean),
-            color: '#8bcbb3',
-            line: true,
-          },
-        ]}
-        bars={false}
-      />
-      <div className="table-scroll">
-        <table className="stats-table" aria-label={t('progress.bests')}>
-          <thead>
-            <tr>
-              <th>{t('progress.discipline')}</th>
-              <th>{t('progress.preset')}</th>
-              <th>{t('progress.bestTotal')}</th>
-              <th>{t('progress.bestSeries')}</th>
-              <th>{t('progress.bestAverage')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bests.map((item) => (
-              <tr key={`${item.discipline_id}|${item.preset_id}`}>
-                <td>
-                  {item.discipline_id
-                    ? (disciplineNames.get(item.discipline_id) ?? item.discipline_id)
-                    : '--'}
-                </td>
-                <td>{item.preset_name ?? item.preset_id ?? '--'}</td>
-                <td>{best(item.best_total)}</td>
-                <td>{best(item.best_series)}</td>
-                <td>{best(item.best_average_10, true)}</td>
+      <div className="progress-bests">
+        <h3>{t('progress.bests')}</h3>
+        <div className="table-scroll">
+          <table className="stats-table" aria-label={t('progress.bests')}>
+            <thead>
+              <tr>
+                <th>{t('progress.discipline')}</th>
+                <th>{t('progress.preset')}</th>
+                <th>{t('progress.bestTotal')}</th>
+                <th>{t('progress.bestSeries')}</th>
+                <th>{t('progress.bestAverage')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {bests.map((item) => (
+                <tr key={`${item.discipline_id}|${item.preset_id}`}>
+                  <td>
+                    {item.discipline_id
+                      ? (disciplineNames.get(item.discipline_id) ?? item.discipline_id)
+                      : '--'}
+                  </td>
+                  <td>{item.preset_name ?? item.preset_id ?? '--'}</td>
+                  <td>{best(item.best_total)}</td>
+                  <td>{best(item.best_series)}</td>
+                  <td>{best(item.best_average_10, true)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {volume && (
         <figure className="training-calendar" aria-label={t('progress.calendar')}>
