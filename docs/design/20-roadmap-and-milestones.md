@@ -42,7 +42,7 @@ Requirement area prefixes:
 ## M2 — Vision core
 **Scope:**
 - Luma extraction for all formats.
-- Detectors D1, D2 and D3 (D4 optional), fusion modes, gating, spike filter, gap handling.
+- Detectors D1, D2 and D3, fusion modes, gating, spike filter, gap handling.
 - Kalman predictor, ROI tracking, aiming state machine, episodes (`08`).
 - The synthetic image generator.
 

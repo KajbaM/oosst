@@ -41,7 +41,7 @@ Other rules:
 ### 2.3 Vision accuracy tests (synthetic images)
 These implement the table in `08-vision-pipeline.md` §10.
 - The generator renders discs with sub-pixel anti-aliasing (16×16 supersampling), ring lines, holes, noise, blur, gradients and MJPEG compression. The parameters are part of the test case.
-- Every detector (D1–D4) and every fusion mode is tested.
+- Every detector (D1–D3) and every fusion mode is tested.
 
 ### 2.4 Audio tests
 - Synthetic clicks, thumps, neighbour shots and noise beds, at 44.1 and 48 kHz (`09-shot-detection-and-av-sync.md` §11).

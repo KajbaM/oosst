@@ -143,7 +143,6 @@ Implementation rules (`core.hold`):
 | `coord_slope` | "coordination": slope of a linear regression of R(t) = ‖p(t)‖ over W[−200, 0] (mm/s). Faster growth means poorer release timing. |
 | `shift_best_ms`, `shift_best_score` | "shift curve": evaluate the decimal score of p(t_s + Δ) for Δ ∈ [−1000, +100] ms in 10 ms steps, and report the Δ that scores best and that score. A large gain at small negative Δ means a late release. |
 | `release_quality` (*experimental*) | `100 − min(30, 6·v_w) − min(20, 0.2·|a_w|) − min(20, 4·aapdev_w) + 5·inward − min(15, 3·mr_w)`, clamped to [0, 100], where the subscript _w means the value divided by ring width w (in rings, rings/s or rings/s²). The weights are configurable. |
-| `score_hold`, `score_aim`, `score_trigger` (*experimental*, FR-PAR-020) | Hold / aim / trigger decomposition, each in [0, 100]: `score_hold = 100·max(0, 1 − hold_mr/w)`, `score_aim = 100·max(0, 1 − aap_off/w)`, `score_trigger = 100·max(0, 1 − aap_dev/w)`. Group-level values are the means over the scope. |
 
 Implementation rules (`core.release`):
 - The keys are `rel_v_mm_s`, `rel_a_mm_s2`, `rel_dir_deg`, `rel_inward` (1 or 0), `rel_since_reversal_ms`, `coord_slope_mm_s`, `shift_best_ms`, `shift_best_tenths` and `release_quality`.

@@ -50,7 +50,7 @@ This document describes the system's components, runtime structure, data flows, 
 
 | Component | Responsibility | Notes |
 |---|---|---|
-| **oosst-core** | Domain logic: `targets`, `scoring`, `geometry` (transforms), `vision` (D1–D4, fusion, gating), `tracking` (aiming state machine, Kalman), `audio` (filters, onset, features, fingerprint, gates), `sync` (clock models, interpolation), `metrics`, `stats`, `session` (state machine, modes, timers as pure functions of time), `streams` (encoders/decoders), `sim` (synthetic generators), `settings` (schema and defaults) | No I/O, no threads, no global state. Deterministic, using f64 math and stable iteration order. Compiles for native and `wasm32-unknown-unknown`. |
+| **oosst-core** | Domain logic: `targets`, `scoring`, `geometry` (transforms), `vision` (D1–D3, fusion, gating), `tracking` (aiming state machine, Kalman), `audio` (filters, onset, features, fingerprint, gates), `sync` (clock models, interpolation), `metrics`, `stats`, `session` (state machine, modes, timers as pure functions of time), `streams` (encoders/decoders), `sim` (synthetic generators), `settings` (schema and defaults) | No I/O, no threads, no global state. Deterministic, using f64 math and stable iteration order. Compiles for native and `wasm32-unknown-unknown`. |
 | **oosst-wasm** | wasm-bindgen wrapper exposing selected core APIs to TypeScript | Built as an npm-style package consumed by oosst-web |
 | **oosst-station** | Native app: adapters, pipeline threads, session actor host, storage, server, discovery, CLI | One executable with the web UI embedded |
 | **oosst-codec** | Non-generic JPEG encoding for the station (preview frames, simulated MJPEG camera) | Built optimised in dev builds (ADR-018) |
