@@ -1281,8 +1281,6 @@ test('FR-DET-005 detection methods panel round-trips the detector settings', asy
   await expect.poll(async () => (await detector()).fusion).toBe('single');
   await panel.getByRole('radio', { name: /D3 · circle search/ }).check();
   await expect.poll(async () => (await detector()).primary).toBe('D3');
-  // D4 is not built by the station, so it is not offered.
-  await expect(panel.getByRole('radio', { name: /D4/ })).toHaveCount(0);
 
   await panel.getByRole('radio', { name: /Consensus/ }).check();
   await expect.poll(async () => (await detector()).fusion).toBe('consensus');
@@ -1373,7 +1371,6 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
             D1: method(200, 180, 180, 210),
             D2: method(190, 190, 190, 380),
             D3: method(20, 10, 10, 1500),
-            D4: { ...method(0, 0, 0, 0), available: false },
           },
         },
       },
@@ -1388,8 +1385,6 @@ test('FR-SET-004 FR-DET-014 detection methods panel shows the measured cost per 
   await expect(cost.getByRole('row', { name: /D1 · threshold blob/ })).toContainText('210 µs');
   await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('10 %');
   await expect(cost.getByRole('row', { name: /D3 · circle search/ })).toContainText('1.50 ms');
-  // D4 is not built, so it has no row.
-  await expect(cost.getByRole('row', { name: /D4/ })).toHaveCount(0);
   // Frames failing the confidence gate are called out (audio shots need them).
   await expect(page.getByRole('alert', { name: 'Detection confidence warning' })).toContainText(
     '80 % of frames are below the minimum confidence',

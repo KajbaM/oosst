@@ -5,7 +5,7 @@
 //! they are defined only once (A3). [`CalibrationParams::aim_transform`]
 //! builds the docs/10 §4.7 transform of the version (FR-CAL-001).
 
-use super::transform::{AimPosition, AimTransform, LensCorrection, Orientation, TransformError};
+use super::transform::{AimPosition, AimTransform, Orientation, TransformError};
 use crate::settings::{LensSettings, OrientationSettings, ScaleMode, Settings};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -43,7 +43,7 @@ pub struct CalibrationParams {
     pub zero_mm: [f64; 2],
     /// Audio-to-video offset, µs (docs/09 §6).
     pub av_offset_us: i32,
-    /// Lens values; `None` = no lens correction (docs/10 §4.4).
+    /// Lens values of the equipment; `None` = the settings defaults.
     #[serde(deserialize_with = "lens_without_removed_keys")]
     pub lens: Option<LensSettings>,
     /// Reference pixel p0 in the oriented frame; `None` = image centre.
@@ -55,10 +55,10 @@ pub struct CalibrationParams {
 const REMOVED_LENS_KEYS: [&str; 2] = ["k1", "focal_px"];
 
 /// Reads `lens` of a stored version without [`REMOVED_LENS_KEYS`], so a
-/// version saved before the removal still loads. The values are not used:
-/// the lens correction is off, as with the former default `k1 = 0`. The
-/// settings migration logs these keys when they come from the settings
-/// (`crate::settings::strip_retired`, A10). Other unknown keys are refused.
+/// version saved before the removal still loads. The values are discarded:
+/// the core has no lens correction. The settings migration logs these keys
+/// when they come from the settings (`crate::settings::strip_retired`, A10).
+/// Other unknown keys are refused.
 fn lens_without_removed_keys<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<LensSettings>, D::Error> {
@@ -121,17 +121,12 @@ impl CalibrationParams {
             ScaleMode::Auto => estimate_px_per_mm,
         }
         .ok_or(TransformError::InvalidScale)?;
-        let lens = match &self.lens {
-            Some(lens) => LensCorrection::from_settings(lens)?,
-            None => None,
-        };
         let transform = AimTransform {
             orientation: Orientation::from_settings(&self.orientation)?,
             raw_width_px,
             raw_height_px,
             reference_px: self.reference_px,
             px_per_mm,
-            lens,
             roll_deg: self.roll_deg,
             zero: AimPosition {
                 x_mm: self.zero_mm[0],

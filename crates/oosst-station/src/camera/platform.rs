@@ -1311,7 +1311,6 @@ mod tests {
             (Some(0), Some(0))
         );
         assert_eq!(methods["D2"]["available"], true);
-        assert_eq!(methods["D4"]["available"], false);
         // Only a change of the detection settings restarts the counters.
         let trace_only = app
             .apply_patch(&serde_json::json!({"trace": {"gap_break_ms": 80}}))

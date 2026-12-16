@@ -44,7 +44,6 @@ fn transform() -> impl Strategy<Value = AimTransform> {
             raw_height_px: h,
             reference_px: None,
             px_per_mm: s,
-            lens: None,
             roll_deg: roll,
             zero: AimPosition { x_mm: zx, y_mm: zy },
         })

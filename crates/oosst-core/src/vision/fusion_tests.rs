@@ -192,9 +192,6 @@ fn fr_det_005_consensus_discards_an_outlier_candidate() {
     let r = 50.0;
     let d1 = candidate(Method::D1, 100.2, 100.0, r, 0.9);
     let d3 = candidate(Method::D3, 112.0, 100.0, r, 0.8); // 12 px away
-
-    // The settings have no D4 since FR-DET-004 is removed
-    // (remove-could-requirements 2.2).
     let mut s = settings(Fusion::Consensus);
     s.consensus_set = [DetectorId::D1, DetectorId::D2, DetectorId::D3].into();
     let fused = FusedDetector::new(

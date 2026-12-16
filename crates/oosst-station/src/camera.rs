@@ -150,15 +150,14 @@ struct PipelineCounters {
 struct DetectionSnapshot {
     settings: oosst_core::settings::DetectorSettings,
     stats: oosst_core::vision::fusion::FusionStats,
-    /// Methods the station built a detector for (D1–D4).
-    available: [bool; 4],
+    /// Methods the station built a detector for (D1–D3).
+    available: [bool; 3],
 }
 
-const DETECTION_METHODS: [(&str, oosst_core::vision::Method); 4] = [
+const DETECTION_METHODS: [(&str, oosst_core::vision::Method); 3] = [
     ("D1", oosst_core::vision::Method::D1),
     ("D2", oosst_core::vision::Method::D2),
     ("D3", oosst_core::vision::Method::D3),
-    ("D4", oosst_core::vision::Method::D4),
 ];
 
 impl DetectionSnapshot {

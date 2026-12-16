@@ -89,13 +89,13 @@ impl Roi {
 }
 
 /// Detector identity; the discriminant is the `methods` bitmask bit
-/// (docs/08 §8.1: D1=1, D2=2, D3=4, D4=8).
+/// (docs/08 §8.1: D1=1, D2=2, D3=4). Bit 8 is reserved: the removed D4
+/// detector (FR-DET-004) had it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Method {
     D1 = 1,
     D2 = 2,
     D3 = 4,
-    D4 = 8,
 }
 
 impl Method {
@@ -119,7 +119,7 @@ pub struct Quality {
     pub border_touch: bool,
     /// D2 inlier count, used for its fusion variance.
     pub inliers: Option<u32>,
-    /// Method bitmask behind a fused candidate (D1=1, D2=2, D3=4, D4=8;
+    /// Method bitmask behind a fused candidate (D1=1, D2=2, D3=4;
     /// docs/08 §5, §8.1). Set by `fusion::FusedDetector`; 0 on a single
     /// detector's own candidates.
     #[serde(default)]
@@ -202,7 +202,7 @@ pub struct AimSample {
     pub r_px: f32,
     /// Confidence × 255.
     pub conf: u8,
-    /// Method bitmask (D1=1, D2=2, D3=4, D4=8).
+    /// Method bitmask (D1=1, D2=2, D3=4; bit 8 is reserved).
     pub methods: u8,
     pub flags: u16,
 }

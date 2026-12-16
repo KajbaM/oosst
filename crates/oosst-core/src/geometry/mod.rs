@@ -25,8 +25,7 @@ mod reduced_tests;
 mod tests {
     use super::*;
     use crate::settings::{
-        AutoOr, CalibrationScope, CalibrationSettings, LensSettings, OrientationSettings,
-        TraceSettings,
+        AutoOr, CalibrationScope, CalibrationSettings, OrientationSettings, TraceSettings,
     };
 
     const EPS: f64 = 1e-9;
@@ -45,15 +44,8 @@ mod tests {
 
     /// 640×480 raw frame, s = 2 px/mm, from the settings defaults.
     fn transform(orientation: OrientationSettings) -> AimTransform {
-        AimTransform::from_settings(
-            &orientation,
-            &CalibrationSettings::default(),
-            &LensSettings::default(),
-            640,
-            480,
-            2.0,
-        )
-        .expect("valid transform")
+        AimTransform::from_settings(&orientation, &CalibrationSettings::default(), 640, 480, 2.0)
+            .expect("valid transform")
     }
 
     #[test]
@@ -149,21 +141,6 @@ mod tests {
     }
 
     #[test]
-    fn fr_cal_008_lens_correction_is_off_by_default_and_pulls_points_inward() {
-        assert_eq!(
-            LensCorrection::from_settings(&LensSettings::default()),
-            Ok(None)
-        );
-        let lens = LensCorrection {
-            k1: 0.1,
-            focal_px: 100.0,
-        };
-        // xn = 1, r² = 1 → xu = 1/1.1.
-        let (u, v) = lens.undistort(200.0, 100.0, 100.0, 100.0);
-        assert!((u - (100.0 + 100.0 / 1.1)).abs() < EPS && v == 100.0);
-    }
-
-    #[test]
     fn fr_cal_001_camera_to_aim_matches_complete_transform() {
         let full = AimTransform {
             zero: aim(0.5, -0.25),
@@ -190,15 +167,6 @@ mod tests {
             (u - 323.5).abs() < EPS && (v - 239.5).abs() < EPS,
             "{u} {v}"
         );
-        let lens = AimTransform {
-            lens: Some(LensCorrection {
-                k1: -0.05,
-                focal_px: 600.0,
-            }),
-            ..t.clone()
-        };
-        let (u, v) = lens.aim_to_raw(aim(30.0, -20.0)).unwrap();
-        assert_near(lens.raw_to_aim(u, v).unwrap(), aim(30.0, -20.0), 1e-6);
         assert_eq!(
             t.aim_to_raw(aim(f64::NAN, 0.0)),
             Err(TransformError::InvalidCoordinate)

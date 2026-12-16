@@ -322,7 +322,6 @@ pub fn tracker_config(settings: &Settings) -> TrackerConfig {
         AimTransform::from_settings(
             &settings.orientation,
             &settings.calibration,
-            &settings.lens,
             WIDTH,
             HEIGHT,
             PX_PER_MM,
