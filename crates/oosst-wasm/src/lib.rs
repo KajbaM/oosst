@@ -596,6 +596,14 @@ pub fn metric_definitions_json() -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// The default metric selection and the presets, keys in registry order
+/// (FR-MET-011, docs/11 §2.6). The UI has no metric list of its own.
+#[wasm_bindgen]
+pub fn metric_presets_json() -> Result<String, JsValue> {
+    serde_json::to_string(&oosst_core::metrics::metric_presets())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// The stream-kind registry with channels, units, scales and semantic
 /// tags (FR-EXT-001, docs/18 §1 X1).
 #[wasm_bindgen]
@@ -919,6 +927,18 @@ mod tests {
         let bad: serde_json::Value =
             serde_json::from_str(&super::histogram_json("x", 4)).expect("JSON");
         assert_eq!(bad["ok"], false);
+    }
+    #[test]
+    fn fr_met_011_wasm_metric_presets_json_gives_the_core_sets() {
+        let answer: serde_json::Value =
+            serde_json::from_str(&super::metric_presets_json().expect("JSON")).expect("JSON");
+        assert_eq!(
+            answer,
+            serde_json::to_value(oosst_core::metrics::metric_presets()).expect("JSON")
+        );
+        assert_eq!(answer[0]["id"], "default");
+        assert_eq!(answer[2]["id"], "shot_release");
+        assert_eq!(answer[3]["keys"][0], "da_mm");
     }
     #[test]
     fn fr_met_007_wasm_metric_trend() {

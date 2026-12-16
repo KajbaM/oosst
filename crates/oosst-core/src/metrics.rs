@@ -5,6 +5,7 @@
 mod analyzers;
 mod centers;
 mod hold;
+mod presets;
 mod registry;
 mod release;
 mod scope;
@@ -16,6 +17,7 @@ pub use analyzers::{
     ShotAnalyzer, ShotContext, Speed, Timing, ANALYZERS, CENTER_ANALYZERS,
 };
 pub use centers::{shot_centers, CenterShot, ShotCenters};
+pub use presets::{metric_presets, MetricPreset, DEFAULT_PRESET, PRESET_SETS};
 pub use registry::{
     analyzer_ids, default_visible_keys, definition, definitions, MetricDefinition, MetricValue,
     MetricValues, ShotMetrics, DEFINITIONS, FLAGS,

@@ -221,3 +221,88 @@ fn fr_met_001_hold_spread_of_a_circle_is_its_radius_over_root_two() {
     assert_eq!(m.number("ft_speed_mm_s"), None);
     assert_eq!(m.number("ft_return_mm"), None);
 }
+
+#[test]
+fn fr_met_011_preset_sets_come_from_the_core() {
+    let presets = metric_presets();
+    let ids: Vec<&str> = presets.iter().map(|preset| preset.id).collect();
+    assert_eq!(ids, ["default", "aiming", "shot_release", "scoring"]);
+    // The default is the registry keys with `default_visible`.
+    assert_eq!(presets[0].keys, default_visible_keys());
+    assert_eq!(
+        presets[0].keys,
+        AnalysisPreferences::default().visible_metrics
+    );
+    let order = |key: &str| DEFINITIONS.iter().position(|d| d.key == key);
+    for (id, keys) in PRESET_SETS {
+        for key in *keys {
+            assert!(order(key).is_some(), "{id}: {key} is not a registry key");
+        }
+        let preset = presets.iter().find(|preset| preset.id == *id).expect(id);
+        assert!(preset.keys.len() >= 5, "{id}");
+        assert_eq!(preset.keys.len(), keys.len(), "{id}: no duplicate keys");
+        // The keys of a preset are in registry order.
+        let positions: Vec<usize> = preset.keys.iter().filter_map(|key| order(key)).collect();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{id}");
+        assert!(AnalysisPreferences {
+            visible_metrics: preset.keys.clone(),
+            ..AnalysisPreferences::default()
+        }
+        .validate()
+        .is_ok());
+    }
+    // The three sets that the project owner reviews (docs/11 §2.6).
+    let keys = |id: &str| {
+        presets
+            .iter()
+            .find(|preset| preset.id == id)
+            .unwrap()
+            .keys
+            .clone()
+    };
+    assert_eq!(
+        keys("aiming"),
+        [
+            "aiming_time_s",
+            "p10_0",
+            "p10a0",
+            "p10_5",
+            "s1_mm_s",
+            "l_mm",
+            "hold_mr_mm",
+            "hold_sd_mm",
+            "hold_ratio_pct",
+            "settling"
+        ]
+    );
+    assert_eq!(
+        keys("shot_release"),
+        [
+            "s2_mm_s",
+            "l250_mm",
+            "followthrough_mm",
+            "ft_speed_mm_s",
+            "rel_v_mm_s",
+            "rel_a_mm_s2",
+            "rel_dir_deg",
+            "rel_inward",
+            "coord_slope_mm_s",
+            "release_quality"
+        ]
+    );
+    assert_eq!(
+        keys("scoring"),
+        [
+            "da_mm",
+            "aap_dev_mm",
+            "aap_off_mm",
+            "interval_s",
+            "dir_deg",
+            "shift_best_ms",
+            "shift_best_tenths"
+        ]
+    );
+    let json = serde_json::to_value(&presets).unwrap();
+    assert_eq!(json[1]["id"], "aiming");
+    assert_eq!(json[1]["keys"][0], "aiming_time_s");
+}
