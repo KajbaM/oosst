@@ -49,6 +49,7 @@
   font-size: 11px;
 }
 .stats-link {
+  min-height: var(--hit-min);
   padding: 0;
   border: 0;
   background: none;

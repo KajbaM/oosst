@@ -33,9 +33,7 @@
   gap: 2px;
 }
 .nudge-arrows .icon-button {
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
+  width: var(--control-height);
 }
 .nudge-up {
   grid-column: 2;
@@ -67,16 +65,11 @@
 .nudge-fields select,
 .nudge-fields input {
   width: 90px;
-  padding: 3px 5px;
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
 .nudge-entry {
   display: grid;
   gap: 5px;
-}
-.nudge-entry .button {
-  min-height: 26px;
 }

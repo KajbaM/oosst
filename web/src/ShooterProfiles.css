@@ -27,14 +27,9 @@
 .shooter-profiles .shooter-form select,
 .shooter-profiles .shooter-form textarea {
   width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
   color: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-color: var(--line);
   background: var(--surface);
-  font: inherit;
-  font-size: 12px;
 }
 .shooter-profiles .shooter-form .shooter-notes {
   grid-column: 1 / -1;

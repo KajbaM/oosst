@@ -1,0 +1,36 @@
+/* One control style (FR-UI-009, docs/13 §12). Each button, text or number
+   input, select and text area gets its height, font, padding and border
+   from the control tokens of theme.css. A component style sheet sets only
+   the colours, the width and the layout of a control. The rules have no
+   specificity (:where), so a component rule can change a colour. A web
+   test (controlStyle.test.ts) fails for a literal size or font on a
+   control outside theme.css. */
+:where(button, input, select, textarea) {
+  font-family: var(--control-font-family);
+  font-size: var(--control-font-size);
+}
+:where(
+  button,
+  select,
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='hidden'])
+) {
+  min-height: max(var(--control-height), var(--hit-min));
+}
+:where(
+  select,
+  textarea,
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='hidden'])
+) {
+  padding: 0 var(--control-padding-x);
+  color: var(--n-90);
+  border: var(--control-border-width) solid var(--n-30);
+  border-radius: var(--control-radius);
+  background: var(--n-10);
+  font-variant-numeric: tabular-nums;
+}
+:where(textarea) {
+  padding-block: 6px;
+}
+:where(button) {
+  cursor: pointer;
+}

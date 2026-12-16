@@ -5,6 +5,7 @@ import App from './App';
 import { NotificationProvider } from './Notifications';
 import PairPage from './PairPage';
 import './theme.css';
+import './controls.css';
 import './styles.css';
 import { t } from './i18n';
 

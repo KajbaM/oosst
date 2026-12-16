@@ -2,11 +2,10 @@
 .topbar-help {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-height);
   padding: 0;
-  border: 1px solid var(--n-22);
-  border-radius: 3px;
+  border: var(--control-border-width) solid var(--n-22);
+  border-radius: var(--control-radius);
   background: var(--n-12);
   color: var(--n-63);
 }

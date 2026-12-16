@@ -69,14 +69,6 @@ body {
   min-width: 320px;
   min-height: 100vh;
 }
-button,
-input,
-select {
-  font: inherit;
-}
-button {
-  cursor: pointer;
-}
 .app-shell {
   min-height: 100vh;
   display: flex;
@@ -222,13 +214,9 @@ button {
 
 /* Theme select of the top bar (FR-UI-006). */
 .theme-select select {
-  min-height: var(--hit-min);
-  padding: 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border-color: var(--line);
   color: var(--soft);
   background: var(--surface);
-  font-size: 12px;
 }
 .lane-badge {
   flex: 0 1 auto;
@@ -268,8 +256,9 @@ button {
 .view-tab.active svg {
   color: var(--lime);
 }
+/* 5 px: the signal select has the control height (FR-UI-009). See openspec/GAPS.md for the canvas size of ui.spec.ts:462. */
 .session-bar {
-  padding: 7px 18px;
+  padding: 5px 18px;
   display: flex;
   align-items: center;
   gap: 10px 22px;
@@ -383,16 +372,16 @@ button {
   align-items: center;
 }
 .button {
-  min-height: 38px;
+  min-height: max(var(--control-height), var(--hit-min));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 13px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  font-family: system-ui, sans-serif;
-  font-size: 11px;
+  padding: 0 var(--control-padding-x);
+  border: var(--control-border-width) solid transparent;
+  border-radius: var(--control-radius);
+  font-family: var(--control-font-family);
+  font-size: var(--control-font-size);
   font-weight: 650;
   transition:
     background 0.16s ease,
@@ -422,7 +411,7 @@ button {
   background: var(--c-orange-22);
 }
 .icon-button {
-  width: 39px;
+  width: var(--control-height);
   padding: 0;
 }
 .notice {
@@ -439,10 +428,13 @@ button {
 }
 .notice button,
 .close-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font-size: 20px;
 }
 .live-grid {
   flex: 1;
@@ -519,9 +511,7 @@ button {
 .trace-palette-control select {
   min-width: 0;
   max-width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -541,7 +531,8 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  padding: 6px 12px;
+  /* 1 px less at the bottom keeps the height of the target canvas with the control height (FR-UI-009). */
+  padding: 6px 12px 5px;
   color: var(--n-74);
   font-size: 11px;
 }
@@ -568,10 +559,7 @@ button {
   accent-color: var(--c-green-57);
 }
 .target-tools .icon-button {
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
-  flex: 0 0 30px;
+  flex: 0 0 var(--control-height);
 }
 .target-tools .replay-position {
   width: 110px;
@@ -586,9 +574,7 @@ button {
 }
 .target-tools select {
   min-width: 0;
-  padding: 6px;
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -667,8 +653,7 @@ button {
   gap: 6px;
 }
 .paper-swatches button {
-  width: 25px;
-  height: 25px;
+  width: var(--control-height);
   border: 1px solid var(--n-51);
   border-radius: 3px;
   cursor: pointer;
@@ -753,11 +738,9 @@ button {
 .history-filter input {
   min-width: 0;
   width: 100%;
-  padding: 9px;
   color: var(--n-90);
   background: var(--n-10);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
 }
 /* Session selection and scope filters (FR-REP-001). */
 .history-lock {
@@ -800,11 +783,9 @@ button {
 .history-scope input {
   min-width: 0;
   width: 100%;
-  padding: 6px;
   color: var(--paper);
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-color: var(--line);
 }
 .history-scope-count {
   grid-column: 1 / -1;
@@ -930,9 +911,7 @@ button {
 .analysis-options select {
   background: var(--n-10);
   color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
-  padding: 6px;
+  border-color: var(--n-30);
 }
 .analysis-graphs {
   min-width: 0;
@@ -1283,6 +1262,7 @@ button {
   padding: 4px 10px 10px;
 }
 .text-action {
+  min-height: var(--hit-min);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1428,13 +1408,10 @@ td {
 .session-dialog input,
 .session-dialog select {
   width: 100%;
-  height: 39px;
   margin-top: 7px;
-  padding: 0 10px;
   color: var(--n-93-3);
   background: var(--n-10);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
 }
 .session-dialog input:focus,
 .session-dialog select:focus {
@@ -1465,7 +1442,6 @@ td {
   background: var(--n-10);
 }
 .input-mode-option {
-  min-height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1474,7 +1450,6 @@ td {
   border: 0;
   border-radius: 2px;
   background: transparent;
-  font-size: 11px;
 }
 .input-mode-option.active {
   color: var(--n-90);
@@ -1564,13 +1539,9 @@ td {
 .device-picker-row select,
 .control-editor select {
   width: 100%;
-  min-height: 38px;
-  padding: 0 10px;
   color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   background: var(--n-10);
-  font-size: 12px;
 }
 .device-state {
   color: var(--c-orange-64);
@@ -1678,23 +1649,13 @@ td {
 }
 .numeric-control {
   width: 84px;
-  height: 31px;
-  padding: 0 5px;
   color: var(--n-91-3);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
-  background: var(--n-10);
-  font:
-    11px/1 ui-monospace,
-    SFMono-Regular,
-    monospace;
 }
 .reset-control {
-  padding: 4px;
+  padding: 0 var(--control-padding-x);
   color: var(--n-64);
   border: 0;
   background: transparent;
-  font-size: 11px;
 }
 .reset-control:hover {
   color: var(--lime);
@@ -1828,12 +1789,9 @@ td {
   font-size: 11px;
 }
 .mode-picker-grid select {
-  min-height: 37px;
   width: 100%;
-  padding: 0 10px;
   color: var(--n-90);
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   background: var(--n-10);
 }
 .active-mode-note {
@@ -2008,6 +1966,7 @@ td {
   font-size: 11px;
 }
 .calibration-history .link-button {
+  min-height: var(--hit-min);
   padding: 0;
   border: 0;
   background: none;
@@ -2123,9 +2082,6 @@ td {
   }
   .session-actions {
     width: 100%;
-  }
-  .button {
-    min-height: 36px;
   }
   .live-grid {
     display: flex;
@@ -2322,9 +2278,7 @@ td {
   gap: 6px;
 }
 .live-panel-heading select {
-  padding: 3px 5px;
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -2546,13 +2500,10 @@ td {
   gap: 4px;
 }
 .correction-nudge .icon-button {
-  width: 30px;
-  min-height: 30px;
+  width: var(--control-height);
 }
 .correction-nudge select {
-  padding: 5px;
-  border: 1px solid var(--n-30);
-  border-radius: 3px;
+  border-color: var(--n-30);
   color: var(--n-90);
   background: var(--n-10);
 }
@@ -2746,9 +2697,6 @@ td {
   font-size: 11px;
   font-weight: 600;
 }
-.discard-toast .button {
-  font-size: 12px;
-}
 .recalibrate-panel {
   display: flex;
   flex-direction: column;
@@ -2785,9 +2733,7 @@ td {
   font-size: 12px;
 }
 .shot-kind-select select {
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-color: var(--line);
   color: var(--soft);
   background: var(--panel);
 }
@@ -2861,6 +2807,10 @@ td {
   }
   .live-tiles {
     gap: 4px;
+  }
+  /* The control height (FR-UI-009) made the panel heading taller; less padding keeps the shot log in view. */
+  .live-panel {
+    padding-block: 6px 8px;
   }
   .live-side td,
   .live-side th {
