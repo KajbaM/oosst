@@ -7,7 +7,7 @@ The settings pages show every setting to every user: the Kalman filter, the rele
   - A switch in the settings header changes the mode.
 - The core settings schema marks each setting `basic` or `advanced` (`x-oosst-level`, A3). The UI reads the mark; it has no list of its own.
 - In the simple mode, the UI hides:
-  - the advanced settings;
+  - the advanced settings on every page, also in the Live "Display options" panel and on the Tools page (added 2026-12-16);
   - the driver details of the camera controls;
   - the debug view;
   - the detection method statistics;
@@ -17,4 +17,4 @@ The settings pages show every setting to every user: the Kalman filter, the rele
 - The coverage test fails for a schema key without a level.
 
 ## Impact
-Capabilities: ui-general (new FR-UI-008), settings (FR-SET-001 coverage). Code: `oosst-core` settings schema, the generated schema, `web/src/` settings pages and Diagnostics.
+Capabilities: ui-general (new FR-UI-008), settings (FR-SET-001 coverage). Code: `oosst-core` settings schema, the generated schema, `web/src/` settings pages, Diagnostics, the Live "Display options" panel and the Tools page.

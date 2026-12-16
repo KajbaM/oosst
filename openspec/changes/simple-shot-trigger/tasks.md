@@ -5,7 +5,7 @@ Each task group is one pull request of a stack (≤ ~800 changed lines).
 ## 1. Core
 
 - [ ] 1.1 Write the tests first: the scenarios "No fingerprint", "One fingerprint", "Two fingerprints", "Deterministic label" and "Fire mode of the equipment profile" of FR-SHOT-015 (`crates/oosst-core/src/audio/classify_tests.rs`). Then add `FireKind`, `audio::classify` and the gun-type map. Verify: `cargo xtask ci` passes; the WASM build passes (A1).
-- [ ] 1.2 Write the tests first: the scenarios of FR-SHOT-004 (one gate set, new defaults, G7 `skipped` for dry), "G6 with fingerprints" of FR-SHOT-015 and "Core shot time" of FR-SHOT-007 with the delay of the fire kind. Then change the settings `shot.*`, the gate function, the delay and `audio::what_if`. Set the gates G4 and G5 on in the tests that need them (AT-SHOT-03, AT-SHOT-04, the corpus test of NFR-ACC-007). Verify: `cargo xtask ci` passes.
+- [ ] 1.2 Write the tests first: the scenarios of FR-SHOT-004 (one gate set, new defaults, G7 `skipped` for dry), "G6 with fingerprints" of FR-SHOT-015 and "Core shot time" of FR-SHOT-007 with the delay of the fire kind. Then change the settings `shot.*`, the gate function, the delay and `audio::what_if`. Set G6 or G7 on in the tests that need them (AT-SHOT-09, AT-SHOT-10, the fingerprint test of NFR-ACC-007). Set `shot.untaught_fire_kind` `dry` in the tests of dry shots that need the dry delay. Verify: `cargo xtask ci` passes.
 - [ ] 1.3 Write the tests first: "Stored gate settings are converted" and "Stored delays are converted" for each row of design.md decision 6. Then add `settings::migrate_shot`. Verify: `cargo xtask ci` passes.
 
 ## 2. Station
@@ -22,5 +22,5 @@ Each task group is one pull request of a stack (≤ ~800 changed lines).
 
 ## 4. Documents and close
 
-- [ ] 4.1 Update docs/design 09 §5, §5.1, a new §5.1b, §5.1a, §6.1 and §10, 13 §4 and §7.2, 16 §4, 17 §4, 19 §4, appendix A, and docs/21 (close Q-SHOT-5; update Q-SHOT-8 to Q-SHOT-11 with the answers of the project owner).
+- [ ] 4.1 Update docs/design 09 §5, §5.1, a new §5.1b, §5.1a, §6.1 and §10, 13 §4 and §7.2, 16 §4, 17 §4, 19 §4, appendix A, and docs/21 (close Q-SHOT-5, Q-SHOT-8 and the decided part of Q-SHOT-9; update Q-SHOT-10 and Q-SHOT-11 with the answers of the project owner).
 - [ ] 4.2 Update `docs/user/` and the Sound screenshots, and the CHANGELOG. Archive the change, then delete its archive folder.

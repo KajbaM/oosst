@@ -9,25 +9,25 @@
 ## MODIFIED Requirements
 
 ### Requirement: FR-SHOT-004 Gates G1–G7 with plain names
-The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL have one switch `shot.gates.<name>` (default: G1 to G3 on, G4 to G7 off). The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
+The core gate function SHALL decide each candidate with the stages G1 to G7 in order. Each stage SHALL have one switch `shot.gates.<name>` (default: G1 to G5 on, G6 and G7 off). The decision SHALL keep the status of every stage and SHALL record the first failing enabled stage as the rejection reason. Audio presets SHALL force their stages on.
 
 Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** a candidate with a rise of 6 ms arrives while the session is paused and the aim is not on the target, with `shot.gates.aiming` on
+- **WHEN** a candidate with a rise of 6 ms arrives while the session is paused and the aim is not on the target, with the default gates
 - **THEN** the reason is `paused`, the statuses of G2 and G4 are also `fail`, and with `shot.gates.session` off the reason is `rise` with a detail that contains "Rise 6.00 ms"
 
 #### Scenario: Clean shot
 - **WHEN** a clean candidate at −10 dBFS arrives with the default gates, without accepted shots and without a fingerprint
-- **THEN** it is accepted with the statuses `pass` for G1 to G3 and `off` for G4 to G7
+- **THEN** it is accepted with the statuses `pass` for G1 to G4, `skipped` for G5 (fewer than 3 accepted shots), and `off` for G6 and G7
 
 #### Scenario: Synthetic acceptance tests
-- **WHEN** `shot.gates.aiming` and `shot.gates.relative_level` are on, and the station decider gets a click with less than 300 ms of tracking (AT-SHOT-03), a click 120 ms after an accepted shot (AT-SHOT-05), and a click 15 dB below the median of the accepted shots after three accepted shots (AT-SHOT-04)
-- **THEN** the reasons are `not_aiming`, `refractory` and `relative_level`; with the default gates only the click after 120 ms is rejected (`refractory`)
+- **WHEN** the station decider with the default gates gets a click with less than 300 ms of tracking (AT-SHOT-03), a click 120 ms after an accepted shot (AT-SHOT-05), and a click 15 dB below the median of the accepted shots after three accepted shots (AT-SHOT-04)
+- **THEN** the reasons are `not_aiming`, `refractory` and `relative_level`; with `shot.gates.aiming` and `shot.gates.relative_level` off only the click after 120 ms is rejected (`refractory`)
 
 #### Scenario: Relative level margin
-- **WHEN** `shot.gates.relative_level` is on and the median `peak_db` of the last 5 accepted shots is −10.5 dBFS
-- **THEN** a candidate 14.5 dB below the median is rejected with `relative_level`, a candidate 11 dB below is accepted (margin 12 dB), and with `shot.gates.relative_level` off (the default) the first candidate is accepted
+- **WHEN** the median `peak_db` of the last 5 accepted shots is −10.5 dBFS with the default gates
+- **THEN** a candidate 14.5 dB below the median is rejected with `relative_level`, a candidate 11 dB below is accepted (margin 12 dB), and with `shot.gates.relative_level` off the first candidate is accepted
 
 #### Scenario: Motion confirmation G7
 - **WHEN** `shot.gates.recoil` is on and a candidate labelled `live` has a steady aim (AT-SHOT-09), the target leaves the frame 8 ms after the shot (AT-SHOT-10), or a raw detection jumps faster than 300 mm/s in the confirmation window; and a candidate labelled `dry` has a steady aim
@@ -42,12 +42,12 @@ Priority: M (Must) · Milestone: M3/M4 · Ref: 09 §5 · Origin: `docs/archive/0
 - **THEN** each decision uses the one gate set `shot.gates.*`, each shot stores its own fire mode (`dry` or `air`), and the session stores the fire mode `mixed` (FR-SHOT-015)
 
 #### Scenario: Stored gate settings are converted
-- **WHEN** a stored settings document has `shot.gates.dry`, `shot.gates.air` and `shot.gates.cartridge`, the newest session of the library has the fire mode `air`, `shot.gates.air.G4` is true (the former default) and `shot.gates.air.G5` is false (`crates/oosst-core/src/settings/tests.rs`, `crates/oosst-station/src/app_settings.rs`)
-- **THEN** the document loads with `shot.gates.aiming` false (the new default) and `shot.gates.relative_level` false, the per-fire-mode keys are gone, and the station logs each converted key with the old and the new value; without a session the `dry` set is the source
+- **WHEN** a stored settings document has `shot.gates.dry`, `shot.gates.air` and `shot.gates.cartridge`, the newest session of the library has the fire mode `air`, `shot.gates.air.G4` is true (the former and the new default), `shot.gates.air.G5` is false and `shot.gates.air.G6` is true (the former default) (`crates/oosst-core/src/settings/tests.rs`, `crates/oosst-station/src/app_settings.rs`)
+- **THEN** the document loads with `shot.gates.aiming` true (the default), `shot.gates.relative_level` false (kept) and `shot.gates.fingerprint` false (the new default), the per-fire-mode keys are gone, and the station logs each converted key with the old and the new value; without a session the `dry` set is the source
 
 #### Scenario: Plain names in the advanced mode
 - **WHEN** the browser is in the simple mode, then in the advanced mode, and opens Settings → Sound (`web/e2e/audio.spec.ts`)
-- **THEN** the simple mode shows no gate switch; the advanced mode shows seven switches with plain names, for example "Gun aims at the target" for G4, and no switch label is a code such as "G4"
+- **THEN** the simple mode shows no gate switch, and the gates G1 to G5 still apply; the advanced mode shows seven switches with plain names, for example "Gun aims at the target" for G4, and no switch label is a code such as "G4"
 
 ### Requirement: FR-SHOT-005 Teach a live shot and a dry shot (fingerprints)
 The user SHALL teach a live shot and a dry shot. A teach run SHALL keep the candidates that pass G2 and G3, also outside a session, and SHALL train the fingerprint of that fire kind in the current equipment profile from the last 5 to 10. When a fingerprint exists, each sound event SHALL get a similarity in (0, 1] to each taught fire kind.
@@ -105,19 +105,19 @@ Priority: M (Must) · Milestone: M7 · Ref: 09 §5.3 · Origin: `docs/archive/04
 - **THEN** the `sound` message has the decision, the reason code of docs/09 §5.3, the level, the fire kind, the similarity of each taught fire kind and the envelope of 250 ms before to 250 ms after the onset
 
 #### Scenario: E2E-14 neighbour shots and handling noise
-- **WHEN** a simulator session with `shot.gates.aiming` and `shot.gates.relative_level` on has own shots, a quieter neighbour shot and handling noise
+- **WHEN** a simulator session with the default gates has own shots, a quieter neighbour shot and handling noise
 - **THEN** only the own shots become shots, and the log shows each neighbour shot and each handling noise as rejected with its reason code of docs/09 §5.3, for example `relative_level` or `not_aiming`
 
 ## ADDED Requirements
 
 ### Requirement: FR-SHOT-015 Live or dry label of each shot
-The core SHALL label each candidate `live` or `dry` (the fire kind) from its features and the fingerprints of the current equipment profile, with a deterministic rule. Without a fingerprint, the label SHALL be `shot.untaught_fire_kind` (default `dry`). A live shot SHALL get the fire mode of the equipment profile, `air` or `cartridge`.
+The core SHALL label each candidate `live` or `dry` (the fire kind) from its features and the fingerprints of the current equipment profile, with a deterministic rule. Without a fingerprint, the label SHALL be `shot.untaught_fire_kind` (default `live`). A live shot SHALL get the fire mode of the equipment profile, `air` or `cartridge`, or `air` without a profile.
 
 Priority: S (Should) · Milestone: M9 · Ref: 09 §5.1b
 
 #### Scenario: No fingerprint
-- **WHEN** no fingerprint exists and a candidate is decided, first with the default settings, then with `shot.untaught_fire_kind` `live` and an `air_pistol` profile (`crates/oosst-core/src/audio/classify_tests.rs`)
-- **THEN** the first label is `dry` with the fire mode `dry`, and the second label is `live` with the fire mode `air`
+- **WHEN** no fingerprint exists and a candidate is decided, first with the default settings and a `pistol_22` profile, then with the default settings and no equipment profile, then with `shot.untaught_fire_kind` `dry` (`crates/oosst-core/src/audio/classify_tests.rs`)
+- **THEN** the first label is `live` with the fire mode `cartridge`, the second label is `live` with the fire mode `air`, and the third label is `dry` with the fire mode `dry`
 
 #### Scenario: One fingerprint
 - **WHEN** only the `live` fingerprint exists, `audio.fingerprint_min` is 0.6, and the similarities of two candidates are 0.8 and 0.4

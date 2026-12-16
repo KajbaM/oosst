@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-UI-008 Simple and advanced mode
-The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced` and the technical views. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.
+The UI SHALL have a simple and an advanced mode, chosen per browser (`oosst.v1.view.ui_mode`, default `simple`). The simple mode SHALL hide the settings that the schema marks `advanced`, on every page, and the technical views. A hidden setting SHALL still apply, and its group SHALL show how many hidden settings are not the default.
 
 Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 
@@ -20,6 +20,10 @@ Priority: S (Should) · Milestone: M9 · Ref: 13 §1
 #### Scenario: Hidden changed settings are visible as a count
 - **WHEN** `kf.q` is not its default and the browser is in the simple mode
 - **THEN** the group shows "Advanced settings changed: 1" with a link that turns on the advanced mode, and the tracker uses the stored `kf.q`
+
+#### Scenario: Live display options and Tools
+- **WHEN** the browser is in the simple mode and opens the Live "Display options" panel and the Tools page, then turns on the advanced mode (`web/e2e/uiMode.spec.ts`)
+- **THEN** in the simple mode each panel shows only the settings with the level `basic` in the schema, and in the advanced mode it shows all its settings again
 
 #### Scenario: Every setting has a level
 - **WHEN** the settings coverage test runs
