@@ -157,7 +157,7 @@ pub enum OutOfWindowPolicy {
 #[serde(default, deny_unknown_fields)]
 #[schemars(extend("x-scope" = "session", "x-apply" = "live"))]
 pub struct SessionSettings {
-    #[schemars(extend("x-scope" = "app"))]
+    #[schemars(extend("x-oosst-level" = "basic", "x-scope" = "app"))]
     pub default_preset: String,
     pub pause_stops_timer: bool,
     #[schemars(range(min = 0, max = 60), extend("x-scope" = "app"))]
@@ -183,6 +183,7 @@ impl Default for SessionSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct AutoReplaySettings {
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub enabled: bool,
     #[schemars(range(min = 0, max = 10000))]
     pub pause_ms: u32,
@@ -411,13 +412,16 @@ pub enum Signals {
 #[serde(default, deny_unknown_fields)]
 #[schemars(extend("x-scope" = "client", "x-apply" = "live"))]
 pub struct DisplaySettings {
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub theme: Theme,
-    #[schemars(extend("enum" = ["en"]))]
+    #[schemars(extend("x-oosst-level" = "basic", "enum" = ["en"]))]
     pub language: String,
     /// `null` follows the session's totals mode.
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub score_mode: Option<ScoreMode>,
     pub color_mode: ColorMode,
     pub palette: Palette,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub trace_color_preset: TraceColorPreset,
     /// Custom colours; `null` uses the preset.
     #[schemars(extend("x-leaf" = true))]
@@ -429,10 +433,13 @@ pub struct DisplaySettings {
     pub speed_max_rings_per_s: f64,
     #[schemars(range(min = 1.0, max = 6.0))]
     pub trace_line_width_px: f64,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub shot_marker: ShotMarker,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub show_shots: ShowShots,
     pub group_overlay: BTreeSet<GroupOverlay>,
     pub scope: DisplayScope,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub zoom: ZoomMode,
     /// Animate the change between two zoom levels (FR-PAR-003 "smooth zoom").
     /// The browser setting "reduced motion" stops the animation.
@@ -448,8 +455,10 @@ pub struct DisplaySettings {
     /// Colour of the target paper on the canvas (`#rrggbb`).
     #[schemars(regex(pattern = r"^#[0-9a-fA-F]{6}$"))]
     pub paper_color: String,
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub show_rings: bool,
     /// Score labels next to the shot markers.
+    #[schemars(extend("x-oosst-level" = "basic"))]
     pub show_scores: bool,
     /// Linear colour change of 100 ms around each time-colour boundary.
     pub fade_colors: bool,
@@ -457,7 +466,7 @@ pub struct DisplaySettings {
     /// `fixed`: 0 to `speed_max_rings_per_s`.
     pub speed_scale: SpeedScale,
     /// Longest drawn trace history in seconds; 0 = unlimited.
-    #[schemars(range(min = 0.0, max = 120.0))]
+    #[schemars(range(min = 0.0, max = 120.0), extend("x-oosst-level" = "basic"))]
     pub max_trace_s: f64,
     /// The live average aiming point of the control window.
     pub show_aap: bool,

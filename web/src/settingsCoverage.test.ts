@@ -49,31 +49,45 @@ interface Node {
   $ref?: string;
   properties?: Record<string, Node>;
   'x-leaf'?: boolean;
+  'x-oosst-level'?: unknown;
 }
 
 const root = schema as unknown as Node & { $defs: Record<string, Node> };
-
-function resolve(node: Node): Node {
-  return node.$ref ? resolve(root.$defs[node.$ref.replace('#/$defs/', '')]) : node;
-}
 
 /**
  * The dotted keys of all leaf settings, in schema order. The walk is the
  * same as `Settings::leaves` in the core (appendix A lists the same keys).
  */
 function schemaLeaves(): string[] {
-  const leaves: string[] = [];
+  return schemaLeafNodes(root).map(([key]) => key);
+}
+
+/** The dotted key and the schema node (not resolved) of each leaf setting. */
+function schemaLeafNodes(schemaRoot: Node & { $defs?: Record<string, Node> }): [string, Node][] {
+  const leaves: [string, Node][] = [];
+  const resolveIn = (node: Node): Node =>
+    node.$ref ? resolveIn(schemaRoot.$defs?.[node.$ref.replace('#/$defs/', '')] ?? {}) : node;
   const walk = (node: Node, prefix: string) => {
-    const resolved = resolve(node);
+    const resolved = resolveIn(node);
     const leafObject = (node['x-leaf'] ?? resolved['x-leaf']) === true;
     if (resolved.properties && !leafObject) {
       for (const [name, child] of Object.entries(resolved.properties)) {
         walk(child, prefix ? `${prefix}.${name}` : name);
       }
-    } else leaves.push(prefix);
+    } else leaves.push([prefix, node]);
   };
-  walk(root, '');
+  walk(schemaRoot, '');
   return leaves;
+}
+
+/**
+ * FR-UI-008: the keys of a schema whose leaf node has no `x-oosst-level`
+ * `basic` or `advanced`. The simple mode of the UI reads this level.
+ */
+function keysWithoutLevel(schemaRoot: Node & { $defs?: Record<string, Node> }): string[] {
+  return schemaLeafNodes(schemaRoot)
+    .filter(([, node]) => node['x-oosst-level'] !== 'basic' && node['x-oosst-level'] !== 'advanced')
+    .map(([key]) => key);
 }
 
 /**
@@ -227,6 +241,22 @@ describe('settings coverage (FR-SET-001)', () => {
     expect(uncoveredKeys(['a.b', 'a.c', 'd'], ['a.*'], {})).toEqual(['d']);
     expect(uncoveredKeys(['a.b', 'a.c', 'd'], ['a.b'], { d: exemption })).toEqual(['a.c']);
     expect(uncoveredKeys(['a.b'], ['a.b.c', 'b.*'], {})).toEqual(['a.b']);
+  });
+
+  it('fr_ui_008_every_setting_has_a_level', () => {
+    expect(keysWithoutLevel(root)).toEqual([]);
+  });
+
+  it('fr_ui_008_reports_a_key_without_a_level', () => {
+    const sample = {
+      properties: {
+        a: { $ref: '#/$defs/A' },
+        b: { 'x-oosst-level': 'basic' },
+        c: { 'x-oosst-level': 'expert' },
+      },
+      $defs: { A: { properties: { x: { 'x-oosst-level': 'advanced' }, y: {} } } },
+    };
+    expect(keysWithoutLevel(sample)).toEqual(['a.y', 'c']);
   });
 
   it('fr_set_001_reads_the_schema_leaves', () => {

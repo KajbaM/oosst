@@ -2,7 +2,7 @@
 
 ## 1. Levels
 
-- [ ] 1.1 Write the test first: each key of the generated schema has `x-oosst-level` `basic` or `advanced`. Then mark the settings in the core schema. The project owner reviews the list of basic settings.
+- [x] 1.1 Write the test first: each key of the generated schema has `x-oosst-level` `basic` or `advanced`. Then mark the settings in the core schema. The project owner reviews the list of basic settings.
 
 ## 2. UI
 
