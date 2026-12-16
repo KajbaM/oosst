@@ -8,6 +8,10 @@ History lists your saved sessions. You can replay every shot, see the statistics
 - Type in **Filter sessions** to search by name.
 - While a session runs, History shows it. Turn on **Browse other sessions** to open another session.
 
+## The session page
+
+The header of a session shows its title, date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, **Shot delay (µs)** and **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
+
 ## Replay a shot
 
 1. Select a session.

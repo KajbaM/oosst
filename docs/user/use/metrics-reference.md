@@ -543,6 +543,9 @@ These values are not in the shot table or in the **Shots (CSV)** export. Thus th
 | **Total (decimal / integer)** | `total_tenths`, `total_int` | points | The sum of the decimal scores and the sum of the integer scores. | Your result. |
 | **Average (decimal / integer)** | `avg_tenths`, `avg_int` | points | The mean decimal score and the mean integer score. | Use it to compare sessions with different numbers of shots. |
 | **Inner tens** | `x_count` | none | The number of inner tens (X). | |
+| **Best shot** | `best_tenths` | points | The highest decimal score and the number of its shot. Click it to select the shot. | |
+| **Worst shot** | `worst_tenths` | points | The lowest decimal score and the number of its shot. Click it to select the shot. | Look at the trace of this shot to find the error. |
+| **Score SD** | `sd_tenths` | points | The SD of the decimal scores. | How constant your scores are. Lower is better. |
 | **MPI x / y (mm)** | `mpi_x`, `mpi_y` | mm | The mean position of the shots. | Where your group is. |
 | **MPI offset and direction** | `mpi_off`, `mpi_dir` | mm, deg | The distance and the direction of the MPI from the target centre. | A large offset shows that the sights or the zero are not correct, or that your hold is not at the centre. |
 | **Extreme spread (mm)** | `es` | mm | The largest distance between the centres of two shots. | The size of the group. One bad shot changes it much. |
@@ -555,10 +558,10 @@ These values are not in the shot table or in the **Shots (CSV)** export. Thus th
 | **Aim stability (mm)** | `aim_stability` | mm | The extreme spread of the AAPs of the shots. | How much your hold position changes from shot to shot. Lower is better. |
 | **Aim accuracy (mm)** | `aim_accuracy` | mm | The distance of the mean AAP from the target centre. | How well you aim at the centre. Lower is better. |
 | **Shooting time** | `duration_s` | s | The time from the first shot to the last shot. | |
-| **Average time per shot** | `avg_time_per_shot_s` | s | The shooting time divided by the number of shots minus 1. | Your pace. |
+| **Pace (average time per shot)** | `avg_time_per_shot_s` | s | The shooting time divided by the number of shots minus 1. | Your pace. |
 | **Interval stability** | `interval_stability_pct` | % | 100 × (1 − SD of the shot intervals / mean shot interval). The value is not less than 0. | 100 % is a fully constant rhythm. |
 
-The tiles under **Session info** show some of these values with shorter names. **Aim stability** is **Aim stability (mm)**. **Aim accuracy** is **Aim accuracy (mm)**. **Elliptical factor (trace)** is **Elliptical factor (traces)**.
+In Live and Coach, the tiles under **Session info** show some of these values with shorter names. History shows these values only in **Session info**. **Aim stability** is **Aim stability (mm)**. **Aim accuracy** is **Aim accuracy (mm)**. **Elliptical factor (trace)** is **Elliptical factor (traces)**.
 
 **Metric averages** shows the values of each metric of this page: the mean ± SD, the minimum to the maximum, and the number of shots with a value.
 

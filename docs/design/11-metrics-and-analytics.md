@@ -169,6 +169,8 @@ C is the control time of the last recompute of the session, or the schema defaul
 | `total_int`, `total_tenths` | Sums of counted values (`07` §4.5); tenths are integers | Integer result / Fractional result ("as in final") |
 | `avg_tenths`, `avg_int` | Means (avg_tenths is a real number in tenths, displayed /10 with 2 decimals) | Averaged shot result |
 | `ring_counts`, `x_count` | Count per ring; inner tens | — |
+| `best_tenths`, `best_shot`, `worst_tenths`, `worst_shot` | Highest and lowest decimal score and the shot of each (`session_stats::ScoreSummary`) | Best shot / worst shot |
+| `sd_tenths` | Sample SD of the decimal scores, in tenths | — |
 | `mpi_x`, `mpi_y`, `mpi_off`, `mpi_dir` | Mean point of impact, its distance and direction from the centre | Result for the group relative to the target centre |
 | `es` | Extreme spread: max pairwise centre distance | Diametrical dispersion |
 | `mr` | Mean radius from the MPI | — |

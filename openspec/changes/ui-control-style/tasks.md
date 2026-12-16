@@ -12,4 +12,4 @@
 
 ## 3. Close
 
-- [ ] 3.1 Update docs/design 13 §6 and §12, `docs/user/` and the History screenshots, and the CHANGELOG. Archive the change, then delete its archive folder.
+- [x] 3.1 Update docs/design 13 §6 and §12, `docs/user/` and the History screenshots, and the CHANGELOG. Archive the change, then delete its archive folder.
