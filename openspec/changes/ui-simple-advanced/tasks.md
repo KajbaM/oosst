@@ -11,4 +11,4 @@
 
 ## 3. Close
 
-- [ ] 3.1 Update `docs/user/` and the CHANGELOG. Archive the change, then delete its archive folder.
+- [x] 3.1 Update `docs/user/` and the CHANGELOG. Archive the change, then delete its archive folder.

@@ -16,6 +16,15 @@ The **Settings** view has the settings of the station. The settings are in seven
 
 The groups **Camera**, **Detection** and **Calibration** show the camera preview at the top. When you change the group, the preview continues. Under the preview, the **Camera** group shows only the preview limits and the frame counters. The groups **Detection** and **Calibration** also show the threshold, **Find target**, the result of the target detection, **Lock scale** and the zero (**Zero X (mm)**, **Zero Y (mm)**).
 
+## Simple and advanced mode
+
+OOSST has a simple mode and an advanced mode. The simple mode is the default. It shows only the settings that most shooters need. The advanced mode shows all settings.
+
+- To change the mode, use the switch **Advanced mode** at the top right of each settings group. The switch is also in the **Diagnostics** view, in the **Tools** view and in **Display options** of the Live view.
+- Each browser keeps its own mode. A change of the mode on this browser does not change the mode of a tablet or of the coach's computer.
+- The simple mode also hides the technical parts: the details of the camera controls, the debug view and the detection methods of **Detection**, the gate switches of **Sound** and the simulator controls.
+- A hidden setting still applies. When hidden settings are not at their default value, the group shows **Advanced settings changed:** and their number. Click **Show advanced settings** to see them. This turns on the advanced mode.
+
 ## Change a setting
 
 All settings fields have the same form. Under each field, a hint shows the default value and the permitted range, for example "Default 7. Range 0 to 50." A field with a list of values shows only the default, for example "Default Target card."
