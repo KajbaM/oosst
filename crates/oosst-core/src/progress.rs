@@ -35,11 +35,16 @@ fn date(days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// One value of one session.
+/// One value of one session. `started_utc` (ISO-8601 UTC) and `id` give
+/// the order of the sessions of one day (FR-HIST-002 "Time order").
 #[derive(Clone, Debug, Deserialize)]
 pub struct ProgressPoint {
     pub date: String,
     pub value: f64,
+    #[serde(default)]
+    pub started_utc: Option<String>,
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -51,35 +56,47 @@ pub enum Grouping {
 }
 
 /// One point of the progress chart: the start day of the group, the
-/// number of sessions and the mean value.
+/// start time of the session (grouping `session` only), the number of
+/// sessions and the mean value.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ProgressGroup {
     pub start: String,
+    pub started_utc: Option<String>,
     pub n: usize,
     pub mean: f64,
 }
 
-/// Groups the values per session (date order), ISO week (Monday) or month
-/// (FR-HIST-002). Points with a date that does not parse are left out.
+/// Groups the values per session, ISO week (Monday) or month
+/// (FR-HIST-002). The sessions are in the order of the day, the start time
+/// and the id. Points with a date that does not parse are left out.
 pub fn group(points: &[ProgressPoint], grouping: Grouping) -> Vec<ProgressGroup> {
-    let mut dated: Vec<(i64, f64)> = points
+    let mut dated: Vec<(i64, &ProgressPoint)> = points
         .iter()
         .filter(|p| p.value.is_finite())
-        .filter_map(|p| days(&p.date).map(|d| (d, p.value)))
+        .filter_map(|p| days(&p.date).map(|d| (d, p)))
         .collect();
-    dated.sort_by_key(|(d, _)| *d);
+    // ISO-8601 UTC times of one format sort as text (A15: total order).
+    dated.sort_by(|(da, a), (db, b)| {
+        (da, a.started_utc.as_deref(), a.id.as_deref()).cmp(&(
+            db,
+            b.started_utc.as_deref(),
+            b.id.as_deref(),
+        ))
+    });
     if grouping == Grouping::Session {
         return dated
             .into_iter()
-            .map(|(d, value)| ProgressGroup {
+            .map(|(d, p)| ProgressGroup {
                 start: date(d),
+                started_utc: p.started_utc.clone(),
                 n: 1,
-                mean: value,
+                mean: p.value,
             })
             .collect();
     }
     let mut groups: BTreeMap<i64, (usize, f64)> = BTreeMap::new();
-    for (d, value) in dated {
+    for (d, p) in dated {
+        let value = p.value;
         let key = match grouping {
             // 1970-01-01 is a Thursday: Monday = (d + 3) mod 7 = 0.
             Grouping::Week => d - (d + 3).rem_euclid(7),
@@ -96,6 +113,7 @@ pub fn group(points: &[ProgressPoint], grouping: Grouping) -> Vec<ProgressGroup>
         .into_iter()
         .map(|(key, (n, sum))| ProgressGroup {
             start: date(key),
+            started_utc: None,
             n,
             mean: sum / n as f64,
         })
@@ -248,7 +266,55 @@ mod tests {
         ProgressPoint {
             date: date.into(),
             value,
+            started_utc: None,
+            id: None,
         }
+    }
+
+    fn session(id: &str, started_utc: &str, value: f64) -> ProgressPoint {
+        ProgressPoint {
+            date: started_utc[..10].into(),
+            value,
+            started_utc: Some(started_utc.into()),
+            id: Some(id.into()),
+        }
+    }
+
+    /// FR-HIST-002 "Time order": the station lists the sessions newest
+    /// first; the points are in start-time order, then in id order.
+    #[test]
+    fn fr_hist_002_session_points_in_start_time_order() {
+        let points = [
+            session("c", "2026-11-04T18:00:00.000Z", 3.0),
+            session("b", "2026-11-04T09:00:00.000Z", 2.0),
+            session("a", "2026-11-03T12:00:00.000Z", 1.0),
+        ];
+        let groups = group(&points, Grouping::Session);
+        assert_eq!(
+            groups
+                .iter()
+                .map(|g| (g.start.as_str(), g.started_utc.as_deref(), g.mean))
+                .collect::<Vec<_>>(),
+            vec![
+                ("2026-11-03", Some("2026-11-03T12:00:00.000Z"), 1.0),
+                ("2026-11-04", Some("2026-11-04T09:00:00.000Z"), 2.0),
+                ("2026-11-04", Some("2026-11-04T18:00:00.000Z"), 3.0),
+            ]
+        );
+        // The same start time: the session id decides.
+        let tie = [
+            session("y", "2026-11-04T09:00:00.000Z", 2.0),
+            session("x", "2026-11-04T09:00:00.000Z", 1.0),
+        ];
+        let means: Vec<f64> = group(&tie, Grouping::Session)
+            .iter()
+            .map(|g| g.mean)
+            .collect();
+        assert_eq!(means, vec![1.0, 2.0]);
+        // A week or a month group has no start time.
+        assert!(group(&points, Grouping::Week)
+            .iter()
+            .all(|g| g.started_utc.is_none()));
     }
 
     #[test]

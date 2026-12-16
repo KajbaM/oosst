@@ -1906,6 +1906,13 @@ async fn fr_hist_002_progress_route_entries() {
     assert_eq!(a["fire_mode"], "dry");
     assert_eq!(a["metrics"]["aiming_time_s"], 5.0);
     assert!(a["date"].as_str().is_some_and(|d| d.len() == 10));
+    // FR-HIST-004 "Progress route": the start time of the session.
+    let started = a["started_utc"].as_str().expect("started_utc");
+    assert!(
+        started.starts_with(a["date"].as_str().unwrap_or("-")),
+        "{started}"
+    );
+    assert!(started.ends_with('Z') && started.contains('T'), "{started}");
     assert_eq!(a["complete"], true);
     drop(writer);
     drop(store);
