@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readinessLines, sessionRuns, topBarIndicator, worstStatus, type Readiness } from './readiness';
+import {
+  READINESS_BANNER_ID,
+  readinessLine,
+  readinessLines,
+  sessionRuns,
+  topBarIndicator,
+  withReadinessLine,
+  worstStatus,
+  type Readiness,
+} from './readiness';
 
 const bytes = (value: number) => `${value} B`;
 
@@ -166,5 +175,67 @@ describe('FR-PRO-003 top-bar readiness indicator', () => {
     expect(sessionRuns({ session_id: 's', status: 'created' })).toBe(true);
     expect(sessionRuns({ session_id: 's', status: 'running' })).toBe(true);
     expect(sessionRuns({ session_id: 's', status: 'paused' })).toBe(true);
+  });
+});
+
+describe('FR-PRO-003 readiness banner line', () => {
+  const failedMicrophone = { status: 'fail' as const, device_id: 'mic', link: 'lost' };
+  const noCamera = {
+    status: 'fail' as const,
+    device_id: null,
+    link: null,
+    requested_fps: null,
+    delivered_fps: null,
+  };
+
+  it('fr_pro_003 one banner line for a failed item', () => {
+    expect(readinessLine(readiness({ microphone: failedMicrophone }), bytes)).toEqual({
+      item: 'microphone',
+      group: 'sound',
+      text: 'The microphone is lost. Connect it again.',
+    });
+    // The first failed item in the order camera, microphone, calibration, disk, and "+N more".
+    expect(readinessLine(readiness({ microphone: failedMicrophone, camera: noCamera }), bytes)).toEqual({
+      item: 'camera',
+      group: 'camera',
+      text: 'No camera is selected. Select a camera in Settings. +1 more',
+    });
+    // A `warn` item gives no line.
+    expect(
+      readinessLine(
+        readiness({ calibration: { status: 'warn', warnings: [], age_days: 20, max_age_days: 14 } }),
+        bytes,
+      ),
+    ).toBeNull();
+    expect(readinessLine(readiness(), bytes)).toBeNull();
+  });
+
+  it('fr_pro_003 no second Open settings: the line takes the place of the station banner of its group', () => {
+    const station = [
+      { id: 'version', tone: 'error' as const, text: 'Version mismatch' },
+      { id: 'calibration', tone: 'error' as const, text: 'Calibration missing' },
+    ];
+    const calibration = readinessLine(
+      readiness({
+        calibration: { status: 'fail', warnings: [{ kind: 'missing' }], age_days: null, max_age_days: 14 },
+      }),
+      bytes,
+    );
+    expect(withReadinessLine(station, calibration)).toEqual([
+      { id: 'version', tone: 'error', text: 'Version mismatch' },
+      {
+        id: READINESS_BANNER_ID,
+        tone: 'error',
+        text: 'No calibration for this target. Run the calibration wizard.',
+      },
+    ]);
+    // A line of another group keeps the station banner.
+    const microphone = readinessLine(readiness({ microphone: failedMicrophone }), bytes);
+    expect(withReadinessLine(station, microphone).map((banner) => banner.id)).toEqual([
+      'version',
+      'calibration',
+      READINESS_BANNER_ID,
+    ]);
+    expect(withReadinessLine(station, null)).toEqual(station);
   });
 });
