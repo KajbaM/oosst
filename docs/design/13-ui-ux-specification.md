@@ -231,6 +231,12 @@ Implementation notes (FR-UI-003, FR-PAR-003, FR-LIVE-001):
 - The help overlay lists the mouse and touch gestures of the target in the table "Mouse and touch". These gestures are not configurable.
 - Distance mode hides the toolbars, the legend and the session figures. The side column shows the last score, the series total, the total and the session time.
 
+*Refined 2026-12-17 (`ui-simple-advanced`, FR-UI-008):* the target view has the simple and the advanced mode of §7 (`web/src/targetViewSettings.ts`).
+- In the simple mode, the toolbars and "Display options" show only the controls of a `basic` key: trace colours, shots, auto replay, trace length, shot marker, scores, rings and zoom. The trace colour select sets `display.color_mode` and `display.trace_color_preset`; it shows because one of its keys is basic.
+- Controls without a settings key stay in both modes: MPI, Group, the series and shot selects, the replay transport and the zoom buttons. The paper colour presets set `display.paper_color`, so they hide with it.
+- The session bar buttons for distance mode and integer scores are not part of the target view. They show in both modes.
+- "Display options" has the switch "Advanced mode" and the notice "Advanced settings changed: N" at its top. A control that the advanced mode shows only in one colour mode counts only in that mode.
+
 **Auto-replay after the shot** (FR-PAR-001, classic trainer behaviour; on by default): when the post-shot window ends, and after `live.auto_replay.pause_ms` (default 1 s), the shot's trace replays in the live target at `live.auto_replay.speed_pct` (default 100 %). The shooter can watch the aiming they could not see while aiming. A new aiming episode interrupts the replay immediately.
 
 *Quick replay (2026-11-21, FR-LIVE-009):* Space or "Replay trace" replays the trace of the last shot on the live target itself; the "overlay" of FR-LIVE-009 is this replay, not a separate window. Space again pauses it.
@@ -444,6 +450,7 @@ Trend and Score-by-aiming-time charts are also available. Every graph supports *
   - Diagnostics in the simple mode shows the cards Station, Camera, Audio, History, Settings and About. It hides the technical cards Session, Live stream and Browser while their health is OK; a card with a warning or an error shows.
   - A hidden setting still applies. The heading of the group shows "Advanced settings changed: N" when N hidden settings of the group are not the default, with a button that turns on the advanced mode. N = 0 shows nothing.
   - The camera controls show in both modes: the camera store of the equipment profile holds them, not the schema key `camera.controls`.
+  - The simple mode also applies to the target toolbars and the "Display options" panel (§5.1) and to the Tools view (§9).
 
 ### 7.1 Devices → Camera
 - Device list with name, USB id and status. A **Mode** picker (format, resolution, fps) shows the estimated bandwidth and warns if USB 2.0 is insufficient.
@@ -538,6 +545,11 @@ The Tools view has a list of the tools on the left and the selected tool on the 
 | **Lens / FOV** calculator (`#tools/lens`) | `06-hardware-and-physical-setup.md` §3 (FR-TOOL-004). Inputs: discipline, D, e, pixel pitch, image width, and a wanted black diameter in px or a focal length. Outputs: focal length or black diameter in px, px per nominal mm and FOV_x in nominal mm. A warning shows when the black diameter is outside 80–200 px. The start values come from `lens.pixel_pitch_mm`, `lens.focal_mm` and `camera.width` of the equipment profile. *Implementation (2026-11-27):* Settings → Equipment profiles has the form "Lens of this profile" with `lens.focal_mm` and `lens.pixel_pitch_mm`. The scale-lock step of the calibration wizard links here. |
 | **Latency test** (`#tools/latency`) | `19-testing-and-quality.md` §7 (FR-TOOL-005). A dark disc jumps between two positions every 500 ms (full screen on request) for the glass-to-glass check with a 240 fps phone video; the panel shows the station latency (capture to sending, p95) and the browser latency (capture to arrival, p50/p95). |
 | **Tap test** | Shortcut to the A/V wizard. *Not built (2026-12-03): the Tools view has no tap-test entry. The A/V tap test is a step of the calibration wizard (§7.5).* |
+
+*Refined 2026-12-17 (`ui-simple-advanced`, FR-UI-008):* the Tools view has the simple and the advanced mode of §7. The page heading has the switch "Advanced mode" and the notice "Advanced settings changed: N".
+- The simple mode shows only the `basic` keys: `tools.discipline`, `tools.practice_distance_m`, `tools.eye_height_m`, `tools.print.paper` and `tools.print.copies`. The tool inputs without a settings key stay, for example the image width, the focal length and "Calculate from" of the Lens tool.
+- A hidden value applies, so each tool gives its results. The Lens tool shows the black diameter that it uses as a result when its input is hidden.
+- The paper "Custom" needs `tools.print.custom_width_mm` and `tools.print.custom_height_mm`, which are advanced. The simple mode offers it only while it is the stored choice.
 
 ## 10. Rendering rules
 

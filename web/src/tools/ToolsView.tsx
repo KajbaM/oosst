@@ -2,6 +2,7 @@ import { Calculator, Camera, Printer, Ruler, Timer } from 'lucide-react';
 import { type JSX, useEffect, useState } from 'react';
 import { errorMessage, requestJson } from '../api';
 import { t } from '../i18n';
+import { AdvancedChangedNotice, HiddenSettingsGroup, UiModeSwitch } from '../uiMode';
 import LatencyTool from './LatencyTool';
 import LensTool from './LensTool';
 import TargetPrintTool from './print/TargetPrintTool';
@@ -90,42 +91,49 @@ export default function ToolsView({
   const setup = { disciplines, discipline, setDisciplineId, target };
 
   return (
-    <main className="settings-page tools-page">
-      <header className="settings-page-heading">
-        <div>
-          <h1>{t('tools.title')}</h1>
-          <p>{t('tools.subtitle')}</p>
-        </div>
-        <Calculator size={22} aria-hidden="true" />
-      </header>
-      {loadError && (
-        <p className="settings-warning" role="alert">
-          {t('tools.loadError', { message: loadError })}
-        </p>
-      )}
-      <div className="tools-layout">
-        <nav className="tools-list" aria-label={t('tools.list')}>
-          {links.map((link) => (
-            <a
-              key={link.id}
-              href={`#tools/${link.id}`}
-              className={tool === link.id ? 'tools-link active' : 'tools-link'}
-              aria-current={tool === link.id ? 'page' : undefined}
-            >
-              {link.icon} {link.label}
-            </a>
-          ))}
-        </nav>
-        {tool === 'reduced' ? (
-          <ReducedDistanceTool {...setup} />
-        ) : tool === 'lens' ? (
-          <LensTool {...setup} equipment={equipment} />
-        ) : tool === 'latency' ? (
-          <LatencyTool e2eP50Ms={e2eP50Ms} e2eP95Ms={e2eP95Ms} />
-        ) : (
-          <TargetPrintTool {...setup} />
+    // FR-UI-008: the page counts the hidden tool settings that are not the default.
+    <HiddenSettingsGroup>
+      <main className="settings-page tools-page">
+        <header className="settings-page-heading">
+          <div>
+            <h1>{t('tools.title')}</h1>
+            <p>{t('tools.subtitle')}</p>
+          </div>
+          <div className="settings-page-actions">
+            <UiModeSwitch />
+            <Calculator size={22} aria-hidden="true" />
+          </div>
+        </header>
+        <AdvancedChangedNotice />
+        {loadError && (
+          <p className="settings-warning" role="alert">
+            {t('tools.loadError', { message: loadError })}
+          </p>
         )}
-      </div>
-    </main>
+        <div className="tools-layout">
+          <nav className="tools-list" aria-label={t('tools.list')}>
+            {links.map((link) => (
+              <a
+                key={link.id}
+                href={`#tools/${link.id}`}
+                className={tool === link.id ? 'tools-link active' : 'tools-link'}
+                aria-current={tool === link.id ? 'page' : undefined}
+              >
+                {link.icon} {link.label}
+              </a>
+            ))}
+          </nav>
+          {tool === 'reduced' ? (
+            <ReducedDistanceTool {...setup} />
+          ) : tool === 'lens' ? (
+            <LensTool {...setup} equipment={equipment} />
+          ) : tool === 'latency' ? (
+            <LatencyTool e2eP50Ms={e2eP50Ms} e2eP95Ms={e2eP95Ms} />
+          ) : (
+            <TargetPrintTool {...setup} />
+          )}
+        </div>
+      </main>
+    </HiddenSettingsGroup>
   );
 }

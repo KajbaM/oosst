@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { core_version } from '../../../pkg/oosst_wasm';
 import { t } from '../../i18n';
 import type { ToolSetup } from '../SetupFields';
-import { NumberField, useToolChoice, useToolFlag, useToolNumber } from '../toolFields';
+import { showsSetting, useUiMode } from '../../uiMode';
+import { NumberField, useToolChoice, useToolFlag, useToolNumber, useToolShown } from '../toolFields';
 import { reducedDistance } from '../toolsModel';
 import {
   layoutFor,
@@ -50,6 +51,15 @@ export default function TargetPrintTool(setup: ToolSetup) {
   const [paper, setPaper] = useToolChoice<Paper>('tools.print.paper');
   const [copies, setCopies] = useToolChoice<'one' | 'fill'>('tools.print.copies');
   const [sheetIndex, setSheetIndex] = useState(0);
+  // FR-UI-008: the simple mode shows the basic settings only. A hidden
+  // setting still applies, so the print uses its stored value.
+  const [mode] = useUiMode();
+  const sourceShown = useToolShown('tools.print.scale_source', source);
+  const styleShown = useToolShown('tools.print.style', style);
+  const outerRingsShown = useToolShown('tools.print.outer_rings', outerRings);
+  // The custom page needs its size, an advanced setting: the simple mode
+  // offers the custom page only while it is the stored choice.
+  const customPaperShown = showsSetting(mode, customWidth.key) || paper === 'custom';
 
   const reduced =
     discipline && target
@@ -135,56 +145,62 @@ export default function TargetPrintTool(setup: ToolSetup) {
             ))}
           </select>
         </div>
-        <fieldset className="tool-given" data-setting-key="tools.print.scale_source">
-          <legend>{t('print.scaleSource')}</legend>
-          <label>
-            <input
-              type="radio"
-              name="scale-source"
-              value="distance"
-              checked={source === 'distance'}
-              onChange={() => setSource('distance')}
-            />{' '}
-            {t('print.fromDistance', {
-              distance: distance.saved.toFixed(2),
-              offset: offset.saved.toFixed(2),
-            })}{' '}
-            <a href="#tools/reduced">{t('print.changeDistance')}</a>
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="scale-source"
-              value="manual"
-              checked={source === 'manual'}
-              onChange={() => setSource('manual')}
-            />{' '}
-            {t('print.manual')}
-          </label>
-        </fieldset>
+        {sourceShown && (
+          <fieldset className="tool-given" data-setting-key="tools.print.scale_source">
+            <legend>{t('print.scaleSource')}</legend>
+            <label>
+              <input
+                type="radio"
+                name="scale-source"
+                value="distance"
+                checked={source === 'distance'}
+                onChange={() => setSource('distance')}
+              />{' '}
+              {t('print.fromDistance', {
+                distance: distance.saved.toFixed(2),
+                offset: offset.saved.toFixed(2),
+              })}{' '}
+              <a href="#tools/reduced">{t('print.changeDistance')}</a>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="scale-source"
+                value="manual"
+                checked={source === 'manual'}
+                onChange={() => setSource('manual')}
+              />{' '}
+              {t('print.manual')}
+            </label>
+          </fieldset>
+        )}
         {source === 'manual' && <NumberField field={manualK} label={t('print.manualK')} step="0.0001" />}
-        <div className="tool-field">
-          <label htmlFor="tool-print-style">{t('print.style')}</label>
-          <select
-            id="tool-print-style"
-            value={style}
-            data-setting-key="tools.print.style"
-            onChange={(event) => setStyle(event.target.value as PrintStyle)}
-          >
-            <option value="plain_black">{t('print.style.plain_black')}</option>
-            <option value="full">{t('print.style.full')}</option>
-          </select>
-        </div>
-        <label className="tool-check">
-          <input
-            type="checkbox"
-            checked={outerRings}
-            disabled={style !== 'plain_black'}
-            data-setting-key="tools.print.outer_rings"
-            onChange={(event) => setOuterRings(event.target.checked)}
-          />{' '}
-          {t('print.outerRings')}
-        </label>
+        {styleShown && (
+          <div className="tool-field">
+            <label htmlFor="tool-print-style">{t('print.style')}</label>
+            <select
+              id="tool-print-style"
+              value={style}
+              data-setting-key="tools.print.style"
+              onChange={(event) => setStyle(event.target.value as PrintStyle)}
+            >
+              <option value="plain_black">{t('print.style.plain_black')}</option>
+              <option value="full">{t('print.style.full')}</option>
+            </select>
+          </div>
+        )}
+        {outerRingsShown && (
+          <label className="tool-check">
+            <input
+              type="checkbox"
+              checked={outerRings}
+              disabled={style !== 'plain_black'}
+              data-setting-key="tools.print.outer_rings"
+              onChange={(event) => setOuterRings(event.target.checked)}
+            />{' '}
+            {t('print.outerRings')}
+          </label>
+        )}
         <div className="tool-field">
           <label htmlFor="tool-print-paper">{t('print.paper')}</label>
           <select
@@ -196,7 +212,7 @@ export default function TargetPrintTool(setup: ToolSetup) {
             <option value="a4">{t('print.paper.a4')}</option>
             <option value="a3">{t('print.paper.a3')}</option>
             <option value="letter">{t('print.paper.letter')}</option>
-            <option value="custom">{t('print.paper.custom')}</option>
+            {customPaperShown && <option value="custom">{t('print.paper.custom')}</option>}
           </select>
         </div>
         {paper === 'custom' && (

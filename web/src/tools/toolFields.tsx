@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { boundsAt, defaultAt, enumAt } from '../settingsSchema';
+import { useHiddenField } from '../uiMode';
 import { boolCodec, enumCodec, readRaw, useViewSetting, type ViewCodec } from '../viewSettings';
 import { fieldError } from './toolsModel';
 
@@ -87,7 +88,16 @@ export function useToolDiscipline(): [string, (id: string) => void] {
   return useViewSetting(VIEW, 'discipline', codec, defaultAt<string>('tools.discipline'));
 }
 
-/** A labelled number input with its field message. */
+/**
+ * Whether the UI mode shows the `tools.*` setting `key` (FR-UI-008). A
+ * hidden setting still applies; when its value is not the default, it
+ * counts in "Advanced settings changed: N" of the Tools page.
+ */
+export function useToolShown(key: string, value: unknown): boolean {
+  return useHiddenField({ path: key, default: defaultAt<unknown>(key) }, value);
+}
+
+/** A labelled number input with its field message; the simple mode hides an advanced key. */
 export function NumberField({
   field,
   label,
@@ -102,8 +112,10 @@ export function NumberField({
   message?: string | null;
   name?: string;
 }) {
+  const visible = useToolShown(field.key, field.saved);
   const shown = field.error ?? message ?? null;
   const id = `tool-${field.key.replace(/\./g, '-')}`;
+  if (!visible) return null;
   return (
     <div className="tool-field">
       <label htmlFor={id}>{label}</label>

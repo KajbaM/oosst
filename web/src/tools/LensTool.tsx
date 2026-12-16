@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { defaultAt } from '../settingsSchema';
+import { showsSetting, useUiMode } from '../uiMode';
 import { distanceMessage, SetupFields, type ToolSetup } from './SetupFields';
 import { NumberField, useToolNumber } from './toolFields';
 import { lensValues, type LensResult, type ToolAnswer } from './toolsModel';
@@ -30,6 +31,10 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
   );
   const blackPx = useToolNumber('tools.lens.black_px');
   const [given, setGiven] = useState<Given>('black_px');
+  // FR-UI-008: the simple mode hides the wanted black diameter; the result
+  // list then shows the value that the calculation uses.
+  const [mode] = useUiMode();
+  const blackShown = showsSetting(mode, blackPx.key);
   const [width, setWidth] = useState(() => String(defaultAt<number>('camera.width')));
   const [focal, setFocal] = useState('');
   useEffect(() => {
@@ -139,6 +144,12 @@ export default function LensTool(props: ToolSetup & { equipment: EquipmentLens |
               <>
                 <dt>{t('tools.focal')}</dt>
                 <dd data-output="focal">{t('tools.unit.mm', { value: result.focal_mm.toFixed(1) })}</dd>
+                {!blackShown && (
+                  <>
+                    <dt>{t('tools.blackPx')}</dt>
+                    <dd data-output="black_px">{t('tools.unit.px', { value: blackPx.saved.toFixed(1) })}</dd>
+                  </>
+                )}
               </>
             ) : (
               <>

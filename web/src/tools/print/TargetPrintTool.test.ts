@@ -46,6 +46,8 @@ describe('FR-TOOL-001 FR-PAR-010 Target print tool', () => {
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
+    // These tests use advanced settings: start in the advanced mode (FR-UI-008).
+    localStorage.setItem('oosst.v1.view.ui_mode', 'advanced');
     blobs = [];
     vi.stubGlobal(
       'fetch',
