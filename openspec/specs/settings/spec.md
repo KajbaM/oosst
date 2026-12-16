@@ -6,13 +6,13 @@ The Settings view and the settings model: forms from the schema, the device, det
 ## Requirements
 
 ### Requirement: FR-SET-001 Settings UI validated by the served JSON Schema
-The settings forms SHALL take the fields, ranges and defaults from the generated settings JSON Schema, which is equal to the schema that the station serves at `/api/v1/settings/schema`, SHALL check each input with the core validator before they send it, and each schema key SHALL have a UI control or a documented exemption (coverage test).
+Settings forms SHALL take the fields, ranges and defaults from the served JSON Schema and check each input with the core validator before they send it. A valid value SHALL apply when its field loses focus (a select or checkbox at once), with no Apply button. Each field SHALL show its default and range in one format. Each schema key SHALL have a control or a documented exemption.
 
 Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs/archive/04-functional-requirements.md`
 
 #### Scenario: Behaviour matches the referenced specification
-- **WHEN** the user opens the "D1 · threshold blob" form, types an even opening kernel, then types valid values and selects Apply
-- **THEN** the form shows the schema default and range ("Default 7. Range 0 to 50."), the core validator refuses the even kernel with an alert and Apply stays disabled, and after Apply `GET /api/v1/settings/app` has the new values; "Reset group to defaults" gives the defaults back
+- **WHEN** the user opens the "D1 · threshold blob" form, types an even opening kernel and leaves the field, then types a valid value and leaves the field
+- **THEN** the form shows the schema default and range ("Default 7. Range 0 to 50."), the core validator refuses the even kernel with an alert and the station gets no patch, and after the valid value `GET /api/v1/settings/app` has the new value; "Reset to defaults" gives the defaults of the group back
 
 #### Scenario: One schema for the station and the UI
 - **WHEN** `cargo xtask ci` runs
@@ -41,6 +41,10 @@ Priority: M (Must) · Milestone: M5–M9 · Ref: 14 §6, 19 §6 · Origin: `docs
 #### Scenario: Preview limits of this browser
 - **WHEN** this browser sets `preview.max_fps` 10 and `preview.max_width` 320 in Settings → Camera (`crates/oosst-station/tests/preview_limits.rs`, `web/e2e/previewLimits.spec.ts`)
 - **THEN** the preview stream sends at most 10 frames per second, each at most 320 px wide; `max_width` 5000 gives 400; a client that shares the capture keeps its stream when the first client leaves
+
+#### Scenario: One field style
+- **WHEN** the settings field test renders a number, an enum and a boolean field of each settings page (`web/src/settingsField.test.tsx`)
+- **THEN** each field uses the same component, the hint has the format "Default 7. Range 0 to 50." or, for an enum, "Default Target card." with the translated value and never the raw enum value, and a field with its default value shows no source line
 
 ### Requirement: FR-SET-002 Camera page with dynamic controls
 The camera settings SHALL show a control panel made from the control list of the selected camera: an integer control has a slider, a number input, the minimum, maximum, default and current values and a reset to the default. Each change SHALL be written to the device and read back.
