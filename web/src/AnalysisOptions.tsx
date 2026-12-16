@@ -1,5 +1,26 @@
-import { metricDefinitions, useAnalysisPreferences } from './analysisPreferences';
-import { t } from './i18n';
+import { useMemo } from 'react';
+import {
+  CUSTOM_PRESET,
+  defaultAnalysisPreferences,
+  metricDefinitions,
+  metricPresets,
+  presetOf,
+  useAnalysisPreferences,
+} from './analysisPreferences';
+import { t, type MessageKey } from './i18n';
+/** The label of each preset id of the core (FR-MET-011). */
+const PRESET_LABELS: Record<string, MessageKey> = {
+  default: 'analysis.presetDefault',
+  aiming: 'analysis.presetAiming',
+  shot_release: 'analysis.presetShotRelease',
+  scoring: 'analysis.presetScoring',
+  [CUSTOM_PRESET]: 'analysis.presetCustom',
+};
+/** The label of a preset; the id when the UI has no label for it. */
+export function presetLabel(id: string): string {
+  const key = PRESET_LABELS[id];
+  return key ? t(key) : id;
+}
 export const graphDefinitions = [
   ['score_time', t('analysis.scoreVsTime')],
   ['distance', t('analysis.distanceCenter')],
@@ -11,6 +32,8 @@ export const graphDefinitions = [
 ] as const;
 export default function AnalysisOptions() {
   const [settings, update] = useAnalysisPreferences();
+  const presets = useMemo(metricPresets, []);
+  const preset = presetOf(settings.visible_metrics, presets);
   const toggle = (values: string[], key: string, enabled: boolean) =>
     enabled ? [...values, key] : values.filter((value) => value !== key);
   return (
@@ -39,9 +62,38 @@ export default function AnalysisOptions() {
           />{' '}
           {t('analysis.rawDiagnosticMetrics')}
         </label>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => update(defaultAnalysisPreferences())}
+        >
+          {t('analysis.resetToDefault')}
+        </button>
       </div>
       <fieldset>
         <legend>{t('analysis.visibleShotMetrics')}</legend>
+        <label className="analysis-preset">
+          {t('analysis.metricPreset')}
+          <select
+            aria-label={t('analysis.metricPreset')}
+            value={preset}
+            onChange={(event) => {
+              const chosen = presets.find((item) => item.id === event.target.value);
+              if (chosen) update({ visible_metrics: chosen.keys });
+            }}
+          >
+            {presets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {presetLabel(item.id)}
+              </option>
+            ))}
+            {preset === CUSTOM_PRESET && (
+              <option value={CUSTOM_PRESET} disabled>
+                {presetLabel(CUSTOM_PRESET)}
+              </option>
+            )}
+          </select>
+        </label>
         <div className="analysis-checks">
           {metricDefinitions().map((metric) => (
             <label key={metric.key}>

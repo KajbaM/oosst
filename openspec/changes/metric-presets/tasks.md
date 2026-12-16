@@ -6,7 +6,7 @@
 
 ## 2. UI
 
-- [ ] 2.1 Write the tests first: the scenarios "Reset to default", "Apply a preset" and "Custom selection" (`web/src/AnalysisOptions.test.tsx`, an e2e test in `web/e2e/history.spec.ts`). Then add the preset select and "Reset to default". Verify: `cargo xtask web` and the History and Live e2e tests pass.
+- [x] 2.1 Write the tests first: the scenarios "Reset to default", "Apply a preset" and "Custom selection" (`web/src/AnalysisOptions.test.tsx`, an e2e test in `web/e2e/history.spec.ts`). Then add the preset select and "Reset to default". Verify: `cargo xtask web` and the History and Live e2e tests pass.
 
 ## 3. Close
 

@@ -896,6 +896,9 @@ body {
   align-items: center;
   gap: 7px;
 }
+.analysis-options .analysis-preset {
+  margin-bottom: 12px;
+}
 .analysis-options fieldset {
   border: 0;
   padding: 14px 0 0;

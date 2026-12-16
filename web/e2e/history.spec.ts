@@ -389,3 +389,54 @@ test('FR-PAR-007 the History session page shows the totals in one place', async 
   await expect(info.locator('[data-info="time_per_shot"] dt')).toHaveText('Pace (average time per shot)');
   await expect(info.locator('[data-info="time_per_shot"] dd')).toHaveText('40.0 s');
 });
+
+test('FR-MET-011 Reset to default restores each value of the Metrics and graphs panel', async ({ page }) => {
+  await openHistory(page);
+  await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+  const shotMetrics = page.locator('[aria-label="Selected shot metrics"] dt');
+  const panel = page.locator('.history-analysis details.analysis-options');
+  await panel.locator('summary').click();
+  const preset = panel.getByRole('combobox', { name: 'Metric preset' });
+  const controlWindow = panel.getByRole('combobox', { name: 'Control window' });
+  const raw = panel.getByRole('checkbox', { name: 'Raw diagnostic metrics' });
+  const speedGraph = panel.getByRole('checkbox', { name: 'Show Speed graph' });
+  const stored = await page.evaluate(() => localStorage.getItem('oosst.v1.view.analysis.preferences'));
+  expect(stored).toBeNull();
+  await expect(preset).toHaveValue('default');
+  await expect(shotMetrics.first()).toBeVisible();
+  const defaultMetrics = await shotMetrics.allTextContents();
+  expect(defaultMetrics).toContain('Aiming time');
+  // The core defaults, as the panel shows them before a change.
+  const defaultWindow = await controlWindow.inputValue();
+  expect(defaultWindow).not.toBe('3000');
+  await expect(raw).not.toBeChecked();
+  await expect(speedGraph).not.toBeChecked();
+  // A preset changes the shown metrics at once.
+  await preset.selectOption('shot_release');
+  await expect(shotMetrics.first()).toHaveText('S2 speed');
+  await expect(shotMetrics).not.toContainText(['Aiming time']);
+  // Change the control window, the metrics, the graphs and the remaining switch.
+  await controlWindow.selectOption('3000');
+  await panel.getByRole('checkbox', { name: 'Show Aiming time' }).check();
+  await expect(preset).toHaveValue('custom');
+  await speedGraph.check();
+  await raw.check();
+  await panel.getByRole('button', { name: 'Reset to default' }).click();
+  const expectDefaults = async () => {
+    await expect(preset).toHaveValue('default');
+    await expect(controlWindow).toHaveValue(defaultWindow);
+    await expect(raw).not.toBeChecked();
+    await expect(speedGraph).not.toBeChecked();
+    await expect(panel.getByRole('checkbox', { name: 'Show Score vs time graph' })).toBeChecked();
+    await expect(panel.getByRole('checkbox', { name: 'Show Aiming time' })).toBeChecked();
+    await expect(shotMetrics).toHaveText(defaultMetrics);
+  };
+  await expectDefaults();
+  // The value stays after a reload.
+  await page.reload();
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByRole('button', { name: new RegExp(TITLE) }).click();
+  await page.getByRole('button', { name: 'Replay shot 1', exact: true }).click();
+  await panel.locator('summary').click();
+  await expectDefaults();
+});
