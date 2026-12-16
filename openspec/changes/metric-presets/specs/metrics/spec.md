@@ -11,12 +11,12 @@ Priority: S (Should) · Milestone: M9 · Ref: 11 §2.6
 
 #### Scenario: Apply a preset
 - **WHEN** the user selects the preset "Shot release" in "Metrics and graphs" (`web/src/AnalysisOptions.test.tsx`)
-- **THEN** the visible metrics are the keys of that preset in registry order, the shot table columns change at once, and the graphs and the control window do not change
+- **THEN** the visible metrics are the keys of that preset in registry order, the selected shot metrics and the metric averages change at once, and the graphs and the control window do not change
 
 #### Scenario: Custom selection
 - **WHEN** the user applies the preset "Aiming" and then clears one metric
 - **THEN** the preset select shows "Custom", and the selection is stored in `oosst.v1.view.analysis.preferences`
 
 #### Scenario: Reset to default
-- **WHEN** the user has changed the control window, the metrics, the graphs and the statistics switches, and selects "Reset to default" (`web/e2e/history.spec.ts`)
+- **WHEN** the user has changed the control window, the metrics, the graphs and the "Raw diagnostic metrics" switch, and selects "Reset to default" (`web/e2e/history.spec.ts`)
 - **THEN** each value of the panel is the core default, the preset select shows "Default", and the value stays after a reload

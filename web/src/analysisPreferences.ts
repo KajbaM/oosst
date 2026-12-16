@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { analysis_settings_json, metric_definitions_json } from '../pkg/oosst_wasm';
+import { analysis_settings_json, metric_definitions_json, metric_presets_json } from '../pkg/oosst_wasm';
 import { readRaw, writeRaw } from './viewSettings';
 export interface AnalysisPreferences {
   control_ms: number;
@@ -15,6 +15,11 @@ export interface MetricDefinition {
   short?: string;
   /** Number of decimals from the metric registry. */
   decimals?: number;
+}
+/** A metric selection preset of the core (FR-MET-011): keys in registry order. */
+export interface MetricPreset {
+  id: string;
+  keys: string[];
 }
 export type MetricValues = Record<string, number | boolean | null>;
 export interface MetricCollection {
@@ -44,10 +49,22 @@ const read = (): AnalysisPreferences => {
       analysis_settings_json(readRaw('analysis', 'preferences') ?? ''),
     ) as AnalysisPreferences;
   } catch {
-    return JSON.parse(analysis_settings_json('')) as AnalysisPreferences;
+    return defaultAnalysisPreferences();
   }
 };
 export const metricDefinitions = () => JSON.parse(metric_definitions_json()) as MetricDefinition[];
+/** The default selection and the presets of the core (FR-MET-011, docs/11 §2.6). */
+export const metricPresets = () => JSON.parse(metric_presets_json()) as MetricPreset[];
+/** The core defaults of the "Metrics and graphs" panel (A3). */
+export const defaultAnalysisPreferences = () => JSON.parse(analysis_settings_json('')) as AnalysisPreferences;
+/** The id of the selection that is not a preset. */
+export const CUSTOM_PRESET = 'custom';
+/** The preset with the same metrics as `selection` (in any order), else `CUSTOM_PRESET`. */
+export function presetOf(selection: readonly string[], presets: readonly MetricPreset[]): string {
+  const same = (keys: readonly string[]) =>
+    new Set(keys).size === new Set(selection).size && keys.every((key) => selection.includes(key));
+  return presets.find((preset) => same(preset.keys))?.id ?? CUSTOM_PRESET;
+}
 export function useAnalysisPreferences() {
   const [settings, setSettings] = useState(read);
   useEffect(() => {
