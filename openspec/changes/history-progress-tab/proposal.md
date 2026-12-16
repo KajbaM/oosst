@@ -11,6 +11,7 @@ The project owner decided on 2026-12-16: History gets two sub-tabs, Sessions and
 ## What Changes
 - History has the sub-tabs Sessions (one session, as today) and Progress (the progress chart, the personal bests and the training calendar, full width). The choice is a view setting of the browser (`oosst.v1.view.history.tab`, default `sessions`).
 - The sidebar keeps the filters and the session list on both sub-tabs. The Progress tab uses the sessions of the filters.
+- Each filter of the sidebar is in its own row at the full sidebar width, so no select or date input clips its text ("All discipline", "mm/dd/yyy" before; FR-HIST-001).
 - The progress chart:
   - The x axis shows dates.
   - With the grouping "Session", each point is at the start time of its session, so the points are in time order and the line never goes back. Each entry of `GET /api/v1/history/progress` gets `started_utc`. The core sorts by the start time, then by the session id.
@@ -22,4 +23,4 @@ The project owner decided on 2026-12-16: History gets two sub-tabs, Sessions and
 Out of scope: new progress values, a change of the personal-best rules, and the per-shot fire mode of the calendar share (change `simple-shot-trigger`).
 
 ## Impact
-Requirements: FR-HIST-002, FR-HIST-003, FR-HIST-004 (modified). Code: `oosst-core::progress` (sort by the start time), `crates/oosst-station/src/history/query.rs` (`started_utc`), `web/src/HistoryView.tsx` (sub-tabs), `web/src/ProgressPanel.tsx`, `web/src/progressData.ts`, `web/src/AnalysisCharts.tsx` (date axis and legend). The progress entry gets one field; the stored data does not change.
+Requirements: FR-HIST-001, FR-HIST-002, FR-HIST-003, FR-HIST-004 (modified). Code: `oosst-core::progress` (sort by the start time), `crates/oosst-station/src/history/query.rs` (`started_utc`), `web/src/HistoryView.tsx` (sub-tabs), `web/src/ProgressPanel.tsx`, `web/src/progressData.ts`, `web/src/AnalysisCharts.tsx` (date axis and legend). The progress entry gets one field; the stored data does not change.

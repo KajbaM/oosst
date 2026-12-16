@@ -759,9 +759,10 @@ body {
   gap: 8px;
   color: var(--soft);
 }
+/* One filter per row: each select and date input shows its full text (FR-HIST-001). */
 .history-scope {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0 0 12px;
   padding: 8px 10px 10px;
@@ -935,21 +936,70 @@ body {
   font-size: 11px;
   color: var(--n-60);
 }
+/* History sub-tabs (FR-HIST-002, docs/13 §6). */
+.history-main {
+  min-width: 0;
+}
+.history-tabs {
+  width: fit-content;
+  margin-bottom: 16px;
+}
+/* The Progress sub-tab uses the full width next to the sidebar (FR-HIST-002…004). */
 .progress-panel {
+  display: grid;
+  gap: 20px;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
 }
+.progress-panel h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.progress-chart,
+.progress-bests {
+  min-width: 0;
+}
+.date-plot {
+  margin: 8px 0 0;
+}
+/* The legend of the progress chart: value name, date and value (FR-HIST-002). */
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.plot-legend strong {
+  color: var(--paper);
+}
+.plot-legend-swatch {
+  width: 14px;
+  height: 3px;
+  background: var(--chart-progress);
+}
+.training-calendar {
+  margin: 0;
+}
+.training-calendar figcaption {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* 26 weeks of 7 days: one column per week, the cells grow with the width up to 18 px. */
 .training-calendar-grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(7, 10px);
-  gap: 2px;
+  grid-template-rows: repeat(7, auto);
+  grid-auto-columns: minmax(8px, 18px);
+  gap: 3px;
   overflow-x: auto;
 }
 .training-day {
-  width: 10px;
-  height: 10px;
+  aspect-ratio: 1;
   border-radius: 2px;
   background: var(--accent, var(--c-teal-67));
 }

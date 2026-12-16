@@ -56,6 +56,7 @@ import { recordedRenderers, useRecordedShot } from './recordedShot';
 import ShotKindSelect from './ShotKindSelect';
 import { scrollRowIntoArea } from './scrollRow';
 import { enumCodec, useViewSetting } from './viewSettings';
+import { tabListKeyDown } from './keyboard';
 import { EMPTY_SCOPE, matchesScope, scopeCodec, scopeOptions } from './historyScope';
 
 interface GroupAnalysis {
@@ -143,6 +144,9 @@ const ALL_CONTROLS: Pick<
 const OVERLAY_MODES = enumCodec<OverlayMode>(['single', 'compare', 'all']);
 const OVERLAY_POSITIONS = enumCodec<OverlayPosition>(['shot_point', 'absolute']);
 const OVERLAY_SCOPES = enumCodec<OverlayScope>(['series', 'phase', 'session']);
+/** The sub-tabs of History (FR-HIST-002, docs/13 §6): one session, or the progress. */
+type HistoryTab = 'sessions' | 'progress';
+const HISTORY_TABS = enumCodec<HistoryTab>(['sessions', 'progress']);
 
 /** The shot delay of a stored session (FR-PAR-014). */
 function ShotDelayControl({ value, onApply }: { value: number; onApply: (value: number) => void }) {
@@ -237,6 +241,7 @@ export default function HistoryView({
   const picked = useRef(false);
   const analysisRef = useRef<HTMLElement>(null);
   const [scope, setScope] = useViewSetting('history', 'scope', scopeCodec, EMPTY_SCOPE);
+  const [tab, setTab] = useViewSetting<HistoryTab>('history', 'tab', HISTORY_TABS, 'sessions');
   const [disciplineNames, setDisciplineNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [shooterNames, setShooterNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [scoreMode] = useScoreMode();
@@ -720,6 +725,8 @@ export default function HistoryView({
                     autoSelect.current = true;
                     setSessionId(session.id);
                     setShotNumber(null);
+                    // The selected session shows on the Sessions sub-tab.
+                    setTab('sessions');
                   }}
                 >
                   <strong>{session.title}</strong>
@@ -742,458 +749,504 @@ export default function HistoryView({
               </li>
             ))}
           </ul>
-          <ProgressPanel allowed={shownIds} disciplineNames={disciplineNames} />
         </aside>
-        <section className="history-analysis" aria-label={t('history.sessionAnalysis')} ref={analysisRef}>
-          {detail && analysis ? (
-            <>
-              <header className="history-session-heading">
-                <div>
-                  <span className="eyebrow">
-                    {detail.snapshot.input_mode.toUpperCase()} · {detail.snapshot.status.toUpperCase()}
-                  </span>
-                  <h2>{detail.snapshot.title}</h2>
-                  <p>
-                    {new Date(detail.started_utc).toLocaleString()} ·{' '}
-                    {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} {t('history.min')}{' '}
-                    {detail.target.name}
-                    {detail.lane && <> · {laneLabel(detail.lane)}</>}
-                  </p>
-                  {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
-                  <SessionMetaList snapshot={detail.snapshot} />
-                </div>
-                <div className="history-session-actions control-bar">
-                  <button
-                    className="button button-secondary"
-                    aria-pressed={shotNumber === null}
-                    onClick={() => {
-                      setShotNumber(null);
-                    }}
-                  >
-                    <Crosshair size={15} /> {t('history.shotGroup')}
-                  </button>
-                  {controls.historyShotDelay && stored && (
-                    <ShotDelayControl
-                      key={`${sessionId}:${detail.snapshot.shot_delay_us ?? 0}`}
-                      value={detail.snapshot.shot_delay_us ?? 0}
-                      onApply={(value) => void applyShotDelay(value)}
-                    />
-                  )}
-                  <SessionExport
-                    session={{
-                      snapshot: detail.snapshot,
-                      started_utc: detail.started_utc,
-                      shooterName: detail.snapshot.shooter_id
-                        ? shooterNames.get(detail.snapshot.shooter_id)
-                        : undefined,
-                      disciplineName: detail.snapshot.discipline_id
-                        ? disciplineNames.get(detail.snapshot.discipline_id)
-                        : undefined,
-                    }}
-                    target={detail.target}
-                    rows={metricRows?.rows ?? []}
-                    shotNumber={shotNumber}
-                    controlMs={preferences.control_ms}
-                    canvas={() =>
-                      analysisRef.current?.querySelector<HTMLCanvasElement>('canvas.target-canvas') ?? null
-                    }
-                    onError={setError}
-                    metricKeys={preferences.visible_metrics.slice(0, 3)}
-                  />
-                  {controls.historyDelete && (
-                    <button
-                      className="button button-secondary"
-                      title={t('history.deleteSessionHelp')}
-                      onClick={() => setConfirmDelete(true)}
-                    >
-                      <Trash2 size={15} /> {t('history.deleteSession')}
-                    </button>
-                  )}
-                </div>
-              </header>
-              <AnalysisOptions />
-              <details className="history-statistics" open>
-                <summary>{t('history.statistics')}</summary>
-                <SessionStats
-                  tiles={false}
-                  shots={statsShots}
-                  metrics={metricRows}
-                  onShot={selectShot}
-                  ticked={ticked}
-                  onScopeShots={setChartShots}
-                />
-                <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
-                {sessionId && (
-                  <ScopeGraphs
-                    sessionId={sessionId}
-                    shots={chartShots}
-                    rows={metricRows?.rows ?? []}
-                    target={detail.target}
-                    modelId={modelId}
-                    onModelId={setModelId}
-                  />
-                )}
-                {sessionId && (
-                  <SessionCompare
-                    sessionId={sessionId}
-                    shots={detail.snapshot.shots}
-                    rows={metricRows?.rows ?? []}
-                    onUseAsModel={setModelId}
-                  />
-                )}
-              </details>
-              <div className="history-target-band">
-                <div className="history-replay-heading">
-                  <h3>
-                    {shotNumber
-                      ? t('history.shotReplay', {
-                          recordLabel: recordLabel(detail.snapshot.shots, shotNumber, false),
-                        })
-                      : t('history.sessionShotGroup')}
-                  </h3>
-                  {correctable && !correctionPoint && (
-                    <button
-                      className="button button-secondary"
-                      title={t('history.adjustShotHelp')}
-                      onClick={() => setCorrectionPoint({ x_mm: selectedShot.x_mm, y_mm: selectedShot.y_mm })}
-                    >
-                      <MousePointerClick size={15} /> {t('history.adjustShot')}
-                    </button>
-                  )}
-                  {selectedShot && stored && canSetKind && (
-                    <ShotKindSelect
-                      value={selectedShot.kind ?? 'practice'}
-                      onChange={(kind) => void setKind(selectedShot, kind)}
-                    />
-                  )}
-                  {stored && !recalibrating && controls.historyRecalibrate && (
-                    <button
-                      className="button button-secondary"
-                      title={t('history.recalibrateHelp')}
-                      onClick={() => {
-                        setRecalibrated(null);
-                        setRecalibrating(true);
-                      }}
-                    >
-                      <RotateCw size={15} /> {t('history.recalibrate')}
-                    </button>
-                  )}
-                  <span>
-                    {shot?.shot.timing_approx
-                      ? t('history.approximateVTiming')
-                      : shot && !shot.complete
-                        ? t('history.recordingFollowThrough')
-                        : t('history.recordedData')}
-                  </span>
-                </div>
-                {recalibrated !== null && (
-                  <div className="calibration-warning" role="status">
-                    {t('recalibrate.applied', {
-                      moved: recalibrated,
-                      total: formatScore(analysis.total_tenths),
-                    })}
-                  </div>
-                )}
-                {recalibrating && sessionId && (
-                  <Recalibrate
-                    sessionId={sessionId}
-                    shotNumber={selectedShot?.number ?? null}
-                    shotLabel={selectedShot ? shotLabel(selectedShot, false) : null}
-                    profileId={detail.calibration_profile_id ?? null}
-                    rawDetections={detail.raw_detections ?? false}
-                    onCancel={() => setRecalibrating(false)}
-                    onApplied={(result) => {
-                      setRecalibrating(false);
-                      setRecalibrated(result.moved_shots.length);
-                      setReload((value) => value + 1);
-                    }}
-                  />
-                )}
-                {shot && shot.points.length === 0 && (
-                  <div className="history-empty">{t('history.noRecordedTraceAvailable')}</div>
-                )}
-                {correctionPoint && selectedShot && (
-                  <ShotCorrection
-                    target={detail.target}
-                    shots={counted.filter((shot) => shot.number <= selectedShot.number)}
-                    inputMode={detail.snapshot.input_mode}
-                    point={correctionPoint}
-                    onPoint={setCorrectionPoint}
-                    onCancel={() => setCorrectionPoint(null)}
-                    stored={{
-                      laterShots: counted.filter((shot) => shot.number > selectedShot.number).length,
-                      submit: submitCorrection,
-                    }}
-                  />
-                )}
-                <div className="overlay-controls" role="group" aria-label={t('overlay.group')}>
-                  {(['single', 'compare', 'all'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      className={`button ${overlayMode === mode ? 'button-primary' : 'button-secondary'}`}
-                      aria-pressed={overlayMode === mode}
-                      onClick={() => setOverlayMode(mode)}
-                    >
-                      {t(`overlay.mode.${mode}`)}
-                    </button>
-                  ))}
-                  {overlayMode === 'all' && (
-                    <label>
-                      {t('overlay.scope')}
-                      <select
-                        value={overlayScope}
-                        onChange={(event) => setOverlayScope(event.target.value as OverlayScope)}
-                      >
-                        {(['series', 'phase', 'session'] as const).map((scope) => (
-                          <option key={scope} value={scope}>
-                            {t(`overlay.scope.${scope}`)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {overlayMode !== 'single' && (
-                    <label>
-                      {t('overlay.position')}
-                      <select
-                        value={overlayPosition}
-                        onChange={(event) => setOverlayPosition(event.target.value as OverlayPosition)}
-                      >
-                        <option value="shot_point">{t('overlay.position.shotPoint')}</option>
-                        <option value="absolute">{t('overlay.position.absolute')}</option>
-                      </select>
-                    </label>
-                  )}
-                  {overlayMode === 'compare' && (
-                    <span className="overlay-hint">
-                      {ticked.length >= MAX_COMPARE
-                        ? t('overlay.limit', { limit: MAX_COMPARE })
-                        : t('overlay.tickHint', { limit: MAX_COMPARE })}
-                    </span>
-                  )}
-                </div>
-                {overlays && (
-                  <ul className="overlay-legend" aria-label={t('overlay.legend')}>
-                    {overlays.map((overlay) => {
-                      const record = detail.snapshot.shots.find((item) => item.number === overlay.number);
-                      return (
-                        <li key={overlay.number} data-number={overlay.number}>
-                          <span className="overlay-swatch" style={{ background: overlay.color }} />
-                          {record ? shotLabel(record, false) : overlay.number}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <TargetView
-                  key={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}`}
-                  correction={
-                    correctionPoint && selectedShot
-                      ? {
-                          shotNumber: selectedShot.number,
-                          point: correctionPoint,
-                          onPoint: setCorrectionPoint,
-                        }
-                      : null
-                  }
-                  target={detail.target}
-                  trace={episodeNumber === null ? trace : recordedEpisode.trace}
-                  recorded
-                  live={episodeNumber === null && shot ? recordedLive : null}
-                  selectedShotNumber={shotNumber}
-                  shots={episodeNumber === null ? counted : []}
-                  externalPlayhead={seekAt}
-                  onPlayheadChange={setPlayheadUs}
-                  brush={brush}
-                  traceOverlays={overlays}
-                  {...recordedRenderers(
-                    episodeNumber === null ? model : recordedEpisode.model,
-                    detail.target,
-                  )}
-                  autoPlay={resumeReplay}
-                  onPlayingChange={(playing) => {
-                    replaying.current = playing;
-                  }}
-                  replayNavigation={
-                    <span className="shot-navigation" role="group" aria-label={t('history.shotNavigation')}>
-                      <button
-                        className="button button-secondary icon-button"
-                        aria-label={t('history.previousShot')}
-                        title={t('history.previousShotHelp')}
-                        disabled={previousShot === null}
-                        onClick={() => goToShot(previousShot)}
-                      >
-                        <SkipBack size={15} />
-                      </button>
-                      <button
-                        className="button button-secondary icon-button"
-                        aria-label={t('history.nextShot')}
-                        title={t('history.nextShotHelp')}
-                        disabled={nextShot === null}
-                        onClick={() => goToShot(nextShot)}
-                      >
-                        <SkipForward size={15} />
-                      </button>
-                    </span>
-                  }
-                />
-              </div>
-              {shot && columns.length > 0 && (
-                <dl className="analysis-stats" aria-label={t('history.selectedShotMetrics')}>
-                  {columns.map((metric) => (
-                    <div key={metric.key}>
-                      <dt>{metric.label}</dt>
-                      <dd>{formatMetric(shot.metrics[metric.key], metric.unit)}</dd>
+        <div className="history-main">
+          <div
+            className="view-switch history-tabs"
+            role="tablist"
+            aria-label={t('history.tabs')}
+            onKeyDown={tabListKeyDown}
+          >
+            {(['sessions', 'progress'] as const).map((item) => (
+              <button
+                key={item}
+                id={`history-tab-${item}`}
+                role="tab"
+                aria-selected={tab === item}
+                aria-controls={`history-panel-${item}`}
+                className={tab === item ? 'view-tab active' : 'view-tab'}
+                onClick={() => setTab(item)}
+              >
+                {t(item === 'sessions' ? 'history.tab.sessions' : 'history.tab.progress')}
+              </button>
+            ))}
+          </div>
+          {tab === 'progress' && (
+            <div
+              id="history-panel-progress"
+              role="tabpanel"
+              aria-labelledby="history-tab-progress"
+              className="history-progress"
+            >
+              <ProgressPanel allowed={shownIds} disciplineNames={disciplineNames} />
+            </div>
+          )}
+          {/* The Sessions panel stays mounted, so the replay keeps its state. */}
+          <div
+            id="history-panel-sessions"
+            role="tabpanel"
+            aria-labelledby="history-tab-sessions"
+            hidden={tab !== 'sessions'}
+          >
+            <section className="history-analysis" aria-label={t('history.sessionAnalysis')} ref={analysisRef}>
+              {detail && analysis ? (
+                <>
+                  <header className="history-session-heading">
+                    <div>
+                      <span className="eyebrow">
+                        {detail.snapshot.input_mode.toUpperCase()} · {detail.snapshot.status.toUpperCase()}
+                      </span>
+                      <h2>{detail.snapshot.title}</h2>
+                      <p>
+                        {new Date(detail.started_utc).toLocaleString()} ·{' '}
+                        {(detail.snapshot.elapsed_us / 60_000_000).toFixed(1)} {t('history.min')}{' '}
+                        {detail.target.name}
+                        {detail.lane && <> · {laneLabel(detail.lane)}</>}
+                      </p>
+                      {detail.snapshot.summary && <ConformityFlag summary={detail.snapshot.summary} />}
+                      <SessionMetaList snapshot={detail.snapshot} />
                     </div>
-                  ))}
-                </dl>
-              )}
-              {shot?.metrics.low_coverage === true && (
-                <div className="calibration-warning" role="status">
-                  {t('history.lowMetricCoverage', {
-                    formatMetric: formatMetric(shot.metrics.coverage_pct, '%'),
-                  })}
-                </div>
-              )}
-              <AnalysisGraphs
-                shots={counted}
-                timeline={shot?.timeline}
-                shift={shot?.shift}
-                onSeek={setSeekAt}
-                onShot={selectShot}
-                lanes={
-                  shot && detail
-                    ? {
-                        shotUs: shot.shot.t_us,
-                        audio: shot.audio ?? null,
-                        target: detail.target,
-                        projectileMm: detail.target.default_projectile_diameter_mm,
-                        playheadUs,
-                        brush,
-                        onBrush: setBrush,
-                      }
-                    : undefined
-                }
-              />
-              {shot && brush && (
-                <section className="brush-metrics" aria-label={t('lanes.brush')}>
-                  <header>
-                    <h3>{t('lanes.brush')}</h3>
-                    <span>
-                      {t('lanes.brushRange', {
-                        from: ((brush.from_us - shot.shot.t_us) / 1_000_000).toFixed(2),
-                        to: ((brush.to_us - shot.shot.t_us) / 1_000_000).toFixed(2),
-                      })}
-                    </span>
-                    <button className="button button-secondary" onClick={() => setBrush(null)}>
-                      {t('lanes.clearBrush')}
-                    </button>
+                    <div className="history-session-actions control-bar">
+                      <button
+                        className="button button-secondary"
+                        aria-pressed={shotNumber === null}
+                        onClick={() => {
+                          setShotNumber(null);
+                        }}
+                      >
+                        <Crosshair size={15} /> {t('history.shotGroup')}
+                      </button>
+                      {controls.historyShotDelay && stored && (
+                        <ShotDelayControl
+                          key={`${sessionId}:${detail.snapshot.shot_delay_us ?? 0}`}
+                          value={detail.snapshot.shot_delay_us ?? 0}
+                          onApply={(value) => void applyShotDelay(value)}
+                        />
+                      )}
+                      <SessionExport
+                        session={{
+                          snapshot: detail.snapshot,
+                          started_utc: detail.started_utc,
+                          shooterName: detail.snapshot.shooter_id
+                            ? shooterNames.get(detail.snapshot.shooter_id)
+                            : undefined,
+                          disciplineName: detail.snapshot.discipline_id
+                            ? disciplineNames.get(detail.snapshot.discipline_id)
+                            : undefined,
+                        }}
+                        target={detail.target}
+                        rows={metricRows?.rows ?? []}
+                        shotNumber={shotNumber}
+                        controlMs={preferences.control_ms}
+                        canvas={() =>
+                          analysisRef.current?.querySelector<HTMLCanvasElement>('canvas.target-canvas') ??
+                          null
+                        }
+                        onError={setError}
+                        metricKeys={preferences.visible_metrics.slice(0, 3)}
+                      />
+                      {controls.historyDelete && (
+                        <button
+                          className="button button-secondary"
+                          title={t('history.deleteSessionHelp')}
+                          onClick={() => setConfirmDelete(true)}
+                        >
+                          <Trash2 size={15} /> {t('history.deleteSession')}
+                        </button>
+                      )}
+                    </div>
                   </header>
-                  {windowMetrics && windowMetrics.covered_ms > 0 ? (
-                    <dl className="analysis-stats">
+                  <AnalysisOptions />
+                  <details className="history-statistics" open>
+                    <summary>{t('history.statistics')}</summary>
+                    <SessionStats
+                      tiles={false}
+                      shots={statsShots}
+                      metrics={metricRows}
+                      onShot={selectShot}
+                      ticked={ticked}
+                      onScopeShots={setChartShots}
+                    />
+                    <AnalysisCharts shots={chartShots} rows={metricRows?.rows ?? []} />
+                    {sessionId && (
+                      <ScopeGraphs
+                        sessionId={sessionId}
+                        shots={chartShots}
+                        rows={metricRows?.rows ?? []}
+                        target={detail.target}
+                        modelId={modelId}
+                        onModelId={setModelId}
+                      />
+                    )}
+                    {sessionId && (
+                      <SessionCompare
+                        sessionId={sessionId}
+                        shots={detail.snapshot.shots}
+                        rows={metricRows?.rows ?? []}
+                        onUseAsModel={setModelId}
+                      />
+                    )}
+                  </details>
+                  <div className="history-target-band">
+                    <div className="history-replay-heading">
+                      <h3>
+                        {shotNumber
+                          ? t('history.shotReplay', {
+                              recordLabel: recordLabel(detail.snapshot.shots, shotNumber, false),
+                            })
+                          : t('history.sessionShotGroup')}
+                      </h3>
+                      {correctable && !correctionPoint && (
+                        <button
+                          className="button button-secondary"
+                          title={t('history.adjustShotHelp')}
+                          onClick={() =>
+                            setCorrectionPoint({ x_mm: selectedShot.x_mm, y_mm: selectedShot.y_mm })
+                          }
+                        >
+                          <MousePointerClick size={15} /> {t('history.adjustShot')}
+                        </button>
+                      )}
+                      {selectedShot && stored && canSetKind && (
+                        <ShotKindSelect
+                          value={selectedShot.kind ?? 'practice'}
+                          onChange={(kind) => void setKind(selectedShot, kind)}
+                        />
+                      )}
+                      {stored && !recalibrating && controls.historyRecalibrate && (
+                        <button
+                          className="button button-secondary"
+                          title={t('history.recalibrateHelp')}
+                          onClick={() => {
+                            setRecalibrated(null);
+                            setRecalibrating(true);
+                          }}
+                        >
+                          <RotateCw size={15} /> {t('history.recalibrate')}
+                        </button>
+                      )}
+                      <span>
+                        {shot?.shot.timing_approx
+                          ? t('history.approximateVTiming')
+                          : shot && !shot.complete
+                            ? t('history.recordingFollowThrough')
+                            : t('history.recordedData')}
+                      </span>
+                    </div>
+                    {recalibrated !== null && (
+                      <div className="calibration-warning" role="status">
+                        {t('recalibrate.applied', {
+                          moved: recalibrated,
+                          total: formatScore(analysis.total_tenths),
+                        })}
+                      </div>
+                    )}
+                    {recalibrating && sessionId && (
+                      <Recalibrate
+                        sessionId={sessionId}
+                        shotNumber={selectedShot?.number ?? null}
+                        shotLabel={selectedShot ? shotLabel(selectedShot, false) : null}
+                        profileId={detail.calibration_profile_id ?? null}
+                        rawDetections={detail.raw_detections ?? false}
+                        onCancel={() => setRecalibrating(false)}
+                        onApplied={(result) => {
+                          setRecalibrating(false);
+                          setRecalibrated(result.moved_shots.length);
+                          setReload((value) => value + 1);
+                        }}
+                      />
+                    )}
+                    {shot && shot.points.length === 0 && (
+                      <div className="history-empty">{t('history.noRecordedTraceAvailable')}</div>
+                    )}
+                    {correctionPoint && selectedShot && (
+                      <ShotCorrection
+                        target={detail.target}
+                        shots={counted.filter((shot) => shot.number <= selectedShot.number)}
+                        inputMode={detail.snapshot.input_mode}
+                        point={correctionPoint}
+                        onPoint={setCorrectionPoint}
+                        onCancel={() => setCorrectionPoint(null)}
+                        stored={{
+                          laterShots: counted.filter((shot) => shot.number > selectedShot.number).length,
+                          submit: submitCorrection,
+                        }}
+                      />
+                    )}
+                    <div className="overlay-controls" role="group" aria-label={t('overlay.group')}>
+                      {(['single', 'compare', 'all'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          className={`button ${overlayMode === mode ? 'button-primary' : 'button-secondary'}`}
+                          aria-pressed={overlayMode === mode}
+                          onClick={() => setOverlayMode(mode)}
+                        >
+                          {t(`overlay.mode.${mode}`)}
+                        </button>
+                      ))}
+                      {overlayMode === 'all' && (
+                        <label>
+                          {t('overlay.scope')}
+                          <select
+                            value={overlayScope}
+                            onChange={(event) => setOverlayScope(event.target.value as OverlayScope)}
+                          >
+                            {(['series', 'phase', 'session'] as const).map((scope) => (
+                              <option key={scope} value={scope}>
+                                {t(`overlay.scope.${scope}`)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {overlayMode !== 'single' && (
+                        <label>
+                          {t('overlay.position')}
+                          <select
+                            value={overlayPosition}
+                            onChange={(event) => setOverlayPosition(event.target.value as OverlayPosition)}
+                          >
+                            <option value="shot_point">{t('overlay.position.shotPoint')}</option>
+                            <option value="absolute">{t('overlay.position.absolute')}</option>
+                          </select>
+                        </label>
+                      )}
+                      {overlayMode === 'compare' && (
+                        <span className="overlay-hint">
+                          {ticked.length >= MAX_COMPARE
+                            ? t('overlay.limit', { limit: MAX_COMPARE })
+                            : t('overlay.tickHint', { limit: MAX_COMPARE })}
+                        </span>
+                      )}
+                    </div>
+                    {overlays && (
+                      <ul className="overlay-legend" aria-label={t('overlay.legend')}>
+                        {overlays.map((overlay) => {
+                          const record = detail.snapshot.shots.find((item) => item.number === overlay.number);
+                          return (
+                            <li key={overlay.number} data-number={overlay.number}>
+                              <span className="overlay-swatch" style={{ background: overlay.color }} />
+                              {record ? shotLabel(record, false) : overlay.number}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    <TargetView
+                      key={`${sessionId}:${episodeNumber === null ? (shotNumber ?? 'group') : `episode-${episodeNumber}`}`}
+                      correction={
+                        correctionPoint && selectedShot
+                          ? {
+                              shotNumber: selectedShot.number,
+                              point: correctionPoint,
+                              onPoint: setCorrectionPoint,
+                            }
+                          : null
+                      }
+                      target={detail.target}
+                      trace={episodeNumber === null ? trace : recordedEpisode.trace}
+                      recorded
+                      live={episodeNumber === null && shot ? recordedLive : null}
+                      selectedShotNumber={shotNumber}
+                      shots={episodeNumber === null ? counted : []}
+                      externalPlayhead={seekAt}
+                      onPlayheadChange={setPlayheadUs}
+                      brush={brush}
+                      traceOverlays={overlays}
+                      {...recordedRenderers(
+                        episodeNumber === null ? model : recordedEpisode.model,
+                        detail.target,
+                      )}
+                      autoPlay={resumeReplay}
+                      onPlayingChange={(playing) => {
+                        replaying.current = playing;
+                      }}
+                      replayNavigation={
+                        <span
+                          className="shot-navigation"
+                          role="group"
+                          aria-label={t('history.shotNavigation')}
+                        >
+                          <button
+                            className="button button-secondary icon-button"
+                            aria-label={t('history.previousShot')}
+                            title={t('history.previousShotHelp')}
+                            disabled={previousShot === null}
+                            onClick={() => goToShot(previousShot)}
+                          >
+                            <SkipBack size={15} />
+                          </button>
+                          <button
+                            className="button button-secondary icon-button"
+                            aria-label={t('history.nextShot')}
+                            title={t('history.nextShotHelp')}
+                            disabled={nextShot === null}
+                            onClick={() => goToShot(nextShot)}
+                          >
+                            <SkipForward size={15} />
+                          </button>
+                        </span>
+                      }
+                    />
+                  </div>
+                  {shot && columns.length > 0 && (
+                    <dl className="analysis-stats" aria-label={t('history.selectedShotMetrics')}>
+                      {columns.map((metric) => (
+                        <div key={metric.key}>
+                          <dt>{metric.label}</dt>
+                          <dd>{formatMetric(shot.metrics[metric.key], metric.unit)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {shot?.metrics.low_coverage === true && (
+                    <div className="calibration-warning" role="status">
+                      {t('history.lowMetricCoverage', {
+                        formatMetric: formatMetric(shot.metrics.coverage_pct, '%'),
+                      })}
+                    </div>
+                  )}
+                  <AnalysisGraphs
+                    shots={counted}
+                    timeline={shot?.timeline}
+                    shift={shot?.shift}
+                    onSeek={setSeekAt}
+                    onShot={selectShot}
+                    lanes={
+                      shot && detail
+                        ? {
+                            shotUs: shot.shot.t_us,
+                            audio: shot.audio ?? null,
+                            target: detail.target,
+                            projectileMm: detail.target.default_projectile_diameter_mm,
+                            playheadUs,
+                            brush,
+                            onBrush: setBrush,
+                          }
+                        : undefined
+                    }
+                  />
+                  {shot && brush && (
+                    <section className="brush-metrics" aria-label={t('lanes.brush')}>
+                      <header>
+                        <h3>{t('lanes.brush')}</h3>
+                        <span>
+                          {t('lanes.brushRange', {
+                            from: ((brush.from_us - shot.shot.t_us) / 1_000_000).toFixed(2),
+                            to: ((brush.to_us - shot.shot.t_us) / 1_000_000).toFixed(2),
+                          })}
+                        </span>
+                        <button className="button button-secondary" onClick={() => setBrush(null)}>
+                          {t('lanes.clearBrush')}
+                        </button>
+                      </header>
+                      {windowMetrics && windowMetrics.covered_ms > 0 ? (
+                        <dl className="analysis-stats">
+                          <div>
+                            <dt>{t('lanes.meanDistance')}</dt>
+                            <dd>{formatMetric(windowMetrics.mean_distance_mm, 'mm')}</dd>
+                          </div>
+                          <div>
+                            <dt>{t('lanes.inTen')}</dt>
+                            <dd>{formatMetric(windowMetrics.p10_pct, '%')}</dd>
+                          </div>
+                          <div>
+                            <dt>{t('lanes.meanSpeed')}</dt>
+                            <dd>{formatMetric(windowMetrics.speed_mm_s, 'mm/s')}</dd>
+                          </div>
+                          <div>
+                            <dt>{t('lanes.length')}</dt>
+                            <dd>{formatMetric(windowMetrics.length_mm, 'mm')}</dd>
+                          </div>
+                        </dl>
+                      ) : (
+                        <p className="history-empty">{t('lanes.noSamples')}</p>
+                      )}
+                    </section>
+                  )}
+                  {shot && preferences.show_raw_metrics && (
+                    <dl className="analysis-stats" aria-label={t('history.shotTraceAnalysis')}>
                       <div>
-                        <dt>{t('lanes.meanDistance')}</dt>
-                        <dd>{formatMetric(windowMetrics.mean_distance_mm, 'mm')}</dd>
+                        <dt>{t('history.recordedSamples')}</dt>
+                        <dd>{shot.analysis.samples}</dd>
                       </div>
                       <div>
-                        <dt>{t('lanes.inTen')}</dt>
-                        <dd>{formatMetric(windowMetrics.p10_pct, '%')}</dd>
+                        <dt>{t('history.distanceCenter')}</dt>
+                        <dd>{metric(shot.analysis.distance_mm)}</dd>
                       </div>
                       <div>
-                        <dt>{t('lanes.meanSpeed')}</dt>
-                        <dd>{formatMetric(windowMetrics.speed_mm_s, 'mm/s')}</dd>
+                        <dt>{t('history.preShotCoverage1')}</dt>
+                        <dd>{shot.analysis.pre_shot_coverage_pct.toFixed(1)}%</dd>
                       </div>
                       <div>
-                        <dt>{t('lanes.length')}</dt>
-                        <dd>{formatMetric(windowMetrics.length_mm, 'mm')}</dd>
+                        <dt>{t('history.rawPathLast1')}</dt>
+                        <dd>{metric(shot.analysis.raw_path_1s_mm)}</dd>
+                      </div>
+                      <div>
+                        <dt>{t('history.rawSpeedLast1')}</dt>
+                        <dd>{metric(shot.analysis.raw_speed_1s_mm_s, ' mm/s')}</dd>
+                      </div>
+                      <div>
+                        <dt>{t('history.timeWeightedAimX')}</dt>
+                        <dd>
+                          {metric(shot.analysis.average_aim_x_mm)} / {metric(shot.analysis.average_aim_y_mm)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t('history.releaseDeviation')}</dt>
+                        <dd>{metric(shot.analysis.release_deviation_mm)}</dd>
                       </div>
                     </dl>
-                  ) : (
-                    <p className="history-empty">{t('lanes.noSamples')}</p>
                   )}
-                </section>
+                  {shot && shot.analysis.pre_shot_coverage_pct < 80 && (
+                    <div className="calibration-warning" role="status">
+                      {t('history.limitedPreShotCoverage', {
+                        pre_shot_coverage_pct: shot.analysis.pre_shot_coverage_pct.toFixed(1),
+                      })}
+                    </div>
+                  )}
+                  <div className="history-shots" ref={shotList}>
+                    <ShotTable
+                      shots={detail.snapshot.shots}
+                      metrics={metricRows}
+                      running={detail.snapshot.status === 'running'}
+                      mode={scoreMode}
+                      onReplay={selectShot}
+                      onExclude={
+                        stored && controls.historyExclude
+                          ? (target, excluded) => void excludeShot(target, excluded)
+                          : undefined
+                      }
+                      selected={shotNumber}
+                      newestFirst={false}
+                      ticks={
+                        overlayMode === 'compare'
+                          ? {
+                              ticked,
+                              limit: MAX_COMPARE,
+                              onTick: (number) => setTicked((current) => toggleTick(current, number)),
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                  {sessionId && (
+                    <EpisodeList
+                      sessionId={sessionId}
+                      revision={recordingRevision}
+                      selected={episodeNumber}
+                      onReplay={replayEpisode}
+                    />
+                  )}
+                </>
+              ) : (
+                <p className="history-empty">
+                  {sessionId ? t('history.loadingSavedSession') : t('history.selectSavedSession')}
+                </p>
               )}
-              {shot && preferences.show_raw_metrics && (
-                <dl className="analysis-stats" aria-label={t('history.shotTraceAnalysis')}>
-                  <div>
-                    <dt>{t('history.recordedSamples')}</dt>
-                    <dd>{shot.analysis.samples}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.distanceCenter')}</dt>
-                    <dd>{metric(shot.analysis.distance_mm)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.preShotCoverage1')}</dt>
-                    <dd>{shot.analysis.pre_shot_coverage_pct.toFixed(1)}%</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.rawPathLast1')}</dt>
-                    <dd>{metric(shot.analysis.raw_path_1s_mm)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.rawSpeedLast1')}</dt>
-                    <dd>{metric(shot.analysis.raw_speed_1s_mm_s, ' mm/s')}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.timeWeightedAimX')}</dt>
-                    <dd>
-                      {metric(shot.analysis.average_aim_x_mm)} / {metric(shot.analysis.average_aim_y_mm)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('history.releaseDeviation')}</dt>
-                    <dd>{metric(shot.analysis.release_deviation_mm)}</dd>
-                  </div>
-                </dl>
-              )}
-              {shot && shot.analysis.pre_shot_coverage_pct < 80 && (
-                <div className="calibration-warning" role="status">
-                  {t('history.limitedPreShotCoverage', {
-                    pre_shot_coverage_pct: shot.analysis.pre_shot_coverage_pct.toFixed(1),
-                  })}
-                </div>
-              )}
-              <div className="history-shots" ref={shotList}>
-                <ShotTable
-                  shots={detail.snapshot.shots}
-                  metrics={metricRows}
-                  running={detail.snapshot.status === 'running'}
-                  mode={scoreMode}
-                  onReplay={selectShot}
-                  onExclude={
-                    stored && controls.historyExclude
-                      ? (target, excluded) => void excludeShot(target, excluded)
-                      : undefined
-                  }
-                  selected={shotNumber}
-                  newestFirst={false}
-                  ticks={
-                    overlayMode === 'compare'
-                      ? {
-                          ticked,
-                          limit: MAX_COMPARE,
-                          onTick: (number) => setTicked((current) => toggleTick(current, number)),
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-              {sessionId && (
-                <EpisodeList
-                  sessionId={sessionId}
-                  revision={recordingRevision}
-                  selected={episodeNumber}
-                  onReplay={replayEpisode}
-                />
-              )}
-            </>
-          ) : (
-            <p className="history-empty">
-              {sessionId ? t('history.loadingSavedSession') : t('history.selectSavedSession')}
-            </p>
-          )}
-        </section>
+            </section>
+          </div>
+        </div>
       </div>
     </main>
   );

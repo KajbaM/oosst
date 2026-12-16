@@ -1,5 +1,22 @@
 ## MODIFIED Requirements
 
+### Requirement: FR-HIST-001 Per-shooter session list with filters (discipline, mode, date)
+The History session list SHALL filter by shooter, discipline, session mode and date range, alone or together. Each filter of the History sidebar SHALL show its complete text.
+
+Priority: M (Must) · Milestone: M8 · Ref: 13 §6 · Origin: `docs/archive/04-functional-requirements.md`
+
+#### Scenario: Shooter filter
+- **WHEN** the user selects the shooter "Ana" in the History scope group
+- **THEN** the list shows only the sessions of Ana, and the count shows "<shown> of <total> sessions"
+
+#### Scenario: Shooter and discipline
+- **WHEN** the user selects the shooter "Ana" and the discipline "10 m Air Pistol"
+- **THEN** the list shows only Ana's 10 m Air Pistol sessions
+
+#### Scenario: Filters fit the sidebar
+- **WHEN** History opens at 1280×800 and at 820×1180 (`web/e2e/controlStyle.spec.ts`)
+- **THEN** each filter is in its own row at the width of the sidebar, and each select and date input shows its complete text, for example "All disciplines" and not "All discipline"
+
 ### Requirement: FR-HIST-002 Progress charts
 The Progress sub-tab of History SHALL show, at full width, the score average or the mean of any metric versus the date, one point per session, ISO week or month, for the sessions of the History filters. The points SHALL be in time order on a date axis, with a legend that shows a value.
 

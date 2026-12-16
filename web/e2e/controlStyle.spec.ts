@@ -192,10 +192,54 @@ test.describe('FR-UI-009 one control style', () => {
     });
   }
 
+  /**
+   * The filters of the History sidebar that clip their text: a select or
+   * an input that is narrower than its own content (the widest option of a
+   * select, the date pattern of a date input).
+   */
+  async function clippedFilters(page: Page): Promise<string[]> {
+    return page.evaluate(() => {
+      const findings: string[] = [];
+      const controls = document.querySelectorAll<HTMLElement>(
+        '.history-library .history-scope select, .history-library .history-scope input, .history-library .history-filter input',
+      );
+      if (controls.length === 0) findings.push('no filters');
+      for (const control of controls) {
+        const box = control.getBoundingClientRect();
+        if (box.width === 0) continue;
+        const probe = control.cloneNode(true) as HTMLElement;
+        probe.style.cssText = 'position:absolute;visibility:hidden;width:auto;min-width:0;max-width:none';
+        control.parentElement?.append(probe);
+        const natural = probe.getBoundingClientRect().width;
+        probe.remove();
+        if (natural > box.width + 1)
+          findings.push(
+            `${control.getAttribute('aria-label') ?? control.parentElement?.textContent?.trim()}: ${Math.round(box.width)} px < ${Math.round(natural)} px`,
+          );
+      }
+      return findings;
+    });
+  }
+
   for (const [width, height] of [
     [1280, 800],
     [820, 1180],
   ]) {
+    test(`FR-HIST-001 FR-UI-009 History sidebar filters fit at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openFixtureSession(page);
+      const scope = page.locator('.history-library .history-scope');
+      await expect(scope.getByLabel('Discipline', { exact: true })).toBeVisible();
+      expect(await clippedFilters(page)).toEqual([]);
+      // One filter per row: each label is below the label before it.
+      const tops = await scope
+        .locator(':scope > label')
+        .evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().top));
+      expect(tops.length).toBeGreaterThanOrEqual(5);
+      for (let index = 1; index < tops.length; index += 1)
+        expect(tops[index]).toBeGreaterThan(tops[index - 1]);
+    });
+
     test(`FR-UI-009 no clipped tables in History at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openFixtureSession(page);
