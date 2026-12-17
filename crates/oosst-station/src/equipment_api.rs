@@ -231,7 +231,8 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
         .audio
         .set_live_fire_mode(oosst_core::audio::GunType::live_fire_mode_of(gun_type));
     if changed {
-        state.audio.forget_training_shots();
+        // The samples of one profile must not teach another (FR-SHOT-005).
+        state.audio.cancel_teach();
         if let Err(error) = state.audio.load_fingerprints(&row["fingerprints"]) {
             tracing::warn!(%error, "shot fingerprints of equipment profile {id} not loaded");
         }

@@ -753,9 +753,16 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .route("/api/v1/audio/what-if", post(audio_what_if))
         .route("/api/v1/audio/envelope", get(audio_envelope))
         .route("/api/v1/audio/snippets/{id}", get(audio_snippet))
-        .route("/api/v1/audio/fingerprint", post(audio_train_fingerprint))
         .route(
-            "/api/v1/audio/fingerprint/{fire_mode}",
+            "/api/v1/audio/fingerprint/teach",
+            post(audio_start_teach).delete(audio_cancel_teach),
+        )
+        .route(
+            "/api/v1/audio/fingerprint/teach/finish",
+            post(audio_finish_teach),
+        )
+        .route(
+            "/api/v1/audio/fingerprint/{fire_kind}",
             axum::routing::delete(audio_delete_fingerprint),
         )
         .route("/api/v1/diagnostics", get(diagnostics::diagnostics))
@@ -1140,9 +1147,9 @@ async fn audio_what_if(State(state): State<AppState>, Json(patch): Json<Value>) 
             return (StatusCode::BAD_REQUEST, Json(json!({"errors": error.0}))).into_response();
         }
     };
-    let fingerprints = oosst_core::audio::FireMode::ALL
+    let fingerprints = oosst_core::audio::FireKind::ALL
         .into_iter()
-        .filter_map(|mode| Some((mode, state.audio.fingerprint(mode)?)))
+        .filter_map(|kind| Some((kind, state.audio.fingerprint(kind)?)))
         .collect();
     let (reply, result) = oneshot::channel();
     let command = Command::WhatIf {
@@ -1183,34 +1190,51 @@ async fn audio_snippet(State(state): State<AppState>, Path(id): Path<u64>) -> Re
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FingerprintRequest {
-    fire_mode: oosst_core::audio::FireMode,
-    n_shots: usize,
+struct TeachRequest {
+    fire_kind: oosst_core::audio::FireKind,
 }
 
-/// "Learn my shot" from the last accepted shots (docs/09 §5.1). The
-/// fingerprint goes to the current equipment profile (FR-SHOT-005).
-async fn audio_train_fingerprint(
+/// Starts a teach run of one fire kind (FR-SHOT-005, docs/09 §5.1).
+async fn audio_start_teach(
     State(state): State<AppState>,
-    Json(request): Json<FingerprintRequest>,
+    Json(request): Json<TeachRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let print = equipment_api::change_fingerprints(&state, |audio| {
-        audio.train_fingerprint(request.fire_mode, request.n_shots)
-    })
-    .await
-    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
-    .map_err(|error| (StatusCode::CONFLICT, error))?;
-    Ok(Json(json!(print)))
+    state
+        .audio
+        .start_teach(request.fire_kind)
+        .map(Json)
+        .map_err(|error| (StatusCode::CONFLICT, error))
 }
 
-/// Deletes the fingerprint of the fire mode from the current equipment
+/// "Save" of the teach run: the fingerprint goes to the current equipment
+/// profile (FR-SHOT-005).
+async fn audio_finish_teach(
+    State(state): State<AppState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let (kind, print) = equipment_api::change_fingerprints(&state, |audio| audio.finish_teach())
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?
+        .map_err(|error| (StatusCode::CONFLICT, error))?;
+    Ok(Json(json!({"fire_kind": kind, "fingerprint": print})))
+}
+
+/// Cancels the teach run (FR-SHOT-005).
+async fn audio_cancel_teach(State(state): State<AppState>) -> StatusCode {
+    if state.audio.cancel_teach() {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+/// Deletes the fingerprint of the fire kind from the current equipment
 /// profile (FR-SHOT-005).
 async fn audio_delete_fingerprint(
     State(state): State<AppState>,
-    Path(fire_mode): Path<oosst_core::audio::FireMode>,
+    Path(fire_kind): Path<oosst_core::audio::FireKind>,
 ) -> StatusCode {
     let change = equipment_api::change_fingerprints(&state, |audio| {
-        if audio.delete_fingerprint(fire_mode) {
+        if audio.delete_fingerprint(fire_kind) {
             Ok(())
         } else {
             Err("No fingerprint".to_owned())
@@ -2080,7 +2104,7 @@ mod tests {
         );
         refuses_extra_field::<ThresholdRequest>(r#"{"threshold_dbfs":-20.0}"#);
         refuses_extra_field::<PresetRequest>(r#"{"preset":"standard"}"#);
-        refuses_extra_field::<FingerprintRequest>(r#"{"fire_mode":"dry","n_shots":5}"#);
+        refuses_extra_field::<TeachRequest>(r#"{"fire_kind":"live"}"#);
         refuses_extra_field::<CameraControlRequest>(r#"{"value":1}"#);
         refuses_extra_field::<CameraSelectionRequest>(r#"{"device_id":"cam0"}"#);
         refuses_extra_field::<ScaleLockRequest>(r#"{"target_id":"t"}"#);

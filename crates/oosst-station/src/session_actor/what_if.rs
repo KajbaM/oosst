@@ -18,7 +18,7 @@
 
 use super::view::{SoundEventView, SoundSource};
 use super::Actor;
-use oosst_core::audio::{Fingerprint, FireMode, RecordedGateInput};
+use oosst_core::audio::{Fingerprint, FireKind, FireMode, RecordedGateInput, TaughtFingerprints};
 use oosst_core::settings::Settings;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -45,7 +45,7 @@ impl Actor {
     pub(crate) fn what_if(
         &self,
         settings: &Settings,
-        fingerprints: &BTreeMap<FireMode, Fingerprint>,
+        fingerprints: &BTreeMap<FireKind, Fingerprint>,
         live_fire_mode: FireMode,
     ) -> Value {
         let events: Vec<&SoundEventView> = self
@@ -58,7 +58,10 @@ impl Actor {
             events.iter().map(|event| replay_input(event)).collect();
         let replayed: Vec<RecordedGateInput> = inputs.iter().flatten().copied().collect();
         // The same fingerprints as the live decision (FR-SHOT-015).
-        let prints = crate::audio::taught_fingerprints(fingerprints, live_fire_mode);
+        let prints = TaughtFingerprints {
+            dry: fingerprints.get(&FireKind::Dry),
+            live: fingerprints.get(&FireKind::Live),
+        };
         let mut decisions = oosst_core::audio::what_if(settings, &replayed, prints, live_fire_mode)
             .into_iter()
             .map(|result| result.decision);

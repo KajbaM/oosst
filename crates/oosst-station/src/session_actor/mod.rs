@@ -221,7 +221,7 @@ pub enum Command {
     WhatIf {
         settings: Arc<Settings>,
         fingerprints:
-            std::collections::BTreeMap<oosst_core::audio::FireMode, oosst_core::audio::Fingerprint>,
+            std::collections::BTreeMap<oosst_core::audio::FireKind, oosst_core::audio::Fingerprint>,
         /// The fire mode of a live shot (FR-SHOT-015).
         live_fire_mode: oosst_core::audio::FireMode,
         reply: oneshot::Sender<Value>,

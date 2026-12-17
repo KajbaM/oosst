@@ -29,8 +29,8 @@ use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
 use oosst_core::audio::{
     channels::ChannelSelector, classify_candidate, clock::ClockStats, fingerprint::Fingerprint,
-    onset::DetectorStats, peak_dbfs, AudioClock, Candidate, Features, FireMode, Label, OnsetConfig,
-    OnsetDetector, PeakHold, SnippetStatus, TaughtFingerprints, ThresholdSettings,
+    onset::DetectorStats, peak_dbfs, AudioClock, Candidate, Features, FireKind, FireMode, Label,
+    OnsetConfig, OnsetDetector, PeakHold, SnippetStatus, TaughtFingerprints, ThresholdSettings,
     PEAK_HOLD_WINDOW_US,
 };
 use oosst_core::devices::identity::{MicChoice, MicSelection};
@@ -113,24 +113,6 @@ impl AudioConfig {
     }
 }
 
-/// The fingerprints of the fire kinds `dry` and `live` (FR-SHOT-015).
-/// Until the teach runs of FR-SHOT-005 the fingerprints are stored per
-/// fire mode: the live fingerprint is the one of `live_fire_mode`, else
-/// the one of the other live fire mode (design decision 6).
-pub fn taught_fingerprints(
-    prints: &BTreeMap<FireMode, Fingerprint>,
-    live_fire_mode: FireMode,
-) -> TaughtFingerprints<'_> {
-    let other = match live_fire_mode {
-        FireMode::Cartridge => FireMode::Air,
-        FireMode::Air | FireMode::Dry => FireMode::Cartridge,
-    };
-    TaughtFingerprints {
-        dry: prints.get(&FireMode::Dry),
-        live: prints.get(&live_fire_mode).or_else(|| prints.get(&other)),
-    }
-}
-
 /// One sound candidate waiting for its decision (docs/09 §5.2).
 #[derive(Clone)]
 pub struct SoundCandidate {
@@ -190,8 +172,21 @@ pub type SnippetPcm = (u64, u32, Arc<Vec<i16>>);
 const SNIPPET_PENDING: usize = 16;
 /// Decided events remembered for snippets that complete later.
 const DECIDED_MEMORY: usize = 64;
-/// Accepted shot features kept per fire mode for fingerprint training.
-const TRAINING_SHOTS: usize = oosst_core::audio::fingerprint::MAX_TRAINING_SHOTS;
+/// A teach run trains from its last samples (FR-SHOT-005, docs/09 §5.1).
+const TEACH_SAMPLES: usize = oosst_core::audio::fingerprint::MAX_TRAINING_SHOTS;
+/// The samples that "Save" of a teach run needs.
+const TEACH_MIN_SAMPLES: usize = oosst_core::audio::fingerprint::MIN_TRAINING_SHOTS;
+
+/// A teach run (FR-SHOT-005): the candidates that pass G2 and G3 are the
+/// samples of one fire kind, also outside a session.
+struct TeachRun {
+    fire_kind: FireKind,
+    /// The newest samples, oldest first.
+    samples: VecDeque<Features>,
+    /// The onset of the last sample: a sample needs `audio.refractory_ms`
+    /// after it, as G3 does after an accepted shot.
+    last_onset_us: Option<i64>,
+}
 
 struct AudioRun {
     config: AudioConfig,
@@ -424,11 +419,15 @@ pub struct AudioService {
     /// Kept snippets for the session store (drop-oldest, counted: A10).
     snippet_outbox: Mutex<VecDeque<SnippetPcm>>,
     snippet_outbox_dropped: AtomicU64,
-    fingerprints: RwLock<BTreeMap<FireMode, Fingerprint>>,
+    fingerprints: RwLock<BTreeMap<FireKind, Fingerprint>>,
+    /// The keys of the stored `fingerprints_json` that are not a fire kind
+    /// (`retired`, docs/16). A save keeps them.
+    fingerprints_kept: RwLock<serde_json::Map<String, Value>>,
+    /// The teach run, when one is active (FR-SHOT-005).
+    teach: Mutex<Option<TeachRun>>,
     /// The fire mode of a live shot: from the gun type of the current
     /// equipment profile, else `air` (FR-SHOT-015).
     live_fire_mode: RwLock<FireMode>,
-    accepted_features: RwLock<BTreeMap<FireMode, VecDeque<Features>>>,
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
     /// Connection state of the microphone (FR-CAP-008).
@@ -566,8 +565,9 @@ impl AudioService {
             timeout_decisions: AtomicU64::new(0),
             pending_decisions: AtomicU64::new(0),
             fingerprints: RwLock::new(BTreeMap::new()),
+            fingerprints_kept: RwLock::new(serde_json::Map::new()),
+            teach: Mutex::new(None),
             live_fire_mode: RwLock::new(FireMode::Air),
-            accepted_features: RwLock::new(BTreeMap::new()),
             simulator: None,
             link: Arc::new(crate::device_link::DeviceLink::default()),
             presence_error: Mutex::new(None),
@@ -611,30 +611,19 @@ impl AudioService {
     pub fn status(&self) -> Value {
         self.collect_snippets();
         let settings = self.settings();
-        let fingerprints: BTreeMap<&str, Value> = FireMode::ALL
+        let fingerprints: BTreeMap<&str, Value> = FireKind::ALL
             .iter()
-            .map(|mode| {
+            .map(|kind| {
                 let print = self
                     .fingerprints
                     .read()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .get(mode)
+                    .get(kind)
                     .map_or(Value::Null, |print| json!(print));
-                (mode.as_str(), print)
+                (kind.as_str(), print)
             })
             .collect();
-        let training: BTreeMap<&str, usize> = FireMode::ALL
-            .iter()
-            .map(|mode| {
-                let count = self
-                    .accepted_features
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .get(mode)
-                    .map_or(0, VecDeque::len);
-                (mode.as_str(), count)
-            })
-            .collect();
+        let teach = self.teach_status();
         let snippets = json!({
             "policy": settings.audio.save_snippets,
             "stored": self.snippets.read().unwrap_or_else(std::sync::PoisonError::into_inner).len(),
@@ -651,7 +640,7 @@ impl AudioService {
             },
             "fingerprints": fingerprints,
             "live_fire_mode": self.live_fire_mode(),
-            "training_shots": training,
+            "teach": teach,
             "snippets": snippets,
             "last_event": *self.last_event.read().unwrap_or_else(std::sync::PoisonError::into_inner),
             "recent_events": *self.recent_events.read().unwrap_or_else(std::sync::PoisonError::into_inner),
@@ -768,6 +757,23 @@ impl AudioService {
         self.candidates.pop()
     }
 
+    /// Installs a running capture without a device (tests).
+    #[cfg(test)]
+    pub fn start_test_capture(&self) {
+        let mut run_slot = self.current.write().expect("audio");
+        if run_slot
+            .as_ref()
+            .is_some_and(|run| run.running.load(Ordering::Acquire))
+        {
+            return;
+        }
+        *run_slot = Some(Arc::new(AudioRun::new(
+            AudioConfig::default(),
+            self.epoch,
+            Arc::clone(&self.settings),
+        )));
+    }
+
     /// Queues a synthetic candidate with the given onset (tests).
     #[cfg(test)]
     pub fn inject_candidate(&self, peak_db: f64, onset_at: Instant) -> u64 {
@@ -865,19 +871,6 @@ impl AudioService {
         self.timeout_decisions.load(Ordering::Relaxed)
     }
 
-    /// Remembers an accepted shot's features for fingerprint training.
-    pub fn remember_accepted(&self, mode: FireMode, features: Features) {
-        let mut all = self
-            .accepted_features
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let shots = all.entry(mode).or_default();
-        shots.push_back(features);
-        while shots.len() > TRAINING_SHOTS {
-            shots.pop_front();
-        }
-    }
-
     /// Sets the fire mode of a live shot from the gun type of the current
     /// equipment profile (FR-SHOT-015, FR-PRO-002).
     pub fn set_live_fire_mode(&self, mode: FireMode) {
@@ -902,55 +895,149 @@ impl AudioService {
             .fingerprints
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        classify_candidate(
-            settings,
-            features,
-            taught_fingerprints(&prints, self.live_fire_mode()),
-        )
+        let taught = TaughtFingerprints {
+            dry: prints.get(&FireKind::Dry),
+            live: prints.get(&FireKind::Live),
+        };
+        classify_candidate(settings, features, taught)
     }
 
-    pub fn fingerprint(&self, mode: FireMode) -> Option<Fingerprint> {
+    pub fn fingerprint(&self, kind: FireKind) -> Option<Fingerprint> {
         self.fingerprints
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&mode)
+            .get(&kind)
             .cloned()
     }
 
-    /// "Learn my shot" (FR-SHOT-005): trains the fire mode's fingerprint
-    /// from its last `n_shots` accepted shots (5–10).
-    pub fn train_fingerprint(&self, mode: FireMode, n_shots: usize) -> Result<Fingerprint, String> {
-        let shots: Vec<Features> = {
-            let all = self
-                .accepted_features
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let recent = all
-                .get(&mode)
-                .map(|shots| shots.iter().copied().collect::<Vec<_>>());
-            let recent = recent.unwrap_or_default();
-            if recent.len() < n_shots {
-                return Err(format!(
-                    "Only {} accepted {} shots are available; {n_shots} needed",
-                    recent.len(),
-                    mode.as_str()
-                ));
-            }
-            recent[recent.len() - n_shots..].to_vec()
-        };
-        let print = Fingerprint::train(&shots, false)?;
-        self.fingerprints
-            .write()
+    /// `teach` of `GET /api/v1/audio`: the fire kind, the samples and the
+    /// samples that "Save" needs, or `null` without a teach run.
+    fn teach_status(&self) -> Value {
+        self.teach
+            .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(mode, print.clone());
-        Ok(print)
+            .as_ref()
+            .map_or(Value::Null, |run| {
+                json!({
+                    "fire_kind": run.fire_kind,
+                    "samples": run.samples.len(),
+                    "needed": TEACH_MIN_SAMPLES,
+                })
+            })
     }
 
-    pub fn delete_fingerprint(&self, mode: FireMode) -> bool {
+    /// Starts a teach run of `kind` (FR-SHOT-005). Refused while another
+    /// run is active or when the capture does not run.
+    pub fn start_teach(&self, kind: FireKind) -> Result<Value, String> {
+        if !self.is_running() {
+            return Err("Audio capture is not running".to_owned());
+        }
+        {
+            let mut teach = self
+                .teach
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(run) = teach.as_ref() {
+                return Err(format!(
+                    "A teach run of the fire kind {} is active",
+                    run.fire_kind.as_str()
+                ));
+            }
+            *teach = Some(TeachRun {
+                fire_kind: kind,
+                samples: VecDeque::new(),
+                last_onset_us: None,
+            });
+        }
+        tracing::info!(fire_kind = kind.as_str(), "teach run started");
+        Ok(self.teach_status())
+    }
+
+    /// Offers a candidate that passed G2 and G3 to the teach run. Returns
+    /// true when the run keeps it as a sample.
+    pub fn offer_teach_sample(
+        &self,
+        onset_us: i64,
+        features: Features,
+        refractory_us: i64,
+    ) -> bool {
+        let mut teach = self
+            .teach
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(run) = teach.as_mut() else {
+            return false;
+        };
+        if run
+            .last_onset_us
+            .is_some_and(|last| onset_us - last < refractory_us)
+        {
+            return false;
+        }
+        run.last_onset_us = Some(onset_us);
+        run.samples.push_back(features);
+        while run.samples.len() > TEACH_SAMPLES {
+            run.samples.pop_front();
+        }
+        true
+    }
+
+    /// "Save" of the teach run (FR-SHOT-005): trains the fingerprint of its
+    /// fire kind from the last 5 to 10 samples and ends the run. With too
+    /// few samples the run stays active and nothing is stored.
+    pub fn finish_teach(&self) -> Result<(FireKind, Fingerprint), String> {
+        let mut teach = self
+            .teach
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let run = teach
+            .as_ref()
+            .ok_or_else(|| "No teach run is active".to_owned())?;
+        if run.samples.len() < TEACH_MIN_SAMPLES {
+            return Err(format!(
+                "{} of {TEACH_MIN_SAMPLES} shots",
+                run.samples.len()
+            ));
+        }
+        let samples: Vec<Features> = run.samples.iter().copied().collect();
+        let print = Fingerprint::train(&samples, false)?;
+        let kind = run.fire_kind;
+        *teach = None;
+        drop(teach);
         self.fingerprints
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&mode)
+            .insert(kind, print.clone());
+        tracing::info!(
+            fire_kind = kind.as_str(),
+            samples = print.shots,
+            "fingerprint taught"
+        );
+        Ok((kind, print))
+    }
+
+    /// Cancels the teach run. Returns false without a run.
+    pub fn cancel_teach(&self) -> bool {
+        let run = self
+            .teach
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(run) = &run {
+            tracing::info!(
+                fire_kind = run.fire_kind.as_str(),
+                samples = run.samples.len(),
+                "teach run cancelled"
+            );
+        }
+        run.is_some()
+    }
+
+    pub fn delete_fingerprint(&self, kind: FireKind) -> bool {
+        self.fingerprints
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&kind)
             .is_some()
     }
 
@@ -1050,36 +1137,67 @@ impl AudioService {
         self.envelope_tail.json(since_us)
     }
 
-    /// All shot fingerprints by fire mode. They belong to the current
-    /// equipment profile (docs/16 `fingerprints_json`, FR-SHOT-005).
+    /// The shot fingerprints by fire kind, and the kept keys (`retired`).
+    /// They belong to the current equipment profile (docs/16
+    /// `fingerprints_json`, FR-SHOT-005).
     pub fn fingerprints_json(&self) -> Value {
-        json!(*self
+        let mut all = self
+            .fingerprints_kept
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        for (kind, print) in self
             .fingerprints
             .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner))
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+        {
+            all.insert(kind.as_str().to_owned(), json!(print));
+        }
+        Value::Object(all)
     }
 
     /// Installs the stored fingerprints of the current equipment profile in
-    /// place of all others. Invalid stored data gives no fingerprints and an
-    /// error: G6 never uses the fingerprints of another profile.
+    /// place of all others. A key that is not a fire kind (`retired`) is
+    /// kept for the next save and not used. Invalid stored data gives no
+    /// fingerprint for that key and an error: the label and G6 never use
+    /// the fingerprints of another profile.
     pub fn load_fingerprints(&self, value: &Value) -> Result<(), String> {
-        let loaded: Result<BTreeMap<FireMode, Fingerprint>, _> =
-            serde_json::from_value(value.clone());
-        let prints = loaded.as_ref().cloned().unwrap_or_default();
+        let mut prints = BTreeMap::new();
+        let mut kept = serde_json::Map::new();
+        let mut errors = Vec::new();
+        match value {
+            Value::Null => {}
+            Value::Object(map) => {
+                for (key, print) in map {
+                    let Some(kind) = FireKind::ALL.into_iter().find(|kind| kind.as_str() == key)
+                    else {
+                        kept.insert(key.clone(), print.clone());
+                        continue;
+                    };
+                    match serde_json::from_value::<Fingerprint>(print.clone()) {
+                        Ok(print) => {
+                            prints.insert(kind, print);
+                        }
+                        Err(error) => errors.push(format!("{key}: {error}")),
+                    }
+                }
+            }
+            other => errors.push(format!("not an object: {other}")),
+        }
         *self
             .fingerprints
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = prints;
-        loaded.map(|_| ()).map_err(|error| error.to_string())
-    }
-
-    /// Forgets the accepted shots for fingerprint training. The shots of
-    /// one equipment profile must not train the fingerprint of another.
-    pub fn forget_training_shots(&self) {
-        self.accepted_features
+        *self
+            .fingerprints_kept
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = kept;
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
     }
 
     #[cfg(test)]

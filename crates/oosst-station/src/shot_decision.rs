@@ -31,7 +31,8 @@ use oosst_core::audio::event_record::{
 };
 use oosst_core::audio::{
     evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, FireMode,
-    GateDecision, GateInputs, GateParams, Label, RecordedGateInput, RejectReason, SessionGate,
+    GateDecision, GateInputs, GateParams, GateStatus, Label, RecordedGateInput, RejectReason,
+    SessionGate,
 };
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde_json::{json, Value};
@@ -371,9 +372,17 @@ impl ShotDecider {
             }
         }
         if decision.accepted() {
-            let features = sound.candidate.features;
-            self.history.record(sound.onset_us, features.peak_db);
-            state.audio.remember_accepted(pending.fire_mode, features);
+            self.history
+                .record(sound.onset_us, sound.candidate.features.peak_db);
+        }
+        // A teach run keeps the candidates that pass G2 and G3, also
+        // outside a session (FR-SHOT-005).
+        if decision.statuses[1] != GateStatus::Fail && decision.statuses[2] != GateStatus::Fail {
+            state.audio.offer_teach_sample(
+                sound.onset_us,
+                sound.candidate.features,
+                i64::from(settings.audio.refractory_ms) * 1000,
+            );
         }
         // A paused camera session logs its decisions too (G1 `paused`).
         let in_session = snapshot.input_mode == "camera"
@@ -1112,6 +1121,47 @@ mod tests {
         assert!(error.abs() <= 1, "live t_shot error {error} µs");
         assert_eq!(h.events()[0]["fire_kind"], "dry");
         assert_eq!(h.events()[1]["fire_kind"], "live");
+    }
+
+    /// FR-SHOT-005 "Training from accepted shots": outside a session a
+    /// teach run keeps each candidate that passes G2 and G3, and the
+    /// candidates make no shot.
+    #[tokio::test]
+    async fn fr_shot_005_teach_run_keeps_the_candidates_that_pass_g2_and_g3() {
+        let at = Instant::now();
+        let mut h = harness(store(at, -500, 300, steady), json!({}));
+        h.snapshot.input_mode = "simulator".to_owned();
+        h.state.audio.start_test_capture();
+        h.state
+            .audio
+            .start_teach(oosst_core::audio::FireKind::Live)
+            .expect("teach run");
+        let mut decider = ShotDecider::default();
+        // A shot, a quiet sound (G2), a shot 1 s later, and an echo 100 ms
+        // after it (refractory time).
+        for (ms, peak_db) in [(0, -10.0), (300, -60.0), (1_000, -10.0), (1_100, -10.0)] {
+            h.state
+                .audio
+                .inject_candidate(peak_db, at + Duration::from_millis(ms));
+        }
+        assert!(
+            decider
+                .poll(
+                    &h.state,
+                    &InputView::from(&h.snapshot),
+                    false,
+                    None,
+                    Forwarded::default()
+                )
+                .await
+        );
+        let events = h.events();
+        assert_eq!(events.len(), 4);
+        assert!(events
+            .iter()
+            .all(|event| event["reason_code"] == "no_session"));
+        assert_eq!(h.state.audio.status()["teach"]["samples"], 2);
+        assert!(h.shots.lock().expect("shots").is_empty());
     }
 
     #[tokio::test]
