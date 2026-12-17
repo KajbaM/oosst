@@ -6,14 +6,16 @@
 //! a failure, so the event log and a what-if replay can show them.
 //! G1 (session state), G4 (aiming context) and G7 (motion) are inputs the
 //! station derives from the session and camera history with the pure
-//! helpers in [`super::context`].
+//! helpers in [`super::context`]. One gate set `shot.gates.*` applies to all
+//! shots; G7 checks only a candidate with the fire mode `cartridge`. G6 uses
+//! the best similarity of the live or dry label ([`super::classify`]).
 
-use super::fingerprint::Fingerprint;
 use super::onset::Candidate;
-use crate::settings::{AudioPreset, FireModeGates, GateSet, Settings};
+use crate::settings::{AudioPreset, GateSet, Settings};
 use serde::{Deserialize, Serialize};
 
-/// Session fire mode (docs/16 `session.fire_mode`).
+/// Fire mode of a shot (docs/16 `session.fire_mode`): `dry` for a dry
+/// shot, else the fire mode of the equipment profile (FR-SHOT-015).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FireMode {
@@ -34,30 +36,10 @@ impl FireMode {
         }
     }
 
-    pub fn gates(self, gates: &FireModeGates) -> &GateSet {
-        match self {
-            FireMode::Dry => &gates.dry,
-            FireMode::Air => &gates.air,
-            FireMode::Cartridge => &gates.cartridge,
-        }
-    }
-
-    fn gates_mut(self, gates: &mut FireModeGates) -> &mut GateSet {
-        match self {
-            FireMode::Dry => &mut gates.dry,
-            FireMode::Air => &mut gates.air,
-            FireMode::Cartridge => &mut gates.cartridge,
-        }
-    }
-
-    /// `shot.delay_us.<fire_mode>`.
+    /// `shot.delay_us.<fire_kind>` of the fire kind of this fire mode
+    /// (FR-SHOT-007): `dry` for `dry`, else `live`.
     pub fn delay_us(self, settings: &Settings) -> i64 {
-        let delays = &settings.shot.delay_us;
-        i64::from(match self {
-            FireMode::Dry => delays.dry,
-            FireMode::Air => delays.air,
-            FireMode::Cartridge => delays.cartridge,
-        })
+        i64::from(settings.shot.delay_us.get(self.fire_kind()))
     }
 }
 
@@ -109,10 +91,10 @@ impl RejectReason {
 pub enum GateStatus {
     Pass,
     Fail,
-    /// Switched off for the fire mode.
+    /// Switched off.
     Off,
-    /// On but not applicable yet (G5 before 3 accepted shots, G6 without a
-    /// trained fingerprint).
+    /// On but not applicable (G5 before 3 accepted shots, G6 without a
+    /// fingerprint, G7 for a candidate that is not `cartridge`).
     Skipped,
 }
 
@@ -155,9 +137,11 @@ impl MotionEvidence {
     }
 }
 
-/// Gate parameters for one fire mode (docs/09 §5, appendix A).
+/// Gate parameters for a candidate of one fire mode (docs/09 §5,
+/// appendix A).
 #[derive(Clone, Debug, PartialEq)]
 pub struct GateParams {
+    /// The fire mode of the candidate (G7 checks only `cartridge`).
     pub fire_mode: FireMode,
     pub gates: GateSet,
     pub max_rise_ms: f64,
@@ -167,16 +151,16 @@ pub struct GateParams {
 }
 
 impl GateParams {
-    /// Parameters of `mode`. Presets force stages on (docs/09 §5.1a):
-    /// `ultra_sensitive` G4 and G6, `live_cartridge` G7.
+    /// Parameters of a candidate of `mode`. Presets force stages on
+    /// (docs/09 §5.1a): `ultra_sensitive` G4 and G6, `live_cartridge` G7.
     pub fn from_settings(settings: &Settings, mode: FireMode) -> Self {
-        let mut gates = mode.gates(&settings.shot.gates).clone();
+        let mut gates = settings.shot.gates.clone();
         match settings.audio.preset {
             AudioPreset::UltraSensitive => {
-                gates.g4 = true;
-                gates.g6 = true;
+                gates.aiming = true;
+                gates.fingerprint = true;
             }
-            AudioPreset::LiveCartridge => gates.g7 = true,
+            AudioPreset::LiveCartridge => gates.recoil = true,
             AudioPreset::Standard | AudioPreset::Custom => {}
         }
         Self {
@@ -187,6 +171,13 @@ impl GateParams {
             rel_margin_db: settings.audio.rel_margin_db,
             fingerprint_min: settings.audio.fingerprint_min,
         }
+    }
+
+    /// True when G7 checks the candidate: G7 is on and the fire mode is
+    /// `cartridge`. The decision timing waits for the confirmation window
+    /// only then (FR-SHOT-006).
+    pub fn checks_recoil(&self) -> bool {
+        self.gates.recoil && self.fire_mode == FireMode::Cartridge
     }
 }
 
@@ -249,7 +240,10 @@ pub struct GateInputs<'a> {
     /// Onset on the session or station clock, µs (G3 compares onsets).
     pub onset_us: i64,
     pub history: &'a AcceptedHistory,
-    pub fingerprint: Option<&'a Fingerprint>,
+    /// The best similarity of the taught fingerprints
+    /// ([`super::classify::Label::best_similarity`]); `None` without a
+    /// fingerprint.
+    pub similarity: Option<f64>,
     pub aiming: AimingContext,
     /// `None` when G7 could not be evaluated (no camera data).
     pub motion: Option<MotionEvidence>,
@@ -262,7 +256,7 @@ pub struct GateDecision {
     pub statuses: [GateStatus; 7],
     /// First failing stage's reason; `None` = accepted.
     pub reason: Option<RejectReason>,
-    /// Fingerprint similarity, whenever a fingerprint exists.
+    /// The best fingerprint similarity, whenever a fingerprint exists.
     pub similarity: Option<f64>,
     /// Human-readable explanation of the reason (English, for logs).
     pub detail: String,
@@ -305,7 +299,7 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
     // G1 session state.
     set(
         0,
-        gates.g1,
+        gates.session,
         Some(match inputs.session {
             SessionGate::Accepting => Ok(()),
             SessionGate::NoSession => Err((RejectReason::NoSession, "No running session".into())),
@@ -338,7 +332,7 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
     } else {
         Ok(())
     };
-    set(1, gates.g2, Some(level));
+    set(1, gates.level, Some(level));
 
     // G3 refractory.
     let refractory = match inputs.history.last_onset_us() {
@@ -352,12 +346,12 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
         )),
         _ => Ok(()),
     };
-    set(2, gates.g3, Some(refractory));
+    set(2, gates.refractory, Some(refractory));
 
     // G4 aiming context.
     set(
         3,
-        gates.g4,
+        gates.aiming,
         Some(match inputs.aiming {
             AimingContext::Aiming => Ok(()),
             AimingContext::NotAiming => Err((
@@ -387,10 +381,10 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
             ))
         }
     });
-    set(4, gates.g5, relative);
+    set(4, gates.relative_level, relative);
 
-    // G6 fingerprint.
-    let similarity = inputs.fingerprint.map(|print| print.similarity(features));
+    // G6 fingerprint: the best similarity of the taught fire kinds.
+    let similarity = inputs.similarity;
     let fingerprint = similarity.map(|value| {
         if value >= params.fingerprint_min {
             Ok(())
@@ -404,9 +398,9 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
             ))
         }
     });
-    set(5, gates.g6, fingerprint);
+    set(5, gates.fingerprint, fingerprint);
 
-    // G7 motion confirmation.
+    // G7 motion confirmation, only for a `cartridge` candidate.
     let motion = match inputs.motion {
         Some(evidence) if evidence.confirmed() => Ok(()),
         Some(MotionEvidence::None { max_speed_mm_s }) => Err((
@@ -418,7 +412,11 @@ pub fn evaluate(params: &GateParams, inputs: &GateInputs<'_>) -> GateDecision {
             "No camera motion data after the shot".into(),
         )),
     };
-    set(6, gates.g7, Some(motion));
+    set(
+        6,
+        gates.recoil,
+        (params.fire_mode == FireMode::Cartridge).then_some(motion),
+    );
 
     let (reason, detail) = failures
         .into_iter()
@@ -447,17 +445,12 @@ pub fn preset_patch(preset: AudioPreset) -> serde_json::Value {
     let mut gates = defaults.shot.gates.clone();
     let (abs, snr, rise, refractory) = match preset {
         AudioPreset::UltraSensitive => {
-            for mode in FireMode::ALL {
-                let set = mode.gates_mut(&mut gates);
-                set.g4 = true;
-                set.g6 = true;
-            }
+            gates.aiming = true;
+            gates.fingerprint = true;
             (-50.0, 12.0, 5.0, defaults.audio.refractory_ms)
         }
         AudioPreset::LiveCartridge => {
-            for mode in FireMode::ALL {
-                mode.gates_mut(&mut gates).g7 = true;
-            }
+            gates.recoil = true;
             (
                 -20.0,
                 defaults.audio.snr_margin_db,
@@ -521,7 +514,7 @@ mod tests {
             candidate,
             onset_us: 10_000_000,
             history,
-            fingerprint: None,
+            similarity: None,
             aiming: AimingContext::Aiming,
             motion: None,
         }
@@ -531,19 +524,66 @@ mod tests {
         GateParams::from_settings(&Settings::default(), mode)
     }
 
+    /// "Clean shot": a dry candidate, then a live candidate with the fire
+    /// mode `air`, with the default gates and no accepted shots.
     #[test]
     fn fr_shot_004_clean_shot_passes_and_unapplicable_stages_are_skipped() {
         let candidate = candidate(-10.0, 0.5);
         let history = AcceptedHistory::default();
-        let decision = evaluate(&params(FireMode::Dry), &inputs(&candidate, &history));
-        assert!(decision.accepted(), "{decision:?}");
-        assert_eq!(decision.detail, "Shot accepted");
         use GateStatus::*;
+        for mode in [FireMode::Dry, FireMode::Air] {
+            let decision = evaluate(&params(mode), &inputs(&candidate, &history));
+            assert!(decision.accepted(), "{decision:?}");
+            assert_eq!(decision.detail, "Shot accepted");
+            assert_eq!(
+                decision.statuses,
+                [Pass, Pass, Pass, Pass, Skipped, Off, Skipped],
+                "{mode:?}"
+            );
+            assert_eq!(decision.similarity, None);
+        }
+    }
+
+    /// One gate set with plain names and the defaults of 2026-12-16.
+    #[test]
+    fn fr_shot_004_one_gate_set_with_the_new_defaults() {
+        let settings = Settings::default();
+        let gates = &settings.shot.gates;
+        assert!(gates.session && gates.level && gates.refractory);
+        assert!(gates.aiming && gates.relative_level);
+        assert!(!gates.fingerprint);
+        assert!(gates.recoil);
         assert_eq!(
-            decision.statuses,
-            [Pass, Pass, Pass, Pass, Skipped, Skipped, Off]
+            serde_json::to_value(gates).expect("json"),
+            serde_json::json!({
+                "session": true, "level": true, "refractory": true, "aiming": true,
+                "relative_level": true, "fingerprint": false, "recoil": true
+            })
         );
-        assert_eq!(decision.similarity, None);
+        // Each fire mode uses the same gate set; G7 checks only cartridge.
+        for mode in FireMode::ALL {
+            let params = GateParams::from_settings(&settings, mode);
+            assert_eq!(&params.gates, gates);
+            assert_eq!(params.checks_recoil(), mode == FireMode::Cartridge);
+        }
+        // The schema gives the stage code of each key, in field order.
+        let schema = Settings::schema();
+        let codes: Vec<(String, String)> = ["session", "level", "refractory", "aiming"]
+            .into_iter()
+            .chain(["relative_level", "fingerprint", "recoil"])
+            .map(|key| {
+                let node = Settings::leaf_schema(&format!("shot.gates.{key}")).expect("leaf");
+                let code = node["x-oosst-gate"].as_str().unwrap_or_default().to_owned();
+                (key.to_owned(), code)
+            })
+            .collect();
+        assert!(schema.to_string().contains("x-oosst-gate"));
+        for (index, (key, code)) in codes.iter().enumerate() {
+            assert_eq!(code, GateDecision::NAMES[index], "{key}");
+        }
+        // The old per-fire-mode keys are refused (deny_unknown_fields).
+        let old = serde_json::json!({"shot": {"gates": {"dry": {"G1": true}}}});
+        assert!(settings.apply_patch(&old).is_err());
     }
 
     #[test]
@@ -560,7 +600,7 @@ mod tests {
         assert_eq!(decision.statuses[3], GateStatus::Fail);
         // With G1 off the next failure (rise) is the reason.
         let mut settings = Settings::default();
-        settings.shot.gates.air.g1 = false;
+        settings.shot.gates.session = false;
         let decision = evaluate(&GateParams::from_settings(&settings, FireMode::Air), &input);
         assert_eq!(decision.reason, Some(RejectReason::Rise));
         assert_eq!(decision.statuses[0], GateStatus::Off);
@@ -632,7 +672,7 @@ mod tests {
         assert!(evaluate(&params(FireMode::Dry), &inputs(&ok, &history)).accepted());
         // With G5 off the quiet one passes too.
         let mut settings = Settings::default();
-        settings.shot.gates.dry.g5 = false;
+        settings.shot.gates.relative_level = false;
         let decision = evaluate(
             &GateParams::from_settings(&settings, FireMode::Dry),
             &inputs(&quiet, &history),
@@ -655,23 +695,42 @@ mod tests {
         assert!(evaluate(&params(FireMode::Dry), &inputs(&candidate, &history)).accepted());
     }
 
+    /// "Motion confirmation G7": G7 checks only a live `cartridge`
+    /// candidate; a dry and an air candidate get G7 `skipped`.
     #[test]
-    fn fr_shot_004_g7_defaults_per_fire_mode_and_needs_motion() {
+    fn fr_shot_004_g7_checks_only_cartridge_and_needs_motion() {
         let candidate = candidate(-10.0, 0.5);
         let history = AcceptedHistory::default();
         let mut input = inputs(&candidate, &history);
-        assert!(evaluate(&params(FireMode::Dry), &input).accepted());
-        assert!(evaluate(&params(FireMode::Air), &input).accepted());
+        // No camera motion data.
         let decision = evaluate(&params(FireMode::Cartridge), &input);
         assert_eq!(decision.reason, Some(RejectReason::NoRecoil));
+        // Steady aim (AT-SHOT-09).
         input.motion = Some(MotionEvidence::None {
             max_speed_mm_s: 40.0,
         });
         let decision = evaluate(&params(FireMode::Cartridge), &input);
         assert_eq!(decision.reason, Some(RejectReason::NoRecoil));
+        assert_eq!(decision.statuses[6], GateStatus::Fail);
         assert!(decision.detail.contains("40 mm/s"));
+        for mode in [FireMode::Dry, FireMode::Air] {
+            let decision = evaluate(&params(mode), &input);
+            assert!(decision.accepted(), "{mode:?} {decision:?}");
+            assert_eq!(decision.statuses[6], GateStatus::Skipped);
+        }
+        // With `shot.gates.recoil` off the cartridge candidate passes.
+        let mut settings = Settings::default();
+        settings.shot.gates.recoil = false;
+        let off = GateParams::from_settings(&settings, FireMode::Cartridge);
+        assert!(!off.checks_recoil());
+        let decision = evaluate(&off, &input);
+        assert!(decision.accepted(), "{decision:?}");
+        assert_eq!(decision.statuses[6], GateStatus::Off);
+        // The target leaves the frame (AT-SHOT-10) or jumps fast.
         input.motion = Some(MotionEvidence::LostAfterTracking { frames: 3 });
-        assert!(evaluate(&params(FireMode::Cartridge), &input).accepted());
+        let decision = evaluate(&params(FireMode::Cartridge), &input);
+        assert!(decision.accepted());
+        assert_eq!(decision.statuses[6], GateStatus::Pass);
         input.motion = Some(MotionEvidence::Speed { mm_s: 5_000.0 });
         assert!(evaluate(&params(FireMode::Cartridge), &input).accepted());
     }
@@ -679,19 +738,21 @@ mod tests {
     #[test]
     fn fr_shot_004_presets_force_stages_and_write_their_bundle() {
         let mut settings = Settings::default();
-        settings.shot.gates.dry.g4 = false;
-        settings.shot.gates.dry.g6 = false;
+        settings.shot.gates.aiming = false;
+        settings.shot.gates.fingerprint = false;
+        settings.shot.gates.recoil = false;
         settings.audio.preset = AudioPreset::UltraSensitive;
         let params = GateParams::from_settings(&settings, FireMode::Dry);
-        assert!(params.gates.g4 && params.gates.g6);
+        assert!(params.gates.aiming && params.gates.fingerprint);
         settings.audio.preset = AudioPreset::LiveCartridge;
-        assert!(GateParams::from_settings(&settings, FireMode::Dry).gates.g7);
+        assert!(GateParams::from_settings(&settings, FireMode::Cartridge).checks_recoil());
 
         let base = Settings::default();
         let ultra = base
             .apply_patch(&preset_patch(AudioPreset::UltraSensitive))
             .expect("ultra");
         assert_eq!(ultra.audio.preset, AudioPreset::UltraSensitive);
+        assert!(ultra.shot.gates.aiming && ultra.shot.gates.fingerprint);
         assert_eq!(ultra.audio.abs_threshold_db, -50.0);
         assert_eq!(ultra.audio.snr_margin_db, 12.0);
         assert_eq!(ultra.audio.max_rise_ms, 5.0);
@@ -700,7 +761,7 @@ mod tests {
             .expect("live");
         assert_eq!(live.audio.abs_threshold_db, -20.0);
         assert_eq!(live.audio.refractory_ms, 800);
-        assert!(live.shot.gates.dry.g7 && live.shot.gates.air.g7);
+        assert!(live.shot.gates.recoil);
         let standard = live
             .apply_patch(&preset_patch(AudioPreset::Standard))
             .expect("standard");
@@ -713,10 +774,32 @@ mod tests {
         assert_eq!(custom.audio.abs_threshold_db, -20.0);
     }
 
+    /// "Core shot time" with the delay of the fire kind (FR-SHOT-007).
+    #[test]
+    fn fr_shot_007_core_shot_time_uses_the_delay_of_the_fire_kind() {
+        use crate::geometry::shot_time_us;
+        use crate::settings::FireKind;
+        assert_eq!(shot_time_us(1_000_000, 12_050, -500), 1_011_550);
+        assert_eq!(shot_time_us(i64::MAX - 10, 12_050, 0), i64::MAX);
+        let mut settings = Settings::default();
+        settings.shot.delay_us.dry = 1000;
+        settings.shot.delay_us.live = 3000;
+        assert_eq!(settings.shot.delay_us.get(FireKind::Dry), 1000);
+        assert_eq!(settings.shot.delay_us.get(FireKind::Live), 3000);
+        // A dry candidate, then a live candidate, with an offset of 14 ms.
+        let onset = 5_000_000;
+        let dry = shot_time_us(onset, 14_000, FireMode::Dry.delay_us(&settings));
+        assert_eq!(dry - onset, 15_000);
+        for live in [FireMode::Air, FireMode::Cartridge] {
+            let at = shot_time_us(onset, 14_000, live.delay_us(&settings));
+            assert_eq!(at - onset, 17_000);
+        }
+    }
+
     #[test]
     fn fr_shot_007_fire_mode_names_and_delays() {
         let mut settings = Settings::default();
-        settings.shot.delay_us.cartridge = 1500;
+        settings.shot.delay_us.live = 1500;
         assert_eq!(FireMode::Cartridge.delay_us(&settings), 1500);
         assert_eq!(FireMode::Dry.delay_us(&settings), 0);
         assert_eq!(FireMode::Air.as_str(), "air");

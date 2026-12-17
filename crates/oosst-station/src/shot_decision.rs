@@ -182,7 +182,7 @@ impl ShotDecider {
             });
             let timing = DecisionTiming::new(
                 t_shot_us,
-                params.gates.g7,
+                params.checks_recoil(),
                 i64::from(settings.shot.confirm_window_ms) * 1000,
                 interp_max_us,
             );
@@ -254,7 +254,7 @@ impl ShotDecider {
             ("paused", "camera") => SessionGate::Paused,
             _ => SessionGate::NoSession,
         };
-        let confirm = params.gates.g7.then(|| {
+        let confirm = params.checks_recoil().then(|| {
             (
                 i64::from(settings.shot.confirm_window_ms) * 1000,
                 settings.shot.confirm_speed_mm_s,
@@ -297,7 +297,9 @@ impl ShotDecider {
             candidate: &sound.candidate,
             onset_us: sound.onset_us,
             history: &self.history,
-            fingerprint: fingerprint.as_ref(),
+            similarity: fingerprint
+                .as_ref()
+                .map(|print| print.similarity(&sound.candidate.features)),
             aiming,
             motion,
         };
@@ -660,7 +662,8 @@ mod tests {
         assert_eq!(events[0]["timing"], "aim_sample");
         assert_eq!(events[0]["pos_approx"], false);
         assert_eq!(events[0]["gates"]["G4"], "pass");
-        assert_eq!(events[0]["gates"]["G7"], "off");
+        // G7 checks only a cartridge candidate (FR-SHOT-004).
+        assert_eq!(events[0]["gates"]["G7"], "skipped");
         assert_eq!(events[0]["reason"], "Shot recorded");
         assert_eq!(events[0]["reason_code"], Value::Null);
     }
@@ -1001,8 +1004,9 @@ mod tests {
         assert_eq!(events[0]["timing"], "immediate");
     }
 
-    /// The session fire mode selects the gate set, the delay and the
-    /// fingerprint. The microphone fire mode does not apply.
+    /// The session fire mode selects the delay of its fire kind, the
+    /// fingerprint and whether G7 checks the candidate. The microphone fire
+    /// mode does not apply.
     #[tokio::test]
     async fn fr_shot_004_fire_mode_comes_from_the_session() {
         let mut actor = crate::session_actor::Actor::new(broadcast::channel(16).0);
@@ -1021,7 +1025,7 @@ mod tests {
         let at = Instant::now();
         let mut h = harness(
             store(at, -500, 300, steady),
-            json!({"shot": {"delay_us": {"dry": 2_000, "cartridge": 0}}}),
+            json!({"shot": {"delay_us": {"dry": 2_000, "live": 0}}}),
         );
         h.snapshot = actor.snapshot.clone();
         let mut decider = ShotDecider::default();
@@ -1032,7 +1036,7 @@ mod tests {
         let events = h.events();
         assert_eq!(events[0]["accepted"], true, "{}", events[0]);
         assert_eq!(events[0]["fire_mode"], "dry");
-        assert_eq!(events[0]["gates"]["G7"], "off");
+        assert_eq!(events[0]["gates"]["G7"], "skipped");
         let shots = h.shots.lock().expect("shots").clone();
         let error = shots[0].duration_since(at).as_micros() as i64 - 2_000;
         assert!(error.abs() <= 1, "t_shot error {error} µs");

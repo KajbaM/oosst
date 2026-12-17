@@ -142,6 +142,10 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'camera.fps': flow(CAMERA_STORE),
   'camera.height': flow(CAMERA_STORE),
   'camera.width': flow(CAMERA_STORE),
+  'shot.untaught_fire_kind': gap(
+    'The station reads this key from task 2.1 of the change `simple-shot-trigger`. ' +
+      'Task 3.1 adds its control to the Sound page (FR-SET-003).',
+  ),
   'display.language': {
     kind: 'fixed',
     reason: 'The only permitted value is `en`. A choice with one value is a placeholder (A11).',
@@ -254,7 +258,7 @@ describe('settings coverage (FR-SET-001)', () => {
 
   it('fr_set_001_reads_the_schema_leaves', () => {
     expect(leaves).toContain('d1.threshold');
-    expect(leaves).toContain('shot.gates.air.G7');
+    expect(leaves).toContain('shot.gates.recoil');
     // An `x-leaf` object is one setting.
     expect(leaves).toContain('display.trace_colors');
     expect(leaves.some((key) => key.startsWith('display.trace_colors.'))).toBe(false);

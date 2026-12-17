@@ -47,7 +47,7 @@ fn decide(
                     candidate: &candidate,
                     onset_us,
                     history: &history,
-                    fingerprint,
+                    similarity: fingerprint.map(|print| print.similarity(&candidate.features)),
                     aiming: aiming(candidate.onset_index),
                     motion: None,
                 },
@@ -342,7 +342,8 @@ fn fr_shot_001_corpus_noise_bed_adapts_the_threshold() {
 }
 
 /// Corpus: a fingerprint trained on 5 own shots rejects a neighbour of the
-/// same level but a different sound (G6), even with G5 off.
+/// same level but a different sound (G6), with `shot.gates.fingerprint` on
+/// and G5 off (NFR-ACC-007).
 #[test]
 fn fr_shot_005_nfr_acc_007_corpus_fingerprint_rejects_a_different_sound() {
     for rate in RATES {
@@ -360,7 +361,8 @@ fn fr_shot_005_nfr_acc_007_corpus_fingerprint_rejects_a_different_sound() {
             .collect();
         let print = Fingerprint::train(&features, false).expect("fingerprint");
         let mut settings = Settings::default();
-        settings.shot.gates.dry.g5 = false;
+        settings.shot.gates.fingerprint = true;
+        settings.shot.gates.relative_level = false;
         let mut signal = synth::pink_noise(rate, 3.0, -65.0, 16);
         synth::mix(
             &mut signal,
@@ -398,7 +400,7 @@ fn fr_par_009_ultra_sensitive_bundle_accepts_quiet_clicks() {
     assert_eq!(ultra.audio.max_rise_ms, 5.0);
     for mode in FireMode::ALL {
         let params = GateParams::from_settings(&ultra, mode);
-        assert!(params.gates.g4 && params.gates.g6, "{mode:?}");
+        assert!(params.gates.aiming && params.gates.fingerprint, "{mode:?}");
     }
     for rate in RATES {
         let mut signal = synth::pink_noise(rate, 4.0, -75.0, 11);
