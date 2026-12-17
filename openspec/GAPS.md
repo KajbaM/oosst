@@ -17,7 +17,6 @@ Do these items on real devices or on the reference laptop. The simulator and the
 - FR-SHOT-006: NFR-LAT-004 latency measurement.
 - NFR-ACC-001: golden datasets from real devices.
 - NFR-PERF-001: 250 fps for 10 minutes on the reference laptop.
-- NFR-PERF-002: vision time per frame. The gate passes or fails by the CPU type. The ratio of a stage to the calibration kernel changes with the CPU (`track_detection`: 1.37 on an AMD EPYC 7763, 1.43 on the Core Ultra 7 155H, 1.46 on an Intel Xeon Platinum 8573C, 1.58 on an AMD EPYC 9V45). The budgets equal these ratios almost exactly, because T_ref is an estimate (A-PERF-1). Measured excess: `luma_mjpeg` up to 11 % and `track_detection` up to 13 % (Nightly runs 47000954980 and 47255788985, 2026-12-03 and 2026-12-04). In D2, RANSAC takes about 14 % of the time and the ray casting the rest. The owner decides: measure T_ref on the reference laptop, or make D1, D2 and the MJPEG decode faster.
 - NFR-PERF-003: CPU on the reference laptop, and with two connected clients. The CPU test measures `replay`, which serves no HTTP.
 - NFR-PERF-005: render time on the reference laptop and a 2019 tablet.
 - NFR-REL-001: power-cut test.

@@ -282,6 +282,8 @@ These apply to the reference laptop (4-core x86-64, 2018 or newer; for example a
 
 The pipeline must sustain the camera rate up to 250 fps at 640×480 without dropping frames in track mode.
 
+`cargo xtask bench` checks these budgets on other machines. It multiplies each budget by the calibration factor of `19` §2.7, and it allows the p50 of each stage up to 15 % above its scaled budget (NFR-PERF-002). The p95 check has no margin. The ratio of a stage to the calibration kernel changes with the CPU type: on the Nightly runners from 2026-12-09 to 2026-12-16, the p50 of a stage was up to 13.6 % above its scaled budget, and each p95 was at most 0.67 of its scaled budget. The project owner chose the 15 % margin on 2026-12-17.
+
 ## 10. Accuracy requirements (verified with synthetic images, `19-testing-and-quality.md`)
 
 | Case | Requirement |
