@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { detectionFields } from './audioDetection';
+import { detectionFields, gates } from './audioDetection';
 import { PARAMETER_FIELDS } from './detectorParameters';
 import { hasMessage } from './i18n';
 import { SETTINGS_FORM_GROUPS } from './settingFields';
@@ -142,10 +142,6 @@ const SETTING_EXEMPTIONS: Readonly<Record<string, Exemption>> = {
   'camera.fps': flow(CAMERA_STORE),
   'camera.height': flow(CAMERA_STORE),
   'camera.width': flow(CAMERA_STORE),
-  'shot.untaught_fire_kind': gap(
-    'The station reads this key from task 2.1 of the change `simple-shot-trigger`. ' +
-      'Task 3.1 adds its control to the Sound page (FR-SET-003).',
-  ),
   'display.language': {
     kind: 'fixed',
     reason: 'The only permitted value is `en`. A choice with one value is a placeholder (A11).',
@@ -157,6 +153,7 @@ const DYNAMIC_CONTROLS: Record<string, () => string[]> = {
   // The field lists that the pages give to the one field component.
   'SettingsField.tsx': () => [
     ...detectionFields().map((field) => `${field.group}.${field.key}`),
+    ...gates().map((gate) => `shot.gates.${gate.key}`),
     ...PARAMETER_FIELDS.map((field) => field.path),
     ...SETTINGS_FORM_GROUPS.flatMap((group) => [...group.paths]),
     ...PREVIEW_LIMIT_KEYS,

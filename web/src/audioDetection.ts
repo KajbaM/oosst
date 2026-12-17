@@ -130,6 +130,34 @@ export function snippetPolicies(): string[] {
   return enumValues('audio', 'save_snippets');
 }
 
+/**
+ * The plain name of a gate, from the message catalogue (FR-SHOT-004,
+ * design decision 1 of `simple-shot-trigger`). The decision code G1 to G7
+ * is only a secondary label in the advanced mode.
+ */
+export function gateLabel(key: string): string {
+  const id = `audioDetection.gate.${key}`;
+  return hasMessage(id) ? t(id) : key;
+}
+
+/** Fire kind of a sound: `live` or `dry` (FR-SHOT-015). */
+export type FireKind = 'live' | 'dry';
+
+/** The fire kinds in the order of the teach buttons: live first. */
+export const TEACH_KINDS: readonly FireKind[] = ['live', 'dry'];
+
+/** A taught fingerprint of `GET /api/v1/audio` `fingerprints` (FR-SHOT-005). */
+export interface TaughtFingerprint {
+  shots: number;
+}
+
+/** The active teach run of `GET /api/v1/audio` `teach` (FR-SHOT-005). */
+export interface TeachRun {
+  fire_kind: FireKind;
+  samples: number;
+  needed: number;
+}
+
 /** Gates a preset forces on (docs/09 §5.1a). The station enforces this too. */
 export function forcedGates(preset: string): GateName[] {
   if (preset === 'ultra_sensitive') return ['G4', 'G6'];
@@ -170,6 +198,11 @@ export interface SoundEvent {
   reason_code?: string | null;
   level_dbfs?: number;
   similarity?: number | null;
+  /** The label of the candidate and the similarity to each taught fire kind (FR-SHOT-015). */
+  fire_kind?: FireKind | null;
+  fire_mode?: string | null;
+  similarity_dry?: number | null;
+  similarity_live?: number | null;
   snr_db?: number;
   gates?: Record<string, string>;
   /** Onset on the station audio clock, µs (docs/17 §4). */
@@ -217,7 +250,12 @@ export function candidateTitle(event: SoundEvent): string {
   ];
   if (typeof event.snr_db === 'number')
     parts.push(t('audioDetection.snrDb', { snr_db: event.snr_db.toFixed(1) }));
-  if (typeof event.similarity === 'number')
+  if (event.fire_kind) parts.push(t(`audioTeach.kind.${event.fire_kind}`));
+  if (typeof event.similarity_live === 'number')
+    parts.push(t('audioDetection.similarityLive', { similarity: event.similarity_live.toFixed(2) }));
+  if (typeof event.similarity_dry === 'number')
+    parts.push(t('audioDetection.similarityDry', { similarity: event.similarity_dry.toFixed(2) }));
+  if (typeof event.similarity === 'number' && event.similarity_live == null && event.similarity_dry == null)
     parts.push(t('audioDetection.similarity', { similarity: event.similarity.toFixed(2) }));
   if (!event.accepted) parts.push(event.reason);
   return parts.join(' · ');

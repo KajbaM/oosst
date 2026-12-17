@@ -62,7 +62,7 @@ const PAGES: [string, ReactElement][] = [
   [
     'Sound',
     <>
-      <AudioDetection fireMode="air" trainingShots={{}} fingerprints={{}} onChanged={() => undefined} />
+      <AudioDetection running={false} fingerprints={{}} teach={null} onChanged={() => undefined} />
       <SettingsForm group="audioInput" />
     </>,
   ],
@@ -155,7 +155,7 @@ describe('FR-SET-001 one field style', () => {
 
   it.each(PAGES)('fr_set_001_each_field_of_%s_uses_the_field_component', async (_page, element) => {
     await show(element);
-    // The gate switches and delays per fire mode are cells of a table, not fields.
+    // A cell of a table is not a field.
     const controls = [...container.querySelectorAll<HTMLElement>('[data-setting-key]')].filter(
       (control) => !control.closest('table'),
     );
