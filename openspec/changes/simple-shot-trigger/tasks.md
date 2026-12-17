@@ -22,5 +22,5 @@ Each task group is one pull request of a stack (≤ ~800 changed lines).
 
 ## 4. Documents and close
 
-- [ ] 4.1 Update docs/design 09 §5, §5.1, a new §5.1b, §5.1a, §6.1 and §10, 13 §4 and §7.2, 16 §4, 17 §4, 19 §4, appendix A, and docs/21 (close Q-SHOT-5, Q-SHOT-8 and the decided part of Q-SHOT-9; update Q-SHOT-10 and Q-SHOT-11 with the answers of the project owner).
+- [x] 4.1 Update docs/design 09 §5, §5.1, a new §5.1b, §5.1a, §6.1 and §10, 13 §4 and §7.2, 16 §4, 17 §4, 19 §4, appendix A, and docs/21 (close Q-SHOT-5, Q-SHOT-8 and the decided part of Q-SHOT-9; update Q-SHOT-10 and Q-SHOT-11 with the answers of the project owner).
 - [ ] 4.2 Update `docs/user/` and the Sound screenshots, and the CHANGELOG. Archive the change, then delete its archive folder.
