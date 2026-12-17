@@ -60,8 +60,13 @@
   padding: 0;
   border: 0;
 }
+/* The label row takes the free height of the grid row, so the inputs of
+   one row keep the control height and share one bottom edge when a label
+   wraps to two lines (FR-UI-009). */
 .settings-field-part {
   display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: end;
   gap: 4px;
 }
 .settings-field-part label {

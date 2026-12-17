@@ -100,6 +100,33 @@ test.describe('FR-UI-009 one control style', () => {
     expect(findings).toEqual({});
   });
 
+  test('FR-UI-009 the parts of a numbers field keep the control height when a label wraps', async ({
+    page,
+  }) => {
+    // At 1200 px some part labels of the release quality weights wrap to two
+    // lines. Before the fix, the other inputs of that row stretched to 41 px,
+    // so the style check failed only at some widths.
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.goto('/#settings/display');
+    const parts = page.locator('[data-setting-key="metrics.release_quality_weights"] input');
+    await expect(parts.first()).toBeVisible();
+    const boxes = await parts.evaluateAll((inputs) =>
+      inputs.map((input) => {
+        const box = input.getBoundingClientRect();
+        return { id: input.id, height: Math.round(box.height), bottom: Math.round(box.bottom) };
+      }),
+    );
+    const height = await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-height')),
+    );
+    expect(boxes.length).toBeGreaterThan(1);
+    expect(boxes.filter((box) => box.height !== height)).toEqual([]);
+    // The inputs of one row align on one bottom edge.
+    const rows = new Map<number, number[]>();
+    for (const box of boxes) rows.set(box.bottom, [...(rows.get(box.bottom) ?? []), box.height]);
+    expect(rows.size).toBeLessThan(boxes.length);
+  });
+
   test('FR-UI-009 the History action row has one height and one top edge', async ({ page }) => {
     await openFixtureSession(page);
     const row = page.locator('.history-session-actions');
