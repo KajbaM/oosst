@@ -47,7 +47,7 @@ describe('FR-UI-008 levels', () => {
   it('fr_ui_008_levels_come_from_the_schema', () => {
     expect(settingLevel('camera.fps')).toBe('basic');
     expect(settingLevel('kf.q')).toBe('advanced');
-    expect(settingLevel('shot.gates.air.G1')).toBe('advanced');
+    expect(settingLevel('shot.gates.session')).toBe('advanced');
     expect(showsSetting('simple', 'kf.q')).toBe(false);
     expect(showsSetting('simple', 'camera.fps')).toBe(true);
     expect(showsSetting('advanced', 'kf.q')).toBe(true);

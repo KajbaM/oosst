@@ -930,27 +930,27 @@
       "x-apply": "live",
       "x-scope": "client"
     },
-    "FireModeDelays": {
+    "FireKind": {
+      "description": "Fire kind of a shot, `live` or `dry` (FR-SHOT-015, docs/09 §5.1b).\nThe term differs from the shot kind (match, sighter, calibration).",
+      "enum": [
+        "dry",
+        "live"
+      ],
+      "type": "string"
+    },
+    "FireKindDelays": {
       "additionalProperties": false,
-      "description": "Deliberate per-fire-mode shot delay in µs (docs/09 §6.1).",
+      "description": "Deliberate shot delay of each fire kind in µs (docs/09 §6.1).",
       "properties": {
-        "air": {
-          "default": 0,
-          "format": "int32",
-          "maximum": 20000,
-          "minimum": -20000,
-          "type": "integer",
-          "x-oosst-level": "advanced"
-        },
-        "cartridge": {
-          "default": 0,
-          "format": "int32",
-          "maximum": 20000,
-          "minimum": -20000,
-          "type": "integer",
-          "x-oosst-level": "advanced"
-        },
         "dry": {
+          "default": 0,
+          "format": "int32",
+          "maximum": 20000,
+          "minimum": -20000,
+          "type": "integer",
+          "x-oosst-level": "advanced"
+        },
+        "live": {
           "default": 0,
           "format": "int32",
           "maximum": 20000,
@@ -961,49 +961,6 @@
       },
       "type": "object",
       "x-scope": "calib"
-    },
-    "FireModeGates": {
-      "additionalProperties": false,
-      "description": "Per-fire-mode gate switches. G7 defaults: dry off, air off (optional),\ncartridge on (docs/09 §5 table).",
-      "properties": {
-        "air": {
-          "$ref": "#/$defs/GateSet",
-          "default": {
-            "G1": true,
-            "G2": true,
-            "G3": true,
-            "G4": true,
-            "G5": true,
-            "G6": true,
-            "G7": false
-          }
-        },
-        "cartridge": {
-          "$ref": "#/$defs/GateSet",
-          "default": {
-            "G1": true,
-            "G2": true,
-            "G3": true,
-            "G4": true,
-            "G5": true,
-            "G6": true,
-            "G7": true
-          }
-        },
-        "dry": {
-          "$ref": "#/$defs/GateSet",
-          "default": {
-            "G1": true,
-            "G2": true,
-            "G3": true,
-            "G4": true,
-            "G5": true,
-            "G6": true,
-            "G7": false
-          }
-        }
-      },
-      "type": "object"
     },
     "FixedRadius": {
       "enum": [
@@ -1079,47 +1036,58 @@
     },
     "GateSet": {
       "additionalProperties": false,
-      "description": "Classification stages G1-G7 for one fire mode (docs/09 §5).",
+      "description": "Classification stages G1-G7 (FR-SHOT-004, docs/09 §5). One gate set\napplies to all shots. The decision, the `sound` message and the stored\nsound events keep the codes G1 to G7 (`audio::GateDecision::NAMES`).\nThe schema gives the code of each key in `x-oosst-gate`, so the UI\nreads the stage order from the schema (A3).",
       "properties": {
-        "G1": {
+        "aiming": {
+          "default": true,
+          "description": "G4: the gun aims at the target.",
           "type": "boolean",
+          "x-oosst-gate": "G4",
           "x-oosst-level": "advanced"
         },
-        "G2": {
+        "fingerprint": {
+          "default": false,
+          "description": "G6: the sound is like a taught shot. Applies only with a fingerprint.",
           "type": "boolean",
+          "x-oosst-gate": "G6",
           "x-oosst-level": "advanced"
         },
-        "G3": {
+        "level": {
+          "default": true,
+          "description": "G2: the sound is loud and sharp.",
           "type": "boolean",
+          "x-oosst-gate": "G2",
           "x-oosst-level": "advanced"
         },
-        "G4": {
+        "recoil": {
+          "default": true,
+          "description": "G7: the target moves after the shot (recoil). Checks only a live\ncandidate with the fire mode `cartridge`.",
           "type": "boolean",
+          "x-oosst-gate": "G7",
           "x-oosst-level": "advanced"
         },
-        "G5": {
+        "refractory": {
+          "default": true,
+          "description": "G3: wait the refractory time after a shot.",
           "type": "boolean",
+          "x-oosst-gate": "G3",
           "x-oosst-level": "advanced"
         },
-        "G6": {
-          "description": "Applies only once a fingerprint is trained.",
+        "relative_level": {
+          "default": true,
+          "description": "G5: the sound is not much quieter than the recent shots.",
           "type": "boolean",
+          "x-oosst-gate": "G5",
           "x-oosst-level": "advanced"
         },
-        "G7": {
+        "session": {
+          "default": true,
+          "description": "G1: accept a sound only during a running session.",
           "type": "boolean",
+          "x-oosst-gate": "G1",
           "x-oosst-level": "advanced"
         }
       },
-      "required": [
-        "G1",
-        "G2",
-        "G3",
-        "G4",
-        "G5",
-        "G6",
-        "G7"
-      ],
       "type": "object"
     },
     "GateSettings": {
@@ -1736,43 +1704,22 @@
           "x-oosst-level": "advanced"
         },
         "delay_us": {
-          "$ref": "#/$defs/FireModeDelays",
+          "$ref": "#/$defs/FireKindDelays",
           "default": {
-            "air": 0,
-            "cartridge": 0,
-            "dry": 0
+            "dry": 0,
+            "live": 0
           }
         },
         "gates": {
-          "$ref": "#/$defs/FireModeGates",
+          "$ref": "#/$defs/GateSet",
           "default": {
-            "air": {
-              "G1": true,
-              "G2": true,
-              "G3": true,
-              "G4": true,
-              "G5": true,
-              "G6": true,
-              "G7": false
-            },
-            "cartridge": {
-              "G1": true,
-              "G2": true,
-              "G3": true,
-              "G4": true,
-              "G5": true,
-              "G6": true,
-              "G7": true
-            },
-            "dry": {
-              "G1": true,
-              "G2": true,
-              "G3": true,
-              "G4": true,
-              "G5": true,
-              "G6": true,
-              "G7": false
-            }
+            "aiming": true,
+            "fingerprint": false,
+            "level": true,
+            "recoil": true,
+            "refractory": true,
+            "relative_level": true,
+            "session": true
           }
         },
         "min_tracking_before_ms": {
@@ -1783,6 +1730,12 @@
           "minimum": 0,
           "type": "integer",
           "x-oosst-level": "advanced"
+        },
+        "untaught_fire_kind": {
+          "$ref": "#/$defs/FireKind",
+          "default": "live",
+          "description": "Fire kind of a shot before the user teaches a fingerprint\n(FR-SHOT-015, decided 2026-12-16).",
+          "x-oosst-level": "basic"
         }
       },
       "type": "object",
@@ -2589,40 +2542,20 @@
         "confirm_speed_mm_s": 300.0,
         "confirm_window_ms": 60,
         "delay_us": {
-          "air": 0,
-          "cartridge": 0,
-          "dry": 0
+          "dry": 0,
+          "live": 0
         },
         "gates": {
-          "air": {
-            "G1": true,
-            "G2": true,
-            "G3": true,
-            "G4": true,
-            "G5": true,
-            "G6": true,
-            "G7": false
-          },
-          "cartridge": {
-            "G1": true,
-            "G2": true,
-            "G3": true,
-            "G4": true,
-            "G5": true,
-            "G6": true,
-            "G7": true
-          },
-          "dry": {
-            "G1": true,
-            "G2": true,
-            "G3": true,
-            "G4": true,
-            "G5": true,
-            "G6": true,
-            "G7": false
-          }
+          "aiming": true,
+          "fingerprint": false,
+          "level": true,
+          "recoil": true,
+          "refractory": true,
+          "relative_level": true,
+          "session": true
         },
-        "min_tracking_before_ms": 300
+        "min_tracking_before_ms": 300,
+        "untaught_fire_kind": "live"
       }
     },
     "station": {

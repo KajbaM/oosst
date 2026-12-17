@@ -1,10 +1,16 @@
 //! Tests of the live or dry label (FR-SHOT-015, docs/09 §5.1b).
 
-use super::classify::{classify, GunType, Label, TaughtFingerprints};
+use super::classify::{classify, classify_candidate, GunType, Label, TaughtFingerprints};
+use super::event_record::RecordedGateInput;
 use super::features::Features;
 use super::fingerprint::{Fingerprint, FingerprintTerm};
-use super::gates::FireMode;
-use crate::settings::FireKind;
+use super::gates::{
+    evaluate, AcceptedHistory, AimingContext, FireMode, GateInputs, GateParams, GateStatus,
+    RejectReason, SessionGate,
+};
+use super::onset::Candidate;
+use super::what_if::what_if;
+use crate::settings::{FireKind, Settings};
 use rand_chacha::ChaCha8Rng;
 use rand_core::{Rng, SeedableRng};
 
@@ -50,7 +56,9 @@ fn fr_shot_015_no_fingerprint_gives_the_untaught_fire_kind() {
     let candidate = features(0.9, 0.9);
     // Default settings (`shot.untaught_fire_kind` live) and a pistol_22
     // profile: live with the fire mode cartridge.
-    let label = classify(&candidate, none, MIN, FireKind::Live);
+    let mut settings = Settings::default();
+    assert_eq!(settings.shot.untaught_fire_kind, FireKind::Live);
+    let label = classify_candidate(&settings, &candidate, none);
     assert_eq!(label.kind, FireKind::Live);
     assert_eq!(label.similarity_dry, None);
     assert_eq!(label.similarity_live, None);
@@ -63,7 +71,8 @@ fn fr_shot_015_no_fingerprint_gives_the_untaught_fire_kind() {
         FireMode::Air
     );
     // `shot.untaught_fire_kind` dry: dry with the fire mode dry.
-    let label = classify(&candidate, none, MIN, FireKind::Dry);
+    settings.shot.untaught_fire_kind = FireKind::Dry;
+    let label = classify_candidate(&settings, &candidate, none);
     assert_eq!(label.kind, FireKind::Dry);
     assert_eq!(label.fire_mode(pistol), FireMode::Dry);
 }
@@ -196,11 +205,51 @@ fn labels(cases: &[RandomCase]) -> Vec<Label> {
         .collect()
 }
 
+fn candidate(features: Features, onset_us: i64) -> RecordedGateInput {
+    RecordedGateInput {
+        fire_mode: FireMode::Air,
+        session: SessionGate::Accepting,
+        candidate: Candidate {
+            trigger_index: 0,
+            onset_index: 0,
+            peak_index: 0,
+            noise_floor_db: Some(-70.0),
+            threshold_db: -30.0,
+            features,
+        },
+        onset_us,
+        aiming: AimingContext::Aiming,
+        motion: None,
+    }
+}
+
 #[test]
 fn fr_shot_015_deterministic_label() {
-    let first = labels(&random_cases());
+    let cases = random_cases();
+    let first = labels(&cases);
     let second = labels(&random_cases());
     assert_eq!(first, second);
+    // The what-if replay gives the label of the live decision for the same
+    // fingerprints: one record for each case, replayed alone.
+    for ((features, dry, live, untaught), label) in cases.iter().zip(&first) {
+        let mut settings = Settings::default();
+        settings.audio.fingerprint_min = MIN;
+        settings.shot.untaught_fire_kind = *untaught;
+        let prints = TaughtFingerprints {
+            dry: dry.as_ref(),
+            live: live.as_ref(),
+        };
+        let replayed = what_if(
+            &settings,
+            &[candidate(*features, 1_000_000)],
+            prints,
+            FireMode::Cartridge,
+        );
+        assert_eq!(replayed.len(), 1);
+        assert_eq!(&replayed[0].label, label);
+        assert_eq!(replayed[0].fire_mode, label.fire_mode(FireMode::Cartridge));
+        assert_eq!(replayed[0].decision.similarity, label.best_similarity());
+    }
     // The cases cover both fire kinds and each rule.
     assert!(first.iter().any(|label| label.kind == FireKind::Live));
     assert!(first.iter().any(|label| label.kind == FireKind::Dry));
@@ -239,4 +288,62 @@ fn fr_shot_015_fire_mode_of_the_equipment_profile() {
     assert_eq!(FireKind::Live.other(), FireKind::Dry);
     assert_eq!(FireKind::Dry.as_str(), "dry");
     assert_eq!(serde_json::to_value(FireKind::Live).expect("json"), "live");
+}
+
+/// "G6 with fingerprints": G6 uses the best similarity of the label.
+#[test]
+fn fr_shot_015_g6_with_fingerprints() {
+    let mut settings = Settings::default();
+    settings.shot.gates.fingerprint = true;
+    settings.audio.fingerprint_min = MIN;
+    let params = GateParams::from_settings(&settings, FireMode::Air);
+    let (live, dry) = (print_of("crest"), print_of("decay_ms"));
+    let prints = TaughtFingerprints {
+        dry: Some(&dry),
+        live: Some(&live),
+    };
+    let decide = |features: Features, prints: TaughtFingerprints<'_>| {
+        let label = classify_candidate(&settings, &features, prints);
+        let candidate = Candidate {
+            trigger_index: 0,
+            onset_index: 0,
+            peak_index: 0,
+            noise_floor_db: Some(-70.0),
+            threshold_db: -90.0,
+            features: Features {
+                rise_ms: 0.5,
+                ..features
+            },
+        };
+        let history = AcceptedHistory::default();
+        evaluate(
+            &params,
+            &GateInputs {
+                session: SessionGate::Accepting,
+                candidate: &candidate,
+                onset_us: 1_000_000,
+                history: &history,
+                similarity: label.best_similarity(),
+                aiming: AimingContext::Aiming,
+                motion: None,
+            },
+        )
+    };
+    // Both fingerprints, best similarity 0.4 below 0.6: rejected.
+    let rejected = decide(features(0.4, 0.3), prints);
+    assert_eq!(rejected.reason, Some(RejectReason::Fingerprint));
+    assert_eq!(rejected.statuses[5], GateStatus::Fail);
+    assert!(close(rejected.similarity, 0.4), "{rejected:?}");
+    // A best similarity of 0.7 passes.
+    let accepted = decide(features(0.3, 0.7), prints);
+    assert!(accepted.accepted(), "{accepted:?}");
+    assert_eq!(accepted.statuses[5], GateStatus::Pass);
+    // No fingerprint: G6 is skipped.
+    let untaught = decide(features(0.4, 0.3), TaughtFingerprints::default());
+    assert!(untaught.accepted(), "{untaught:?}");
+    assert_eq!(untaught.statuses[5], GateStatus::Skipped);
+    assert_eq!(untaught.similarity, None);
+    // With the default gates G6 is off.
+    let defaults = GateParams::from_settings(&Settings::default(), FireMode::Air);
+    assert!(!defaults.gates.fingerprint);
 }

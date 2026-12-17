@@ -136,8 +136,9 @@ This appendix lists **every setting**, with its type, default, range, scope and 
 | `shot.min_tracking_before_ms` | int | 300 | 0–5000 | Equip | L |
 | `shot.confirm_window_ms` | int | 60 | 10–300 | Equip | L |
 | `shot.confirm_speed_mm_s` | number | 300 | 10–5000 | Equip | L |
-| `shot.gates.<dry\|air\|cartridge>.G1…G7` | bool | `09` §5 table | | Equip | L |
-| `shot.delay_us.<fire_mode>` | int | 0 | −20000…20000 | Calib | L |
+| `shot.gates.session` / `level` / `refractory` / `aiming` / `relative_level` / `fingerprint` / `recoil` | bool | `09` §5 table (G1 to G7) | | Equip | L |
+| `shot.delay_us.dry` / `live` | int | 0 | −20000…20000 | Calib | L |
+| `shot.untaught_fire_kind` | enum | `live` | `live`, `dry` | Equip | L |
 | `av_offset_us` | int | 0 (until the tap test) | −200000…200000 | Calib | L |
 
 ## Metrics (`11-metrics-and-analytics.md`)

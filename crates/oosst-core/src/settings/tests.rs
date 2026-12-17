@@ -63,9 +63,24 @@ fn m0_leaf_metadata_and_defaults_follow_appendix_a() {
     assert_eq!(leaf("trace.gap_break_ms").scope, "equip");
     assert_eq!(leaf("trace.post_shot_ms").scope, "session");
     assert_eq!(leaf("trace.outside_hold_ms").default, json!(1500));
-    assert_eq!(leaf("shot.gates.dry.G7").default, json!(false));
-    assert_eq!(leaf("shot.gates.cartridge.G7").default, json!(true));
-    assert_eq!(leaf("shot.delay_us.air").scope, "calib");
+    // FR-SHOT-004: one gate set; G6 off, G7 on (2026-12-16).
+    assert_eq!(leaf("shot.gates.aiming").default, json!(true));
+    assert_eq!(leaf("shot.gates.relative_level").default, json!(true));
+    assert_eq!(leaf("shot.gates.fingerprint").default, json!(false));
+    assert_eq!(leaf("shot.gates.recoil").default, json!(true));
+    assert_eq!(leaf("shot.gates.recoil").scope, "equip");
+    // FR-SHOT-007: one delay for each fire kind.
+    assert_eq!(leaf("shot.delay_us.dry").scope, "calib");
+    assert_eq!(leaf("shot.delay_us.live").scope, "calib");
+    assert_eq!(leaf("shot.delay_us.live").default, json!(0));
+    // FR-SHOT-015: shots count as live before teaching.
+    assert_eq!(leaf("shot.untaught_fire_kind").default, json!("live"));
+    assert_eq!(leaf("shot.untaught_fire_kind").scope, "equip");
+    assert!(!Settings::leaves()
+        .iter()
+        .any(|leaf| leaf.key.starts_with("shot.gates.dry")
+            || leaf.key.starts_with("shot.gates.air")
+            || leaf.key == "shot.delay_us.cartridge"));
     assert_eq!(
         leaf("audio.save_snippets").default,
         json!("accepted+rejected")
@@ -460,7 +475,8 @@ fn fr_set_001_retired_keys_are_stripped_and_not_in_the_schema() {
 }
 
 /// The basic settings that the project owner approved on 2026-12-16
-/// (FR-UI-008). Each other key is advanced.
+/// (FR-UI-008), and `shot.untaught_fire_kind` (FR-SET-003, change
+/// `simple-shot-trigger`). Each other key is advanced.
 const BASIC_KEYS: &[&str] = &[
     "audio.abs_threshold_db",
     "audio.device_id",
@@ -489,6 +505,7 @@ const BASIC_KEYS: &[&str] = &[
     "orientation.mirror_v",
     "orientation.rotate",
     "session.default_preset",
+    "shot.untaught_fire_kind",
     "station.lane_name",
     "station.lane_number",
     "tools.discipline",
@@ -537,7 +554,9 @@ fn fr_ui_008_basic_settings_are_the_approved_list() {
     // `Settings::leaves` reads the same level.
     assert_eq!(leaf("camera.fps").level, "basic");
     assert_eq!(leaf("kf.q").level, "advanced");
-    assert_eq!(leaf("shot.gates.dry.G7").level, "advanced");
+    assert_eq!(leaf("shot.gates.recoil").level, "advanced");
+    assert_eq!(leaf("shot.delay_us.live").level, "advanced");
+    assert_eq!(leaf("shot.untaught_fire_kind").level, "basic");
 }
 
 #[test]

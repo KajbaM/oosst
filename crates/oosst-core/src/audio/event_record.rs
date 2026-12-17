@@ -8,7 +8,6 @@
 //! so the event log and History can draw the waveform of each event.
 
 use super::dsp::ENVELOPE_STREAM_HZ;
-use super::fingerprint::Fingerprint;
 use super::gates::{
     AcceptedHistory, AimingContext, FireMode, GateInputs, MotionEvidence, SessionGate,
 };
@@ -60,9 +59,10 @@ pub fn envelope_window_complete(latest_us: i64, onset_us: i64) -> bool {
 }
 
 /// An owned copy of the inputs of one gate evaluation. The accepted-shot
-/// history and the fingerprint are not in the record: a what-if replay
-/// builds a new history in time order (G3 and G5) and uses the current
-/// fingerprint.
+/// history and the similarity are not in the record: a what-if replay
+/// builds a new history in time order (G3 and G5) and labels the candidate
+/// again with the current fingerprints (G6, FR-SHOT-015). `fire_mode` is the
+/// fire mode of the live decision.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RecordedGateInput {
     pub fire_mode: FireMode,
@@ -85,18 +85,19 @@ impl RecordedGateInput {
         }
     }
 
-    /// The gate inputs of the record with a history and a fingerprint.
+    /// The gate inputs of the record with a history and the best
+    /// fingerprint similarity.
     pub fn inputs<'a>(
         &'a self,
         history: &'a AcceptedHistory,
-        fingerprint: Option<&'a Fingerprint>,
+        similarity: Option<f64>,
     ) -> GateInputs<'a> {
         GateInputs {
             session: self.session,
             candidate: &self.candidate,
             onset_us: self.onset_us,
             history,
-            fingerprint,
+            similarity,
             aiming: self.aiming,
             motion: self.motion,
         }
@@ -150,7 +151,7 @@ mod tests {
             candidate: &candidate,
             onset_us: 5_000_000,
             history: &history,
-            fingerprint: None,
+            similarity: None,
             aiming: AimingContext::Aiming,
             motion: None,
         };

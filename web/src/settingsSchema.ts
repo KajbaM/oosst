@@ -16,6 +16,8 @@ export interface SchemaNode {
   minItems?: number;
   default?: unknown;
   anyOf?: SchemaNode[];
+  /** The decision code of a gate switch, G1 to G7 (FR-SHOT-004). */
+  'x-oosst-gate'?: string;
 }
 
 const root = schema as unknown as SchemaNode & { $defs: Record<string, SchemaNode> };

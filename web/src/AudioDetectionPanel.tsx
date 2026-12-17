@@ -5,10 +5,9 @@ import {
   delayPatch,
   detectionFields,
   fieldPatch,
-  fireModes,
   forcedGates,
-  gateNames,
   gatePatch,
+  gates,
   parseField,
   type DetectionSettingsDoc,
   type NumericField,
@@ -21,6 +20,11 @@ import { useHiddenSettings } from './uiMode';
 
 const PRESET = settingField('audio.preset');
 const SNIPPETS = settingField('audio.save_snippets');
+/** The shot delay of each fire kind (FR-SHOT-007). */
+const DELAYS = [
+  { kind: 'dry', field: settingField('shot.delay_us.dry') },
+  { kind: 'live', field: settingField('shot.delay_us.live') },
+];
 
 interface Props {
   /** Fire mode of the running capture (or the one selected for the next start). */
@@ -38,24 +42,26 @@ const MAX_TRAINING = 10;
 
 /**
  * Shot detection settings (docs/09 §5, appendix A): preset, onset and gate
- * thresholds, the G1–G7 switches per fire mode, the per-mode shot delay,
- * the snippet policy and the shot fingerprint. Every change is a validated
- * patch of `/api/v1/settings/app` and applies live.
+ * thresholds, the one set of G1–G7 switches, the shot delay of each fire
+ * kind, the snippet policy and the shot fingerprint of each fire mode.
+ * Every change is a validated patch of `/api/v1/settings/app` and applies
+ * live.
  */
 export default function AudioDetection({ fireMode, trainingShots, fingerprints, onChanged }: Props) {
   const fields = useMemo(detectionFields, []);
-  const modes = useMemo(fireModes, []);
-  const gates = useMemo(gateNames, []);
+  const gateList = useMemo(gates, []);
+  // The fingerprints are per fire mode, as the station reports them.
+  const modes = Object.keys(fingerprints);
   const [settings, setSettings] = useState<DetectionSettingsDoc | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
-  // FR-UI-008: the simple mode hides the gate switches and the shot delays.
+  // FR-UI-008: the simple mode hides the gate switches.
   const shows = useHiddenSettings(
-    modes.flatMap((mode) => [...gates.map((gate) => `shot.gates.${mode}.${gate}`), `shot.delay_us.${mode}`]),
+    gateList.map((gate) => `shot.gates.${gate.key}`),
     settings,
   );
-  const gateShown = (gate: string) => modes.every((mode) => shows(`shot.gates.${mode}.${gate}`));
-  const delaysShown = modes.every((mode) => shows(`shot.delay_us.${mode}`));
+  const gateShown = (key: string) => shows(`shot.gates.${key}`);
+  const anyGateShown = gateList.some((gate) => gateShown(gate.key));
 
   useEffect(() => {
     let active = true;
@@ -177,68 +183,73 @@ export default function AudioDetection({ fireMode, trainingShots, fingerprints, 
           );
         })}
       </div>
-      <table className="audio-gates" aria-label={t('audioDetection.shotGatesPerFire')}>
+      <table className="audio-gates" aria-label={t('audioDetection.shotGates')} hidden={!anyGateShown}>
+        <thead>
+          <tr>
+            {gateList.map((gate) => (
+              <th key={gate.key} hidden={!gateShown(gate.key)}>
+                {gate.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {gateList.map((gate) => {
+              const isForced = forced.includes(gate.name);
+              return (
+                <td key={gate.key} hidden={!gateShown(gate.key)}>
+                  <input
+                    type="checkbox"
+                    data-setting-key={`shot.gates.${gate.key}`}
+                    aria-label={gate.name}
+                    title={
+                      isForced ? t('audioDetection.presetForces', { preset, gate: gate.name }) : undefined
+                    }
+                    checked={Boolean(settings?.shot.gates[gate.key]) || isForced}
+                    disabled={!settings || isForced}
+                    onChange={(event) => void patch(gatePatch(gate.key, event.target.checked))}
+                  />
+                </td>
+              );
+            })}
+          </tr>
+        </tbody>
+      </table>
+      <div className="settings-fields">
+        {DELAYS.map(({ kind, field }) => {
+          const id = `shot.delay_us.${kind}`;
+          return (
+            <SettingsField
+              key={id}
+              field={field}
+              text={texts[id] ?? String(settings?.shot.delay_us[kind] ?? 0)}
+              label={t('audioDetection.shotDelays', { mode: kind })}
+              step={100}
+              disabled={!settings}
+              onChange={(text) => setTexts((all) => ({ ...all, [id]: text }))}
+              onCommit={(text) => {
+                const parsed = parseField(text, delayBounds(kind));
+                if (parsed !== null && Number.isInteger(parsed)) void patch(delayPatch(kind, parsed));
+              }}
+            />
+          );
+        })}
+      </div>
+      <table className="audio-gates" aria-label={t('audioDetection.fingerprint')}>
         <thead>
           <tr>
             <th>{t('audioDetection.fireMode')}</th>
-            {gates.map((gate) => (
-              <th key={gate} hidden={!gateShown(gate)}>
-                {gate}
-              </th>
-            ))}
-            <th hidden={!delaysShown}>{t('audioDetection.delays')}</th>
             <th>{t('audioDetection.fingerprint')}</th>
           </tr>
         </thead>
         <tbody>
           {modes.map((mode) => {
-            const set = settings?.shot.gates[mode];
-            const bounds = delayBounds(mode);
-            const delayId = `delay.${mode}`;
             const print = fingerprints[mode];
             const available = trainingShots[mode] ?? 0;
             return (
               <tr key={mode} className={mode === fireMode ? 'active' : undefined}>
                 <th scope="row">{mode}</th>
-                {gates.map((gate) => {
-                  const isForced = forced.includes(gate);
-                  return (
-                    <td key={gate} hidden={!gateShown(gate)}>
-                      <input
-                        type="checkbox"
-                        data-setting-key={`shot.gates.${mode}.${gate}`}
-                        aria-label={`${mode} ${gate}`}
-                        title={isForced ? t('audioDetection.presetForces', { preset, gate }) : undefined}
-                        checked={Boolean(set?.[gate]) || isForced}
-                        disabled={!settings || isForced}
-                        onChange={(event) => void patch(gatePatch(mode, gate, event.target.checked))}
-                      />
-                    </td>
-                  );
-                })}
-                <td hidden={!delaysShown}>
-                  <input
-                    className="numeric-control"
-                    type="number"
-                    data-setting-key={`shot.delay_us.${mode}`}
-                    aria-label={t('audioDetection.shotDelays', { mode })}
-                    min={bounds.min}
-                    max={bounds.max}
-                    step={100}
-                    disabled={!settings}
-                    value={texts[delayId] ?? String(settings?.shot.delay_us[mode] ?? 0)}
-                    onChange={(event) => setTexts((all) => ({ ...all, [delayId]: event.target.value }))}
-                    onBlur={(event) => {
-                      const parsed = parseField(event.target.value, bounds);
-                      if (parsed !== null && Number.isInteger(parsed)) void patch(delayPatch(mode, parsed));
-                      setTexts((all) => {
-                        const next = { ...all };
-                        delete next[delayId];
-                        return next;
-                      });
-                    }}
-                  />
-                </td>
                 <td className="audio-fingerprint">
                   {print ? (
                     <>

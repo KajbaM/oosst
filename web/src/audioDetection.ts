@@ -4,18 +4,23 @@ import { hasMessage, t } from './i18n';
 
 /**
  * Shot-detection settings and candidate markers (docs/09 §5, §9,
- * appendix A). Ranges, defaults, fire modes, gates and presets come from
+ * appendix A). Ranges, defaults, fire kinds, gates and presets come from
  * the generated settings schema (AGENTS.md A3).
  */
 
 export type GateName = 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6' | 'G7';
-export type GateSet = Record<GateName, boolean>;
+
+/** One gate: its decision code (G1 to G7) and its key in `shot.gates`. */
+export interface Gate {
+  name: GateName;
+  key: string;
+}
 
 /** The part of `/api/v1/settings/app` that the panel edits. */
 export interface DetectionSettingsDoc {
   audio: Record<string, unknown>;
   shot: {
-    gates: Record<string, GateSet>;
+    gates: Record<string, boolean>;
     delay_us: Record<string, number>;
     [key: string]: unknown;
   };
@@ -83,21 +88,37 @@ export function detectionFields(): NumericField[] {
   });
 }
 
-/** Fire modes, in schema order (`shot.gates.<mode>`). */
+/**
+ * Fire modes of the station API (`fire_mode`, docs/16 §4): the fire mode
+ * selects of the Sound page and the New session dialog. The settings schema
+ * no longer lists them (FR-SHOT-004).
+ */
+const FIRE_MODES = ['dry', 'air', 'cartridge'] as const;
+
 export function fireModes(): string[] {
-  return Object.keys(resolveSchema(settingSchema('shot', 'gates'))?.properties ?? {});
+  return [...FIRE_MODES];
 }
 
-/** Gate names, in schema order. */
-export function gateNames(): GateName[] {
-  const modes = resolveSchema(settingSchema('shot', 'gates'))?.properties ?? {};
-  const first = Object.values(modes)[0];
-  return Object.keys(resolveSchema(first)?.properties ?? {}) as GateName[];
+/** Fire kinds, in schema order (`shot.delay_us.<kind>`, FR-SHOT-007). */
+export function fireKinds(): string[] {
+  return Object.keys(resolveSchema(settingSchema('shot', 'delay_us'))?.properties ?? {});
 }
 
-/** Bounds of `shot.delay_us.<mode>`. */
-export function delayBounds(mode: string): { min: number; max: number } {
-  const node = resolveSchema(settingSchema('shot', 'delay_us'))?.properties?.[mode];
+/**
+ * The gates G1 to G7 with their `shot.gates` keys, in stage order. The
+ * schema gives the code of each key in `x-oosst-gate` (FR-SHOT-004).
+ */
+export function gates(): Gate[] {
+  const properties = resolveSchema(settingSchema('shot', 'gates'))?.properties ?? {};
+  return Object.entries(properties)
+    .map(([key, node]) => ({ name: node['x-oosst-gate'] as GateName, key }))
+    .filter((gate) => typeof gate.name === 'string')
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Bounds of `shot.delay_us.<kind>`. */
+export function delayBounds(kind: string): { min: number; max: number } {
+  const node = resolveSchema(settingSchema('shot', 'delay_us'))?.properties?.[kind];
   return { min: node?.minimum ?? 0, max: node?.maximum ?? 0 };
 }
 
@@ -133,12 +154,12 @@ export function fieldPatch(group: 'audio' | 'shot', key: string, value: unknown)
   return { shot: { [key]: value }, audio: { preset: 'custom' } };
 }
 
-export function gatePatch(mode: string, gate: GateName, on: boolean): Record<string, unknown> {
-  return { shot: { gates: { [mode]: { [gate]: on } } }, audio: { preset: 'custom' } };
+export function gatePatch(key: string, on: boolean): Record<string, unknown> {
+  return { shot: { gates: { [key]: on } }, audio: { preset: 'custom' } };
 }
 
-export function delayPatch(mode: string, delayUs: number): Record<string, unknown> {
-  return { shot: { delay_us: { [mode]: delayUs } } };
+export function delayPatch(kind: string, delayUs: number): Record<string, unknown> {
+  return { shot: { delay_us: { [kind]: delayUs } } };
 }
 
 /** One decision from `/api/v1/audio` `recent_events`. */

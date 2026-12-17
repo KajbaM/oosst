@@ -319,8 +319,7 @@ mod tests {
             "controls": {"10094850": 1, "10094851": 120}
         });
         let detection = json!({"d1": {"threshold": 90}, "gate": {"min_confidence": 0.7}});
-        let audio =
-            json!({"audio": {"refractory_ms": 150}, "shot": {"gates": {"air": {"G7": true}}}});
+        let audio = json!({"audio": {"refractory_ms": 150}, "shot": {"gates": {"recoil": false}}});
         let created = writer
             .equipment_create(
                 patch(

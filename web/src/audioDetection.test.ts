@@ -5,25 +5,36 @@ import {
   delayBounds,
   detectionFields,
   fieldPatch,
+  fireKinds,
   fireModes,
   forcedGates,
-  gateNames,
   gatePatch,
+  gates,
   parseField,
   reasonLabel,
   snippetPolicies,
 } from './audioDetection';
 
 describe('FR-SHOT-004 shot detection settings from the schema', () => {
-  it('reads fields, fire modes, gates and presets from the settings schema', () => {
+  it('reads fields, fire kinds, gates and presets from the settings schema', () => {
     const fields = detectionFields();
     const hp = fields.find((field) => field.key === 'hp_hz');
     expect(hp).toMatchObject({ min: 0, max: 8000, defaultValue: 1000 });
     const confirm = fields.find((field) => field.key === 'confirm_window_ms');
     expect(confirm).toMatchObject({ group: 'shot', min: 10, max: 300, defaultValue: 60 });
-    expect([...fireModes()].sort()).toEqual(['air', 'cartridge', 'dry']);
-    expect(gateNames()).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']);
-    expect(delayBounds('air')).toEqual({ min: -20000, max: 20000 });
+    expect(fireKinds()).toEqual(['dry', 'live']);
+    expect(fireModes()).toEqual(['dry', 'air', 'cartridge']);
+    expect(gates().map((gate) => gate.name)).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']);
+    expect(gates().map((gate) => gate.key)).toEqual([
+      'session',
+      'level',
+      'refractory',
+      'aiming',
+      'relative_level',
+      'fingerprint',
+      'recoil',
+    ]);
+    expect(delayBounds('live')).toEqual({ min: -20000, max: 20000 });
     expect(audioPresets()).toEqual(['standard', 'ultra_sensitive', 'live_cartridge', 'custom']);
     expect(snippetPolicies()).toEqual(['off', 'accepted', 'accepted+rejected']);
     expect(forcedGates('ultra_sensitive')).toEqual(['G4', 'G6']);
@@ -36,8 +47,8 @@ describe('FR-SHOT-004 shot detection settings from the schema', () => {
       shot: { confirm_window_ms: 80 },
       audio: { preset: 'custom' },
     });
-    expect(gatePatch('cartridge', 'G7', false)).toEqual({
-      shot: { gates: { cartridge: { G7: false } } },
+    expect(gatePatch('recoil', false)).toEqual({
+      shot: { gates: { recoil: false } },
       audio: { preset: 'custom' },
     });
   });

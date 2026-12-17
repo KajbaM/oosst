@@ -21,6 +21,7 @@ use super::features::Features;
 use super::fingerprint::Fingerprint;
 use super::gates::FireMode;
 pub use crate::settings::FireKind;
+use crate::settings::Settings;
 use serde::{Deserialize, Serialize};
 
 /// The fingerprints of the current equipment profile, one for each fire
@@ -122,6 +123,21 @@ pub fn classify(
         similarity_dry,
         similarity_live,
     }
+}
+
+/// [`classify`] with `audio.fingerprint_min` and `shot.untaught_fire_kind`
+/// of `settings`. The live decision and the what-if replay use it.
+pub fn classify_candidate(
+    settings: &Settings,
+    features: &Features,
+    fingerprints: TaughtFingerprints<'_>,
+) -> Label {
+    classify(
+        features,
+        fingerprints,
+        settings.audio.fingerprint_min,
+        settings.shot.untaught_fire_kind,
+    )
 }
 
 impl FireKind {

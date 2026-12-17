@@ -23,7 +23,7 @@ mod classify_tests;
 #[cfg(test)]
 mod corpus_tests;
 
-pub use classify::{classify, FireKind, GunType, Label, TaughtFingerprints};
+pub use classify::{classify, classify_candidate, FireKind, GunType, Label, TaughtFingerprints};
 pub use clock::{AudioClock, ClockStats};
 pub use context::{DecisionTiming, DecisionTrigger, MotionParams, MotionSample};
 pub use event_record::RecordedGateInput;
@@ -37,7 +37,7 @@ pub use onset::{
     snippet_store, Candidate, OnsetConfig, OnsetDetector, SnippetStatus, SnippetStore,
     SNIPPET_REJECTED_CAP,
 };
-pub use what_if::what_if;
+pub use what_if::{what_if, WhatIfDecision};
 
 use serde::{Deserialize, Serialize};
 

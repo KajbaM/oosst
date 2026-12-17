@@ -155,72 +155,73 @@ impl FireKind {
     }
 }
 
-/// Classification stages G1-G7 for one fire mode (docs/09 §5).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct GateSet {
-    #[serde(rename = "G1")]
-    pub g1: bool,
-    #[serde(rename = "G2")]
-    pub g2: bool,
-    #[serde(rename = "G3")]
-    pub g3: bool,
-    #[serde(rename = "G4")]
-    pub g4: bool,
-    #[serde(rename = "G5")]
-    pub g5: bool,
-    /// Applies only once a fingerprint is trained.
-    #[serde(rename = "G6")]
-    pub g6: bool,
-    #[serde(rename = "G7")]
-    pub g7: bool,
-}
-
-impl GateSet {
-    const fn with_motion_confirmation(g7: bool) -> Self {
-        Self {
-            g1: true,
-            g2: true,
-            g3: true,
-            g4: true,
-            g5: true,
-            g6: true,
-            g7,
-        }
-    }
-}
-
-/// Per-fire-mode gate switches. G7 defaults: dry off, air off (optional),
-/// cartridge on (docs/09 §5 table).
+/// Classification stages G1-G7 (FR-SHOT-004, docs/09 §5). One gate set
+/// applies to all shots. The decision, the `sound` message and the stored
+/// sound events keep the codes G1 to G7 (`audio::GateDecision::NAMES`).
+/// The schema gives the code of each key in `x-oosst-gate`, so the UI
+/// reads the stage order from the schema (A3).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
-pub struct FireModeGates {
-    pub dry: GateSet,
-    pub air: GateSet,
-    pub cartridge: GateSet,
+pub struct GateSet {
+    /// G1: accept a sound only during a running session.
+    #[schemars(extend("x-oosst-gate" = "G1"))]
+    pub session: bool,
+    /// G2: the sound is loud and sharp.
+    #[schemars(extend("x-oosst-gate" = "G2"))]
+    pub level: bool,
+    /// G3: wait the refractory time after a shot.
+    #[schemars(extend("x-oosst-gate" = "G3"))]
+    pub refractory: bool,
+    /// G4: the gun aims at the target.
+    #[schemars(extend("x-oosst-gate" = "G4"))]
+    pub aiming: bool,
+    /// G5: the sound is not much quieter than the recent shots.
+    #[schemars(extend("x-oosst-gate" = "G5"))]
+    pub relative_level: bool,
+    /// G6: the sound is like a taught shot. Applies only with a fingerprint.
+    #[schemars(extend("x-oosst-gate" = "G6"))]
+    pub fingerprint: bool,
+    /// G7: the target moves after the shot (recoil). Checks only a live
+    /// candidate with the fire mode `cartridge`.
+    #[schemars(extend("x-oosst-gate" = "G7"))]
+    pub recoil: bool,
 }
 
-impl Default for FireModeGates {
+/// Defaults decided by the project owner on 2026-12-16 (docs/21
+/// Q-SHOT-8): G1 to G5 and G7 on, G6 off.
+impl Default for GateSet {
     fn default() -> Self {
         Self {
-            dry: GateSet::with_motion_confirmation(false),
-            air: GateSet::with_motion_confirmation(false),
-            cartridge: GateSet::with_motion_confirmation(true),
+            session: true,
+            level: true,
+            refractory: true,
+            aiming: true,
+            relative_level: true,
+            fingerprint: false,
+            recoil: true,
         }
     }
 }
 
-/// Deliberate per-fire-mode shot delay in µs (docs/09 §6.1).
+/// Deliberate shot delay of each fire kind in µs (docs/09 §6.1).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(extend("x-scope" = "calib"))]
-pub struct FireModeDelays {
+pub struct FireKindDelays {
     #[schemars(range(min = -20000, max = 20000))]
     pub dry: i32,
     #[schemars(range(min = -20000, max = 20000))]
-    pub air: i32,
-    #[schemars(range(min = -20000, max = 20000))]
-    pub cartridge: i32,
+    pub live: i32,
+}
+
+impl FireKindDelays {
+    /// The delay of `kind`, µs.
+    pub fn get(&self, kind: FireKind) -> i32 {
+        match kind {
+            FireKind::Dry => self.dry,
+            FireKind::Live => self.live,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -235,8 +236,12 @@ pub struct ShotSettings {
     pub confirm_window_ms: u32,
     #[schemars(range(min = 10.0, max = 5000.0))]
     pub confirm_speed_mm_s: f64,
-    pub gates: FireModeGates,
-    pub delay_us: FireModeDelays,
+    pub gates: GateSet,
+    pub delay_us: FireKindDelays,
+    /// Fire kind of a shot before the user teaches a fingerprint
+    /// (FR-SHOT-015, decided 2026-12-16).
+    #[schemars(extend("x-oosst-level" = "basic"))]
+    pub untaught_fire_kind: FireKind,
 }
 
 impl Default for ShotSettings {
@@ -245,8 +250,9 @@ impl Default for ShotSettings {
             min_tracking_before_ms: 300,
             confirm_window_ms: 60,
             confirm_speed_mm_s: 300.0,
-            gates: FireModeGates::default(),
-            delay_us: FireModeDelays::default(),
+            gates: GateSet::default(),
+            delay_us: FireKindDelays::default(),
+            untaught_fire_kind: FireKind::Live,
         }
     }
 }
