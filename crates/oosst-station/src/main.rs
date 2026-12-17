@@ -356,8 +356,8 @@ async fn station_main() -> anyhow::Result<()> {
         Some(simulator) => audio::AudioService::with_simulator(Arc::clone(simulator)),
         None => audio::AudioService::new(),
     });
-    if let Some(simulator) = &simulator {
-        start_simulated_microphone(&audio, simulator, app_settings.current()).await?;
+    if simulator.is_some() {
+        start_simulated_microphone(&audio, app_settings.current()).await?;
     }
     // The persistent station id (FR-NET-004, docs/16 §4.5).
     let station_id = match history_store
@@ -1020,20 +1020,13 @@ fn router(state: AppState, policy: security::SharedPolicy) -> Router {
         .with_state(state)
 }
 
-/// Starts the simulated microphone with the scenario fire mode, so the
-/// simulator needs no setup before a camera session (FR-CAP-011).
+/// Starts the simulated microphone, so the simulator needs no setup
+/// before a camera session (FR-CAP-011).
 async fn start_simulated_microphone(
     audio: &Arc<audio::AudioService>,
-    simulator: &sim::SimDevices,
     settings: Arc<oosst_core::settings::Settings>,
 ) -> anyhow::Result<()> {
-    use oosst_core::simulator::scenario::SimFireMode;
-    let fire_mode = match simulator.scenario.shots.fire_mode {
-        SimFireMode::Dry => oosst_core::audio::FireMode::Dry,
-        SimFireMode::Air => oosst_core::audio::FireMode::Air,
-        SimFireMode::Cartridge => oosst_core::audio::FireMode::Cartridge,
-    };
-    let config = audio::AudioConfig::from_settings(sim::MICROPHONE_ID, fire_mode, &settings);
+    let config = audio::AudioConfig::from_settings(sim::MICROPHONE_ID, &settings);
     let audio = Arc::clone(audio);
     tokio::task::spawn_blocking(move || audio.start(config, settings))
         .await
@@ -1054,14 +1047,37 @@ async fn audio_status(State(state): State<AppState>) -> Json<Value> {
     Json(state.audio.status())
 }
 
+/// `POST /api/v1/audio/start`. The removed field `fire_mode` gives 400
+/// `invalid_args`: the station labels each candidate (FR-SHOT-015).
 async fn audio_start(
     State(state): State<AppState>,
-    Json(config): Json<audio::AudioConfig>,
+    Json(body): Json<Value>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if body.get("fire_mode").is_some() {
+        return shooters_api::ApiError::removed_field(
+            "fire_mode",
+            "The field fire_mode is removed. The station labels each sound as live or dry",
+        )
+        .into_response();
+    }
+    match serde_json::from_value::<audio::AudioConfig>(body) {
+        Ok(config) => audio_start_with(&state, config).await.into_response(),
+        Err(error) => {
+            shooters_api::ApiError::new(StatusCode::BAD_REQUEST, "invalid_args", error.to_string())
+                .into_response()
+        }
+    }
+}
+
+async fn audio_start_with(
+    state: &AppState,
+    config: audio::AudioConfig,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let patch = config
         .settings_patch()
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
-    let settings = patch_app_settings(&state, patch).await?;
+    let settings = patch_app_settings(state, patch).await?;
     let audio = Arc::clone(&state.audio);
     tokio::task::spawn_blocking(move || audio.start(config, settings))
         .await

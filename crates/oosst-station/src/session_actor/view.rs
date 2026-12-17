@@ -125,7 +125,35 @@ pub struct ShotDelays {
     pub live: i64,
 }
 
+impl ShotDelays {
+    /// The delay of `kind`.
+    pub fn get(self, kind: oosst_core::audio::FireKind) -> i64 {
+        match kind {
+            oosst_core::audio::FireKind::Dry => self.dry,
+            oosst_core::audio::FireKind::Live => self.live,
+        }
+    }
+
+    /// Sets the delay of `kind`.
+    pub fn set(&mut self, kind: oosst_core::audio::FireKind, delay_us: i64) {
+        match kind {
+            oosst_core::audio::FireKind::Dry => self.dry = delay_us,
+            oosst_core::audio::FireKind::Live => self.live = delay_us,
+        }
+    }
+}
+
 impl Snapshot {
+    /// The fire mode of `shot`: its own, else the session fire mode when
+    /// it is one value (a session stored before the shot labels,
+    /// FR-SHOT-015).
+    pub fn shot_fire_mode(&self, shot: &ShotView) -> Option<oosst_core::audio::FireMode> {
+        shot.fire_mode.or_else(|| {
+            self.fire_mode
+                .and_then(oosst_core::audio::SessionFireMode::single)
+        })
+    }
+
     /// The stored shot delays: `shot_delays_us`, else the one delay
     /// `shot_delay_us` of a session stored before this change for both
     /// fire kinds (FR-PAR-014 "Older session with one delay").

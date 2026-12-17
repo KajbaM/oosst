@@ -293,12 +293,16 @@ pub async fn correct_shot(
 #[serde(deny_unknown_fields)]
 pub struct ShotDelayRequest {
     delay_us: i64,
+    /// `dry` or `live`; omitted = all audio shots. Another value gives 400.
+    #[serde(default)]
+    fire_kind: Option<oosst_core::audio::FireKind>,
 }
 
 /// `POST /api/v1/sessions/{id}/shot-delay` (FR-PAR-014): sets the shot
-/// delay of an ended or recovered session after the fact. 400 for a delay
-/// outside the `shot.delay_us` range, 404 for an unknown session, 409 for
-/// an active one.
+/// delay of one fire kind, or of all audio shots, of an ended or recovered
+/// session after the fact. 400 for a delay outside the `shot.delay_us`
+/// range or another fire kind, 404 for an unknown session, 409 for an
+/// active one.
 pub async fn shot_delay(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -312,6 +316,7 @@ pub async fn shot_delay(
         id,
         StoredJob::ShotDelay {
             delay_us: request.delay_us,
+            fire_kind: request.fire_kind,
         },
     )
     .await
