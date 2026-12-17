@@ -85,6 +85,14 @@ test('user-guide screenshots from the simulator', async ({ page, request }) => {
     await devices.scrollIntoViewIfNeeded();
     await shot(page, 'setup-devices.png');
 
+    // Settings: the Sound group in the simple mode, with "Teach your shots".
+    await openSettings(page, 'Sound');
+    const teach = page.getByRole('region', { name: 'Teach your shots' });
+    await expect(teach.getByRole('button', { name: 'Teach live shot' })).toBeVisible();
+    // The middle of the window: the level meter above and both teach rows.
+    await teach.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await shot(page, 'setup-sound.png');
+
     // The Live view with a simulated session (quick start, step 10). It comes
     // last, because the session changes the top bar of the other views.
     await page.getByRole('tab', { name: 'Live' }).click();

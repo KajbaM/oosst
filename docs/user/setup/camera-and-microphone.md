@@ -1,6 +1,6 @@
 # Set up the camera and the microphone
 
-You select the camera and the microphone, see the target in the camera preview, and set the sound level that marks a shot.
+You select the camera and the microphone, see the target in the camera preview, set the sound level that marks a shot, and teach OOSST the sound of your shots.
 
 ## Before you start
 
@@ -26,15 +26,34 @@ The **Camera** group does not have **Find target**, **Lock scale** or the zero. 
 
 1. In Settings, click the group **Sound**.
 2. In **Input device**, select the microphone. The camera microphone has the mark "camera microphone".
-3. Select the **Fire mode**: **dry** for dry fire, **air** for an air gun, or **cartridge** for a gun with cartridges.
-4. Click **Start capture**. The level meter moves when there is sound.
-5. Dry fire a shot. The sound must go above the threshold line, and the noise between shots must stay below it.
-6. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise the threshold.
+3. Click **Start capture**. The level meter moves when there is sound.
+4. Fire a shot. The sound must go above the threshold line, and the noise between shots must stay below it.
+5. If the shot does not reach the line, lower **Threshold (dBFS)**. If noise goes above the line, raise the threshold.
+6. Keep **Refractory (ms)** at 500 ms. Increase it when one shot gives two sound candidates, for example from an echo.
+
+A shot counts only during a running session, while the gun aims at the target. A sound that is much quieter than your earlier shots does not count, for example a shot of a neighbour.
+
+![The Sound group in the simple mode](../images/setup-sound.png)
+
+## Steps: teach your shots
+
+OOSST labels each shot **Live** or **Dry**. Before you teach, each shot counts as the value of **Shots before teaching count as** (default **Live**). If you only dry fire, select **Dry** there, or teach a dry shot.
+
+1. In Settings → **Sound**, find **Teach your shots**. The capture must run.
+2. Click **Teach dry shot**. The row shows **Dry shot: 0 of 5 shots**.
+3. Dry fire at least 5 shots. The count goes up for each shot.
+4. Click **Save**. The row shows **Taught** and the number of shots.
+5. For live fire, do the same with **Teach live shot** on the range.
+
+After you teach both, OOSST labels each shot from its sound. The fingerprints belong to the current equipment profile. To teach again, click the teach button again. To delete a fingerprint, click **Forget**. **Cancel** stops a teach run and saves nothing.
+
+The gun type of the equipment profile tells if a live shot is an air shot or a cartridge shot. The equipment form shows **Live shots: air** or **Live shots: cartridge** next to **Gun type**.
 
 ## Check
 
 - The preview shows a sharp black circle, and **Find target** in the **Detection** group has a high confidence.
 - Each dry-fire click shows one sound candidate, and the noise shows none.
+- **Teach your shots** shows **Taught** for each fire kind that you use.
 - The **Devices** section at the bottom of the **Camera** group shows a card for the camera and for the microphone. Each card says **Connected**.
 
 ![The Devices section in Settings](../images/setup-devices.png)

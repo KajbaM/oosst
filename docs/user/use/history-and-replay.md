@@ -12,7 +12,7 @@ History has two tabs above the session: **Sessions** shows one session. **Progre
 
 ## The session page
 
-The header of a session shows its title, date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, **Shot delay (µs)** and **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
+The header of a session shows its title, date, duration, discipline and the ISSF conformity. Under the header, one row has **Shot group**, a shot delay for each fire kind of the session (for example **Shot delay of live shots (µs)**) with **Apply delay**, **Export** and **Delete session**. The totals and the group values are in **Session info** under **Statistics** ([Statistics and charts](statistics-and-charts.md)).
 
 ## Replay a shot
 
@@ -49,11 +49,11 @@ When a saved shot is not where the hole is on the paper, move it:
 
 ## Change the shot delay of a saved session
 
-The shot delay moves the shot time of each shot that OOSST found from the sound. Use it when the shots of a saved session are all early or all late, for example when the fire mode had the wrong delay.
+The shot delay moves the shot time of each shot that OOSST found from the sound. Use it when the shots of a saved session are all early or all late. OOSST has one delay for live shots and one for dry shots. The row shows a delay only for a fire kind that the session has.
 
 1. Select the session.
-2. In **Shot delay (µs)**, enter the new delay, from −20000 to 20000 µs (−20 ms to +20 ms). A positive value makes the shots later.
-3. Click **Apply delay**. OOSST takes the position of each shot from the stored trace at the new time, and calculates the scores, totals and metrics again.
+2. In **Shot delay of live shots (µs)** or **Shot delay of dry shots (µs)**, enter the new delay, from −20000 to 20000 µs (−20 ms to +20 ms). A positive value makes the shots later.
+3. Click **Apply delay** next to that delay. Only the shots of that fire kind move. OOSST takes the position of each shot from the stored trace at the new time, and calculates the scores, totals and metrics again.
 
 The control shows only for an ended or recovered session.
 
