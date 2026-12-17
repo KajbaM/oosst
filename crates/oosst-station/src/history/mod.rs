@@ -1266,6 +1266,47 @@ impl HistoryStore {
 /// is the resolved lane name of the session start (FR-PAR-019): a null
 /// `station.lane_name` becomes the host name. The snapshot stays a valid
 /// settings document.
+/// The settings of the stored session `id`, with the former shot keys
+/// converted (A12, design decision 6): the source gate set is the session
+/// fire mode; the live delay is the one of the gun type of the session
+/// equipment profile, else of the session fire mode. A stored session
+/// keeps each value (A9).
+pub(crate) fn stored_session_settings(
+    connection: &Connection,
+    id: &str,
+) -> Result<Option<Settings>, String> {
+    use oosst_core::audio::{FireMode, GunType};
+    let row: Option<(Option<String>, Option<String>, Option<String>)> = connection
+        .query_row(
+            "SELECT s.settings_json,s.fire_mode,e.gun_type FROM session s
+                LEFT JOIN equipment_profile e ON e.id=s.equipment_id WHERE s.id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(error)?;
+    let Some((Some(text), fire_mode, gun_type)) = row else {
+        return Ok(None);
+    };
+    let session_mode: Option<FireMode> =
+        fire_mode.and_then(|mode| serde_json::from_value(Value::String(mode)).ok());
+    let live_fire_mode = match (gun_type.as_deref().and_then(GunType::parse), session_mode) {
+        (Some(gun), _) => gun.live_fire_mode(),
+        (None, Some(mode @ (FireMode::Air | FireMode::Cartridge))) => mode,
+        (None, _) => FireMode::Air,
+    };
+    let context = oosst_core::settings::MigrateContext {
+        source_fire_mode: session_mode.unwrap_or(FireMode::Dry),
+        live_fire_mode,
+        keep_defaults: true,
+    };
+    Ok(crate::app_settings::stored_settings(
+        "session settings",
+        &text,
+        context,
+    ))
+}
+
 fn session_settings_json(settings: &Settings) -> Result<String, String> {
     let mut snapshot = settings.clone();
     snapshot.station.lane_name = Some(crate::network::lane(&settings.station).name);
@@ -1365,7 +1406,8 @@ fn session_detail(connection: &Connection, id: &str) -> Result<Option<Value>, St
     let Some((text, target, started, updated, profile_id, raw_detections, lane)) = row else {
         return Ok(None);
     };
-    let snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    let mut snapshot: Snapshot = serde_json::from_str(&text).map_err(error)?;
+    snapshot.label_older_shots();
     let target: Value = serde_json::from_str(&target).map_err(error)?;
     let analysis = group_analysis(&valid_shots(&snapshot));
     let timing = oosst_core::metrics::timing_analysis(

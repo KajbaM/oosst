@@ -245,6 +245,29 @@ impl HistoryStore {
     }
 
     /// The default profile: the first one created (docs/16 §4.7a).
+    /// The fire mode of the newest session, of the equipment profile
+    /// `equipment_id` when given (the source gate set of design decision 6).
+    /// `mixed` and an unknown value give `None`.
+    pub fn newest_fire_mode(
+        &self,
+        equipment_id: Option<&str>,
+    ) -> Result<Option<oosst_core::audio::FireMode>, String> {
+        let mode: Option<Option<String>> = self
+            .reader()?
+            .query_row(
+                "SELECT fire_mode FROM session WHERE status!='discarded'
+                    AND (?1 IS NULL OR equipment_id=?1)
+                ORDER BY started_utc DESC,id DESC LIMIT 1",
+                [equipment_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(error)?;
+        Ok(mode
+            .flatten()
+            .and_then(|mode| serde_json::from_value(Value::String(mode)).ok()))
+    }
+
     pub fn default_equipment_id(&self) -> Result<Option<String>, String> {
         self.reader()?
             .query_row(

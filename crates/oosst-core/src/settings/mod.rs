@@ -36,7 +36,9 @@ pub use sources::SettingSource;
 pub use analysis::*;
 pub use detection::*;
 pub use devices::*;
-pub use migrate::{migrate_shot, MigrateContext, ShotKeyChange};
+pub use migrate::{
+    migrate_fingerprints, migrate_shot, FingerprintKeyChange, MigrateContext, ShotKeyChange,
+};
 pub use shot::*;
 pub use tools::*;
 pub use validate::validate_value;

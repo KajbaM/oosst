@@ -41,6 +41,7 @@ fn fr_set_011_role_limit_uses_the_changed_keys_only() {
         &base,
         &[],
         &[],
+        oosst_core::audio::FireMode::Air,
     )
     .unwrap_or_else(|problems| panic!("{problems:?}"));
     // The whole layer has network keys, but only a metrics key changes.
@@ -62,6 +63,7 @@ fn plan_ok(settings: &Value, base: &Settings) -> Plan {
         base,
         &[],
         &[],
+        oosst_core::audio::FireMode::Air,
     )
     .unwrap_or_else(|problems| panic!("{problems:?}"))
 }
@@ -74,8 +76,14 @@ fn fr_set_011_profiles_skip_identical_and_rename_same_name() {
     let mut other = same.clone();
     other["notes"] = json!("club");
     let file = json!({"schema": EXPORT_SCHEMA, "settings": {}, "equipment": [same, other]});
-    let plan = plan(&file, &Settings::default(), &[], &[stored])
-        .unwrap_or_else(|problems| panic!("{problems:?}"));
+    let plan = plan(
+        &file,
+        &Settings::default(),
+        &[],
+        &[stored],
+        oosst_core::audio::FireMode::Air,
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
     assert_eq!(plan.profile_skip, 1);
     assert_eq!(plan.profiles.len(), 1);
     assert_eq!(plan.profiles[0].name.as_deref(), Some("Pistol (imported)"));
@@ -128,4 +136,28 @@ fn fr_set_011_import_with_removed_could_keys_keeps_the_other_values() {
     for removed in ["k1", "focal_px", "d4", "https", "D4"] {
         assert!(!plan.diff.to_string().contains(removed), "{removed}");
     }
+}
+
+/// FR-SHOT-004 "Stored gate settings are converted" and FR-SHOT-007
+/// "Stored delays are converted" (design decision 6): an imported file of
+/// an older station takes the `dry` gate set and the live delay of the
+/// current equipment profile.
+#[test]
+fn fr_shot_004_fr_shot_007_imported_file_is_converted() {
+    let file = json!({"shot": {
+        "gates": {"dry": {"G4": true, "G5": false}, "air": {"G4": false}},
+        "delay_us": {"dry": 0, "air": 2000, "cartridge": 5000}
+    }});
+    let plan = plan(
+        &json!({"schema": EXPORT_SCHEMA, "settings": file}),
+        &Settings::default(),
+        &[],
+        &[],
+        oosst_core::audio::FireMode::Cartridge,
+    )
+    .unwrap_or_else(|problems| panic!("{problems:?}"));
+    assert_eq!(
+        plan.diff,
+        json!({"shot": {"gates": {"relative_level": false}, "delay_us": {"live": 5000}}})
+    );
 }

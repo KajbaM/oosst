@@ -604,9 +604,9 @@ fn upsert_shot(
                 "INSERT INTO shot(id,session_id,series_id,number,number_in_series,display_number,kind,status,
                     out_of_window,target_id,source,t_shot_us,t_onset_us,av_offset_us,interp_json,x_mm,y_mm,
                     score_int,score_tenths,counted_tenths,counted_int,inner_ten,ring,direction_deg,dist_mm,
-                    created_utc,episode_start_us,snapshot_json)
+                    created_utc,episode_start_us,snapshot_json,fire_mode)
                 VALUES(?1,?2,(SELECT id FROM series WHERE session_id=?2 AND run=?3 AND kind=?7 AND \"index\"=?4),
-                    ?5,?6,?8,?7,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,{NOW_UTC},?27,?28)
+                    ?5,?6,?8,?7,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,{NOW_UTC},?27,?28,?29)
                 ON CONFLICT(session_id,number) DO UPDATE SET series_id=excluded.series_id,
                     number_in_series=excluded.number_in_series,display_number=excluded.display_number,
                     kind=excluded.kind,status=excluded.status,out_of_window=excluded.out_of_window,
@@ -615,7 +615,8 @@ fn upsert_shot(
                     score_int=excluded.score_int,score_tenths=excluded.score_tenths,
                     counted_tenths=excluded.counted_tenths,counted_int=excluded.counted_int,
                     inner_ten=excluded.inner_ten,ring=excluded.ring,direction_deg=excluded.direction_deg,
-                    dist_mm=excluded.dist_mm,snapshot_json=excluded.snapshot_json
+                    dist_mm=excluded.dist_mm,snapshot_json=excluded.snapshot_json,
+                    fire_mode=excluded.fire_mode
                 RETURNING id"
             ),
             params![
@@ -646,7 +647,8 @@ fn upsert_shot(
                 oosst_core::geometry::direction_deg(shot.x_mm, shot.y_mm),
                 libm::hypot(shot.x_mm, shot.y_mm),
                 shot.episode_start_us,
-                &*json
+                &*json,
+                shot.fire_mode.map(oosst_core::audio::FireMode::as_str)
             ],
             |row| row.get(0),
         )

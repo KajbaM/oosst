@@ -228,6 +228,7 @@ fn plan(
     base: &Settings,
     presets_stored: &[Value],
     profiles_stored: &[Value],
+    live_fire_mode: oosst_core::audio::FireMode,
 ) -> Result<Plan, Vec<String>> {
     let mut problems = Vec::new();
     if file["schema"].as_str() != Some(EXPORT_SCHEMA) {
@@ -241,6 +242,17 @@ fn plan(
         Some(settings @ Value::Object(_)) => {
             // The file is a full layer over the defaults (forward compatible).
             let mut settings = settings.clone();
+            // Design decision 6: an imported file takes the `dry` gate set
+            // and the live delay of the current equipment profile.
+            crate::app_settings::migrate_shot_logged(
+                "settings import",
+                &mut settings,
+                oosst_core::settings::MigrateContext {
+                    source_fire_mode: oosst_core::audio::FireMode::Dry,
+                    live_fire_mode,
+                    keep_defaults: false,
+                },
+            );
             crate::app_settings::log_retired("settings import", &mut settings);
             match Settings::default().apply_patch(&with_local(settings, &base_value)) {
                 Ok(next) => merge_diff(
@@ -344,7 +356,14 @@ pub async fn import(
     let presets_stored = stored_presets(&state).await?;
     let profiles_stored = stored_profiles(&state).await?;
     let base = state.app_settings.base();
-    let plan = plan(&file, &base, &presets_stored, &profiles_stored).map_err(refused)?;
+    let plan = plan(
+        &file,
+        &base,
+        &presets_stored,
+        &profiles_stored,
+        state.audio.live_fire_mode(),
+    )
+    .map_err(refused)?;
     if !access::settings_patch_allowed(role, &plan.diff) {
         state.stats.role_refused();
         return Ok(access::not_allowed(
