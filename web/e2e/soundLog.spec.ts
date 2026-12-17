@@ -233,7 +233,7 @@ test('FR-SHOT-012 what-if shows old and new decisions and applies the values', a
   await expect(panel.getByRole('button', { name: 'Apply' })).toBeDisabled();
 
   // The neighbour is 14 dB below the own shots. A margin of 20 dB accepts it.
-  await panel.getByLabel('Relative margin (G5)').fill('20');
+  await panel.getByLabel('Margin below my shots').fill('20');
   await panel.getByRole('button', { name: 'Run' }).click();
   const neighbourRow = panel.locator(`tr[data-event-id="${neighbourId}"]`);
   await expect(neighbourRow).toHaveAttribute('data-old', 'rejected');

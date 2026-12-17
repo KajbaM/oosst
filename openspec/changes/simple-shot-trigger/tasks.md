@@ -17,7 +17,7 @@ Each task group is one pull request of a stack (≤ ~800 changed lines).
 
 ## 3. UI
 
-- [ ] 3.1 Write the tests first: the scenarios of FR-SET-003 and "Plain names in the advanced mode" of FR-SHOT-004 (`web/e2e/audio.spec.ts`). Then remove the fire mode select, add the teach buttons and the fire kind before teaching, and show the gates with plain names in the advanced mode. Regenerate the settings schema. Verify: `cargo xtask web` and the full e2e suite pass.
+- [x] 3.1 Write the tests first: the scenarios of FR-SET-003 and "Plain names in the advanced mode" of FR-SHOT-004 (`web/e2e/audio.spec.ts`). Then remove the fire mode select, add the teach buttons and the fire kind before teaching, and show the gates with plain names in the advanced mode. Regenerate the settings schema. Verify: `cargo xtask web` and the full e2e suite pass.
 - [ ] 3.2 Write the tests first: the New session dialog has no fire mode field, "History control" of FR-PAR-014, the sound log shows the fire kind and the similarities, and "Gun type gives the live fire mode" of FR-PRO-002. Then change these views. Verify: `cargo xtask web` and the full e2e suite pass.
 
 ## 4. Documents and close

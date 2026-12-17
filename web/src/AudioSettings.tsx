@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { requestJson } from './api';
 import { formatDbfs, meterPercent, parseThreshold, thresholdBounds, thresholdHint } from './audioMeter';
-import { candidateDots, fireModes, reasonLabel, type SoundEvent } from './audioDetection';
+import {
+  candidateDots,
+  reasonLabel,
+  type FireKind,
+  type SoundEvent,
+  type TaughtFingerprint,
+  type TeachRun,
+} from './audioDetection';
 import AudioDetection from './AudioDetectionPanel';
 import EnvelopePlot from './EnvelopePlot';
 import './AudioSettings.css';
@@ -32,7 +39,6 @@ interface AudioConfig {
   threshold_dbfs: number;
   refractory_ms: number;
   av_offset_ms: number;
-  fire_mode?: string;
 }
 
 interface AudioStatus {
@@ -56,8 +62,10 @@ interface AudioStatus {
   noise_floor_dbfs?: number | null;
   trigger_dbfs?: number | null;
   clock?: { residual_rms_us?: number | null; drift_ppm?: number | null };
-  training_shots?: Record<string, number>;
-  fingerprints?: Record<string, { shots: number } | null>;
+  /** The taught fingerprint of each fire kind (FR-SHOT-005). */
+  fingerprints?: Partial<Record<FireKind, TaughtFingerprint | null>>;
+  /** The active teach run (FR-SHOT-005). */
+  teach?: TeachRun | null;
   /** The opened input and why (FR-CAP-009). */
   input?: { id: string; name: string; reason: string } | null;
   /** Connection state (FR-CAP-008). */
@@ -89,8 +97,8 @@ export default function AudioSettings() {
   // Set when a detection change (for example a preset) moved the stored
   // threshold, so the next poll replaces the local copy.
   const reloadConfig = useRef(false);
-  const modes = useMemo(fireModes, []);
-  // FR-UI-008: the simple mode hides the refractory time and the A/V offset.
+  // FR-UI-008: the simple mode hides the A/V offset. The refractory time
+  // is basic (FR-SET-003).
   const shows = useHiddenSettings(
     ['audio.refractory_ms', 'av_offset_us'],
     config && {
@@ -243,21 +251,6 @@ export default function AudioSettings() {
             <option key={device.id} value={device.id}>
               {device.name}
               {device.camera_microphone ? t('audio.cameraMicrophone') : ''}
-            </option>
-          ))}
-        </select>
-        <select
-          className="settings-control"
-          aria-label={t('audio.fireMode')}
-          value={config?.fire_mode ?? modes[0]}
-          onChange={(event) =>
-            setConfig((config) => (config ? { ...config, fire_mode: event.target.value } : null))
-          }
-          disabled={disabled}
-        >
-          {modes.map((mode) => (
-            <option key={mode} value={mode}>
-              {mode}
             </option>
           ))}
         </select>
@@ -515,9 +508,9 @@ export default function AudioSettings() {
         </ol>
       )}
       <AudioDetection
-        fireMode={status?.running ? (status.config.fire_mode ?? modes[0]) : (config?.fire_mode ?? modes[0])}
-        trainingShots={status?.training_shots ?? {}}
+        running={Boolean(status?.running)}
         fingerprints={status?.fingerprints ?? {}}
+        teach={status?.teach ?? null}
         onChanged={() => {
           reloadConfig.current = true;
         }}

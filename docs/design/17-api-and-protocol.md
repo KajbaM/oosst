@@ -254,7 +254,6 @@ S→C {"type":"ack","id":"r-18","data":{"ok":false,"error":{"code":"not_allowed"
 | `camera.set_mode` | device, format, width, height, fps | owner |
 | `detector.set` | partial detection settings | owner, coach |
 | `audio.set` | partial audio settings | owner, coach |
-| `audio.fingerprint.train` | fire_mode, n_shots | owner |
 | `annotation.add` / `.edit` / `.delete` | shot_id?, t_us?, text (add); id, text (edit); id (delete) | owner, coach |
 | `timer.skip` | — (skips the remaining non-shooting wait: preparation, between-series pause, target swap) | owner, coach |
 | `timer.extend` | seconds (adds time to the current phase; marks the session not ISSF-conform) | owner, coach |
