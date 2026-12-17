@@ -691,6 +691,10 @@ fn upsert_sound_event(
         "promoted": event.promoted,
         "candidate_id": event.candidate_id,
         "shot_number": event.shot_id.map(|shot| shot + 1),
+        "fire_kind": event.fire_kind,
+        "fire_mode": event.fire_mode,
+        "similarity_dry": event.similarity_dry,
+        "similarity_live": event.similarity_live,
     });
     let detail = text(&detail)?;
     // FR-SHOT-010: `features_json` also keeps the envelope window. The

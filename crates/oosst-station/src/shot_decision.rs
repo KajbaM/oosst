@@ -3,7 +3,10 @@
 //!
 //! The input loop calls [`ShotDecider::poll`] every tick. For each
 //! candidate the decider:
-//! 1. Calculates `t_shot = t_onset + av_offset_us + shot_delay_us[mode]`
+//! 1. Labels the candidate `live` or `dry` with core `classify_candidate`
+//!    and the fingerprints of the current equipment profile (FR-SHOT-015).
+//!    A live shot gets the fire mode of the profile gun type. Then it
+//!    calculates `t_shot = t_onset + av_offset_us + shot.delay_us[kind]`
 //!    with core `shot_time_us`.
 //! 2. Waits until an aim sample at or after `t_shot` exists (plus the G7
 //!    confirmation window), or until the timeout (core `DecisionTiming`).
@@ -28,7 +31,7 @@ use oosst_core::audio::event_record::{
 };
 use oosst_core::audio::{
     evaluate, AcceptedHistory, AimingContext, DecisionTiming, DecisionTrigger, FireMode,
-    GateDecision, GateInputs, GateParams, RecordedGateInput, RejectReason, SessionGate,
+    GateDecision, GateInputs, GateParams, Label, RecordedGateInput, RejectReason, SessionGate,
 };
 use oosst_core::settings::{SaveSnippets, Settings};
 use serde_json::{json, Value};
@@ -64,7 +67,9 @@ struct EnvelopeWait {
 
 struct Pending {
     sound: SoundCandidate,
-    /// The session fire mode, else the microphone fire mode (FR-SHOT-004).
+    /// The live or dry label of the candidate (FR-SHOT-015).
+    label: Label,
+    /// `dry` for a dry label, else the fire mode of the equipment profile.
     fire_mode: FireMode,
     t_shot_us: i64,
     timing: DecisionTiming,
@@ -164,7 +169,8 @@ impl ShotDecider {
                     continue;
                 }
             }
-            let fire_mode = snapshot.fire_mode.unwrap_or(sound.fire_mode);
+            let label = state.audio.label(&settings, &sound.candidate.features);
+            let fire_mode = label.fire_mode(state.audio.live_fire_mode());
             let params = GateParams::from_settings(&settings, fire_mode);
             // The A/V offset of the current calibration version of the
             // session target, else the app setting (docs/09 §6, FR-CAL-006).
@@ -175,7 +181,7 @@ impl ShotDecider {
             let t_shot_us = oosst_core::geometry::shot_time_us(
                 sound.onset_us,
                 i64::from(av_offset_us),
-                fire_mode.delay_us(&settings),
+                i64::from(settings.shot.delay_us.get(label.kind)),
             );
             let interp_max_us = camera_id.map_or(DEFAULT_INTERP_MAX_US, |id| {
                 state.camera_settings.interp_max_us(id)
@@ -188,6 +194,7 @@ impl ShotDecider {
             );
             self.pending.push(Pending {
                 sound,
+                label,
                 fire_mode,
                 t_shot_us,
                 timing,
@@ -291,15 +298,12 @@ impl ShotDecider {
                 Some(error.clone()),
             ),
         };
-        let fingerprint = state.audio.fingerprint(pending.fire_mode);
         let inputs = GateInputs {
             session,
             candidate: &sound.candidate,
             onset_us: sound.onset_us,
             history: &self.history,
-            similarity: fingerprint
-                .as_ref()
-                .map(|print| print.similarity(&sound.candidate.features)),
+            similarity: pending.label.best_similarity(),
             aiming,
             motion,
         };
@@ -326,6 +330,8 @@ impl ShotDecider {
             onset_at: state.audio.instant_at(sound.onset_us),
             features: json!(sound.candidate.features),
             similarity: decision.similarity,
+            label: Some(pending.label),
+            fire_mode: Some(pending.fire_mode),
             gate_input: Some(gate_input),
             gate_reason,
             aim: aim.as_ref().ok().copied(),
@@ -473,6 +479,7 @@ fn decision_event(
         "reason": if accepted { "Shot recorded".to_owned() } else { decision.detail.clone() },
         "reason_code": decision.reason,
         "level_dbfs": candidate.features.peak_db,
+        "fire_kind": pending.label.kind,
         "fire_mode": pending.fire_mode,
         "onset_us": sound.onset_us,
         "t_shot_us": pending.t_shot_us,
@@ -482,6 +489,8 @@ fn decision_event(
         "features": candidate.features,
         "gates": gates,
         "similarity": decision.similarity,
+        "similarity_dry": pending.label.similarity_dry,
+        "similarity_live": pending.label.similarity_live,
         "timing": trigger.map_or(json!("immediate"), |trigger| json!(trigger)),
         "pos_approx": pos_approx,
         "snippet": snippet,
@@ -643,7 +652,7 @@ mod tests {
         let at = Instant::now();
         let h = harness(store(at, -500, -10, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         assert!(h.events().is_empty(), "decided too early");
         tokio::time::sleep(Duration::from_millis(150)).await;
@@ -656,7 +665,7 @@ mod tests {
         // With the bracketing frame present it decides at once.
         let h = harness(store(at, -500, 300, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events[0]["timing"], "aim_sample");
@@ -679,7 +688,7 @@ mod tests {
         let at = Instant::now() + Duration::from_secs(2);
         let h = harness(store(at, -500, 300, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         let before = Forwarded {
             classified_at: Some(at - Duration::from_millis(10)),
             newest_at: Some(at - Duration::from_millis(10)),
@@ -723,7 +732,7 @@ mod tests {
         // Only 100 ms of tracking before the click (300 ms needed).
         let h = harness(store(at, -100, 300, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events[0]["accepted"], false);
@@ -736,7 +745,7 @@ mod tests {
         // No camera context at all: the decision times out as device_lost.
         let h = harness(store(at, -500, 300, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         for _ in 0..2 {
             assert!(
                 decider
@@ -765,9 +774,8 @@ mod tests {
         // Neighbour bang: the aim stays steady.
         let h = harness(store(at, -500, 200, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state
-            .audio
-            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.state.audio.set_live_fire_mode(FireMode::Cartridge);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events[0]["reason_code"], "no_recoil", "{}", events[0]);
@@ -784,9 +792,8 @@ mod tests {
             json!({}),
         );
         let mut decider = ShotDecider::default();
-        h.state
-            .audio
-            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.state.audio.set_live_fire_mode(FireMode::Cartridge);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events[0]["accepted"], true, "{}", events[0]);
@@ -803,11 +810,40 @@ mod tests {
             json!({}),
         );
         let mut decider = ShotDecider::default();
-        h.state
-            .audio
-            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.state.audio.set_live_fire_mode(FireMode::Cartridge);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         assert_eq!(h.events()[0]["accepted"], true);
+        // A dry candidate and a live air candidate with a steady aim: G7
+        // skips them. With `shot.gates.recoil` off G7 is `off`.
+        for (patch, live, mode) in [
+            (
+                json!({"shot": {"untaught_fire_kind": "dry"}}),
+                FireMode::Cartridge,
+                "dry",
+            ),
+            (json!({}), FireMode::Air, "air"),
+            (
+                json!({"shot": {"gates": {"recoil": false}}}),
+                FireMode::Cartridge,
+                "cartridge",
+            ),
+        ] {
+            let h = harness(store(at, -500, 200, steady), patch);
+            let mut decider = ShotDecider::default();
+            h.state.audio.set_live_fire_mode(live);
+            h.state.audio.inject_candidate(-10.0, at);
+            h.poll(&mut decider).await;
+            let events = h.events();
+            assert_eq!(events[0]["accepted"], true, "{}", events[0]);
+            assert_eq!(events[0]["fire_mode"], mode);
+            let expected = if mode == "cartridge" {
+                "off"
+            } else {
+                "skipped"
+            };
+            assert_eq!(events[0]["gates"]["G7"], expected);
+        }
     }
 
     /// G7 waits for the confirmation window before deciding.
@@ -816,25 +852,27 @@ mod tests {
         let at = Instant::now();
         let h = harness(store(at, -500, 30, steady), json!({}));
         let mut decider = ShotDecider::default();
-        h.state
-            .audio
-            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.state.audio.set_live_fire_mode(FireMode::Cartridge);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         assert!(h.events().is_empty());
     }
 
     /// FR-SHOT-007: the shot sent to the actor is at onset + A/V offset +
-    /// fire-mode delay. G3 and G5 use the session's accepted shots.
+    /// fire-kind delay. G3 and G5 use the session's accepted shots.
     #[tokio::test]
     async fn fr_shot_007_shot_time_adds_offset_and_delay_and_g3_g5_apply() {
         let at = Instant::now();
         let h = harness(
             store(at, -500, 2_500, steady),
-            json!({"av_offset_us": 14_000, "shot": {"delay_us": {"dry": 1_000}}}),
+            json!({
+                "av_offset_us": 14_000,
+                "shot": {"delay_us": {"dry": 1_000}, "untaught_fire_kind": "dry"}
+            }),
         );
         let mut decider = ShotDecider::default();
         let onset = at - Duration::from_millis(15);
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.state.audio.inject_candidate(-10.0, onset);
         h.poll(&mut decider).await;
         let shots = h.shots.lock().expect("shots").clone();
         assert_eq!(shots.len(), 1);
@@ -843,18 +881,18 @@ mod tests {
         // A second click 120 ms later: refractory (AT-SHOT-05).
         h.state
             .audio
-            .inject_candidate(FireMode::Dry, -10.0, onset + Duration::from_millis(120));
+            .inject_candidate(-10.0, onset + Duration::from_millis(120));
         h.poll(&mut decider).await;
         assert_eq!(h.events()[1]["reason_code"], "refractory");
         // Two more shots, then a neighbour 15 dB quieter (AT-SHOT-04).
         for ms in [600, 1_100] {
             h.state
                 .audio
-                .inject_candidate(FireMode::Dry, -10.0, onset + Duration::from_millis(ms));
+                .inject_candidate(-10.0, onset + Duration::from_millis(ms));
         }
         h.state
             .audio
-            .inject_candidate(FireMode::Dry, -25.0, onset + Duration::from_millis(1_700));
+            .inject_candidate(-25.0, onset + Duration::from_millis(1_700));
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events.len(), 5);
@@ -867,21 +905,17 @@ mod tests {
             },
             ..h
         };
-        next.state.audio.inject_candidate(
-            FireMode::Dry,
-            -25.0,
-            onset + Duration::from_millis(2_000),
-        );
+        next.state
+            .audio
+            .inject_candidate(-25.0, onset + Duration::from_millis(2_000));
         next.poll(&mut decider).await;
         let events = next.events();
         assert_eq!(events[5]["accepted"], true, "{}", events[5]);
         assert_eq!(events[5]["gates"]["G5"], "skipped");
         next.snapshot.status = "paused".to_owned();
-        next.state.audio.inject_candidate(
-            FireMode::Dry,
-            -10.0,
-            onset + Duration::from_millis(2_100),
-        );
+        next.state
+            .audio
+            .inject_candidate(-10.0, onset + Duration::from_millis(2_100));
         next.poll(&mut decider).await;
         assert_eq!(next.events()[6]["reason_code"], "paused");
     }
@@ -906,7 +940,7 @@ mod tests {
                 .as_micros() as i64
         };
         let onset = at - Duration::from_millis(30);
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.state.audio.inject_candidate(-10.0, onset);
         h.poll(&mut decider).await;
         let shots = h.shots.lock().expect("shots").clone();
         assert!((t_shot(&shots, onset) - 14_000).abs() <= 1, "app offset");
@@ -923,7 +957,7 @@ mod tests {
             },
         );
         let onset = at + Duration::from_millis(700);
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, onset);
+        h.state.audio.inject_candidate(-10.0, onset);
         h.poll(&mut decider).await;
         let shots = h.shots.lock().expect("shots").clone();
         assert_eq!(shots.len(), 2, "{:?}", h.events());
@@ -940,9 +974,12 @@ mod tests {
     #[tokio::test]
     async fn fr_shot_010_decider_sends_the_envelope_window_and_the_gate_input() {
         let at = Instant::now();
-        let h = harness(store(at, -500, 300, steady), json!({}));
+        let h = harness(
+            store(at, -500, 300, steady),
+            json!({"shot": {"untaught_fire_kind": "dry"}}),
+        );
         let mut decider = ShotDecider::default();
-        let id = h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        let id = h.state.audio.inject_candidate(-10.0, at);
         let onset_us = h.state.audio.us_since_epoch(at);
         // Records every 2 ms with level 1000 at the onset; one is lost.
         let records = |from: i64, to: i64| -> Vec<audio::EnvelopeRecord> {
@@ -987,7 +1024,7 @@ mod tests {
         let mut h = harness(store(at, -500, 300, steady), json!({}));
         h.snapshot.input_mode = "simulator".to_owned();
         let mut decider = ShotDecider::default();
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         assert!(
             decider
                 .poll(
@@ -1004,50 +1041,77 @@ mod tests {
         assert_eq!(events[0]["timing"], "immediate");
     }
 
-    /// The session fire mode selects the delay of its fire kind, the
-    /// fingerprint and whether G7 checks the candidate. The microphone fire
-    /// mode does not apply.
+    /// FR-SHOT-015: the label of the candidate, not the session or the
+    /// microphone, selects the delay of its fire kind and whether G7
+    /// checks it. A live shot has the fire mode of the equipment profile.
     #[tokio::test]
-    async fn fr_shot_004_fire_mode_comes_from_the_session() {
-        let mut actor = crate::session_actor::Actor::new(broadcast::channel(16).0);
-        actor
-            .new_session(crate::session_actor::NewSessionSpec {
-                title: "Dry".into(),
-                target_id: "issf_10m_air_pistol".into(),
-                input_mode: "camera".into(),
-                fire_mode: Some(FireMode::Dry),
-                ..Default::default()
-            })
-            .expect("session");
-        assert_eq!(actor.snapshot.fire_mode, Some(FireMode::Dry));
-        assert_eq!(actor.snapshot.status, "running");
-        // Steady aim: the cartridge switches would reject with `no_recoil`.
+    async fn fr_shot_015_label_selects_the_delay_and_g7() {
+        // Steady aim: G7 rejects a live cartridge candidate (`no_recoil`).
         let at = Instant::now();
-        let mut h = harness(
-            store(at, -500, 300, steady),
-            json!({"shot": {"delay_us": {"dry": 2_000, "live": 0}}}),
+        let h = harness(
+            store(at, -500, 1_000, steady),
+            json!({"shot": {"delay_us": {"dry": 2_000, "live": 0}, "untaught_fire_kind": "dry"}}),
         );
-        h.snapshot = actor.snapshot.clone();
+        h.state.audio.set_live_fire_mode(FireMode::Cartridge);
         let mut decider = ShotDecider::default();
-        h.state
-            .audio
-            .inject_candidate(FireMode::Cartridge, -10.0, at);
+        h.state.audio.inject_candidate(-10.0, at);
         h.poll(&mut decider).await;
         let events = h.events();
         assert_eq!(events[0]["accepted"], true, "{}", events[0]);
+        assert_eq!(events[0]["fire_kind"], "dry");
         assert_eq!(events[0]["fire_mode"], "dry");
         assert_eq!(events[0]["gates"]["G7"], "skipped");
         let shots = h.shots.lock().expect("shots").clone();
         let error = shots[0].duration_since(at).as_micros() as i64 - 2_000;
         assert!(error.abs() <= 1, "t_shot error {error} µs");
-        // A cartridge session uses G7 for a dry microphone candidate.
-        h.snapshot.fire_mode = Some(FireMode::Cartridge);
-        h.snapshot.session_id = Some("cartridge".to_owned());
-        h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+        let metas = h.metas.lock().expect("metas").clone();
+        assert_eq!(metas[0].fire_mode, Some(FireMode::Dry));
+        // A live label gets the fire mode of the profile, and G7 checks it.
+        h.state
+            .app_settings
+            .patch(&json!({"shot": {"untaught_fire_kind": "live"}}))
+            .expect("settings patch");
+        h.state
+            .audio
+            .inject_candidate(-10.0, at + Duration::from_millis(600));
         h.poll(&mut decider).await;
         let events = h.events();
+        assert_eq!(events[1]["fire_kind"], "live");
         assert_eq!(events[1]["fire_mode"], "cartridge");
         assert_eq!(events[1]["reason_code"], "no_recoil", "{}", events[1]);
+    }
+
+    /// FR-SHOT-007 "Behaviour matches the referenced specification": the
+    /// shot time adds the delay of the fire kind of the label.
+    #[tokio::test]
+    async fn fr_shot_007_shot_time_uses_the_delay_of_the_fire_kind() {
+        let at = Instant::now();
+        let h = harness(
+            store(at, -500, 1_500, steady),
+            json!({
+                "av_offset_us": 14_000,
+                "shot": {"delay_us": {"dry": 1_000, "live": 3_000}, "untaught_fire_kind": "dry"}
+            }),
+        );
+        let mut decider = ShotDecider::default();
+        let dry = at - Duration::from_millis(15);
+        h.state.audio.inject_candidate(-10.0, dry);
+        h.poll(&mut decider).await;
+        h.state
+            .app_settings
+            .patch(&json!({"shot": {"untaught_fire_kind": "live"}}))
+            .expect("settings patch");
+        let live = at + Duration::from_millis(600);
+        h.state.audio.inject_candidate(-10.0, live);
+        h.poll(&mut decider).await;
+        let shots = h.shots.lock().expect("shots").clone();
+        assert_eq!(shots.len(), 2, "{:?}", h.events());
+        let error = shots[0].duration_since(dry).as_micros() as i64 - 15_000;
+        assert!(error.abs() <= 1, "dry t_shot error {error} µs");
+        let error = shots[1].duration_since(live).as_micros() as i64 - 17_000;
+        assert!(error.abs() <= 1, "live t_shot error {error} µs");
+        assert_eq!(h.events()[0]["fire_kind"], "dry");
+        assert_eq!(h.events()[1]["fire_kind"], "live");
     }
 
     #[tokio::test]
@@ -1061,7 +1125,7 @@ mod tests {
             let mut decider = ShotDecider::default();
             h.snapshot.preview = preview;
             h.snapshot.phase_accepts_shots = accepts;
-            h.state.audio.inject_candidate(FireMode::Dry, -10.0, at);
+            h.state.audio.inject_candidate(-10.0, at);
             h.poll(&mut decider).await;
             assert_eq!(h.events()[0]["reason_code"], reason);
             assert!(h.shots.lock().expect("shots").is_empty());

@@ -106,6 +106,12 @@ pub struct ShotView {
     /// `simulator`; `None` in sessions stored before it existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Fire mode of an audio shot (FR-SHOT-015): `dry` for a dry label,
+    /// else the fire mode of the equipment profile. `None` for a shot of
+    /// another source and in sessions stored before it existed: such a
+    /// shot reads as the session fire mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
     /// Bracketing samples and weight of the shot position (docs/09 §7
     /// step 5); `None` without camera samples.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -276,6 +282,18 @@ pub struct SoundEventView {
     /// Fingerprint similarity (G6), when a fingerprint exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub similarity: Option<f64>,
+    /// The live or dry label of an audio candidate (FR-SHOT-015).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fire_kind: Option<oosst_core::audio::FireKind>,
+    /// `dry` for a dry label, else the fire mode of the equipment profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
+    /// Similarity to the dry and to the live fingerprint, when they exist
+    /// (FR-SHOT-005, FR-SHOT-010).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub similarity_dry: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub similarity_live: Option<f64>,
     /// The envelope window of an audio decision (FR-SHOT-010). The `sound`
     /// message and `sound_event.features_json` carry it. The session state
     /// does not, because 200 windows make each `state` message too large.
@@ -338,7 +356,6 @@ pub struct InputView {
     pub target_id: String,
     pub preview: bool,
     pub phase_accepts_shots: Option<bool>,
-    pub fire_mode: Option<oosst_core::audio::FireMode>,
     pub now_us: i64,
 }
 
@@ -351,7 +368,6 @@ impl From<&Snapshot> for InputView {
             target_id: snapshot.target_id.clone(),
             preview: snapshot.preview,
             phase_accepts_shots: snapshot.phase_accepts_shots,
-            fire_mode: snapshot.fire_mode,
             now_us: snapshot.now_us,
         }
     }
@@ -464,9 +480,11 @@ pub struct Snapshot {
     pub equipment_id: Option<String>,
     #[serde(default)]
     pub discipline_id: Option<String>,
-    /// Fire mode of the gates, delay and fingerprint (FR-SHOT-004).
+    /// Fire mode of the session (FR-SHOT-015): the fire mode of its shots
+    /// when all have the same one, `mixed` when they differ, `None`
+    /// without a shot. The session actor derives it.
     #[serde(default)]
-    pub fire_mode: Option<oosst_core::audio::FireMode>,
+    pub fire_mode: Option<oosst_core::audio::SessionFireMode>,
     /// Discard commits at this session time unless undone (FR-SES-002).
     #[serde(default)]
     pub discard_at_us: Option<i64>,

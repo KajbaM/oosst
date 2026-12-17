@@ -150,6 +150,16 @@ impl Actor {
             candidate_id: audio.as_ref().map(|meta| meta.candidate_id),
             features: audio.as_ref().map(|meta| meta.features.clone()),
             similarity: audio.as_ref().and_then(|meta| meta.similarity),
+            fire_kind: audio
+                .as_ref()
+                .and_then(|meta| meta.label.map(|label| label.kind)),
+            fire_mode: audio.as_ref().and_then(|meta| meta.fire_mode),
+            similarity_dry: audio
+                .as_ref()
+                .and_then(|meta| meta.label.and_then(|label| label.similarity_dry)),
+            similarity_live: audio
+                .as_ref()
+                .and_then(|meta| meta.label.and_then(|label| label.similarity_live)),
             envelope: None,
             gate_input: audio.as_ref().and_then(|meta| meta.gate_input),
             gate_reason: audio.as_ref().and_then(|meta| meta.gate_reason),
@@ -331,6 +341,15 @@ impl Actor {
             let metrics = self.compute_metrics(id, t_us, aim.x_mm, aim.y_mm, &score, previous_us);
             (episode_start_us, episode_id, metrics)
         };
+        // The fire mode of the decision (FR-SHOT-015): the pending audio
+        // decision, or the stored event of a promoted shot.
+        let fire_mode = if source == "audio" {
+            self.pending_audio.as_ref().and_then(|meta| meta.fire_mode)
+        } else {
+            sound_event_id
+                .and_then(|id| self.snapshot.sound_events.iter().find(|e| e.id == id))
+                .and_then(|event| event.fire_mode)
+        };
         let input = ShotInput {
             score: Some(ShotScore::from(&score)),
             position_mm: Some([aim.x_mm, aim.y_mm]),
@@ -347,6 +366,7 @@ impl Actor {
             sound_event_id,
             metrics,
             source,
+            fire_mode,
         });
         let engine = self.engine.as_mut().ok_or("No session is active")?;
         let effects = engine
@@ -426,6 +446,7 @@ impl Actor {
             followthrough_complete: false,
             run: None,
             source: Some(pending.source.to_owned()),
+            fire_mode: pending.fire_mode,
         };
         view.apply_engine(shot);
         // Shots are kept in time order (late and promoted decisions).

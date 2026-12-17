@@ -15,6 +15,8 @@ fn meta(candidate_id: u64) -> AudioMeta {
         onset_at: Instant::now(),
         features: json!({"peak_db": -30.0}),
         similarity: None,
+        label: None,
+        fire_mode: None,
         gate_input: None,
         gate_reason: None,
         aim: None,

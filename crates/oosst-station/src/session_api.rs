@@ -3,8 +3,9 @@
 //!
 //! - `GET /api/v1/session`: current snapshot (docs/17 §3.4).
 //! - `POST /api/v1/session`: `session.new` with `shooter_id`,
-//!   `equipment_id`, `discipline_id`, `fire_mode`, `preset` and `overrides`
-//!   (FR-SES-001).
+//!   `equipment_id`, `discipline_id`, `preset` and `overrides`
+//!   (FR-SES-001). The session fire mode comes from the shots
+//!   (FR-SHOT-015).
 //! - `POST /api/v1/session/action` `{name, args}`: any docs/17 §3.7 session
 //!   command (`session.*`, `shot.*`, `timer.*`, `target.confirm`, `sim.shot`).
 //! - [`command`]: the WebSocket `cmd` message (FR-NET-002). It uses the
@@ -67,7 +68,8 @@ pub struct NewSessionRequest {
     equipment_id: Option<String>,
     #[serde(default)]
     discipline_id: Option<String>,
-    /// Omitted = the fire mode of the microphone (Q-SHOT-5).
+    /// Not used: the station labels each shot and derives the session fire
+    /// mode from its shots (FR-SHOT-015). A value is logged.
     #[serde(default)]
     fire_mode: Option<oosst_core::audio::FireMode>,
     #[serde(default = "default_input_mode")]
@@ -319,6 +321,13 @@ pub(crate) async fn create_session(
         }
     };
     check_shooter(&state, request.shooter_id.clone()).await?;
+    if let Some(fire_mode) = request.fire_mode {
+        // A10: the value has no effect, so the log shows it.
+        tracing::warn!(
+            fire_mode = fire_mode.as_str(),
+            "session fire_mode is not used: the station labels each shot (FR-SHOT-015)"
+        );
+    }
     let (equipment_id, equipment_projectile_mm) =
         session_equipment(&state, request.equipment_id).await?;
     // The calibration profile of the equipment and the target exists
@@ -346,7 +355,6 @@ pub(crate) async fn create_session(
         equipment_id,
         equipment_projectile_mm,
         discipline_id: request.discipline_id,
-        fire_mode: Some(request.fire_mode.unwrap_or_else(|| state.audio.fire_mode())),
         notes: request.notes,
         tags: request.tags,
         conditions: request.conditions,

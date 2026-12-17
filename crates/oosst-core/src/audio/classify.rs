@@ -162,6 +162,61 @@ impl FireMode {
     }
 }
 
+/// Fire mode of a session (docs/16 `session.fire_mode`, FR-SHOT-015): the
+/// fire mode of its shots when all shots have the same one, else `mixed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionFireMode {
+    Dry,
+    Air,
+    Cartridge,
+    Mixed,
+}
+
+impl SessionFireMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionFireMode::Dry => "dry",
+            SessionFireMode::Air => "air",
+            SessionFireMode::Cartridge => "cartridge",
+            SessionFireMode::Mixed => "mixed",
+        }
+    }
+
+    /// The session fire mode of the fire modes of its accepted shots:
+    /// one value when all shots have it, `mixed` when they differ, `None`
+    /// without a shot.
+    pub fn of_shots(modes: impl IntoIterator<Item = FireMode>) -> Option<Self> {
+        let mut modes = modes.into_iter();
+        let first = modes.next()?;
+        Some(if modes.all(|mode| mode == first) {
+            Self::from(first)
+        } else {
+            SessionFireMode::Mixed
+        })
+    }
+
+    /// The fire mode of all shots, or `None` for `mixed`.
+    pub fn single(self) -> Option<FireMode> {
+        match self {
+            SessionFireMode::Dry => Some(FireMode::Dry),
+            SessionFireMode::Air => Some(FireMode::Air),
+            SessionFireMode::Cartridge => Some(FireMode::Cartridge),
+            SessionFireMode::Mixed => None,
+        }
+    }
+}
+
+impl From<FireMode> for SessionFireMode {
+    fn from(mode: FireMode) -> Self {
+        match mode {
+            FireMode::Dry => SessionFireMode::Dry,
+            FireMode::Air => SessionFireMode::Air,
+            FireMode::Cartridge => SessionFireMode::Cartridge,
+        }
+    }
+}
+
 /// Gun type of an equipment profile (docs/16 §4.1 `gun_type`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum GunType {

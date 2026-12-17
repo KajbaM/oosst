@@ -138,6 +138,40 @@ async fn fr_pro_002_selecting_equipment_applies_its_settings() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// FR-PRO-002 "Gun type gives the live fire mode": the gun type of the
+/// current profile gives the fire mode of live shots (FR-SHOT-015).
+#[tokio::test]
+async fn fr_pro_002_gun_type_gives_the_live_fire_mode() {
+    let folder = folder("equipment-fire-mode");
+    let station = start(&folder, &["--simulate", SCENARIO]).await;
+    let port = station.port;
+    // The default profile has no gun type: `air`.
+    let audio = get(port, "/api/v1/audio").await;
+    assert_eq!(audio["live_fire_mode"], "air", "{audio}");
+    for (gun_type, mode) in [("pistol_22", "cartridge"), ("air_rifle", "air")] {
+        let (status, row) = json_request(
+            port,
+            "POST",
+            "/api/v1/equipment",
+            Some(json!({"name": gun_type, "gun_type": gun_type})),
+        )
+        .await;
+        assert_eq!(status, 201, "{row}");
+        let (status, body) = json_request(
+            port,
+            "PUT",
+            "/api/v1/equipment/current",
+            Some(json!({"id": row["id"]})),
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+        let audio = get(port, "/api/v1/audio").await;
+        assert_eq!(audio["live_fire_mode"], mode, "{gun_type}");
+    }
+    drop(station);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 /// FR-CAP-007: the control values that an older station saved per camera
 /// become the camera part of the default profile, and the settings file
 /// keeps them.

@@ -28,9 +28,10 @@ mod windows_endpoint;
 use crossbeam_queue::ArrayQueue;
 use miniaudio::{Context, Device, DeviceConfig, DeviceType, Format};
 use oosst_core::audio::{
-    channels::ChannelSelector, clock::ClockStats, fingerprint::Fingerprint, onset::DetectorStats,
-    peak_dbfs, AudioClock, Candidate, Features, FireMode, OnsetConfig, OnsetDetector, PeakHold,
-    SnippetStatus, ThresholdSettings, PEAK_HOLD_WINDOW_US,
+    channels::ChannelSelector, classify_candidate, clock::ClockStats, fingerprint::Fingerprint,
+    onset::DetectorStats, peak_dbfs, AudioClock, Candidate, Features, FireMode, Label, OnsetConfig,
+    OnsetDetector, PeakHold, SnippetStatus, TaughtFingerprints, ThresholdSettings,
+    PEAK_HOLD_WINDOW_US,
 };
 use oosst_core::devices::identity::{MicChoice, MicSelection};
 use oosst_core::settings::{SaveSnippets, Settings};
@@ -64,8 +65,8 @@ pub struct AudioConfig {
     pub threshold_dbfs: f64,
     pub refractory_ms: u32,
     pub av_offset_ms: f64,
-    /// Fire mode of the microphone. A session fire mode replaces it
-    /// (Q-SHOT-5, FR-SHOT-004).
+    /// Not used by the decision: the station labels each candidate
+    /// (FR-SHOT-015). The simulator sets it from its scenario.
     pub fire_mode: FireMode,
 }
 
@@ -112,6 +113,24 @@ impl AudioConfig {
     }
 }
 
+/// The fingerprints of the fire kinds `dry` and `live` (FR-SHOT-015).
+/// Until the teach runs of FR-SHOT-005 the fingerprints are stored per
+/// fire mode: the live fingerprint is the one of `live_fire_mode`, else
+/// the one of the other live fire mode (design decision 6).
+pub fn taught_fingerprints(
+    prints: &BTreeMap<FireMode, Fingerprint>,
+    live_fire_mode: FireMode,
+) -> TaughtFingerprints<'_> {
+    let other = match live_fire_mode {
+        FireMode::Cartridge => FireMode::Air,
+        FireMode::Air | FireMode::Dry => FireMode::Cartridge,
+    };
+    TaughtFingerprints {
+        dry: prints.get(&FireMode::Dry),
+        live: prints.get(&live_fire_mode).or_else(|| prints.get(&other)),
+    }
+}
+
 /// One sound candidate waiting for its decision (docs/09 §5.2).
 #[derive(Clone)]
 pub struct SoundCandidate {
@@ -120,7 +139,6 @@ pub struct SoundCandidate {
     /// Onset in µs since the audio service epoch (G3 compares these).
     pub onset_us: i64,
     pub candidate: Candidate,
-    pub fire_mode: FireMode,
     run: Arc<AudioRun>,
 }
 
@@ -407,6 +425,9 @@ pub struct AudioService {
     snippet_outbox: Mutex<VecDeque<SnippetPcm>>,
     snippet_outbox_dropped: AtomicU64,
     fingerprints: RwLock<BTreeMap<FireMode, Fingerprint>>,
+    /// The fire mode of a live shot: from the gun type of the current
+    /// equipment profile, else `air` (FR-SHOT-015).
+    live_fire_mode: RwLock<FireMode>,
     accepted_features: RwLock<BTreeMap<FireMode, VecDeque<Features>>>,
     /// The scenario devices of `--simulate` (FR-CAP-011).
     simulator: Option<Arc<crate::sim::SimDevices>>,
@@ -545,6 +566,7 @@ impl AudioService {
             timeout_decisions: AtomicU64::new(0),
             pending_decisions: AtomicU64::new(0),
             fingerprints: RwLock::new(BTreeMap::new()),
+            live_fire_mode: RwLock::new(FireMode::Air),
             accepted_features: RwLock::new(BTreeMap::new()),
             simulator: None,
             link: Arc::new(crate::device_link::DeviceLink::default()),
@@ -628,6 +650,7 @@ impl AudioService {
                 "preset": settings.audio.preset,
             },
             "fingerprints": fingerprints,
+            "live_fire_mode": self.live_fire_mode(),
             "training_shots": training,
             "snippets": snippets,
             "last_event": *self.last_event.read().unwrap_or_else(std::sync::PoisonError::into_inner),
@@ -747,7 +770,7 @@ impl AudioService {
 
     /// Queues a synthetic candidate with the given onset (tests).
     #[cfg(test)]
-    pub fn inject_candidate(&self, fire_mode: FireMode, peak_db: f64, onset_at: Instant) -> u64 {
+    pub fn inject_candidate(&self, peak_db: f64, onset_at: Instant) -> u64 {
         let mut run_slot = self.current.write().expect("audio");
         let run = run_slot
             .as_ref()
@@ -788,7 +811,6 @@ impl AudioService {
                 id,
                 onset_us: self.us_since_epoch(onset_at),
                 candidate,
-                fire_mode,
                 run,
             })
             .is_ok());
@@ -856,14 +878,35 @@ impl AudioService {
         }
     }
 
-    /// The fire mode of the running microphone, else `dry` (Q-SHOT-5). A
-    /// new session without a fire mode takes it.
-    pub fn fire_mode(&self) -> FireMode {
-        self.current
+    /// Sets the fire mode of a live shot from the gun type of the current
+    /// equipment profile (FR-SHOT-015, FR-PRO-002).
+    pub fn set_live_fire_mode(&self, mode: FireMode) {
+        *self
+            .live_fire_mode
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = mode;
+    }
+
+    /// The fire mode of a live shot (FR-SHOT-015).
+    pub fn live_fire_mode(&self) -> FireMode {
+        *self
+            .live_fire_mode
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-            .map_or_else(FireMode::default, |run| run.config.fire_mode)
+    }
+
+    /// The live or dry label of a candidate with the fingerprints of the
+    /// current equipment profile (FR-SHOT-015, core `classify_candidate`).
+    pub fn label(&self, settings: &Settings, features: &Features) -> Label {
+        let prints = self
+            .fingerprints
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        classify_candidate(
+            settings,
+            features,
+            taught_fingerprints(&prints, self.live_fire_mode()),
+        )
     }
 
     pub fn fingerprint(&self, mode: FireMode) -> Option<Fingerprint> {
@@ -1333,7 +1376,6 @@ impl Worker {
                 id,
                 onset_us,
                 candidate,
-                fire_mode: run.config.fire_mode,
                 run: Arc::clone(run),
             })
             .is_err()

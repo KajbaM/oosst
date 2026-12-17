@@ -80,7 +80,7 @@ fn fr_cap_010_worker_maps_onsets_with_the_clock_model() {
 #[test]
 fn fr_shot_004_recent_trigger_decisions_keep_reasons_newest_first() {
     let service = AudioService::new();
-    service.inject_candidate(FireMode::Dry, -10.0, Instant::now());
+    service.inject_candidate(-10.0, Instant::now());
     for index in 0..25 {
         service.record_event(json!({"accepted": false, "reason": format!("r{index}")}));
     }
@@ -97,7 +97,7 @@ fn fr_shot_013_live_threshold_and_peak_reset_require_running_capture() {
     let service = AudioService::new();
     assert!(service.set_threshold(-20.0).is_err());
     assert!(service.reset_peak().is_err());
-    service.inject_candidate(FireMode::Dry, -10.0, Instant::now());
+    service.inject_candidate(-10.0, Instant::now());
     service.set_threshold(-20.0).expect("live threshold");
     assert_eq!(service.status()["config"]["threshold_dbfs"], -20.0);
     assert!(service
@@ -116,12 +116,12 @@ fn fr_shot_013_live_threshold_and_peak_reset_require_running_capture() {
 #[test]
 fn fr_shot_004_stopping_capture_invalidates_pending_candidates_across_restart() {
     let service = AudioService::new();
-    service.inject_candidate(FireMode::Dry, -10.0, Instant::now());
+    service.inject_candidate(-10.0, Instant::now());
     let old = service.pop_candidate().expect("candidate");
     assert!(old.is_active());
     service.stop();
     assert!(!old.is_active());
-    service.inject_candidate(FireMode::Dry, -10.0, Instant::now());
+    service.inject_candidate(-10.0, Instant::now());
     assert!(service.pop_candidate().expect("new candidate").is_active());
     assert!(!old.is_active());
     service.stop();

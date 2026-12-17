@@ -1,6 +1,8 @@
 //! Tests of the live or dry label (FR-SHOT-015, docs/09 §5.1b).
 
-use super::classify::{classify, classify_candidate, GunType, Label, TaughtFingerprints};
+use super::classify::{
+    classify, classify_candidate, GunType, Label, SessionFireMode, TaughtFingerprints,
+};
 use super::event_record::RecordedGateInput;
 use super::features::Features;
 use super::fingerprint::{Fingerprint, FingerprintTerm};
@@ -288,6 +290,43 @@ fn fr_shot_015_fire_mode_of_the_equipment_profile() {
     assert_eq!(FireKind::Live.other(), FireKind::Dry);
     assert_eq!(FireKind::Dry.as_str(), "dry");
     assert_eq!(serde_json::to_value(FireKind::Live).expect("json"), "live");
+}
+
+/// "Session fire mode": one value when all shots have it, `mixed` when
+/// they differ, none without a shot.
+#[test]
+fn fr_shot_015_session_fire_mode() {
+    let rifle = GunType::Rifle22.live_fire_mode();
+    let dry = [FireMode::Dry, FireMode::Dry];
+    let live = [rifle, rifle, rifle];
+    let both = [FireMode::Dry, rifle, FireMode::Dry];
+    assert_eq!(SessionFireMode::of_shots(dry), Some(SessionFireMode::Dry));
+    assert_eq!(
+        SessionFireMode::of_shots(live),
+        Some(SessionFireMode::Cartridge)
+    );
+    assert_eq!(
+        SessionFireMode::of_shots(both),
+        Some(SessionFireMode::Mixed)
+    );
+    assert_eq!(SessionFireMode::of_shots([]), None);
+    // The stored values: the three fire modes of a shot and `mixed`.
+    for (mode, name) in [
+        (SessionFireMode::Dry, "dry"),
+        (SessionFireMode::Air, "air"),
+        (SessionFireMode::Cartridge, "cartridge"),
+        (SessionFireMode::Mixed, "mixed"),
+    ] {
+        assert_eq!(mode.as_str(), name);
+        assert_eq!(serde_json::to_value(mode).expect("json"), name);
+        assert_eq!(
+            serde_json::from_value::<SessionFireMode>(name.into()).expect("parse"),
+            mode
+        );
+    }
+    assert_eq!(SessionFireMode::Air.single(), Some(FireMode::Air));
+    assert_eq!(SessionFireMode::Mixed.single(), None);
+    assert_eq!(SessionFireMode::from(FireMode::Dry), SessionFireMode::Dry);
 }
 
 /// "G6 with fingerprints": G6 uses the best similarity of the label.
