@@ -31,6 +31,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - History sub-tabs (FR-HIST-001…004): History has the tabs **Sessions** and **Progress**. Progress shows the progress chart, the personal bests and the training calendar at the full width, for the sessions of the filters. The sidebar has only the filters and the session list, with one filter per row, so no filter clips its text. The browser keeps the tab in `oosst.v1.view.history.tab`.
 - Progress chart (FR-HIST-002): the x axis shows dates in the date format of the browser and not day numbers. With the grouping "Session", the points are in the order of their start time, so the line no longer goes back on a day with more sessions. The legend shows the newest value, or the value under the pointer, and no longer "--". The progress route `GET /api/v1/history/progress` has the new field `started_utc`.
 - History tables (FR-UI-009): each table of the History session page has the full width of its panel and scrolls inside the panel when it is wider. No table clips its text, for example the column "MPI X/Y mm" of the series table.
+- Shot labels in the core (FR-SHOT-015): the core function `audio::classify` labels a sound candidate live or dry from the taught dry and live fingerprints, with the similarity to each. The gun type of the equipment profile gives the fire mode of a live shot: `air` for air guns and `other`, `cartridge` for .22 and centre-fire guns.
 
 ### Fixed
 
