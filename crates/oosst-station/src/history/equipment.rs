@@ -15,15 +15,8 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// Values of `gun_type` (docs/16 §4.1).
-pub const GUN_TYPES: [&str; 6] = [
-    "air_pistol",
-    "air_rifle",
-    "pistol_22",
-    "rifle_22",
-    "pistol_cf",
-    "other",
-];
+/// Values of `gun_type` (docs/16 §4.1), from the core (A2).
+pub const GUN_TYPES: [&str; 6] = oosst_core::audio::GunType::NAMES;
 /// Top-level settings groups that the audio part holds.
 pub const AUDIO_GROUPS: [&str; 2] = ["audio", "shot"];
 

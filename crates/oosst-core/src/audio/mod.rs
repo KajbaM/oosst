@@ -1,10 +1,11 @@
 //! Audio shot detection (docs/09): level meter helpers, the onset
 //! pipeline (clock model, high-pass, envelope, noise floor, onset, features,
-//! snippets), classification gates G1–G7, the shot fingerprint and the
-//! decision timing rule. Everything here is pure (A1); the station feeds
-//! samples, host timestamps and camera context.
+//! snippets), classification gates G1–G7, the shot fingerprint, the live
+//! or dry label and the decision timing rule. Everything here is pure (A1);
+//! the station feeds samples, host timestamps and camera context.
 
 pub mod channels;
+pub mod classify;
 pub mod clock;
 pub mod context;
 pub mod dsp;
@@ -18,8 +19,11 @@ pub mod synth;
 pub mod what_if;
 
 #[cfg(test)]
+mod classify_tests;
+#[cfg(test)]
 mod corpus_tests;
 
+pub use classify::{classify, FireKind, GunType, Label, TaughtFingerprints};
 pub use clock::{AudioClock, ClockStats};
 pub use context::{DecisionTiming, DecisionTrigger, MotionParams, MotionSample};
 pub use event_record::RecordedGateInput;
