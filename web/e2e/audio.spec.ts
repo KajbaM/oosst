@@ -83,7 +83,7 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   await expect(page.getByLabel('Fire mode', { exact: true })).toHaveCount(0);
   // FR-SHOT-005: the live teach run has 2 of 5 shots, so "Save" is off.
   const live = page.getByTestId('teach-live');
-  await expect(live.getByRole('status')).toHaveText('Live shot: 2 of 5');
+  await expect(live.getByRole('status')).toHaveText('Live shot: 2 of 5 shots');
   await expect(live.getByRole('button', { name: 'Save' })).toBeDisabled();
   await expect(page.getByTestId('teach-dry')).toContainText('Taught (6 shots)');
   await expect(page.getByRole('button', { name: 'Teach dry shot' })).toBeDisabled();
@@ -92,6 +92,8 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   const gates = page.getByRole('group', { name: 'Shot gates' });
   await expect(gates.getByRole('checkbox')).toHaveCount(7);
   await expect(gates.getByLabel('Gun aims at the target', { exact: true })).toBeVisible();
+  // G6 with one taught shot rejects the other fire kind: the help says so.
+  await expect(gates).toContainText('Teach the live shot and the dry shot first.');
   for (const code of ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']) {
     await expect(gates.getByLabel(code, { exact: true })).toHaveCount(0);
   }
@@ -109,9 +111,13 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   await expect.poll(async () => (await settings()).audio.max_rise_ms).toBe(4.5);
   await expect(page.getByLabel('Audio preset')).toHaveValue('custom');
   // Out-of-range text shows its problem and is not sent.
-  await rise.fill('99');
-  await rise.blur();
-  await expect(rise).toHaveAttribute('aria-invalid', 'true');
+  // The answer of the PATCH above clears the typed texts. It can come after
+  // the station stores the value, so the fill is tried again until it stays.
+  await expect(async () => {
+    await rise.fill('99');
+    await rise.blur();
+    await expect(rise).toHaveAttribute('aria-invalid', 'true', { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   expect((await settings()).audio.max_rise_ms).toBe(4.5);
   // A preset forces its gates on and writes its bundle; standard restores the defaults.
   const recoil = page.getByLabel('Target moves after the shot (recoil)', { exact: true });
@@ -193,7 +199,6 @@ test('FR-SHOT-013 the 5 s envelope plot shows the level lines and the candidate 
       threshold_dbfs: -30,
       refractory_ms: 500,
       av_offset_ms: 0,
-      fire_mode: 'air',
     },
     sample_rate: 48000,
     level_dbfs: -60,

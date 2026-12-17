@@ -132,7 +132,7 @@ test.describe('FR-UI-009 one control style', () => {
     const row = page.locator('.history-session-actions');
     const controls = [
       row.getByRole('button', { name: 'Shot group', exact: true }),
-      row.getByLabel('Shot delay (µs)', { exact: true }),
+      row.getByLabel('Shot delay of live shots (µs)', { exact: true }),
       row.getByRole('button', { name: 'Apply delay', exact: true }),
       row.getByLabel('Export'),
       row.getByRole('button', { name: 'Delete session', exact: true }),

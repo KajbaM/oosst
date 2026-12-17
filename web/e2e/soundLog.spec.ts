@@ -181,8 +181,8 @@ test('E2E-14 neighbour shots and handling noise are rejected with reasons shown'
   injected = { neighbour: neighbour.id, handling: handling.id };
 
   await panel.scrollIntoViewIfNeeded();
-  // FR-SHOT-010: the log shows each decision with its reason, level,
-  // similarity and waveform, newest first.
+  // FR-SHOT-010: the log shows each decision with its reason, level, fire
+  // kind, similarity and waveform, newest first.
   const neighbourRow = row(panel, neighbour.id);
   await expect(neighbourRow).toHaveAttribute('data-decision', 'rejected');
   await expect(neighbourRow).toHaveAttribute('data-reason', 'relative_level');
@@ -198,6 +198,9 @@ test('E2E-14 neighbour shots and handling noise are rejected with reasons shown'
   const accepted = panel.locator('tr[data-decision="accepted"]');
   expect(await accepted.count()).toBeGreaterThanOrEqual(own);
   await expect(accepted.first()).toContainText('Accepted');
+  // FR-SHOT-015: before teaching, each shot counts as live (`shot.untaught_fire_kind`).
+  await expect(accepted.first()).toHaveAttribute('data-fire-kind', 'live');
+  await expect(accepted.first()).toContainText('Live shot');
   const times = await panel
     .locator('tbody tr')
     .evaluateAll((rows) => rows.map((item) => Number((item as HTMLElement).dataset.tUs)));
