@@ -82,10 +82,11 @@ async fn nfr_inst_007_fr_set_001_portable_mode_and_data_dir() {
     .await;
     assert_eq!(status, 200, "{body}");
     stop(child);
-    assert!(bin.join("data/settings.v1.json").is_file());
-    assert!(!config.join("settings.v1.json").exists());
+    assert!(bin.join("data/settings.v2.json").is_file());
+    assert!(!config.join("settings.v2.json").exists());
 
-    // station.data_dir in the OS settings moves the library.
+    // station.data_dir in the OS settings moves the library. A version 1
+    // file without a version 2 file is read (change `simple-shot-trigger`).
     let chosen = root.join("chosen");
     std::fs::create_dir_all(&config).expect("config folder");
     std::fs::write(

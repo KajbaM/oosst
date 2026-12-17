@@ -34,7 +34,7 @@ npm --prefix web run dev
 |---|---|---|
 | Library (SQLite) | `$XDG_DATA_HOME/oosst/oosst.db` | `OOSST_HISTORY_PATH` |
 | Station settings | `$XDG_CONFIG_HOME/oosst/station-settings.v1.json` | `OOSST_SETTINGS_PATH` |
-| App settings | `$XDG_CONFIG_HOME/oosst/settings.v1.json` | `OOSST_APP_SETTINGS_PATH` |
+| App settings | `$XDG_CONFIG_HOME/oosst/settings.v2.json` (the station reads `settings.v1.json` when `settings.v2.json` does not exist, and does not change it) | `OOSST_APP_SETTINGS_PATH` |
 | Port | 8080 | `OOSST_PORT` |
 | Tray icon | on | `OOSST_NO_TRAY=1` turns it off |
 | More allowed browser origins | the dev-server origins | `OOSST_ALLOWED_ORIGINS` (comma-separated, `docs/design/14` §9) |

@@ -877,3 +877,39 @@ fn fr_shot_004_fr_shot_007_stored_session_keeps_each_value() {
     )
     .is_empty());
 }
+
+/// FR-SHOT-005 "Stored fingerprints are converted" (design decision 6):
+/// `dry` stays, `live` takes the template of the live fire mode of the
+/// gun type, else the other live fire mode, and the rest is retired.
+#[test]
+fn fr_shot_005_stored_fingerprints_are_converted() {
+    let stored = || json!({"dry": {"shots": 5}, "air": {"shots": 6}, "cartridge": {"shots": 7}});
+    let mut air_pistol = stored();
+    let changes = migrate_fingerprints(&mut air_pistol, FireMode::Air);
+    assert_eq!(
+        air_pistol,
+        json!({"dry": {"shots": 5}, "live": {"shots": 6},
+            "retired": {"cartridge": {"shots": 7}}})
+    );
+    let pairs: Vec<_> = changes
+        .iter()
+        .map(|change| (change.old_key.as_str(), change.new_key.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![("air", "live"), ("cartridge", "retired.cartridge")]
+    );
+    let mut pistol_22 = stored();
+    migrate_fingerprints(&mut pistol_22, FireMode::Cartridge);
+    assert_eq!(pistol_22["live"], json!({"shots": 7}));
+    assert_eq!(pistol_22["retired"], json!({"air": {"shots": 6}}));
+    // Only the other live fire mode has a template: it moves.
+    let mut other = json!({"cartridge": {"shots": 7}});
+    migrate_fingerprints(&mut other, FireMode::Air);
+    assert_eq!(other, json!({"live": {"shots": 7}}));
+    // A converted document does not change again.
+    let before = air_pistol.clone();
+    assert!(migrate_fingerprints(&mut air_pistol, FireMode::Air).is_empty());
+    assert_eq!(air_pistol, before);
+    assert!(migrate_fingerprints(&mut json!({"dry": {"shots": 5}}), FireMode::Air).is_empty());
+}

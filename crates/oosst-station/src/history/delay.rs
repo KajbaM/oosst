@@ -19,20 +19,15 @@ pub fn delay_error(delay_us: i64) -> Option<String> {
 }
 
 /// The delay that the stored session used: its stored override, else the
-/// stored `shot.delay_us` of its fire mode, else 0.
+/// stored `shot.delay_us` of its fire mode, else 0. A session stored before
+/// the shot labels has one override for both fire kinds.
 fn stored_delay(connection: &Connection, id: &str, snapshot: &crate::Snapshot) -> i64 {
-    if let Some(delay) = snapshot.shot_delay_us {
-        return delay;
+    if let Some(delays) = snapshot.stored_shot_delays() {
+        return delays.live;
     }
-    let settings: Option<oosst_core::settings::Settings> = connection
-        .query_row(
-            "SELECT settings_json FROM session WHERE id=?1",
-            [id],
-            |row| row.get::<_, Option<String>>(0),
-        )
+    let settings = super::stored_session_settings(connection, id)
         .ok()
-        .flatten()
-        .and_then(|text| crate::app_settings::stored_settings("session settings", &text));
+        .flatten();
     // A `mixed` session has a delay for each fire kind; this route moves
     // all audio shots, so it starts from the live delay.
     match (settings, snapshot.fire_mode) {

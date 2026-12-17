@@ -43,7 +43,7 @@ use std::path::Path;
 /// `PRAGMA application_id` = "OOST" (docs/16 §1.6).
 pub const APPLICATION_ID: u32 = 0x4F4F_5354;
 /// Schema version written by this build.
-pub const LATEST_VERSION: u32 = 10;
+pub const LATEST_VERSION: u32 = 11;
 
 /// Version 1, as the first station release created it. Never change it:
 /// fixture databases of that release depend on it (NFR-DATA-001).
@@ -266,6 +266,7 @@ pub(super) fn migrate_to(
             10 => transaction
                 .execute_batch(V10_TARGET_DEFINITION)
                 .map_err(error)?,
+            11 => to_v11(&transaction)?,
             _ => return Err(format!("No migration to schema version {version}")),
         }
         transaction
@@ -280,6 +281,72 @@ pub(super) fn migrate_to(
                 .map_err(error)?;
         }
         transaction.commit().map_err(error)?;
+    }
+    Ok(())
+}
+
+/// Adds the column `shot.fire_mode` of version 11 when it is missing. The
+/// step to version 2 adds it first, because the row writer of this build
+/// fills the shot rows there.
+fn add_shot_fire_mode(transaction: &Transaction<'_>) -> Result<(), String> {
+    let present: i64 = transaction
+        .query_row(
+            "SELECT count(*) FROM pragma_table_info('shot') WHERE name='fire_mode'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    if present == 0 {
+        transaction
+            .execute_batch("ALTER TABLE shot ADD COLUMN fire_mode TEXT;")
+            .map_err(error)?;
+    }
+    Ok(())
+}
+
+/// Version 11 (change `simple-shot-trigger`, A12): the column
+/// `shot.fire_mode` (NULL reads as the session fire mode, FR-SHOT-015) and
+/// the fingerprints of each equipment profile by fire kind (FR-SHOT-005,
+/// core `migrate_fingerprints`). The station logs each moved and each
+/// retired template (A10).
+fn to_v11(transaction: &Transaction<'_>) -> Result<(), String> {
+    add_shot_fire_mode(transaction)?;
+    let profiles: Vec<(String, String, String)> = transaction
+        .prepare("SELECT id,gun_type,fingerprints_json FROM equipment_profile ORDER BY id")
+        .map_err(error)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)?;
+    for (id, gun_type, text) in profiles {
+        let mut prints: Value = match serde_json::from_str(&text) {
+            Ok(prints) => prints,
+            Err(err) => {
+                tracing::warn!(profile = %id, error = %err, "shot fingerprints not converted");
+                continue;
+            }
+        };
+        let gun = oosst_core::audio::GunType::parse(&gun_type);
+        let live = oosst_core::audio::GunType::live_fire_mode_of(gun);
+        let changes = oosst_core::settings::migrate_fingerprints(&mut prints, live);
+        if changes.is_empty() {
+            continue;
+        }
+        for change in &changes {
+            if change.new_key == "live" {
+                tracing::info!(profile = %id, old_key = %change.old_key, new_key = %change.new_key,
+                    "moved a shot fingerprint");
+            } else {
+                tracing::info!(profile = %id, old_key = %change.old_key, new_key = %change.new_key,
+                    "retired a shot fingerprint: it is kept and not used");
+            }
+        }
+        transaction
+            .execute(
+                "UPDATE equipment_profile SET fingerprints_json=?1 WHERE id=?2",
+                params![prints.to_string(), id],
+            )
+            .map_err(error)?;
     }
     Ok(())
 }
@@ -421,6 +488,8 @@ fn to_v2(transaction: &Transaction<'_>) -> Result<(), String> {
         .map_err(error)?
         .collect::<Result<_, _>>()
         .map_err(error)?;
+    // The row writer of this build writes `shot.fire_mode` of version 11.
+    add_shot_fire_mode(transaction)?;
     for (id, text) in sessions {
         let snapshot: crate::Snapshot = serde_json::from_str(&text).map_err(error)?;
         super::rows::sync(

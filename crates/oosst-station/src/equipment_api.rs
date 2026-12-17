@@ -215,18 +215,34 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
         serde_json::from_value(row["camera"].clone()).map_err(|error| error.to_string())?;
     let mut layer = row["detection"].clone();
     merge_patch(&mut layer, &row["audio"]);
+    let gun_type = row["gun_type"]
+        .as_str()
+        .and_then(oosst_core::audio::GunType::parse);
+    // Design decision 6: the former shot keys of the layer take the gate
+    // set of the newest session with this profile.
+    let source_fire_mode = match state.history.clone() {
+        Some(history) => {
+            let profile = id.to_owned();
+            tokio::task::spawn_blocking(move || history.newest_fire_mode(Some(&profile)))
+                .await
+                .map_err(|error| error.to_string())??
+        }
+        None => None,
+    };
+    let context = oosst_core::settings::MigrateContext {
+        source_fire_mode: source_fire_mode.unwrap_or(oosst_core::audio::FireMode::Dry),
+        live_fire_mode: oosst_core::audio::GunType::live_fire_mode_of(gun_type),
+        keep_defaults: false,
+    };
     let settings = state
         .app_settings
-        .set_equipment_layer(layer)
+        .set_equipment_layer(layer, context)
         .map_err(|error| format!("Equipment profile {id}: {error}"))?;
     publish(state, settings).await;
     // The profile is current in memory also when the settings file save
     // fails, so its fingerprints apply in both cases.
     let selected = state.camera_settings.set_equipment(id, camera);
     // The gun type gives the fire mode of live shots (FR-PRO-002).
-    let gun_type = row["gun_type"]
-        .as_str()
-        .and_then(oosst_core::audio::GunType::parse);
     state
         .audio
         .set_live_fire_mode(oosst_core::audio::GunType::live_fire_mode_of(gun_type));
@@ -290,6 +306,13 @@ pub async fn apply_camera(state: &AppState) {
 /// FR-CAP-007 stay in use. The settings file keeps them.
 pub async fn start(state: &AppState) -> Result<(), String> {
     let Some(history) = state.history.clone() else {
+        state
+            .app_settings
+            .convert_v1(oosst_core::settings::MigrateContext {
+                source_fire_mode: oosst_core::audio::FireMode::Dry,
+                live_fire_mode: oosst_core::audio::FireMode::Air,
+                keep_defaults: false,
+            });
         return Ok(());
     };
     let selected = state.camera_settings.snapshot().selected_equipment_id;
@@ -309,6 +332,23 @@ pub async fn start(state: &AppState) -> Result<(), String> {
     })
     .await
     .map_err(|error| error.to_string())??;
+    // Design decision 6: a version 1 settings file takes the gate set of
+    // the newest session and the live delay of the current profile.
+    let newest = Arc::clone(&history);
+    let source_fire_mode = tokio::task::spawn_blocking(move || newest.newest_fire_mode(None))
+        .await
+        .map_err(|error| error.to_string())??;
+    let gun_type = row
+        .as_ref()
+        .and_then(|row| row["gun_type"].as_str())
+        .and_then(oosst_core::audio::GunType::parse);
+    state
+        .app_settings
+        .convert_v1(oosst_core::settings::MigrateContext {
+            source_fire_mode: source_fire_mode.unwrap_or(oosst_core::audio::FireMode::Dry),
+            live_fire_mode: oosst_core::audio::GunType::live_fire_mode_of(gun_type),
+            keep_defaults: false,
+        });
     let Some(mut row) = row else {
         return Ok(());
     };
@@ -400,7 +440,9 @@ pub async fn patch_settings(
         ..EquipmentPatch::default()
     };
     if let Err(error) = history.writer().equipment_update(id, patch).await {
-        let previous = app_store.set_equipment_layer((*old).clone())?;
+        // The old layer has no former shot keys: the context changes nothing.
+        let previous =
+            app_store.set_equipment_layer((*old).clone(), crate::app_settings::PROVISIONAL)?;
         publish(state, previous).await;
         return Err(fail(error));
     }

@@ -14,14 +14,32 @@
 //! at `/api/v1/settings`; this store is exposed at `/api/v1/settings/app`.
 
 use arc_swap::ArcSwap;
-use oosst_core::settings::{Settings, SettingsError};
+use oosst_core::audio::FireMode;
+use oosst_core::settings::{MigrateContext, Settings, SettingsError, ShotKeyChange};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// On-disk schema id (A12).
-const FILE_SCHEMA: &str = "oosst.settings.v1";
+/// On-disk schema id (A12). Version 2 has one shot gate set and a delay
+/// for each fire kind (change `simple-shot-trigger`).
+const FILE_SCHEMA: &str = "oosst.settings.v2";
+/// The former schema id: the station reads it and converts the shot keys.
+const FILE_SCHEMA_V1: &str = "oosst.settings.v1";
+/// The file name of the app settings in the settings folder.
+const FILE_NAME: &str = "settings.v2.json";
+/// The file name of a version 1 file. The station reads it when no
+/// version 2 file exists and does not change it, so an older station can
+/// still use it (rollback).
+const FILE_NAME_V1: &str = "settings.v1.json";
+/// The context of the first conversion of a version 1 file, before the
+/// library is open: the defaults of design decision 6. Also the context
+/// for a layer that has no former shot keys, which does not change.
+pub(crate) const PROVISIONAL: MigrateContext = MigrateContext {
+    source_fire_mode: FireMode::Dry,
+    live_fire_mode: FireMode::Air,
+    keep_defaults: false,
+};
 
 #[derive(Serialize, Deserialize)]
 struct SettingsFile {
@@ -41,34 +59,90 @@ pub struct AppSettingsStore {
     write: Mutex<()>,
     /// Why the saved file could not be used, shown to the user (A10).
     load_error: Option<String>,
+    /// The settings of a version 1 file, until [`Self::convert_v1`]
+    /// converts them with the context of the library.
+    v1_settings: Mutex<Option<Value>>,
+    /// Where the next save keeps a copy of the version 1 file, when the
+    /// version 2 file replaces it (the `OOSST_APP_SETTINGS_PATH` file).
+    v1_copy: Mutex<Option<PathBuf>>,
+}
+
+/// A parsed settings file.
+enum Parsed {
+    Current(Box<Settings>),
+    /// A version 1 file: its settings document, after the removal of the
+    /// retired keys.
+    V1(Value),
 }
 
 impl AppSettingsStore {
-    /// Loads `settings.v1.json` of the settings folder `config_dir`, or the
-    /// `OOSST_APP_SETTINGS_PATH` override.
+    /// Loads `settings.v2.json` of the settings folder `config_dir`, else
+    /// its `settings.v1.json`, or the `OOSST_APP_SETTINGS_PATH` override.
     pub fn load_in(config_dir: &std::path::Path) -> Self {
-        Self::load_from(default_path(config_dir))
+        let fallback = std::env::var_os("OOSST_APP_SETTINGS_PATH")
+            .is_none()
+            .then(|| config_dir.join(FILE_NAME_V1));
+        Self::load_with_fallback(default_path(config_dir), fallback)
     }
 
     /// Loads `path`. A missing file gives defaults; an unreadable or invalid
     /// file gives defaults plus a visible `load_error`, and the file is left
     /// untouched until the user saves a valid change.
+    #[cfg(test)]
     pub fn load_from(path: PathBuf) -> Self {
-        let (settings, load_error) = match std::fs::read_to_string(&path) {
+        Self::load_with_fallback(path, None)
+    }
+
+    /// Loads `path`, else the version 1 file `fallback` when `path` does
+    /// not exist. A version 1 file gets a first conversion of its shot
+    /// keys with the defaults; [`Self::convert_v1`] converts it again with
+    /// the context of the library.
+    fn load_with_fallback(path: PathBuf, fallback: Option<PathBuf>) -> Self {
+        let mut source = path.clone();
+        let mut read = std::fs::read_to_string(&path);
+        if let (Err(error), Some(fallback)) = (&read, fallback) {
+            if error.kind() == std::io::ErrorKind::NotFound && fallback.is_file() {
+                read = std::fs::read_to_string(&fallback);
+                source = fallback;
+            }
+        }
+        let mut v1_settings = None;
+        let mut v1_copy = None;
+        let (settings, load_error) = match read {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 (Settings::default(), None)
             }
             Err(error) => (
                 Settings::default(),
-                Some(format!("{}: {error}", path.display())),
+                Some(format!("{}: {error}", source.display())),
             ),
             Ok(text) => match parse(&text) {
-                Ok(settings) => (settings, None),
+                Ok(Parsed::Current(settings)) => (*settings, None),
+                Ok(Parsed::V1(document)) => {
+                    let mut first = document.clone();
+                    oosst_core::settings::migrate_shot(&mut first, PROVISIONAL);
+                    match Settings::default().apply_patch(&first) {
+                        Ok(settings) => {
+                            v1_settings = Some(document);
+                            if source == path {
+                                v1_copy = Some(path.with_extension("v1.json"));
+                            }
+                            (settings, None)
+                        }
+                        Err(error) => {
+                            tracing::warn!(path = %source.display(), %error, "ignoring invalid settings file");
+                            (
+                                Settings::default(),
+                                Some(format!("{}: {error}", source.display())),
+                            )
+                        }
+                    }
+                }
                 Err(error) => {
-                    tracing::warn!(path = %path.display(), %error, "ignoring invalid settings file");
+                    tracing::warn!(path = %source.display(), %error, "ignoring invalid settings file");
                     (
                         Settings::default(),
-                        Some(format!("{}: {error}", path.display())),
+                        Some(format!("{}: {error}", source.display())),
                     )
                 }
             },
@@ -80,6 +154,42 @@ impl AppSettingsStore {
             current: ArcSwap::from_pointee(settings),
             write: Mutex::new(()),
             load_error,
+            v1_settings: Mutex::new(v1_settings),
+            v1_copy: Mutex::new(v1_copy),
+        }
+    }
+
+    /// Converts the shot keys of a loaded version 1 file with `context`
+    /// (design decision 6: the newest session and the current equipment
+    /// profile) and logs each converted key (A10). The file does not
+    /// change until the next save, which writes version 2. Without a
+    /// version 1 file nothing changes.
+    pub fn convert_v1(&self, context: MigrateContext) {
+        let Some(mut document) = self
+            .v1_settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        else {
+            return;
+        };
+        let _guard = self
+            .write
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        migrate_shot_logged("settings file", &mut document, context);
+        let converted = Settings::default().apply_patch(&document).and_then(|base| {
+            let current = base.apply_patch(&self.equipment.load())?;
+            Ok((base, current))
+        });
+        match converted {
+            Ok((base, current)) => {
+                self.base.store(Arc::new(base));
+                self.current.store(Arc::new(current));
+            }
+            Err(error) => {
+                tracing::warn!(%error, "settings file conversion refused; the defaults of the conversion apply");
+            }
         }
     }
 
@@ -119,6 +229,8 @@ impl AppSettingsStore {
         let base = self.base.load().apply_patch(app)?;
         let layer = layer.map_or_else(|| self.equipment.load_full(), Arc::new);
         let next = Arc::new(base.apply_patch(&layer)?);
+        self.keep_v1_copy()
+            .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
         write_atomically(&self.path, &base)
             .map_err(|error| SettingsError(vec![format!("saving settings: {error}")]))?;
         self.base.store(Arc::new(base));
@@ -127,14 +239,36 @@ impl AppSettingsStore {
         Ok(next)
     }
 
-    /// Replaces the equipment layer (FR-PRO-002). Returns the effective
-    /// settings. Nothing changes when the layer is not valid.
-    pub fn set_equipment_layer(&self, layer: Value) -> Result<Arc<Settings>, SettingsError> {
+    /// Before the first version 2 write over a version 1 file, keeps a
+    /// copy of the version 1 file for a rollback (A12).
+    fn keep_v1_copy(&self) -> Result<(), String> {
+        let mut copy = self
+            .v1_copy
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(target) = copy.as_ref() {
+            std::fs::copy(&self.path, target).map_err(|error| error.to_string())?;
+            tracing::info!(copy = %target.display(), "kept a copy of the version 1 settings file");
+            *copy = None;
+        }
+        Ok(())
+    }
+
+    /// Replaces the equipment layer (FR-PRO-002). The former shot keys of
+    /// the layer are converted with `context` and logged (design decision
+    /// 6). Returns the effective settings. Nothing changes when the layer
+    /// is not valid.
+    pub fn set_equipment_layer(
+        &self,
+        layer: Value,
+        context: MigrateContext,
+    ) -> Result<Arc<Settings>, SettingsError> {
         let _guard = self
             .write
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut layer = layer;
+        migrate_shot_logged("equipment layer", &mut layer, context);
         log_retired("equipment layer", &mut layer);
         let next = Arc::new(self.base.load().apply_patch(&layer)?);
         self.equipment.store(Arc::new(layer));
@@ -164,11 +298,43 @@ pub(crate) fn log_retired(source: &str, document: &mut Value) {
     log_migrated_values(source, document);
 }
 
+/// Converts the former shot keys of a settings document or merge patch
+/// with `context` (core `migrate_shot`, design decision 6) and logs each
+/// converted key with the old and the new value (A10).
+pub(crate) fn migrate_shot_logged(source: &str, document: &mut Value, context: MigrateContext) {
+    let changes = oosst_core::settings::migrate_shot(document, context);
+    log_shot_changes(source, &changes);
+}
+
+fn log_shot_changes(source: &str, changes: &[ShotKeyChange]) {
+    for change in changes {
+        let new_key = change.new_key.as_deref().unwrap_or("none");
+        let new = change
+            .new
+            .as_ref()
+            .map_or_else(|| "not used".to_owned(), Value::to_string);
+        tracing::info!(
+            source,
+            old_key = %change.old_key,
+            old = %change.old,
+            new_key,
+            new = %new,
+            "converted a shot setting"
+        );
+    }
+}
+
 /// Parses a stored complete settings document, for example the snapshot
-/// `session.settings_json`, after the migration of [`log_retired`] (A12).
-/// Returns `None` when the text is not a valid settings document.
-pub(crate) fn stored_settings(source: &str, text: &str) -> Option<Settings> {
+/// `session.settings_json`, after the conversion of its former shot keys
+/// with `context` and the migration of [`log_retired`] (A12). Returns
+/// `None` when the text is not a valid settings document.
+pub(crate) fn stored_settings(
+    source: &str,
+    text: &str,
+    context: MigrateContext,
+) -> Option<Settings> {
     let mut document: Value = serde_json::from_str(text).ok()?;
+    migrate_shot_logged(source, &mut document, context);
     log_retired(source, &mut document);
     serde_json::from_value(document).ok()
 }
@@ -193,20 +359,22 @@ fn log_migrated_values(source: &str, document: &Value) {
     }
 }
 
-fn parse(text: &str) -> Result<Settings, String> {
+fn parse(text: &str) -> Result<Parsed, String> {
     let mut file: SettingsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
     log_retired("settings file", &mut file.settings);
-    if file.schema != FILE_SCHEMA {
-        return Err(format!(
-            "unsupported settings schema `{}` (expected `{FILE_SCHEMA}`)",
-            file.schema
-        ));
+    match file.schema.as_str() {
+        // A stored document is a patch over the defaults, so keys added in
+        // a newer schema version get their defaults (forward-compatible
+        // reads).
+        FILE_SCHEMA => Settings::default()
+            .apply_patch(&file.settings)
+            .map(|settings| Parsed::Current(Box::new(settings)))
+            .map_err(|e| e.to_string()),
+        FILE_SCHEMA_V1 => Ok(Parsed::V1(file.settings)),
+        other => Err(format!(
+            "unsupported settings schema `{other}` (expected `{FILE_SCHEMA}`)"
+        )),
     }
-    // A stored document is a patch over the defaults, so keys added in a
-    // newer schema version get their defaults (forward-compatible reads).
-    Settings::default()
-        .apply_patch(&file.settings)
-        .map_err(|e| e.to_string())
 }
 
 fn write_atomically(path: &Path, settings: &Settings) -> Result<(), String> {
@@ -227,7 +395,7 @@ fn default_path(config_dir: &std::path::Path) -> PathBuf {
     if let Some(path) = std::env::var_os("OOSST_APP_SETTINGS_PATH") {
         return PathBuf::from(path);
     }
-    config_dir.join("settings.v1.json")
+    config_dir.join(FILE_NAME)
 }
 
 #[cfg(test)]
@@ -278,6 +446,7 @@ mod tests {
         let effective = store
             .set_equipment_layer(
                 json!({"shot": {"velocity_lead_ms": 5.0}, "d1": {"threshold": 70}}),
+                PROVISIONAL,
             )
             .unwrap();
         assert_eq!(effective.d1.threshold, 70);
@@ -330,6 +499,9 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let store = tracing::subscriber::with_default(subscriber, || {
+            // Another test thread can cache a callsite as not used while
+            // this subscriber starts. Compute the cache again (A10 checks).
+            tracing::callsite::rebuild_interest_cache();
             AppSettingsStore::load_from(path.clone())
         });
         assert!(store.load_error().is_none(), "{:?}", store.load_error());
@@ -381,6 +553,9 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let store = tracing::subscriber::with_default(subscriber, || {
+            // Another test thread can cache a callsite as not used while
+            // this subscriber starts. Compute the cache again (A10 checks).
+            tracing::callsite::rebuild_interest_cache();
             AppSettingsStore::load_from(path.clone())
         });
         assert!(store.load_error().is_none(), "{:?}", store.load_error());
@@ -420,10 +595,13 @@ mod tests {
         );
         // The equipment layer migrates the same way.
         let effective = store
-            .set_equipment_layer(json!({
+            .set_equipment_layer(
+                json!({
                 "d4": {"enabled": false},
                 "detector": {"primary": "D4", "consensus_set": ["D3", "D4"]}
-            }))
+                }),
+                PROVISIONAL,
+            )
             .unwrap();
         assert_eq!(effective.detector.primary, current.detector.primary);
         assert_eq!(
@@ -453,7 +631,7 @@ mod tests {
         stored["trace"]["gap_break_ms"] = json!(80);
         let text = stored.to_string();
         assert!(serde_json::from_str::<Settings>(&text).is_err());
-        let settings = stored_settings("test", &text).expect("parses");
+        let settings = stored_settings("test", &text, PROVISIONAL).expect("parses");
         assert_eq!(
             settings.trace.gap_break_ms,
             oosst_core::settings::AutoOr::Value(80)
@@ -462,7 +640,7 @@ mod tests {
             settings.detector.primary,
             oosst_core::settings::DetectorSettings::default().primary
         );
-        assert!(stored_settings("test", "{not json").is_none());
+        assert!(stored_settings("test", "{not json", PROVISIONAL).is_none());
     }
 
     /// The equipment layer overrides the app layer, and the file keeps
@@ -473,7 +651,7 @@ mod tests {
         let store = AppSettingsStore::load_from(path.clone());
         store.patch(&json!({"d1": {"threshold": 90}})).unwrap();
         let effective = store
-            .set_equipment_layer(json!({"d1": {"threshold": 70}}))
+            .set_equipment_layer(json!({"d1": {"threshold": 70}}), PROVISIONAL)
             .unwrap();
         assert_eq!(effective.d1.threshold, 70);
         let effective = store
@@ -484,11 +662,11 @@ mod tests {
             (70, 0.7)
         );
         assert!(store
-            .set_equipment_layer(json!({"d1": {"threshold": 999}}))
+            .set_equipment_layer(json!({"d1": {"threshold": 999}}), PROVISIONAL)
             .is_err());
         assert_eq!(store.current().d1.threshold, 70);
         assert_eq!(AppSettingsStore::load_from(path).current().d1.threshold, 90);
-        store.set_equipment_layer(json!({})).unwrap();
+        store.set_equipment_layer(json!({}), PROVISIONAL).unwrap();
         assert_eq!(store.current().d1.threshold, 90);
     }
 
@@ -529,5 +707,148 @@ mod tests {
         let store = AppSettingsStore::load_from(path);
         assert_eq!(store.current().d1.threshold, 90);
         assert_eq!(store.current().d2, Settings::default().d2);
+    }
+
+    /// The lines of `capture` that contain `text`.
+    fn logged(capture: &LogCapture, text: &str) -> Vec<String> {
+        String::from_utf8(capture.0.lock().unwrap().clone())
+            .unwrap()
+            .lines()
+            .filter(|line| line.contains(text))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// A version 1 file of the 0.8.5 release with the former shot keys.
+    fn v1_file() -> String {
+        let set = |g5: bool, g7: bool| json!({"G1": true, "G2": true, "G3": true, "G4": true, "G5": g5, "G6": true, "G7": g7});
+        json!({"schema": FILE_SCHEMA_V1, "settings": {
+            "kf": {"q": 30.0},
+            "shot": {
+                "gates": {"dry": set(true, false), "air": set(false, false),
+                    "cartridge": set(true, false)},
+                "delay_us": {"dry": 1000, "air": 2000, "cartridge": 5000}
+            }
+        }})
+        .to_string()
+    }
+
+    /// FR-SHOT-004 "Stored gate settings are converted" and FR-SHOT-007
+    /// "Stored delays are converted" (design decision 6, A10, A12): a
+    /// version 1 file loads, the conversion takes the context of the
+    /// library, the station logs each converted key, and the next save
+    /// writes version 2 after it keeps a copy of the version 1 file.
+    #[test]
+    fn fr_shot_004_fr_shot_007_version_1_file_is_converted() {
+        let path = temp_path("app.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, v1_file()).unwrap();
+        let capture = LogCapture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let store = tracing::subscriber::with_default(subscriber, || {
+            // Another test thread can cache a callsite as not used while
+            // this subscriber starts. Compute the cache again (A10 checks).
+            tracing::callsite::rebuild_interest_cache();
+            let store = AppSettingsStore::load_from(path.clone());
+            // The newest session is `air`; the profile is a `pistol_22`.
+            store.convert_v1(MigrateContext {
+                source_fire_mode: FireMode::Air,
+                live_fire_mode: FireMode::Cartridge,
+                keep_defaults: false,
+            });
+            store
+        });
+        assert!(store.load_error().is_none(), "{:?}", store.load_error());
+        let shot = serde_json::to_value(&store.current().shot).unwrap();
+        assert_eq!(shot["gates"]["aiming"], true);
+        assert_eq!(shot["gates"]["relative_level"], false, "kept");
+        assert_eq!(shot["gates"]["fingerprint"], false, "new default");
+        assert_eq!(shot["gates"]["recoil"], false, "from the cartridge set");
+        assert_eq!(shot["delay_us"], json!({"dry": 1000, "live": 5000}));
+        assert_eq!(store.current().kf.q, 30.0);
+        let lines = logged(&capture, "converted a shot setting");
+        // 21 gates and the delays `air` and `cartridge`: `dry` keeps its key.
+        assert_eq!(lines.len(), 23, "{lines:#?}");
+        let g5 = lines
+            .iter()
+            .find(|line| line.contains("shot.gates.air.G5"))
+            .expect("G5 logged");
+        assert!(
+            g5.contains("shot.gates.relative_level") && g5.contains("false"),
+            "{g5}"
+        );
+        // The file does not change until the next save.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), v1_file());
+        store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["schema"], "oosst.settings.v2");
+        assert_eq!(saved["settings"]["shot"]["gates"]["relative_level"], false);
+        assert!(saved["settings"]["shot"]["gates"].get("air").is_none());
+        let copy = path.with_extension("v1.json");
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), v1_file());
+        // A second save keeps the copy as it is.
+        store.patch(&json!({"kf": {"q": 41.0}})).unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), v1_file());
+        // The station reads the version 2 file again.
+        let again = AppSettingsStore::load_from(path.clone());
+        assert_eq!(again.current().kf.q, 41.0);
+    }
+
+    /// In the settings folder the station reads `settings.v1.json` when
+    /// `settings.v2.json` does not exist, and writes `settings.v2.json`.
+    /// The version 1 file stays for a rollback (A12).
+    #[test]
+    fn fr_shot_004_settings_folder_keeps_the_version_1_file() {
+        let folder = temp_path("folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        let v1 = folder.join(FILE_NAME_V1);
+        std::fs::write(&v1, v1_file()).unwrap();
+        let store = AppSettingsStore::load_with_fallback(folder.join(FILE_NAME), Some(v1.clone()));
+        store.convert_v1(PROVISIONAL);
+        assert_eq!(store.current().kf.q, 30.0);
+        let shot = serde_json::to_value(&store.current().shot).unwrap();
+        assert_eq!(shot["gates"]["relative_level"], true, "the dry set");
+        assert_eq!(shot["delay_us"], json!({"dry": 1000, "live": 2000}));
+        store.patch(&json!({"kf": {"q": 40.0}})).unwrap();
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(folder.join(FILE_NAME)).unwrap())
+                .unwrap();
+        assert_eq!(saved["schema"], "oosst.settings.v2");
+        assert_eq!(std::fs::read_to_string(&v1).unwrap(), v1_file());
+        assert!(!folder.join("settings.v2.v1.json").exists());
+        // An older station refuses version 2.
+        let text = std::fs::read_to_string(folder.join(FILE_NAME)).unwrap();
+        let unknown = text.replace("oosst.settings.v2", "oosst.settings.v3");
+        assert!(parse(&unknown)
+            .err()
+            .is_some_and(|error| error.contains("unsupported settings schema")));
+    }
+
+    /// FR-SHOT-004 (design decision 6): an equipment layer with the former
+    /// keys takes the gate set of the newest session with the profile.
+    #[test]
+    fn fr_shot_004_equipment_layer_is_converted() {
+        let store = AppSettingsStore::load_from(temp_path("layer.json"));
+        let layer = json!({"shot": {"gates": {"air": {"G5": false}, "dry": {"G4": false}}}});
+        let current = store
+            .set_equipment_layer(
+                layer,
+                MigrateContext {
+                    source_fire_mode: FireMode::Air,
+                    live_fire_mode: FireMode::Air,
+                    keep_defaults: false,
+                },
+            )
+            .expect("layer");
+        assert!(!current.shot.gates.relative_level);
+        assert!(current.shot.gates.aiming);
+        assert_eq!(
+            *store.equipment_layer(),
+            json!({"shot": {"gates": {"relative_level": false}}})
+        );
     }
 }

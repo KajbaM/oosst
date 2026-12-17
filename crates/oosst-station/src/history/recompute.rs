@@ -149,15 +149,7 @@ pub(super) fn rederive_positions(
     if samples.is_empty() {
         return Ok(None);
     }
-    let settings: oosst_core::settings::Settings = transaction
-        .query_row(
-            "SELECT settings_json FROM session WHERE id=?1",
-            [id],
-            |row| row.get::<_, Option<String>>(0),
-        )
-        .map_err(error)?
-        .and_then(|text| crate::app_settings::stored_settings("session settings", &text))
-        .unwrap_or_default();
+    let settings = super::stored_session_settings(transaction, id)?.unwrap_or_default();
     let limits = InterpolationLimits::resolve(&settings.trace, frame_period_us(&samples))
         .map_err(|e| format!("{e:?}"))?;
     let mut moved = Vec::new();

@@ -207,3 +207,72 @@ fn migrate_delays(
         });
     }
 }
+
+/// One moved or retired fingerprint of [`migrate_fingerprints`], for the
+/// log (A10).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FingerprintKeyChange {
+    /// The former key, for example `air`.
+    pub old_key: String,
+    /// The new key: `live`, or `retired.<fire_mode>` for a template that
+    /// is kept and not used.
+    pub new_key: String,
+}
+
+/// Converts the former fingerprints of one equipment profile
+/// (`fingerprints_json`: one template per fire mode `dry`, `air`,
+/// `cartridge`) to one template per fire kind (FR-SHOT-005, design
+/// decision 6), in place:
+///
+/// - `dry` keeps its template.
+/// - `live` takes the template of `live_fire_mode` (the fire mode of the
+///   gun type of the profile), else the template of the other live fire
+///   mode.
+/// - A template that does not move goes to `retired.<fire_mode>`. It is
+///   kept and not used.
+///
+/// A document that has `live` already keeps it and retires the former live
+/// templates. A document without `air` and `cartridge` does not change.
+pub fn migrate_fingerprints(
+    document: &mut Value,
+    live_fire_mode: FireMode,
+) -> Vec<FingerprintKeyChange> {
+    let mut changes = Vec::new();
+    let Some(prints) = document.as_object_mut() else {
+        return changes;
+    };
+    let first = match live_fire_mode {
+        FireMode::Cartridge => FireMode::Cartridge,
+        FireMode::Air | FireMode::Dry => FireMode::Air,
+    };
+    let second = if first == FireMode::Air {
+        FireMode::Cartridge
+    } else {
+        FireMode::Air
+    };
+    for mode in [first, second] {
+        let Some(print) = prints.remove(mode.as_str()) else {
+            continue;
+        };
+        let old_key = mode.as_str().to_owned();
+        if prints.contains_key("live") {
+            let retired = prints
+                .entry("retired")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(retired) = retired.as_object_mut() {
+                retired.insert(old_key.clone(), print);
+            }
+            changes.push(FingerprintKeyChange {
+                new_key: format!("retired.{old_key}"),
+                old_key,
+            });
+        } else {
+            prints.insert("live".to_owned(), print);
+            changes.push(FingerprintKeyChange {
+                old_key,
+                new_key: "live".to_owned(),
+            });
+        }
+    }
+    changes
+}

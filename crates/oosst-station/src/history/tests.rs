@@ -2072,3 +2072,118 @@ async fn fr_net_010_stored_snapshot_keeps_the_shot_revision() {
     drop(reopened);
     cleanup(&path);
 }
+
+/// FR-SHOT-005 "Stored fingerprints are converted", FR-SHOT-015, A12: the
+/// migration to version 11 adds `shot.fire_mode` and converts the
+/// fingerprints of each equipment profile with the live fire mode of its
+/// gun type. A retired template is kept.
+#[test]
+fn fr_shot_005_version_11_converts_the_fingerprints() {
+    let path = temp_path("fingerprint-migrate");
+    let mut c = Connection::open(&path).expect("v10");
+    schema::migrate_to(&mut c, &path, 0, 10).expect("v10");
+    for (id, gun) in [("p1", "air_pistol"), ("p2", "pistol_22")] {
+        c.execute(
+            "INSERT INTO equipment_profile(id,name,gun_type,fingerprints_json,created_utc,updated_utc)
+             VALUES(?1,'Pistol',?2,?3,'2026-12-01T00:00:00Z','2026-12-01T00:00:00Z')",
+            params![
+                id,
+                gun,
+                r#"{"dry":{"shots":5},"air":{"shots":6},"cartridge":{"shots":7}}"#
+            ],
+        )
+        .expect("profile");
+    }
+    drop(c);
+    let (_store, _writer) = HistoryStore::open(path.clone()).expect("migrated");
+    let c = Connection::open(&path).expect("v11");
+    let prints = |id: &str| -> Value {
+        let text: String = c
+            .query_row(
+                "SELECT fingerprints_json FROM equipment_profile WHERE id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .expect("row");
+        serde_json::from_str(&text).expect("json")
+    };
+    assert_eq!(
+        prints("p1"),
+        json!({"dry": {"shots": 5}, "live": {"shots": 6},
+            "retired": {"cartridge": {"shots": 7}}})
+    );
+    assert_eq!(prints("p2")["live"], json!({"shots": 7}));
+    assert_eq!(prints("p2")["retired"], json!({"air": {"shots": 6}}));
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM pragma_table_info('shot') WHERE name='fire_mode'"
+        ),
+        1
+    );
+    drop(c);
+    cleanup(&path);
+}
+
+/// FR-SHOT-015 "Labels in History and older sessions": a shot of a
+/// session stored before the shot labels reads with the session fire
+/// mode; a shot with its own fire mode keeps it and stores it.
+#[tokio::test]
+async fn fr_shot_015_older_session_shots_read_with_the_session_fire_mode() {
+    let path = temp_path("older-labels");
+    let (store, writer) = HistoryStore::open(path.clone()).expect("database");
+    let mut state = snapshot("older", "ended", vec![legacy_shot(1, 1_000_000, 0.0, 100)]);
+    state.fire_mode = Some(oosst_core::audio::SessionFireMode::Air);
+    writer.save(state, Vec::new()).await.expect("saved");
+    let mut labelled = snapshot(
+        "labelled",
+        "ended",
+        vec![ShotView {
+            fire_mode: Some(oosst_core::audio::FireMode::Dry),
+            ..legacy_shot(1, 1_000_000, 0.0, 100)
+        }],
+    );
+    labelled.fire_mode = Some(oosst_core::audio::SessionFireMode::Dry);
+    writer.save(labelled, Vec::new()).await.expect("saved");
+    let detail = store.session("older").expect("detail").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][0]["fire_mode"], "air");
+    let detail = store.session("labelled").expect("detail").expect("session");
+    assert_eq!(detail["snapshot"]["shots"][0]["fire_mode"], "dry");
+    let c = Connection::open(&path).expect("open");
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM shot WHERE fire_mode='dry'"),
+        1
+    );
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM shot WHERE fire_mode IS NULL"),
+        1
+    );
+    drop(c);
+    drop(writer);
+    drop(store);
+    cleanup(&path);
+}
+
+/// FR-PAR-014 "Older session with one delay": the one stored delay of a
+/// session stored before this change applies to both fire kinds.
+#[test]
+fn fr_par_014_older_session_delay_applies_to_both_fire_kinds() {
+    let mut older = snapshot("delay", "ended", Vec::new());
+    older.shot_delay_us = Some(1000);
+    assert_eq!(
+        older.stored_shot_delays(),
+        Some(crate::session_actor::view::ShotDelays {
+            dry: 1000,
+            live: 1000
+        })
+    );
+    older.shot_delays_us = Some(crate::session_actor::view::ShotDelays {
+        dry: 1000,
+        live: 4000,
+    });
+    assert_eq!(older.stored_shot_delays().map(|d| d.live), Some(4000));
+    assert_eq!(
+        snapshot("none", "ended", Vec::new()).stored_shot_delays(),
+        None
+    );
+}

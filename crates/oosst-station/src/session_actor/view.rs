@@ -118,6 +118,42 @@ pub struct ShotView {
     pub interp: Option<ShotInterp>,
 }
 
+/// The shot delay of each fire kind, µs (FR-PAR-014, docs/09 §6.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ShotDelays {
+    pub dry: i64,
+    pub live: i64,
+}
+
+impl Snapshot {
+    /// The stored shot delays: `shot_delays_us`, else the one delay
+    /// `shot_delay_us` of a session stored before this change for both
+    /// fire kinds (FR-PAR-014 "Older session with one delay").
+    pub fn stored_shot_delays(&self) -> Option<ShotDelays> {
+        self.shot_delays_us
+            .or(self.shot_delay_us.map(|delay| ShotDelays {
+                dry: delay,
+                live: delay,
+            }))
+    }
+
+    /// Gives each shot without a fire mode the session fire mode, for a
+    /// reader of a stored session (FR-SHOT-015).
+    pub fn label_older_shots(&mut self) {
+        let Some(mode) = self
+            .fire_mode
+            .and_then(oosst_core::audio::SessionFireMode::single)
+        else {
+            return;
+        };
+        for shot in &mut self.shots {
+            if shot.fire_mode.is_none() {
+                Arc::make_mut(shot).fire_mode = Some(mode);
+            }
+        }
+    }
+}
+
 /// The interpolation record of a shot position (FR-SHOT-008, docs/09 §7
 /// step 5): the frame seqs of the bracketing samples and the weight
 /// `(t_shot − t_a)/(t_b − t_a)`. A `pos_approx` position has one sample:
@@ -386,6 +422,10 @@ pub struct Snapshot {
     /// `None` uses the session settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot_delay_us: Option<i64>,
+    /// The shot delay of each fire kind of a stored session set after the
+    /// fact (FR-PAR-014); `None` uses the session settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot_delays_us: Option<ShotDelays>,
     /// Shared rows: a copy of the snapshot copies pointers, and a changed
     /// shot gets a new allocation (`Arc::make_mut`), so the writer finds
     /// the changed rows by pointer (`shot-work-flat` D5, D6). The JSON is
@@ -581,6 +621,7 @@ impl Default for Snapshot {
             input_mode: "simulator".to_owned(),
             elapsed_us: 0,
             shot_delay_us: None,
+            shot_delays_us: None,
             shots: Vec::new(),
             shots_offset: 0,
             shots_revision: 0,
