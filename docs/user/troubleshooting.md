@@ -12,7 +12,8 @@
 | **Find target** finds no dark circle. | The image is too dark, too bright or not sharp, or the target is not in view. | Improve the light, turn the focus ring, aim at the target, and try again. |
 | The trace jumps or breaks often. | Low light, a low frame rate, or reflections on the target. | Use more light without glare, select a mode with a higher frame rate, and check the tracking quality in the footer. |
 | OOSST detects no shots. | The sound does not go above the threshold, or the gun was not aiming at the target. | Lower **Threshold (dBFS)** in Settings → **Sound**. A shot counts only while the trace is on the target. |
-| OOSST detects shots that you did not fire. | Noise from neighbours or handling goes above the threshold. | Raise the threshold, use a contact microphone, or select the correct **Fire mode**. |
+| OOSST detects shots that you did not fire. | Noise from neighbours or handling goes above the threshold. | Raise the threshold, or use a contact microphone. In the advanced mode, keep the gates **Gun aims at the target** and **Not much quieter than my shots** on. |
+| OOSST labels your dry shots as live, or your live shots as dry. | OOSST did not learn your shots yet, or the fingerprint is old. | Teach the dry shot and the live shot again in Settings → **Sound** → **Teach your shots**. Before you teach, set **Shots before teaching count as**. |
 | All shots are off in one direction. | The zero is not correct. | Do the **MPI zero** step of the [calibration](setup/calibration.md), or use **Adjust last shot**. |
 | The shots are too far from the centre or too near it. | The scale is not correct, for example after a change of distance or lens. | Do the **Scale lock** step again. |
 | The score of a shot looks wrong. | The session has the wrong target. | Check the target in the session header. Create a new session with the correct target. |
