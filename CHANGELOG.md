@@ -34,6 +34,7 @@ All notable changes to OOSST are in this file. The format follows [Keep a Change
 - History tables (FR-UI-009): each table of the History session page has the full width of its panel and scrolls inside the panel when it is wider. No table clips its text, for example the column "MPI X/Y mm" of the series table.
 - Shot labels in the core (FR-SHOT-015): the core function `audio::classify` labels a sound candidate live or dry from the taught dry and live fingerprints, with the similarity to each. The gun type of the equipment profile gives the fire mode of a live shot: `air` for air guns and `other`, `cartridge` for .22 and centre-fire guns.
 - Shot labels in the station (FR-SHOT-004, FR-SHOT-007, FR-SHOT-015): the station labels each sound candidate live or dry and takes the delay of that fire kind. Each shot stores its fire mode: `dry`, or for a live shot the fire mode of the gun type of the equipment profile (`air` without a profile). The session fire mode comes from its shots and is `mixed` when they differ. The sound log has the fire kind and the similarity to each taught fingerprint.
+- Teach run (FR-SHOT-005): "Learn my shot" is now a teach run of one fire kind, dry or live: `POST /api/v1/audio/fingerprint/teach`, then `POST /api/v1/audio/fingerprint/teach/finish`. The run keeps the last 10 candidates that pass G2 and G3 and needs at least 5.
 
 ### Fixed
 
