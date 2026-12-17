@@ -1,4 +1,5 @@
 use super::*;
+use crate::audio::FireMode;
 use serde_json::json;
 
 fn leaf(key: &str) -> SettingLeaf {
@@ -687,4 +688,192 @@ fn fr_set_001_fr_det_004_d4_detector_value_becomes_the_default() {
     assert!(Settings::default()
         .apply_patch(&json!({"detector": {"primary": "D4"}}))
         .is_err());
+}
+
+/// A former full settings document: the three gate sets and delays of the
+/// former schema, with the changed values of the scenario.
+fn former_document() -> Value {
+    let mut document = serde_json::to_value(Settings::default()).expect("json");
+    let set = |g7: bool| json!({"G1": true, "G2": true, "G3": true, "G4": true, "G5": true, "G6": true, "G7": g7});
+    document["shot"]["gates"] = json!({
+        "dry": set(false),
+        "air": set(false),
+        "cartridge": set(true),
+    });
+    document["shot"]["gates"]["air"]["G5"] = json!(false);
+    document["shot"]["gates"]["cartridge"]["G7"] = json!(false);
+    document["shot"]["delay_us"] = json!({"dry": 1000, "air": 2000, "cartridge": 5000});
+    document
+}
+
+fn context(source: FireMode, live: FireMode, keep_defaults: bool) -> MigrateContext {
+    MigrateContext {
+        source_fire_mode: source,
+        live_fire_mode: live,
+        keep_defaults,
+    }
+}
+
+fn change<'a>(changes: &'a [ShotKeyChange], old_key: &str) -> &'a ShotKeyChange {
+    changes
+        .iter()
+        .find(|change| change.old_key == old_key)
+        .unwrap_or_else(|| panic!("no change of {old_key}"))
+}
+
+/// "Stored gate settings are converted" and "Stored delays are
+/// converted", app settings file row: the newest session is `air`, the
+/// current equipment profile is `pistol_22`.
+#[test]
+fn fr_shot_004_fr_shot_007_app_settings_file_is_converted() {
+    let mut document = former_document();
+    let changes = migrate_shot(
+        &mut document,
+        context(FireMode::Air, FireMode::Cartridge, false),
+    );
+    let settings: Settings = serde_json::from_value(document.clone()).expect("loads");
+    let gates = &settings.shot.gates;
+    // G4 true is the former and the new default: dropped, stays on.
+    assert!(gates.aiming);
+    assert!(document["shot"]["gates"].get("aiming").is_none());
+    // G5 false is kept.
+    assert!(!gates.relative_level);
+    // G6 true is the former default: dropped, the new default is off.
+    assert!(!gates.fingerprint);
+    // G7 false of the cartridge set is kept.
+    assert!(!gates.recoil);
+    assert_eq!(
+        document["shot"]["gates"],
+        json!({"relative_level": false, "recoil": false})
+    );
+    assert_eq!(settings.shot.delay_us.dry, 1000);
+    assert_eq!(settings.shot.delay_us.live, 5000);
+    // Each former key is reported with its old and its new value (A10).
+    assert_eq!(changes.len(), 21 + 2);
+    let g5 = change(&changes, "shot.gates.air.G5");
+    assert_eq!(g5.new_key.as_deref(), Some("shot.gates.relative_level"));
+    assert_eq!((&g5.old, &g5.new), (&json!(false), &Some(json!(false))));
+    let g6 = change(&changes, "shot.gates.air.G6");
+    assert_eq!((&g6.old, &g6.new), (&json!(true), &Some(json!(false))));
+    let g7 = change(&changes, "shot.gates.cartridge.G7");
+    assert_eq!(g7.new_key.as_deref(), Some("shot.gates.recoil"));
+    assert_eq!(g7.new, Some(json!(false)));
+    for unused in [
+        "shot.gates.dry.G5",
+        "shot.gates.air.G7",
+        "shot.gates.cartridge.G4",
+    ] {
+        assert_eq!(change(&changes, unused).new_key, None, "{unused}");
+    }
+    let live = change(&changes, "shot.delay_us.cartridge");
+    assert_eq!(live.new_key.as_deref(), Some("shot.delay_us.live"));
+    assert_eq!(live.new, Some(json!(5000)));
+    assert_eq!(change(&changes, "shot.delay_us.air").new_key, None);
+    // A converted document gives no more changes.
+    assert!(migrate_shot(&mut document, context(FireMode::Air, FireMode::Air, false)).is_empty());
+}
+
+/// Without a session the `dry` set is the source; without an equipment
+/// profile `live` takes the `air` delay. A stored cartridge G7 `true` keeps
+/// the default.
+#[test]
+fn fr_shot_004_fr_shot_007_without_a_session_or_a_profile() {
+    let mut document = former_document();
+    document["shot"]["gates"]["cartridge"]["G7"] = json!(true);
+    document["shot"]["gates"]["dry"]["G4"] = json!(false);
+    migrate_shot(&mut document, context(FireMode::Dry, FireMode::Air, false));
+    let settings: Settings = serde_json::from_value(document.clone()).expect("loads");
+    // The dry set: G4 false is kept, G5 true is the default.
+    assert!(!settings.shot.gates.aiming);
+    assert!(settings.shot.gates.relative_level);
+    assert!(settings.shot.gates.recoil);
+    assert_eq!(document["shot"]["gates"], json!({"aiming": false}));
+    assert_eq!(settings.shot.delay_us.live, 2000);
+}
+
+/// Equipment layer row: a merge patch with some former keys. A delay of 0
+/// is dropped.
+#[test]
+fn fr_shot_004_fr_shot_007_equipment_layer_is_converted() {
+    let mut layer = json!({
+        "audio": {"refractory_ms": 150},
+        "shot": {
+            "gates": {"dry": {"G5": false}, "cartridge": {"G7": true}},
+            "delay_us": {"air": 1500, "cartridge": 0, "dry": 0}
+        }
+    });
+    let changes = migrate_shot(
+        &mut layer,
+        context(FireMode::Dry, FireMode::Cartridge, false),
+    );
+    assert_eq!(
+        layer,
+        json!({"audio": {"refractory_ms": 150}, "shot": {"gates": {"relative_level": false}}})
+    );
+    assert_eq!(changes.len(), 5);
+    assert_eq!(
+        change(&changes, "shot.gates.cartridge.G7").new,
+        Some(json!(true))
+    );
+    assert_eq!(
+        change(&changes, "shot.delay_us.cartridge").new,
+        Some(json!(0))
+    );
+    assert_eq!(change(&changes, "shot.delay_us.dry").new, Some(json!(0)));
+    assert!(Settings::default().apply_patch(&layer).is_ok());
+}
+
+/// Imported settings file row: the source is `dry`; `live` comes from the
+/// current equipment profile.
+#[test]
+fn fr_shot_004_fr_shot_007_imported_file_is_converted() {
+    let mut imported = json!({
+        "shot": {
+            "gates": {"dry": {"G6": false, "G7": true}, "air": {"G5": false}},
+            "delay_us": {"dry": 300, "air": -400}
+        }
+    });
+    let changes = migrate_shot(&mut imported, context(FireMode::Dry, FireMode::Air, false));
+    assert_eq!(
+        imported,
+        json!({"shot": {"gates": {"fingerprint": false}, "delay_us": {"dry": 300, "live": -400}}})
+    );
+    // G7 of the dry set has no new key: G7 skips dry shots.
+    assert_eq!(change(&changes, "shot.gates.dry.G7").new_key, None);
+    assert_eq!(change(&changes, "shot.gates.air.G5").new_key, None);
+    // The import has the new key already: it keeps its value.
+    let mut both = json!({"shot": {"gates": {"air": {"G5": false}, "relative_level": true}}});
+    migrate_shot(&mut both, context(FireMode::Air, FireMode::Air, false));
+    assert_eq!(both, json!({"shot": {"gates": {"relative_level": true}}}));
+}
+
+/// Stored session row: each value is kept, also a former default and a
+/// delay of 0, so the record stays exact (A9).
+#[test]
+fn fr_shot_004_fr_shot_007_stored_session_keeps_each_value() {
+    let mut document = former_document();
+    document["shot"]["delay_us"]["dry"] = json!(0);
+    migrate_shot(&mut document, context(FireMode::Air, FireMode::Air, true));
+    assert_eq!(
+        document["shot"]["gates"],
+        json!({"session": true, "level": true, "refractory": true, "aiming": true,
+            "relative_level": false, "fingerprint": true, "recoil": false})
+    );
+    assert_eq!(
+        document["shot"]["delay_us"],
+        json!({"dry": 0, "live": 2000})
+    );
+    let settings: Settings = serde_json::from_value(document).expect("loads");
+    assert!(settings.shot.gates.fingerprint);
+    // A document of the new schema and a document without `shot` do not
+    // change.
+    let mut current = serde_json::to_value(Settings::default()).expect("json");
+    let before = current.clone();
+    assert!(migrate_shot(&mut current, context(FireMode::Air, FireMode::Air, true)).is_empty());
+    assert_eq!(current, before);
+    assert!(migrate_shot(
+        &mut json!({"kf": {"q": 1.0}}),
+        context(FireMode::Dry, FireMode::Air, false)
+    )
+    .is_empty());
 }

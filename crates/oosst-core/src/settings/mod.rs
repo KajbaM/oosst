@@ -26,6 +26,7 @@
 mod analysis;
 mod detection;
 mod devices;
+mod migrate;
 mod shot;
 mod sources;
 mod tools;
@@ -35,6 +36,7 @@ pub use sources::SettingSource;
 pub use analysis::*;
 pub use detection::*;
 pub use devices::*;
+pub use migrate::{migrate_shot, MigrateContext, ShotKeyChange};
 pub use shot::*;
 pub use tools::*;
 pub use validate::validate_value;
