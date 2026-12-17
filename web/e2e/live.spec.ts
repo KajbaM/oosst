@@ -904,20 +904,21 @@ test('FR-SES-001 new session dialog takes shooter, equipment, discipline and fir
     session_id: string;
     shooter_id: string;
     discipline_id: string;
-    fire_mode: string;
+    fire_mode: string | null;
     target_id: string;
   };
+  // The session fire mode comes from its shots (FR-SHOT-015): none yet.
   expect(session).toMatchObject({
     shooter_id: shooter.id,
     discipline_id: '25m_center_fire_pistol',
-    fire_mode: 'air',
+    fire_mode: null,
     target_id: 'issf_25m_precision_pistol',
   });
   const row = (await (await request.get(`/api/v1/sessions/${session.session_id}`)).json()) as {
     shooter_id: string;
-    fire_mode: string;
+    fire_mode: string | null;
   };
-  expect(row).toMatchObject({ shooter_id: shooter.id, fire_mode: 'air' });
+  expect(row).toMatchObject({ shooter_id: shooter.id, fire_mode: null });
   await page.getByRole('button', { name: 'End session' }).click();
   await expect(page.getByText('ENDED')).toBeVisible();
 });

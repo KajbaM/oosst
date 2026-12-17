@@ -33,8 +33,14 @@ fn stored_delay(connection: &Connection, id: &str, snapshot: &crate::Snapshot) -
         .ok()
         .flatten()
         .and_then(|text| crate::app_settings::stored_settings("session settings", &text));
+    // A `mixed` session has a delay for each fire kind; this route moves
+    // all audio shots, so it starts from the live delay.
     match (settings, snapshot.fire_mode) {
-        (Some(settings), Some(mode)) => mode.delay_us(&settings),
+        (Some(settings), Some(mode)) => mode
+            .single()
+            .map_or(i64::from(settings.shot.delay_us.live), |mode| {
+                mode.delay_us(&settings)
+            }),
         _ => 0,
     }
 }

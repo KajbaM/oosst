@@ -23,7 +23,9 @@ mod classify_tests;
 #[cfg(test)]
 mod corpus_tests;
 
-pub use classify::{classify, classify_candidate, FireKind, GunType, Label, TaughtFingerprints};
+pub use classify::{
+    classify, classify_candidate, FireKind, GunType, Label, SessionFireMode, TaughtFingerprints,
+};
 pub use clock::{AudioClock, ClockStats};
 pub use context::{DecisionTiming, DecisionTrigger, MotionParams, MotionSample};
 pub use event_record::RecordedGateInput;

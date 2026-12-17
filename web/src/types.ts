@@ -198,7 +198,7 @@ export interface Snapshot {
   shooter_id?: string | null;
   equipment_id?: string | null;
   discipline_id?: string | null;
-  fire_mode?: 'dry' | 'air' | 'cartridge' | null;
+  fire_mode?: 'dry' | 'air' | 'cartridge' | 'mixed' | null;
   /** The target-swap break that runs now (FR-MOD-008). */
   target_swap?: TargetSwapView | null;
   /** Target-swap breaks that `timer.skip` ended without a scale (A10). */

@@ -22,6 +22,8 @@ fn meta(id: u64, peak_db: f64, rise_ms: f64, gate: Option<RejectReason>) -> Audi
         onset_at: Instant::now(),
         features: json!(features),
         similarity: None,
+        label: None,
+        fire_mode: None,
         gate_input: Some(RecordedGateInput {
             fire_mode: FireMode::Dry,
             session: SessionGate::Accepting,

@@ -1148,6 +1148,7 @@ async fn audio_what_if(State(state): State<AppState>, Json(patch): Json<Value>) 
     let command = Command::WhatIf {
         settings,
         fingerprints,
+        live_fire_mode: state.audio.live_fire_mode(),
         reply,
     };
     if state.commands.send(command).await.is_err() {
@@ -2138,7 +2139,7 @@ mod tests {
         time::sleep(Duration::from_millis(350)).await;
         let at = Instant::now();
         let audio = Arc::new(audio::AudioService::new());
-        audio.inject_candidate(oosst_core::audio::FireMode::Dry, -14.0, at);
+        audio.inject_candidate(-14.0, at);
         let state = AppState {
             history: None,
             commands: commands.clone(),
@@ -2187,7 +2188,7 @@ mod tests {
             .await
             .expect("pause command");
         result.await.expect("reply").expect("pause");
-        audio.inject_candidate(oosst_core::audio::FireMode::Dry, -14.0, Instant::now());
+        audio.inject_candidate(-14.0, Instant::now());
         time::timeout(Duration::from_secs(1), async {
             while audio.status()["last_event"]["accepted"] != false {
                 tokio::task::yield_now().await;

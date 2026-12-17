@@ -137,8 +137,6 @@ pub struct NewSessionSpec {
     pub equipment_projectile_mm: Option<f64>,
     /// Discipline id of `data/disciplines.json`.
     pub discipline_id: Option<String>,
-    /// `None` keeps the fire mode of the microphone (Q-SHOT-5).
-    pub fire_mode: Option<oosst_core::audio::FireMode>,
     /// Session metadata (FR-SES-008). The caller validates it with the
     /// core validator.
     pub notes: String,
@@ -224,6 +222,8 @@ pub enum Command {
         settings: Arc<Settings>,
         fingerprints:
             std::collections::BTreeMap<oosst_core::audio::FireMode, oosst_core::audio::Fingerprint>,
+        /// The fire mode of a live shot (FR-SHOT-015).
+        live_fire_mode: oosst_core::audio::FireMode,
         reply: oneshot::Sender<Value>,
     },
     /// Instant of session time 0, so the simulator can map its ground truth
@@ -392,6 +392,11 @@ pub struct AudioMeta {
     pub onset_at: Instant,
     pub features: Value,
     pub similarity: Option<f64>,
+    /// The live or dry label and its similarities (FR-SHOT-015).
+    pub label: Option<oosst_core::audio::Label>,
+    /// The fire mode of the candidate: `dry` for a dry label, else the
+    /// fire mode of the equipment profile (FR-SHOT-015).
+    pub fire_mode: Option<oosst_core::audio::FireMode>,
     /// The inputs of the gate evaluation (FR-SHOT-012).
     pub gate_input: Option<oosst_core::audio::RecordedGateInput>,
     /// The result of the gates for `gate_input`, before a later rejection
@@ -415,6 +420,7 @@ struct PendingShot {
     sound_event_id: Option<u64>,
     metrics: Option<Value>,
     source: &'static str,
+    fire_mode: Option<oosst_core::audio::FireMode>,
 }
 
 /// The time span of one aiming run: a live trace or a held run
@@ -1155,8 +1161,8 @@ pub async fn run_actor_with_history(
                     actor.refresh_clock();
                     let _ = reply.send(actor.diagnostics(events_broadcast, internal_lagged));
                 }
-                Some(Command::WhatIf { settings, fingerprints, reply }) => {
-                    let _ = reply.send(actor.what_if(&settings, &fingerprints));
+                Some(Command::WhatIf { settings, fingerprints, live_fire_mode, reply }) => {
+                    let _ = reply.send(actor.what_if(&settings, &fingerprints, live_fire_mode));
                 }
                 Some(Command::ClockOrigin(reply)) => {
                     let _ = reply.send(actor.clock_origin);

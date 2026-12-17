@@ -1130,7 +1130,7 @@ impl HistoryStore {
                 "notes":snapshot.notes,"tags":snapshot.tags,"conditions":snapshot.conditions,
                 "discipline_id":snapshot.discipline_id,"preset_id":snapshot.preset_id,
                 "preset_name":snapshot.preset_name,"shooter_id":snapshot.shooter_id,
-                "fire_mode":snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str)}));
+                "fire_mode":snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str)}));
         }
         Ok(json!(sessions))
     }
@@ -1182,7 +1182,7 @@ impl HistoryStore {
                 "started_utc": started,
                 "shooter_id": snapshot.shooter_id, "discipline_id": snapshot.discipline_id,
                 "preset_id": snapshot.preset_id, "preset_name": snapshot.preset_name,
-                "fire_mode": snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str),
+                "fire_mode": snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str),
                 "shots": analysis.shots, "total_tenths": analysis.total_tenths,
                 "average_tenths": analysis.average_tenths, "series_tenths": analysis.series_tenths,
                 "mean_radius_mm": analysis.mean_radius_mm, "complete": snapshot.status == "ended",
@@ -1560,7 +1560,7 @@ fn save(writer: &mut Writer, request: &SaveRequest) -> Result<(), String> {
                     snapshot.shooter_id,
                     snapshot.equipment_id,
                     snapshot.discipline_id,
-                    snapshot.fire_mode.map(oosst_core::audio::FireMode::as_str)
+                    snapshot.fire_mode.map(oosst_core::audio::SessionFireMode::as_str)
                 ],
             )
             .map_err(error)?;

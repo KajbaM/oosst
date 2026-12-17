@@ -135,7 +135,6 @@ impl Actor {
             shooter_id: spec.shooter_id,
             equipment_id: spec.equipment_id,
             discipline_id: spec.discipline_id,
-            fire_mode: spec.fire_mode,
             notes: spec.notes,
             tags: spec.tags,
             conditions: spec.conditions,
@@ -659,10 +658,30 @@ impl Actor {
         }
     }
 
+    /// Derives the session fire mode from the fire modes of its shots that
+    /// are not deleted (FR-SHOT-015). A shot without a fire mode (another
+    /// source, or a session stored before it existed) has no effect: when
+    /// no shot has a fire mode and such shots exist, the stored session
+    /// fire mode stays.
+    fn derive_fire_mode(&mut self) {
+        let shots = || {
+            self.snapshot
+                .shots
+                .iter()
+                .filter(|shot| shot.status != oosst_core::session::ShotStatus::Deleted)
+        };
+        let derived =
+            oosst_core::audio::SessionFireMode::of_shots(shots().filter_map(|shot| shot.fire_mode));
+        if derived.is_some() || shots().all(|shot| shot.fire_mode.is_some()) {
+            self.snapshot.fire_mode = derived;
+        }
+    }
+
     /// Refreshes the snapshot's derived views from the engine.
     pub(crate) fn sync_snapshot(&mut self) {
         self.derived_stale = false;
         self.snapshot.now_us = self.clock_us;
+        self.derive_fire_mode();
         if let Some(tracker) = self.episodes.as_mut() {
             // Only the changed episodes (FR-NET-011, design D3).
             tracker.sync_into(&mut self.snapshot.episodes);

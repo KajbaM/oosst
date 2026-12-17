@@ -91,7 +91,8 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
     // The discipline gives the target; the session override wins.
     assert_eq!(session["target_id"], "issf_25m_precision_pistol");
     assert_eq!(session["projectile_mm"], 9.0);
-    assert_eq!(session["fire_mode"], "cartridge");
+    // The session fire mode comes from its shots (FR-SHOT-015): none yet.
+    assert_eq!(session["fire_mode"], Value::Null);
     let (_, list) = json_request(port, "GET", "/api/v1/equipment", None).await;
     assert_eq!(
         list["current_id"],
@@ -107,7 +108,7 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
     assert_eq!(row["shooter_id"], shooter.as_str());
     assert_eq!(row["equipment_id"], equipment.as_str());
     assert_eq!(row["discipline_id"], "25m_center_fire_pistol");
-    assert_eq!(row["fire_mode"], "cartridge");
+    assert_eq!(row["fire_mode"], Value::Null);
     assert_eq!(row["projectile_mm"], 9.0);
     // The equipment is fixed while the session runs.
     let (status, _) = json_request(
@@ -134,7 +135,8 @@ async fn fr_ses_001_new_session_takes_all_overrides() {
     assert_eq!(status, 200, "{session}");
     assert_eq!(session["equipment_id"], equipment.as_str());
     assert_eq!(session["projectile_mm"], 7.62);
-    assert_eq!(session["fire_mode"], "dry", "the microphone default");
+    // The microphone gives no session fire mode (FR-SHOT-015).
+    assert_eq!(session["fire_mode"], Value::Null, "no shot yet");
     end(port).await;
     let (status, session) = json_request(
         port,

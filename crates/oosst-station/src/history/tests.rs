@@ -665,6 +665,10 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             candidate_id: Some(41),
             features: Some(json!({"peak_db": -12.0})),
             similarity: Some(0.8),
+            fire_kind: None,
+            fire_mode: None,
+            similarity_dry: None,
+            similarity_live: None,
             envelope: None,
             gate_input: None,
             gate_reason: None,
@@ -686,6 +690,10 @@ async fn fr_data_001_session_rows_follow_the_snapshot_and_cascade_on_delete() {
             candidate_id: Some(42),
             features: None,
             similarity: None,
+            fire_kind: None,
+            fire_mode: None,
+            similarity_dry: None,
+            similarity_live: None,
             envelope: None,
             gate_input: None,
             gate_reason: None,
@@ -1566,6 +1574,10 @@ async fn fr_rep_003_shot_detail_has_audio_envelope_and_events() {
         candidate_id: None,
         features: None,
         similarity: None,
+        fire_kind: None,
+        fire_mode: None,
+        similarity_dry: None,
+        similarity_live: None,
         envelope: None,
         gate_input: None,
         gate_reason: None,
@@ -1893,7 +1905,7 @@ async fn fr_hist_002_progress_route_entries() {
         }
         let mut state = snapshot(id, "ended", shots);
         state.shooter_id = Some("ana".into());
-        state.fire_mode = Some(oosst_core::audio::FireMode::Dry);
+        state.fire_mode = Some(oosst_core::audio::SessionFireMode::Dry);
         writer.save(state, Vec::new()).await.expect("saved");
     }
     let entries = store.progress().expect("progress");
@@ -1930,7 +1942,7 @@ async fn fr_hist_001_session_list_has_shooter_and_fire_mode() {
         vec![legacy_shot(1, 1_000_000, 0.0, 100)],
     );
     state.shooter_id = Some("ana".into());
-    state.fire_mode = Some(oosst_core::audio::FireMode::Air);
+    state.fire_mode = Some(oosst_core::audio::SessionFireMode::Air);
     writer.save(state, Vec::new()).await.expect("saved");
     let sessions = store.sessions().expect("list");
     assert_eq!(sessions[0]["shooter_id"], "ana");

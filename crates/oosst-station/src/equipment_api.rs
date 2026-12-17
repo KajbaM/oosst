@@ -223,6 +223,13 @@ pub async fn activate(state: &AppState, row: &Value) -> Result<(), String> {
     // The profile is current in memory also when the settings file save
     // fails, so its fingerprints apply in both cases.
     let selected = state.camera_settings.set_equipment(id, camera);
+    // The gun type gives the fire mode of live shots (FR-PRO-002).
+    let gun_type = row["gun_type"]
+        .as_str()
+        .and_then(oosst_core::audio::GunType::parse);
+    state
+        .audio
+        .set_live_fire_mode(oosst_core::audio::GunType::live_fire_mode_of(gun_type));
     if changed {
         state.audio.forget_training_shots();
         if let Err(error) = state.audio.load_fingerprints(&row["fingerprints"]) {

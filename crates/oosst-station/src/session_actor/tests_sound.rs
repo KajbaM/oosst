@@ -42,6 +42,8 @@ fn meta(candidate_id: u64) -> AudioMeta {
         onset_at: Instant::now(),
         features: json!({"peak_db": -25.5, "rise_ms": 0.4}),
         similarity: Some(0.42),
+        label: None,
+        fire_mode: None,
         gate_input: Some(gate_input(candidate_id as i64)),
         gate_reason: None,
         aim: None,
@@ -272,4 +274,106 @@ fn fr_shot_011_promote_a_gate_rejected_audio_event_at_its_aim() {
     assert!(actor
         .action("shot.promote", &json!({"sound_event_id": event.id}))
         .is_err());
+}
+
+/// An accepted audio shot at `t_us` whose candidate has the label of
+/// `fire_mode` (FR-SHOT-015).
+fn audio_shot(actor: &mut Actor, t_us: i64, x_mm: f64, fire_mode: FireMode) -> u32 {
+    let mut audio = meta(t_us as u64);
+    audio.fire_mode = Some(fire_mode);
+    audio.label = Some(oosst_core::audio::Label {
+        kind: fire_mode.fire_kind(),
+        similarity_dry: None,
+        similarity_live: Some(0.7),
+    });
+    actor.pending_audio = Some(audio);
+    actor.set_manual_clock(t_us);
+    actor.trace_gate.end_episode();
+    actor
+        .trace_gate
+        .push(1000.0, 0.0, t_us - 2_000_000, actor.aim_seq + 1);
+    actor.trace_gate.push(x_mm, 0.0, t_us, actor.aim_seq + 2);
+    actor.aim_seq += 2;
+    let aim = super::tests::camera_aim(x_mm, 0.0);
+    let id = actor
+        .decide_shot(t_us, super::view::SoundSource::Audio, aim, true)
+        .expect("audio shot");
+    actor.pending_audio = None;
+    id
+}
+
+fn session_fire_mode(actor: &mut Actor) -> Option<oosst_core::audio::SessionFireMode> {
+    actor.sync_snapshot();
+    actor.snapshot.fire_mode
+}
+
+/// FR-SHOT-004 "Fire mode comes from the session": with an `air_pistol`
+/// profile (live fire mode `air`), each shot stores the fire mode of its
+/// label, and the session stores `mixed`. FR-SHOT-015 "Session fire
+/// mode": one value when all shots have it, none without a shot.
+#[test]
+fn fr_shot_004_fire_mode_comes_from_the_session() {
+    use oosst_core::audio::{FireKind, SessionFireMode};
+    let (mut actor, _rx) = super::tests::simulator_actor(&default_target());
+    assert_eq!(session_fire_mode(&mut actor), None, "no shot");
+    audio_shot(&mut actor, 3_000_000, 1.0, FireMode::Dry);
+    assert_eq!(session_fire_mode(&mut actor), Some(SessionFireMode::Dry));
+    audio_shot(&mut actor, 6_000_000, 2.0, FireMode::Air);
+    assert_eq!(session_fire_mode(&mut actor), Some(SessionFireMode::Mixed));
+    let modes: Vec<_> = actor.snapshot.shots.iter().map(|s| s.fire_mode).collect();
+    assert_eq!(modes, vec![Some(FireMode::Dry), Some(FireMode::Air)]);
+    // The sound event keeps the label and its similarities (FR-SHOT-010).
+    let event = actor.snapshot.sound_events.last().cloned().expect("event");
+    assert_eq!(event.fire_kind, Some(FireKind::Live));
+    assert_eq!(event.fire_mode, Some(FireMode::Air));
+    assert_eq!(event.similarity_live, Some(0.7));
+    let stored = serde_json::to_value(&actor.snapshot.shots[1]).expect("json");
+    assert_eq!(stored["fire_mode"], "air");
+    // A deleted shot does not count.
+    actor
+        .action("shot.delete", &json!({"shot_id": 1}))
+        .expect("delete");
+    assert_eq!(session_fire_mode(&mut actor), Some(SessionFireMode::Dry));
+    actor
+        .action("shot.delete", &json!({"shot_id": 0}))
+        .expect("delete");
+    assert_eq!(session_fire_mode(&mut actor), None, "all shots deleted");
+    // Only live shots of a `rifle_22` profile: `cartridge`.
+    let (mut actor, _rx) = super::tests::simulator_actor(&default_target());
+    audio_shot(&mut actor, 3_000_000, 1.0, FireMode::Cartridge);
+    audio_shot(&mut actor, 6_000_000, 2.0, FireMode::Cartridge);
+    assert_eq!(
+        session_fire_mode(&mut actor),
+        Some(SessionFireMode::Cartridge)
+    );
+    // An older session: its shots have no fire mode, so the stored session
+    // fire mode stays.
+    let (mut actor, _rx) = super::tests::simulator_actor(&default_target());
+    camera_shot(&mut actor, 3_000_000, 1.0).expect("shot");
+    actor.snapshot.fire_mode = Some(SessionFireMode::Air);
+    assert_eq!(session_fire_mode(&mut actor), Some(SessionFireMode::Air));
+}
+
+/// A promoted audio event keeps the fire mode of its label (FR-SHOT-015).
+#[test]
+fn fr_shot_015_promoted_shot_keeps_the_fire_mode_of_its_event() {
+    let (mut actor, _rx) = camera_actor();
+    let mut aimed = meta(11);
+    aimed.fire_mode = Some(FireMode::Cartridge);
+    aimed.aim = Some(crate::camera::TriggerAim {
+        aim: oosst_core::AimPosition {
+            x_mm: 3.0,
+            y_mm: -1.0,
+        },
+        pos_approx: false,
+        interp: None,
+    });
+    actor.record_audio_rejection(Instant::now(), aimed, "no_recoil".into(), "steady".into());
+    let event = actor.snapshot.sound_events.last().cloned().expect("logged");
+    assert_eq!(event.fire_mode, Some(FireMode::Cartridge));
+    actor
+        .action("shot.promote", &json!({"sound_event_id": event.id}))
+        .expect("promote");
+    let shot = actor.snapshot.shots.last().expect("promoted shot");
+    assert_eq!(shot.fire_mode, Some(FireMode::Cartridge));
 }
