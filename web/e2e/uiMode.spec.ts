@@ -77,7 +77,7 @@ async function showGroup(page: Page, group: (typeof SETTINGS_GROUP_NAMES)[number
 /** Advanced settings that each group shows in the advanced mode. */
 const ADVANCED: Partial<Record<(typeof SETTINGS_GROUP_NAMES)[number], string[]>> = {
   Detection: ['kf.q', 'd2.rays', 'd3.max_peaks', 'detector.fusion'],
-  Sound: ['shot.gates.air.G1', 'audio.refractory_ms'],
+  Sound: ['shot.gates.session', 'audio.refractory_ms'],
   'Scoring and display': ['metrics.control_time_ms', 'trace.post_shot_ms'],
   Station: ['storage.compress', 'station.port'],
 };

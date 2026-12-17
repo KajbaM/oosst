@@ -7,11 +7,11 @@ import { openSettings } from './settingsNav';
 interface AppDoc {
   settings: {
     audio: { max_rise_ms: number; preset: string };
-    shot: { gates: Record<string, Record<string, boolean>> };
+    shot: { gates: Record<string, boolean> };
   };
 }
 
-test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate settings per fire mode', async ({
+test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate settings', async ({
   page,
   request,
 }) => {
@@ -83,12 +83,12 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   await expect(page.getByLabel('Fire mode', { exact: true })).toHaveValue('air');
 
   // Gate switches and thresholds patch the station settings live.
-  const gate = page.getByLabel('cartridge G5');
+  const gate = page.getByLabel('G5', { exact: true });
   await expect(gate).toBeChecked();
   // The box is controlled by the saved settings, so it changes after the PATCH.
   await gate.click();
   await expect(gate).not.toBeChecked();
-  await expect.poll(async () => (await settings()).shot.gates.cartridge.G5).toBe(false);
+  await expect.poll(async () => (await settings()).shot.gates.relative_level).toBe(false);
   const rise = page.getByLabel('Max rise (G2) (ms)');
   await rise.fill('4.5');
   await rise.blur();
@@ -101,11 +101,14 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
   expect((await settings()).audio.max_rise_ms).toBe(4.5);
   // A preset forces its gates on and writes its bundle; standard restores the defaults.
   await page.getByLabel('Audio preset').selectOption('live_cartridge');
-  await expect(page.getByLabel('dry G7')).toBeChecked();
-  await expect(page.getByLabel('dry G7')).toBeDisabled();
+  await expect(page.getByLabel('G7', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('G7', { exact: true })).toBeDisabled();
   await page.getByLabel('Audio preset').selectOption('standard');
-  await expect(page.getByLabel('cartridge G5')).toBeChecked();
-  await expect(page.getByLabel('dry G7')).not.toBeChecked();
+  await expect(page.getByLabel('G5', { exact: true })).toBeChecked();
+  // G7 (recoil) is on by default since 2026-12-16 (FR-SHOT-004).
+  await expect(page.getByLabel('G7', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('G7', { exact: true })).toBeEnabled();
+  expect((await settings()).shot.gates.recoil).toBe(true);
   const restored = await settings();
   expect(restored.audio.max_rise_ms).toBe(3);
   expect(restored.audio.preset).toBe('standard');
