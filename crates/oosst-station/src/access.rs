@@ -138,8 +138,10 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("POST", "/api/v1/audio/what-if", C),
     ("GET", "/api/v1/audio/envelope", R),
     ("GET", "/api/v1/audio/snippets/{id}", R),
-    ("POST", "/api/v1/audio/fingerprint", O),
-    ("DELETE", "/api/v1/audio/fingerprint/{fire_mode}", O),
+    ("POST", "/api/v1/audio/fingerprint/teach", O),
+    ("POST", "/api/v1/audio/fingerprint/teach/finish", O),
+    ("DELETE", "/api/v1/audio/fingerprint/teach", O),
+    ("DELETE", "/api/v1/audio/fingerprint/{fire_kind}", O),
     ("GET", "/api/v1/diagnostics", R),
     ("GET", "/api/v1/readiness", R),
     // The bundle has the settings and the client names (FR-DATA-008).

@@ -168,9 +168,13 @@ fn fr_shot_009_snippets_follow_the_policy_in_a_bounded_ring() {
 }
 
 #[test]
-fn fr_shot_005_fingerprint_trains_from_accepted_shots_per_fire_mode() {
+fn fr_shot_005_teach_run_trains_the_fingerprint_of_its_fire_kind() {
     let service = AudioService::new();
-    assert!(service.train_fingerprint(FireMode::Air, 5).is_err());
+    assert!(service.finish_teach().is_err(), "no teach run");
+    assert!(service.start_teach(FireKind::Live).is_err(), "no capture");
+    service.start_test_capture();
+    service.start_teach(FireKind::Live).expect("teach run");
+    assert!(service.start_teach(FireKind::Dry).is_err(), "one run only");
     for k in 0..12 {
         let features = Features {
             peak_db: -10.0,
@@ -181,19 +185,40 @@ fn fr_shot_005_fingerprint_trains_from_accepted_shots_per_fire_mode() {
             bands_db: [Some(-25.0), Some(-12.0), Some(-6.0), Some(-5.0), Some(-5.0)],
             ..Features::default()
         };
-        service.remember_accepted(FireMode::Air, features);
+        assert!(service.offer_teach_sample(i64::from(k) * 1_000_000, features, 500_000));
     }
-    assert_eq!(service.status()["training_shots"]["air"], TRAINING_SHOTS);
-    let print = service
-        .train_fingerprint(FireMode::Air, 5)
-        .expect("trained");
-    assert_eq!(print.shots, 5);
-    assert!(service.fingerprint(FireMode::Air).is_some());
-    assert!(service.fingerprint(FireMode::Dry).is_none());
-    assert_eq!(service.status()["fingerprints"]["air"]["shots"], 5);
-    assert!(service.train_fingerprint(FireMode::Air, 11).is_err());
-    assert!(service.delete_fingerprint(FireMode::Air));
-    assert!(!service.delete_fingerprint(FireMode::Air));
+    // The run keeps the last 10 samples.
+    assert_eq!(service.status()["teach"]["samples"], TEACH_SAMPLES);
+    let (kind, print) = service.finish_teach().expect("trained");
+    assert_eq!(kind, FireKind::Live);
+    assert_eq!(print.shots, TEACH_SAMPLES);
+    assert!(service.fingerprint(FireKind::Live).is_some());
+    assert!(service.fingerprint(FireKind::Dry).is_none());
+    assert_eq!(service.status()["fingerprints"]["live"]["shots"], 10);
+    assert_eq!(service.status()["teach"], Value::Null);
+    assert!(!service.offer_teach_sample(20_000_000, Features::default(), 0));
+    assert!(service.delete_fingerprint(FireKind::Live));
+    assert!(!service.delete_fingerprint(FireKind::Live));
+}
+
+/// docs/16 `fingerprints_json`: the keys that are not a fire kind
+/// (`retired`) are kept for the next save and not used (FR-SHOT-005).
+#[test]
+fn fr_shot_005_stored_fingerprints_keep_the_retired_templates() {
+    let service = AudioService::new();
+    let print = oosst_core::audio::Fingerprint {
+        shots: 5,
+        uses_peak: false,
+        terms: Vec::new(),
+    };
+    let stored = json!({"dry": print, "retired": {"cartridge": print}});
+    service.load_fingerprints(&stored).expect("loaded");
+    assert!(service.fingerprint(FireKind::Dry).is_some());
+    assert!(service.fingerprint(FireKind::Live).is_none());
+    assert_eq!(service.fingerprints_json(), stored);
+    assert!(service.load_fingerprints(&json!({"live": 3})).is_err());
+    assert!(service.fingerprint(FireKind::Live).is_none());
+    assert!(service.fingerprint(FireKind::Dry).is_none(), "replaced");
 }
 
 #[test]

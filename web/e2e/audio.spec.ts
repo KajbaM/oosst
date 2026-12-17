@@ -118,7 +118,8 @@ test('FR-SHOT-004 FR-SET-003 FR-CAP-010 noise floor, candidate dots and gate set
 
 test('FR-SHOT-009 snippet and fingerprint endpoints report missing data', async ({ request }) => {
   expect((await request.get('/api/v1/audio/snippets/999999')).status()).toBe(404);
-  const train = await request.post('/api/v1/audio/fingerprint', { data: { fire_mode: 'dry', n_shots: 5 } });
+  // FR-SHOT-005: "Save" without a teach run stores nothing.
+  const train = await request.post('/api/v1/audio/fingerprint/teach/finish');
   expect(train.status()).toBe(409);
   expect((await request.delete('/api/v1/audio/fingerprint/dry')).status()).toBe(404);
   const status = await (await request.get('/api/v1/audio')).json();
