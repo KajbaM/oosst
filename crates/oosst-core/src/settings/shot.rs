@@ -125,6 +125,36 @@ impl Default for AudioSettings {
     }
 }
 
+/// Fire kind of a shot, `live` or `dry` (FR-SHOT-015, docs/09 §5.1b).
+/// The term differs from the shot kind (match, sighter, calibration).
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum FireKind {
+    Dry,
+    Live,
+}
+
+impl FireKind {
+    pub const ALL: [FireKind; 2] = [FireKind::Dry, FireKind::Live];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FireKind::Dry => "dry",
+            FireKind::Live => "live",
+        }
+    }
+
+    /// The other fire kind.
+    pub fn other(self) -> Self {
+        match self {
+            FireKind::Dry => FireKind::Live,
+            FireKind::Live => FireKind::Dry,
+        }
+    }
+}
+
 /// Classification stages G1-G7 for one fire mode (docs/09 §5).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
