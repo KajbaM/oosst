@@ -6,7 +6,6 @@ import {
   detectionFields,
   fieldPatch,
   fireKinds,
-  fireModes,
   forcedGates,
   gateLabel,
   gatePatch,
@@ -24,7 +23,6 @@ describe('FR-SHOT-004 shot detection settings from the schema', () => {
     const confirm = fields.find((field) => field.key === 'confirm_window_ms');
     expect(confirm).toMatchObject({ group: 'shot', min: 10, max: 300, defaultValue: 60 });
     expect(fireKinds()).toEqual(['dry', 'live']);
-    expect(fireModes()).toEqual(['dry', 'air', 'cartridge']);
     expect(gates().map((gate) => gate.name)).toEqual(['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']);
     expect(gates().map((gate) => gate.key)).toEqual([
       'session',

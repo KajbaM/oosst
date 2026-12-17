@@ -5,6 +5,8 @@ import { t } from '../i18n';
 import { noteTime } from '../notes';
 import {
   envelopePath,
+  fireKindText,
+  similarityText,
   soundEventAction,
   soundEventCommand,
   type SoundEventAction,
@@ -49,7 +51,7 @@ function Waveform({ event }: { event: SoundLogEvent }) {
 /**
  * The sound event log panel (FR-COACH-006, docs/13 §5.2): each decision of
  * the session, newest first, with the decision, the reason, the level, the
- * similarity and a mini waveform. Promote, Reject and Restore send the
+ * fire kind, the similarity to each taught fire kind and a mini waveform. Promote, Reject and Restore send the
  * commands of docs/09 §5.3, so each control changes the stored session
  * (A11). A role without the command sees no button. The waveforms draw
  * only while the panel is on the screen.
@@ -94,6 +96,7 @@ export default function SoundLogPanel({ context }: CoachPanelProps) {
                 <th>{t('coach.sound.decision')}</th>
                 <th>{t('coach.sound.reason')}</th>
                 <th>{t('coach.sound.level')}</th>
+                <th>{t('coach.sound.fireKind')}</th>
                 <th>{t('coach.sound.similarity')}</th>
                 <th>{t('coach.sound.waveform')}</th>
                 <th>{t('coach.sound.action')}</th>
@@ -110,6 +113,7 @@ export default function SoundLogPanel({ context }: CoachPanelProps) {
                     data-t-us={event.t_us}
                     data-decision={event.decision}
                     data-reason={event.reason ?? ''}
+                    data-fire-kind={event.fire_kind ?? ''}
                   >
                     <td>{noteTime(event.t_us)}</td>
                     <td className={`decision-${event.decision}`}>
@@ -121,7 +125,8 @@ export default function SoundLogPanel({ context }: CoachPanelProps) {
                         ? t('coach.sound.none')
                         : t('coach.sound.levelValue', { level: formatDbfs(event.level_dbfs) })}
                     </td>
-                    <td>{event.similarity === null ? t('coach.sound.none') : event.similarity.toFixed(2)}</td>
+                    <td>{fireKindText(event)}</td>
+                    <td>{similarityText(event)}</td>
                     <td>{onScreen && <Waveform event={event} />}</td>
                     <td>
                       {event.promoted && <span className="promoted">{t('coach.sound.promoted')}</span>}

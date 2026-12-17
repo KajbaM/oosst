@@ -187,7 +187,13 @@ export default function AudioDetection({ running, fingerprints, teach, onChanged
                 field={settingField(`shot.gates.${gate.key}`)}
                 text={String(Boolean(settings?.shot.gates[gate.key]) || isForced)}
                 label={label}
-                help={isForced ? t('audioDetection.presetForces', { preset, gate: label }) : undefined}
+                help={
+                  isForced
+                    ? t('audioDetection.presetForces', { preset, gate: label })
+                    : gate.key === 'fingerprint'
+                      ? t('audioDetection.gate.fingerprintHelp')
+                      : undefined
+                }
                 disabled={!settings || isForced}
                 onChange={() => undefined}
                 onCommit={(text) => void patch(gatePatch(gate.key, text === 'true'))}

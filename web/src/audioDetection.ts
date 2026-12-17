@@ -88,17 +88,6 @@ export function detectionFields(): NumericField[] {
   });
 }
 
-/**
- * Fire modes of the station API (`fire_mode`, docs/16 §4): the fire mode
- * selects of the Sound page and the New session dialog. The settings schema
- * no longer lists them (FR-SHOT-004).
- */
-const FIRE_MODES = ['dry', 'air', 'cartridge'] as const;
-
-export function fireModes(): string[] {
-  return [...FIRE_MODES];
-}
-
 /** Fire kinds, in schema order (`shot.delay_us.<kind>`, FR-SHOT-007). */
 export function fireKinds(): string[] {
   return Object.keys(resolveSchema(settingSchema('shot', 'delay_us'))?.properties ?? {});

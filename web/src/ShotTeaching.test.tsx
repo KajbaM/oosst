@@ -123,7 +123,11 @@ describe('FR-SHOT-005 teach your shots', () => {
   it('fr_shot_005_save_is_off_until_enough_samples_then_finishes_the_run', async () => {
     await show(true, {}, { fire_kind: 'live', samples: 2, needed: 5 });
     const live = container.querySelector('[data-testid="teach-live"]');
-    expect(live?.querySelector('[role="status"]')?.textContent).toBe('Live shot: 2 of 5');
+    expect(live?.querySelector('[role="status"]')?.textContent).toBe('Live shot: 2 of 5 shots');
+    expect(button('live', 'Save').disabled).toBe(true);
+    // FR-SHOT-005 "Too few samples": 4 samples are not enough.
+    await show(true, {}, { fire_kind: 'live', samples: 4, needed: 5 });
+    expect(live?.textContent).toContain('4 of 5 shots');
     expect(button('live', 'Save').disabled).toBe(true);
     await show(true, {}, { fire_kind: 'live', samples: 5, needed: 5 });
     await click(button('live', 'Save'));
